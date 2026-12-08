@@ -80,6 +80,27 @@ export default tseslint.config(
     },
   },
   {
+    files: ["verification/eval/**/*.ts"],
+    languageOptions: {
+      globals: { ...globals.node },
+    },
+    plugins: { nessa },
+    rules: {
+      "nessa/inherited-lookups": "error",
+      "nessa/one-clock": "error",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    files: ["verification/eval/src/time.ts", "verification/eval/**/*.test.ts"],
+    rules: {
+      "nessa/one-clock": "off",
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}"],
     languageOptions: {
       globals: { ...globals.browser },

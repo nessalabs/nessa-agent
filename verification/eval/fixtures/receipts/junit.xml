@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="nessa-eval" tests="8" failures="2" errors="0" skipped="2" time="64.750">
-  <testsuite name="eval.turns" tests="6" failures="1" errors="0" skipped="2" time="22.750">
+<testsuites name="nessa-eval" tests="8" failures="2" errors="0" skipped="1" time="64.750">
+  <testsuite name="eval.turns" tests="6" failures="1" errors="0" skipped="1" time="22.750">
     <testcase classname="eval.turns.gateway-health" name="[EVAL-001|test|local-gateway-answers-health] local gateway answers health" time="1.250"/>
     <testcase classname="eval.turns.budget-refusal" name="[TTOKEN-012|test|budget-refusal-shows-on-turn] budget refusal shows on turn" time="0.000"><skipped message="not reached: agent.modelClient"/></testcase>
-    <testcase classname="eval.turns.steer" name="[STEER-003|test|steer-lands-in-running-turn] steer lands in running turn" time="9.500"><skipped message="unknown: passed on retry"/></testcase>
+    <testcase classname="eval.turns.steer" name="[STEER-003|test|steer-lands-in-running-turn] steer lands in running turn" time="9.500"><flakyFailure message="passed on retry"/></testcase>
     <testcase classname="eval.turns.swarm-delivery" name="[SWARM-001|property|reply-after-restart] reply-after-restart (model run swarm-delivery, seed 7)" time="4.000"/>
     <testcase classname="eval.turns.swarm-delivery" name="[SWARM-001|property|no-lost-message] no-lost-message (model run swarm-delivery, seed 7)" time="4.000"/>
     <testcase classname="eval.turns.swarm-delivery" name="[SWARM-004|property|at-most-one-live-delivery] at-most-one-live-delivery (model run swarm-delivery, seed 7)" time="4.000"><failure message="at-most-one-live-delivery broke at step 12: two live deliveries for message 3">trace:

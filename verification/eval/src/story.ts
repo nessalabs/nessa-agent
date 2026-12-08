@@ -3,28 +3,13 @@ import type {
   ChaosProfile,
   CheckContext,
   CheckResult,
-  RuleId,
   Story,
   WorldOptions,
   WorldShape,
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
+import { checkRule, checkScenario } from "./junit.ts"
 import { WorldStartError, type OwnedWorld } from "./world.ts"
-
-export const RULE_ID = /^[A-Z][A-Z0-9]*-\d+$/
-export const SCENARIO = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
-
-export function checkRule(rule: string): RuleId {
-  if (!RULE_ID.test(rule))
-    throw new Error(`${rule} is not a rule ID ([A-Z][A-Z0-9]*-\\d+)`)
-  return rule as RuleId
-}
-
-export function checkScenario(scenario: string): string {
-  if (!SCENARIO.test(scenario))
-    throw new Error(`${scenario} is not a scenario name (kebab-case)`)
-  return scenario
-}
 
 export type StorySpec = {
   readonly rule: string

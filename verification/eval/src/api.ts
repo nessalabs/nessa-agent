@@ -34,11 +34,7 @@ export type Capability =
   | "legacy.checks"
   | "legacy.junit"
 
-export type Phase = "E0" | "E2a" | "E2b" | "E3" | "E4" | "S1"
-
-export type Area = "turns" | "enterprise" | "issues" | "desktop"
-
-export type Tier = "pr" | "merge" | "full" | "chaos" | "nightly" | "perf"
+export type { Area, Phase, Tier } from "./layout.ts"
 
 export type RuleId = `${Uppercase<string>}-${number}`
 

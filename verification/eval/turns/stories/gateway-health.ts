@@ -4,7 +4,7 @@ import { gateway, story } from "../../src/index.ts"
 export default story(
   {
     rule: "EVALWORLD-001",
-    scenario: "local-gateway-answers-health",
+    scenario: "gateway-health-read",
     needs: ["world.local", "records.read"],
     world: { gateway: gateway.local() },
   },

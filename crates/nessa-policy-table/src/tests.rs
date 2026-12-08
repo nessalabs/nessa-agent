@@ -149,3 +149,9 @@ fn a_caught_table_passes() {
     assert!(report.survivors().is_empty());
     report.assert_every_policy_caught();
 }
+
+#[test]
+fn an_id_with_escapes_reads_as_cedar_decodes_it() {
+    let found = crate::policies("@id(\"a\\u{41}\\nb\\\"c\")\npermit(principal, action, resource);");
+    assert_eq!(found[0].id.as_deref(), Some("aA\nb\"c"));
+}

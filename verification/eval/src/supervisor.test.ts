@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
@@ -18,10 +18,11 @@ const processes = systemProcesses()
 let worlds = 0
 
 function newSupervisor(
-  options: { graceMs?: number; startTimeoutMs?: number } = {},
+  options: { graceMs?: number; startTimeoutMs?: number; root?: string } = {},
 ): Supervisor {
   worlds += 1
   return createSupervisor({
+    root: options.root,
     worldId: `test-${process.pid}-${worlds}`,
     processes,
     timer: realTimer(),
@@ -68,6 +69,25 @@ console.log("ready")
 setInterval(() => {}, 1e6)
 `
 
+const ROOTED = `
+const { spawn } = require("child_process")
+const grandchild = spawn("env", ["-i", process.execPath, "-e", "setInterval(() => {}, 1e6)"], {
+  cwd: process.env.ROOTED_CWD,
+  detached: true,
+  stdio: "ignore",
+})
+grandchild.unref()
+require("fs").writeFileSync(process.env.PID_FILE, String(grandchild.pid))
+process.on("SIGTERM", () => process.exit(0))
+console.log("ready")
+setInterval(() => {}, 1e6)
+`
+
+const NEVER_READY = `
+process.on("SIGTERM", () => process.exit(0))
+setInterval(() => {}, 1e6)
+`
+
 function node(
   name: string,
   script: string,
@@ -84,6 +104,15 @@ function node(
   }
 }
 
+function environOf(pid: number): string {
+  return readFileSync(`/proc/${pid}/environ`, "utf8")
+}
+
+async function waitFor(condition: () => boolean) {
+  for (let tries = 0; tries < 200 && !condition(); tries += 1) await wait(10)
+  assert.ok(condition())
+}
+
 function alive(pid: number): boolean {
   const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" })
   const text = state.stdout.trim()
@@ -91,7 +120,7 @@ function alive(pid: number): boolean {
 }
 
 function nothingLeft(supervisor: Supervisor) {
-  assert.deepEqual(processes.tagged(supervisor.worldId), [])
+  assert.deepEqual(processes.left({ tag: supervisor.worldId }), [])
 }
 
 describe(
@@ -168,6 +197,40 @@ describe(
       assert.ok(!alive(grandchild))
       nothingLeft(supervisor)
     })
+
+    test(
+      "LeakFails: a grandchild with an empty environment in its own session is found by its cwd under the world root",
+      { skip: process.platform !== "linux" && "cwd is read from /proc on Linux only" },
+      async () => {
+        const root = realpathSync(mkdtempSync(join(scratch, "world-")))
+        mkdirSync(join(root, "data"))
+        const pidFile = join(scratch, "rooted.pid")
+        const env = { PID_FILE: pidFile, ROOTED_CWD: join(root, "data") }
+        const supervisor = newSupervisor({ root })
+        await supervisor.start([node("gateway", ROOTED, env)])
+        const grandchild = Number(readFileSync(pidFile, "utf8"))
+        await waitFor(() => alive(grandchild) && !environOf(grandchild).includes("NESSA"))
+        assert.equal(environOf(grandchild), "")
+        const report = await supervisor.stop()
+        assert.equal(report.verdict, "fail")
+        assert.match(
+          report.problems.join("\n"),
+          new RegExp(`left running after the world stopped: pid ${grandchild} `),
+        )
+        assert.ok(!alive(grandchild))
+
+        const unseen = newSupervisor()
+        await unseen.start([node("gateway", ROOTED, env)])
+        const missed = Number(readFileSync(pidFile, "utf8"))
+        await waitFor(() => alive(missed))
+        try {
+          assert.deepEqual(await unseen.stop(), { verdict: "pass", problems: [] })
+          assert.ok(alive(missed))
+        } finally {
+          process.kill(missed, "SIGKILL")
+        }
+      },
+    )
 
     test("negative control: a grandchild inside the group goes with the group kill and the run passes", async () => {
       const pidFile = join(scratch, "grouped.pid")
@@ -258,6 +321,45 @@ describe(
       nothingLeft(supervisor)
     })
 
+    test("a pending kill is merged into the stop's request, so its exit stays planned", async () => {
+      const supervisor = newSupervisor()
+      await supervisor.start([
+        node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "merged") }),
+      ])
+      const killed = supervisor.kill("gateway", "SIGKILL")
+      const report = await supervisor.stop()
+      assert.deepEqual(await killed, { code: null, signal: "SIGKILL" })
+      assert.deepEqual(report, { verdict: "pass", problems: [] })
+      nothingLeft(supervisor)
+    })
+
+    test("a kill the process ignores is escalated to SIGKILL after the grace period, and is planned", async () => {
+      const supervisor = newSupervisor({ graceMs: 200 })
+      await supervisor.start([node("gateway", STUBBORN)])
+      assert.deepEqual(await supervisor.kill("gateway", "SIGTERM"), {
+        code: null,
+        signal: "SIGKILL",
+      })
+      assert.ok(supervisor.events().some((event) => event.kind === "escalated"))
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
+      nothingLeft(supervisor)
+    })
+
+    test("a stop during start ends the start: nothing more is launched and start reports false", async () => {
+      const supervisor = newSupervisor({ startTimeoutMs: 30_000 })
+      const starting = supervisor.start([
+        node("postgres", NEVER_READY),
+        node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "never") }, ["postgres"]),
+      ])
+      await waitFor(() => supervisor.child("postgres") !== undefined)
+      const report = await supervisor.stop()
+      assert.equal(await starting, false)
+      assert.equal(supervisor.child("gateway"), undefined)
+      assert.equal(supervisor.phase(), "done")
+      assert.equal(report.verdict, "pass")
+      nothingLeft(supervisor)
+    })
+
     test("StartFailureFails: a process never ready in time ends the run as could not start", async () => {
       const supervisor = newSupervisor({ startTimeoutMs: 200 })
       assert.equal(
@@ -331,14 +433,14 @@ describe(
         await wait(20)
       }
       const id = /up (\S+)/.exec(output)?.[1] ?? ""
-      assert.equal(processes.tagged(id).length, 1)
+      assert.equal(processes.left({ tag: id }).length, 1)
       runner.kill("SIGINT")
       const code = await new Promise<number | null>((done) =>
         runner.once("exit", (exitCode) => done(exitCode)),
       )
       assert.equal(code, 130, output)
       assert.deepEqual(readFileSync(stops, "utf8").trim().split("\n"), ["gateway"])
-      assert.deepEqual(processes.tagged(id), [])
+      assert.deepEqual(processes.left({ tag: id }), [])
     })
   },
 )

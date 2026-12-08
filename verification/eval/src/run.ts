@@ -13,7 +13,8 @@ import {
   systemCapabilityEnv,
   type Presence,
 } from "./capabilities.ts"
-import { junit } from "./junit.ts"
+import { junit, passedOnRetry } from "./junit.ts"
+import { TIERS } from "./layout.ts"
 import { runModel } from "./model-run.ts"
 import { runStory, type StartWorld } from "./story.ts"
 import { readAreaPlan } from "./tiers.ts"
@@ -49,7 +50,6 @@ export function parseShard(text: string): {
   return { index, count }
 }
 
-const TIERS: readonly Tier[] = ["pr", "merge", "full", "chaos", "nightly", "perf"]
 const PROFILES: readonly ProfileName[] = ["quiet", "default", "brutal"]
 
 export function parseRunArgs(argv: readonly string[]): RunOptions {
@@ -196,9 +196,7 @@ async function withRetries<T>(
 }
 
 const onRetry = (result: CheckResult, retried: boolean): CheckResult =>
-  retried && result.status === "passed"
-    ? { status: "unknown", reason: "passed on retry" }
-    : result
+  retried && result.status === "passed" ? passedOnRetry() : result
 
 export async function runChecks(
   planned: readonly Planned[],

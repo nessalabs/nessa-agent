@@ -1,42 +1,28 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-
-export const LEGACY_AREAS = ["turns", "enterprise", "issues", "desktop"] as const
-
-export type LegacyArea = (typeof LEGACY_AREAS)[number]
-
-export const CHAOS_RUNNERS = {
-  conversation: {
-    path: "verification/desktop/scripts/conversation-chaos.mjs",
-    writesReport: false,
-  },
-  enterprise: {
-    path: "verification/desktop/scripts/enterprise-chaos.mjs",
-    writesReport: true,
-  },
-} as const
-
-export type ChaosRunner = keyof typeof CHAOS_RUNNERS
+import {
+  AREAS,
+  type Area,
+  areaLegacyList,
+  CHAOS_RUNNERS,
+  type ChaosRunner,
+  EVAL_ROOT,
+  isArea,
+  LEGACY_FIELDS,
+  STEP_FIELDS,
+} from "../src/layout.ts"
 
 export type LegacyList = {
-  readonly area: LegacyArea
+  readonly area: Area
   readonly stress: readonly string[]
   readonly stressArgs: Readonly<Record<string, readonly string[]>>
   readonly pair: readonly string[]
   readonly checks: readonly string[]
   readonly chaos: readonly ChaosRunner[]
+  readonly chaosActions: readonly string[]
   readonly nested: readonly string[]
   readonly placeholders: readonly string[]
 }
-
-const LIST_FIELDS = [
-  "stress",
-  "pair",
-  "checks",
-  "chaos",
-  "nested",
-  "placeholders",
-] as const
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -59,23 +45,27 @@ function strings(value: unknown, where: string): readonly string[] {
 
 export function parseLegacyList(text: string, source: string): LegacyList {
   const value: unknown = JSON.parse(text)
-  if (!isObject(value) || !LEGACY_AREAS.includes(value.area as LegacyArea))
-    throw new Error(`${source}: "area" must be one of ${LEGACY_AREAS.join(", ")}`)
+  if (!isObject(value) || !isArea(value.area))
+    throw new Error(`${source}: "area" must be one of ${AREAS.join(", ")}`)
   for (const key of Object.keys(value))
     if (
       key !== "area" &&
       key !== "stressArgs" &&
-      !(LIST_FIELDS as readonly string[]).includes(key)
+      !(LEGACY_FIELDS as readonly string[]).includes(key)
     )
       throw new Error(`${source}: unknown field ${key}`)
   const lists = Object.fromEntries(
-    LIST_FIELDS.map((field) => [field, strings(value[field], `${source}: ${field}`)]),
+    LEGACY_FIELDS.map((field) => [field, strings(value[field], `${source}: ${field}`)]),
   )
   for (const runner of lists.chaos)
     if (!Object.hasOwn(CHAOS_RUNNERS, runner))
       throw new Error(
         `${source}: chaos names ${runner}, not one of ${Object.keys(CHAOS_RUNNERS).join(", ")}`,
       )
+  if (lists.chaosActions.length > 0 && !lists.chaos.includes("enterprise"))
+    throw new Error(
+      `${source}: chaosActions are run by the enterprise chaos runner, which chaos does not list`,
+    )
   const stressArgs: Record<string, readonly string[]> = {}
   const rawArgs = value.stressArgs ?? {}
   if (!isObject(rawArgs))
@@ -86,12 +76,13 @@ export function parseLegacyList(text: string, source: string): LegacyList {
     stressArgs[kind] = strings(args, `${source}: stressArgs.${kind}`)
   }
   return {
-    area: value.area as LegacyArea,
+    area: value.area,
     stress: lists.stress,
     stressArgs,
     pair: lists.pair,
     checks: lists.checks,
     chaos: lists.chaos as readonly ChaosRunner[],
+    chaosActions: lists.chaosActions,
     nested: lists.nested,
     placeholders: lists.placeholders,
   }
@@ -99,8 +90,8 @@ export function parseLegacyList(text: string, source: string): LegacyList {
 
 export function readLegacyLists(evalRoot: string): readonly LegacyList[] {
   const lists: LegacyList[] = []
-  for (const area of LEGACY_AREAS) {
-    const path = join(evalRoot, area, "legacy.json")
+  for (const area of AREAS) {
+    const path = join(evalRoot, areaLegacyList(area).slice(EVAL_ROOT.length + 1))
     if (!existsSync(path)) continue
     const list = parseLegacyList(readFileSync(path, "utf8"), path)
     if (list.area !== area)
@@ -109,17 +100,13 @@ export function readLegacyLists(evalRoot: string): readonly LegacyList[] {
   }
   const owner = new Map<string, string>()
   for (const list of lists)
-    for (const field of LIST_FIELDS)
+    for (const field of LEGACY_FIELDS)
       for (const name of list[field]) {
-        const key = `${field === "checks" || field === "chaos" ? field : "step"}:${name}`
+        const key = `${(STEP_FIELDS as readonly string[]).includes(field) ? "step" : field}:${name}`
         const other = owner.get(key)
         if (other !== undefined)
           throw new Error(`${name} is in both ${other} and ${list.area}/legacy.json`)
         owner.set(key, `${list.area}/legacy.json`)
       }
   return lists
-}
-
-export function isEmpty(list: LegacyList): boolean {
-  return LIST_FIELDS.every((field) => list[field].length === 0)
 }

@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
-import type { ProfileName, Tier } from "./api.ts"
+import type { ProfileName } from "./api.ts"
 import { evalRoot } from "./capabilities.ts"
+import { AREAS, type Area, isArea, isTier, TIERS, type Tier } from "./layout.ts"
 
 export type TierPlan = {
   readonly profile: ProfileName
@@ -12,13 +13,13 @@ export type TierPlan = {
 }
 
 export type AreaPlan = {
-  readonly area: string
+  readonly area: Area
   readonly budgetMinutes: Readonly<Partial<Record<Tier, number>>>
   readonly tiers: Readonly<Partial<Record<Tier, TierPlan>>>
 }
 
 export type MatrixEntry = {
-  readonly area: string
+  readonly area: Area
   readonly tier: Tier
   readonly profile: ProfileName
   readonly only: readonly string[]
@@ -27,7 +28,6 @@ export type MatrixEntry = {
   readonly budgetMinutes: number | null
 }
 
-const TIERS: readonly Tier[] = ["pr", "merge", "full", "chaos", "nightly", "perf"]
 const PROFILES: readonly ProfileName[] = ["quiet", "default", "brutal"]
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -36,21 +36,21 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 export function parseAreaPlan(text: string, source: string): AreaPlan {
   const value: unknown = JSON.parse(text)
-  if (!isObject(value) || typeof value.area !== "string")
-    throw new Error(`${source}: needs an "area" name`)
+  if (!isObject(value) || !isArea(value.area))
+    throw new Error(`${source}: "area" must be one of ${AREAS.join(", ")}`)
   const tiers = isObject(value.tiers) ? value.tiers : {}
   const budgets = isObject(value.budgetMinutes) ? value.budgetMinutes : {}
   const parsed: Partial<Record<Tier, TierPlan>> = {}
   for (const [name, plan] of Object.entries(tiers)) {
-    if (!TIERS.includes(name as Tier)) throw new Error(`${source}: unknown tier ${name}`)
+    if (!isTier(name)) throw new Error(`${source}: unknown tier ${name}`)
     if (!isObject(plan) || !PROFILES.includes(plan.profile as ProfileName))
       throw new Error(
         `${source}: tier ${name} needs a profile (quiet, default or brutal)`,
       )
-    parsed[name as Tier] = plan as TierPlan
+    parsed[name] = plan as TierPlan
   }
   for (const [name, minutes] of Object.entries(budgets))
-    if (!TIERS.includes(name as Tier) || typeof minutes !== "number")
+    if (!isTier(name) || typeof minutes !== "number")
       throw new Error(`${source}: budgetMinutes.${name} must be a tier and a number`)
   return {
     area: value.area,
@@ -99,9 +99,9 @@ export function matrix(
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { tier: { type: "string" } }, strict: true })
-  if (!values.tier || !TIERS.includes(values.tier as Tier)) {
+  if (!isTier(values.tier)) {
     process.stderr.write(`--tier takes one of ${TIERS.join(", ")}\n`)
     process.exit(2)
   }
-  process.stdout.write(`${JSON.stringify(matrix(areaPlans(), values.tier as Tier))}\n`)
+  process.stdout.write(`${JSON.stringify(matrix(areaPlans(), values.tier))}\n`)
 }

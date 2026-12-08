@@ -1267,9 +1267,13 @@ under `verification/eval/`, and the contract is
 - **One place.** A new check goes in `verification/eval/<area>/` (`turns`,
   `enterprise`, `issues`, `desktop`), never in an old test place:
   `verification/desktop/scripts/`, its `stress-steps/`, `scripts/mcp-test-server/`
-  and the rest of `verification/eval/census/old-places.json`.
-  `scripts/architecture/eval-old-places.mjs` refuses a new file there. An area
-  moving its old steps in deletes them in the same pull request.
+  and every other place the `old-places.json` lists under `verification/eval/`
+  name. `scripts/architecture/eval-old-places.mjs` refuses a new file there.
+  An area moving its old steps in deletes them in the same pull request. The
+  one exception lasts only until the suite can run a window with mock agents
+  (`agent.mock` and `world.window.chromium` present): until then a feature may
+  add a stress step, listed in its area's `old-places.json` and `legacy.json`,
+  so its check runs.
 - **A check starts from a rule.** Its intent cites a source (an issue, an ADR,
   a quoted decision of Saurav's, a service doc), and the check names its rule
   and scenario. A required scenario is one outcome a user can see that differs

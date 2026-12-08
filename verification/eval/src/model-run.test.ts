@@ -251,6 +251,76 @@ describe("model runs", () => {
     },
   )
 
+  test(
+    "invariants the run never evaluated are unknown, not passed; negative control: on a clean run they pass",
+    { skip: worldless },
+    async () => {
+      const holds = (name: string): Invariant => ({
+        name,
+        rule: "SWARM-004",
+        records: ["messages"],
+        faults: [],
+        control: { name: `${name}-control`, plant: (snapshot) => snapshot },
+        check: () => ({ holds: true }),
+      })
+      const breaks: Invariant = {
+        ...holds("breaks-at-once"),
+        check: () => ({ holds: false, why: "planted" }),
+      }
+      const shaped = (store: Store, first: Invariant) =>
+        modelRun({
+          name: "delivery",
+          rules: ["SWARM-001", "SWARM-004"],
+          needs: [],
+          world: { gateway: harness(store) },
+          actions: actions(store),
+          invariants: [first, holds("after-the-break")],
+          atEnd: [holds("at-the-end")],
+          envelope: { faults: [] },
+          steps: 20,
+        })
+      const statuses = (cases: Awaited<ReturnType<typeof runModel>>) =>
+        Object.fromEntries(
+          cases
+            .filter((entry) => entry.scenario !== "send-accepted")
+            .filter((entry) => entry.scenario !== "delivered-once")
+            .map((entry) => [
+              entry.scenario,
+              entry.result.status === "unknown"
+                ? entry.result.reason
+                : entry.result.status,
+            ]),
+        )
+      const broken = await runModel(shaped({ sent: [], delivered: [] }, breaks), {
+        chaos: chaos.quiet(),
+        seed: 7,
+        start,
+      })
+      const stoppedAt = broken.find((entry) => entry.scenario === "breaks-at-once")
+      const step =
+        stoppedAt?.result.status === "failed"
+          ? /broke at step (\d+)/.exec(stoppedAt.result.message)?.[1]
+          : undefined
+      assert.ok(step)
+      assert.equal(step, "0")
+      assert.deepEqual(statuses(broken), {
+        "breaks-at-once": "failed",
+        "after-the-break": `not checked: run stopped at step ${step}`,
+        "at-the-end": `not checked: run stopped at step ${step}`,
+      })
+      const clean = await runModel(shaped({ sent: [], delivered: [] }, deliveredOnce), {
+        chaos: chaos.quiet(),
+        seed: 7,
+        start,
+      })
+      assert.deepEqual(statuses(clean), {
+        "delivered-at-most-once": "passed",
+        "after-the-break": "passed",
+        "at-the-end": "passed",
+      })
+    },
+  )
+
   test("the same seed draws the same actions", { skip: worldless }, async () => {
     const first: Store = { sent: [], delivered: [] }
     const second: Store = { sent: [], delivered: [] }

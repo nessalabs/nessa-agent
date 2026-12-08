@@ -15,7 +15,8 @@ import type {
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
 import { faultCapability, seededRandom } from "./chaos.ts"
-import { checkRule, checkScenario, withWorld, type StartWorld } from "./story.ts"
+import { checkRule, checkScenario } from "./junit.ts"
+import { withWorld, type StartWorld } from "./story.ts"
 
 export const MAX_ACTION_KINDS = 6
 
@@ -101,7 +102,9 @@ type Violation = {
 type Trace = {
   readonly steps: string[]
   readonly reached: Map<string, { readonly rule: RuleId; readonly scenario: string }>
+  readonly checked: Set<Invariant>
   violation: Violation | undefined
+  stoppedAt: number
 }
 
 async function applyFault(
@@ -125,11 +128,13 @@ async function checkAll(
   invariants: readonly Invariant[],
   context: CheckContext,
   step: number,
+  trace: Trace,
 ): Promise<Violation | undefined> {
   const effects = await context.world.effects.all()
   for (const invariant of invariants) {
     const snapshot = await context.world.records.snapshot(invariant.records)
     const verdict = invariant.check(snapshot, effects)
+    trace.checked.add(invariant)
     if (!verdict.holds) return { invariant, step, why: verdict.why }
   }
   return undefined
@@ -142,12 +147,19 @@ async function drive(
 ): Promise<Trace> {
   const random = seededRandom(context.seed)
   const schedule = chaos.schedule(context.seed)
-  const trace: Trace = { steps: [], reached: new Map(), violation: undefined }
+  const trace: Trace = {
+    steps: [],
+    reached: new Map(),
+    checked: new Set(),
+    violation: undefined,
+    stoppedAt: 0,
+  }
   for (let step = 0; step < run.steps; step += 1) {
     const fault = schedule.draw(step, run.envelope.faults)
     if (fault !== undefined)
       trace.steps.push(`fault: ${await applyFault(fault, context, random.pick)}`)
     const enabled = run.actions.filter((action) => action.enabled?.(context) ?? true)
+    trace.stoppedAt = step
     if (enabled.length === 0) break
     const action = random.pick(enabled)
     trace.steps.push(action.name)
@@ -159,10 +171,11 @@ async function drive(
       const scenario = checkScenario(reached.scenario)
       trace.reached.set(`${rule}|${scenario}`, { rule, scenario })
     }
-    trace.violation = await checkAll(run.invariants, context, step)
+    trace.violation = await checkAll(run.invariants, context, step, trace)
     if (trace.violation) return trace
+    trace.stoppedAt = step + 1
   }
-  trace.violation = await checkAll(run.atEnd, context, run.steps)
+  trace.violation = await checkAll(run.atEnd, context, run.steps, trace)
   return trace
 }
 
@@ -206,6 +219,11 @@ export async function runModel(
     if (worldResult.status !== "passed") return worldResult
     if (invariant && violation?.invariant === invariant && violated) return violated
     if (!invariant && failedRules.has(rule) && violated) return violated
+    if (invariant && !trace?.checked.has(invariant))
+      return {
+        status: "unknown",
+        reason: `not checked: run stopped at step ${trace?.stoppedAt ?? 0}`,
+      }
     return { status: "passed" }
   }
   const reached = [...(trace?.reached.values() ?? [])].map(({ rule, scenario }) => ({

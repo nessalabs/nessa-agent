@@ -22,20 +22,29 @@ behind the world and the clock are the state pages
   any piece of work can merge in any order: a check that needs something not
   built yet reports it as not reached, by name, and never fails.
 
+Until the registry reports both `agent.mock` and `world.window.chromium`, a
+feature whose check cannot run yet may still add its step as a new
+`verification/desktop/scripts/stress-steps/<kind>.mjs`, listed in its area's
+`old-places.json` and `legacy.json`, so gate 19 is met by a check that runs.
+Once both are present, the architecture check refuses new steps there.
+
 ## Layout
 
 ```
 verification/eval/
   src/              the core: api.ts, the world, the runner, receipts
-  census/           scripts that print the census tables from the code
+  census/           scripts that print the census tables; old-places.json for the shared pieces
   fixtures/         receipt samples for spec-test
   legacy/           the bridge that runs old runners (deleted last)
   turns/            area A1
   enterprise/       area A2
   issues/           area A3
   desktop/          area A4
-  clock-clean.json  crates whose time goes only through nessa_timer
+  clock-clean.json  crates whose time goes only through nessa_timer (a test holds it to the scanner)
 ```
+
+`src/layout.ts` owns the area, phase, tier and legacy-field names; everything
+else imports them.
 
 Each area folder holds:
 
@@ -47,6 +56,7 @@ Each area folder holds:
 | `reach.json` | what a diff must touch for this area's PR checks to run |
 | `ci.json` | which checks run in which tier, with a minutes budget |
 | `legacy.json` | the old steps and checks the bridge still runs for this area |
+| `old-places.json` | the old files this area deletes when it moves them in |
 
 An area thread edits only its own folder. The core in `src/` changes only
 behind the signatures in `src/api.ts`.
@@ -101,20 +111,24 @@ matrix from them, so adding an area or changing its tiers edits no workflow.
   "placeholders": [],
   "pair": [],
   "checks": ["verification/desktop/scripts/turn-outcomes.mjs"],
-  "chaos": ["conversation"]
+  "chaos": ["conversation"],
+  "chaosActions": []
 }
 ```
 
 `stressArgs` are the extra flags a step needs, `nested` are steps that run
-only inside another step, and `placeholders` are the "not built" stubs. Every
-old step and check is in exactly one area's list. Run the bridge with
+only inside another step, `placeholders` are the "not built" stubs, and
+`chaosActions` are the enterprise chaos actions the store-contract job runs
+(which needs `"chaos": ["enterprise"]`). Every step file in `stress-steps/` is
+named in exactly one `legacy.json`, and every entry names an existing old
+place of the same area. Run the bridge with
 `node verification/eval/legacy/run.ts --area <area>|all [--tier t]`.
 
 The bridge in `legacy/` runs these through the old runners and reports each
 as a `LEGACY` case. An area pull request that moves a step in deletes the old
-file and its entry in the same change. The bridge is deleted by whichever
-pull request empties the last list (an architecture check refuses an empty set
-of lists while the bridge exists).
+file and its entry in the same change. The bridge and every shared (`final`)
+old place are deleted by one cleanup pull request after the last area; once
+the bridge is gone, every `legacy.json` must be empty.
 
 ## API
 
@@ -122,7 +136,7 @@ The types are in `verification/eval/src/api.ts`; this is their shape.
 
 ```ts
 const world = await World.start({
-  needs: ["world.local", "agent.mock", "window.chromium"],
+  needs: ["world.local", "agent.mock", "world.window.chromium"],
   gateway: gateway.local(),
   agents: { claude: mock.claude() },
   people: { owner: person() },
@@ -135,10 +149,13 @@ const world = await World.start({
   runner compares them with the registry (`src/capabilities.ts`); a missing one
   makes the check "not reached" with the capability named. Not reached is a
   JUnit `skipped`, never a failure.
-- **One owner of every process.** The world starts every process it uses and
+- **One owner of every process.** Every process the world starts keeps its
+  files under one per-world root. The world starts every process it uses and
   ends them by the [Eval world](../state/services/tooling/eval-world.md) rules:
   dependents stop first, a stop that hangs is killed hard, the process group is
-  killed and a sweep by environment tag finds what escaped it, a crash nobody
+  killed and a sweep finds what escaped it, by its environment tag or by a
+  command line or working directory under the world root (agents and MCP
+  servers start with a cleared environment, so the tag alone misses them), a crash nobody
   asked for fails the run, a death during start ends the run as "could not
   start", and a process found alive at the end fails the run even after it is
   cleaned up.
@@ -251,6 +268,11 @@ empty. A T0 pull request adds its crate to the list.
   above that the pinned commit provides. Nessa reads their union, so the two
   owners never edit the same file.
 - Nessa pins mock-agents by commit in one place (`verification/eval/package.json`).
+  `verification/eval` is not a pnpm workspace member yet, so nothing installs
+  the package and every `agent.*` capability reads absent. E2a's first pin pull
+  request adds it to the workspace and puts the package's `bin/` on the world
+  gateway's `PATH`, since the gateway launches mocks by command name
+  (`mock-claude`, `mock-codex`).
   The release that ships a capability bumps the pin in a one-line pull request;
   no check changes.
 - Control folder (`MOCK_AGENTS_CONTROL`, already read by mock-agents):
@@ -290,8 +312,9 @@ empty. A T0 pull request adds its crate to the list.
   per invariant (`[RULE|property|invariant-name]`). A scenario never reached
   is not written.
 - Not reached is `<skipped message="not reached: agent.modelClient"/>`.
-- A pass that needed a retry is written as `skipped` with
-  `message="unknown: passed on retry"`.
+- A pass that needed a retry is a passed case with
+  `<flakyFailure message="passed on retry"/>`, which spec-test reads as
+  "passed only after a retry".
 - Legacy cases carry no tag; their suite is `LEGACY-stress`, `LEGACY-pair`,
   `LEGACY-chaos` or `LEGACY-checks`.
 - **Authoritative tier.** A rule's feature file names the tier whose result
@@ -302,8 +325,9 @@ empty. A T0 pull request adds its crate to the list.
 ## Cedar table tests
 
 `nessa-policy-table` (a test-only crate) runs a table of rows against a policy
-set built from a string, and mutates each `@id` policy: drops it, and flips
-`permit` and `forbid`. A mutant that fails to build counts as invalid, not as
+set built from a string, and mutates each `@id` policy: drops it, flips
+`permit` and `forbid`, and drops each `when` or `unless` clause in turn. Its
+splitter is held to Cedar's own parser by a test over a real policy file. A mutant that fails to build counts as invalid, not as
 caught. Each area gives its own evaluators a `from_sources` constructor.
 
 Divergence rows, for Saurav to sign, go in the feature file:
@@ -349,7 +373,14 @@ What the census changed in the plan:
 
 ## Old places
 
-The [old places table](eval-suite/census-old-places.md) and
-`verification/eval/census/old-places.json` list every file to delete, its area,
-and its replacement. An area thread deletes its own entries when it moves them
-in; the shared pieces go with the last list.
+Each area's `verification/eval/<area>/old-places.json` lists the old files that
+area deletes, with their replacement; `verification/eval/census/old-places.json`
+lists the shared pieces (phase `final`). The
+[old places table](eval-suite/census-old-places.md) counts them. An area pull
+request edits only its own list. The lists only shrink: an entry added against
+the merge base is refused, and folders are listed file by file, except
+`verification/desktop/evidence/`, where review screenshots still go until the
+desktop area moves. `scripts/architecture/eval-old-places.mjs` refuses a new
+file in any listed place, in `verification/` outside `eval/` (the three review
+evidence folders `bounded-persistence/`, `external-events/` and
+`state-models/` excepted), and under the old script prefixes.

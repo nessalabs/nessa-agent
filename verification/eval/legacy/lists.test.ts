@@ -4,7 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { evalRoot } from "../src/capabilities.ts"
-import { isEmpty, LEGACY_AREAS, parseLegacyList, readLegacyLists } from "./lists.ts"
+import { AREAS, isLegacyEmpty } from "../src/layout.ts"
+import { parseLegacyList, readLegacyLists } from "./lists.ts"
 
 function root(lists: Readonly<Record<string, unknown>>): string {
   const dir = mkdtempSync(join(tmpdir(), "legacy-lists-"))
@@ -27,11 +28,15 @@ test("a list fills every field it leaves out with nothing", () => {
     pair: [],
     checks: [],
     chaos: [],
+    chaosActions: [],
     nested: [],
     placeholders: [],
   })
-  assert.equal(isEmpty(list), false)
-  assert.equal(isEmpty(parseLegacyList(JSON.stringify({ area: "issues" }), "x")), true)
+  assert.equal(isLegacyEmpty(list), false)
+  assert.equal(
+    isLegacyEmpty(parseLegacyList(JSON.stringify({ area: "issues" }), "x")),
+    true,
+  )
 })
 
 test("a list refuses an unknown area, field, chaos runner or doubled name", () => {
@@ -43,6 +48,14 @@ test("a list refuses an unknown area, field, chaos runner or doubled name", () =
   assert.throws(
     () => parseLegacyList(JSON.stringify({ area: "turns", chaos: ["window"] }), "x"),
     /chaos names window/,
+  )
+  assert.throws(
+    () =>
+      parseLegacyList(
+        JSON.stringify({ area: "enterprise", chaosActions: ["leaderKill"] }),
+        "x",
+      ),
+    /chaosActions are run by the enterprise chaos runner/,
   )
   assert.throws(
     () =>
@@ -71,6 +84,14 @@ test("lists are read in area order and an absent list is no list", () => {
   assert.deepEqual(
     readLegacyLists(dir).map((each) => each.area),
     ["turns", "issues"],
+  )
+})
+
+test("a step is listed once across every step field", () => {
+  assert.throws(
+    () =>
+      readLegacyLists(root({ turns: { area: "turns", stress: ["a"], nested: ["a"] } })),
+    /a is in both turns\/legacy.json and turns/,
   )
 })
 
@@ -108,6 +129,6 @@ test("the four lists in the repository load and name every area", () => {
   const lists = readLegacyLists(evalRoot)
   assert.deepEqual(
     lists.map((each) => each.area),
-    [...LEGACY_AREAS],
+    [...AREAS],
   )
 })

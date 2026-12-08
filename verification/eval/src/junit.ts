@@ -1,8 +1,36 @@
-import type { CheckResult, LegacyCase, ReceiptCase, TaggedCase } from "./api.ts"
-import { checkRule, checkScenario } from "./story.ts"
+import type { CheckResult, LegacyCase, ReceiptCase, RuleId, TaggedCase } from "./api.ts"
 
-export const SPEC_TEST_TAG =
-  /\[([A-Z][A-Z0-9]*-\d+)\|(test|property)(?:\|([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?\]/g
+export const RULE_ID_SOURCE = "[A-Z][A-Z0-9]*-\\d+"
+export const SCENARIO_SOURCE = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
+
+export const SPEC_TEST_TAG = new RegExp(
+  `\\[(${RULE_ID_SOURCE})\\|(test|property)(?:\\|(${SCENARIO_SOURCE}))?\\]`,
+  "g",
+)
+export const RULE_ID = new RegExp(`^${RULE_ID_SOURCE}$`)
+export const SCENARIO = new RegExp(`^${SCENARIO_SOURCE}$`)
+
+export function checkRule(rule: string): RuleId {
+  if (!RULE_ID.test(rule)) throw new Error(`${rule} is not a rule ID (${RULE_ID_SOURCE})`)
+  return rule as RuleId
+}
+
+export function checkScenario(scenario: string): string {
+  if (!SCENARIO.test(scenario))
+    throw new Error(`${scenario} is not a scenario name (kebab-case)`)
+  return scenario
+}
+
+export type RetriedPass = { readonly status: "passed"; readonly retried: true }
+
+export function passedOnRetry(): CheckResult {
+  const result: RetriedPass = { status: "passed", retried: true }
+  return result
+}
+
+export function isRetriedPass(result: CheckResult): boolean {
+  return result.status === "passed" && Object.hasOwn(result, "retried")
+}
 
 export const LEGACY_SUITES = [
   "LEGACY-stress",
@@ -43,7 +71,7 @@ export function escapeXml(text: string): string {
 function body(result: CheckResult): string {
   switch (result.status) {
     case "passed":
-      return ""
+      return isRetriedPass(result) ? `<flakyFailure message="passed on retry"/>` : ""
     case "failed": {
       const detail = result.detail ? escapeXml(result.detail) : ""
       return `<failure message="${escapeXml(result.message)}">${detail}</failure>`

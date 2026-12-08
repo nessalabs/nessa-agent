@@ -21,6 +21,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
+import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -160,6 +161,72 @@ export function signedOutEnvironment(directory, path) {
   }
 }
 
+/** How long a stop waits after SIGTERM, then after SIGKILL. */
+export const STOP_GRACE_MS = 10_000
+export const STOP_KILL_WAIT_MS = 5_000
+
+/** A port on 127.0.0.1 that was free a moment ago. */
+export function freePort() {
+  return new Promise((done, fail) => {
+    const server = createServer()
+    server.once("error", fail)
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address()
+      server.close(() =>
+        typeof address === "object" && address !== null
+          ? done(address.port)
+          : fail(new Error("no port was assigned")),
+      )
+    })
+  })
+}
+
+/** The gateway binary: `explicit`, else `MCP_LIVE_NESSA`, else the debug build. */
+export function gatewayExecutable(explicit, variables = process.env) {
+  return explicit ?? variables.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa")
+}
+
+/**
+ * Makes the gateway's workspace (and, signed out, its home) under
+ * `directory`, and returns the environment it starts with.
+ */
+export function gatewayEnvironment(o, directory, stage) {
+  mkdirSync(join(directory, "workspace"))
+  if (o.signedOut) mkdirSync(join(directory, "home"))
+  return {
+    ...(o.signedOut
+      ? signedOutEnvironment(directory, o.path)
+      : {
+          ...process.env,
+          ...(o.path ? { PATH: `${o.path}:${process.env.PATH}` } : {}),
+        }),
+    ...o.environment,
+    NESSA_STAGE: stage,
+    NESSA_PORT: String(o.port),
+    NESSA_DATA_DIR: directory,
+    NESSA_INSTANCE: o.instance,
+  }
+}
+
+/**
+ * Provisions the gateway's owner with `nessa auth init --local`, through
+ * `run` (`spawnSync` by default), and returns the owner token file's path.
+ */
+export function provisionOwner(executable, env, directory, run = runSync) {
+  const token = join(directory, "owner.token")
+  const init = run(
+    executable,
+    ["auth", "init", "--local", "--owner-token-file", token],
+    env,
+  )
+  if (init.status !== 0) throw new Error(`provisioning failed: ${init.stderr}`)
+  return token
+}
+
+function runSync(command, args, env) {
+  return spawnSync(command, args, { env, encoding: "utf8" })
+}
+
 /** Wait up to `ms` for `child` to exit; whether it did. */
 export async function exited(child, ms) {
   if (child.exitCode !== null || child.signalCode !== null) return true
@@ -225,8 +292,7 @@ export async function startLocalGateway(o) {
   const stage = o.stage ?? "ci"
   if (!["ci", "dev"].includes(stage))
     throw new Error("verification gateways use ci or dev")
-  const nessa =
-    o.executable ?? process.env.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa")
+  const nessa = gatewayExecutable(o.executable)
   if (!existsSync(nessa))
     throw new Error(
       "build the gateway first (cargo build -p nessa-server), or set MCP_LIVE_NESSA",
@@ -251,9 +317,9 @@ export async function startLocalGateway(o) {
     // in the log.
     if (server) {
       server.kill("SIGTERM")
-      if (!(await exited(server, 10_000))) {
+      if (!(await exited(server, STOP_GRACE_MS))) {
         server.kill("SIGKILL")
-        stopped = await exited(server, 5_000)
+        stopped = await exited(server, STOP_KILL_WAIT_MS)
       }
       // Its exit can arrive before the last of its output is read. A child
       // that kept the streams open does not hold the stop up for long.
@@ -306,28 +372,8 @@ export async function startLocalGateway(o) {
   }
   try {
     const workspace = join(directory, "workspace")
-    mkdirSync(workspace)
-    if (o.signedOut) mkdirSync(join(directory, "home"))
-    const env = {
-      ...(o.signedOut
-        ? signedOutEnvironment(directory, o.path)
-        : {
-            ...process.env,
-            ...(o.path ? { PATH: `${o.path}:${process.env.PATH}` } : {}),
-          }),
-      ...o.environment,
-      NESSA_STAGE: stage,
-      NESSA_PORT: String(o.port),
-      NESSA_DATA_DIR: directory,
-      NESSA_INSTANCE: o.instance,
-    }
-    const token = join(directory, "owner.token")
-    const init = spawnSync(
-      nessa,
-      ["auth", "init", "--local", "--owner-token-file", token],
-      { env, encoding: "utf8" },
-    )
-    if (init.status !== 0) throw new Error(`provisioning failed: ${init.stderr}`)
+    const env = gatewayEnvironment(o, directory, stage)
+    const token = provisionOwner(nessa, env, directory)
     const configPath = join(directory, stage, "instances", o.instance, "config.json")
     writeFileSync(
       configPath,
@@ -428,9 +474,9 @@ export async function startLocalGateway(o) {
       }
       const previous = server
       previous.kill(signal)
-      if (!(await exited(previous, 10_000))) {
+      if (!(await exited(previous, STOP_GRACE_MS))) {
         previous.kill("SIGKILL")
-        if (!(await exited(previous, 5_000)))
+        if (!(await exited(previous, STOP_KILL_WAIT_MS)))
           throw new Error(`the gateway (pid ${previous.pid}) did not exit`)
       }
       await Promise.race([closed, sleep(2_000, undefined, { ref: false })])

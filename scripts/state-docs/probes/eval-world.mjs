@@ -38,8 +38,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        '/\\ \\A r \\in R : ~Live(r)\n  /\\ outside = {}\n  /\\ phase\' = "done"',
-        '/\\ outside = {}\n  /\\ phase\' = "done"',
+        '/\\ \\A r \\in R : ~Live(r)\n  /\\ Visible = {}\n  /\\ phase\' = "done"',
+        '/\\ Visible = {}\n  /\\ phase\' = "done"',
       ),
   },
   {
@@ -94,8 +94,19 @@ export const probes = [
       edits(spec, [
         ["  \\/ Sweep\n", ""],
         [" /\\ WF_vars(Sweep)", ""],
-        ['  /\\ outside = {}\n  /\\ phase\' = "done"', '  /\\ phase\' = "done"'],
+        ['  /\\ Visible = {}\n  /\\ phase\' = "done"', '  /\\ phase\' = "done"'],
       ]),
+  },
+  {
+    document: "tooling-eval-world",
+    name: "A child outside the sweep's reach is a leak that goes unnoticed",
+    expectedRules: ["NothingLeftRunning"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "Sees(r) == r \\in Seen",
+        'Sees(r) == r \\in Seen /\\ r # "g"',
+      ),
   },
   {
     document: "tooling-eval-world",
@@ -104,8 +115,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "  /\\ outside' = {}\n  /\\ verdict' = \"fail\"",
-        "  /\\ outside' = {}\n  /\\ verdict' = verdict",
+        "  /\\ outside' = outside \\ Visible\n  /\\ verdict' = \"fail\"",
+        "  /\\ outside' = outside \\ Visible\n  /\\ verdict' = verdict",
       ),
   },
   {

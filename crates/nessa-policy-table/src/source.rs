@@ -96,7 +96,10 @@ fn tokens(src: &str) -> Vec<Token> {
             at += 1;
             while at < bytes.len() && bytes[at] != b'"' {
                 if bytes[at] == b'\\' && at + 1 < bytes.len() {
-                    at += 1;
+                    let (decoded, used) = escape(&src[at + 1..]);
+                    value.push(decoded);
+                    at += 1 + used;
+                    continue;
                 }
                 let next = src[at..].chars().next().unwrap_or_default();
                 value.push(next);
@@ -219,4 +222,32 @@ fn braces(after: &[Token]) -> Option<(usize, Range<usize>)> {
         }
     }
     None
+}
+
+fn escape(rest: &str) -> (char, usize) {
+    let Some(first) = rest.chars().next() else {
+        return ('\\', 0);
+    };
+    let simple = match first {
+        'n' => Some('\n'),
+        't' => Some('\t'),
+        'r' => Some('\r'),
+        '0' => Some('\0'),
+        '\\' | '"' | '\'' => Some(first),
+        _ => None,
+    };
+    if let Some(decoded) = simple {
+        return (decoded, 1);
+    }
+    if first == 'u' && rest[1..].starts_with('{') {
+        if let Some(close) = rest.find('}') {
+            if let Some(decoded) = u32::from_str_radix(&rest[2..close], 16)
+                .ok()
+                .and_then(char::from_u32)
+            {
+                return (decoded, close + 1);
+            }
+        }
+    }
+    (first, first.len_utf8())
 }

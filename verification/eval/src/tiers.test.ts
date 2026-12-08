@@ -3,15 +3,14 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
 import { evalRoot } from "./capabilities.ts"
+import { AREAS } from "./layout.ts"
 import { areaPlans, matrix, parseAreaPlan } from "./tiers.ts"
-
-const AREAS = ["desktop", "enterprise", "issues", "turns"]
 
 describe("tier matrix", () => {
   test("every area folder has a ci.json and a reach.json that parse", () => {
     assert.deepEqual(
       areaPlans().map((plan) => plan.area),
-      AREAS,
+      [...AREAS].sort(),
     )
     for (const area of AREAS) {
       const reach = JSON.parse(readFileSync(join(evalRoot, area, "reach.json"), "utf8"))
@@ -48,17 +47,18 @@ describe("tier matrix", () => {
     assert.equal(matrix([plan], "pr").include.length, 1)
   })
 
-  test("an unknown tier or a tier without a profile is refused", () => {
+  test("an unknown area, an unknown tier or a tier without a profile is refused", () => {
+    assert.throws(() => parseAreaPlan(JSON.stringify({ area: "apps" }), "inline"), /area/)
     assert.throws(
       () =>
         parseAreaPlan(
-          JSON.stringify({ area: "x", tiers: { weekly: { profile: "quiet" } } }),
+          JSON.stringify({ area: "turns", tiers: { weekly: { profile: "quiet" } } }),
           "inline",
         ),
       /unknown tier/,
     )
     assert.throws(
-      () => parseAreaPlan(JSON.stringify({ area: "x", tiers: { pr: {} } }), "inline"),
+      () => parseAreaPlan(JSON.stringify({ area: "turns", tiers: { pr: {} } }), "inline"),
       /needs a profile/,
     )
   })

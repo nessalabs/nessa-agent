@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -52,7 +52,10 @@ export class WorldStartError extends Error {
   }
 }
 
-export type OwnedWorld = WorldApi & { readonly supervisor: Supervisor }
+export type OwnedWorld = WorldApi & {
+  readonly supervisor: Supervisor
+  readonly root: string
+}
 
 const active = new Set<OwnedWorld>()
 
@@ -109,6 +112,7 @@ function person(
     admin: spec.admin,
     async request(path, init = {}) {
       if (!prepared) throw new NotReachedError(["world.local"])
+      if (name !== "owner") throw new NotReachedError(["people.many"])
       const token = readFileSync(prepared.gateway.ownerTokenFile, "utf8").trim()
       const headers = new Headers(init.headers)
       headers.set("authorization", `Bearer ${token}`)
@@ -137,19 +141,22 @@ export async function startWorld(
   const absent = missing(impliedNeeds(options), present)
   if (absent.length > 0) throw new NotReachedError(absent)
   const id = `eval-${process.pid}-${randomBytes(6).toString("hex")}`
-  const controlDir = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-control-")))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-")))
+  const controlDir = join(root, "control")
+  mkdirSync(controlDir)
   const supervisor = createSupervisor({
     worldId: id,
     processes: dependencies.processes,
     timer: dependencies.timer,
     graceMs: dependencies.graceMs,
+    root,
   })
   let prepared: PreparedHarness | undefined
   const release = async () => {
     try {
       await prepared?.dispose()
     } finally {
-      rmSync(controlDir, { recursive: true, force: true })
+      rmSync(root, { recursive: true, force: true })
     }
   }
   try {
@@ -190,6 +197,7 @@ export async function startWorld(
   const world: OwnedWorld = {
     id,
     controlDir,
+    root,
     supervisor,
     gateway: prepared?.gateway,
     records: createRecordReader(prepared?.records ?? noRecords),
@@ -221,7 +229,13 @@ export async function startWorld(
     },
   }
   active.add(world)
-  const started = await supervisor.start(prepared?.processes ?? [])
+  let started: boolean
+  try {
+    started = await supervisor.start(prepared?.processes ?? [])
+  } catch (error) {
+    await world.stop()
+    throw error
+  }
   if (!started) throw new WorldStartError(await world.stop())
   return world
 }

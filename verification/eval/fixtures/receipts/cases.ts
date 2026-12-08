@@ -1,4 +1,5 @@
 import type { ReceiptCase } from "../../src/api.ts"
+import { passedOnRetry } from "../../src/junit.ts"
 
 export const sampleCases: readonly ReceiptCase[] = [
   {
@@ -29,7 +30,7 @@ export const sampleCases: readonly ReceiptCase[] = [
     scenario: "steer-lands-in-running-turn",
     title: "steer lands in running turn",
     seconds: 9.5,
-    result: { status: "unknown", reason: "passed on retry" },
+    result: passedOnRetry(),
   },
   {
     suite: "eval.turns",

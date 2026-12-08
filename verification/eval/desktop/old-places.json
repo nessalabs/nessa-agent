@@ -1,0 +1,2908 @@
+[
+  {
+    "path": "scripts/desktop/native-smoke-app-host.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-app-package.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-build.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core native build resolve",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-build.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS: native lane"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-evidence.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS: native lane"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-fixture.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop fixture",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-fixture.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS: native lane"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-launch.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS: native lane"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-processes.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core process cleanup",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-processes.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS: native lane"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-provider.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS: native lane"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-webdriver.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core native driver",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-webdriver.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS: native lane"
+  },
+  {
+    "path": "scripts/desktop/native-window-smoke.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/updater-harness.mjs",
+    "kind": "starter",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (upgrade)",
+    "note": "AMBIGUOUS: release tooling"
+  },
+  {
+    "path": "scripts/desktop/updater-harness.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS"
+  },
+  {
+    "path": "scripts/mcp-test-server/boat-local-files.mjs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop fixture (Boat local files)"
+  },
+  {
+    "path": "scripts/mcp-test-server/boat-local-files.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with boat-local-files.mjs; mock-agents/eval self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/capture-http.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop fixture capture"
+  },
+  {
+    "path": "scripts/mcp-test-server/http-server.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop HTTP MCP fake"
+  },
+  {
+    "path": "scripts/mcp-test-server/http-server.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with http-server.mjs; mock-agents/eval self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/stress/desktop.mjs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "per-area story phrases in eval/desktop",
+    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only desktop steps use"
+  },
+  {
+    "path": "scripts/measure-auth.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "measurement story in eval/desktop",
+    "note": "AMBIGUOUS: probe, not run by CI"
+  },
+  {
+    "path": "scripts/measure-subscription-bytes.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "measurement story in eval/desktop",
+    "note": "AMBIGUOUS: probe"
+  },
+  {
+    "path": "scripts/measure-subscription-bytes.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with module",
+    "note": "AMBIGUOUS"
+  },
+  {
+    "path": "scripts/smoke-auth.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (local auth lifecycle)"
+  },
+  {
+    "path": "scripts/smoke-windows-private-files.ts",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (Windows lane)",
+    "note": "AMBIGUOUS: Windows-only runtime check"
+  },
+  {
+    "path": "verification/conversation/README.md",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop README",
+    "note": "doc"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/PR_DESCRIPTION.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/README.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/background.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/checks.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/README.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-fixed.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-probe.py",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-restored.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-reverted.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-wait-mutant.diff",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/architecture-tests.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/architecture.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/background.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/binary-tests.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-both-control.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-control.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-pool-vm.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-vm-before.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-vm-combined.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-vm-webkit.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/checks.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-7e05-first-failure.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-7e05-jobs.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-a851-first-failure.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-a851-jobs.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/cli.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/clippy.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/complete-vm-background-chromium-16.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/container-zombie.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-full-bare.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-full.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-vm-raised.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-webkit.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/driver-format.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/driver-lint.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-chromium-repeat.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-chromium.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-cli-sha256.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-reaped.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-reaped.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/loopback-background.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/loopback-background.py",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/mcp-pool-vm.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/pool-control.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/pool-vm.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/preview-fixed.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/preview-restored.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/preview-reverted.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/prior-pool-control.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/prior-pool-vm.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-chromium-18.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-chromium-23.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-chromium-37.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-webkit-18.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-webkit-23.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-webkit-37.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/review-node.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/runtime-settings.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/rustfmt.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/source-manifest.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ssh-adapter.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ssh-vm-after.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/subreaper-control.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/table-preview-probe.py",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/vm-raised.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/with-subreaper.py",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/workspaces.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-selection-clippy.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/cli.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/architecture-tests.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/architecture.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/background.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/browser-default.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/browser-default.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/browser-raised.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/browser-raised.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/checks.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/cli.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/clippy.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/default-vm-background-chromium-19.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/default-vm-background-webkit-19.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/disk-recovery.txt",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/driver-tests.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/format-all.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/format-js.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/format.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/helper-binary.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/js-tests.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/lint.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-chromium-18.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-chromium-23.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-chromium-37.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-webkit-18.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-webkit-23.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-webkit-37.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/browser.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/browser.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/integration.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/results.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/sources.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/startup-stop.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/startup-stop.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/vm-admission.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/review.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/ssh-environment.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/verified-sources.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/windows-imports-clippy.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/windows-imports.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/followup/workspaces.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/helper-binary.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/eof-cancellation.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/eof-cancellation.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/exact-shell-arguments.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/exact-shell-arguments.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/results.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/socket-output.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/socket-output.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/terminal-evidence.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/terminal-evidence.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-admission.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-admission.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-in-use.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-in-use.patch",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/socket-before-fix.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ssh-environment.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/stdin-before-fix.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/verified-sources.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/vm-stress-raised.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/workspaces.log",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/fixture-state.test.ts",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop fixture self-test"
+  },
+  {
+    "path": "verification/conversation/fixture-state.ts",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/fixture.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/fixture.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/lease-fixture.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/lease-fixture.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/lifetime-counters.test.tsx",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop fixture self-test"
+  },
+  {
+    "path": "verification/conversation/lifetime-counters.ts",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/lifetime-fixture.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/lifetime-fixture.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/provider-alpha.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop",
+    "note": "AMBIGUOUS: provider-alpha.md is a provider note"
+  },
+  {
+    "path": "verification/conversation/user-flow-ordering.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/user-flow-ordering.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/conversation/vite.config.ts",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/alpha-stress/reply.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/app-review/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/app-review/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/attachments-races/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/attachments-races/vite.config.ts",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/chat-details/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/chat-details/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/clock-snapshots/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/clock-snapshots/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/linux-linger/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/linux-linger/vite.config.ts",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/message-sync/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/message-sync/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/message-sync/vite.config.ts",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/onboarding-readiness/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/onboarding-readiness/vite.config.ts",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/panel-list-follow/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/panel-list-follow/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/published-files/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/published-files/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/resource-read/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/send-failure/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/send-failure/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/settings-action-owners/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/settings-action-owners/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/ssh-hosts/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/ssh-hosts/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/terminal-resume/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/terminal-resume/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-notes/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-notes/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-unreadable/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-unreadable/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/user-attachments/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/fixtures/user-attachments/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture page in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/alpha-perf.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "perf story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/ambient-overview.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/app-review.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/attachments-races.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/browser-window.swift",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop native helper (native-browser-pane)"
+  },
+  {
+    "path": "verification/desktop/scripts/chat-details-shots.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "shot story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/chat-details.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/chat-list-cost.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "perf story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/clock-snapshots.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/cloud-preview/boat-gateway.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story/fixture in eval/desktop (cloud preview forward)"
+  },
+  {
+    "path": "verification/desktop/scripts/cloud-preview/drive-tab.mjs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story/fixture in eval/desktop (cloud preview forward)"
+  },
+  {
+    "path": "verification/desktop/scripts/cloud-preview/fixture.mjs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story/fixture in eval/desktop (cloud preview forward)"
+  },
+  {
+    "path": "verification/desktop/scripts/cloud-preview/native.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story/fixture in eval/desktop (cloud preview forward)"
+  },
+  {
+    "path": "verification/desktop/scripts/coherence.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop shot runner (keep CLI for visual-coherence-review agent)"
+  },
+  {
+    "path": "verification/desktop/scripts/columns.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/committed-transcript.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/conversation-unread.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/covers.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/demo.mjs",
+    "kind": "runner",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop demo story or tools (ambiguous: `pnpm demo` is a presenter tool, not a test)"
+  },
+  {
+    "path": "verification/desktop/scripts/drag.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/fixtures/resume-probe.sh",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture in eval/desktop (terminal resume)"
+  },
+  {
+    "path": "verification/desktop/scripts/focus.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/gateway-pairing.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/gateway-states.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/gateway-window.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/github-live-events.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/icon-buttons.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/layout-shift.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "perf story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lease-details.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/adopted-pill.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/alpha-gateway.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/alpha-gateway.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/alpha-gateway.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/app-caption.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/coherence-screens.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/coherence.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/coherence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/coherence.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-plan.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-plan.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/demo-plan.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-seed.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-window.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-window.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/demo-window.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-cloudflared.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "World fixture in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fd-targets.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fd-targets.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/fd-targets.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/hover-state.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/hover-state.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/hover-state.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/layout-shift.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/layout-shift.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/layout-shift.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/mdns-probe.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/mdns-probe.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/mdns-probe.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/overview-keyboard.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/overview-keyboard.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/overview-keyboard.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/pane-settlement.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/pane-settlement.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/pane-settlement.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/resource-read-observer.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/review-notices.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/review-notices.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/review-notices.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/seeded-load.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/seeded-load.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/seeded-load.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/selectors/desktop.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "page objects in eval/desktop",
+    "note": "split out of its parent file: selectors only desktop files use"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/session-row-menu.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/session-row-menu.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/session-row-menu.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/session-row-target.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/settings-tabs.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/settings-tabs.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/settings-tabs.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/startup-sample.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/startup-sample.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/startup-sample.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop",
+    "note": "split out of its parent file: stress helpers only desktop files use"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/tunnel-restart-observation.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with tunnel step; re-home assertion as eval/desktop story or eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/linked-devices.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/linux-linger.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/load-fallback.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/local-tab-lifetimes.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/mcp-apps-gateway.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/mcp-apps.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/mcp-servers-gateway.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/message-sync.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "perf story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/native-browser-pane.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/onboarding-readiness.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/page-load-regression/README.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (page-load regression)"
+  },
+  {
+    "path": "verification/desktop/scripts/page-load-regression/host.rs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (page-load regression)"
+  },
+  {
+    "path": "verification/desktop/scripts/page-load-regression/probe.rs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (page-load regression)"
+  },
+  {
+    "path": "verification/desktop/scripts/page-load-regression/run.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (page-load regression)"
+  },
+  {
+    "path": "verification/desktop/scripts/page-load-regression/state_main.rs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (page-load regression)"
+  },
+  {
+    "path": "verification/desktop/scripts/panel-list-follow.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/perf-budget.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "perf story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/published-files.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/resize-observers.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/resource-read-regression.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (harness regression)"
+  },
+  {
+    "path": "verification/desktop/scripts/responsive.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/safe-area.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/send-failure.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/session-rows.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/settings-action-owners.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/settings-page.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/shared-controls.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/smoke.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (smoke)"
+  },
+  {
+    "path": "verification/desktop/scripts/ssh-hosts-shots.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "shot story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/startup-load.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "perf story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/appCredentials.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/appDesktop.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/appMode.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/apps.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/aside.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/attach.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (placeholder P2-3: build there or drop)",
+    "note": "STUB not built"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/browserTab.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/chatDetails.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/cloudbox.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/composer.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/control.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/delete.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/github.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/huddle.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/inputFiles.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/largeApp.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/launch.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/linking.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/longChat.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/mcp.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/menu.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/menuPanel.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/namespaceLock.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/outsideKey.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/panel.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/passphrase.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/paste.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/picker.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/projectPlace.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/publish.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/remoteHost.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/rename.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/restore.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/resume.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/run.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/seeThrough.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/sidebarView.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/storeReset.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/swipe.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/table.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/teamGithubApp.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/terminal.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/touchId.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/trace.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/transcriptView.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/tunnel.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/upgrade.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/voice.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/webLogin.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/wideIndex.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/window.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/zoom.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/talk-permission-handoff.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (voice)"
+  },
+  {
+    "path": "verification/desktop/scripts/terminal-overview.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/tool-disclosure.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/transcript-notes.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/transcript-unreadable.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/user-attachments.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/user-flow-ordering.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/vault.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/widgets.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/workspace-load.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "perf story in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/specs/test_cloud_forward.py",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (spec-test linked)",
+    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
+  },
+  {
+    "path": "verification/desktop/specs/test_native_browser_pane.py",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (spec-test linked)",
+    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
+  },
+  {
+    "path": "verification/desktop/specs/test_preview_capabilities.py",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (spec-test linked)",
+    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
+  },
+  {
+    "path": "verification/host-service/fake-hosts.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "World fixture in eval/desktop"
+  },
+  {
+    "path": "verification/host-service/fake-ssh.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "World fixture in eval/desktop"
+  },
+  {
+    "path": "verification/host-service/fake-systemctl.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "World fixture in eval/desktop"
+  },
+  {
+    "path": "verification/host-service/host-service.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/host-service/remote-host.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
+    "path": "verification/native-device/README.md",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/check-joined-record.swift",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/check-paired.swift",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/check-product-request.swift",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/check-saved.swift",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/check-simulator.swift",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/check-submit-lane.swift",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/check-worker.swift",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/specs/browser/browser.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "feature spec stays under design/ or moves beside eval/desktop",
+    "note": "AMBIGUOUS: a spec, not a test"
+  },
+  {
+    "path": "verification/specs/cloud-previews.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "feature spec stays under design/ or moves beside eval/desktop",
+    "note": "AMBIGUOUS: a spec, not a test"
+  }
+]

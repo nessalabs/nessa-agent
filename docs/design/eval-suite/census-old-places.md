@@ -1,27 +1,27 @@
 # Eval suite census: old places
 
-Read at nessa-agent ea562d80 (2026-12-07). Part of the [evaluation suite](../eval-suite.md) contract. Areas named turns, enterprise, sharing, issues, apps, devices and window below map to the four suite folders: sharing goes to `enterprise/`; apps, devices and window go to `desktop/`.
+Read at nessa-agent ea562d80 (2026-12-07). Part of the [evaluation suite](../eval-suite.md) contract. The lists use only the four suite areas (`turns`, `enterprise`, `issues`, `desktop`) and the phases `A1` to `A4` and `final`; the names of these come from [`verification/eval/src/layout.ts`](../../../verification/eval/src/layout.ts).
 
-Saurav's rule: every e2e-like test ends up under `verification/eval/`, and the old places are deleted. The machine-readable list is [`verification/eval/census/old-places.json`](../../../verification/eval/census/old-places.json): one entry per old file or folder, with its kind, its area, what replaces it and who deletes it. `scripts/architecture/eval-old-places.mjs` holds the list to the tree: a new file in an old place fails, and so does a listed file that no longer exists, so the list shrinks with every deletion until it is empty.
+Saurav's rule: every e2e-like test ends up under `verification/eval/`, and the old places are deleted. The machine-readable lists are one per area, `verification/eval/<area>/old-places.json` ([turns](../../../verification/eval/turns/old-places.json), [enterprise](../../../verification/eval/enterprise/old-places.json), [issues](../../../verification/eval/issues/old-places.json), [desktop](../../../verification/eval/desktop/old-places.json)), and one for shared pieces, [`verification/eval/census/old-places.json`](../../../verification/eval/census/old-places.json): one entry per old file, with its kind, its area, what replaces it and who deletes it. Only the open PR evidence store `verification/desktop/evidence/**` and the bridge `verification/eval/legacy/**` are listed as folders; every other folder is listed file by file. `scripts/architecture/eval-old-places.mjs` holds the lists to the tree: a new file in an old place fails, an entry added against the merge base fails, and so does a listed file that no longer exists, so the lists shrink with every deletion until they are empty.
 
-**Who deletes what.** `A1` to `A4` are the area threads (turns, enterprise, issues, desktop); each deletes its own entries in the pull request that moves them in. `last-area` entries are shared pieces (the runners, `scenarios/stress.mjs`, `stress-shared.mjs`, `selectors.mjs`, the scripted agent, the bridge in `verification/eval/legacy/`): whichever area pull request empties the last `legacy.json` deletes them, which the same architecture check enforces.
+**Who deletes what.** `A1` to `A4` are the area threads (turns, enterprise, issues, desktop); each deletes the entries in its own list in the pull request that moves them in, and no area pull request edits another area's list. `final` entries, all in the census list, are shared pieces (the runners, `scenarios/stress.mjs`, `stress-shared.mjs`, `selectors.mjs`, the scripted agent, the bridge in `verification/eval/legacy/`, and files other areas' files still import): one cleanup pull request after the last area deletes them. Until then the bridge stays even when every `legacy.json` is empty; once the bridge is gone, every `legacy.json` must be empty.
 
-| Area | Deleted by its area | Deleted last | Total |
+| Area | Deleted by its area (own list) | Deleted in `final` (census list) | Total |
 |---|---:|---:|---:|
-| turns | 109 | 5 | 114 |
-| core | 0 | 113 | 113 |
-| desktop | 246 | 29 | 275 |
-| enterprise | 127 | 19 | 146 |
+| turns | 140 | 6 | 146 |
+| enterprise | 129 | 20 | 149 |
 | issues | 18 | 0 | 18 |
-| **all** | | | **666** |
+| desktop | 391 | 29 | 420 |
+| core | 0 | 114 | 114 |
+| **all** | **678** | **169** | **847** |
 
 | Kind | Files |
 |---|---:|
+| fixture | 265 |
 | step | 196 |
-| helper | 121 |
+| helper | 122 |
 | check | 107 |
 | unit-test-of-harness | 102 |
-| fixture | 85 |
 | fake | 22 |
 | runner | 20 |
 | starter | 9 |
@@ -62,8 +62,8 @@ Saurav's rule: every e2e-like test ends up under `verification/eval/`, and the o
 | .github/workflows/local-auth.yml:115-116,375,379,1409 | changes / required-checks | `stress`, `stress_shards` outputs and `conversation-stress` in required-checks needs |
 | .github/workflows/conversation-stress-load.yml:77,171,179 | load | `pnpm test:e2e:stress` at load; `pnpm test:e2e:chaos` |
 | .github/workflows/canonical-browser-verification.yml:22,58,65,71 | browsers | `vds/user-flow-ordering.mjs`, `vds/settings-action-owners.mjs`, `pnpm test:e2e:scripted` |
-| .github/workflows/store-contract.yml:21,66 | store-contract | `vds/two-replica.mjs --only leaderKill,...` (pair steps) |
-| .github/workflows/store-contract.yml:69 | store-contract | `vds/enterprise-chaos.mjs --only leaderKill,sandboxCrash,runnerZombie,lostStart` |
+| .github/workflows/store-contract.yml:65-70 | store-contract | `vds/two-replica.mjs --only` the `pair` steps of `enterprise/legacy.json` |
+| .github/workflows/store-contract.yml:73-77 | store-contract | `vds/enterprise-chaos.mjs --only` the `chaosActions` of `enterprise/legacy.json` |
 | .github/workflows/gateway-scale.yml:41,72 | scale | `pnpm test:scale` (scripts/scale/gateway-scale.mjs) |
 | .github/workflows/agent-launch.yml:20,46 | pinned-agents | `scripts/agent-launch/pinned-agents.test.mjs` (AMBIGUOUS) |
 | .github/workflows/visual-review.yml:27 | review | `scripts/visual-review/check.mjs` (tooling; not moved) |

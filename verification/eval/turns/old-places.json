@@ -1,0 +1,1010 @@
+[
+  {
+    "path": "scripts/agent-launch/pinned-agents.test.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (pinned agents launch)",
+    "note": "AMBIGUOUS: agent-launch.yml:46; launches real pinned agents"
+  },
+  {
+    "path": "scripts/agents/smoke-native-downloads.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (native downloads)"
+  },
+  {
+    "path": "scripts/conversation-smoke/claude-acp-fixture.mjs",
+    "kind": "stand-in",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (smoke-conversation)"
+  },
+  {
+    "path": "scripts/conversation-smoke/claude-acp-fixture.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with module"
+  },
+  {
+    "path": "scripts/conversation-smoke/evidence.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (smoke-conversation)"
+  },
+  {
+    "path": "scripts/conversation-smoke/evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with module"
+  },
+  {
+    "path": "scripts/conversation-smoke/runtime.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (smoke-conversation)"
+  },
+  {
+    "path": "scripts/conversation-smoke/runtime.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with module"
+  },
+  {
+    "path": "scripts/conversation-smoke/tiny-png.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (smoke-conversation)"
+  },
+  {
+    "path": "scripts/conversation-smoke/tiny-png.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with module"
+  },
+  {
+    "path": "scripts/e2e-agent.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (real harness lane)"
+  },
+  {
+    "path": "scripts/mcp-test-server/live-check.mjs",
+    "kind": "runner",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "live-lane story in eval/turns"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/stress/turns.mjs",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "per-area story phrases in eval/turns",
+    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only turns steps use"
+  },
+  {
+    "path": "scripts/smoke-connect.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (connect and server.health)",
+    "note": "run only by pnpm server:smoke and turns/legacy.json checks; nothing imports it"
+  },
+  {
+    "path": "scripts/smoke-conversation.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "scripts/smoke-install-agent.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (install-agent)"
+  },
+  {
+    "path": "verification/agents/golden-capture.mjs",
+    "kind": "runner",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns golden capture story"
+  },
+  {
+    "path": "verification/agents/golden.rs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens/golden.rs (5 #[path] users must move)",
+    "note": "AMBIGUOUS: compiled into crates via #[path]"
+  },
+  {
+    "path": "verification/agents/golden/agent-names.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/error-classification.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/error-frames.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/permission-rule-sources.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/process-antigravity.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/process-claude.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/process-codex.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/process-kiro.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/process-opencode.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/sandbox-launch.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/golden/saved-usage-limit-provider.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/goldens",
+    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
+  },
+  {
+    "path": "verification/agents/recordings/antigravity-1.5.25.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/recordings / mock-agents",
+    "note": "AMBIGUOUS: read by nessa-sdk tests and scripted-frames.mjs"
+  },
+  {
+    "path": "verification/agents/recordings/antigravity-usage-1.5.25.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns/recordings / mock-agents",
+    "note": "AMBIGUOUS: read by nessa-sdk tests and scripted-frames.mjs"
+  },
+  {
+    "path": "verification/desktop/fixtures/approval-deadline/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/approval-deadline/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/approval-deadline/state.ts",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/mode-publication/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/mode-publication/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/native-hooks-on/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/native-hooks-on/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/native-hooks-on/vite.config.ts",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/panel.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/panel.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/refused-messages/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/refused-messages/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/runtime-copy/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/runtime-copy/vite.config.ts",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/style-writer/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/style-writer/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/turn-outcomes/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/turn-outcomes/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/usage-limit/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/fixtures/usage-limit/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "fixture page in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/approval-deadline.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/command-order.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/approval-deadline-state.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with approval-deadline fixture state; re-home assertion as eval/turns story or eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/raise-evidence.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "helper in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/raise-evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with lib/raise-evidence.mjs (eval/turns self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/selectors/turns.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "page objects in eval/turns",
+    "note": "split out of its parent file: selectors only turns files use"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-native-context.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "helper in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-native-context.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with lib/stress-native-context.mjs (eval/turns self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-parent-stop.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "helper in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-parent-stop.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with lib/stress-parent-stop.mjs (eval/turns self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-shared/turns.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "helper in eval/turns",
+    "note": "split out of its parent file: stress helpers only turns files use"
+  },
+  {
+    "path": "verification/desktop/scripts/mode-publication.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/parent-stop.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (merge with stress step parent-stop)"
+  },
+  {
+    "path": "verification/desktop/scripts/provider-sign-in.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/question-pages.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/refused-messages.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/runtime-copy.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/scripted-scenarios.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/accessRequest.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/accountLaunch.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/agentAccounts.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/agentPlan.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/ask.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/await.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/background.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/changes.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/channel.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/close.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/coordinator.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/delegate.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/drift.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/fail.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/failedControl.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/fresh.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/handoff.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/large.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/long.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/mockAgents.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/model.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/notice.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/parent-stop.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/park.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/permission.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/provenance.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/providerConversation.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/question.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/raise.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/refused-access.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/restart.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/retryRow.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/retrySpent.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/reviews.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/settledResubmit.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/signIn.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/steer.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/stop.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/stream.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/style.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/switch.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/unsigned.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/usageLimit.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/waitingRow.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/watch.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/withdraw.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/style-writer.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns (channel style writer)"
+  },
+  {
+    "path": "verification/desktop/scripts/subagents.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/turn-outcomes.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/desktop/scripts/usage-limit.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "story in eval/turns"
+  },
+  {
+    "path": "verification/hook-behavior/.gitignore",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with verification/hook-behavior/",
+    "note": "added to the census list: the hook-behavior runners' ignore file"
+  },
+  {
+    "path": "verification/hook-behavior/README.md",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns helper"
+  },
+  {
+    "path": "verification/hook-behavior/evidence.py",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns helper"
+  },
+  {
+    "path": "verification/hook-behavior/evidence/claude/live-acp-test.log",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/hook-behavior/evidence/claude/rows.jsonl",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/hook-behavior/evidence/claude/summary.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/hook-behavior/evidence/codex/rows.jsonl",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/hook-behavior/evidence/codex/summary.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/hook-behavior/evidence/opencode/rows.jsonl",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/hook-behavior/evidence/opencode/summary.json",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/hook-behavior/hook_cmd.py",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns fixture",
+    "note": "AMBIGUOUS: crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs reads hook_cmd.py"
+  },
+  {
+    "path": "verification/hook-behavior/lib.sh",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns helper"
+  },
+  {
+    "path": "verification/hook-behavior/opencode_plugin.mjs",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns fixture"
+  },
+  {
+    "path": "verification/hook-behavior/run-claude.sh",
+    "kind": "runner",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "live-lane story in eval/turns (real harness hooks)"
+  },
+  {
+    "path": "verification/hook-behavior/run-codex.sh",
+    "kind": "runner",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "live-lane story in eval/turns (real harness hooks)"
+  },
+  {
+    "path": "verification/hook-behavior/run-opencode.sh",
+    "kind": "runner",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "live-lane story in eval/turns (real harness hooks)"
+  },
+  {
+    "path": "verification/hook-behavior/scripted_openai.py",
+    "kind": "fake",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "eval/turns fake"
+  }
+]

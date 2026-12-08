@@ -161,6 +161,43 @@ test("a stress step after a stop is not run, and a broken run fails the steps th
   })
 })
 
+test("a kind whose every step was skipped is unknown, not passed; negative control: a step that held passes", () => {
+  const skipped = stressResults(
+    ["orgLink", "usageTab"],
+    outcome(0, {
+      results: [
+        { name: "000 orgLink", skipped: "dev server only", failures: [] },
+        { name: "001 orgLink codex", skipped: true, failures: [] },
+        { name: "002 usageTab", skipped: true, failures: [] },
+        { name: "003 usageTab", ok: true, failures: [] },
+        { name: "background", skipped: "dev server only" },
+      ],
+    }),
+  )
+  assert.deepEqual(skipped.get("orgLink"), {
+    status: "unknown",
+    reason: "skipped: dev server only; 001 orgLink codex",
+  })
+  assert.deepEqual(skipped.get("usageTab"), { status: "passed" })
+})
+
+test("steps numbered from 1000 on are still read as steps of their kind", () => {
+  const results = stressResults(
+    ["orgLink"],
+    outcome(1, {
+      results: [
+        { name: "999 orgLink", ok: true, failures: [] },
+        { name: "1000 orgLink", ok: false, failures: ["broke late"] },
+      ],
+    }),
+  )
+  assert.deepEqual(results.get("orgLink"), {
+    status: "failed",
+    message: "1 of 2 did not hold",
+    detail: "1000 orgLink\nbroke late",
+  })
+})
+
 test("a stress runner that could not run, or wrote nothing, says so for every kind", () => {
   assert.deepEqual(stressResults(["a"], outcome(2)).get("a"), {
     status: "unknown",

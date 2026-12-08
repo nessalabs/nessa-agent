@@ -79,6 +79,7 @@
     "verification/desktop/scripts/two-window-chat.mjs"
   ],
   "chaos": ["enterprise"],
+  "chaosActions": ["leaderKill", "sandboxCrash", "runnerZombie", "lostStart"],
   "nested": [],
   "placeholders": [
     "costLimitHard",

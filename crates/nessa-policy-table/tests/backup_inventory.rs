@@ -3,7 +3,7 @@ use nessa_backup::application::{
     InventoryFacts, RestoreAction, RestoreFacts, RestorePolicyEvaluator,
 };
 use nessa_backup::infrastructure::CedarInventoryPolicy;
-use nessa_policy_table::{check, Change, Decision, Row};
+use nessa_policy_table::{check, policies, Change, Decision, Row};
 
 const SCHEMA: &str = include_str!("../../nessa-backup/src/infrastructure/cedar/schema.json");
 const POLICIES: &str = include_str!("../../nessa-backup/src/infrastructure/cedar/policies.cedar");
@@ -131,4 +131,30 @@ fn the_backup_table_catches_every_mutant_but_the_redundant_forbids() {
         .collect();
     assert_eq!(refusals.len(), 8);
     assert_eq!(survivors, refusals);
+}
+
+#[test]
+fn the_splitter_finds_the_policies_cedar_parses() {
+    let cedar: cedar_policy::PolicySet = POLICIES.parse().expect("the backup policies parse");
+    let mut from_cedar: Vec<(String, bool)> = cedar
+        .policies()
+        .map(|policy| {
+            (
+                policy.annotation("id").unwrap_or_default().to_string(),
+                policy.effect() == cedar_policy::Effect::Permit,
+            )
+        })
+        .collect();
+    let mut from_splitter: Vec<(String, bool)> = policies(POLICIES)
+        .into_iter()
+        .map(|policy| {
+            (
+                policy.id.unwrap_or_default(),
+                policy.effect == nessa_policy_table::Effect::Permit,
+            )
+        })
+        .collect();
+    from_cedar.sort();
+    from_splitter.sort();
+    assert_eq!(from_splitter, from_cedar);
 }

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process"
-import { readdirSync, readFileSync } from "node:fs"
+import { readdirSync, readFileSync, readlinkSync } from "node:fs"
 import type { ChildProcessHandle, ExitStatus, RunResult } from "./api.ts"
 
 export const WORLD_TAG = "NESSA_EVAL_WORLD"
@@ -17,11 +17,16 @@ export type TaggedProcess = {
   readonly command: string
 }
 
+export type Search = {
+  readonly tag: string
+  readonly root?: string
+}
+
 export type ProcessPort = {
   spawn(request: SpawnRequest): ChildProcessHandle
   signalGroup(groupId: number, signal: NodeJS.Signals): boolean
   signal(pid: number, signal: NodeJS.Signals): boolean
-  tagged(tag: string): readonly TaggedProcess[]
+  left(search: Search): readonly TaggedProcess[]
   run(
     command: string,
     args: readonly string[],
@@ -42,31 +47,48 @@ function send(target: number, signal: NodeJS.Signals): boolean {
   }
 }
 
-function linuxTagged(entry: string): readonly TaggedProcess[] {
+function readOr(read: () => string): string {
+  try {
+    return read()
+  } catch {
+    return ""
+  }
+}
+
+function under(root: string | undefined, text: string): boolean {
+  if (root === undefined || text === "") return false
+  return text === root || text.includes(`${root}/`)
+}
+
+function linuxLeft(entry: string, root: string | undefined): readonly TaggedProcess[] {
   const found: TaggedProcess[] = []
   for (const name of readdirSync("/proc")) {
     if (!/^\d+$/.test(name)) continue
     const pid = Number(name)
     if (pid === process.pid) continue
-    try {
-      const environ = readFileSync(`/proc/${name}/environ`, "utf8").split("\0")
-      if (!environ.includes(entry)) continue
-      const stat = readFileSync(`/proc/${name}/stat`, "utf8")
-      const state = stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3)
-      if (state === "Z" || state === "X") continue
-      const command = readFileSync(`/proc/${name}/cmdline`, "utf8")
-        .split("\0")
-        .join(" ")
-        .trim()
-      found.push({ pid, command })
-    } catch {
-      continue
-    }
+    const command = readOr(() => readFileSync(`/proc/${name}/cmdline`, "utf8"))
+      .split("\0")
+      .join(" ")
+      .trim()
+    const tagged = readOr(() => readFileSync(`/proc/${name}/environ`, "utf8"))
+      .split("\0")
+      .includes(entry)
+    const rooted =
+      under(root, command) ||
+      under(
+        root,
+        readOr(() => readlinkSync(`/proc/${name}/cwd`)),
+      )
+    if (!tagged && !rooted) continue
+    const stat = readOr(() => readFileSync(`/proc/${name}/stat`, "utf8"))
+    const state = stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3)
+    if (stat === "" || state === "Z" || state === "X") continue
+    found.push({ pid, command })
   }
   return found
 }
 
-function macTagged(entry: string): readonly TaggedProcess[] {
+function macLeft(entry: string, root: string | undefined): readonly TaggedProcess[] {
   const listed = spawnSync("ps", ["-axeww", "-o", "pid=,stat=,command="], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -80,7 +102,7 @@ function macTagged(entry: string): readonly TaggedProcess[] {
     if (!match) continue
     const pid = Number(match[1])
     if (pid === process.pid || match[2].startsWith("Z")) continue
-    if (!match[3].split(/\s+/).includes(entry)) continue
+    if (!match[3].split(/\s+/).includes(entry) && !under(root, match[3])) continue
     found.push({ pid, command: match[3] })
   }
   return found
@@ -130,11 +152,11 @@ export function systemProcesses(): ProcessPort {
       if (!Number.isInteger(pid) || pid <= 0) return false
       return send(pid, signal)
     },
-    tagged(tag) {
+    left({ tag, root }) {
       const entry = `${WORLD_TAG}=${tag}`
       if (process.platform === "win32")
         throw new Error("the process sweep runs on Linux and macOS only")
-      return process.platform === "linux" ? linuxTagged(entry) : macTagged(entry)
+      return process.platform === "linux" ? linuxLeft(entry, root) : macLeft(entry, root)
     },
     run(command, args, env, tag) {
       const result = spawnSync(command, [...args], {

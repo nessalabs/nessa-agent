@@ -1,61 +1,18 @@
 [
   {
-    "path": "scripts/agent-launch/pinned-agents.test.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns (pinned agents launch)",
-    "phase": "A1",
-    "note": "AMBIGUOUS: agent-launch.yml:46; launches real pinned agents"
-  },
-  {
-    "path": "scripts/agents/smoke-native-downloads.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns (native downloads)",
-    "phase": "A1"
-  },
-  {
     "path": "scripts/chaos-prerequisites.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
+    "phase": "final",
     "replacement": "eval CI self-test",
-    "phase": "last-area",
     "note": "tests the chaos workflow guard"
-  },
-  {
-    "path": "scripts/conversation-smoke/claude-acp-fixture.mjs",
-    "kind": "stand-in",
-    "area": "turns",
-    "replacement": "story in eval/turns (smoke-conversation)",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/conversation-smoke/claude-acp-fixture.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with module",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/conversation-smoke/evidence.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "story in eval/turns (smoke-conversation)",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/conversation-smoke/evidence.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with module",
-    "phase": "A1"
   },
   {
     "path": "scripts/conversation-smoke/reviews.mjs",
     "kind": "helper",
     "area": "turns",
-    "replacement": "story in eval/turns (smoke-conversation) (replacement in E7; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/live-check.mjs",
       "scripts/smoke-conversation.mjs",
@@ -67,211 +24,40 @@
     "importer_count": 31
   },
   {
-    "path": "scripts/conversation-smoke/runtime.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "story in eval/turns (smoke-conversation)",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/conversation-smoke/runtime.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with module",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/conversation-smoke/tiny-png.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "story in eval/turns (smoke-conversation)",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/conversation-smoke/tiny-png.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with module",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-app-host.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/apps",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-app-package.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/apps",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-build.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval core native build resolve",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-build.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-evidence.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval core evidence",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-evidence.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-fixture.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval/window fixture",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-fixture.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-launch.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-processes.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval core process cleanup",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-processes.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native lane"
-  },
-  {
     "path": "scripts/desktop/native-smoke-provider.mjs",
     "kind": "helper",
     "area": "core",
+    "phase": "final",
     "replacement": "mock-agents (native lane)",
-    "phase": "last-area",
     "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-provider.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-webdriver.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval core native driver",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-webdriver.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-window-smoke.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/window",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/updater-harness.mjs",
-    "kind": "starter",
-    "area": "desktop",
-    "replacement": "story in eval/devices (upgrade)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: release tooling"
-  },
-  {
-    "path": "scripts/desktop/updater-harness.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS"
-  },
-  {
-    "path": "scripts/e2e-agent.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns (real harness lane)",
-    "phase": "A1"
   },
   {
     "path": "scripts/e2e-verdict.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core verdict",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "eval core verdict"
   },
   {
     "path": "scripts/e2e-verdict.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "eval core self-test",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "eval core self-test"
   },
   {
     "path": "scripts/mcp-test-server/README.md",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval/README (mock-agents)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "eval/README (mock-agents)"
   },
   {
     "path": "scripts/mcp-test-server/acp-launch-recorder.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core recorder (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)",
     "importers": ["verification/desktop/scripts/lib/gateway-stack.mjs"],
     "importer_count": 1
   },
@@ -279,8 +65,8 @@
     "path": "scripts/mcp-test-server/acp-recorder.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core recorder (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/acp-launch-recorder.mjs",
       "scripts/mcp-test-server/acp-recorder.test.mjs",
@@ -294,36 +80,15 @@
     "path": "scripts/mcp-test-server/acp-recorder.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with acp-recorder.mjs; mock-agents/eval self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "scripts/mcp-test-server/boat-local-files.mjs",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "eval/devices fixture (Boat local files)",
-    "phase": "A4"
-  },
-  {
-    "path": "scripts/mcp-test-server/boat-local-files.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with boat-local-files.mjs; mock-agents/eval self-test",
-    "phase": "A4"
-  },
-  {
-    "path": "scripts/mcp-test-server/capture-http.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval/apps fixture capture",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with acp-recorder.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/evidence.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core evidence (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/evidence.test.mjs",
       "scripts/mcp-test-server/live-check.mjs",
@@ -338,43 +103,43 @@
     "path": "scripts/mcp-test-server/evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with evidence.mjs; mock-agents/eval self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with evidence.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
   },
   {
-    "path": "scripts/mcp-test-server/fixtures/**",
+    "path": "scripts/mcp-test-server/fixtures/codex-config.expected.json",
     "kind": "fixture",
     "area": "core",
-    "replacement": "mock-agents fixtures",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents fixtures"
   },
   {
-    "path": "scripts/mcp-test-server/http-server.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "replacement": "eval/apps HTTP MCP fake",
-    "phase": "A4"
+    "path": "scripts/mcp-test-server/fixtures/codex-config.toml",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents fixtures"
   },
   {
-    "path": "scripts/mcp-test-server/http-server.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with http-server.mjs; mock-agents/eval self-test",
-    "phase": "A4"
+    "path": "scripts/mcp-test-server/fixtures/http-frames.json",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents fixtures"
   },
   {
-    "path": "scripts/mcp-test-server/live-check.mjs",
-    "kind": "runner",
-    "area": "turns",
-    "replacement": "live-lane story in eval/turns",
-    "phase": "A1"
+    "path": "scripts/mcp-test-server/local-gateway.d.mts",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with local-gateway.mjs"
   },
   {
     "path": "scripts/mcp-test-server/local-gateway.mjs",
     "kind": "starter",
     "area": "core",
-    "replacement": "World fixture (gateway) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture (gateway) (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/live-check.mjs",
       "scripts/mcp-test-server/local-gateway.test.mjs",
@@ -389,15 +154,15 @@
     "path": "scripts/mcp-test-server/local-gateway.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with local-gateway.mjs; mock-agents/eval self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with local-gateway.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/panel-pin.mjs",
     "kind": "fake",
     "area": "desktop",
-    "replacement": "eval/apps second MCP App fixture (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval/desktop second MCP App fixture (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/panel-pin.test.mjs",
       "verification/desktop/scripts/conversation-stress.mjs"
@@ -408,160 +173,135 @@
     "path": "scripts/mcp-test-server/panel-pin.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with panel-pin.mjs; mock-agents/eval self-test (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with panel-pin.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/scenarios.mjs",
     "kind": "fixture",
     "area": "core",
-    "replacement": "mock-agents scenarios",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents scenarios"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/demo.mjs",
     "kind": "fixture",
     "area": "desktop",
-    "replacement": "mock-agents scenario (demo)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents scenario (demo)"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/enterprise.mjs",
     "kind": "fixture",
     "area": "enterprise",
-    "replacement": "mock-agents scenario (enterprise)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents scenario (enterprise)"
   },
   {
-    "path": "scripts/mcp-test-server/scenarios/enterprise/**",
+    "path": "scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs",
     "kind": "fixture",
     "area": "enterprise",
-    "replacement": "mock-agents scenario (enterprise phases)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents scenario (enterprise phases)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/enterprise/P2-5b.mjs",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "mock-agents scenario (enterprise phases)"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/stress.mjs",
     "kind": "fixture",
     "area": "core",
-    "replacement": "mock-agents scenario + per-area story phrases",
-    "phase": "last-area"
-  },
-  {
-    "path": "scripts/mcp-test-server/scenarios/stress/desktop.mjs",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "per-area story phrases in eval/desktop",
-    "phase": "A4",
-    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only desktop steps use"
-  },
-  {
-    "path": "scripts/mcp-test-server/scenarios/stress/enterprise.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "per-area story phrases in eval/enterprise",
-    "phase": "A2",
-    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only enterprise steps use"
-  },
-  {
-    "path": "scripts/mcp-test-server/scenarios/stress/issues.mjs",
-    "kind": "fixture",
-    "area": "issues",
-    "replacement": "per-area story phrases in eval/issues",
-    "phase": "A3",
-    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only issues steps use"
+    "phase": "final",
+    "replacement": "mock-agents scenario + per-area story phrases"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/stress/shared.mjs",
     "kind": "fixture",
     "area": "core",
+    "phase": "final",
     "replacement": "mock-agents scenario + per-area story phrases",
-    "phase": "last-area",
     "note": "split out of its parent file: the stress scenario's phrases, sayings and turns used by more than one area, or by a file deleted last; merged by scenarios/stress.mjs"
-  },
-  {
-    "path": "scripts/mcp-test-server/scenarios/stress/turns.mjs",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "per-area story phrases in eval/turns",
-    "phase": "A1",
-    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only turns steps use"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/text-reply.json",
     "kind": "fixture",
     "area": "core",
-    "replacement": "mock-agents scenario",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents scenario"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/window.json",
     "kind": "fixture",
     "area": "core",
-    "replacement": "mock-agents scenario",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents scenario"
   },
   {
     "path": "scripts/mcp-test-server/scripted-agent.mjs",
     "kind": "stand-in",
     "area": "core",
-    "replacement": "mock-agents",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents"
   },
   {
     "path": "scripts/mcp-test-server/scripted-agent.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with scripted-agent.mjs; mock-agents/eval self-test",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with scripted-agent.mjs; mock-agents/eval self-test"
   },
   {
     "path": "scripts/mcp-test-server/scripted-frames.mjs",
     "kind": "stand-in",
     "area": "core",
-    "replacement": "mock-agents (frames)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents (frames)"
   },
   {
     "path": "scripts/mcp-test-server/scripted-frames.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with scripted-frames.mjs; mock-agents/eval self-test",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with scripted-frames.mjs; mock-agents/eval self-test"
   },
   {
     "path": "scripts/mcp-test-server/scripted-model.mjs",
     "kind": "fake",
     "area": "core",
-    "replacement": "mock-agents model provider",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents model provider"
   },
   {
     "path": "scripts/mcp-test-server/scripted-model.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with scripted-model.mjs; mock-agents/eval self-test",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with scripted-model.mjs; mock-agents/eval self-test"
   },
   {
     "path": "scripts/mcp-test-server/scripted-scenario.mjs",
     "kind": "stand-in",
     "area": "core",
-    "replacement": "mock-agents (scenario rule)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents (scenario rule)"
   },
   {
     "path": "scripts/mcp-test-server/scripted-scenario.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with scripted-scenario.mjs; mock-agents/eval self-test",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with scripted-scenario.mjs; mock-agents/eval self-test"
   },
   {
     "path": "scripts/mcp-test-server/server.mjs",
     "kind": "fake",
     "area": "core",
-    "replacement": "eval core mock MCP server (mcptest) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core mock MCP server (mcptest) (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/boat-local-files.mjs",
       "scripts/mcp-test-server/http-server.mjs",
@@ -576,816 +316,99 @@
     "path": "scripts/mcp-test-server/server.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with server.mjs; mock-agents/eval self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with server.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/stress-scenario.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "mock-agents self-test (scenarios/stress.mjs)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "mock-agents self-test (scenarios/stress.mjs)"
   },
   {
     "path": "scripts/mcp-test-server/version-review.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "mock-agents self-test",
-    "phase": "last-area"
-  },
-  {
-    "path": "scripts/measure-auth.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "measurement story in eval/devices",
-    "phase": "A4",
-    "note": "AMBIGUOUS: probe, not run by CI"
-  },
-  {
-    "path": "scripts/measure-subscription-bytes.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "measurement story in eval/window",
-    "phase": "A4",
-    "note": "AMBIGUOUS: probe"
-  },
-  {
-    "path": "scripts/measure-subscription-bytes.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with module",
-    "phase": "A4",
-    "note": "AMBIGUOUS"
-  },
-  {
-    "path": "scripts/scale/client-worker.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "scale story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "scripts/scale/gateway-scale.mjs",
-    "kind": "runner",
-    "area": "enterprise",
-    "replacement": "scale story in eval/enterprise",
-    "phase": "A2",
-    "note": "gateway-scale.yml"
-  },
-  {
-    "path": "scripts/smoke-auth.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices (local auth lifecycle)",
-    "phase": "A4"
-  },
-  {
-    "path": "scripts/smoke-connect.mjs",
-    "kind": "check",
-    "area": "core",
-    "replacement": "eval core smoke story (connect + server.health)",
-    "phase": "last-area"
-  },
-  {
-    "path": "scripts/smoke-conversation.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/smoke-install-agent.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns (install-agent)",
-    "phase": "A1"
-  },
-  {
-    "path": "scripts/smoke-windows-private-files.ts",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices (Windows lane)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: Windows-only runtime check"
+    "phase": "final",
+    "replacement": "mock-agents self-test"
   },
   {
     "path": "verification/README.md",
     "kind": "helper",
     "area": "core",
+    "phase": "final",
     "replacement": "eval/README + area READMEs",
-    "phase": "last-area",
     "note": "doc for old harness"
-  },
-  {
-    "path": "verification/agents/golden-capture.mjs",
-    "kind": "runner",
-    "area": "turns",
-    "replacement": "eval/turns golden capture story",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/agents/golden.rs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "eval/turns/goldens/golden.rs (5 #[path] users must move)",
-    "phase": "A1",
-    "note": "AMBIGUOUS: compiled into crates via #[path]"
-  },
-  {
-    "path": "verification/agents/golden/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "eval/turns/goldens",
-    "phase": "A1",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/recordings/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "eval/turns/recordings / mock-agents",
-    "phase": "A1",
-    "note": "AMBIGUOUS: read by nessa-sdk tests and scripted-frames.mjs"
-  },
-  {
-    "path": "verification/conversation/README.md",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval/window README",
-    "phase": "A4",
-    "note": "doc"
-  },
-  {
-    "path": "verification/conversation/evidence/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "eval/evidence",
-    "phase": "A4",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/conversation/fixture-state.test.ts",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "eval/window fixture self-test",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/fixture-state.ts",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/fixture.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/fixture.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/lease-fixture.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/lease-fixture.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/lifetime-counters.test.tsx",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "eval/window fixture self-test",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/lifetime-counters.ts",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/lifetime-fixture.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/lifetime-fixture.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/provider-alpha.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4",
-    "note": "AMBIGUOUS: provider-alpha.md is a provider note"
-  },
-  {
-    "path": "verification/conversation/user-flow-ordering.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/user-flow-ordering.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/conversation/vite.config.ts",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
   },
   {
     "path": "verification/desktop/CHECKLIST.md",
     "kind": "helper",
     "area": "core",
+    "phase": "final",
     "replacement": "eval/README + area READMEs",
-    "phase": "last-area",
     "note": "doc for old harness"
   },
   {
     "path": "verification/desktop/MANUAL-CI.md",
     "kind": "helper",
     "area": "core",
+    "phase": "final",
     "replacement": "eval/README + area READMEs",
-    "phase": "last-area",
     "note": "doc for old harness"
   },
   {
     "path": "verification/desktop/evidence/**",
     "kind": "fixture",
     "area": "core",
-    "replacement": "eval/evidence (PR evidence store)",
-    "phase": "last-area",
-    "note": "AMBIGUOUS: PR evidence, not tests; links from merged PRs point here"
-  },
-  {
-    "path": "verification/desktop/fixtures/alpha-stress/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/app-review/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/approval-deadline/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/attachments-races/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/aws-setup/**",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "fixture page in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/fixtures/chat-details/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/clock-snapshots/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/cost-limits/**",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "fixture page in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/fixtures/linux-linger/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/message-sync/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/mode-publication/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/native-hooks-on/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/onboarding-readiness/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/panel-list-follow/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/provider-sign-in/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/published-files/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/refused-messages/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/resource-read/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/runtime-copy/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/sandbox-probes/**",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "fixture page in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/fixtures/send-failure/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/settings-action-owners/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/ssh-hosts/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/style-writer/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/terminal-resume/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/transcript-notes/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/transcript-unreadable/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/fixtures/turn-outcomes/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/usage-limit/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "fixture page in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/fixtures/user-attachments/**",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture page in eval/window",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "eval core evidence store (PR evidence store)",
+    "note": "AMBIGUOUS: PR evidence, not tests; links from merged PRs point here",
+    "open": true
   },
   {
     "path": "verification/desktop/page-lines.md",
     "kind": "helper",
     "area": "core",
+    "phase": "final",
     "replacement": "eval/README + area READMEs",
-    "phase": "last-area",
     "note": "doc for old harness"
   },
   {
     "path": "verification/desktop/resource-read-evidence.md",
     "kind": "helper",
     "area": "core",
+    "phase": "final",
     "replacement": "eval/README + area READMEs",
-    "phase": "last-area",
     "note": "doc for old harness"
-  },
-  {
-    "path": "verification/desktop/scripts/alpha-perf.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "perf story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/ambient-overview.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/app-review.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/approval-deadline.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/attachments-races.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/aws-setup-shots.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "replacement": "shot story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/browser-window.swift",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "eval/window native helper (native-browser-pane)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/chaos-actions/egressRestart.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "chaos action in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/chaos-actions/leaderKill.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "chaos action in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/chaos-actions/lostStart.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "chaos action in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/chaos-actions/runnerZombie.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "chaos action in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/chaos-actions/sandboxCrash.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "chaos action in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/chat-details-shots.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "shot story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/chat-details.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/chat-list-cost.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "perf story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/clock-snapshots.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/cloud-preview/boat-gateway.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story/fixture in eval/devices (cloud preview forward)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/cloud-preview/drive-tab.mjs",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "story/fixture in eval/devices (cloud preview forward)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/cloud-preview/fixture.mjs",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "story/fixture in eval/devices (cloud preview forward)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/cloud-preview/native.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story/fixture in eval/devices (cloud preview forward)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/coherence.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "eval/window shot runner (keep CLI for visual-coherence-review agent)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/columns.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/command-order.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/committed-transcript.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
   },
   {
     "path": "verification/desktop/scripts/conversation-chaos.mjs",
     "kind": "runner",
-    "area": "core",
-    "replacement": "eval core chaos runner (seeded actions over World)",
-    "phase": "last-area"
+    "area": "turns",
+    "phase": "final",
+    "replacement": "eval core chaos runner (seeded actions over World)"
   },
   {
     "path": "verification/desktop/scripts/conversation-stress.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core runner + per-area stories",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/conversation-unread.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/covers.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/demo.mjs",
-    "kind": "runner",
-    "area": "desktop",
-    "replacement": "eval/window demo story or tools (ambiguous: `pnpm demo` is a presenter tool, not a test)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/drag.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "eval core runner + per-area stories"
   },
   {
     "path": "verification/desktop/scripts/enterprise-chaos.mjs",
     "kind": "runner",
     "area": "enterprise",
-    "replacement": "eval/enterprise chaos story over chaos actions",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/fixtures/resume-probe.sh",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "fixture in eval/window (terminal resume)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/focus.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/gateway-pairing.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/gateway-states.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/gateway-viewer-load.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "replacement": "perf story in eval/sharing (shared-chat follower load)",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/gateway-window.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/github-live-events.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/icon-buttons.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/issue-decisions.mjs",
-    "kind": "check",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/issues-board.mjs",
-    "kind": "check",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/issues-github.mjs",
-    "kind": "check",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/layout-shift.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "perf story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lease-details.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "eval/enterprise chaos story over chaos actions"
   },
   {
     "path": "verification/desktop/scripts/lib/acp-recording.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core recorder (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/stress-close.mjs",
       "verification/desktop/scripts/lib/stress-parent-stop.mjs",
@@ -1394,39 +417,11 @@
     "importer_count": 3
   },
   {
-    "path": "verification/desktop/scripts/lib/adopted-pill.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/alpha-gateway.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/alpha-gateway.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/alpha-gateway.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/app-caption.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/apps",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/app-policy.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/apps (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/browser.mjs"
@@ -1434,18 +429,11 @@
     "importer_count": 2
   },
   {
-    "path": "verification/desktop/scripts/lib/approval-deadline-state.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with approval-deadline fixture state; re-home assertion as eval/turns story or eval core self-test",
-    "phase": "A1"
-  },
-  {
     "path": "verification/desktop/scripts/lib/apps.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/apps (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/gateway-window.mjs",
       "verification/desktop/scripts/lib/apps.test.mjs",
@@ -1460,15 +448,15 @@
     "path": "verification/desktop/scripts/lib/apps.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with lib/apps.mjs (eval/apps self-test if logic survives) (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/apps.mjs (eval/desktop self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/aws-setup-fixture.mjs",
     "kind": "helper",
     "area": "enterprise",
-    "replacement": "helper in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/aws-setup-shots.mjs",
       "verification/desktop/scripts/lib/coherence-screens.mjs"
@@ -1479,8 +467,8 @@
     "path": "verification/desktop/scripts/lib/browser.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core browser driver (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core browser driver (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/alpha-perf.mjs",
       "verification/desktop/scripts/ambient-overview.mjs",
@@ -1495,15 +483,15 @@
     "path": "verification/desktop/scripts/lib/browser.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/browser.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/browser.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/chaos-plan.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core chaos plan (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core chaos plan (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-chaos.mjs",
       "verification/desktop/scripts/lib/chaos-plan.test.mjs"
@@ -1514,78 +502,15 @@
     "path": "verification/desktop/scripts/lib/chaos-plan.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/chaos-plan.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-carrier-witness.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-carrier-witness.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "replacement": "deleted with lib/chat-carrier-witness.mjs (eval/sharing self-test if logic survives)",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-delivery-workloads.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-link.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-link.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "replacement": "deleted with lib/chat-link.mjs (eval/sharing self-test if logic survives)",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-paint.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-paint.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "replacement": "deleted with lib/chat-paint.mjs (eval/sharing self-test if logic survives)",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-record-route.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/chat-retained-receipt.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
+    "phase": "final",
+    "replacement": "deleted with lib/chaos-plan.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/cli.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core CLI/result (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core CLI/result (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/local-gateway.test.mjs",
       "verification/desktop/scripts/alpha-perf.mjs",
@@ -1600,15 +525,15 @@
     "path": "verification/desktop/scripts/lib/cli.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/cli.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/cli.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/cloud-box-host.mjs",
     "kind": "fake",
     "area": "desktop",
-    "replacement": "World fixture in eval/devices (replacement in E5-devices; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/stress-steps/cloudbox.mjs",
@@ -1617,46 +542,25 @@
     "importer_count": 3
   },
   {
-    "path": "verification/desktop/scripts/lib/coherence-screens.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/coherence.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/coherence.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/coherence.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/columns-held.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with columns; re-home assertion as eval/window story or eval core self-test (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with columns; re-home assertion as eval/desktop story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/compact-glass.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with window chrome; re-home assertion as eval/window story or eval core self-test (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with window chrome; re-home assertion as eval/desktop story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/compare.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core perf compare (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core perf compare (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/compare.test.mjs",
       "verification/desktop/scripts/perf-budget.mjs"
@@ -1667,71 +571,29 @@
     "path": "verification/desktop/scripts/lib/compare.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/compare.mjs; eval core self-test (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/demo-plan.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/demo-plan.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/demo-plan.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/demo-seed.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with lib/compare.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/demo-tour.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with demo-plan/demo-seed; re-home assertion as eval/window story or eval core self-test (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/demo-window.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/demo-window.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/demo-window.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with demo-plan/demo-seed; re-home assertion as eval/desktop story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/dev-server.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core page/dev server (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/egress-process.mjs",
-    "kind": "starter",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
+    "phase": "final",
+    "replacement": "eval core page/dev server (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
     "kind": "helper",
     "area": "enterprise",
-    "replacement": "helper in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/enterprise-chaos.mjs",
       "verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs"
@@ -1742,22 +604,15 @@
     "path": "verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "enterprise",
-    "replacement": "deleted with lib/enterprise-chaos-plan.mjs (eval/enterprise self-test if logic survives) (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/enterprise-org.mjs",
-    "kind": "fake",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
+    "phase": "final",
+    "replacement": "deleted with lib/enterprise-chaos-plan.mjs (eval/enterprise self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-boat.mjs",
     "kind": "fake",
     "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/stress-steps/boatSignIn.mjs"
@@ -1765,18 +620,11 @@
     "importer_count": 2
   },
   {
-    "path": "verification/desktop/scripts/lib/fake-cloudflared.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "replacement": "World fixture in eval/devices",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/fake-github.mjs",
     "kind": "fake",
     "area": "desktop",
-    "replacement": "World fixture in eval/apps (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/github-live-events.mjs",
@@ -1791,15 +639,15 @@
     "path": "verification/desktop/scripts/lib/fake-github.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with lib/fake-github.mjs (eval/apps self-test if logic survives) (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/fake-github.mjs (eval/desktop self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-host.mjs",
     "kind": "fake",
     "area": "core",
-    "replacement": "World fixture (fake desktop host) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture (fake desktop host) (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/alpha-perf.mjs",
       "verification/desktop/scripts/conversation-stress.mjs",
@@ -1814,8 +662,8 @@
     "path": "verification/desktop/scripts/lib/fake-model-provider.mjs",
     "kind": "fake",
     "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/agent-launch/pinned-agents.test.mjs",
       "scripts/mcp-test-server/scripted-model.test.mjs",
@@ -1829,22 +677,15 @@
     "path": "verification/desktop/scripts/lib/fake-model-provider.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "enterprise",
-    "replacement": "deleted with lib/fake-model-provider.mjs (eval/enterprise self-test if logic survives) (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/fake-oauth-rotating.mjs",
-    "kind": "fake",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/sharing",
-    "phase": "A2"
+    "phase": "final",
+    "replacement": "deleted with lib/fake-model-provider.mjs (eval/enterprise self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-oidc.mjs",
     "kind": "fake",
     "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/hosted-gateway.mjs",
       "verification/desktop/scripts/stress-fixtures/oidc.mjs",
@@ -1857,8 +698,8 @@
     "path": "verification/desktop/scripts/lib/fake-otlp.mjs",
     "kind": "fake",
     "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/stress-steps/telemetry.mjs"
@@ -1869,52 +710,24 @@
     "path": "verification/desktop/scripts/lib/fake-realtime.mjs",
     "kind": "fake",
     "area": "desktop",
-    "replacement": "World fixture in eval/window (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": ["verification/desktop/scripts/conversation-stress.mjs"],
     "importer_count": 1
-  },
-  {
-    "path": "verification/desktop/scripts/lib/fake-slack.mjs",
-    "kind": "fake",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/fake-team-oauth.mjs",
-    "kind": "fake",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/fd-targets.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/fd-targets.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/fd-targets.mjs (eval/devices self-test if logic survives)",
-    "phase": "A4"
   },
   {
     "path": "verification/desktop/scripts/lib/flat-surface.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with workspace; re-home assertion as eval/window story or eval core self-test (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with workspace; re-home assertion as eval/desktop story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/form-browser.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core form browser (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core form browser (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
       "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
@@ -1926,8 +739,8 @@
     "path": "verification/desktop/scripts/lib/gateway-namespace.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "World fixture (namespace) (replacement in E4; file deleted E5-turns: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture (namespace) (deleted in final: files other areas delete still import it)",
     "importers": ["verification/desktop/scripts/stress-steps/restart.mjs"],
     "importer_count": 1
   },
@@ -1935,8 +748,8 @@
     "path": "verification/desktop/scripts/lib/gateway-stack.mjs",
     "kind": "starter",
     "area": "core",
-    "replacement": "World fixture (gateway + client) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture (gateway + client) (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/agents/golden-capture.mjs",
       "verification/desktop/scripts/alpha-perf.mjs",
@@ -1951,15 +764,15 @@
     "path": "verification/desktop/scripts/lib/gateway-stack.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/gateway-stack.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/gateway-stack.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/gateway-view.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core view reader (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core view reader (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/gateway-window.mjs",
       "verification/desktop/scripts/lib/gateway-view.test.mjs",
@@ -1972,29 +785,15 @@
     "path": "verification/desktop/scripts/lib/gateway-view.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/gateway-view.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/grant-chat.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/hosted-cell.mjs",
-    "kind": "starter",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
+    "phase": "final",
+    "replacement": "deleted with lib/gateway-view.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/hosted-gateway.mjs",
     "kind": "starter",
     "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/hostedFailover.mjs",
       "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
@@ -2006,39 +805,11 @@
     "importer_count": 7
   },
   {
-    "path": "verification/desktop/scripts/lib/hover-state.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/hover-state.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/hover-state.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/layout-shift.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/layout-shift.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/layout-shift.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/lifetime-snapshot.d.mts",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core fixture reader (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core fixture reader (deleted in final: files other areas delete still import it)",
     "importers": ["verification/desktop/scripts/lib/lifetime-snapshot.mjs"],
     "importer_count": 1
   },
@@ -2046,38 +817,17 @@
     "path": "verification/desktop/scripts/lib/lifetime-snapshot.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core fixture reader (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core fixture reader (deleted in final: files other areas delete still import it)",
     "importers": ["verification/desktop/scripts/local-tab-lifetimes.mjs"],
     "importer_count": 1
-  },
-  {
-    "path": "verification/desktop/scripts/lib/local-sandbox-host.mjs",
-    "kind": "fake",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/mdns-probe.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/mdns-probe.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/mdns-probe.mjs (eval/devices self-test if logic survives)",
-    "phase": "A4"
   },
   {
     "path": "verification/desktop/scripts/lib/mode-content.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core view compare (replacement in E4; file deleted E5-turns: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core view compare (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/mode-content.test.mjs",
       "verification/desktop/scripts/mode-publication.mjs"
@@ -2088,15 +838,15 @@
     "path": "verification/desktop/scripts/lib/mode-content.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/mode-content.mjs; eval core self-test (replacement in E4; file deleted E5-turns: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/mode-content.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/open-failure-evidence.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core evidence (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/open-failure-evidence.test.mjs",
       "verification/desktop/scripts/mcp-apps-gateway.mjs",
@@ -2108,29 +858,15 @@
     "path": "verification/desktop/scripts/lib/open-failure-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/open-failure-evidence.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/overview-keyboard.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/overview-keyboard.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/overview-keyboard.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with lib/open-failure-evidence.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/page-lines.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core page diagnostics (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core page diagnostics (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/local-gateway.test.mjs",
       "verification/desktop/scripts/lib/browser.mjs",
@@ -2145,29 +881,15 @@
     "path": "verification/desktop/scripts/lib/page-lines.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/page-lines.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/pane-settlement.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/pane-settlement.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/pane-settlement.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with lib/page-lines.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/perf.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core perf sampler (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core perf sampler (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/alpha-perf.mjs",
       "verification/desktop/scripts/lib/compare.mjs",
@@ -2182,36 +904,22 @@
     "path": "verification/desktop/scripts/lib/perf.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/perf.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/raise-evidence.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "helper in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/raise-evidence.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with lib/raise-evidence.mjs (eval/turns self-test if logic survives)",
-    "phase": "A1"
+    "phase": "final",
+    "replacement": "deleted with lib/perf.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/reduced-motion.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with shape-sampler/drag; re-home assertion as eval/window story or eval core self-test (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with shape-sampler/drag; re-home assertion as eval/desktop story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/replica-pair.mjs",
     "kind": "starter",
     "area": "core",
-    "replacement": "World fixture (replica pair) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture (replica pair) (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/enterprise-chaos.mjs",
       "verification/desktop/scripts/sandbox-wake-costs.mjs",
@@ -2226,8 +934,8 @@
     "path": "verification/desktop/scripts/lib/resource-read-evidence.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/window (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/browser.mjs",
       "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
@@ -2241,22 +949,22 @@
     "path": "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with lib/resource-read-evidence.mjs (eval/window self-test if logic survives) (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/resource-read-evidence.mjs (eval/desktop self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/resource-read-liveness.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with resource-read-*; re-home assertion as eval/window story or eval core self-test (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with resource-read-*; re-home assertion as eval/desktop story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/resource-read-modules.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/window (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/browser.mjs",
       "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
@@ -2265,32 +973,11 @@
     "importer_count": 3
   },
   {
-    "path": "verification/desktop/scripts/lib/resource-read-observer.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/review-notices.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/review-notices.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/review-notices.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/run-all-args.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core runner args (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core runner args (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/cli.test.mjs",
       "verification/desktop/scripts/run-all.mjs"
@@ -2301,8 +988,8 @@
     "path": "verification/desktop/scripts/lib/run-authority.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "World fixture (run authority) (replacement in E4; file deleted E5-enterprise: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture (run authority) (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/hosted-cell.mjs",
       "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs"
@@ -2313,8 +1000,8 @@
     "path": "verification/desktop/scripts/lib/run.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core story runner (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core story runner (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/alpha-perf.mjs",
       "verification/desktop/scripts/ambient-overview.mjs",
@@ -2329,8 +1016,8 @@
     "path": "verification/desktop/scripts/lib/safe-area.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core safe-area sampler (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core safe-area sampler (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/drag.mjs",
       "verification/desktop/scripts/safe-area.mjs"
@@ -2338,46 +1025,11 @@
     "importer_count": 2
   },
   {
-    "path": "verification/desktop/scripts/lib/sandbox-cloud-play.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/sandbox-cost-model.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/sandbox-cost-model.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "replacement": "deleted with lib/sandbox-cost-model.mjs (eval/enterprise self-test if logic survives)",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-    "kind": "starter",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/sandbox-netns-inside.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/enterprise",
-    "phase": "A2"
-  },
-  {
     "path": "verification/desktop/scripts/lib/scripted-evidence.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core evidence/verdict (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core evidence/verdict (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/gateway-window.mjs",
@@ -2392,15 +1044,15 @@
     "path": "verification/desktop/scripts/lib/scripted-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/scripted-evidence.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/scripted-evidence.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/see-through.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core cover sampler (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core cover sampler (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/covers.mjs",
       "verification/desktop/scripts/stress-steps/seeThrough.mjs"
@@ -2408,25 +1060,11 @@
     "importer_count": 2
   },
   {
-    "path": "verification/desktop/scripts/lib/seeded-load.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/seeded-load.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/seeded-load.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/seeded-random.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core seeded random (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core seeded random (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/chaos-plan.mjs",
@@ -2441,8 +1079,8 @@
     "path": "verification/desktop/scripts/lib/selectors.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core selectors (or per-area page objects) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core selectors (or per-area page objects) (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/alpha-perf.mjs",
       "verification/desktop/scripts/ambient-overview.mjs",
@@ -2457,38 +1095,22 @@
     "path": "verification/desktop/scripts/lib/selectors.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/selectors.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/selectors/desktop.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "page objects in eval/desktop",
-    "phase": "A4",
-    "note": "split out of its parent file: selectors only desktop files use"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/selectors/turns.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "page objects in eval/turns",
-    "phase": "A1",
-    "note": "split out of its parent file: selectors only turns files use"
+    "phase": "final",
+    "replacement": "deleted with lib/selectors.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/server-cache.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "eval core self-test (server.mjs dev-server cache) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "eval core self-test (server.mjs dev-server cache) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/server.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core page/dev server (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core page/dev server (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/agents/golden-capture.mjs",
       "verification/desktop/scripts/alpha-perf.mjs",
@@ -2503,36 +1125,15 @@
     "path": "verification/desktop/scripts/lib/server.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/server.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/session-row-menu.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/session-row-menu.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/session-row-menu.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/session-row-target.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with lib/server.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/settings-pages.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core settings page object (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core settings page object (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
       "verification/desktop/scripts/stress-steps/coordinator.mjs",
@@ -2544,25 +1145,11 @@
     "importer_count": 9
   },
   {
-    "path": "verification/desktop/scripts/lib/settings-tabs.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/settings-tabs.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/settings-tabs.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/settings.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/window (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/mcp-servers-gateway.mjs",
       "verification/desktop/scripts/responsive.mjs"
@@ -2573,15 +1160,15 @@
     "path": "verification/desktop/scripts/lib/setup-vault.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "eval core self-test (vault.mjs) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "eval core self-test (vault.mjs) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/shape-sampler.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core frame sampler (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core frame sampler (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/drag.mjs",
       "verification/desktop/scripts/lib/reduced-motion.test.mjs",
@@ -2593,15 +1180,15 @@
     "path": "verification/desktop/scripts/lib/shape-sampler.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/shape-sampler.mjs; eval core self-test (replacement in E4; file deleted E5-window: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/shape-sampler.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/shared-with-you.mjs",
     "kind": "helper",
     "area": "enterprise",
-    "replacement": "helper in eval/sharing (replacement in E5-sharing; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/projectShare.mjs",
       "verification/desktop/scripts/stress-steps/resourceShareUse.mjs"
@@ -2609,32 +1196,18 @@
     "importer_count": 2
   },
   {
-    "path": "verification/desktop/scripts/lib/startup-sample.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/startup-sample.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with lib/startup-sample.mjs (eval/window self-test if logic survives)",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/lib/stress-access-refusals.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
-    "replacement": "deleted with stress-review-answers / refused-access; re-home assertion as eval/turns story or eval core self-test (replacement in E5-turns; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with stress-review-answers / refused-access; re-home assertion as eval/turns story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-close.mjs",
     "kind": "helper",
     "area": "turns",
-    "replacement": "helper in eval/turns (replacement in E5-turns; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/turns (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-close.test.mjs",
@@ -2646,15 +1219,15 @@
     "path": "verification/desktop/scripts/lib/stress-close.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
-    "replacement": "deleted with lib/stress-close.mjs (eval/turns self-test if logic survives) (replacement in E5-turns; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-close.mjs (eval/turns self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-conversation.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core conversation helpers (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core conversation helpers (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/gateway-pairing.mjs",
@@ -2669,22 +1242,15 @@
     "path": "verification/desktop/scripts/lib/stress-conversation.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-conversation.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-directory-grants.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "replacement": "deleted with stress-steps/peer.mjs; re-home assertion as eval/sharing story or eval core self-test",
-    "phase": "A2"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-conversation.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-fixtures.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "World fixture loader (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture loader (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/enterprise-chaos.mjs",
@@ -2699,15 +1265,15 @@
     "path": "verification/desktop/scripts/lib/stress-fixtures.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-fixtures.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-fixtures.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-followers.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core follower clients (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core follower clients (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-chaos.mjs",
       "verification/desktop/scripts/conversation-stress.mjs",
@@ -2719,15 +1285,15 @@
     "path": "verification/desktop/scripts/lib/stress-followers.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-followers.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-followers.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-groups.mjs",
     "kind": "helper",
     "area": "enterprise",
-    "replacement": "helper in eval/sharing (replacement in E5-sharing; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
       "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
@@ -2742,8 +1308,8 @@
     "path": "verification/desktop/scripts/lib/stress-input-files.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/devices (replacement in E5-devices; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/stress-steps/inputFiles.mjs"
@@ -2754,36 +1320,22 @@
     "path": "verification/desktop/scripts/lib/stress-list-reviews.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "deleted (no importer: dead code)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted (no importer: dead code)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-list-reviews.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-list-reviews.mjs; eval core self-test",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-native-context.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "helper in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-native-context.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with lib/stress-native-context.mjs (eval/turns self-test if logic survives)",
-    "phase": "A1"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-list-reviews.mjs; eval core self-test"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-paired-catalogue.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/devices (replacement in E5-devices; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs"
@@ -2794,29 +1346,15 @@
     "path": "verification/desktop/scripts/lib/stress-paired-catalogue.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with lib/stress-paired-catalogue.mjs (eval/devices self-test if logic survives) (replacement in E5-devices; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-parent-stop.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "helper in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-parent-stop.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "replacement": "deleted with lib/stress-parent-stop.mjs (eval/turns self-test if logic survives)",
-    "phase": "A1"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-paired-catalogue.mjs (eval/desktop self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-plan.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core plan/knobs (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core plan/knobs (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-plan.test.mjs",
@@ -2829,15 +1367,15 @@
     "path": "verification/desktop/scripts/lib/stress-plan.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-plan.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-plan.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-profile.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "mock-agents profile (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "mock-agents profile (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-profile.test.mjs",
@@ -2849,29 +1387,15 @@
     "path": "verification/desktop/scripts/lib/stress-profile.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-profile.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-project-chats.mjs",
-    "kind": "helper",
-    "area": "issues",
-    "replacement": "helper in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-project-chats.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "issues",
-    "replacement": "deleted with lib/stress-project-chats.mjs (eval/issues self-test if logic survives)",
-    "phase": "A3"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-profile.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-restart.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core restart observation (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core restart observation (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-restart.test.mjs"
@@ -2882,15 +1406,15 @@
     "path": "verification/desktop/scripts/lib/stress-restart.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-restart.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-restart.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-review-answers.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core wait (review answers) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core wait (review answers) (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-access-refusals.test.mjs",
@@ -2903,15 +1427,15 @@
     "path": "verification/desktop/scripts/lib/stress-review-answers.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-review-answers.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-review-answers.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-run.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core runner (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core runner (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-run.test.mjs"
@@ -2922,15 +1446,15 @@
     "path": "verification/desktop/scripts/lib/stress-run.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-run.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-run.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-shared.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core wait + shared helpers (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core wait + shared helpers (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/sandbox-gateway.mjs",
@@ -2942,35 +1466,11 @@
     "importer_count": 150
   },
   {
-    "path": "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "helper in eval/desktop",
-    "phase": "A4",
-    "note": "split out of its parent file: stress helpers only desktop files use"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-shared/issues.mjs",
-    "kind": "helper",
-    "area": "issues",
-    "replacement": "helper in eval/issues",
-    "phase": "A3",
-    "note": "split out of its parent file: stress helpers only issues files use"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-shared/turns.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "helper in eval/turns",
-    "phase": "A1",
-    "note": "split out of its parent file: stress helpers only turns files use"
-  },
-  {
     "path": "verification/desktop/scripts/lib/stress-step-evidence.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core evidence (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-step-evidence.test.mjs",
@@ -2982,15 +1482,15 @@
     "path": "verification/desktop/scripts/lib/stress-step-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-step-evidence.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-step-evidence.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-steps.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core story loader (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core story loader (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/stress-plan.mjs",
@@ -3004,15 +1504,15 @@
     "path": "verification/desktop/scripts/lib/stress-steps.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/stress-steps.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-steps.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-upgrade.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/devices (replacement in E5-devices; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/lib/stress-upgrade.test.mjs",
       "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
@@ -3025,50 +1525,15 @@
     "path": "verification/desktop/scripts/lib/stress-upgrade.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with lib/stress-upgrade.mjs (eval/devices self-test if logic survives) (replacement in E5-devices; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/team-consent.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/tenancy-race.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "replacement": "helper in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/tenancy-race.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "replacement": "deleted with lib/tenancy-race.mjs (eval/enterprise self-test if logic survives)",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/tenant-cell.mjs",
-    "kind": "starter",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/tunnel-restart-observation.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "replacement": "deleted with tunnel step; re-home assertion as eval/devices story or eval core self-test",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with lib/stress-upgrade.mjs (eval/desktop self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/vault.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "World fixture (vault unlock) (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "World fixture (vault unlock) (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/conversation-stress.mjs",
       "verification/desktop/scripts/lib/gateway-stack.mjs",
@@ -3083,8 +1548,8 @@
     "path": "verification/desktop/scripts/lib/voice-fixture-evidence.mjs",
     "kind": "helper",
     "area": "desktop",
-    "replacement": "helper in eval/window (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "scripts/mcp-test-server/local-gateway.test.mjs",
       "verification/desktop/scripts/conversation-stress.mjs",
@@ -3097,22 +1562,22 @@
     "path": "verification/desktop/scripts/lib/voice-fixture-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with lib/voice-fixture-evidence.mjs (eval/window self-test if logic survives) (replacement in E5-window; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with lib/voice-fixture-evidence.mjs (eval/desktop self-test if logic survives) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/webhook-deadline.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
-    "replacement": "deleted with webhook step / gateway-stack; re-home assertion as eval/apps story or eval core self-test (replacement in E5-apps; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
+    "phase": "final",
+    "replacement": "deleted with webhook step / gateway-stack; re-home assertion as eval/desktop story or eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/workspace.mjs",
     "kind": "helper",
     "area": "core",
-    "replacement": "eval core window page object (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "eval core window page object (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/alpha-perf.mjs",
       "verification/desktop/scripts/app-review.mjs",
@@ -3127,701 +1592,29 @@
     "path": "verification/desktop/scripts/lib/workspace.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
-    "replacement": "deleted with lib/workspace.mjs; eval core self-test (replacement in E4; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/linked-devices.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/linux-linger.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/load-fallback.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/local-tab-lifetimes.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/mcp-apps-gateway.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/mcp-apps.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/mcp-servers-gateway.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/message-sync.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "perf story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/mode-publication.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/native-browser-pane.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/onboarding-readiness.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/README.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "story in eval/window (page-load regression)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/host.rs",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "story in eval/window (page-load regression)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/probe.rs",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "story in eval/window (page-load regression)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/run.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window (page-load regression)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/state_main.rs",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "story in eval/window (page-load regression)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/panel-list-follow.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/parent-stop.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns (merge with stress step parent-stop)",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/perf-budget.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "perf story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/provider-sign-in.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/published-files.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/question-pages.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/refused-messages.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/resize-observers.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/resource-read-regression.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window (harness regression)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/responsive.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
+    "phase": "final",
+    "replacement": "deleted with lib/workspace.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/run-all.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core runner (area selection)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/runtime-copy.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/safe-area.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/sandbox-wake-costs.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "replacement": "measurement story in eval/enterprise",
-    "phase": "A2"
+    "phase": "final",
+    "replacement": "eval core runner (area selection)"
   },
   {
     "path": "verification/desktop/scripts/scripted-e2e.mjs",
     "kind": "runner",
     "area": "core",
-    "replacement": "eval core runner (signed-out scripted lane)",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/scripted-scenarios.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/send-failure.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/session-rows.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/settings-action-owners.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/settings-page.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/share-dialog.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/shared-controls.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/shared-work.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/smoke.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window (smoke)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/ssh-hosts-shots.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "shot story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/startup-load.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "perf story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/awsAccount.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/boatHost.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/connectorHost.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/ec2Host.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/egressProxy.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/modelProvider.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/oidc.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/sandboxHost.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/teamOAuth.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "replacement": "World fixture in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/accessRequest.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/accountLaunch.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/agentAccounts.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/agentPlan.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/appCredentials.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/appDesktop.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/appMode.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/apps.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/aside.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/ask.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/attach.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window (placeholder P2-3: build there or drop)",
-    "phase": "A4",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/await.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/awsSetup.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/background.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/browserTab.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/changes.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/channel.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/chatDetails.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/close.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/cloudbox.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/composer.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/control.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/coordinator.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-3: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-3: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-3: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/delegate.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/delete.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/drift.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/egressBudget.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/egressFailover.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P2-5: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/egressLedger.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P2-5: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P2-5: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/fail.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/failedControl.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/fresh.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
+    "phase": "final",
+    "replacement": "eval core runner (signed-out scripted lane)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/gatewayPairing.mjs",
     "kind": "step",
     "area": "desktop",
-    "replacement": "story in eval/devices (replacement in E5-devices; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/awsSetup.mjs",
       "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
@@ -3830,90 +1623,11 @@
     "importer_count": 3
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/github.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupAsk.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupChannel.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupDelete.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groups.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/guestShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/handoff.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/hostedFailover.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
     "kind": "step",
     "area": "enterprise",
-    "replacement": "story in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "story in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/orgLink.mjs",
       "verification/desktop/scripts/stress-steps/teammateReach.mjs"
@@ -3921,442 +1635,20 @@
     "importer_count": 2
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/huddle.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/inputFiles.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issue.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issueBoard.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issueOwner.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issueShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issueSidebar.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/large.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/largeApp.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/launch.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/leaderKill.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/leaderRelay.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/linking.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/long.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/longChat.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/mcp.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/menu.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/mockAgents.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/model.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/namespaceLock.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/needsYou.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/notice.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/orgLink.mjs",
     "kind": "step",
     "area": "enterprise",
-    "replacement": "story in eval/enterprise (replacement in E5-enterprise; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "story in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": ["verification/desktop/scripts/stress-steps/teammateReach.mjs"],
     "importer_count": 1
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/orgOffers.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/orgRetire.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/orgRouting.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/outsideKey.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing (placeholder P2-3: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/panel.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/parent-stop.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/park.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/passphrase.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/paste.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/peer.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/permission.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/picker.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/projectChats.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/projectPlace.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/projectShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/projectTabs.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/provenance.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/providerConversation.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/publish.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/question.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/raise.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/refused-access.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/remoteHost.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/rename.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/reply.mjs",
     "kind": "step",
     "area": "turns",
-    "replacement": "story in eval/turns (replacement in E5-turns; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "story in eval/turns (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
       "verification/desktop/scripts/stress-steps/drift.mjs",
@@ -4368,348 +1660,20 @@
     "importer_count": 17
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/resourceShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
     "kind": "step",
     "area": "enterprise",
-    "replacement": "story in eval/sharing (replacement in E5-sharing; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "story in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": ["verification/desktop/scripts/stress-steps/orgLink.mjs"],
     "importer_count": 1
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/restart.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/restore.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/resume.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/retryRow.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/retrySpent.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/reviews.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/revocationDelay.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/run.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxBoat.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxEc2.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxHostedBoat.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/seeThrough.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/settledResubmit.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sidebarView.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/signIn.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/steer.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/stop.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/storeReset.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/stream.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/style.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/swipe.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/switch.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/table.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teamGithubApp.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teamProfile.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/teams.mjs",
     "kind": "step",
     "area": "enterprise",
-    "replacement": "story in eval/sharing (replacement in E5-sharing; file deleted E7-final: still imported by later-phase files)",
-    "phase": "last-area",
+    "phase": "final",
+    "replacement": "story in eval/enterprise (deleted in final: files other areas delete still import it)",
     "importers": [
       "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
       "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
@@ -4719,542 +1683,19 @@
     "importer_count": 4
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/telemetry.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/tenancyRace.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/terminal.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/touchId.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/trace.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/tunnel.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/turnProgress.mjs",
-    "kind": "step",
-    "area": "issues",
-    "replacement": "story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-1: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "phase": "A2",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise (placeholder P3-1: build there or drop)",
-    "phase": "A2",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/unsigned.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/upgrade.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageLimit.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageSummary.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageTab.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "replacement": "story in eval/enterprise",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/voice.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/waitingRow.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/watch.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/webLogin.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/wideIndex.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/window.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/withdraw.mjs",
-    "kind": "step",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/zoom.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/style-writer.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns (channel style writer)",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/subagents.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/talk-permission-handoff.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window (voice)",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/task-page-shots.mjs",
-    "kind": "check",
-    "area": "issues",
-    "replacement": "shot story in eval/issues",
-    "phase": "A3"
-  },
-  {
-    "path": "verification/desktop/scripts/teams.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/terminal-overview.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/tool-disclosure.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/transcript-notes.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/transcript-unreadable.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/turn-outcomes.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
     "path": "verification/desktop/scripts/two-replica.mjs",
     "kind": "runner",
     "area": "enterprise",
-    "replacement": "eval/enterprise pair-story runner",
-    "phase": "last-area"
-  },
-  {
-    "path": "verification/desktop/scripts/two-window-chat.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "replacement": "story in eval/sharing (two windows, one shared chat)",
-    "phase": "A2"
-  },
-  {
-    "path": "verification/desktop/scripts/usage-limit.mjs",
-    "kind": "check",
-    "area": "turns",
-    "replacement": "story in eval/turns",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/desktop/scripts/user-attachments.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/user-flow-ordering.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/vault.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/widgets.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/apps",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/scripts/workspace-load.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "perf story in eval/window",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/desktop/specs/test_cloud_forward.py",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices (spec-test linked)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
-  },
-  {
-    "path": "verification/desktop/specs/test_native_browser_pane.py",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/window (spec-test linked)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
-  },
-  {
-    "path": "verification/desktop/specs/test_preview_capabilities.py",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices (spec-test linked)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
+    "phase": "final",
+    "replacement": "eval/enterprise pair-story runner"
   },
   {
     "path": "verification/eval/legacy/**",
     "kind": "runner",
     "area": "core",
+    "phase": "final",
     "replacement": "nothing: the bridge to old runners ends with the last legacy.json",
-    "phase": "last-area",
-    "note": "deleted by the pull request that empties the last legacy.json; scripts/architecture/eval-old-places.mjs enforces it"
-  },
-  {
-    "path": "verification/hook-behavior/.gitignore",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "deleted with verification/hook-behavior/",
-    "phase": "A1",
-    "note": "added to the census list: the hook-behavior runners' ignore file"
-  },
-  {
-    "path": "verification/hook-behavior/README.md",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "eval/turns helper",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/hook-behavior/evidence.py",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "eval/turns helper",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/**",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "eval/evidence",
-    "phase": "A1",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/hook-behavior/hook_cmd.py",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "eval/turns fixture",
-    "phase": "A1",
-    "note": "AMBIGUOUS: crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs reads hook_cmd.py"
-  },
-  {
-    "path": "verification/hook-behavior/lib.sh",
-    "kind": "helper",
-    "area": "turns",
-    "replacement": "eval/turns helper",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/hook-behavior/opencode_plugin.mjs",
-    "kind": "fixture",
-    "area": "turns",
-    "replacement": "eval/turns fixture",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/hook-behavior/run-claude.sh",
-    "kind": "runner",
-    "area": "turns",
-    "replacement": "live-lane story in eval/turns (real harness hooks)",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/hook-behavior/run-codex.sh",
-    "kind": "runner",
-    "area": "turns",
-    "replacement": "live-lane story in eval/turns (real harness hooks)",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/hook-behavior/run-opencode.sh",
-    "kind": "runner",
-    "area": "turns",
-    "replacement": "live-lane story in eval/turns (real harness hooks)",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/hook-behavior/scripted_openai.py",
-    "kind": "fake",
-    "area": "turns",
-    "replacement": "eval/turns fake",
-    "phase": "A1"
-  },
-  {
-    "path": "verification/host-service/fake-hosts.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "replacement": "World fixture in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/host-service/fake-ssh.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "replacement": "World fixture in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/host-service/fake-systemctl.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "replacement": "World fixture in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/host-service/host-service.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/host-service/remote-host.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "story in eval/devices",
-    "phase": "A4"
-  },
-  {
-    "path": "verification/native-device/README.md",
-    "kind": "helper",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-joined-record.swift",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-paired.swift",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-product-request.swift",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-saved.swift",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-simulator.swift",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-submit-lane.swift",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-worker.swift",
-    "kind": "check",
-    "area": "desktop",
-    "replacement": "native story in eval/devices (phone)",
-    "phase": "A4",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/specs/browser/browser.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "feature spec stays under design/ or moves beside eval/window",
-    "phase": "A4",
-    "note": "AMBIGUOUS: a spec, not a test"
-  },
-  {
-    "path": "verification/specs/cloud-previews.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "replacement": "feature spec stays under design/ or moves beside eval/devices",
-    "phase": "A4",
-    "note": "AMBIGUOUS: a spec, not a test"
+    "note": "deleted by the pull request that empties the last legacy.json; scripts/architecture/eval-old-places.mjs enforces it",
+    "open": true
   }
 ]

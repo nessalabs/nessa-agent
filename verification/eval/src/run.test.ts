@@ -5,6 +5,7 @@ import { join, relative, sep } from "node:path"
 import { after, describe, test } from "node:test"
 import type { Capability } from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
+import { isRetriedPass } from "./junit.ts"
 import { modelRun } from "./model-run.ts"
 import { systemProcesses } from "./process.ts"
 import {
@@ -174,7 +175,7 @@ describe("runner", () => {
   )
 
   test(
-    "a pass that needed a retry is unknown; negative control: without retries it fails",
+    "a pass that needed a retry is a pass marked retried; negative control: without retries it fails",
     { skip: worldless },
     async () => {
       const flaky = () => {
@@ -192,8 +193,9 @@ describe("runner", () => {
       ]
       const [failed] = await runChecks(entry(flaky()), once, dependencies)
       assert.equal(failed.result.status, "failed")
-      const [unknown] = await runChecks(entry(flaky()), retried, dependencies)
-      assert.deepEqual(unknown.result, { status: "unknown", reason: "passed on retry" })
+      const [again] = await runChecks(entry(flaky()), retried, dependencies)
+      assert.deepEqual(again.result, { status: "passed", retried: true })
+      assert.ok(isRetriedPass(again.result))
     },
   )
 })

@@ -1,6 +1,6 @@
 ---- MODULE EvalWorld ----
 EXTENDS Naturals, FiniteSets
-CONSTANTS R, MaxKills, Escapers
+CONSTANTS R, MaxKills, Escapers, Seen
 
 NeedsDef == [x \in R |-> CASE x = "g" -> {"p"} [] x = "a" -> {"g"} [] x = "w" -> {"g"} [] OTHER -> {}]
 
@@ -10,6 +10,8 @@ vars == <<res, phase, kills, verdict, escaped, outside, crashed, pendingKill, re
 
 Dependents(r) == {x \in R : r \in NeedsDef[x]}
 Live(r) == res[r] \in {"up", "dead", "hung"}
+Sees(r) == r \in Seen
+Visible == {r \in outside : Sees(r)}
 
 TypeOK ==
   /\ res \in [R -> {"none", "up", "dead", "hung", "stopped"}]
@@ -127,15 +129,15 @@ Stop(r) ==
 Sweep ==
   /\ phase = "ending"
   /\ \A r \in R : ~Live(r)
-  /\ outside # {}
-  /\ outside' = {}
+  /\ Visible # {}
+  /\ outside' = outside \ Visible
   /\ verdict' = "fail"
   /\ UNCHANGED <<res, phase, kills, escaped, crashed, pendingKill, reallyCrashed>>
 
 Finish ==
   /\ phase = "ending"
   /\ \A r \in R : ~Live(r)
-  /\ outside = {}
+  /\ Visible = {}
   /\ phase' = "done"
   /\ verdict' = IF crashed THEN "fail" ELSE verdict
   /\ UNCHANGED <<res, kills, escaped, outside, crashed, pendingKill, reallyCrashed>>
@@ -150,7 +152,7 @@ Step ==
 
 StopsDependentsFirstStep == \A r \in R : (Live(r) /\ res'[r] = "stopped") => \A x \in Dependents(r) : ~Live(x)
 CheckOnlyOnAWholeWorldStep == (phase # "checking" /\ phase' = "checking") => \A r \in R : res[r] = "up"
-LeakFailsStep == (outside # {} /\ outside' = {}) => verdict' = "fail"
+LeakFailsStep == (outside' \subseteq outside /\ outside' # outside) => verdict' = "fail"
 
 Slips ==
   (IF StopsDependentsFirstStep THEN {} ELSE {"StopsDependentsFirst"})

@@ -1,10 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
-import { createServer } from "node:net"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { setTimeout as wait } from "node:timers/promises"
+import { existsSync, mkdirSync, rmSync } from "node:fs"
+import { dirname, join } from "node:path"
+import {
+  freePort,
+  gatewayEnvironment,
+  gatewayExecutable,
+  provisionOwner,
+  STOP_GRACE_MS,
+} from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import type { HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
-import { gatewayBinaryPath, repoRoot } from "./capabilities.ts"
+import { realTimer, type Timer } from "./time.ts"
 
 export type LocalGatewayOptions = {
   readonly executable?: string
@@ -13,21 +17,11 @@ export type LocalGatewayOptions = {
   readonly serverArgs?: readonly string[]
 }
 
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.once("error", reject)
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address()
-      server.close(() => {
-        if (typeof address === "object" && address !== null) resolve(address.port)
-        else reject(new Error("no port was assigned"))
-      })
-    })
-  })
-}
-
-export async function waitHealthy(url: string, abort: AbortSignal): Promise<void> {
+export async function waitHealthy(
+  url: string,
+  abort: AbortSignal,
+  timer: Timer = realTimer(),
+): Promise<void> {
   while (!abort.aborted) {
     try {
       const response = await fetch(`${url}/health`, { signal: abort })
@@ -35,21 +29,8 @@ export async function waitHealthy(url: string, abort: AbortSignal): Promise<void
     } catch {
       if (abort.aborted) return
     }
-    try {
-      await wait(100, undefined, { signal: abort })
-    } catch {
-      return
-    }
+    await timer.sleep(100, abort)
   }
-}
-
-function inherited(names: readonly string[]): Record<string, string> {
-  const kept: Record<string, string> = {}
-  for (const name of names) {
-    const value = process.env[name]
-    if (value !== undefined) kept[name] = value
-  }
-  return kept
 }
 
 function healthRecords(url: string): RecordSource {
@@ -81,36 +62,30 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
       hasPostgres: false,
     },
     async prepare(context: ProcessContext) {
-      const executable =
-        options.executable ?? gatewayBinaryPath(repoRoot, process.env, existsSync)
-      if (executable === undefined)
+      const executable = gatewayExecutable(options.executable)
+      if (!existsSync(executable))
         throw new Error(
           "build the gateway first (cargo build -p nessa-server), or set MCP_LIVE_NESSA",
         )
-      const directory = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-gateway-")))
+      const directory = join(dirname(context.controlDir), "gateway")
+      mkdirSync(directory, { mode: 0o700 })
       const dispose = async () => rmSync(directory, { recursive: true, force: true })
       try {
-        mkdirSync(join(directory, "home"))
         const port = await freePort()
-        const instance = options.instance ?? "eval"
-        const env = {
-          ...inherited(["PATH", "TMPDIR", "RUST_LOG", "XDG_RUNTIME_DIR"]),
-          HOME: join(directory, "home"),
-          ANTHROPIC_API_KEY: "eval-world-placeholder",
-          ...options.environment,
-          NESSA_STAGE: "ci",
-          NESSA_PORT: String(port),
-          NESSA_DATA_DIR: directory,
-          NESSA_INSTANCE: instance,
-          NESSA_EVAL_CONTROL: context.controlDir,
-        }
-        const ownerTokenFile = join(directory, "owner.token")
-        const init = context.run(
-          executable,
-          ["auth", "init", "--local", "--owner-token-file", ownerTokenFile],
-          env,
+        const env = gatewayEnvironment(
+          {
+            signedOut: true,
+            environment: {
+              ...options.environment,
+              NESSA_EVAL_CONTROL: context.controlDir,
+            },
+            port,
+            instance: options.instance ?? "eval",
+          },
+          directory,
+          "ci",
         )
-        if (init.status !== 0) throw new Error(`provisioning failed: ${init.stderr}`)
+        const ownerTokenFile = provisionOwner(executable, env, directory, context.run)
         const url = `http://127.0.0.1:${port}`
         return {
           gateway: { url, ownerTokenFile, directory },
@@ -124,7 +99,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
               args: ["server", ...(options.serverArgs ?? [])],
               env,
               startTimeoutMs: 60_000,
-              graceMs: 10_000,
+              graceMs: STOP_GRACE_MS,
               ready: (_child, abort) => waitHealthy(url, abort),
             },
           ],

@@ -1,5 +1,6 @@
 import type { CheckResult, LegacyCase, LegacySuite } from "../src/api.ts"
-import { CHAOS_RUNNERS, type ChaosRunner, type LegacyList } from "./lists.ts"
+import { CHAOS_RUNNERS, type ChaosRunner } from "../src/layout.ts"
+import type { LegacyList } from "./lists.ts"
 
 export const STRESS_RUNNER = "verification/desktop/scripts/conversation-stress.mjs"
 export const PAIR_RUNNER = "verification/desktop/scripts/two-replica.mjs"
@@ -20,6 +21,7 @@ export type Outcome = {
   readonly report: unknown
   readonly output: string
   readonly seconds: number
+  readonly broken?: string
 }
 
 const OUTPUT_TAIL = 4_000
@@ -82,7 +84,10 @@ export function chaosInvocations(
     suite: "LEGACY-chaos",
     names: [runner],
     command: process.execPath,
-    args: [CHAOS_RUNNERS[runner].path],
+    args:
+      runner === "enterprise" && list.chaosActions.length > 0
+        ? [CHAOS_RUNNERS[runner].path, "--only", list.chaosActions.join(",")]
+        : [CHAOS_RUNNERS[runner].path],
     writesReport: CHAOS_RUNNERS[runner].writesReport,
   }))
 }
@@ -149,7 +154,7 @@ function exitResult(outcome: Outcome): CheckResult {
   }
 }
 
-const STEP_NAME = /^\d{3} (\S+)(?: .*)?$/
+const STEP_NAME = /^\d{3,} (\S+)(?: .*)?$/
 
 type StressEntry = {
   readonly name: string
@@ -157,16 +162,39 @@ type StressEntry = {
   readonly failures: readonly string[]
   readonly error: string | undefined
   readonly cannotRun: boolean
+  readonly skipped: string | undefined
+}
+
+function skippedReason(entry: Record<string, unknown>): string | undefined {
+  if (!entry.skipped) return undefined
+  if (typeof entry.skipped === "string") return entry.skipped
+  return typeof entry.name === "string" ? entry.name : "no reason given"
+}
+
+const notRun = (entry: StressEntry) => entry.cannotRun || entry.skipped !== undefined
+
+function notRunReason(entries: readonly StressEntry[]): string {
+  const cannot = entries.filter((entry) => entry.cannotRun)
+  const skipped = entries.filter((entry) => !entry.cannotRun)
+  return [
+    ...(cannot.length > 0
+      ? [`could not run: ${cannot.map((entry) => entry.error ?? entry.name).join("; ")}`]
+      : []),
+    ...(skipped.length > 0
+      ? [`skipped: ${skipped.map((entry) => entry.skipped).join("; ")}`]
+      : []),
+  ].join("; ")
 }
 
 function stressEntries(report: unknown): readonly StressEntry[] | undefined {
   if (!isObject(report) || !Array.isArray(report.results)) return undefined
   return report.results.filter(isObject).map((entry) => ({
     name: typeof entry.name === "string" ? entry.name : "",
-    ok: entry.ok === true || Boolean(entry.skipped),
+    ok: entry.ok === true,
     failures: lines(entry.failures),
     error: typeof entry.error === "string" ? entry.error : undefined,
     cannotRun: entry.cannotRun === true,
+    skipped: skippedReason(entry),
   }))
 }
 
@@ -185,11 +213,11 @@ export function stressResults(
     return results
   }
   const runWide = entries.filter(
-    (entry) => !STEP_NAME.test(entry.name) && !entry.ok && !entry.cannotRun,
+    (entry) => !STEP_NAME.test(entry.name) && !entry.ok && !notRun(entry),
   )
   for (const kind of kinds) {
     const own = entries.filter((entry) => STEP_NAME.exec(entry.name)?.[1] === kind)
-    const broke = own.filter((entry) => !entry.ok && !entry.cannotRun)
+    const broke = own.filter((entry) => !entry.ok && !notRun(entry))
     if (broke.length > 0) {
       results.set(kind, {
         status: "failed",
@@ -213,11 +241,8 @@ export function stressResults(
               detail: tail(outcome.output),
             },
       )
-    } else if (own.every((entry) => entry.cannotRun)) {
-      results.set(kind, {
-        status: "unknown",
-        reason: `could not run: ${own.map((entry) => entry.error ?? entry.name).join("; ")}`,
-      })
+    } else if (own.every(notRun)) {
+      results.set(kind, { status: "unknown", reason: notRunReason(own) })
     } else if (runWide.length > 0) {
       results.set(kind, {
         status: "failed",
@@ -289,8 +314,18 @@ export function casesOf(
   invocation: Invocation,
   outcome: Outcome,
 ): readonly LegacyCase[] {
-  const results =
-    invocation.suite === "LEGACY-stress"
+  const results = outcome.broken
+    ? new Map<string, CheckResult>(
+        invocation.names.map((name) => [
+          name,
+          {
+            status: "failed",
+            message: outcome.broken ?? "",
+            detail: tail(outcome.output),
+          },
+        ]),
+      )
+    : invocation.suite === "LEGACY-stress"
       ? stressResults(invocation.names, outcome)
       : invocation.suite === "LEGACY-pair"
         ? pairResults(invocation.names, outcome)

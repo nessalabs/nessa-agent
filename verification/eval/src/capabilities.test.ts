@@ -65,7 +65,6 @@ describe("capability registry", () => {
     const present = detect(
       fakeEnv(
         {
-          "/repo/packages/nessa-client/src/presentation/record-read-api.ts": "",
           "/repo/verification/eval/legacy/run.mjs": "",
         },
         { gateway: true },
@@ -92,13 +91,19 @@ describe("capability registry", () => {
   })
 
   test("without a built gateway, world.local and records.read are not reached", () => {
-    const present = detect(
-      fakeEnv({ "/repo/packages/nessa-client/src/presentation/record-read-api.ts": "" }),
-    )
+    const present = detect(fakeEnv())
     assert.deepEqual(missing(["world.local", "records.read", "clock.real"], present), [
       "world.local",
       "records.read",
     ])
+  })
+
+  test("records.read is present exactly when world.local is", () => {
+    for (const gateway of [true, false]) {
+      const present = detect(fakeEnv({}, { gateway }))
+      assert.equal(present("records.read"), present("world.local"))
+      assert.equal(present("records.read"), gateway)
+    }
   })
 
   test("agent capabilities come from the mock-agents manifest when the package resolves", () => {

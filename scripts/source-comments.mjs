@@ -145,6 +145,12 @@ export const cleanScripts = [
   "verification/desktop/scripts/lib/stress-fixtures.test.mjs",
   "verification/desktop/scripts/stress-fixtures/",
   "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
+  "verification/eval/",
+  "scripts/architecture/eval-old-places.mjs",
+  "scripts/architecture/eval-old-places.test.mjs",
+  "scripts/mcp-test-server/scenarios/stress/",
+  "verification/desktop/scripts/lib/stress-shared/",
+  "verification/desktop/scripts/lib/selectors/",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>

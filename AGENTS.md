@@ -89,9 +89,8 @@ examples.
   mock. Claude Code runs it as the `visual-coherence-review` agent.
 - [Evaluation checks](CODING_STANDARDS.md#evaluation-checks) — every new or
   changed feature a person or an agent reaches through a conversation, and
-  [gate 19](CODING_STANDARDS.md#gates): checks live only in
-  `verification/eval/<area>/`, start from a rule, and never go in an old test
-  place.
+  [gate 19](CODING_STANDARDS.md#gates): where its check goes and how it is
+  written.
 - [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — before you
   add a job.
 

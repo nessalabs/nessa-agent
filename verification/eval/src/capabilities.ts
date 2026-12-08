@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { gatewayExecutable } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import type { Capability, Phase } from "./api.ts"
 
 export const evalRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
@@ -35,11 +36,10 @@ function systemPackageRoot(name: string): string | undefined {
 }
 
 export function gatewayBinaryPath(
-  root: string,
   variables: Readonly<Record<string, string | undefined>>,
   exists: (path: string) => boolean,
 ): string | undefined {
-  const candidate = variables.MCP_LIVE_NESSA ?? join(root, "target/debug/nessa")
+  const candidate = gatewayExecutable(undefined, variables)
   return exists(candidate) ? candidate : undefined
 }
 
@@ -47,7 +47,7 @@ export function systemCapabilityEnv(): CapabilityEnv {
   return {
     repoRoot,
     platform: process.platform,
-    gatewayBinary: () => gatewayBinaryPath(repoRoot, process.env, existsSync),
+    gatewayBinary: () => gatewayBinaryPath(process.env, existsSync),
     exists: existsSync,
     readText: (path) => {
       try {
@@ -141,6 +141,9 @@ const fromMockAgents = (name: Capability) => (env: CapabilityEnv) =>
 
 const notShipped = () => false
 
+const localWorld = (env: CapabilityEnv) =>
+  env.gatewayBinary() !== undefined && ["linux", "darwin"].includes(env.platform)
+
 const legacyBridge = (env: CapabilityEnv) =>
   env.exists(join(env.repoRoot, "verification/eval/legacy"))
 
@@ -148,8 +151,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "world.local": {
     phase: "E0",
     means: "a local gateway owned by the world",
-    present: (env) =>
-      env.gatewayBinary() !== undefined && ["linux", "darwin"].includes(env.platform),
+    present: localWorld,
   },
   "world.window.chromium": {
     phase: "E4",
@@ -186,11 +188,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "records.read": {
     phase: "E0",
     means: "typed record readers",
-    present: (env) =>
-      env.gatewayBinary() !== undefined &&
-      env.exists(
-        join(env.repoRoot, "packages/nessa-client/src/presentation/record-read-api.ts"),
-      ),
+    present: localWorld,
   },
   "agent.mock": {
     phase: "E2a",
