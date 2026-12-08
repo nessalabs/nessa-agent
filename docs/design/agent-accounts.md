@@ -374,11 +374,9 @@ Phase 0 as built:
   `account_for` in phase 2.
 - Store: `agents/infrastructure/accounts/schema.sql` (rows, ids never reused,
   labels unique per agent and owner while removing, per-person defaults
-  cleared by marking removing, process records that keep their row). An
-  older store is upgraded in one transaction, keeping every row, and the
-  upgraded file has the same tables as a new one: `accounts_from_1.sql`
-  (before account keys) adds `key_set` as 0, and `accounts_from_2.sql`
-  (before removal) lets the change log take removals.
+  cleared by marking removing, process records that keep their row). In
+  alpha an older store is reset, not migrated: it is deleted and made again,
+  and the start sweeps the folders its accounts left; a newer one is refused.
 - Wire: the `AgentAccount*` shapes in `protocol/product/v1.json`. The
   `agentAccount.*` methods join `manifest.json` in phase 1 with their
   handlers; `conversation.switchAgent` gains `account` in phase 2.
