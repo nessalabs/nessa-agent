@@ -127,11 +127,9 @@ describe("shrinking a failing trace", () => {
       stopped: true,
     })
     const cutLast = new AbortController()
-    let calls = 0
     const last = await shrink(
       ["a", "b"],
       async (candidate) => {
-        calls += 1
         if (candidate.length === 1 && candidate[0] === "b") {
           cutLast.abort()
           return "missed"
