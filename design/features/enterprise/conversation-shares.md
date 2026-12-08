@@ -32,11 +32,13 @@ Sources, each quoted where a rule below rests on it:
   for those facts as read, not for how they are read.
 - A role is a capability set: read is `read`, comment adds `comment`, use adds
   `drive`. So every share reads.
-- Rows marked "to sign" in the table below are the places where no source
-  above decides the answer, or two sources disagree. The table tests assert
-  what the policy does today for D1 and D6 to D12; D2 to D5 are read from the
-  rule text, since no test can set up their case yet. A signed row that
-  disagrees becomes a change to the policy, not to the row.
+- Rows D1 to D9 in the table below were cases no source above decided. They
+  were decided on 2026-12-08 for Saurav by delegation, and each kept the
+  policy's answer. The table tests hold D1, D2's start and D6 to D12; D3 to
+  D5 are read from the rule text, since no test can set up their case yet.
+- A share never reaches further than ownership does: every owner rule holds
+  the app namespace, so a share does too, and the organization is the hard
+  boundary.
 
 ## Requirements
 
@@ -46,32 +48,32 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: reads-while-it-lasts, nothing-past-reading
 - **SHARE-003**: A comment or use share lets its holder comment while it lasts; a read share does not.
   Required scenarios: comment-needs-comment
-- **SHARE-004**: A use share drives the chat (send, steer, stop, answer its reviews) only while the chat's agent runs on an API key, and only while it lasts.
+- **SHARE-004**: A use share drives the chat (send, steer, stop, answer its reviews) only while the chat's agent runs on an API key, and only while it lasts; when what the agent runs on cannot be read, it does not drive.
   Required scenarios: drive-needs-use-and-a-key
 - **SHARE-005**: A question a shared turn asked is answered only by the person who started that turn, while their use share on an API key lasts.
   Required scenarios: answered-by-its-person
 - **SHARE-006**: A share reaches only an active member of the organization, whatever it names.
   Required scenarios: former-member-holds-nothing
-- **SHARE-007**: A turn a share started calls Nessa's own turn tools on its person's use share on an API key, never on the owner's name, and never the tools only an owner's own turn may call.
+- **SHARE-007**: A turn a share started calls Nessa's own turn tools on its person's use share on an API key, never on the owner's name, and never the tools only an owner's own turn may call; a turn has no app of its own, since its person's app was checked when the drive that started it was allowed.
   Required scenarios: turn-tools-follow-the-share
 - **SHARE-008**: The owner shares a live chat with a reader paired by themselves in their organization that holds `conversation.read` on this gateway, and with no other party.
   Required scenarios: paired-reader-share
 
-## Expected outcomes to sign
+## Expected outcomes
 
 Each row is one question to the checked-in policy. "Today" is what it answers.
 
 | Row | Who asks what | Today | Source |
 | --- | --- | --- | --- |
-| D1 | A person with a read share, signed in under another app namespace of the same organization, reads the chat | refused | to sign: no source names app namespaces for shares |
-| D2 | A shared turn's own tools (`share.turn_tools`) when its person works in another app namespace | allowed: a turn carries no app namespace, so the rule cannot ask | to sign: same question as D1 |
-| D3 | The owner shares a project (channel) that was deleted | not decided here: a channel carries no deleted fact to Cedar | to sign: the chat rule refuses a deleted chat |
-| D4 | A read share at the exact millisecond of its end time | refused, read from the rule (`now < end`); no test holds the clock there until the sim clock (E3) | to sign: "until an optional end time" does not say |
-| D5 | A visitor from a sibling organization reads a chat shared with them | refused by this file, read from the rule (`principal.organization == resource.organization`) | to sign: cross-org-shares XSHARE-003 says a visitor uses the share, and no Cedar file permits it yet (its `subjects` step is not built); should this rule change, or a new one sit beside it? |
-| D6 | A comment share comments on a deleted chat | refused | to sign: "while it lasts" does not name deletion for comment |
-| D7 | A use share drives when what the agent runs on cannot be read | refused, unavailable | to sign: fail closed is not written as an intent |
-| D8 | The owner shares a chat with a paired device bound to another person of the organization | refused | to sign: G-share says only "Cedar permits" |
-| D9 | The owner takes away a share of a chat in another app namespace than their own | refused | to sign: as D1 |
+| D1 | A person with a read share, signed in under another app namespace of the same organization, reads the chat | refused | decided 2026-12-08 for Saurav by delegation: a share never reaches further than ownership, which holds the app namespace |
+| D2 | A shared turn's own tools (`share.turn_tools`) when its person works in another app namespace | allowed: a turn carries no app namespace | decided 2026-12-08 for Saurav by delegation: a turn belongs to its chat; `share.drive` checked the person's app when the turn started (table row: drive from another app is refused) |
+| D3 | The owner shares a project (channel) that was deleted | not decided today: a channel carries no deleted fact to Cedar | decided 2026-12-08 for Saurav by delegation: project delete is not built (`docs/design/channels.md`). Intent: a deleted project takes no new share and its old shares can still be taken away; the change that builds delete hands Cedar the fact and adds the row |
+| D4 | A read share at the exact millisecond of its end time | refused (`now < end`); tested once the simulated clock (E3) lands | decided 2026-12-08 for Saurav by delegation: the end is exclusive (state page "the end time passes", `ResourceShare.tla` `now < endsAtMs`) |
+| D5 | A visitor from a sibling organization reads a chat shared with them | refused by this file (`principal.organization == resource.organization`) | decided 2026-12-08 for Saurav by delegation: this rule keeps the organization boundary; a visitor's read is a new rule beside it in the cross-org `subjects` step, under XSHARE-001's conditions and an organization-qualified principal (XSHARE-004) |
+| D6 | A comment share comments on a deleted chat | refused | decided 2026-12-08 for Saurav by delegation: a comment is a write and must not outlast read, which ends at deletion |
+| D7 | A use share drives when what the agent runs on cannot be read | refused, unavailable | decided 2026-12-08 for Saurav by delegation: fail closed is 8B's written rule for drive, now in SHARE-004 |
+| D8 | The owner shares a chat with a paired device bound to another person of the organization | refused | decided 2026-12-08 for Saurav by delegation: `owner.share` is for the owner's own paired reader; another person is shared with through `share.grant` |
+| D9 | The owner takes away a share of a chat in another app namespace than their own | refused | decided 2026-12-08 for Saurav by delegation: same boundary as D1; the owner can still take it away from the chat's own app |
 | D10 | A person whose membership ended uses a share that names them directly | refused | phase 8: "Someone whose membership ended holds no share, not even one naming them directly" |
 | D11 | A use share on a subscription chat comments | allowed | Saurav's decision: "a share of it allows read and comment only" |
 | D12 | The owner answers a question a shared turn asked its person | refused | `AskToInitiator`: "never to the owner or to whoever shared it" |
@@ -81,7 +83,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
 - [x] `policy-table` Table tests over `CedarConversationAccessPolicy::from_sources`
   in `tests/conversation/shares_policy.rs`, one per scenario, and a mutation
   test that every `shares.cedar` mutant breaks at least one row.
-- [ ] `sign` Saurav signs D1 to D9; a disagreement changes the policy.
+- [x] `sign` D1 to D9 decided 2026-12-08 for Saurav by delegation; all keep the policy's answer.
 - [x] `stress` `resourceShare` is tagged in
   `verification/eval/rule-coverage/stress-tags.json`. `resourceShareUse` is
   not: its subscription check runs only on Codex, so a held step on another
