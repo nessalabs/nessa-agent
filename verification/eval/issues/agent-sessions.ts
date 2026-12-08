@@ -8,7 +8,10 @@ export type Sessions = {
 type Rpc = {
   readonly id?: unknown
   readonly method?: unknown
-  readonly params?: { readonly sessionId?: unknown }
+  readonly params?: {
+    readonly sessionId?: unknown
+    readonly mcpServers?: readonly { readonly name?: unknown }[]
+  }
   readonly result?: { readonly sessionId?: unknown }
 }
 
