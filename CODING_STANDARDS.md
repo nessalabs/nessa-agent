@@ -1291,7 +1291,8 @@ under `verification/eval/`, and the contract is
 - **Assert the end state through the record that owns it**, ordered by that
   record's key, never by timestamps from different clocks. Wait with the one
   wait helper on an observable condition: no sleeps, no swallowed errors, no
-  fixed timeouts outside the clock.
+  fixed timeouts outside the clock. Pass the context's `abort` signal to what a
+  step waits on, so a check stopped at its area's budget stops.
 - **Prove it bites.** Every invariant has an oracle control, a planted record
   change it must catch. Every guard a check claims to cover has a mutation the
   check catches; for Cedar, a row table over `nessa-policy-table`. Before

@@ -315,6 +315,7 @@ export type CheckContext = {
   readonly people: Readonly<Record<string, Person>>
   readonly agents: Readonly<Record<string, AgentHandle>>
   readonly seed: number
+  readonly abort: AbortSignal
 }
 
 export type WorldShape = Omit<WorldOptions, "needs" | "chaos">

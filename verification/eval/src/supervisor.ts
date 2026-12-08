@@ -46,6 +46,7 @@ export type SupervisorOptions = {
   readonly timer: Timer
   readonly graceMs?: number
   readonly killWaitMs?: number
+  readonly stopLimitMs?: number
   readonly settleMs?: number
   readonly startTimeoutMs?: number
   readonly root?: string
@@ -102,6 +103,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   const { worldId, processes, timer, root } = options
   const graceMs = options.graceMs ?? STOP_GRACE_MS
   const killWaitMs = options.killWaitMs ?? STOP_KILL_WAIT_MS
+  const stopLimitMs = options.stopLimitMs ?? graceMs + killWaitMs
   const settleMs = options.settleMs ?? 300
   const startTimeoutMs = options.startTimeoutMs ?? 60_000
   const resources = new Map<string, Resource>()
@@ -275,6 +277,48 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     return { verdict: found.length === 0 ? "pass" : "fail", problems: [...found] }
   }
 
+  const halt = async (): Promise<WorldReport> => {
+    found.push(
+      `the world did not stop within ${stopLimitMs} ms; killed every process it owns`,
+    )
+    const running = [...resources.values()].filter(
+      (owner) => owner.child !== undefined && owner.child.exitStatus() === undefined,
+    )
+    for (const owner of running) {
+      ask(owner, "SIGKILL")
+      log.push({ kind: "escalated", name: owner.spec.name })
+      processes.signalGroup((owner.child as ChildProcessHandle).pid, "SIGKILL")
+    }
+    await Promise.all(
+      running.map(async (owner) => {
+        const child = owner.child as ChildProcessHandle
+        if (!(await waitExit(child, killWaitMs)))
+          found.push(
+            `could not stop ${owner.spec.name} (pid ${child.pid}) even with SIGKILL`,
+          )
+      }),
+    )
+    for (const owner of resources.values()) owner.state = "stopped"
+    await sweep()
+    current = "done"
+    return { verdict: "fail", problems: [...found] }
+  }
+
+  const bounded = async (): Promise<WorldReport> => {
+    const ending = end()
+    ending.catch(() => {})
+    const abort = new AbortController()
+    try {
+      const report = await Promise.race([
+        ending,
+        timer.sleep(stopLimitMs, abort.signal).then(() => undefined),
+      ])
+      return report ?? (await halt())
+    } finally {
+      abort.abort()
+    }
+  }
+
   return {
     worldId,
     phase: () => current,
@@ -338,7 +382,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       found.push(problem)
     },
     stop() {
-      stopping ??= end()
+      stopping ??= bounded()
       return stopping
     },
   }

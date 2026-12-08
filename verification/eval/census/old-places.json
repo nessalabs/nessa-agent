@@ -20,85 +20,35 @@
     "kind": "stand-in",
     "area": "turns",
     "phase": "final",
-    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/measure-subscription-bytes.mjs",
-      "scripts/smoke-conversation.mjs",
-      "verification/desktop/scripts/cloud-preview/boat-gateway.mjs"
-    ]
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/conversation-smoke/evidence.mjs",
     "kind": "helper",
     "area": "turns",
     "phase": "final",
-    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/conversation-smoke/evidence.test.mjs",
-      "scripts/conversation-smoke/runtime.test.mjs",
-      "scripts/smoke-conversation.mjs"
-    ]
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/conversation-smoke/reviews.mjs",
     "kind": "helper",
     "area": "turns",
     "phase": "final",
-    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/smoke-conversation.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/stress-steps/appMode.mjs",
-      "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
-      "verification/desktop/scripts/stress-steps/issueShare.mjs",
-      "verification/desktop/scripts/stress-steps/model.mjs",
-      "verification/desktop/scripts/stress-steps/needsYou.mjs",
-      "verification/desktop/scripts/stress-steps/notice.mjs",
-      "verification/desktop/scripts/stress-steps/parent-stop.mjs",
-      "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-      "verification/desktop/scripts/stress-steps/peer.mjs",
-      "verification/desktop/scripts/stress-steps/picker.mjs",
-      "verification/desktop/scripts/stress-steps/projectShare.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/stress-steps/refused-access.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-      "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs"
-    ]
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/conversation-smoke/runtime.mjs",
     "kind": "helper",
     "area": "turns",
     "phase": "final",
-    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/conversation-smoke/claude-acp-fixture.test.mjs",
-      "scripts/conversation-smoke/runtime.test.mjs",
-      "scripts/measure-subscription-bytes.mjs",
-      "scripts/smoke-conversation.mjs"
-    ]
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/conversation-smoke/tiny-png.mjs",
     "kind": "helper",
     "area": "turns",
     "phase": "final",
-    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/conversation-smoke/tiny-png.test.mjs",
-      "scripts/smoke-conversation.mjs",
-      "verification/desktop/scripts/stress-steps/attach.mjs",
-      "verification/desktop/scripts/stress-steps/paste.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs"
-    ]
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/desktop/native-smoke-app-host.mjs",
@@ -122,8 +72,7 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "eval core native build resolve (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)",
-    "importers": ["scripts/desktop/native-smoke-build.test.mjs"]
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
     "path": "scripts/desktop/native-smoke-evidence.mjs",
@@ -131,8 +80,7 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)",
-    "importers": ["scripts/desktop/native-smoke-evidence.test.mjs"]
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
     "path": "scripts/desktop/native-smoke-fixture.mjs",
@@ -140,8 +88,7 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "eval/desktop fixture (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)",
-    "importers": ["scripts/desktop/native-smoke-fixture.test.mjs"]
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
     "path": "scripts/desktop/native-smoke-processes.mjs",
@@ -149,8 +96,7 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "eval core process cleanup (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)",
-    "importers": ["scripts/desktop/native-smoke-processes.test.mjs"]
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
     "path": "scripts/desktop/native-smoke-provider.mjs",
@@ -158,8 +104,7 @@
     "area": "core",
     "phase": "final",
     "replacement": "mock-agents (native lane)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)",
-    "importers": ["scripts/desktop/native-smoke-provider.test.mjs"]
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
     "path": "scripts/desktop/native-smoke-webdriver.mjs",
@@ -167,8 +112,7 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "eval core native driver (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)",
-    "importers": ["scripts/desktop/native-smoke-webdriver.test.mjs"]
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
     "path": "scripts/desktop/native-window-smoke.mjs",
@@ -184,34 +128,28 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "story in eval/desktop (upgrade) (deleted in final: files outside its area's list name it)",
-    "note": "AMBIGUOUS: release tooling",
-    "importers": ["scripts/desktop/updater-harness.test.mjs", "src-tauri/src/updater.rs"]
+    "note": "AMBIGUOUS: release tooling"
   },
   {
     "path": "scripts/e2e-verdict.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core verdict",
-    "importers": ["scripts/e2e-agent.mjs"]
+    "replacement": "eval core verdict"
   },
   {
     "path": "scripts/e2e-verdict.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core self-test",
-    "importers": ["scripts/check-desktop.mjs"]
+    "replacement": "eval core self-test"
   },
   {
     "path": "scripts/mcp-test-server/README.md",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval/README (mock-agents)",
-    "importers": [
-      "crates/nessa-sdk/tests/infrastructure/acp/vendors/codex/tools/fixtures/mcp_live_frames.json"
-    ]
+    "replacement": "eval/README (mock-agents)"
   },
   {
     "path": "scripts/mcp-test-server/acp-launch-recorder.mjs",
@@ -225,8 +163,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/stress-parent-stop.test.mjs"]
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/acp-recorder.test.mjs",
@@ -240,28 +177,14 @@
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "eval/desktop fixture capture (deleted in final: files outside its area's list name it)",
-    "importers": [
-      "scripts/mcp-test-server/http-server.test.mjs",
-      "scripts/subagent-contracts/provenance.test.mjs"
-    ]
+    "replacement": "eval/desktop fixture capture (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "scripts/mcp-test-server/evidence.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/agents/golden-capture.mjs",
-      "verification/desktop/scripts/lib/alpha-gateway.mjs",
-      "verification/desktop/scripts/lib/demo-seed.mjs",
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-      "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs"
-    ]
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/evidence.test.mjs",
@@ -289,31 +212,21 @@
     "kind": "fixture",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents fixtures",
-    "importers": ["scripts/mcp-test-server/http-server.test.mjs"]
+    "replacement": "mock-agents fixtures"
   },
   {
     "path": "scripts/mcp-test-server/http-server.mjs",
     "kind": "fake",
     "area": "desktop",
     "phase": "final",
-    "replacement": "eval/desktop HTTP MCP fake (deleted in final: files outside its area's list name it)",
-    "importers": [
-      "crates/nessa-sdk/tests/infrastructure/mcp/http.rs",
-      "scripts/mcp-test-server/http-server.test.mjs",
-      "scripts/subagent-contracts/provenance.test.mjs"
-    ]
+    "replacement": "eval/desktop HTTP MCP fake (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "scripts/mcp-test-server/live-check.mjs",
     "kind": "runner",
     "area": "turns",
     "phase": "final",
-    "replacement": "live-lane story in eval/turns (deleted in final: files outside its area's list name it)",
-    "importers": [
-      "crates/nessa-sdk/tests/infrastructure/acp/vendors/claude/tools/fixtures/mcp_live_frames.json",
-      "crates/nessa-sdk/tests/infrastructure/acp/vendors/codex/tools/fixtures/mcp_live_frames.json"
-    ]
+    "replacement": "live-lane story in eval/turns (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "scripts/mcp-test-server/local-gateway.d.mts",
@@ -327,39 +240,7 @@
     "kind": "starter",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture (gateway) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/workspaces/boat-e2e.mjs",
-      "scripts/workspaces/boat-sign-in-live.mjs",
-      "verification/agents/golden-capture.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/lib/chat-record-route.mjs",
-      "verification/desktop/scripts/lib/demo-seed.mjs",
-      "verification/desktop/scripts/lib/hosted-gateway.mjs",
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/sandbox-wake-costs.mjs",
-      "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
-      "verification/desktop/scripts/stress-steps/accountLaunch.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-      "verification/desktop/scripts/stress-steps/guestShare.mjs",
-      "verification/desktop/scripts/stress-steps/handoff.mjs",
-      "verification/desktop/scripts/stress-steps/namespaceLock.mjs",
-      "verification/desktop/scripts/stress-steps/providerConversation.mjs",
-      "verification/desktop/scripts/stress-steps/resume.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-      "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-      "verification/desktop/scripts/stress-steps/storeReset.mjs",
-      "verification/desktop/scripts/stress-steps/unsigned.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs",
-      "verification/eval/src/capabilities.ts",
-      "verification/eval/src/gateway.ts",
-      "verification/eval/src/supervisor.ts"
-    ]
+    "replacement": "World fixture (gateway) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/local-gateway.test.mjs",
@@ -373,42 +254,21 @@
     "kind": "fake",
     "area": "desktop",
     "phase": "final",
-    "replacement": "eval/desktop second MCP App fixture (deleted in final: files other areas delete still import it)",
-    "importers": ["scripts/mcp-test-server/panel-pin.test.mjs"]
+    "replacement": "eval/desktop second MCP App fixture (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/scenarios.mjs",
     "kind": "fixture",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents scenarios",
-    "importers": [
-      "verification/agents/golden-capture.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/panel-list-follow.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs",
-      "verification/desktop/scripts/vault.mjs"
-    ]
+    "replacement": "mock-agents scenarios"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/demo.mjs",
     "kind": "fixture",
     "area": "desktop",
     "phase": "final",
-    "replacement": "mock-agents scenario (demo)",
-    "importers": [
-      "verification/desktop/scripts/chat-list-cost.mjs",
-      "verification/desktop/scripts/demo.mjs",
-      "verification/desktop/scripts/lib/demo-plan.mjs",
-      "verification/desktop/scripts/lib/demo-plan.test.mjs",
-      "verification/desktop/scripts/lib/demo-seed.mjs",
-      "verification/desktop/scripts/lib/demo-tour.test.mjs",
-      "verification/desktop/scripts/startup-load.mjs"
-    ]
+    "replacement": "mock-agents scenario (demo)"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/enterprise.mjs",
@@ -422,139 +282,21 @@
     "kind": "fixture",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "mock-agents scenario (enterprise phases)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-      "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs"
-    ]
+    "replacement": "mock-agents scenario (enterprise phases)"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/enterprise/P2-5b.mjs",
     "kind": "fixture",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "mock-agents scenario (enterprise phases)",
-    "importers": ["verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs"]
+    "replacement": "mock-agents scenario (enterprise phases)"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/stress.mjs",
     "kind": "fixture",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents scenario + per-area story phrases",
-    "importers": [
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
-      "verification/desktop/scripts/lib/stress-shared/turns.mjs",
-      "verification/desktop/scripts/sandbox-wake-costs.mjs",
-      "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
-      "verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs",
-      "verification/desktop/scripts/stress-steps/accessRequest.mjs",
-      "verification/desktop/scripts/stress-steps/agentAccounts.mjs",
-      "verification/desktop/scripts/stress-steps/agentPlan.mjs",
-      "verification/desktop/scripts/stress-steps/appCredentials.mjs",
-      "verification/desktop/scripts/stress-steps/appMode.mjs",
-      "verification/desktop/scripts/stress-steps/aside.mjs",
-      "verification/desktop/scripts/stress-steps/ask.mjs",
-      "verification/desktop/scripts/stress-steps/attach.mjs",
-      "verification/desktop/scripts/stress-steps/background.mjs",
-      "verification/desktop/scripts/stress-steps/changes.mjs",
-      "verification/desktop/scripts/stress-steps/chatDetails.mjs",
-      "verification/desktop/scripts/stress-steps/close.mjs",
-      "verification/desktop/scripts/stress-steps/cloudbox.mjs",
-      "verification/desktop/scripts/stress-steps/control.mjs",
-      "verification/desktop/scripts/stress-steps/coordinator.mjs",
-      "verification/desktop/scripts/stress-steps/delegate.mjs",
-      "verification/desktop/scripts/stress-steps/delete.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-      "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-      "verification/desktop/scripts/stress-steps/fail.mjs",
-      "verification/desktop/scripts/stress-steps/failedControl.mjs",
-      "verification/desktop/scripts/stress-steps/fresh.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/groupAsk.mjs",
-      "verification/desktop/scripts/stress-steps/groupChannel.mjs",
-      "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
-      "verification/desktop/scripts/stress-steps/guestShare.mjs",
-      "verification/desktop/scripts/stress-steps/handoff.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/inputFiles.mjs",
-      "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
-      "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
-      "verification/desktop/scripts/stress-steps/large.mjs",
-      "verification/desktop/scripts/stress-steps/largeApp.mjs",
-      "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs",
-      "verification/desktop/scripts/stress-steps/leaderRelay.mjs",
-      "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
-      "verification/desktop/scripts/stress-steps/long.mjs",
-      "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-      "verification/desktop/scripts/stress-steps/model.mjs",
-      "verification/desktop/scripts/stress-steps/needsYou.mjs",
-      "verification/desktop/scripts/stress-steps/notice.mjs",
-      "verification/desktop/scripts/stress-steps/orgLink.mjs",
-      "verification/desktop/scripts/stress-steps/parent-stop.mjs",
-      "verification/desktop/scripts/stress-steps/park.mjs",
-      "verification/desktop/scripts/stress-steps/paste.mjs",
-      "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-      "verification/desktop/scripts/stress-steps/peer.mjs",
-      "verification/desktop/scripts/stress-steps/permission.mjs",
-      "verification/desktop/scripts/stress-steps/picker.mjs",
-      "verification/desktop/scripts/stress-steps/projectChats.mjs",
-      "verification/desktop/scripts/stress-steps/projectPlace.mjs",
-      "verification/desktop/scripts/stress-steps/projectShare.mjs",
-      "verification/desktop/scripts/stress-steps/provenance.mjs",
-      "verification/desktop/scripts/stress-steps/providerConversation.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/stress-steps/question.mjs",
-      "verification/desktop/scripts/stress-steps/raise.mjs",
-      "verification/desktop/scripts/stress-steps/refused-access.mjs",
-      "verification/desktop/scripts/stress-steps/rename.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-      "verification/desktop/scripts/stress-steps/restart.mjs",
-      "verification/desktop/scripts/stress-steps/restore.mjs",
-      "verification/desktop/scripts/stress-steps/retryRow.mjs",
-      "verification/desktop/scripts/stress-steps/retrySpent.mjs",
-      "verification/desktop/scripts/stress-steps/reviews.mjs",
-      "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/run.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxHostedBoat.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-      "verification/desktop/scripts/stress-steps/settledResubmit.mjs",
-      "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
-      "verification/desktop/scripts/stress-steps/steer.mjs",
-      "verification/desktop/scripts/stress-steps/stop.mjs",
-      "verification/desktop/scripts/stress-steps/stream.mjs",
-      "verification/desktop/scripts/stress-steps/style.mjs",
-      "verification/desktop/scripts/stress-steps/swipe.mjs",
-      "verification/desktop/scripts/stress-steps/switch.mjs",
-      "verification/desktop/scripts/stress-steps/table.mjs",
-      "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teamProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-      "verification/desktop/scripts/stress-steps/telemetry.mjs",
-      "verification/desktop/scripts/stress-steps/trace.mjs",
-      "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-      "verification/desktop/scripts/stress-steps/turnProgress.mjs",
-      "verification/desktop/scripts/stress-steps/unsigned.mjs",
-      "verification/desktop/scripts/stress-steps/upgrade.mjs",
-      "verification/desktop/scripts/stress-steps/usageLimit.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/stress-steps/waitingRow.mjs",
-      "verification/desktop/scripts/stress-steps/watch.mjs",
-      "verification/desktop/scripts/stress-steps/webLogin.mjs",
-      "verification/desktop/scripts/stress-steps/webhook.mjs",
-      "verification/desktop/scripts/stress-steps/wideIndex.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs",
-      "verification/desktop/scripts/stress-steps/withdraw.mjs"
-    ]
+    "replacement": "mock-agents scenario + per-area story phrases"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/stress/shared.mjs",
@@ -562,28 +304,14 @@
     "area": "core",
     "phase": "final",
     "replacement": "mock-agents scenario + per-area story phrases",
-    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns used by more than one area, or by a file deleted last; merged by scenarios/stress.mjs",
-    "importers": [
-      "scripts/mcp-test-server/scenarios/stress/desktop.mjs",
-      "scripts/mcp-test-server/scenarios/stress/enterprise.mjs",
-      "scripts/mcp-test-server/scenarios/stress/issues.mjs",
-      "scripts/mcp-test-server/scenarios/stress/turns.mjs"
-    ]
+    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns used by more than one area, or by a file deleted last; merged by scenarios/stress.mjs"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/text-reply.json",
     "kind": "fixture",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents scenario",
-    "importers": [
-      "crates/nessa-server/tests/conversation/launch_configuration.rs",
-      "verification/agents/golden/process-antigravity.json",
-      "verification/agents/golden/process-claude.json",
-      "verification/agents/golden/process-codex.json",
-      "verification/agents/golden/process-kiro.json",
-      "verification/agents/golden/process-opencode.json"
-    ]
+    "replacement": "mock-agents scenario"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/window.json",
@@ -597,16 +325,7 @@
     "kind": "stand-in",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents",
-    "importers": [
-      "crates/nessa-server/tests/conversation/launch_configuration.rs",
-      "verification/agents/golden/process-antigravity.json",
-      "verification/agents/golden/process-claude.json",
-      "verification/agents/golden/process-codex.json",
-      "verification/agents/golden/process-kiro.json",
-      "verification/agents/golden/process-opencode.json",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs"
-    ]
+    "replacement": "mock-agents"
   },
   {
     "path": "scripts/mcp-test-server/scripted-agent.test.mjs",
@@ -620,8 +339,7 @@
     "kind": "stand-in",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents (frames)",
-    "importers": ["verification/desktop/scripts/stress-steps/usageLimit.mjs"]
+    "replacement": "mock-agents (frames)"
   },
   {
     "path": "scripts/mcp-test-server/scripted-frames.test.mjs",
@@ -649,16 +367,7 @@
     "kind": "stand-in",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents (scenario rule)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/lib/alpha-gateway.mjs",
-      "verification/desktop/scripts/lib/alpha-gateway.test.mjs",
-      "verification/desktop/scripts/lib/demo-tour.test.mjs",
-      "verification/desktop/scripts/lib/stress-close.test.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/stress-steps/providerConversation.mjs"
-    ]
+    "replacement": "mock-agents (scenario rule)"
   },
   {
     "path": "scripts/mcp-test-server/scripted-scenario.test.mjs",
@@ -672,14 +381,7 @@
     "kind": "fake",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core mock MCP server (mcptest) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "crates/nessa-sdk/tests/infrastructure/acp/vendors/claude/tools/fixtures/mcp_live_frames.json",
-      "crates/nessa-sdk/tests/infrastructure/acp/vendors/codex/tools/fixtures/mcp_live_frames.json",
-      "scripts/mcp-test-server/boat-local-files.mjs",
-      "scripts/mcp-test-server/http-server.test.mjs",
-      "scripts/subagent-contracts/provenance.test.mjs"
-    ]
+    "replacement": "eval core mock MCP server (mcptest) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "scripts/mcp-test-server/server.test.mjs",
@@ -707,8 +409,7 @@
     "kind": "check",
     "area": "desktop",
     "phase": "final",
-    "replacement": "story in eval/desktop (local auth lifecycle) (deleted in final: files outside its area's list name it)",
-    "importers": ["scripts/ci-result.test.mjs"]
+    "replacement": "story in eval/desktop (local auth lifecycle) (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "scripts/smoke-windows-private-files.ts",
@@ -716,8 +417,7 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "story in eval/desktop (Windows lane) (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: Windows-only runtime check",
-    "importers": ["scripts/ci-result.test.mjs"]
+    "note": "AMBIGUOUS: Windows-only runtime check"
   },
   {
     "path": "verification/README.md",
@@ -764,15 +464,6 @@
     "phase": "final",
     "replacement": "eval core evidence store (PR evidence store)",
     "note": "AMBIGUOUS: PR evidence, not tests; links from merged PRs point here",
-    "importers": [
-      "packages/github-webhooks/relay-verification.json",
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/layout-shift.mjs",
-      "verification/desktop/scripts/linux-linger.mjs",
-      "verification/desktop/scripts/runtime-copy.mjs",
-      "verification/desktop/scripts/settings-page.mjs",
-      "verification/desktop/scripts/workspace-load.mjs"
-    ],
     "open": true
   },
   {
@@ -836,8 +527,7 @@
     "kind": "fixture",
     "area": "desktop",
     "phase": "final",
-    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/fixtures/message-sync/vite.config.ts"]
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/fixtures/message-sync/main.tsx",
@@ -865,8 +555,7 @@
     "kind": "fixture",
     "area": "turns",
     "phase": "final",
-    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/settings-page.mjs"]
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/fixtures/native-hooks-on/main.tsx",
@@ -880,8 +569,7 @@
     "kind": "fixture",
     "area": "turns",
     "phase": "final",
-    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/settings-page.mjs"]
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/fixtures/panel-list-follow/index.html",
@@ -993,8 +681,7 @@
     "kind": "fixture",
     "area": "turns",
     "phase": "final",
-    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/coherence-screens.mjs"]
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/fixtures/turn-outcomes/main.tsx",
@@ -1059,48 +746,35 @@
     "kind": "runner",
     "area": "turns",
     "phase": "final",
-    "replacement": "eval core chaos runner (seeded actions over World)",
-    "importers": ["verification/eval/src/layout.ts"]
+    "replacement": "eval core chaos runner (seeded actions over World)"
   },
   {
     "path": "verification/desktop/scripts/conversation-stress.mjs",
     "kind": "runner",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core runner + per-area stories",
-    "importers": ["verification/eval/src/layout.ts"]
+    "replacement": "eval core runner + per-area stories"
   },
   {
     "path": "verification/desktop/scripts/drag.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "final",
-    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/compact-glass.test.mjs",
-      "verification/desktop/scripts/lib/reduced-motion.test.mjs"
-    ]
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/enterprise-chaos.mjs",
     "kind": "runner",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "eval/enterprise chaos story over chaos actions",
-    "importers": [
-      "scripts/architecture/phase-table.mjs",
-      "scripts/architecture/phase-table.test.mjs",
-      "verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs",
-      "verification/eval/src/layout.ts"
-    ]
+    "replacement": "eval/enterprise chaos story over chaos actions"
   },
   {
     "path": "verification/desktop/scripts/lib/acp-recording.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/stress-parent-stop.mjs"]
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/app-policy.mjs",
@@ -1114,112 +788,21 @@
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/lib/apps.test.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs"
-    ]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/aws-setup-fixture.mjs",
     "kind": "helper",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/coherence-screens.mjs"]
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/browser.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core browser driver (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/ambient-overview.mjs",
-      "verification/desktop/scripts/app-review.mjs",
-      "verification/desktop/scripts/approval-deadline.mjs",
-      "verification/desktop/scripts/attachments-races.mjs",
-      "verification/desktop/scripts/chat-details-shots.mjs",
-      "verification/desktop/scripts/chat-details.mjs",
-      "verification/desktop/scripts/clock-snapshots.mjs",
-      "verification/desktop/scripts/coherence.mjs",
-      "verification/desktop/scripts/columns.mjs",
-      "verification/desktop/scripts/command-order.mjs",
-      "verification/desktop/scripts/committed-transcript.mjs",
-      "verification/desktop/scripts/conversation-unread.mjs",
-      "verification/desktop/scripts/covers.mjs",
-      "verification/desktop/scripts/focus.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-states.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/icon-buttons.mjs",
-      "verification/desktop/scripts/issue-decisions.mjs",
-      "verification/desktop/scripts/issues-board.mjs",
-      "verification/desktop/scripts/issues-github.mjs",
-      "verification/desktop/scripts/layout-shift.mjs",
-      "verification/desktop/scripts/lease-details.mjs",
-      "verification/desktop/scripts/lib/chat-paint.test.mjs",
-      "verification/desktop/scripts/lib/hover-state.mjs",
-      "verification/desktop/scripts/lib/overview-keyboard.test.mjs",
-      "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
-      "verification/desktop/scripts/lib/resource-read-liveness.test.mjs",
-      "verification/desktop/scripts/lib/settings.mjs",
-      "verification/desktop/scripts/linked-devices.mjs",
-      "verification/desktop/scripts/linux-linger.mjs",
-      "verification/desktop/scripts/load-fallback.mjs",
-      "verification/desktop/scripts/local-tab-lifetimes.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/mode-publication.mjs",
-      "verification/desktop/scripts/onboarding-readiness.mjs",
-      "verification/desktop/scripts/panel-list-follow.mjs",
-      "verification/desktop/scripts/parent-stop.mjs",
-      "verification/desktop/scripts/provider-sign-in.mjs",
-      "verification/desktop/scripts/published-files.mjs",
-      "verification/desktop/scripts/question-pages.mjs",
-      "verification/desktop/scripts/refused-messages.mjs",
-      "verification/desktop/scripts/resize-observers.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs",
-      "verification/desktop/scripts/responsive.mjs",
-      "verification/desktop/scripts/runtime-copy.mjs",
-      "verification/desktop/scripts/safe-area.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/send-failure.mjs",
-      "verification/desktop/scripts/session-rows.mjs",
-      "verification/desktop/scripts/settings-action-owners.mjs",
-      "verification/desktop/scripts/settings-page.mjs",
-      "verification/desktop/scripts/share-dialog.mjs",
-      "verification/desktop/scripts/shared-controls.mjs",
-      "verification/desktop/scripts/shared-work.mjs",
-      "verification/desktop/scripts/ssh-hosts-shots.mjs",
-      "verification/desktop/scripts/startup-load.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs",
-      "verification/desktop/scripts/style-writer.mjs",
-      "verification/desktop/scripts/subagents.mjs",
-      "verification/desktop/scripts/talk-permission-handoff.mjs",
-      "verification/desktop/scripts/task-page-shots.mjs",
-      "verification/desktop/scripts/teams.mjs",
-      "verification/desktop/scripts/terminal-overview.mjs",
-      "verification/desktop/scripts/tool-disclosure.mjs",
-      "verification/desktop/scripts/transcript-notes.mjs",
-      "verification/desktop/scripts/transcript-unreadable.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs",
-      "verification/desktop/scripts/usage-limit.mjs",
-      "verification/desktop/scripts/user-attachments.mjs",
-      "verification/desktop/scripts/user-flow-ordering.mjs",
-      "verification/desktop/scripts/vault.mjs",
-      "verification/desktop/scripts/workspace-load.mjs"
-    ]
+    "replacement": "eval core browser driver (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/browser.test.mjs",
@@ -1247,129 +830,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core CLI/result (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/ambient-overview.mjs",
-      "verification/desktop/scripts/app-review.mjs",
-      "verification/desktop/scripts/approval-deadline.mjs",
-      "verification/desktop/scripts/chat-details-shots.mjs",
-      "verification/desktop/scripts/chat-details.mjs",
-      "verification/desktop/scripts/clock-snapshots.mjs",
-      "verification/desktop/scripts/coherence.mjs",
-      "verification/desktop/scripts/columns.mjs",
-      "verification/desktop/scripts/command-order.mjs",
-      "verification/desktop/scripts/committed-transcript.mjs",
-      "verification/desktop/scripts/conversation-unread.mjs",
-      "verification/desktop/scripts/covers.mjs",
-      "verification/desktop/scripts/focus.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-states.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/icon-buttons.mjs",
-      "verification/desktop/scripts/issue-decisions.mjs",
-      "verification/desktop/scripts/issues-board.mjs",
-      "verification/desktop/scripts/issues-github.mjs",
-      "verification/desktop/scripts/layout-shift.mjs",
-      "verification/desktop/scripts/lease-details.mjs",
-      "verification/desktop/scripts/lib/alpha-gateway.mjs",
-      "verification/desktop/scripts/lib/chat-record-route.mjs",
-      "verification/desktop/scripts/lib/columns-held.test.mjs",
-      "verification/desktop/scripts/lib/compact-glass.test.mjs",
-      "verification/desktop/scripts/lib/egress-process.mjs",
-      "verification/desktop/scripts/lib/enterprise-org.mjs",
-      "verification/desktop/scripts/lib/hosted-cell.mjs",
-      "verification/desktop/scripts/lib/overview-keyboard.mjs",
-      "verification/desktop/scripts/lib/overview-keyboard.test.mjs",
-      "verification/desktop/scripts/lib/pane-settlement.mjs",
-      "verification/desktop/scripts/lib/pane-settlement.test.mjs",
-      "verification/desktop/scripts/lib/reduced-motion.test.mjs",
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/lib/settings.mjs",
-      "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
-      "verification/desktop/scripts/linked-devices.mjs",
-      "verification/desktop/scripts/load-fallback.mjs",
-      "verification/desktop/scripts/local-tab-lifetimes.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/mode-publication.mjs",
-      "verification/desktop/scripts/panel-list-follow.mjs",
-      "verification/desktop/scripts/parent-stop.mjs",
-      "verification/desktop/scripts/published-files.mjs",
-      "verification/desktop/scripts/question-pages.mjs",
-      "verification/desktop/scripts/resize-observers.mjs",
-      "verification/desktop/scripts/responsive.mjs",
-      "verification/desktop/scripts/safe-area.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/session-rows.mjs",
-      "verification/desktop/scripts/settings-action-owners.mjs",
-      "verification/desktop/scripts/settings-page.mjs",
-      "verification/desktop/scripts/share-dialog.mjs",
-      "verification/desktop/scripts/shared-controls.mjs",
-      "verification/desktop/scripts/shared-work.mjs",
-      "verification/desktop/scripts/ssh-hosts-shots.mjs",
-      "verification/desktop/scripts/stress-fixtures/awsAccount.mjs",
-      "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
-      "verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs",
-      "verification/desktop/scripts/stress-steps/agentPlan.mjs",
-      "verification/desktop/scripts/stress-steps/appMode.mjs",
-      "verification/desktop/scripts/stress-steps/channel.mjs",
-      "verification/desktop/scripts/stress-steps/close.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/failedControl.mjs",
-      "verification/desktop/scripts/stress-steps/handoff.mjs",
-      "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
-      "verification/desktop/scripts/stress-steps/launch.mjs",
-      "verification/desktop/scripts/stress-steps/long.mjs",
-      "verification/desktop/scripts/stress-steps/longChat.mjs",
-      "verification/desktop/scripts/stress-steps/model.mjs",
-      "verification/desktop/scripts/stress-steps/peer.mjs",
-      "verification/desktop/scripts/stress-steps/picker.mjs",
-      "verification/desktop/scripts/stress-steps/provenance.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/stress-steps/remoteHost.mjs",
-      "verification/desktop/scripts/stress-steps/retryRow.mjs",
-      "verification/desktop/scripts/stress-steps/retrySpent.mjs",
-      "verification/desktop/scripts/stress-steps/revocationDelay.mjs",
-      "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
-      "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
-      "verification/desktop/scripts/stress-steps/stop.mjs",
-      "verification/desktop/scripts/stress-steps/storeReset.mjs",
-      "verification/desktop/scripts/stress-steps/style.mjs",
-      "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-      "verification/desktop/scripts/stress-steps/teamGithubApp.mjs",
-      "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
-      "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-      "verification/desktop/scripts/stress-steps/unsigned.mjs",
-      "verification/desktop/scripts/stress-steps/upgrade.mjs",
-      "verification/desktop/scripts/stress-steps/webLogin.mjs",
-      "verification/desktop/scripts/stress-steps/webhook.mjs",
-      "verification/desktop/scripts/style-writer.mjs",
-      "verification/desktop/scripts/subagents.mjs",
-      "verification/desktop/scripts/talk-permission-handoff.mjs",
-      "verification/desktop/scripts/task-page-shots.mjs",
-      "verification/desktop/scripts/teams.mjs",
-      "verification/desktop/scripts/terminal-overview.mjs",
-      "verification/desktop/scripts/tool-disclosure.mjs",
-      "verification/desktop/scripts/transcript-notes.mjs",
-      "verification/desktop/scripts/transcript-unreadable.mjs",
-      "verification/desktop/scripts/usage-limit.mjs",
-      "verification/desktop/scripts/user-attachments.mjs",
-      "verification/desktop/scripts/user-flow-ordering.mjs",
-      "verification/desktop/scripts/vault.mjs",
-      "verification/desktop/scripts/workspace-load.mjs"
-    ]
+    "replacement": "eval core CLI/result (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/cli.test.mjs",
@@ -1383,11 +844,7 @@
     "kind": "fake",
     "area": "desktop",
     "phase": "final",
-    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/cloudbox.mjs",
-      "verification/desktop/scripts/stress-steps/projectPlace.mjs"
-    ]
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/compare.mjs",
@@ -1415,16 +872,14 @@
     "kind": "helper",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs"]
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-boat.mjs",
     "kind": "fake",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/stress-steps/boatSignIn.mjs"]
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-cloudflared.mjs",
@@ -1438,58 +893,28 @@
     "kind": "fake",
     "area": "desktop",
     "phase": "final",
-    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/lib/fake-github.test.mjs",
-      "verification/desktop/scripts/stress-fixtures/connectorHost.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs"
-    ]
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-host.mjs",
     "kind": "fake",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture (fake desktop host) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/conversation-unread.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-states.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/parent-stop.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/stress-steps/launch.mjs",
-      "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/terminal-overview.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs",
-      "verification/desktop/scripts/vault.mjs"
-    ]
+    "replacement": "World fixture (fake desktop host) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-model-provider.mjs",
     "kind": "fake",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/fake-model-provider.test.mjs",
-      "verification/desktop/scripts/lib/fake-oauth-rotating.mjs",
-      "verification/desktop/scripts/stress-fixtures/modelProvider.mjs"
-    ]
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-otlp.mjs",
     "kind": "fake",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/stress-steps/telemetry.mjs"]
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/fake-realtime.mjs",
@@ -1503,182 +928,21 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core form browser (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/teamGithubApp.mjs"
-    ]
+    "replacement": "eval core form browser (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/gateway-namespace.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture (namespace) (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/stress-steps/restart.mjs"]
+    "replacement": "World fixture (namespace) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/gateway-stack.mjs",
     "kind": "starter",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture (gateway + client) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/workspaces/boat-e2e.mjs",
-      "scripts/workspaces/boat-sign-in-live.mjs",
-      "verification/agents/golden-capture.mjs",
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/chat-list-cost.mjs",
-      "verification/desktop/scripts/demo.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/lib/chat-delivery-workloads.mjs",
-      "verification/desktop/scripts/lib/enterprise-org.mjs",
-      "verification/desktop/scripts/lib/grant-chat.mjs",
-      "verification/desktop/scripts/lib/hosted-gateway.mjs",
-      "verification/desktop/scripts/lib/sandbox-cloud-play.mjs",
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
-      "verification/desktop/scripts/lib/stress-shared/turns.mjs",
-      "verification/desktop/scripts/lib/webhook-deadline.test.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mode-publication.mjs",
-      "verification/desktop/scripts/panel-list-follow.mjs",
-      "verification/desktop/scripts/parent-stop.mjs",
-      "verification/desktop/scripts/sandbox-wake-costs.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/shared-controls.mjs",
-      "verification/desktop/scripts/startup-load.mjs",
-      "verification/desktop/scripts/stress-steps/accessRequest.mjs",
-      "verification/desktop/scripts/stress-steps/agentAccounts.mjs",
-      "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
-      "verification/desktop/scripts/stress-steps/appCredentials.mjs",
-      "verification/desktop/scripts/stress-steps/appDesktop.mjs",
-      "verification/desktop/scripts/stress-steps/appMode.mjs",
-      "verification/desktop/scripts/stress-steps/apps.mjs",
-      "verification/desktop/scripts/stress-steps/ask.mjs",
-      "verification/desktop/scripts/stress-steps/attach.mjs",
-      "verification/desktop/scripts/stress-steps/awsSetup.mjs",
-      "verification/desktop/scripts/stress-steps/background.mjs",
-      "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-      "verification/desktop/scripts/stress-steps/changes.mjs",
-      "verification/desktop/scripts/stress-steps/channel.mjs",
-      "verification/desktop/scripts/stress-steps/chatDetails.mjs",
-      "verification/desktop/scripts/stress-steps/close.mjs",
-      "verification/desktop/scripts/stress-steps/cloudbox.mjs",
-      "verification/desktop/scripts/stress-steps/composer.mjs",
-      "verification/desktop/scripts/stress-steps/control.mjs",
-      "verification/desktop/scripts/stress-steps/coordinator.mjs",
-      "verification/desktop/scripts/stress-steps/delegate.mjs",
-      "verification/desktop/scripts/stress-steps/delete.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-      "verification/desktop/scripts/stress-steps/egressBudget.mjs",
-      "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-      "verification/desktop/scripts/stress-steps/failedControl.mjs",
-      "verification/desktop/scripts/stress-steps/fresh.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/groupAsk.mjs",
-      "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
-      "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
-      "verification/desktop/scripts/stress-steps/groups.mjs",
-      "verification/desktop/scripts/stress-steps/guestShare.mjs",
-      "verification/desktop/scripts/stress-steps/handoff.mjs",
-      "verification/desktop/scripts/stress-steps/hostedFailover.mjs",
-      "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
-      "verification/desktop/scripts/stress-steps/issueBoard.mjs",
-      "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
-      "verification/desktop/scripts/stress-steps/issueOwner.mjs",
-      "verification/desktop/scripts/stress-steps/issueShare.mjs",
-      "verification/desktop/scripts/stress-steps/issueSidebar.mjs",
-      "verification/desktop/scripts/stress-steps/largeApp.mjs",
-      "verification/desktop/scripts/stress-steps/linking.mjs",
-      "verification/desktop/scripts/stress-steps/long.mjs",
-      "verification/desktop/scripts/stress-steps/longChat.mjs",
-      "verification/desktop/scripts/stress-steps/menu.mjs",
-      "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-      "verification/desktop/scripts/stress-steps/mockAgents.mjs",
-      "verification/desktop/scripts/stress-steps/model.mjs",
-      "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
-      "verification/desktop/scripts/stress-steps/needsYou.mjs",
-      "verification/desktop/scripts/stress-steps/notice.mjs",
-      "verification/desktop/scripts/stress-steps/orgLink.mjs",
-      "verification/desktop/scripts/stress-steps/outsideKey.mjs",
-      "verification/desktop/scripts/stress-steps/panel.mjs",
-      "verification/desktop/scripts/stress-steps/parent-stop.mjs",
-      "verification/desktop/scripts/stress-steps/paste.mjs",
-      "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-      "verification/desktop/scripts/stress-steps/peer.mjs",
-      "verification/desktop/scripts/stress-steps/picker.mjs",
-      "verification/desktop/scripts/stress-steps/projectChats.mjs",
-      "verification/desktop/scripts/stress-steps/projectPlace.mjs",
-      "verification/desktop/scripts/stress-steps/projectShare.mjs",
-      "verification/desktop/scripts/stress-steps/projectTabs.mjs",
-      "verification/desktop/scripts/stress-steps/provenance.mjs",
-      "verification/desktop/scripts/stress-steps/providerConversation.mjs",
-      "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/stress-steps/question.mjs",
-      "verification/desktop/scripts/stress-steps/refused-access.mjs",
-      "verification/desktop/scripts/stress-steps/rename.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShare.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-      "verification/desktop/scripts/stress-steps/restart.mjs",
-      "verification/desktop/scripts/stress-steps/restore.mjs",
-      "verification/desktop/scripts/stress-steps/resume.mjs",
-      "verification/desktop/scripts/stress-steps/retryRow.mjs",
-      "verification/desktop/scripts/stress-steps/retrySpent.mjs",
-      "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/run.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
-      "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-      "verification/desktop/scripts/stress-steps/sidebarView.mjs",
-      "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
-      "verification/desktop/scripts/stress-steps/stop.mjs",
-      "verification/desktop/scripts/stress-steps/storeReset.mjs",
-      "verification/desktop/scripts/stress-steps/style.mjs",
-      "verification/desktop/scripts/stress-steps/swipe.mjs",
-      "verification/desktop/scripts/stress-steps/switch.mjs",
-      "verification/desktop/scripts/stress-steps/table.mjs",
-      "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-      "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-      "verification/desktop/scripts/stress-steps/teams.mjs",
-      "verification/desktop/scripts/stress-steps/telemetry.mjs",
-      "verification/desktop/scripts/stress-steps/terminal.mjs",
-      "verification/desktop/scripts/stress-steps/trace.mjs",
-      "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-      "verification/desktop/scripts/stress-steps/tunnel.mjs",
-      "verification/desktop/scripts/stress-steps/turnProgress.mjs",
-      "verification/desktop/scripts/stress-steps/unsigned.mjs",
-      "verification/desktop/scripts/stress-steps/upgrade.mjs",
-      "verification/desktop/scripts/stress-steps/usageLimit.mjs",
-      "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
-      "verification/desktop/scripts/stress-steps/usageTab.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/stress-steps/waitingRow.mjs",
-      "verification/desktop/scripts/stress-steps/webLogin.mjs",
-      "verification/desktop/scripts/stress-steps/webhook.mjs",
-      "verification/desktop/scripts/stress-steps/wideIndex.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs",
-      "verification/desktop/scripts/stress-steps/zoom.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs",
-      "verification/desktop/scripts/vault.mjs"
-    ]
+    "replacement": "World fixture (gateway + client) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/gateway-stack.test.mjs",
@@ -1692,12 +956,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core view reader (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs"
-    ]
+    "replacement": "eval core view reader (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/gateway-view.test.mjs",
@@ -1718,19 +977,14 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core fixture reader (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/conversation/lifetime-counters.test.tsx",
-      "verification/desktop/scripts/local-tab-lifetimes.mjs"
-    ]
+    "replacement": "eval core fixture reader (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/mode-content.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core view compare (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/mode-publication.mjs"]
+    "replacement": "eval core view compare (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/mode-content.test.mjs",
@@ -1744,11 +998,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs"
-    ]
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/open-failure-evidence.test.mjs",
@@ -1762,8 +1012,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core page diagnostics (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/resource-read-evidence.test.mjs"]
+    "replacement": "eval core page diagnostics (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/page-lines.test.mjs",
@@ -1777,15 +1026,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core perf sampler (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/lib/startup-sample.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/startup-load.mjs",
-      "verification/desktop/scripts/subagents.mjs",
-      "verification/desktop/scripts/workspace-load.mjs"
-    ]
+    "replacement": "eval core perf sampler (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/perf.test.mjs",
@@ -1799,51 +1040,28 @@
     "kind": "starter",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture (replica pair) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/sandbox-wake-costs.mjs",
-      "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
-      "verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs",
-      "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs",
-      "verification/desktop/scripts/stress-steps/leaderRelay.mjs",
-      "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxHostedBoat.mjs"
-    ]
+    "replacement": "World fixture (replica pair) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/resource-read-evidence.mjs",
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
-      "verification/desktop/scripts/lib/resource-read-liveness.test.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs"
-    ]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/resource-read-modules.mjs",
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs"
-    ]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/resource-read-observer.mjs",
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
-      "verification/desktop/scripts/lib/resource-read-liveness.test.mjs"
-    ]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/run-all-args.mjs",
@@ -1857,105 +1075,28 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture (run authority) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/hosted-cell.mjs",
-      "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs"
-    ]
+    "replacement": "World fixture (run authority) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/run.mjs",
     "kind": "runner",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core story runner (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/ambient-overview.mjs",
-      "verification/desktop/scripts/app-review.mjs",
-      "verification/desktop/scripts/approval-deadline.mjs",
-      "verification/desktop/scripts/chat-details-shots.mjs",
-      "verification/desktop/scripts/chat-details.mjs",
-      "verification/desktop/scripts/clock-snapshots.mjs",
-      "verification/desktop/scripts/coherence.mjs",
-      "verification/desktop/scripts/columns.mjs",
-      "verification/desktop/scripts/command-order.mjs",
-      "verification/desktop/scripts/committed-transcript.mjs",
-      "verification/desktop/scripts/conversation-unread.mjs",
-      "verification/desktop/scripts/covers.mjs",
-      "verification/desktop/scripts/focus.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-states.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/icon-buttons.mjs",
-      "verification/desktop/scripts/issue-decisions.mjs",
-      "verification/desktop/scripts/issues-board.mjs",
-      "verification/desktop/scripts/issues-github.mjs",
-      "verification/desktop/scripts/lease-details.mjs",
-      "verification/desktop/scripts/linked-devices.mjs",
-      "verification/desktop/scripts/load-fallback.mjs",
-      "verification/desktop/scripts/local-tab-lifetimes.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/mode-publication.mjs",
-      "verification/desktop/scripts/panel-list-follow.mjs",
-      "verification/desktop/scripts/parent-stop.mjs",
-      "verification/desktop/scripts/provider-sign-in.mjs",
-      "verification/desktop/scripts/published-files.mjs",
-      "verification/desktop/scripts/question-pages.mjs",
-      "verification/desktop/scripts/refused-messages.mjs",
-      "verification/desktop/scripts/resize-observers.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs",
-      "verification/desktop/scripts/responsive.mjs",
-      "verification/desktop/scripts/safe-area.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/send-failure.mjs",
-      "verification/desktop/scripts/session-rows.mjs",
-      "verification/desktop/scripts/settings-action-owners.mjs",
-      "verification/desktop/scripts/settings-page.mjs",
-      "verification/desktop/scripts/share-dialog.mjs",
-      "verification/desktop/scripts/shared-controls.mjs",
-      "verification/desktop/scripts/shared-work.mjs",
-      "verification/desktop/scripts/ssh-hosts-shots.mjs",
-      "verification/desktop/scripts/style-writer.mjs",
-      "verification/desktop/scripts/subagents.mjs",
-      "verification/desktop/scripts/talk-permission-handoff.mjs",
-      "verification/desktop/scripts/task-page-shots.mjs",
-      "verification/desktop/scripts/teams.mjs",
-      "verification/desktop/scripts/terminal-overview.mjs",
-      "verification/desktop/scripts/tool-disclosure.mjs",
-      "verification/desktop/scripts/transcript-notes.mjs",
-      "verification/desktop/scripts/transcript-unreadable.mjs",
-      "verification/desktop/scripts/usage-limit.mjs",
-      "verification/desktop/scripts/user-attachments.mjs",
-      "verification/desktop/scripts/user-flow-ordering.mjs",
-      "verification/desktop/scripts/vault.mjs",
-      "verification/desktop/scripts/workspace-load.mjs"
-    ]
+    "replacement": "eval core story runner (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/safe-area.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core safe-area sampler (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/safe-area.mjs"]
+    "replacement": "eval core safe-area sampler (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/scripted-evidence.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core evidence/verdict (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/parent-stop.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/stress-steps/refused-access.mjs"
-    ]
+    "replacement": "eval core evidence/verdict (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/scripted-evidence.test.mjs",
@@ -1969,186 +1110,21 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core cover sampler (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/covers.mjs",
-      "verification/desktop/scripts/stress-steps/seeThrough.mjs"
-    ]
+    "replacement": "eval core cover sampler (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/seeded-random.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core seeded random (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/demo-plan.mjs",
-      "verification/desktop/scripts/lib/sandbox-cost-model.mjs"
-    ]
+    "replacement": "eval core seeded random (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/selectors.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core selectors (or per-area page objects) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/ambient-overview.mjs",
-      "verification/desktop/scripts/app-review.mjs",
-      "verification/desktop/scripts/approval-deadline.mjs",
-      "verification/desktop/scripts/attachments-races.mjs",
-      "verification/desktop/scripts/chat-details-shots.mjs",
-      "verification/desktop/scripts/chat-details.mjs",
-      "verification/desktop/scripts/columns.mjs",
-      "verification/desktop/scripts/command-order.mjs",
-      "verification/desktop/scripts/committed-transcript.mjs",
-      "verification/desktop/scripts/conversation-unread.mjs",
-      "verification/desktop/scripts/focus.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-states.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/github-live-events.mjs",
-      "verification/desktop/scripts/icon-buttons.mjs",
-      "verification/desktop/scripts/issues-board.mjs",
-      "verification/desktop/scripts/layout-shift.mjs",
-      "verification/desktop/scripts/lease-details.mjs",
-      "verification/desktop/scripts/lib/apps.test.mjs",
-      "verification/desktop/scripts/lib/chat-delivery-workloads.mjs",
-      "verification/desktop/scripts/lib/coherence-screens.mjs",
-      "verification/desktop/scripts/lib/columns-held.test.mjs",
-      "verification/desktop/scripts/lib/compact-glass.test.mjs",
-      "verification/desktop/scripts/lib/overview-keyboard.mjs",
-      "verification/desktop/scripts/lib/pane-settlement.mjs",
-      "verification/desktop/scripts/lib/pane-settlement.test.mjs",
-      "verification/desktop/scripts/lib/reduced-motion.test.mjs",
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/lib/session-row-target.mjs",
-      "verification/desktop/scripts/lib/settings.mjs",
-      "verification/desktop/scripts/lib/stress-project-chats.test.mjs",
-      "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
-      "verification/desktop/scripts/lib/stress-shared/turns.mjs",
-      "verification/desktop/scripts/linked-devices.mjs",
-      "verification/desktop/scripts/load-fallback.mjs",
-      "verification/desktop/scripts/local-tab-lifetimes.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/mode-publication.mjs",
-      "verification/desktop/scripts/parent-stop.mjs",
-      "verification/desktop/scripts/provider-sign-in.mjs",
-      "verification/desktop/scripts/published-files.mjs",
-      "verification/desktop/scripts/refused-messages.mjs",
-      "verification/desktop/scripts/resize-observers.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs",
-      "verification/desktop/scripts/responsive.mjs",
-      "verification/desktop/scripts/safe-area.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/send-failure.mjs",
-      "verification/desktop/scripts/session-rows.mjs",
-      "verification/desktop/scripts/settings-page.mjs",
-      "verification/desktop/scripts/share-dialog.mjs",
-      "verification/desktop/scripts/shared-controls.mjs",
-      "verification/desktop/scripts/shared-work.mjs",
-      "verification/desktop/scripts/startup-load.mjs",
-      "verification/desktop/scripts/stress-steps/agentPlan.mjs",
-      "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
-      "verification/desktop/scripts/stress-steps/appDesktop.mjs",
-      "verification/desktop/scripts/stress-steps/appMode.mjs",
-      "verification/desktop/scripts/stress-steps/apps.mjs",
-      "verification/desktop/scripts/stress-steps/ask.mjs",
-      "verification/desktop/scripts/stress-steps/attach.mjs",
-      "verification/desktop/scripts/stress-steps/awsSetup.mjs",
-      "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/browserTab.mjs",
-      "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-      "verification/desktop/scripts/stress-steps/changes.mjs",
-      "verification/desktop/scripts/stress-steps/channel.mjs",
-      "verification/desktop/scripts/stress-steps/chatDetails.mjs",
-      "verification/desktop/scripts/stress-steps/cloudbox.mjs",
-      "verification/desktop/scripts/stress-steps/composer.mjs",
-      "verification/desktop/scripts/stress-steps/control.mjs",
-      "verification/desktop/scripts/stress-steps/coordinator.mjs",
-      "verification/desktop/scripts/stress-steps/delegate.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-      "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-      "verification/desktop/scripts/stress-steps/failedControl.mjs",
-      "verification/desktop/scripts/stress-steps/fresh.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
-      "verification/desktop/scripts/stress-steps/handoff.mjs",
-      "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/issueBoard.mjs",
-      "verification/desktop/scripts/stress-steps/issueOwner.mjs",
-      "verification/desktop/scripts/stress-steps/issueSidebar.mjs",
-      "verification/desktop/scripts/stress-steps/largeApp.mjs",
-      "verification/desktop/scripts/stress-steps/launch.mjs",
-      "verification/desktop/scripts/stress-steps/linking.mjs",
-      "verification/desktop/scripts/stress-steps/long.mjs",
-      "verification/desktop/scripts/stress-steps/longChat.mjs",
-      "verification/desktop/scripts/stress-steps/mcp.mjs",
-      "verification/desktop/scripts/stress-steps/menu.mjs",
-      "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-      "verification/desktop/scripts/stress-steps/mockAgents.mjs",
-      "verification/desktop/scripts/stress-steps/model.mjs",
-      "verification/desktop/scripts/stress-steps/notice.mjs",
-      "verification/desktop/scripts/stress-steps/orgLink.mjs",
-      "verification/desktop/scripts/stress-steps/outsideKey.mjs",
-      "verification/desktop/scripts/stress-steps/panel.mjs",
-      "verification/desktop/scripts/stress-steps/parent-stop.mjs",
-      "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-      "verification/desktop/scripts/stress-steps/picker.mjs",
-      "verification/desktop/scripts/stress-steps/projectChats.mjs",
-      "verification/desktop/scripts/stress-steps/projectPlace.mjs",
-      "verification/desktop/scripts/stress-steps/projectShare.mjs",
-      "verification/desktop/scripts/stress-steps/projectTabs.mjs",
-      "verification/desktop/scripts/stress-steps/providerConversation.mjs",
-      "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/stress-steps/raise.mjs",
-      "verification/desktop/scripts/stress-steps/refused-access.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-      "verification/desktop/scripts/stress-steps/restore.mjs",
-      "verification/desktop/scripts/stress-steps/resume.mjs",
-      "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/run.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/seeThrough.mjs",
-      "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-      "verification/desktop/scripts/stress-steps/sidebarView.mjs",
-      "verification/desktop/scripts/stress-steps/steer.mjs",
-      "verification/desktop/scripts/stress-steps/stop.mjs",
-      "verification/desktop/scripts/stress-steps/stream.mjs",
-      "verification/desktop/scripts/stress-steps/style.mjs",
-      "verification/desktop/scripts/stress-steps/swipe.mjs",
-      "verification/desktop/scripts/stress-steps/switch.mjs",
-      "verification/desktop/scripts/stress-steps/table.mjs",
-      "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-      "verification/desktop/scripts/stress-steps/teams.mjs",
-      "verification/desktop/scripts/stress-steps/terminal.mjs",
-      "verification/desktop/scripts/stress-steps/touchId.mjs",
-      "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-      "verification/desktop/scripts/stress-steps/tunnel.mjs",
-      "verification/desktop/scripts/stress-steps/unsigned.mjs",
-      "verification/desktop/scripts/stress-steps/usageTab.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/stress-steps/webLogin.mjs",
-      "verification/desktop/scripts/stress-steps/wideIndex.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs",
-      "verification/desktop/scripts/stress-steps/zoom.mjs",
-      "verification/desktop/scripts/subagents.mjs",
-      "verification/desktop/scripts/teams.mjs",
-      "verification/desktop/scripts/terminal-overview.mjs",
-      "verification/desktop/scripts/tool-disclosure.mjs",
-      "verification/desktop/scripts/transcript-notes.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs",
-      "verification/desktop/scripts/workspace-load.mjs"
-    ]
+    "replacement": "eval core selectors (or per-area page objects) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/selectors.test.mjs",
@@ -2163,27 +1139,7 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "page objects in eval/desktop (deleted in final: files other areas delete still import it)",
-    "note": "split out of its parent file: selectors only desktop files use",
-    "importers": [
-      "verification/desktop/scripts/app-review.mjs",
-      "verification/desktop/scripts/committed-transcript.mjs",
-      "verification/desktop/scripts/gateway-states.mjs",
-      "verification/desktop/scripts/layout-shift.mjs",
-      "verification/desktop/scripts/lease-details.mjs",
-      "verification/desktop/scripts/local-tab-lifetimes.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/onboarding-readiness.mjs",
-      "verification/desktop/scripts/panel-list-follow.mjs",
-      "verification/desktop/scripts/published-files.mjs",
-      "verification/desktop/scripts/responsive.mjs",
-      "verification/desktop/scripts/settings-action-owners.mjs",
-      "verification/desktop/scripts/stress-steps/menu.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/transcript-notes.mjs",
-      "verification/desktop/scripts/transcript-unreadable.mjs",
-      "verification/desktop/scripts/user-attachments.mjs",
-      "verification/desktop/scripts/user-flow-ordering.mjs"
-    ]
+    "note": "split out of its parent file: selectors only desktop files use"
   },
   {
     "path": "verification/desktop/scripts/lib/selectors/turns.mjs",
@@ -2191,13 +1147,7 @@
     "area": "turns",
     "phase": "final",
     "replacement": "page objects in eval/turns (deleted in final: files other areas delete still import it)",
-    "note": "split out of its parent file: selectors only turns files use",
-    "importers": [
-      "verification/desktop/scripts/approval-deadline.mjs",
-      "verification/desktop/scripts/mode-publication.mjs",
-      "verification/desktop/scripts/provider-sign-in.mjs",
-      "verification/desktop/scripts/usage-limit.mjs"
-    ]
+    "note": "split out of its parent file: selectors only turns files use"
   },
   {
     "path": "verification/desktop/scripts/lib/server-cache.test.mjs",
@@ -2211,41 +1161,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core page/dev server (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "scripts/workspaces/boat-e2e.mjs",
-      "scripts/workspaces/boat-sign-in-live.mjs",
-      "verification/agents/golden-capture.mjs",
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/committed-transcript.mjs",
-      "verification/desktop/scripts/demo.mjs",
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/layout-shift.mjs",
-      "verification/desktop/scripts/lib/egress-process.mjs",
-      "verification/desktop/scripts/lib/hosted-cell.mjs",
-      "verification/desktop/scripts/lib/hosted-gateway.mjs",
-      "verification/desktop/scripts/lib/local-sandbox-host.mjs",
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/lib/tenant-cell.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/message-sync.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs",
-      "verification/desktop/scripts/sandbox-wake-costs.mjs",
-      "verification/desktop/scripts/settings-page.mjs",
-      "verification/desktop/scripts/stress-fixtures/awsAccount.mjs",
-      "verification/desktop/scripts/stress-fixtures/egressProxy.mjs",
-      "verification/desktop/scripts/stress-steps/guestShare.mjs",
-      "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/namespaceLock.mjs",
-      "verification/desktop/scripts/stress-steps/orgLink.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-      "verification/desktop/scripts/stress-steps/storeReset.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-      "verification/desktop/scripts/stress-steps/tenancyRace.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs"
-    ]
+    "replacement": "eval core page/dev server (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/server.test.mjs",
@@ -2259,26 +1175,14 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core settings page object (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/coordinator.mjs",
-      "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/passphrase.mjs",
-      "verification/desktop/scripts/stress-steps/style.mjs",
-      "verification/desktop/scripts/stress-steps/touchId.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/vault.mjs"
-    ]
+    "replacement": "eval core settings page object (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/settings-tabs.mjs",
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/settings-tabs.test.mjs"]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/setup-vault.test.mjs",
@@ -2292,8 +1196,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core frame sampler (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/reduced-motion.test.mjs"]
+    "replacement": "eval core frame sampler (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/shape-sampler.test.mjs",
@@ -2307,90 +1210,14 @@
     "kind": "helper",
     "area": "turns",
     "phase": "final",
-    "replacement": "helper in eval/turns (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/stress-close.test.mjs",
-      "verification/desktop/scripts/stress-steps/close.mjs"
-    ]
+    "replacement": "helper in eval/turns (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-conversation.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core conversation helpers (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/gateway-pairing.mjs",
-      "verification/desktop/scripts/gateway-viewer-load.mjs",
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/lib/stress-shared/turns.mjs",
-      "verification/desktop/scripts/question-pages.mjs",
-      "verification/desktop/scripts/responsive.mjs",
-      "verification/desktop/scripts/stress-steps/accessRequest.mjs",
-      "verification/desktop/scripts/stress-steps/agentPlan.mjs",
-      "verification/desktop/scripts/stress-steps/appMode.mjs",
-      "verification/desktop/scripts/stress-steps/aside.mjs",
-      "verification/desktop/scripts/stress-steps/ask.mjs",
-      "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-      "verification/desktop/scripts/stress-steps/changes.mjs",
-      "verification/desktop/scripts/stress-steps/channel.mjs",
-      "verification/desktop/scripts/stress-steps/chatDetails.mjs",
-      "verification/desktop/scripts/stress-steps/close.mjs",
-      "verification/desktop/scripts/stress-steps/coordinator.mjs",
-      "verification/desktop/scripts/stress-steps/delegate.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-      "verification/desktop/scripts/stress-steps/failedControl.mjs",
-      "verification/desktop/scripts/stress-steps/fresh.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/handoff.mjs",
-      "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
-      "verification/desktop/scripts/stress-steps/issueBoard.mjs",
-      "verification/desktop/scripts/stress-steps/issueOwner.mjs",
-      "verification/desktop/scripts/stress-steps/issueSidebar.mjs",
-      "verification/desktop/scripts/stress-steps/largeApp.mjs",
-      "verification/desktop/scripts/stress-steps/launch.mjs",
-      "verification/desktop/scripts/stress-steps/long.mjs",
-      "verification/desktop/scripts/stress-steps/longChat.mjs",
-      "verification/desktop/scripts/stress-steps/menu.mjs",
-      "verification/desktop/scripts/stress-steps/needsYou.mjs",
-      "verification/desktop/scripts/stress-steps/notice.mjs",
-      "verification/desktop/scripts/stress-steps/orgLink.mjs",
-      "verification/desktop/scripts/stress-steps/panel.mjs",
-      "verification/desktop/scripts/stress-steps/park.mjs",
-      "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-      "verification/desktop/scripts/stress-steps/peer.mjs",
-      "verification/desktop/scripts/stress-steps/picker.mjs",
-      "verification/desktop/scripts/stress-steps/projectChats.mjs",
-      "verification/desktop/scripts/stress-steps/projectPlace.mjs",
-      "verification/desktop/scripts/stress-steps/projectTabs.mjs",
-      "verification/desktop/scripts/stress-steps/providerConversation.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/stress-steps/question.mjs",
-      "verification/desktop/scripts/stress-steps/rename.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-      "verification/desktop/scripts/stress-steps/restore.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-      "verification/desktop/scripts/stress-steps/sidebarView.mjs",
-      "verification/desktop/scripts/stress-steps/style.mjs",
-      "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-      "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-      "verification/desktop/scripts/stress-steps/turnProgress.mjs",
-      "verification/desktop/scripts/stress-steps/unsigned.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/stress-steps/webLogin.mjs",
-      "verification/desktop/scripts/stress-steps/webhook.mjs",
-      "verification/desktop/scripts/stress-steps/wideIndex.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs",
-      "verification/desktop/scripts/stress-steps/withdraw.mjs",
-      "verification/desktop/scripts/stress-steps/zoom.mjs",
-      "verification/desktop/scripts/two-window-chat.mjs"
-    ]
+    "replacement": "eval core conversation helpers (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-conversation.test.mjs",
@@ -2404,8 +1231,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture loader (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs"]
+    "replacement": "World fixture loader (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-fixtures.test.mjs",
@@ -2433,39 +1259,14 @@
     "kind": "helper",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-      "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
-      "verification/desktop/scripts/stress-steps/egressBudget.mjs",
-      "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-      "verification/desktop/scripts/stress-steps/groupAsk.mjs",
-      "verification/desktop/scripts/stress-steps/groupChannel.mjs",
-      "verification/desktop/scripts/stress-steps/groupDelete.mjs",
-      "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
-      "verification/desktop/scripts/stress-steps/guestShare.mjs",
-      "verification/desktop/scripts/stress-steps/issueShare.mjs",
-      "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
-      "verification/desktop/scripts/stress-steps/orgOffers.mjs",
-      "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-      "verification/desktop/scripts/stress-steps/projectShare.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShare.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-      "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
-      "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-      "verification/desktop/scripts/stress-steps/teamGithubApp.mjs",
-      "verification/desktop/scripts/stress-steps/teamProfile.mjs",
-      "verification/desktop/scripts/stress-steps/usageSummary.mjs"
-    ]
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-input-files.mjs",
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/stress-steps/inputFiles.mjs"]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-list-reviews.mjs",
@@ -2486,19 +1287,14 @@
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/stress-paired-catalogue.test.mjs",
-      "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs"
-    ]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-plan.mjs",
     "kind": "runner",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core plan/knobs (deleted in final: files other areas delete still import it)",
-    "importers": ["scripts/architecture/eval-old-places.mjs"]
+    "replacement": "eval core plan/knobs (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-plan.test.mjs",
@@ -2512,8 +1308,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "mock-agents profile (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/stress-steps/refused-access.mjs"]
+    "replacement": "mock-agents profile (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-profile.test.mjs",
@@ -2541,8 +1336,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core wait (review answers) (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/lib/stress-access-refusals.test.mjs"]
+    "replacement": "eval core wait (review answers) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-review-answers.test.mjs",
@@ -2570,150 +1364,7 @@
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core wait + shared helpers (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/sandbox-gateway.mjs",
-      "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
-      "verification/desktop/scripts/lib/stress-shared/turns.mjs",
-      "verification/desktop/scripts/ssh-hosts-shots.mjs",
-      "verification/desktop/scripts/stress-steps/accessRequest.mjs",
-      "verification/desktop/scripts/stress-steps/agentAccounts.mjs",
-      "verification/desktop/scripts/stress-steps/agentPlan.mjs",
-      "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
-      "verification/desktop/scripts/stress-steps/appCredentials.mjs",
-      "verification/desktop/scripts/stress-steps/appDesktop.mjs",
-      "verification/desktop/scripts/stress-steps/appMode.mjs",
-      "verification/desktop/scripts/stress-steps/apps.mjs",
-      "verification/desktop/scripts/stress-steps/aside.mjs",
-      "verification/desktop/scripts/stress-steps/ask.mjs",
-      "verification/desktop/scripts/stress-steps/attach.mjs",
-      "verification/desktop/scripts/stress-steps/background.mjs",
-      "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/browserTab.mjs",
-      "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-      "verification/desktop/scripts/stress-steps/changes.mjs",
-      "verification/desktop/scripts/stress-steps/channel.mjs",
-      "verification/desktop/scripts/stress-steps/chatDetails.mjs",
-      "verification/desktop/scripts/stress-steps/close.mjs",
-      "verification/desktop/scripts/stress-steps/cloudbox.mjs",
-      "verification/desktop/scripts/stress-steps/control.mjs",
-      "verification/desktop/scripts/stress-steps/coordinator.mjs",
-      "verification/desktop/scripts/stress-steps/delegate.mjs",
-      "verification/desktop/scripts/stress-steps/delete.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-      "verification/desktop/scripts/stress-steps/egressBudget.mjs",
-      "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-      "verification/desktop/scripts/stress-steps/fail.mjs",
-      "verification/desktop/scripts/stress-steps/failedControl.mjs",
-      "verification/desktop/scripts/stress-steps/fresh.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/groupAsk.mjs",
-      "verification/desktop/scripts/stress-steps/groupChannel.mjs",
-      "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
-      "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
-      "verification/desktop/scripts/stress-steps/groups.mjs",
-      "verification/desktop/scripts/stress-steps/guestShare.mjs",
-      "verification/desktop/scripts/stress-steps/handoff.mjs",
-      "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/huddle.mjs",
-      "verification/desktop/scripts/stress-steps/inputFiles.mjs",
-      "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
-      "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
-      "verification/desktop/scripts/stress-steps/issueOwner.mjs",
-      "verification/desktop/scripts/stress-steps/large.mjs",
-      "verification/desktop/scripts/stress-steps/largeApp.mjs",
-      "verification/desktop/scripts/stress-steps/linking.mjs",
-      "verification/desktop/scripts/stress-steps/long.mjs",
-      "verification/desktop/scripts/stress-steps/longChat.mjs",
-      "verification/desktop/scripts/stress-steps/mcp.mjs",
-      "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-      "verification/desktop/scripts/stress-steps/mockAgents.mjs",
-      "verification/desktop/scripts/stress-steps/model.mjs",
-      "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
-      "verification/desktop/scripts/stress-steps/needsYou.mjs",
-      "verification/desktop/scripts/stress-steps/notice.mjs",
-      "verification/desktop/scripts/stress-steps/orgLink.mjs",
-      "verification/desktop/scripts/stress-steps/orgOffers.mjs",
-      "verification/desktop/scripts/stress-steps/outsideKey.mjs",
-      "verification/desktop/scripts/stress-steps/parent-stop.mjs",
-      "verification/desktop/scripts/stress-steps/park.mjs",
-      "verification/desktop/scripts/stress-steps/passphrase.mjs",
-      "verification/desktop/scripts/stress-steps/paste.mjs",
-      "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-      "verification/desktop/scripts/stress-steps/peer.mjs",
-      "verification/desktop/scripts/stress-steps/permission.mjs",
-      "verification/desktop/scripts/stress-steps/picker.mjs",
-      "verification/desktop/scripts/stress-steps/projectChats.mjs",
-      "verification/desktop/scripts/stress-steps/projectPlace.mjs",
-      "verification/desktop/scripts/stress-steps/projectShare.mjs",
-      "verification/desktop/scripts/stress-steps/projectTabs.mjs",
-      "verification/desktop/scripts/stress-steps/provenance.mjs",
-      "verification/desktop/scripts/stress-steps/providerConversation.mjs",
-      "verification/desktop/scripts/stress-steps/publish.mjs",
-      "verification/desktop/scripts/stress-steps/question.mjs",
-      "verification/desktop/scripts/stress-steps/raise.mjs",
-      "verification/desktop/scripts/stress-steps/refused-access.mjs",
-      "verification/desktop/scripts/stress-steps/remoteHost.mjs",
-      "verification/desktop/scripts/stress-steps/rename.mjs",
-      "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-      "verification/desktop/scripts/stress-steps/restart.mjs",
-      "verification/desktop/scripts/stress-steps/restore.mjs",
-      "verification/desktop/scripts/stress-steps/resume.mjs",
-      "verification/desktop/scripts/stress-steps/retryRow.mjs",
-      "verification/desktop/scripts/stress-steps/retrySpent.mjs",
-      "verification/desktop/scripts/stress-steps/reviews.mjs",
-      "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/run.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
-      "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
-      "verification/desktop/scripts/stress-steps/seeThrough.mjs",
-      "verification/desktop/scripts/stress-steps/settledResubmit.mjs",
-      "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-      "verification/desktop/scripts/stress-steps/sidebarView.mjs",
-      "verification/desktop/scripts/stress-steps/signIn.mjs",
-      "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
-      "verification/desktop/scripts/stress-steps/steer.mjs",
-      "verification/desktop/scripts/stress-steps/stop.mjs",
-      "verification/desktop/scripts/stress-steps/storeReset.mjs",
-      "verification/desktop/scripts/stress-steps/stream.mjs",
-      "verification/desktop/scripts/stress-steps/style.mjs",
-      "verification/desktop/scripts/stress-steps/swipe.mjs",
-      "verification/desktop/scripts/stress-steps/switch.mjs",
-      "verification/desktop/scripts/stress-steps/table.mjs",
-      "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-      "verification/desktop/scripts/stress-steps/teamProfile.mjs",
-      "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
-      "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-      "verification/desktop/scripts/stress-steps/teams.mjs",
-      "verification/desktop/scripts/stress-steps/telemetry.mjs",
-      "verification/desktop/scripts/stress-steps/touchId.mjs",
-      "verification/desktop/scripts/stress-steps/trace.mjs",
-      "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-      "verification/desktop/scripts/stress-steps/tunnel.mjs",
-      "verification/desktop/scripts/stress-steps/turnProgress.mjs",
-      "verification/desktop/scripts/stress-steps/unsigned.mjs",
-      "verification/desktop/scripts/stress-steps/upgrade.mjs",
-      "verification/desktop/scripts/stress-steps/usageLimit.mjs",
-      "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
-      "verification/desktop/scripts/stress-steps/usageTab.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/stress-steps/waitingRow.mjs",
-      "verification/desktop/scripts/stress-steps/watch.mjs",
-      "verification/desktop/scripts/stress-steps/webLogin.mjs",
-      "verification/desktop/scripts/stress-steps/webhook.mjs",
-      "verification/desktop/scripts/stress-steps/wideIndex.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs",
-      "verification/desktop/scripts/stress-steps/withdraw.mjs",
-      "verification/desktop/scripts/stress-steps/zoom.mjs"
-    ]
+    "replacement": "eval core wait + shared helpers (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-shared/issues.mjs",
@@ -2721,26 +1372,14 @@
     "area": "issues",
     "phase": "final",
     "replacement": "helper in eval/issues (deleted in final: files other areas delete still import it)",
-    "note": "split out of its parent file: stress helpers only issues files use",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
-      "verification/desktop/scripts/stress-steps/issueBoard.mjs",
-      "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
-      "verification/desktop/scripts/stress-steps/issueOwner.mjs",
-      "verification/desktop/scripts/stress-steps/issueSidebar.mjs",
-      "verification/desktop/scripts/stress-steps/needsYou.mjs",
-      "verification/desktop/scripts/stress-steps/projectChats.mjs",
-      "verification/desktop/scripts/stress-steps/projectTabs.mjs",
-      "verification/desktop/scripts/stress-steps/turnProgress.mjs"
-    ]
+    "note": "split out of its parent file: stress helpers only issues files use"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-step-evidence.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
-    "importers": ["verification/desktop/scripts/stress-steps/huddle.mjs"]
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-step-evidence.test.mjs",
@@ -2768,78 +1407,28 @@
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/stress-upgrade.test.mjs",
-      "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
-      "verification/desktop/scripts/stress-steps/storeReset.mjs",
-      "verification/desktop/scripts/stress-steps/upgrade.mjs"
-    ]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/vault.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "World fixture (vault unlock) (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/github.mjs",
-      "verification/desktop/scripts/stress-steps/launch.mjs",
-      "verification/desktop/scripts/stress-steps/notice.mjs",
-      "verification/desktop/scripts/stress-steps/passphrase.mjs",
-      "verification/desktop/scripts/stress-steps/touchId.mjs",
-      "verification/desktop/scripts/stress-steps/transcriptView.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs",
-      "verification/desktop/scripts/stress-steps/wideIndex.mjs",
-      "verification/desktop/scripts/stress-steps/zoom.mjs",
-      "verification/desktop/scripts/vault.mjs"
-    ]
+    "replacement": "World fixture (vault unlock) (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/voice-fixture-evidence.mjs",
     "kind": "helper",
     "area": "desktop",
     "phase": "final",
-    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/lib/voice-fixture-evidence.test.mjs",
-      "verification/desktop/scripts/stress-steps/voice.mjs"
-    ]
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/workspace.mjs",
     "kind": "helper",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core window page object (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/alpha-perf.mjs",
-      "verification/desktop/scripts/app-review.mjs",
-      "verification/desktop/scripts/approval-deadline.mjs",
-      "verification/desktop/scripts/columns.mjs",
-      "verification/desktop/scripts/command-order.mjs",
-      "verification/desktop/scripts/conversation-unread.mjs",
-      "verification/desktop/scripts/focus.mjs",
-      "verification/desktop/scripts/gateway-states.mjs",
-      "verification/desktop/scripts/gateway-window.mjs",
-      "verification/desktop/scripts/lib/columns-held.test.mjs",
-      "verification/desktop/scripts/lib/compact-glass.test.mjs",
-      "verification/desktop/scripts/lib/flat-surface.test.mjs",
-      "verification/desktop/scripts/lib/reduced-motion.test.mjs",
-      "verification/desktop/scripts/lib/session-row-target.mjs",
-      "verification/desktop/scripts/lib/settings.mjs",
-      "verification/desktop/scripts/mcp-apps-gateway.mjs",
-      "verification/desktop/scripts/mcp-servers-gateway.mjs",
-      "verification/desktop/scripts/resource-read-regression.mjs",
-      "verification/desktop/scripts/responsive.mjs",
-      "verification/desktop/scripts/safe-area.mjs",
-      "verification/desktop/scripts/scripted-scenarios.mjs",
-      "verification/desktop/scripts/settings-page.mjs",
-      "verification/desktop/scripts/stress-steps/window.mjs",
-      "verification/desktop/scripts/subagents.mjs",
-      "verification/desktop/scripts/workspace-load.mjs"
-    ]
+    "replacement": "eval core window page object (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/lib/workspace.test.mjs",
@@ -2867,47 +1456,35 @@
     "kind": "runner",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core runner (area selection)",
-    "importers": [
-      "verification/desktop/scripts/lib/alpha-gateway.test.mjs",
-      "verification/desktop/scripts/lib/seeded-load.test.mjs"
-    ]
+    "replacement": "eval core runner (area selection)"
   },
   {
     "path": "verification/desktop/scripts/scripted-e2e.mjs",
     "kind": "runner",
     "area": "core",
     "phase": "final",
-    "replacement": "eval core runner (signed-out scripted lane)",
-    "importers": ["verification/eval/src/layout.ts"]
+    "replacement": "eval core runner (signed-out scripted lane)"
   },
   {
     "path": "verification/desktop/scripts/smoke.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "final",
-    "replacement": "story in eval/desktop (smoke) (deleted in final: files outside its area's list name it)",
-    "importers": ["scripts/check-frontend-changed.test.mjs"]
+    "replacement": "story in eval/desktop (smoke) (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/gatewayPairing.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "final",
-    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/awsSetup.mjs",
-      "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/orgLink.mjs"
-    ]
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/issue.mjs",
     "kind": "step",
     "area": "issues",
     "phase": "final",
-    "replacement": "story in eval/issues (deleted in final: files outside its area's list name it)",
-    "importers": ["scripts/architecture/phase-table.test.mjs"]
+    "replacement": "story in eval/issues (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/leaderKill.mjs",
@@ -2915,8 +1492,7 @@
     "area": "enterprise",
     "phase": "final",
     "replacement": "story in eval/enterprise (two-replica pair story) (deleted in final: files outside its area's list name it)",
-    "note": "pair step (two-replica.mjs)",
-    "importers": ["scripts/architecture/phase-table.test.mjs"]
+    "note": "pair step (two-replica.mjs)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
@@ -2930,48 +1506,21 @@
     "kind": "step",
     "area": "turns",
     "phase": "final",
-    "replacement": "story in eval/turns (deleted in final: files other areas delete still import it)",
-    "importers": [
-      "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-      "verification/desktop/scripts/stress-steps/drift.mjs",
-      "verification/desktop/scripts/stress-steps/launch.mjs",
-      "verification/desktop/scripts/stress-steps/linking.mjs",
-      "verification/desktop/scripts/stress-steps/mcp.mjs",
-      "verification/desktop/scripts/stress-steps/menu.mjs",
-      "verification/desktop/scripts/stress-steps/namespaceLock.mjs",
-      "verification/desktop/scripts/stress-steps/panel.mjs",
-      "verification/desktop/scripts/stress-steps/passphrase.mjs",
-      "verification/desktop/scripts/stress-steps/remoteHost.mjs",
-      "verification/desktop/scripts/stress-steps/sidebarView.mjs",
-      "verification/desktop/scripts/stress-steps/swipe.mjs",
-      "verification/desktop/scripts/stress-steps/touchId.mjs",
-      "verification/desktop/scripts/stress-steps/tunnel.mjs",
-      "verification/desktop/scripts/stress-steps/upgrade.mjs",
-      "verification/desktop/scripts/stress-steps/zoom.mjs"
-    ]
+    "replacement": "story in eval/turns (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/turn-outcomes.mjs",
     "kind": "check",
     "area": "turns",
     "phase": "final",
-    "replacement": "story in eval/turns (deleted in final: files outside its area's list name it)",
-    "importers": [
-      "verification/eval/fixtures/receipts/cases.ts",
-      "verification/eval/fixtures/receipts/junit.xml"
-    ]
+    "replacement": "story in eval/turns (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "verification/desktop/scripts/two-replica.mjs",
     "kind": "runner",
     "area": "enterprise",
     "phase": "final",
-    "replacement": "eval/enterprise pair-story runner",
-    "importers": [
-      "scripts/architecture/phase-table.mjs",
-      "scripts/architecture/phase-table.test.mjs",
-      "verification/eval/src/layout.ts"
-    ]
+    "replacement": "eval/enterprise pair-story runner"
   },
   {
     "path": "verification/desktop/scripts/widgets.mjs",
@@ -2987,7 +1536,6 @@
     "phase": "final",
     "replacement": "nothing: the bridge to old runners ends with the last legacy.json",
     "note": "deleted by the pull request that empties the last legacy.json; scripts/architecture/eval-old-places.mjs enforces it",
-    "importers": ["verification/eval/src/reach.test.ts"],
     "open": true
   },
   {
@@ -2996,7 +1544,6 @@
     "area": "turns",
     "phase": "final",
     "replacement": "eval/turns fixture (deleted in final: files outside its area's list name it)",
-    "note": "AMBIGUOUS: crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs reads hook_cmd.py",
-    "importers": ["crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs"]
+    "note": "AMBIGUOUS: crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs reads hook_cmd.py"
   }
 ]

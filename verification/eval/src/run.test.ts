@@ -477,10 +477,15 @@ describe("a check that runs past its area's budget, and the receipts", () => {
         abort?.addEventListener("abort", () => resolve(), { once: true })
       })
     }
-    const hangs = story({ rule: "EVAL-007", scenario: "hangs", needs: [] }, async () => {
-      reach()
-      await new Promise(() => {})
-    })
+    let told: AbortSignal | undefined
+    const hangs = story(
+      { rule: "EVAL-007", scenario: "hangs", needs: [] },
+      async ({ abort }) => {
+        told = abort
+        reach()
+        await new Promise(() => {})
+      },
+    )
     const quick = story(
       { rule: "EVAL-008", scenario: "quick", needs: [] },
       async () => {},
@@ -511,6 +516,10 @@ describe("a check that runs past its area's budget, and the receipts", () => {
       ["failed", "over budget: issues ran out of its 8 minutes while this check ran"],
     )
     assert.deepEqual(stopped, ["stopped", "stopped"])
+    assert.deepEqual(
+      [told?.aborted, told?.reason],
+      [true, "over budget: issues ran out of its 8 minutes while this check ran"],
+    )
   })
 
   test("receipts are rewritten whole, so what finished before a timeout is kept", () => {

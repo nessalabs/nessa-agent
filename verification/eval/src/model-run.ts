@@ -157,9 +157,11 @@ async function drive(
     stoppedAt: 0,
   }
   for (let step = 0; step < run.steps; step += 1) {
+    if (context.abort.aborted) return trace
     const fault = schedule.draw(step, run.envelope.faults)
     if (fault !== undefined)
       trace.steps.push(`fault: ${await applyFault(fault, context, random.pick)}`)
+    if (context.abort.aborted) return trace
     const enabled = run.actions.filter((action) => action.enabled?.(context) ?? true)
     trace.stoppedAt = step
     if (enabled.length === 0) break
@@ -177,6 +179,7 @@ async function drive(
     if (trace.violation) return trace
     trace.stoppedAt = step + 1
   }
+  if (context.abort.aborted) return trace
   trace.violation = await checkAll(run.atEnd, context, run.steps, trace)
   return trace
 }

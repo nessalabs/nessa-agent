@@ -321,6 +321,48 @@ describe("model runs", () => {
     },
   )
 
+  test(
+    "a run stopped at its deadline takes no further step; negative control: unstopped it runs every step",
+    { skip: worldless },
+    async () => {
+      const counted = (stopAfter?: AbortController) => {
+        let taken = 0
+        const step: Action = {
+          name: "step",
+          run: async () => {
+            taken += 1
+            if (taken === 3) stopAfter?.abort("over budget")
+          },
+        }
+        const check = modelRun({
+          name: "counted",
+          rules: ["SWARM-001"],
+          needs: [],
+          world: { gateway: harness({ sent: [], delivered: [] }) },
+          actions: [step],
+          invariants: [],
+          envelope: { faults: [] },
+          steps: 10,
+        })
+        return { check, taken: () => taken }
+      }
+      const deadline = new AbortController()
+      const stopped = counted(deadline)
+      const cases = await runModel(stopped.check, {
+        chaos: chaos.quiet(),
+        seed: 7,
+        start,
+        abort: deadline.signal,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      assert.equal(stopped.taken(), 3)
+      assert.ok(cases.every((entry) => entry.result.status === "failed"))
+      const free = counted()
+      await runModel(free.check, { chaos: chaos.quiet(), seed: 7, start })
+      assert.equal(free.taken(), 10)
+    },
+  )
+
   test("the same seed draws the same actions", { skip: worldless }, async () => {
     const first: Store = { sent: [], delivered: [] }
     const second: Store = { sent: [], delivered: [] }

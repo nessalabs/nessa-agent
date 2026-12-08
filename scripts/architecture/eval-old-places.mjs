@@ -157,6 +157,10 @@ function entryFailures(path, owner, places) {
           `${where} has phase ${place.phase}; ${owner} deletes its places in ${AREA_PHASE[owner]}`,
         )
     }
+    if (Object.hasOwn(place, "importers"))
+      failures.push(
+        `${where} has an importers field; importers are derived from the tree, not stored, so leave it out`,
+      )
     if (isFolder(place.path) && place.open !== true)
       failures.push(
         `${where} names a folder; list its files, so a new file below it is refused`,
@@ -342,7 +346,11 @@ function manifestPaths(text, crateRoot) {
   return paths
 }
 
-function relativeCandidates(file, text, crateRoot) {
+function within(path, folder) {
+  return folder === path || folder.startsWith(`${path}/`)
+}
+
+function relativeCandidates(file, text) {
   const folder = posix.dirname(file)
   const candidates = [...text.matchAll(RELATIVE_STRING)]
     .map((match) => match[2])
@@ -352,19 +360,24 @@ function relativeCandidates(file, text, crateRoot) {
     for (const [, value] of text.matchAll(HTML_ATTRIBUTE))
       if (plainPath(value) && !/^(?:[a-z][\w+.-]*:|\/)/i.test(value))
         candidates.push(joined(folder, value))
-  if (file.endsWith(".rs")) candidates.push(...manifestPaths(text, crateRoot))
-  return candidates
+  return candidates.filter((path) => path !== "." && !path.startsWith("../"))
 }
 
-export function namedPaths(file, text, { known = () => false, crateRoot } = {}) {
+export function namedPaths(
+  file,
+  text,
+  { known = () => false, folder = () => false, crateRoot } = {},
+) {
   const readable = readableText(file, text)
+  const here = posix.dirname(file)
   return [
     ...new Set([
       ...(SOURCE.test(file) ? relativeImports(file, text) : []),
       ...repoPaths(readable),
-      ...relativeCandidates(file, readable, crateRoot).filter(
-        (path) => !path.startsWith("../") && known(path),
+      ...relativeCandidates(file, readable).filter(
+        (path) => known(path) || (folder(path) && !within(path, here)),
       ),
+      ...(file.endsWith(".rs") ? manifestPaths(readable, crateRoot).filter(known) : []),
     ]),
   ]
 }
@@ -385,6 +398,8 @@ export const POINTER_FILES = [
   SOURCE_COMMENTS,
   ".gitattributes",
   "eslint.config.js",
+  "justfile",
+  "tsconfig.json",
 ]
 
 export function isPointer(file) {
@@ -410,8 +425,9 @@ export function crateRootOf(files) {
 
 function referrers(sources, scripts, { files = [], places = [] } = {}) {
   const fileSet = new Set(files)
-  const placeOf = placeLookup(places)
+  const { placeOf, under } = placeLookup(places)
   const known = (path) => fileSet.has(path) || placeOf(path) !== undefined
+  const folder = (path) => under(path).length > 0
   const crateRoot = crateRootOf(files)
   const found = []
   for (const [file, text] of Object.entries(sources))
@@ -419,7 +435,7 @@ function referrers(sources, scripts, { files = [], places = [] } = {}) {
       found.push({
         referrer: file,
         file,
-        named: namedPaths(file, text, { known, crateRoot: crateRoot(file) }),
+        named: namedPaths(file, text, { known, folder, crateRoot: crateRoot(file) }),
       })
   for (const [name, command] of Object.entries(scripts))
     found.push({
@@ -433,16 +449,65 @@ function referrers(sources, scripts, { files = [], places = [] } = {}) {
 function placeLookup(places) {
   const byPath = new Map()
   const folders = []
-  for (const entry of places)
-    if (isFolder(entry.place.path)) folders.push(entry)
+  const inside = new Map()
+  for (const entry of places) {
+    const open = isFolder(entry.place.path)
+    if (open) folders.push(entry)
     else byPath.set(entry.place.path, entry)
-  return (file) => byPath.get(file) ?? folders.find(({ place }) => covers(place, file))
+    const start = open ? entry.place.path.slice(0, -3) : posix.dirname(entry.place.path)
+    for (let folder = start; folder !== "."; folder = posix.dirname(folder))
+      inside.set(folder, [...(inside.get(folder) ?? []), entry])
+  }
+  const placeOf = (file) =>
+    byPath.get(file) ?? folders.find(({ place }) => covers(place, file))
+  const under = (path) => inside.get(path) ?? []
+  return {
+    placeOf,
+    under,
+    targetsOf: (path) => {
+      const found = placeOf(path)
+      return found === undefined ? under(path) : [found]
+    },
+  }
+}
+
+export const FOLDER_POINTERS = {
+  "scripts/architecture/eval-old-places.mjs": [
+    "scripts/agents",
+    "scripts/desktop",
+    "scripts/mcp-test-server",
+    "scripts/workspaces",
+    "verification/desktop/scripts",
+    "verification/desktop/scripts/chaos-actions",
+    "verification/desktop/scripts/lib",
+    "verification/desktop/scripts/stress-steps",
+  ],
+  "scripts/architecture/eval-old-places.test.mjs": [
+    "scripts/mcp-test-server",
+    "verification/desktop/scripts",
+    "verification/desktop/scripts/stress-steps",
+  ],
+  "scripts/check-desktop.mjs": ["scripts/desktop"],
+  "scripts/cloud/startup.test.mjs": ["scripts/desktop"],
+  "src/desktop/styles.test.ts": ["verification/desktop/scripts"],
+  "verification/desktop/scripts/lib/server-cache.test.mjs": [
+    "verification/desktop/scripts/lib",
+  ],
+  "verification/desktop/scripts/scripted-e2e.mjs": ["verification/desktop/scripts"],
+  "verification/eval/src/layout.ts": [
+    "verification/desktop/scripts",
+    "verification/desktop/scripts/chaos-actions",
+    "verification/desktop/scripts/stress-steps",
+  ],
+}
+
+function folderPointer(file, path) {
+  return Object.hasOwn(FOLDER_POINTERS, file) && FOLDER_POINTERS[file].includes(path)
 }
 
 export function computedImporters(places, sources, scripts = {}, files = []) {
-  const placeOf = placeLookup(places)
+  const { placeOf, targetsOf } = placeLookup(places)
   const importers = new Map()
-  const failures = []
   for (const { referrer, file, named } of referrers(sources, scripts, {
     files,
     places,
@@ -450,53 +515,42 @@ export function computedImporters(places, sources, scripts = {}, files = []) {
     if (isPointer(file)) continue
     const own = placeOf(file)?.place
     for (const target of named) {
-      if (target === file) continue
-      const found = placeOf(target)
-      if (found === undefined) continue
-      const { list, place } = found
-      if (place === own) continue
-      if (place.phase === FINAL_PHASE) {
-        if (own?.phase === FINAL_PHASE) continue
-        if (!importers.has(place.path)) importers.set(place.path, new Set())
-        importers.get(place.path).add(referrer)
-        continue
+      if (target === file || folderPointer(file, target)) continue
+      const through = placeOf(target) === undefined ? target : undefined
+      for (const { place } of targetsOf(target)) {
+        if (place === own || own?.phase === place.phase) continue
+        if (!importers.has(place.path)) importers.set(place.path, new Map())
+        const found = importers.get(place.path)
+        if (!found.has(referrer))
+          found.set(referrer, { referrer, phase: own?.phase, through })
       }
-      if (own?.phase === place.phase) continue
-      failures.push(
-        `${list}: ${target} (phase ${place.phase}) is named by ${referrer} (${own === undefined ? "on no old-place list" : `phase ${own.phase}`}); move it to ${CENSUS_OLD_PLACES} as phase ${FINAL_PHASE}, keeping its area`,
-      )
     }
   }
-  return {
-    importers: new Map([...importers].map(([path, set]) => [path, [...set].sort()])),
-    failures,
-  }
-}
-
-function sameList(left, right) {
-  return (
-    left.length === right.length && left.every((each, index) => each === right[index])
+  return new Map(
+    [...importers].map(([path, found]) => [
+      path,
+      [...found.values()].sort((left, right) =>
+        left.referrer.localeCompare(right.referrer),
+      ),
+    ]),
   )
 }
 
+function importerText({ referrer, phase, through }) {
+  const where = phase === undefined ? "on no old-place list" : `phase ${phase}`
+  return through === undefined
+    ? `${referrer} (${where})`
+    : `${referrer} (${where}, through the folder ${through})`
+}
+
 function referenceFailures(places, files, sources, scripts) {
-  const { importers, failures } = computedImporters(places, sources, scripts, files)
+  const importers = computedImporters(places, sources, scripts, files)
+  const failures = []
   for (const { list, place } of places) {
-    if (place.phase !== FINAL_PHASE) {
-      if (place.importers !== undefined)
-        failures.push(
-          `${list}: ${place.path} has importers, which only a ${FINAL_PHASE} entry keeps`,
-        )
-      continue
-    }
-    const computed = importers.get(place.path) ?? []
-    const declared = Array.isArray(place.importers) ? place.importers : []
-    if (computed.length === 0 && place.importers !== undefined && declared.length === 0)
-      failures.push(`${list}: ${place.path} has an empty importers field; leave it out`)
-    if (!sameList(computed, declared))
-      failures.push(
-        `${list}: ${place.path} importers must be ${computed.length === 0 ? "left out" : JSON.stringify(computed)}, the files outside ${FINAL_PHASE} that name it; found ${JSON.stringify(declared)}`,
-      )
+    if (place.phase === FINAL_PHASE || !importers.has(place.path)) continue
+    failures.push(
+      `${list}: ${place.path} (phase ${place.phase}) is named by ${importers.get(place.path).map(importerText).join(", ")}; move it to ${CENSUS_OLD_PLACES} as phase ${FINAL_PHASE}, keeping its area`,
+    )
   }
   return failures
 }
@@ -518,9 +572,10 @@ function pointerFailures(places, files, sources, scripts) {
     files,
     places,
   })) {
-    if (!isPointer(file) || file.startsWith(`${WORKFLOWS}/`)) continue
+    if (file.startsWith(`${WORKFLOWS}/`)) continue
+    const pointer = isPointer(file)
     for (const target of named)
-      if (!present.has(target))
+      if ((pointer || folderPointer(file, target)) && !present.has(target))
         failures.push(
           `${referrer} names ${target}, which no longer exists; the pull request that deleted it removes this line`,
         )
@@ -631,7 +686,7 @@ function workflowFailures(places, files, sources, workflows, legacyLists, script
   const failures = []
   const fileSet = new Set(files)
   const guardedDirs = guardedDirectories(places)
-  const placeOf = placeLookup(places)
+  const { placeOf } = placeLookup(places)
   const runners = stressRunners(scripts)
   const kinds = new Set(
     legacyLists.flatMap(({ list }) =>
@@ -730,6 +785,26 @@ function legacyFailures(places, files, legacyLists, bridgeExists) {
   return failures
 }
 
+export function lastAreaFailures(lists, bridgeExists) {
+  const counts = lists.map(({ path, places: entries }) => ({
+    path,
+    count: Array.isArray(entries) ? entries.length : 0,
+  }))
+  const areas = counts.filter(({ path }) => path !== CENSUS_OLD_PLACES)
+  if (areas.length === 0 || areas.some(({ count }) => count > 0)) return []
+  const failures = []
+  const shared = counts.find(({ path }) => path === CENSUS_OLD_PLACES)?.count ?? 0
+  if (shared > 0)
+    failures.push(
+      `${CENSUS_OLD_PLACES}: every area list is empty, so the pull request that emptied the last one also deletes these ${shared} ${FINAL_PHASE} entries and their files`,
+    )
+  if (bridgeExists)
+    failures.push(
+      `${LEGACY_BRIDGE}: every area list is empty, so the pull request that emptied the last one also deletes the bridge`,
+    )
+  return failures
+}
+
 export function oldPlaceFailures({
   lists,
   files,
@@ -760,6 +835,7 @@ export function oldPlaceFailures({
         )
     }
   }
+  failures.push(...lastAreaFailures(lists, bridgeExists))
   failures.push(...guardFailures(places, files))
   failures.push(...additionFailures(places, base, stepsStillOpen(present)))
   failures.push(...legacyFailures(places, files, legacyLists, bridgeExists))

@@ -13,7 +13,9 @@ import {
   comparesBase,
   computedImporters,
   crateRootOf,
+  FOLDER_POINTERS,
   isPointer,
+  lastAreaFailures,
   namedPaths,
   oldPlaceFailures,
   PACKAGE,
@@ -622,69 +624,208 @@ test("a pointer naming a file that no longer exists is refused", () => {
 
 const P9 = "scripts/mcp-test-server/scenarios/enterprise/P9-9.mjs"
 
-const withImporters = (importers, sources, scripts = {}) =>
-  oldPlaceFailures({
-    ...base,
-    lists: [
-      base.lists[0],
-      base.lists[1],
+const P9_NAMERS = {
+  "verification/desktop/scripts/example-check.mjs": `import "../../../scripts/smoke-example.mjs"\nimport "../../../${P9}"`,
+  "verification/eval/src/example.ts": `const scenario = "${P9}"`,
+}
+
+test("a final entry's importers are derived from the tree, never stored", () => {
+  const inputs = { ...base, sources: P9_NAMERS, scripts: { "test:p9": `node ${P9}` } }
+  assert.deepEqual(oldPlaceFailures(inputs), [])
+  const places = inputs.lists.flatMap(({ path, places }) =>
+    places.map((place) => ({ list: path, place })),
+  )
+  assert.deepEqual(
+    computedImporters(places, inputs.sources, inputs.scripts, inputs.files).get(P9),
+    [
       {
-        path: CENSUS,
-        places: [
-          base.lists[2].places[0],
-          place(P9, "enterprise", "final", importers === undefined ? {} : { importers }),
-        ],
+        referrer: "verification/desktop/scripts/example-check.mjs",
+        phase: "A1",
+        through: undefined,
+      },
+      {
+        referrer: "verification/eval/src/example.ts",
+        phase: undefined,
+        through: undefined,
       },
     ],
-    sources,
-    scripts,
-  })
-
-test("a final entry's importers are the files outside final that name it, derived and checked", () => {
-  const sources = {
-    "verification/desktop/scripts/example-check.mjs": `import "../../../scripts/smoke-example.mjs"\nimport "../../../${P9}"`,
-    "verification/eval/src/example.ts": `const scenario = "${P9}"`,
-  }
-  const scripts = { "test:p9": `node ${P9}` }
-  const importers = [
-    "verification/desktop/scripts/example-check.mjs",
-    "verification/eval/src/example.ts",
+  )
+  const stored = [
+    {
+      path: TURNS,
+      places: [place("scripts/smoke-example.mjs", "turns", "A1", { importers: [] })],
+    },
+    {
+      path: CENSUS,
+      places: [
+        place(P9, "enterprise", "final", {
+          importers: ["verification/eval/src/example.ts"],
+        }),
+      ],
+    },
   ]
-  assert.deepEqual(withImporters(importers, sources, scripts), [])
-  assert.deepEqual(withImporters(importers.slice(1), sources, scripts), [
-    `${CENSUS}: ${P9} importers must be ${JSON.stringify(importers)}, the files outside final that name it; found ${JSON.stringify(importers.slice(1))}`,
+  const failures = oldPlaceFailures({ ...base, lists: stored })
+  for (const [list, path] of [
+    [TURNS, "scripts/smoke-example.mjs"],
+    [CENSUS, P9],
   ])
-  assert.deepEqual(withImporters(undefined, {}), [])
-  assert.deepEqual(withImporters([], {}), [
-    `${CENSUS}: ${P9} has an empty importers field; leave it out`,
-  ])
-  assert.deepEqual(withImporters(["scripts/gone.mjs"], {}), [
-    `${CENSUS}: ${P9} importers must be left out, the files outside final that name it; found ["scripts/gone.mjs"]`,
-  ])
+    assert.ok(
+      failures.includes(
+        `${list}: ${path} has an importers field; importers are derived from the tree, not stored, so leave it out`,
+      ),
+    )
+})
+
+test("an area deleting a file that names a final place leaves the census list alone", () => {
+  const before = { ...base, sources: P9_NAMERS }
+  assert.deepEqual(oldPlaceFailures(before), [])
+  const deleted = "verification/desktop/scripts/example-check.mjs"
+  const census = before.lists[2]
+  const after = {
+    ...before,
+    lists: [
+      {
+        path: TURNS,
+        places: before.lists[0].places.filter(({ path }) => path !== deleted),
+      },
+      before.lists[1],
+      census,
+    ],
+    files: before.files.filter((file) => file !== deleted),
+    sources: Object.fromEntries(
+      Object.entries(P9_NAMERS).filter(([file]) => file !== deleted),
+    ),
+    legacyLists: [
+      {
+        path: "verification/eval/turns/legacy.json",
+        list: { area: "turns", stress: ["reply"], checks: [] },
+      },
+      before.legacyLists[1],
+    ],
+  }
+  assert.deepEqual(oldPlaceFailures(after), [])
+  assert.equal(after.lists[2], base.lists[2])
 })
 
 test("a file named only from its own phase, or itself final, passes", () => {
   assert.deepEqual(
-    withImporters(["verification/desktop/scripts/example-check.mjs"], {
-      "verification/desktop/scripts/example-check.mjs": `import "../../../scripts/smoke-example.mjs"\nimport "../../../${P9}"`,
+    oldPlaceFailures({
+      ...base,
+      sources: {
+        "verification/desktop/scripts/example-check.mjs": `import "../../../scripts/smoke-example.mjs"\nimport "../../../${P9}"`,
+      },
     }),
     [],
   )
 })
 
-test("only an area entry's own phase keeps no importers field", () => {
-  const lists = [
-    {
-      path: TURNS,
-      places: [
-        place("scripts/smoke-example.mjs", "turns", "A1", { importers: ["x.mjs"] }),
-      ],
-    },
-  ]
-  assert.ok(
-    oldPlaceFailures({ ...base, lists }).includes(
-      `${TURNS}: scripts/smoke-example.mjs has importers, which only a final entry keeps`,
+const FOLDER_PLACES = [
+  place("verification/example-walk/lib/a.mjs", "turns", "A1"),
+  place("verification/example-walk/lib/b.mjs", "desktop", "A4"),
+  place("verification/example-walk/lib/c.mjs", "enterprise", "final"),
+]
+
+const withFolder = (sources, { files = [], present = true } = {}) => {
+  const listed = FOLDER_PLACES.map(({ path }) => path)
+  return oldPlaceFailures({
+    ...base,
+    lists: [
+      { path: TURNS, places: [...base.lists[0].places, FOLDER_PLACES[0]] },
+      { path: DESKTOP, places: [...base.lists[1].places, FOLDER_PLACES[1]] },
+      { path: CENSUS, places: [...base.lists[2].places, FOLDER_PLACES[2]] },
+    ],
+    files: [...base.files, ...(present ? listed : []), ...files],
+    sources,
+  })
+}
+
+const throughLib = (referrer, where = "on no old-place list") => [
+  `${TURNS}: verification/example-walk/lib/a.mjs (phase A1) is named by ${referrer} (${where}, through the folder verification/example-walk/lib); move it to ${CENSUS} as phase final, keeping its area`,
+  `${DESKTOP}: verification/example-walk/lib/b.mjs (phase A4) is named by ${referrer} (${where}, through the folder verification/example-walk/lib); move it to ${CENSUS} as phase final, keeping its area`,
+]
+
+test("a folder a file names is a reference to every listed place under it", () => {
+  assert.deepEqual(
+    withFolder({
+      "verification/eval/src/walk.ts":
+        'readdirSync(join(root, "verification/example-walk/lib"))',
+    }),
+    throughLib("verification/eval/src/walk.ts"),
+  )
+  assert.deepEqual(
+    withFolder(
+      {
+        "verification/example-walk/walk.mjs":
+          'readdirSync(new URL("./lib", import.meta.url))',
+      },
+      {
+        files: ["verification/example-walk/walk.mjs"],
+      },
+    ).filter((failure) => failure.includes(" is named by ")),
+    throughLib("verification/example-walk/walk.mjs"),
+  )
+})
+
+test("a folder a file sits in, and a Rust path a later join extends, are not folder references", () => {
+  assert.deepEqual(
+    withFolder(
+      {
+        "verification/example-walk/lib/d.mjs":
+          'const root = new URL("../../../..", import.meta.url)\nconst here = new URL("./", import.meta.url)',
+      },
+      { files: ["verification/example-walk/lib/d.mjs"] },
+    ).filter((failure) => failure.includes(" is named by ")),
+    [],
+  )
+  assert.deepEqual(
+    withFolder(
+      {
+        "crates/x/tests/walk.rs":
+          'let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verification/example-walk/lib");',
+      },
+      { files: ["crates/x/Cargo.toml", "crates/x/tests/walk.rs"] },
     ),
+    [],
+  )
+})
+
+test("a folder named as a pointer passes while it exists and fails once it is gone", () => {
+  const walkers = {
+    "src/desktop/styles.test.ts": 'walk(join(root, "verification/desktop/scripts"))',
+    justfile: "spec:\n    spec-test verify --specs verification/example-walk/lib",
+    "tsconfig.json": '{ "include": ["src", "verification/example-walk/lib"] }',
+  }
+  assert.ok(isPointer("justfile") && isPointer("tsconfig.json"))
+  assert.ok(
+    FOLDER_POINTERS["src/desktop/styles.test.ts"].includes(
+      "verification/desktop/scripts",
+    ),
+  )
+  assert.deepEqual(withFolder(walkers, { files: Object.keys(walkers) }), [])
+  assert.deepEqual(
+    withFolder(
+      {
+        justfile: walkers.justfile,
+        "tsconfig.json": '{ "include": ["verification/desktop/gone"] }',
+      },
+      { files: ["justfile", "tsconfig.json"], present: false },
+    ).filter((failure) => failure.includes(" names ")),
+    [
+      "justfile names verification/example-walk/lib, which no longer exists; the pull request that deleted it removes this line",
+      "tsconfig.json names verification/desktop/gone, which no longer exists; the pull request that deleted it removes this line",
+    ],
+  )
+  assert.deepEqual(
+    oldPlaceFailures({
+      ...base,
+      lists: [],
+      legacyLists: [],
+      files: ["src/desktop/styles.test.ts"],
+      sources: { "src/desktop/styles.test.ts": walkers["src/desktop/styles.test.ts"] },
+    }),
+    [
+      "src/desktop/styles.test.ts names verification/desktop/scripts, which no longer exists; the pull request that deleted it removes this line",
+    ],
   )
 })
 
@@ -1050,5 +1191,40 @@ test("new stress steps stay open until the repo ships mock agents that handle tu
       handles: true,
     })("world.window.webkit"),
     false,
+  )
+})
+
+const AREA = "verification/eval/turns/old-places.json"
+const OTHER = "verification/eval/issues/old-places.json"
+const shared = { path: "scripts/old/runner.mjs", area: "turns", phase: "final" }
+const own = { path: "scripts/old/step.mjs", area: "turns", phase: "A1" }
+
+test("the pull request that empties the last area list also deletes the shared pieces", () => {
+  const emptied = [
+    { path: CENSUS, places: [shared] },
+    { path: AREA, places: [] },
+    { path: OTHER, places: [] },
+  ]
+  assert.deepEqual(lastAreaFailures(emptied, true), [
+    `${CENSUS}: every area list is empty, so the pull request that emptied the last one also deletes these 1 final entries and their files`,
+    "verification/eval/legacy: every area list is empty, so the pull request that emptied the last one also deletes the bridge",
+  ])
+  assert.deepEqual(
+    lastAreaFailures([{ path: CENSUS, places: [] }, ...emptied.slice(1)], false),
+    [],
+  )
+})
+
+test("shared pieces and the bridge stay while any area list has entries", () => {
+  assert.deepEqual(
+    lastAreaFailures(
+      [
+        { path: CENSUS, places: [shared] },
+        { path: AREA, places: [own] },
+        { path: OTHER, places: [] },
+      ],
+      true,
+    ),
+    [],
   )
 })

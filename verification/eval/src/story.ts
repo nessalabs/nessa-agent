@@ -110,7 +110,13 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
       (name) => [name, world.person(name)],
     ),
   )
-  const context: CheckContext = { world, people, agents: {}, seed: run.seed }
+  const context: CheckContext = {
+    world,
+    people,
+    agents: {},
+    seed: run.seed,
+    abort: run.abort ?? new AbortController().signal,
+  }
   let value: T | undefined
   let failure: unknown
   let notReached: readonly Capability[] | undefined

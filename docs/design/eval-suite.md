@@ -116,7 +116,9 @@ The `pr` tier runs in `local-auth.yml`'s `conversation-checks` job, with
 the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
 `tiers.test.ts`. Past its budget an area starts no more checks and the rest
 fail as over budget, and a check still running when the area's budget runs out
-is stopped (its world torn down) and fails as over budget. `junit.xml` and
+is stopped and fails as over budget: its `CheckContext.abort` signal fires, a
+model run takes no further step, a story passes the signal to what it waits on,
+and its world is torn down. `junit.xml` and
 `results.json` are rewritten after every check, so a step stopped by its
 timeout keeps the receipts of what finished. `eval.yml` passes each leg's `--engine` and `--profile`,
 and bounds the step at the budget plus the same headroom.
@@ -153,9 +155,11 @@ an old check, the scripted runner's checks or a chaos runner (directly or
 through a `pnpm` script) that no `legacy.json` lists. `run-all.mjs` reads its checks
 and their order from each `legacy.json`'s `runAll` field. An area pull request
 that moves a step in deletes the old file, its entry and the workflow lines
-that run it in the same change. The bridge and every shared (`final`)
-old place are deleted by one cleanup pull request after the last area; once
-the bridge is gone, every `legacy.json` must be empty.
+that run it in the same change. The pull request that empties the last
+area list also deletes the bridge and every shared (`final`) old place, so no
+separate cleanup waits on the last area: the architecture check fails while
+every area list is empty and a `final` entry or the bridge remains. Once the
+bridge is gone, every `legacy.json` must be empty.
 
 ## API
 
@@ -179,7 +183,9 @@ const world = await World.start({
 - **One owner of every process.** Every process the world starts keeps its
   files under one per-world root. The world starts every process it uses and
   ends them by the [Eval world](../state/services/tooling/eval-world.md) rules:
-  dependents stop first, a stop that hangs is killed hard, the process group is
+  dependents stop first, a stop that hangs is killed hard, a whole stop that
+  outlasts one stop grace plus the kill wait (`STOP_GRACE_MS` and
+  `STOP_KILL_WAIT_MS`) kills every process at once and fails the world, the process group is
   killed and a sweep finds what escaped it, by its environment tag or by a
   command line or working directory under the world root (agents and MCP
   servers start with a cleared environment, so the tag alone misses them), a crash nobody
@@ -434,18 +440,26 @@ by an import, a `new URL(…, import.meta.url)`, a repo-relative path string, a
 `./` or `../` path string resolved against the file's folder, an HTML `src` or
 `href`, or a Rust string joined after `env!("CARGO_MANIFEST_DIR")`, resolved
 against the crate's folder. A resolved path counts only when it is a file or a
-listed place. Each `package.json` script is read as a pointer, named
+listed place, or a folder holding listed places, which names every listed
+place under it (a `./` or `../` string that resolves to the file's own folder
+or one above it, and a Rust path a later join extends, name no folder). Each
+`package.json` script is read as a pointer, named
 `package.json#scripts.<name>`. A listed file may name old places of its own phase or `final` ones; any
 other file that loads or reads an old place (the eval engine, product code,
 Rust tests) may name only `final` ones. Anything else is listed as `final` in
 the census list, keeping its area, so no area pull request deletes a file that
-something it does not delete still needs. A `final` entry's `importers` field is
-the list of files outside `final` that name it; the check computes it and
-refuses a field that differs. Workflows, `package.json` scripts,
-`scripts/source-comments.mjs`, `.gitattributes` and `eslint.config.js` are
-pointers, not importers: they may name an old place of any phase, and the area
-pull request that deletes a file edits their lines too, because a pointer that
-names a missing file fails. A workflow may name only old scripts that exist and
+something it does not delete still needs. Which files name an old place is
+derived from the tree on every run and never stored in a list, so an area pull
+request that deletes a file naming a `final` place edits only its own list; an
+entry with an `importers` field is refused. Workflows, `package.json` scripts,
+`scripts/source-comments.mjs`, `.gitattributes`, `eslint.config.js`, the
+`justfile` and `tsconfig.json` are pointers, not importers: they may name an
+old place of any phase, and the area pull request that deletes a file edits
+their lines too, because a pointer that names a missing file or folder fails.
+Code that names a folder only to walk what is in it, to copy it, or to match
+paths by prefix, and copes with files disappearing, is listed in
+`FOLDER_POINTERS`: that folder name is a pointer, failing only once the folder
+is gone. A workflow may name only old scripts that exist and
 are listed, `--only` stress kinds that some `legacy.json` lists, and stress
 numbers that the stress plan or a listed step takes, reading a `pnpm <script>`
 as that script's command; and every old check it runs, every check the scripted

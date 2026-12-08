@@ -18,7 +18,12 @@ const processes = systemProcesses()
 let worlds = 0
 
 function newSupervisor(
-  options: { graceMs?: number; startTimeoutMs?: number; root?: string } = {},
+  options: {
+    graceMs?: number
+    startTimeoutMs?: number
+    stopLimitMs?: number
+    root?: string
+  } = {},
 ): Supervisor {
   worlds += 1
   return createSupervisor({
@@ -28,6 +33,7 @@ function newSupervisor(
     timer: realTimer(),
     graceMs: options.graceMs ?? 2_000,
     killWaitMs: 2_000,
+    stopLimitMs: options.stopLimitMs,
     startTimeoutMs: options.startTimeoutMs ?? 10_000,
   })
 }
@@ -178,6 +184,39 @@ describe(
       ])
       assert.equal((await supervisor.stop()).verdict, "pass")
       assert.ok(!supervisor.events().some((event) => event.kind === "escalated"))
+    })
+
+    test("a stop that outlasts its limit kills every process at once and fails the world", async () => {
+      const supervisor = newSupervisor({ graceMs: 10_000, stopLimitMs: 500 })
+      await supervisor.start([
+        node("store", STUBBORN),
+        node("gateway", STUBBORN, {}, ["store"]),
+      ])
+      const pids = ["store", "gateway"].map((name) => supervisor.child(name)?.pid)
+      const began = performance.now()
+      const report = await supervisor.stop()
+      assert.ok(performance.now() - began < 5_000)
+      assert.equal(report.verdict, "fail")
+      assert.deepEqual(report.problems, [
+        "the world did not stop within 500 ms; killed every process it owns",
+      ])
+      assert.ok(pids.every((pid) => pid !== undefined && !alive(pid)))
+      assert.ok(
+        supervisor
+          .events()
+          .filter((event) => event.kind === "exited")
+          .every((event) => event.kind === "exited" && event.planned),
+      )
+      nothingLeft(supervisor)
+    })
+
+    test("negative control: a stop inside its limit is not cut short", async () => {
+      const supervisor = newSupervisor({ stopLimitMs: 5_000 })
+      await supervisor.start([
+        node("store", OBEDIENT, { STOP_FILE: join(scratch, "bounded") }),
+        node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "bounded") }, ["store"]),
+      ])
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
     })
 
     test("LeakFails: a setsid grandchild that escaped the group is found by the sweep, killed, and fails the run", async () => {
