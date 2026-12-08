@@ -61,5 +61,5 @@ negative controls). The contract is
 - RECON-001: `spec_recon_001_written_and_charged_once`, `spec_recon_001_waits_for_its_open_requests`, `spec_recon_001_under_the_ledger_is_carried_to_the_next_day` in `crates/nessa-model-egress/tests/ledger.rs`, which run the ledger contract suite's cases that every store runs on SQLite and Postgres (`a_provider_day_is_written_and_charged_once` with eight concurrent writers, `a_provider_day_waits_for_its_open_requests`, `a_provider_day_under_the_ledger_is_carried_to_the_next_day`) in `crates/nessa-model-egress/src/application/contract_tests/ledger.rs`.
 - RECON-002 to RECON-005: `spec_recon_*` in `crates/nessa-model-egress/tests/reconcile.rs`, the adapters against a local HTTP server.
 - `a_decimal_amount_becomes_micros_rounded_up`, `days_step_and_hold_instants` (domain).
-- `spec_usage_005_unattributed_cost_and_the_day_reconciled_through` (gateway).
+- `spec_usesum_005_unattributed_cost_and_the_day_reconciled_through` (gateway).
 - Stress step `usageReconcile`: the fake provider serves a cost report, the leader's job charges the day once and `usage.summary` shows it.

@@ -240,7 +240,7 @@ fn row(subject: Value, counts: [u64; 7]) -> Value {
 }
 
 #[tokio::test]
-async fn spec_usage_001_rows_join_spend_and_work_by_subject() {
+async fn spec_usesum_001_rows_join_spend_and_work_by_subject() {
     let red = team("grp_red");
     let fixture = fixture(
         MembershipRole::Admin,
@@ -347,7 +347,7 @@ async fn spec_usage_001_rows_join_spend_and_work_by_subject() {
 }
 
 #[tokio::test]
-async fn spec_usage_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
+async fn spec_usesum_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
     let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
     let listed = call(&fixture.state, &fixture.session, "group.list", json!({}))
         .await
@@ -399,7 +399,7 @@ async fn spec_usage_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
 }
 
 #[tokio::test]
-async fn spec_usage_005_unattributed_cost_and_the_day_reconciled_through() {
+async fn spec_usesum_005_unattributed_cost_and_the_day_reconciled_through() {
     let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
     let listed = call(&fixture.state, &fixture.session, "group.list", json!({}))
         .await
@@ -472,7 +472,7 @@ async fn spec_usage_005_unattributed_cost_and_the_day_reconciled_through() {
 }
 
 #[tokio::test]
-async fn spec_usage_002_a_window_is_whole_utc_days_at_most_366() {
+async fn spec_usesum_002_a_window_is_whole_utc_days_at_most_366() {
     let fixture = fixture(MembershipRole::Admin, Vec::new()).await;
     for (params, refused) in [
         (
@@ -541,7 +541,7 @@ async fn spec_usage_002_a_window_is_whole_utc_days_at_most_366() {
 }
 
 #[tokio::test]
-async fn spec_usage_003_member_refused() {
+async fn spec_usesum_003_member_refused() {
     let fixture = fixture(MembershipRole::Member, Vec::new()).await;
     assert_eq!(
         code(summary(&fixture, json!({"from": DAY, "to": NEXT_DAY, "by": "team"})).await),
@@ -611,7 +611,7 @@ fn worked(owner: &Owner, actor: Actor, created: u32, closed: u32) -> IssueActivi
 }
 
 #[test]
-fn spec_usage_004_every_count_lands_once_and_pages_split_the_rows() {
+fn spec_usesum_004_every_count_lands_once_and_pages_split_the_rows() {
     let (red, blue, mine) = (team("grp_red"), team("grp_blue"), own("alice"));
     let alice = || Actor::Person(person("alice"));
     let agent = || Actor::Thread(ThreadId::new("t1").unwrap());
