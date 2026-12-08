@@ -205,11 +205,12 @@ fn cases() -> Vec<Case> {
 
 fn judge(policies: &str) -> impl Fn(&Case) -> bool {
     let scene = Arc::new(Scene::default());
-    let policy = CedarIssuePolicyEvaluator::from_policies(policies)
-        .unwrap()
-        .with_groups(scene.clone())
-        .with_shares(scene.clone())
-        .with_clock(Arc::new(Fixed));
+    let policy =
+        CedarIssuePolicyEvaluator::from_sources(include_str!("schema.cedarschema"), policies)
+            .unwrap()
+            .with_groups(scene.clone())
+            .with_shares(scene.clone())
+            .with_clock(Arc::new(Fixed));
     move |case: &Case| {
         let mut stored = Vec::new();
         if let Some(row) = case.on_issue {
