@@ -132,14 +132,6 @@ const BURN_DOWN = {
 }
 
 /**
- * Test support compiled under a `test-support` feature, so outside
- * `cfg(test)`. Each allow sits on the `mod` that brings in one fixture file.
- */
-const TEST_SUPPORT = {
-  "crates/nessa-webhooks/src/infrastructure/mod.rs": ["disallowed_methods"],
-}
-
-/**
  * Every module allowed to opt out of the clock and process lints, and which
  * lint it opts out of. A file joins this in review, by being a clock or a
  * process adapter; code that only needs one takes the port instead.
@@ -147,7 +139,6 @@ const TEST_SUPPORT = {
 const OPT_OUTS = {
   // The clock itself.
   "crates/nessa-timer/src/clock.rs": ["disallowed_methods"],
-  ...TEST_SUPPORT,
   ...Object.fromEntries(PROCESS_ADAPTERS.map((file) => [file, ["disallowed_types"]])),
   ...BURN_DOWN,
 }
@@ -283,10 +274,7 @@ test("a process adapter is an infrastructure or platform module", () => {
 // so until they are taken off the list.
 test("no listed opt-out reaches a child module", () => {
   const reaching = Object.keys(OPT_OUTS).filter(
-    (file) =>
-      !Object.hasOwn(BURN_DOWN, file) &&
-      !Object.hasOwn(TEST_SUPPORT, file) &&
-      reachesChildModules(read(file)),
+    (file) => !Object.hasOwn(BURN_DOWN, file) && reachesChildModules(read(file)),
   )
   assert.deepEqual(
     reaching,

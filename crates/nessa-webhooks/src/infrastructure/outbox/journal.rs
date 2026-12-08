@@ -9,8 +9,8 @@ use crate::domain::{Delivery, Phase};
 use nessa_local_database::rusqlite::{params, Connection, Result as SqlResult, Transaction};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_timer::clock;
+use nessa_timer::clock::Instant;
 use std::path::Path;
-use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::publication::{append, publish};
