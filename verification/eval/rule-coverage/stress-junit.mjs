@@ -22,11 +22,21 @@ export function outcome(entry) {
   return entry.ok ? "passed" : "failed"
 }
 
-const ILLEGAL = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu
+const XML_ALLOWED = new Set([0x9, 0xa, 0xd])
+
+const allowedInXml = (point) =>
+  XML_ALLOWED.has(point) ||
+  (point >= 0x20 && point <= 0xd7ff) ||
+  (point >= 0xe000 && point <= 0xfffd) ||
+  point >= 0x10000
+
+const xmlSafe = (text) =>
+  Array.from(String(text), (char) =>
+    allowedInXml(char.codePointAt(0)) ? char : "\uFFFD",
+  ).join("")
 
 const escape = (text) =>
-  String(text)
-    .replace(ILLEGAL, "\uFFFD")
+  xmlSafe(text)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
