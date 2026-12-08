@@ -81,8 +81,6 @@ impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
             "purposeOwner":purpose.owner().as_str(), "purposeOrganization":purpose.organization().as_str(),
             "purposeMembership":purpose.membership().as_str(), "purposeAudience":purpose.audience().as_str(),
             "purposeCredential":purpose.credential().as_str(), "purposeReceiver":purpose.receiver().as_str(),
-            // Full u64 progress is retained as data. Current holding and epoch
-            // correlation belong to the receiver join before this policy port.
             "pairedEpoch":purpose.paired_epoch().to_string(),
             "receiverId":receiver.receiver_id, "receiverOwner":receiver.owner_id.as_str(),
             "receiverOrganization":receiver.organization_id.as_str(), "receiverCredential":receiver.credential_id.as_str(),

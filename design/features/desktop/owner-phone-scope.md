@@ -30,6 +30,10 @@ Sources, each quoted where a rule below rests on it:
   purpose and the remembered receiver) and the method's published action;
   these rules hold for those facts as read. Whether the phone may act on one
   particular chat is the shared conversation access policy's, not this one's.
+- The paired and receiver epochs reach Cedar as strings, so the full `u64`
+  progress is kept as data; whether the receiver still holds the pairing,
+  and its epoch, are settled by the receiver join before this policy is asked,
+  so no rule compares epochs.
 - Nothing permits `conversation.remember`, so dropping the forbid
   `owner-phone.remember` changes no answer today; ADR 811 states the refusal
   (":79 Cedar forbid `owner-phone.remember`"). The table pins it as the one
