@@ -386,6 +386,7 @@ async fn raw(fake: &FakeCognito, target: &str, content_type: &str, body: Value) 
             payload: body.as_bytes(),
         },
     );
+    nessa_aws::install_tls_backend();
     let answer = reqwest::Client::new()
         .post(format!("{}/", fake.endpoint()))
         .header("authorization", authorization)

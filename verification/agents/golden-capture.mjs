@@ -49,6 +49,15 @@ const INSTANCE = "golden"
 const KEYED = { opencode: "OPENCODE_API_KEY", kiro: "KIRO_API_KEY" }
 
 /** Replace what differs between runs with stable placeholders. */
+export function firstDifference(kept, captured) {
+  const was = kept.split("\n")
+  const now = captured.split("\n")
+  let line = 0
+  while (line < was.length && line < now.length && was[line] === now[line]) line += 1
+  const near = (lines) => lines.slice(Math.max(0, line - 3), line + 4).join("\n")
+  return `  first difference at line ${line + 1}\n--- kept\n${near(was)}\n+++ captured\n${near(now)}`
+}
+
 export function normaliser(roots) {
   const ids = new Map()
   const stable = (kind, value) => {
@@ -311,7 +320,10 @@ async function main(argv) {
     if (write) writeFileSync(file, captured)
     else if (!existsSync(file) || readFileSync(file, "utf8") !== captured) {
       writeFileSync(`${file}.now`, captured)
-      differences.push(`${file} differs; today's capture is in ${file}.now`)
+      differences.push(
+        `${file} differs; today's capture is in ${file}.now`,
+        firstDifference(existsSync(file) ? readFileSync(file, "utf8") : "", captured),
+      )
     }
   }
   if (differences.length) {

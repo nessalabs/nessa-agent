@@ -1,0 +1,104 @@
+import assert from "node:assert/strict"
+import { describe, test } from "node:test"
+import { NotReachedError } from "./api.ts"
+import { absences, systemCapabilityEnv } from "./capabilities.ts"
+import { person } from "./fixtures.ts"
+import { gateway } from "./gateway.ts"
+import { principalOf } from "./person.ts"
+import { startWorld, systemWorldDependencies } from "./world.ts"
+
+const absent = absences(systemCapabilityEnv())
+const noGateway = absent("world.local")
+const noWindow = absent("world.window.chromium")
+
+test(
+  "where CI built the gateway, the web window and the browsers, a live world is reached",
+  {
+    skip: process.env.NESSA_EVAL_LIVE !== "required" && "NESSA_EVAL_LIVE is not required",
+  },
+  () => {
+    assert.equal(noGateway, undefined)
+    assert.equal(noWindow, undefined)
+  },
+)
+
+describe("a live world", { skip: noGateway }, () => {
+  test("people the check names sign in with their own credentials; a gateway restart closes their clients and the next ask reaches the new run", async () => {
+    const world = await startWorld(
+      {
+        needs: ["world.local"],
+        gateway: gateway.local(),
+        people: {
+          owner: person({ role: "owner" }),
+          ada: person(),
+          bea: person(),
+        },
+      },
+      systemWorldDependencies(),
+    )
+    try {
+      const ada = world.person("ada")
+      assert.equal(ada.principalId, principalOf("ada"))
+      assert.equal(ada.role, "member")
+      assert.equal(world.person("bea").principalId, principalOf("bea"))
+      const before = await ada.client()
+      const session = await before.auth.session()
+      assert.equal(session.principalId, principalOf("ada"))
+      assert.equal(session.membershipId, ada.membershipId)
+      const owner = await world.person("owner").client()
+      assert.notEqual((await owner.auth.session()).principalId, session.principalId)
+      assert.equal(await ada.client(), before)
+      await world.server.restart({ env: { RUST_LOG: "warn" } })
+      assert.equal(before.connectionState.status, "closed")
+      const after = await ada.client()
+      assert.notEqual(after, before)
+      assert.equal((await after.auth.session()).principalId, principalOf("ada"))
+      const second = await world.server.run(["server"], { timeoutMs: 20_000 })
+      assert.notEqual(second.status, 0)
+      assert.notEqual(second.status, null)
+    } finally {
+      const report = await world.stop()
+      assert.deepEqual(report.problems, [])
+    }
+  })
+
+  test(
+    "a person's window is the gateway-served desktop window signed in as them",
+    { skip: noWindow },
+    async () => {
+      const world = await startWorld(
+        {
+          needs: ["world.local", "world.window.chromium"],
+          gateway: gateway.local(),
+          people: { owner: person({ role: "owner" }), ada: person() },
+        },
+        systemWorldDependencies(),
+      )
+      try {
+        assert.deepEqual(world.faults.processes(), ["gateway"])
+        await assert.rejects(world.faults.kill("window.chromium"), /window browser/)
+        const owner = await world.person("owner").window()
+        assert.equal(owner.engine, "chromium")
+        const status = await owner.page.evaluate(
+          async () =>
+            (
+              await fetch("/browser/check", {
+                method: "POST",
+                headers: { "x-nessa-browser": "1" },
+              })
+            ).status,
+        )
+        assert.equal(status, 204)
+        await owner.close()
+        await assert.rejects(
+          world.person("ada").window(),
+          (error) =>
+            error instanceof NotReachedError && error.missing.includes("people.window"),
+        )
+      } finally {
+        const report = await world.stop()
+        assert.deepEqual(report.problems, [])
+      }
+    },
+  )
+})

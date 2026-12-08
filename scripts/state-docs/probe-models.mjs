@@ -54,6 +54,7 @@ import { probes as evalWorld } from "./probes/eval-world.mjs"
 import { probes as simClock } from "./probes/sim-clock.mjs"
 import { probes as simClockControl } from "./probes/sim-clock-control.mjs"
 import { probes as faultProxy } from "./probes/fault-proxy.mjs"
+import { probes as personClients } from "./probes/person-clients.mjs"
 import { probes as swarmAccess } from "./probes/swarm-access.mjs"
 import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
@@ -159,6 +160,7 @@ const probes = [
   ...simClock,
   ...simClockControl,
   ...faultProxy,
+  ...personClients,
   ...swarmAccess,
   ...swarmDelivery,
   ...teamOwners,

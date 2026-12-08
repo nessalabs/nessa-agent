@@ -66,3 +66,19 @@ runs:
         CARGO_TARGET_DIR=target/eval-binary cargo build -p nessa-server --features nessa-server/terminals,nessa-server/eval -p nessa-mcp -p nessa-eval-control
         echo "NESSA_EVAL_BINARY=$PWD/target/eval-binary/debug/nessa" >> "$GITHUB_ENV"
         echo "NESSA_EVAL_FIXTURE=$PWD/target/eval-binary/debug/eval-clock-fixture" >> "$GITHUB_ENV"
+    - name: Build the web window
+      shell: bash
+      run: pnpm eval:web
+    - name: Install the window browsers and their runtime dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        # A dropped Azure mirror connection used to hold apt until the job's
+        # bound (run 42079903038). The retries and the socket timeout are the
+        # ones install-linux-build-deps.sh already uses.
+        sudo tee /etc/apt/apt.conf.d/99-nessa-ci-retries >/dev/null <<'EOF'
+        Acquire::Retries "3";
+        Acquire::http::Timeout "30";
+        Acquire::https::Timeout "30";
+        EOF
+        pnpm exec playwright install --with-deps chromium webkit

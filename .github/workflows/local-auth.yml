@@ -575,21 +575,6 @@ jobs:
         uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
-      - name: Install the pinned browsers and their runtime dependencies
-        run: |
-          set -euo pipefail
-          # A dropped Azure mirror connection used to hold apt until this
-          # step's own bound (run 42079903038). The retries and the socket
-          # timeout are the ones install-linux-build-deps.sh already uses.
-          sudo tee /etc/apt/apt.conf.d/99-nessa-ci-retries >/dev/null <<'EOF'
-          Acquire::Retries "3";
-          Acquire::http::Timeout "30";
-          Acquire::https::Timeout "30";
-          EOF
-          pnpm exec playwright install --with-deps chromium webkit
-        # 45 minutes is that script's ceiling for an install that is still
-        # moving. Run 42079903038 had not finished fetching at 30.
-        timeout-minutes: 45
       - id: fixture-builds
         run: |
           # The local sandbox host and runner (stress step sandboxLifecycle).
@@ -620,6 +605,10 @@ jobs:
       - name: Fetch the base branch for the eval pr tier
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
+      - name: Test the eval core against a live gateway and window
+        env:
+          NESSA_EVAL_LIVE: required
+        run: node --test verification/eval/src/live.test.ts
       - name: Run the eval pr tier
         shell: bash
         run: |

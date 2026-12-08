@@ -291,6 +291,20 @@ describe(
       nothingLeft(supervisor)
     })
 
+    test("a process the gateway keeps on purpose and records is ended with it, not reported as a leak", async () => {
+      const pidFile = join(scratch, "kept.pid")
+      const supervisor = newSupervisor()
+      const gateway = node("gateway", ESCAPER, { DETACH: "yes", PID_FILE: pidFile })
+      await supervisor.start([
+        { ...gateway, leaves: () => [Number(readFileSync(pidFile, "utf8"))] },
+      ])
+      const kept = Number(readFileSync(pidFile, "utf8"))
+      assert.ok(alive(kept))
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
+      assert.ok(!alive(kept))
+      nothingLeft(supervisor)
+    })
+
     test(
       "LeakFails: a grandchild with an empty environment in its own session is found by its cwd under the world root",
       { skip: process.platform !== "linux" && "cwd is read from /proc on Linux only" },
@@ -537,3 +551,80 @@ describe(
     })
   },
 )
+
+describe("restarts and their listeners", { skip: process.platform === "win32" }, () => {
+  test("a watcher sees the gateway exit; a restart with a change starts the first spec plus the change, and a later change replaces it rather than piling up", async () => {
+    const supervisor = newSupervisor()
+    const seen: string[] = []
+    const stopWatching = supervisor.watch((event) => {
+      if (event.kind === "exited") seen.push(`${event.name} planned=${event.planned}`)
+    })
+    const echo = `
+console.log("args " + JSON.stringify(process.argv.slice(1)) + " env " + (process.env.EXTRA ?? "none"))
+console.log("ready")
+process.on("SIGTERM", () => process.exit(0))
+setInterval(() => {}, 1e6)
+`
+    const spec: ProcessSpec = {
+      ...node("gateway", echo),
+      args: ["-e", echo, "--", "base"],
+    }
+    try {
+      assert.equal(await supervisor.start([spec]), true)
+      assert.match(supervisor.child("gateway")?.output() ?? "", /\["base"\] env none/)
+      await supervisor.kill("gateway", "SIGTERM")
+      await supervisor.restart("gateway", { args: ["--one"], env: { EXTRA: "1" } })
+      assert.match(
+        supervisor.child("gateway")?.output() ?? "",
+        /\["base","--one"\] env 1/,
+      )
+      await supervisor.kill("gateway", "SIGTERM")
+      await supervisor.restart("gateway", { args: ["--two"] })
+      assert.match(
+        supervisor.child("gateway")?.output() ?? "",
+        /\["base","--two"\] env none/,
+      )
+      await supervisor.kill("gateway", "SIGTERM")
+      await supervisor.restart("gateway")
+      assert.match(
+        supervisor.child("gateway")?.output() ?? "",
+        /\["base","--two"\] env none/,
+      )
+      assert.deepEqual(seen, [
+        "gateway planned=true",
+        "gateway planned=true",
+        "gateway planned=true",
+      ])
+      stopWatching()
+      await supervisor.kill("gateway", "SIGTERM")
+      assert.equal(seen.length, 3)
+    } finally {
+      const report = await supervisor.stop()
+      assert.deepEqual(report.problems, [])
+      nothingLeft(supervisor)
+    }
+  })
+
+  test("a one-shot run is killed with its whole group when its abort fires, and leaves nothing behind", async () => {
+    const tag = `test-${process.pid}-run-until`
+    const abort = new AbortController()
+    const running = processes.runUntil(
+      {
+        command: process.execPath,
+        args: [
+          "-e",
+          `require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)"], { stdio: "ignore" }); console.log("started"); setInterval(() => {}, 1e6)`,
+        ],
+        env: { PATH: process.env.PATH ?? "" },
+        tag,
+      },
+      abort.signal,
+    )
+    await waitFor(() => processes.left({ tag }).length === 2)
+    abort.abort()
+    const result = await running
+    assert.equal(result.status, null)
+    assert.match(result.stdout, /started/)
+    await waitFor(() => processes.left({ tag }).length === 0)
+  })
+})

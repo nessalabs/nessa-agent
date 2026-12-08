@@ -33,6 +33,7 @@ export type ProcessPort = {
     env: Readonly<Record<string, string>>,
     tag: string,
   ): RunResult
+  runUntil(request: SpawnRequest, abort: AbortSignal): Promise<RunResult>
 }
 
 const OUTPUT_LIMIT = 64 * 1024
@@ -183,6 +184,38 @@ export function systemProcesses(): ProcessPort {
       if (process.platform === "win32")
         throw new Error("the process sweep runs on Linux and macOS only")
       return process.platform === "linux" ? linuxLeft(entry, root) : macLeft(entry, root)
+    },
+    runUntil(request, abort) {
+      return new Promise<RunResult>((resolve) => {
+        const child = spawn(request.command, [...request.args], {
+          cwd: request.cwd,
+          env: { ...request.env, [WORLD_TAG]: request.tag },
+          detached: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+        let stdout = ""
+        let stderr = ""
+        child.stdout?.on("data", (chunk: Buffer) => {
+          stdout = (stdout + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
+        })
+        child.stderr?.on("data", (chunk: Buffer) => {
+          stderr = (stderr + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
+        })
+        const stop = () => {
+          if (child.pid !== undefined) send(-child.pid, "SIGKILL")
+        }
+        if (abort.aborted) stop()
+        abort.addEventListener("abort", stop, { once: true })
+        child.once("error", (error) => {
+          abort.removeEventListener("abort", stop)
+          resolve({ status: null, stdout, stderr: `${stderr}${error.message}` })
+        })
+        child.once("close", (code) => {
+          abort.removeEventListener("abort", stop)
+          if (child.pid !== undefined) send(-child.pid, "SIGKILL")
+          resolve({ status: code, stdout, stderr })
+        })
+      })
     },
     run(command, args, env, tag) {
       const result = spawnSync(command, [...args], {

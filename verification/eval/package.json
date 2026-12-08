@@ -13,7 +13,8 @@
   "scripts": {
     "eval": "node src/run.ts",
     "test": "node --test src/*.test.ts legacy/*.test.ts census/*.test.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "web": "node src/web-build.ts"
   },
   "devDependencies": {
     "@nessalabs/mock-agents": "github:nessalabs/mock-agents#363e63a20db86d7f33f192703585d49bde300d0f"

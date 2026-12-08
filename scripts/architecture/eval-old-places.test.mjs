@@ -1296,14 +1296,19 @@ test("the mock-agents pin is at the seam when it names the seam or a commit afte
 test("new stress steps stay open until the repo ships mock agents that handle turns and a Chromium window", () => {
   const marked = { absence: () => undefined }
   const entries = (overrides) => ({ ...registry, ...overrides })
-  const window = entries({ "world.window.chromium": marked })
+  const unshipped = registry["world.hosted"]
+  const window = entries({
+    "world.window.chromium": marked,
+    "world.window.webkit": unshipped,
+  })
+  const noWindow = entries({ "world.window.chromium": unshipped })
   assert.equal(stepsStillOpen(shippedByRepo()), true)
   assert.equal(
     stepsStillOpen(shippedByRepo({ entries: window, handles: false, pin: AT_SEAM })),
     true,
   )
   assert.equal(
-    stepsStillOpen(shippedByRepo({ entries: registry, handles: true, pin: AT_SEAM })),
+    stepsStillOpen(shippedByRepo({ entries: noWindow, handles: true, pin: AT_SEAM })),
     true,
   )
   assert.equal(
