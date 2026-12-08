@@ -565,8 +565,20 @@ jobs:
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
     # combined job, plus a cold gateway build, and the eval pr tier is
-    # bounded at 39. 45 + 16 + 39 is 100, so 110.
+    # bounded at 47. 45 + 16 + 47 is 108, so 110.
     timeout-minutes: 110
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
@@ -620,7 +632,8 @@ jobs:
           node verification/eval/src/run.ts --tier pr "${changed[@]}" --out "$STRESS_EVIDENCE/eval-pr"
         env:
           EVENT: ${{ github.event_name }}
-        timeout-minutes: 39
+          NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+        timeout-minutes: 47
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings

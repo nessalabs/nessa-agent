@@ -263,15 +263,18 @@ const world = await World.start({
 - **Exits.** After the world asks a process to stop, an exit by a signal the
   world sent, or with status 0, is planned. A process may also name exit codes
   that are its own planned stop: a replica that loses the deployment lease
-  exits 75, and that exit is planned once the world is checking. The same exit
-  during start is still "could not start". Any other exit fails the run,
+  exits 75. That exit is planned once the world is checking and the world has
+  cut that replica's store link. The same exit during start, or while the link
+  is still open, fails the run. Any other exit fails the run,
   including a non-zero exit after SIGTERM. Processes start only through
   `src/process.ts`, and the core reads time only through `src/time.ts`.
 - **Postgres and a pair.** `gateway.postgres()` is one replica whose
   event-stream fence, catalog and feed live in the Postgres named by
   `NESSA_EVAL_POSTGRES_URL` or `NESSA_STRESS_POSTGRES_URL`. Postgres is a CI
-  service, not a process the world starts. `gateway.pair()` is two replicas on
-  that database; the check runs once one of them leads. Each replica reaches
+  service, not a process the world starts. Its variant name is `postgres`.
+  `gateway.pair()` is two replicas on that database. The pair is ready, and
+  the check starts, only once exactly one replica is observed leading.
+  Each replica reaches
   Postgres through a store link the world owns (`link-<slot>`).
   `fault.partition` kills that link. The cut replica loses the lease and stops
   itself, and the replica whose link is still open takes the lead. These
@@ -442,8 +445,8 @@ alone leaves them absent.
 |---|---|---|
 | `world.local` | E0 | a local gateway owned by the world |
 | `world.window.chromium`, `world.window.webkit` | E4 | a desktop window in a Playwright page |
-| `world.pair` | E4 | two replicas on one Postgres |
-| `world.postgres` | E4 | a Postgres URL is given (CI service) |
+| `world.pair` | E4 | two replicas on one Postgres; the check starts once one leads |
+| `world.postgres` | E4 | a gateway on Postgres (URL, gateway, fake KMS, openssl) |
 | `world.hosted` | E4 | the hosted gateway |
 | `world.cells` | E4 | cells |
 | `world.sandbox.root` | E4 | root sandboxes with network namespaces |

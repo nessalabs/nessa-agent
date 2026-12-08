@@ -14,8 +14,10 @@ import {
   replicaDns,
   replicaRole,
   TERM_ENDED_EXIT,
+  waitForSingleLeader,
   writeWorkloadIdentity,
 } from "./pair.ts"
+import { realTimer } from "./time.ts"
 import { systemProcesses } from "./process.ts"
 
 test("a store URL through a link keeps the database and points at that link", () => {
@@ -113,7 +115,7 @@ test("pair and postgres keep the existing variant shape and name what they provi
   for (const name of ["world.pair", "world.postgres", "fault.partition"] as const)
     assert.ok(pair.provides.includes(name), name)
   const postgres = gateway.postgres()
-  assert.equal(postgres.name, "local")
+  assert.equal(postgres.name, "postgres")
   assert.equal(postgres.capabilities.hasPostgres, true)
   assert.ok(postgres.provides.includes("world.postgres"))
   assert.equal(postgres.provides.includes("world.pair"), false)
@@ -168,6 +170,77 @@ test("a pair's HTTP port and store link are different, and both worlds keep the 
   } finally {
     await prepared.dispose()
     await single.dispose()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("waitForSingleLeader returns only once exactly one replica leads", async () => {
+  const roles: Array<"leader" | "standby" | "stopping" | "unknown"> = [
+    "unknown",
+    "unknown",
+  ]
+  let done = false
+  const pending = waitForSingleLeader(() => roles, new AbortController().signal).then(
+    () => {
+      done = true
+    },
+  )
+  await realTimer().sleep(60)
+  assert.equal(done, false)
+  roles[0] = "leader"
+  roles[1] = "leader"
+  await realTimer().sleep(60)
+  assert.equal(done, false)
+  roles[1] = "standby"
+  await pending
+  assert.equal(done, true)
+})
+
+test("a pair replica stays unready until exactly one log says it leads", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nessa-eval-pair-ready-"))
+  const host = {
+    PATH: process.env.PATH,
+    NESSA_EVAL_POSTGRES_URL: "postgres://postgres:postgres@127.0.0.1:1/postgres",
+  }
+  const processes = systemProcesses()
+  const prepared = await gateway.pair({ host }).prepare({
+    worldId: "w",
+    controlDir: join(root, "control"),
+    build: "stress",
+    run: (command, args, env) => processes.run(command, args, env, "pair-ready"),
+  })
+  const replica = prepared.processes.find((spec) => spec.name === "replica-b")
+  assert.ok(replica)
+  const port = Number(replica.env.NESSA_PORT)
+  const { createServer } = await import("node:http")
+  const server = createServer((_request, response) => {
+    response.writeHead(200)
+    response.end("ok")
+  })
+  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", () => resolve()))
+  const abort = new AbortController()
+  try {
+    const rows = await prepared.records.rows("pair.replicas")
+    const slotB = rows.find((row) => (row.value as { slot?: string }).slot === "b")
+    const stored = new URL(replica.env.NESSA_DEPLOYMENT_DATABASE_URL ?? "")
+    assert.equal((slotB?.value as { storePort?: number }).storePort, Number(stored.port))
+    let done = false
+    const pending = replica.ready(undefined as never, abort.signal).then(() => {
+      done = true
+    })
+    await realTimer().sleep(150)
+    assert.equal(done, false)
+    writeFileSync(join(root, "replica-a.log"), "leading the deployment\n")
+    writeFileSync(join(root, "replica-b.log"), "leading the deployment\n")
+    await realTimer().sleep(80)
+    assert.equal(done, false)
+    writeFileSync(join(root, "replica-b.log"), "standing by\n")
+    await pending
+    assert.equal(done, true)
+  } finally {
+    abort.abort()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    await prepared.dispose()
     rmSync(root, { recursive: true, force: true })
   }
 })

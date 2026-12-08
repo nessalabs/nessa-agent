@@ -167,7 +167,7 @@ export function systemCapabilityEnv(): CapabilityEnv {
               error: `no fake KMS at ${path} (cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms)`,
             }
       }
-      return commandOnPath(processes, process.env, "openssl")
+      return commandOnPath(processes, process.env, name)
     },
   }
 }
@@ -182,7 +182,7 @@ function commandOnPath(
     if (value !== undefined) env[key] = value
   const result = processes.run(
     "sh",
-    ["-c", "command -v openssl"],
+    ["-c", 'command -v "$1"', "sh", name],
     env,
     `eval-tool-${process.pid}`,
   )

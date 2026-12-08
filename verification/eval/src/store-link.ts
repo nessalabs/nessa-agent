@@ -63,6 +63,25 @@ function closeLink(server: Server, sockets: Set<Socket>): Promise<void> {
   })
 }
 
+export function portRefuses(port: number, abort: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (abort.aborted) {
+      resolve(false)
+      return
+    }
+    const socket = connect({ host: "127.0.0.1", port })
+    const finish = (refused: boolean) => {
+      abort.removeEventListener("abort", onAbort)
+      socket.destroy()
+      resolve(refused)
+    }
+    const onAbort = () => finish(false)
+    abort.addEventListener("abort", onAbort, { once: true })
+    socket.once("connect", () => finish(false))
+    socket.once("error", () => finish(true))
+  })
+}
+
 async function main() {
   const [listenPort, host, upstreamPort] = process.argv.slice(2)
   if (listenPort === undefined || host === undefined || upstreamPort === undefined) {

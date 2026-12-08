@@ -87,9 +87,15 @@ stateDiagram-v2
 
 A cut does not by itself kill the replica. The product stops a deposed leader
 with exit 75 once it can no longer renew the lease. The replica's process
-spec names 75 as its own planned stop, and only after the world is checking.
-During start the same code is "could not start", because the world never
-reached the check.
+spec names 75, and the supervisor counts that exit as planned only after the
+world has cut that replica's link, and only once the world is checking. An
+exit 75 while the link is still open fails the run. During start the same
+code is "could not start", because the world never reached the check.
+
+The pair does not enter the check when `/health` answers. A standby answers
+ready too. The replicas start one after another, and the last one's ready
+waits until exactly one replica's log says it is leading. Both are already
+running during that wait. That is the checking entry on the chart above.
 
 ## Alternatives
 
@@ -113,10 +119,12 @@ makes "cut a replica off Postgres" a failover. A split between the replicas
 themselves, so they cannot relay to each other, is a different fault. This
 capability is the store link.
 
-Treating exit 75 as a crash loses. The gateway stops itself on purpose when it
-loses the lease, with that code. Calling the exit a crash would fail every
-run in which a partition worked. Naming the code on the replica spec keeps
-every other exit a crash. The model records the difference: a death on an
+Treating every exit 75 as a crash loses. The gateway stops itself on purpose
+when it loses the lease after its link is cut, with that code. Calling that
+exit a crash would fail every run in which a partition worked. Naming the
+code on the replica spec, and counting it only after the world cut that
+replica's link, keeps every other exit a crash. An exit 75 while the link is
+still open fails the run. The model records the difference: a death on an
 open link sets `crashed`, and a stop after a cut adds the replica to
 `deposed` and leaves `crashed` alone.
 
@@ -182,10 +190,10 @@ start, then the stop and the verdict.
 Excluded: the process lifetime (dependents, a hung stop, the sweep), which
 the eval world model owns. A death during start is that model's `fail`; the
 story reads the same report as could not start. This model has no exit codes.
-A death on an open link is its unplanned crash. Exit 75 while the store is
-still reachable is the product stopping itself after it loses the lease, and
-the supervisor's planned stop codes are what keep that exit from failing the
-run. This page does not decide it again. Also excluded: how a replica decides
+A death on an open link is its unplanned crash. The supervisor applies that
+same split to exit 75: the code is a planned stop only after the world has
+cut that replica's link, and an exit 75 while the link is still open fails
+the run. Also excluded: how a replica decides
 it leads (the product's lease; the harness reads the log the leader writes),
 the lease TTL, and Postgres itself, which the world does not start.
 The harness in `verification/eval/src/pair.ts` is the first implementation of

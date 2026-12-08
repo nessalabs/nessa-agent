@@ -55,6 +55,17 @@ export function replicaRole(log: string): ReplicaRole {
   return "standby"
 }
 
+export async function waitForSingleLeader(
+  roles: () => readonly ReplicaRole[],
+  abort: AbortSignal,
+): Promise<void> {
+  const timer = realTimer()
+  while (!abort.aborted) {
+    if (roles().filter((role) => role === "leader").length === 1) return
+    await timer.sleep(20, abort)
+  }
+}
+
 export function replicaDns(deployment: string): string {
   return `${deployment}.replicas.nessa.internal`
 }
@@ -193,6 +204,7 @@ type ReplicaLog = {
   readonly slot: string
   readonly url: string
   readonly logFile: string
+  readonly storePort?: number
 }
 
 function pairRecords(primary: string, replicas: readonly ReplicaLog[]): RecordSource {
@@ -209,6 +221,7 @@ function pairRecords(primary: string, replicas: readonly ReplicaLog[]): RecordSo
           slot: replica.slot,
           url: replica.url,
           role: replicaRole(readLog(replica.logFile)),
+          ...(replica.storePort === undefined ? {} : { storePort: replica.storePort }),
         },
       }))
     },
@@ -245,7 +258,7 @@ function harness(
       ? ["world.pair", "world.postgres", "fault.partition", ...SHARED]
       : ["world.postgres", ...SHARED]
   return {
-    name: kind === "pair" ? "pair" : "local",
+    name: kind,
     provides,
     capabilities: {
       hasPage: false,
@@ -331,6 +344,7 @@ async function prepare(
       slot: slot.slot,
       url: `http://127.0.0.1:${slot.http}`,
       logFile: join(root, `replica-${slot.slot}.log`),
+      ...(slot.store === undefined ? {} : { storePort: slot.store }),
     }))
     const serverArgs = [
       "server",
@@ -366,6 +380,7 @@ async function prepare(
         processes.push(
           linkProcess(slot.slot, requirePort(slot.store), upstream, host.PATH ?? ""),
         )
+    const lastSlot = linked[linked.length - 1]?.slot
     for (const slot of linked) {
       const log = replicas.find((replica) => replica.slot === slot.slot) as ReplicaLog
       const stored =
@@ -391,7 +406,14 @@ async function prepare(
         graceMs: STOP_GRACE_MS,
         plannedCodes: [TERM_ENDED_EXIT],
         leaves: () => keptByGateway(directory),
-        ready: (_child, abort) => waitHealthy(log.url, abort),
+        ready: async (_child, abort) => {
+          await waitHealthy(log.url, abort)
+          if (!throughLink || slot.slot !== lastSlot) return
+          await waitForSingleLeader(
+            () => replicas.map((replica) => replicaRole(readLog(replica.logFile))),
+            abort,
+          )
+        },
       })
     }
     const primary = replicas[0] as ReplicaLog

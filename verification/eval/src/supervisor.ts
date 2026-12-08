@@ -41,6 +41,7 @@ type Resource = {
   state: "none" | "up" | "dead" | "stopped"
   child: ChildProcessHandle | undefined
   request: Request | undefined
+  leaseCut: boolean
 }
 
 export type SupervisorOptions = {
@@ -169,6 +170,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     const request = owner.request
     const plannedStop =
       current !== "starting" &&
+      owner.leaseCut &&
       status.code !== null &&
       (owner.spec.plannedCodes ?? []).includes(status.code)
     const planned =
@@ -206,6 +208,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   }
 
   const launch = async (owner: Resource) => {
+    owner.leaseCut = false
     const spec = owner.spec
     const child = processes.spawn({
       command: spec.command,
@@ -396,6 +399,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
           state: "none",
           child: undefined,
           request: undefined,
+          leaseCut: false,
         })
       const ended = () =>
         found.length > 0 || current !== "starting" || stopping !== undefined
@@ -412,6 +416,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       const child = owner.child
       if (current !== "checking" || owner.state !== "up" || !child)
         throw new Error(`${name} is not running in a checking world`)
+      if (name.startsWith("link-"))
+        for (const dependent of dependents(name)) dependent.leaseCut = true
       const request = ask(owner, signal)
       record({ kind: "killRequested", name, signal })
       processes.signalGroup(child.pid, signal)

@@ -138,7 +138,7 @@ export type PreparedHarness = {
 }
 
 export type HarnessVariant = {
-  readonly name: "local" | "pair" | "hosted" | "cells" | "sandbox"
+  readonly name: "local" | "postgres" | "pair" | "hosted" | "cells" | "sandbox"
   readonly provides: readonly Capability[]
   readonly capabilities: HarnessCapabilities
   prepare(context: ProcessContext): Promise<PreparedHarness>

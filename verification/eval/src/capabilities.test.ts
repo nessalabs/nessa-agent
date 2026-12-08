@@ -17,6 +17,7 @@ import {
   linkedWorkspaceCrates,
   missing,
   registry,
+  systemCapabilityEnv,
   WIRED_BY_WORLD,
   repoRoot,
   warpClash,
@@ -251,6 +252,15 @@ describe("capability registry", () => {
       )("world.pair") ?? "",
       /openssl is not available/,
     )
+  })
+
+  test("a tool lookup asks PATH for that tool's own name", () => {
+    const env = systemCapabilityEnv()
+    const openssl = env.tool("openssl")
+    const missing = env.tool("nessa-eval-no-such-tool" as "openssl")
+    assert.equal("found" in openssl, true)
+    assert.equal("error" in missing, true)
+    if ("error" in missing) assert.match(missing.error, /nessa-eval-no-such-tool/)
   })
 
   test("a capability the mock-agents manifest lists is present only when the world wires it", async () => {

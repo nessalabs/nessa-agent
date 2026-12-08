@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { connect, createServer } from "node:net"
 import { test } from "node:test"
 import { freePort } from "./gateway-env.ts"
-import { startStoreLink } from "./store-link.ts"
+import { portRefuses, startStoreLink } from "./store-link.ts"
 import { realTimer } from "./time.ts"
 
 test("[EVALWORLD-017|test|link-cut-drops-the-connection] closing the store link ends an open connection and refuses the next one", async () => {
@@ -50,4 +50,15 @@ test("[EVALWORLD-017|test|link-cut-drops-the-connection] closing the store link 
     await link.close().catch(() => undefined)
     await new Promise<void>((resolve) => upstream.close(() => resolve()))
   }
+})
+
+test("portRefuses is false while something listens and true once it is gone", async () => {
+  const port = await freePort()
+  const server = createServer()
+  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", () => resolve()))
+  const open = new AbortController()
+  assert.equal(await portRefuses(port, open.signal), false)
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  const shut = new AbortController()
+  assert.equal(await portRefuses(port, shut.signal), true)
 })
