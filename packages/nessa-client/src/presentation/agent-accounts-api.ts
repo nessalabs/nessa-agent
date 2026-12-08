@@ -2,6 +2,7 @@ import type {
   AgentAccount,
   AgentAccountKind,
   AgentAccountListResult,
+  AgentAccountSignInCommandResult,
 } from "../generated/product.js"
 import { ProductMethod } from "../generated/product.js"
 import type { RpcRequester } from "../application/session-port.js"
@@ -39,6 +40,26 @@ export type AgentAccountsApi = {
   ): Promise<AgentAccount>
   /** Make an active account the caller's default for its agent. */
   setDefault(agent: string, id: string): Promise<void>
+  /**
+   * Keep the key of the caller's own active API key account, at the revision
+   * the caller read. The key is never answered back. A retry with the same
+   * `requestId` answers the account the first attempt changed; the same id
+   * with another key is refused invalid_request.
+   */
+  setKey(
+    agent: string,
+    id: string,
+    key: string,
+    expectedRevision: number,
+    requestId: string,
+  ): Promise<AgentAccount>
+  /**
+   * The agent's own sign-in for the caller's active folder account: its
+   * program, arguments, and the variable that points it at the account's
+   * folder. Run it in a terminal on the machine this gateway runs on. A
+   * gateway with no program for the agent refuses agent_not_installed.
+   */
+  signInCommand(agent: string, id: string): Promise<AgentAccountSignInCommandResult>
 }
 
 export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
@@ -66,5 +87,18 @@ export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
     setDefault: async (agent, id) => {
       await session.request(ProductMethod.AgentAccountSetDefault, { agent, id })
     },
+    setKey: async (agent, id, key, expectedRevision, requestId) =>
+      (await session.request(ProductMethod.AgentAccountSetKey, {
+        agent,
+        id,
+        key,
+        expectedRevision,
+        requestId,
+      })) as AgentAccount,
+    signInCommand: async (agent, id) =>
+      (await session.request(ProductMethod.AgentAccountSignInCommand, {
+        agent,
+        id,
+      })) as AgentAccountSignInCommandResult,
   }
 }

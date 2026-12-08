@@ -5,16 +5,19 @@ import { repoRoot } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 export const plan = {
   knob: "accountLaunchRounds",
   default: 1,
-  what: "launch on an account: the fixture agent, composed as the gateway composes a chat's agent on a seeded folder account, runs a turn in that account's folder and is handed none of the gateway's own sign-ins, while the same launch on default runs in the agent's own home and is handed them",
+  what: "launch on an account: the fixture agent, composed as the gateway composes a chat's agent on a seeded folder account, runs a turn in that account's folder and is handed none of the gateway's own sign-ins, while the same launch on default runs in the agent's own home and is handed them; on an API key account it is handed that account's key alone, read at each start, so a key set between two starts is the second start's key and a deleted key leaves it none",
   after: 905,
 }
 
-const TEST = "a_launch_on_a_folder_account_runs_in_that_accounts_folder"
+const TESTS = [
+  "a_launch_on_a_folder_account_runs_in_that_accounts_folder",
+  "a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start",
+]
 
 /**
- * The launch test, run with the fixture agent. CI builds it beside the
+ * The launch tests, run with the fixture agent. CI builds it beside the
  * gateway (`cargo test -p nessa-server --features fixture-agent --lib
- * --no-run`), so this only runs it. Its evidence is the one line it prints.
+ * --no-run`), so this only runs them. Their evidence is the one line each prints.
  */
 function launchTest() {
   return new Promise((resolve) => {
@@ -29,7 +32,7 @@ function launchTest() {
         "--lib",
         "--",
         "--exact",
-        `composition::agent::launch_configuration_tests::${TEST}`,
+        ...TESTS.map((test) => `composition::agent::launch_configuration_tests::${test}`),
         "--nocapture",
       ],
       { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] },
@@ -55,7 +58,8 @@ function launchTest() {
 /**
  * accountLaunch: a chat's agent launched on a folder account runs in that
  * account's folder with none of the gateway's sign-ins; on default it runs
- * in its own home and is handed them.
+ * in its own home and is handed them. On an API key account it is handed
+ * that account's key alone, as the key is at each start.
  */
 export default async function accountLaunchStep(_run, _step, failures) {
   const say = (text) => failures.push(`accountLaunch: ${text}`)
@@ -76,5 +80,22 @@ export default async function accountLaunchStep(_run, _step, failures) {
     say(
       "the control launch on default was handed no sign-in, so the check above proves nothing",
     )
-  if (code !== 0) say(`the launch test failed (exit ${code}): ${said}`)
+  const keyed = out.split("\n").find((text) => text.startsWith("account-key-launch "))
+  if (!keyed) say(`the key launch test printed no evidence (exit ${code}): ${said}`)
+  else {
+    const key = JSON.parse(keyed.slice("account-key-launch ".length))
+    if (key.home !== key.folder)
+      say(`a key account's agent ran in ${key.home}, not its folder ${key.folder}`)
+    if (key.first.length !== 1 || !key.first[0].endsWith(":1111"))
+      say(
+        `the first start on a key account was handed ${key.first.join(", ") || "nothing"}`,
+      )
+    if (key.second.length !== 1 || !key.second[0].endsWith(":2222"))
+      say(
+        `the start after the key changed was handed ${key.second.join(", ") || "nothing"}, not the new key`,
+      )
+    if (key.removed.length)
+      say(`a start after the key was deleted was handed ${key.removed.join(", ")}`)
+  }
+  if (code !== 0) say(`the launch tests failed (exit ${code}): ${said}`)
 }

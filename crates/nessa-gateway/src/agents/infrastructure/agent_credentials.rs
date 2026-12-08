@@ -36,6 +36,20 @@ static ITEMS: LazyLock<CredentialItems> = LazyLock::new(|| {
         .expect("bundled agent-credentials.json must describe keychain items")
 });
 
+/// The keychain item of `agent`'s account `id`'s key: the agent's own item
+/// name with the id after it, in `namespace`. None for an agent Nessa keeps
+/// no key for.
+pub(in crate::agents) fn account_key_item(
+    namespace: &CredentialNamespace,
+    agent: AgentId,
+    id: &str,
+) -> Option<(&'static str, String)> {
+    let agent = CredentialAgent::of(agent)?;
+    let item = ITEMS.accounts.get(agent.as_str())?;
+    let account = namespace.account(&format!("{item}-{id}")).ok()?;
+    Some((ITEMS.service.as_str(), account))
+}
+
 trait KeychainReader: Send + Sync {
     fn read(&self, service: &str, account: &str)
         -> Result<Option<Vec<u8>>, AgentCredentialFailure>;

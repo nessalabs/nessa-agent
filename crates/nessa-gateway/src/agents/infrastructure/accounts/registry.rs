@@ -5,8 +5,8 @@ use super::open;
 use crate::agents::application::{
     purpose_name, AccountChange, AccountEvidence, AccountFolders, AccountIds,
     AccountProcessRecords, AccountStoreFailed, AccountView, AddedRequest, AgentAccountStore,
-    ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, NewProcessRecord,
-    ProcessGroups, ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
+    ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, KeyRequest, KeySet,
+    NewProcessRecord, ProcessGroups, ProcessRecord, Renamed, MAX_OWN_ACCOUNTS,
 };
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
 use nessa_auth::domain::PrincipalId;
@@ -43,7 +43,7 @@ impl SqliteAgentAccounts {
     }
 }
 
-const COLUMNS: &str = "agent, id, owner, label, kind, state, revision";
+const COLUMNS: &str = "agent, id, owner, label, kind, state, revision, key_set";
 
 fn kind_name(kind: AccountKind) -> &'static str {
     match kind {
@@ -68,6 +68,7 @@ fn read_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Option<Agen
     let kind: String = row.get(4)?;
     let state: String = row.get(5)?;
     let revision: i64 = row.get(6)?;
+    let key_set: bool = row.get(7)?;
     Ok(restore(
         &agent,
         &id,
@@ -76,7 +77,8 @@ fn read_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Option<Agen
         &kind,
         &state,
         revision,
-    ))
+    )
+    .and_then(|account| account.with_key_set(key_set).ok()))
 }
 
 fn restore(
@@ -148,6 +150,7 @@ fn record_change(
     connection: &Connection,
     evidence: &AccountEvidence,
 ) -> Result<(), AccountStoreFailed> {
+    let mut fingerprint = None;
     let (change, request_id, kind, before, after, revision, default_before) = match &evidence.change
     {
         AccountChange::Added {
@@ -185,12 +188,29 @@ fn record_change(
             None,
             before.as_ref().map(AgentAccountId::as_str),
         ),
+        AccountChange::KeySet {
+            request_id,
+            revision,
+            fingerprint: asked,
+        } => {
+            fingerprint = Some(asked.as_str());
+            (
+                "keySet",
+                Some(request_id.as_str()),
+                None,
+                None,
+                None,
+                Some(i64::try_from(*revision).map_err(failed)?),
+                None,
+            )
+        }
     };
     connection
         .execute(
             "INSERT INTO agent_account_changes (change, agent, account, principal, role, \
              surface, committed_at_ms, request_id, kind, label_before, label_after, revision, \
-             default_before) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+             default_before, key_fingerprint) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 change,
                 evidence.agent.name(),
@@ -205,6 +225,7 @@ fn record_change(
                 after,
                 revision,
                 default_before,
+                fingerprint,
             ],
         )
         .map_err(failed)?;
@@ -279,7 +300,7 @@ impl AgentAccountStore for SqliteAgentAccounts {
         for agent in agents {
             let rows = statement
                 .query_map(params![agent.name(), owner.as_str()], |row| {
-                    Ok((read_row(row)?, row.get::<_, bool>(7)?))
+                    Ok((read_row(row)?, row.get::<_, bool>(8)?))
                 })
                 .map_err(failed)?;
             for row in rows {
@@ -496,6 +517,86 @@ impl AgentAccountStore for SqliteAgentAccounts {
         )?;
         transaction.commit().map_err(failed)?;
         Ok(DefaultSet::Committed)
+    }
+
+    fn key_set_by(
+        &self,
+        owner: &PrincipalId,
+        request_id: &str,
+    ) -> Result<Option<KeyRequest>, AccountStoreFailed> {
+        let connection = self.connection();
+        let asked: Option<(String, String, String)> = connection
+            .query_row(
+                "SELECT agent, account, key_fingerprint FROM agent_account_changes \
+                 WHERE change = 'keySet' AND principal = ?1 AND request_id = ?2",
+                params![owner.as_str(), request_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(failed)?;
+        let Some((agent, account, fingerprint)) = asked else {
+            return Ok(None);
+        };
+        let agent = AgentId::parse(&agent).ok_or(AccountStoreFailed)?;
+        let account = AgentAccountId::parse(&account).map_err(failed)?;
+        let row = owned_row(&connection, owner, agent, &account)?;
+        Ok(Some(KeyRequest {
+            agent,
+            account,
+            fingerprint,
+            row,
+        }))
+    }
+
+    fn set_key(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        expected_revision: u64,
+        request_id: &str,
+        fingerprint: &str,
+    ) -> Result<KeySet, AccountStoreFailed> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(failed)?;
+        let Some(account) = owned_row(&transaction, &by.principal, agent, id)? else {
+            return Ok(KeySet::NotFound);
+        };
+        if account.state() != AccountState::Active {
+            return Ok(KeySet::NotActive);
+        }
+        if account.revision() != expected_revision {
+            return Ok(KeySet::RevisionMoved);
+        }
+        if account.kind() != AccountKind::ApiKey {
+            return Ok(KeySet::NotApiKey);
+        }
+        let keyed = account.keyed();
+        transaction
+            .execute(
+                "UPDATE agent_accounts SET key_set = 1, revision = ?3 WHERE agent = ?1 AND id = ?2",
+                params![
+                    agent.name(),
+                    id.as_str(),
+                    i64::try_from(keyed.revision()).map_err(failed)?
+                ],
+            )
+            .map_err(failed)?;
+        record_change(
+            &transaction,
+            &AccountEvidence {
+                by: by.clone(),
+                agent,
+                account: id.clone(),
+                change: AccountChange::KeySet {
+                    request_id: request_id.to_owned(),
+                    revision: keyed.revision(),
+                    fingerprint: fingerprint.to_owned(),
+                },
+            },
+        )?;
+        transaction.commit().map_err(failed)?;
+        Ok(KeySet::Committed(keyed))
     }
 
     fn added(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountStoreFailed> {
