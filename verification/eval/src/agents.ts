@@ -158,6 +158,10 @@ export async function agentHandle(
     },
     async adversarial(behaviour: AdversarialBehaviour) {
       if (!present("agent.adversarial")) throw new NotReachedError(["agent.adversarial"])
+      if (behaviour.detail !== undefined && Object.keys(behaviour.detail).length > 0)
+        throw new Error(
+          "mock-agents takes an adversarial behaviour by name only: drop its detail",
+        )
       const path = at(ControlFile.Faults)
       const existing: unknown = existsSync(path)
         ? JSON.parse(readFileSync(path, "utf8"))

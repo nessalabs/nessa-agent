@@ -312,6 +312,32 @@ describe("eval world", { skip: worldless }, () => {
     assert.equal(disposed.contexts.length, 0)
   })
 
+  test("a world's agents get a control folder under its root and a launch of the pinned mock, handed to the gateway it prepares", async () => {
+    const disposed = { count: 0, contexts: [] as ProcessContext[] }
+    const world = await startWorld(
+      {
+        needs: [],
+        gateway: variant([], disposed),
+        agents: { codex: { kind: "codex", native: false } },
+      },
+      withLocal,
+    )
+    try {
+      const [launch] = disposed.contexts[0].agents ?? []
+      assert.equal(launch.name, "codex")
+      assert.equal(launch.control, join(world.root, "agents", "codex"))
+      assert.ok(existsSync(launch.control))
+      assert.equal(launch.command, process.execPath)
+      assert.match(launch.stagedRuntime[0] ?? "", /mock-codex\.js$/)
+      assert.deepEqual(launch.args.slice(0, 3), ["acp", "--control", launch.control])
+      assert.equal(launch.model, "gpt-5.6-terra")
+      assert.equal(world.agent("codex").kind, "codex")
+      assert.throws(() => world.agent("claude"), /no agent named claude/)
+    } finally {
+      await world.stop()
+    }
+  })
+
   test("a window asked of a world that declared none is a mistake in the check, not a capability not reached", async () => {
     const world = await startWorld(
       { needs: [], gateway: variant([], { count: 0 }) },

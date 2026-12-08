@@ -280,8 +280,10 @@ const world = await World.start({
   `client()` again; a connect that lands after the exit is closed, never handed
   out ([Eval person clients](../state/services/tooling/person-clients.md)).
   `connect()` opens one more client for that person, a separate connection
-  the check owns (two windows of one person, say); the world closes any still
-  open when it stops and refuses one asked after the stop began.
+  the check owns (two windows of one person, say); the world closes it when
+  the gateway exits, as it does `client()`'s, and when the world stops, and
+  refuses one asked after the stop began. `adversarial()` takes a behaviour
+  by name; a `detail` is refused until mock-agents reads one.
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
   its own browser context, signed in through the one-time link
