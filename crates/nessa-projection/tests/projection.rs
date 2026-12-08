@@ -4757,4 +4757,14 @@ fn the_window_leaves_no_gap_and_keeps_what_joined_the_running_turn() {
             .any(|message| message.execution_id == id)
     };
     assert!(listed(&host) && listed(&joined));
+
+    let mut alone = bounded.clone();
+    let mut second = alone.messages[1].clone();
+    second.execution_id = "joined-again".into();
+    alone.messages.push(second);
+    let squeezed = bound_view_within(alone, 1, true);
+    assert_eq!(
+        squeezed.messages[0].execution_id, host,
+        "when only the running turn and what joined it are left, the turn stays"
+    );
 }

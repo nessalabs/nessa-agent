@@ -54,7 +54,8 @@ with it (`leaving_together`), on both paths: the count bound
 (`Projection::leave`) and the size bound (`bound_view_within`). The row that
 goes is the oldest that may go (`oldest_leaving`): not the running turn,
 which a person stops by its id, nor a row that joined it, unless every listed
-row is one of those, when the oldest goes as before. When the size bound is
+row is one of those, when the oldest row that joined the running turn goes
+alone (`giving_up`), as the model's `FirstJoined` does. When the size bound is
 down to one turn and the rows that joined it, those rows go and the turn
 stays. Rows that leave from the start of the list are read again as earlier
 turns; any other leaves a gap (`truncated`), which no read of earlier turns

@@ -467,6 +467,24 @@ fn oldest_leaving(
             })
     })
 }
+/// The rows the window gives up next: the oldest that may go with what
+/// joined it, or when every row stays (the running turn and what joined it
+/// fill the window), the oldest row that joined it alone, so the turn a
+/// person stops stays listed.
+fn giving_up(
+    messages: &[ConversationMessage],
+    stays: impl Fn(&ConversationMessage) -> bool,
+) -> Vec<usize> {
+    if let Some(oldest) = oldest_leaving(messages, stays) {
+        return leaving_together(messages, oldest);
+    }
+    messages
+        .iter()
+        .position(|message| message.steering_target.is_some())
+        .or((!messages.is_empty()).then_some(0))
+        .into_iter()
+        .collect()
+}
 /// Listed messages whose joined turn the window does not list, oldest first:
 /// after a fold, those that joined a turn older than the records folded in.
 fn strays(messages: &[ConversationMessage]) -> Vec<usize> {
@@ -1509,11 +1527,10 @@ impl Projection {
             return index;
         }
         if self.view.messages.len() == MAX_MESSAGES {
-            let oldest = oldest_leaving(&self.view.messages, |message| {
+            let rows = giving_up(&self.view.messages, |message| {
                 self.live_here.contains(&message.execution_id)
-            })
-            .unwrap_or(0);
-            self.leave(&leaving_together(&self.view.messages, oldest));
+            });
+            self.leave(&rows);
         }
         let next = u32::try_from(self.turns.len()).unwrap_or(u32::MAX);
         let turn = *self.turns.entry(id.to_owned()).or_insert(next);
@@ -2603,19 +2620,20 @@ pub fn bound_view_within(
             continue;
         }
         let listed = view.messages.len();
-        let leaving = oldest_leaving(&view.messages, |message| {
-            message.status == ConversationMessageStatus::Running
-        })
-        .or((listed > 1).then_some(0))
-        .map(|oldest| {
-            let rows = leaving_together(&view.messages, oldest);
-            if rows.len() < listed {
-                rows
-            } else {
-                rows.into_iter().filter(|at| *at != oldest).collect()
-            }
-        })
-        .filter(|rows| !rows.is_empty());
+        let leaving = (listed > 1)
+            .then(|| {
+                giving_up(&view.messages, |message| {
+                    message.status == ConversationMessageStatus::Running
+                })
+            })
+            .map(|rows| {
+                if rows.len() < listed {
+                    rows
+                } else {
+                    rows.into_iter().skip(1).collect()
+                }
+            })
+            .filter(|rows: &Vec<usize>| !rows.is_empty());
         if let Some(rows) = leaving {
             cut_rows(&mut view, &rows, |view, message| {
                 size = removed(size, &message);
