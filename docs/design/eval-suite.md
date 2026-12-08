@@ -348,6 +348,12 @@ const world = await World.start({
   (`src/wait.ts`): it reads until `holds` is true, bounded only by the
   check's `abort`, and a stop names `what` and the last value read. A check
   has no sleeps and no counted retries of its own.
+- **Window Settings.** `openSettings(page, abort, category)`,
+  `openSettingsTab(page, abort, category, tab)` and `advancedMode(page, abort)`
+  (`src/window-settings.ts`) open the window's Settings and wait on
+  `waitFor` until the category, the tab or the switch says it is shown;
+  `settingsPanel` and `settingsTab` are their selectors. An area keeps only
+  the selectors of its own pages.
 - **Process groups.** `world.groupRuns(group)` says whether any process of a
   process group still runs; one that has exited but is not yet reaped does not
   count (`ProcessPort.groupMembers` in `src/process.ts`, Linux and macOS). A
