@@ -3,7 +3,7 @@ id: tooling-person-clients
 title: Eval person clients
 kind: statechart
 status: proposed
-sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
+sourceRevision: "0d537ed2d63ecc1c72a9e4a1041ababddbca2b81"
 summary: "Each person in an eval world holds at most one gateway client per
   gateway run; a gateway exit closes every client, a connect that lands after an
   exit or after the stop is closed and never handed out, and a stopped world
@@ -12,13 +12,14 @@ parent: tooling
 sources:
   - docs/design/eval-suite.md
   - verification/eval/src/people.ts
+  - verification/eval/src/person.ts
   - verification/eval/src/world.ts
 diagramLinks: {}
 model:
   spec: tla/services/tooling/PersonClients.tla
   config: tla/services/tooling/PersonClients.cfg
 modelCheck:
-  sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
+  sourceRevision: "0d537ed2d63ecc1c72a9e4a1041ababddbca2b81"
   checker: tlc-1.7.4
   date: 2026-12-08T05:11:11.582Z
   config: tla/services/tooling/PersonClients.cfg
@@ -69,6 +70,12 @@ caller asks again rather than seeing the error. The world finishes its stop
 only once no connect is in flight and no client is open; it closes the open
 clients first and waits for connects in flight after the gateway has stopped,
 so they end quickly.
+
+A second connection a check asks for with `person.connect()` is outside this
+machine: it is never cached or handed to another ask, so a stale one cannot
+be handed out. The world keeps it only to close it: at the stop it closes
+every one still open, and a connect that lands after the stop began is
+closed and refused (`WorldStopping`), the same as `Stop` and `Finish` below.
 
 ## Rules the model checks
 

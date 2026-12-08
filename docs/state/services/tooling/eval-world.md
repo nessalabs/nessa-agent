@@ -3,7 +3,7 @@ id: tooling-eval-world
 title: Eval world
 kind: statechart
 status: proposed
-sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
+sourceRevision: "0d537ed2d63ecc1c72a9e4a1041ababddbca2b81"
 summary: "An eval world starts its processes in dependency order, checks only a
   whole world, stops dependents first, kills a hung stop, sweeps processes that
   escaped, and fails the run on a start failure, an unplanned crash or a leak."
@@ -15,12 +15,13 @@ sources:
   - verification/eval/src/world.ts
   - verification/eval/src/gateway.ts
   - verification/eval/src/window.ts
+  - verification/eval/src/agents.ts
 diagramLinks: {}
 model:
   spec: tla/services/tooling/EvalWorld.tla
   config: tla/services/tooling/EvalWorld.cfg
 modelCheck:
-  sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
+  sourceRevision: "0d537ed2d63ecc1c72a9e4a1041ababddbca2b81"
   checker: tlc-1.7.4
   date: 2026-12-08T05:11:10.694Z
   config: tla/services/tooling/EvalWorld.cfg
@@ -87,6 +88,10 @@ server's clean close or the sweep ends it; that is why faults never pick the
 window browser. A one-shot gateway command (`world.server.run`) carries the
 tag too, is killed with its group when its timeout fires or the world begins
 to stop, and is refused once the stop has begun.
+
+Mock agents are not processes the world starts: the gateway starts and ends
+them, each with a control folder under the world's root in its arguments,
+so the sweep finds any the gateway leaves behind.
 
 Some processes outlive their parent on purpose. The gateway keeps its
 terminal helper running across a server restart (a Shepherd kept process,
