@@ -3,9 +3,7 @@
   "stress": [
     "issue",
     "issueAnswer",
-    "issueBoard",
     "issueDelivery",
-    "issueOwner",
     "issueSidebar",
     "needsYou",
     "projectChats",
@@ -17,8 +15,7 @@
   "checks": [
     "verification/desktop/scripts/issue-decisions.mjs",
     "verification/desktop/scripts/issues-board.mjs",
-    "verification/desktop/scripts/issues-github.mjs",
-    "verification/desktop/scripts/task-page-shots.mjs"
+    "verification/desktop/scripts/issues-github.mjs"
   ],
   "chaos": [],
   "nested": [],

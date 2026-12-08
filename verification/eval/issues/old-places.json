@@ -50,21 +50,7 @@
     "replacement": "story in eval/issues"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/issueBoard.mjs",
-    "kind": "step",
-    "area": "issues",
-    "phase": "A3",
-    "replacement": "story in eval/issues"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
-    "kind": "step",
-    "area": "issues",
-    "phase": "A3",
-    "replacement": "story in eval/issues"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issueOwner.mjs",
     "kind": "step",
     "area": "issues",
     "phase": "A3",
@@ -104,12 +90,5 @@
     "area": "issues",
     "phase": "A3",
     "replacement": "story in eval/issues"
-  },
-  {
-    "path": "verification/desktop/scripts/task-page-shots.mjs",
-    "kind": "check",
-    "area": "issues",
-    "phase": "A3",
-    "replacement": "shot story in eval/issues"
   }
 ]
