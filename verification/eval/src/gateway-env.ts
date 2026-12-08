@@ -1,7 +1,13 @@
 import { mkdirSync } from "node:fs"
 import { createServer } from "node:net"
-import { join } from "node:path"
+import { delimiter, dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { Build, RunResult } from "./api.ts"
+
+export const MOCK_AGENT_COMMANDS = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../node_modules/.bin",
+)
 
 export const STOP_GRACE_MS = 10_000
 export const STOP_KILL_WAIT_MS = 5_000
@@ -75,9 +81,10 @@ export function gatewayEnvironment(
 ): Record<string, string> {
   mkdirSync(join(directory, "workspace"))
   mkdirSync(join(directory, "home"))
+  const environment = { ...signedOutEnvironment(directory, host), ...options.environment }
   return {
-    ...signedOutEnvironment(directory, host),
-    ...options.environment,
+    ...environment,
+    PATH: [MOCK_AGENT_COMMANDS, environment.PATH].filter(Boolean).join(delimiter),
     NESSA_STAGE: "ci",
     NESSA_PORT: String(options.port),
     NESSA_DATA_DIR: directory,

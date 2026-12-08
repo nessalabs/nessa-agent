@@ -465,7 +465,7 @@ const QUICK_DOMAIN: &str = ".trycloudflare.com";
 
 /// One `GET` to the metrics server on loopback: its status and body.
 async fn probe(port: u16, path: &str) -> io::Result<(u16, Vec<u8>)> {
-    tokio::time::timeout(PROBE_DEADLINE, async {
+    nessa_timer::clock::timeout(PROBE_DEADLINE, async {
         let mut stream =
             tokio::net::TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).await?;
         stream

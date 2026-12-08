@@ -160,7 +160,7 @@ async fn take<P: Send>(
         },
         Some(websocket_config()),
     );
-    let websocket = tokio::time::timeout(UPGRADE_DEADLINE, upgrade)
+    let websocket = nessa_timer::clock::timeout(UPGRADE_DEADLINE, upgrade)
         .await
         .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
