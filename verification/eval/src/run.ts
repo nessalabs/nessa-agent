@@ -364,11 +364,6 @@ async function runOne(
   const spent = started - (areaStarted.get(entry.area) as number)
   const over = overBudget(entry, spent)
   if (over) return everyCase(check, over).map(tagged(0))
-  const absent = missing(needsOf(check), presence(dependencies.absence))
-  if (absent.length > 0)
-    return everyCase(check, { status: "notReached", missing: absent }).map(
-      tagged(dependencies.seconds() - started),
-    )
   const clash = warpClash(needsOf(check))
   if (clash !== undefined)
     return everyCase(check, {
@@ -376,6 +371,11 @@ async function runOne(
       missing: clash.warps,
       reason: clash.reason,
     }).map(tagged(dependencies.seconds() - started))
+  const absent = missing(needsOf(check), presence(dependencies.absence))
+  if (absent.length > 0)
+    return everyCase(check, { status: "notReached", missing: absent }).map(
+      tagged(dependencies.seconds() - started),
+    )
   const limit = deadline(entry, spent, dependencies.sleep)
   const run = {
     chaos: chaos.named(entry.profile),
