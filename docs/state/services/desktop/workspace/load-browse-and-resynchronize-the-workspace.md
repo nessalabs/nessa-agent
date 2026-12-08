@@ -94,8 +94,9 @@ which agent first-run setup offers while the gateway's answer is known.
   out) keeps that session's model only when the channel's gateway runs that
   model's agent (`channelRuns`); else it follows the channel's default. A
   project whose home is a cloud twin the window holds says that twin's
-  `agents` (`joinProjects`), so drafts and lead choices read the gateway its
-  new sessions start on.
+  `agents` and defaults (`joinProjects`), so drafts and lead choices read the
+  gateway its new sessions start on. A channel never starts on a default
+  whose agent its gateway does not run (`channelStartsOn`).
 - An `agents.list` answer that arrives after its read was let go is dropped.
 - The window has no index from a gateway until it has read that gateway's
   `agents.list` once: a first read that fails fails the index read, and the

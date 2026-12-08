@@ -70,15 +70,27 @@ describe("one project wherever its sessions run", () => {
     const box = [
       { agent: "codex", model: { provider: "openai", modelId: "gpt-5.6-terra" } },
     ]
+    const sonnet = { model: mac[0]!.model, access: "ask" as const }
+    const terra = { model: box[0]!.model, access: "ask" as const }
     const onBox = joinProjects(
       [
-        { ...root(BOX), agents: mac },
-        { ...twin, agents: box },
+        { ...root(BOX), agents: mac, defaults: sonnet },
+        { ...twin, agents: box, defaults: terra },
       ],
       [],
       context,
     )
     expect(onBox.channels[0]?.agents).toEqual(box)
+    expect(onBox.channels[0]?.defaults).toEqual(terra)
+    const boxWithout = joinProjects(
+      [
+        { ...root(BOX), agents: mac, defaults: sonnet },
+        { ...twin, agents: box },
+      ],
+      [],
+      context,
+    )
+    expect(boxWithout.channels[0]?.defaults).toBeUndefined()
     const onMac = joinProjects(
       [
         { ...root(null), agents: mac },

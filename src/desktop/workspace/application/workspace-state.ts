@@ -622,14 +622,17 @@ export function channelOf(state: WorkspaceState, channelId: string): Channel | u
  * the channel's own default, which for a gateway's default channel is the
  * gateway's default agent. The window's own default only for a channel whose
  * source says nothing of the agents it runs; none for a channel a gateway
- * describes without a default the catalogue lists.
+ * describes without a default the catalogue lists, or whose default's agent
+ * its gateway does not run (`channelRuns`).
  */
 export function channelStartsOn(
   state: WorkspaceState,
   channelId: string,
 ): ModelRef | undefined {
   const channel = channelOf(state, channelId)
-  return channel?.defaults?.model ?? (channel?.agents ? undefined : defaultModel())
+  if (!channel?.agents) return channel?.defaults?.model ?? defaultModel()
+  const model = channel.defaults?.model
+  return model && channelRuns(state, channelId, model) ? model : undefined
 }
 
 /**
