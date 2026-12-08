@@ -188,11 +188,36 @@ function widenToContainer(containers, [start, end]) {
   return container ?? [start, end]
 }
 
+const shellDirective = /^(?:#!|#\s*shellcheck\b)/u
+
+function leadingLines(text, marker, keep = () => false) {
+  const found = []
+  let i = 0
+  while (i < text.length) {
+    const end = text.indexOf("\n", i)
+    const stop = end === -1 ? text.length : end
+    const line = text.slice(i, stop)
+    const trimmed = line.trimStart()
+    if (trimmed.startsWith(marker) && !keep(trimmed))
+      found.push([i + line.length - trimmed.length, stop])
+    if (end === -1) break
+    i = end + 1
+  }
+  return found
+}
+
 export function commentRanges(text, path) {
   const kind = extname(path)
   if (kind === ".rs") return rustComments(text)
   if (kind === ".css") return cssComments(text)
   if ([".ts", ".tsx", ".mjs", ".js"].includes(kind)) return scriptComments(text, path)
+  if (kind === ".sh") return leadingLines(text, "#", (line) => shellDirective.test(line))
+  if (kind === ".hcl")
+    return [
+      ...leadingLines(text, "#", (line) => shellDirective.test(line)),
+      ...leadingLines(text, "//"),
+    ]
+  if (kind === ".cedar") return leadingLines(text, "//")
   throw new Error(`no comment lexer for ${path}`)
 }
 
@@ -254,9 +279,48 @@ export function isDoc(text, [start]) {
   return /^(?:\/\/\/|\/\/!|\/\*\*)/u.test(text.slice(start, start + 3))
 }
 
+const readCache = new Map()
+
+function readCached(path) {
+  if (readCache.has(path)) return readCache.get(path)
+  let text = ""
+  try {
+    text = readFileSync(path, "utf8")
+  } catch {
+    text = ""
+  }
+  readCache.set(path, text)
+  return text
+}
+
+const deniesMissingDocs = (path) => /#!\[deny\(missing_docs\)\]/.test(readCached(path))
+
+export function keepsDocumentation(path, text) {
+  const normalized = path.replaceAll("\\", "/")
+  if (normalized.startsWith("crates/nessa-sdk/")) return true
+  if (!normalized.endsWith(".rs")) return false
+  if (/#!\[deny\(missing_docs\)\]/.test(text)) return true
+  const crate = /^(crates\/[^/]+|src-tauri)\//.exec(normalized)
+  if (!crate) return false
+  const root = crate[1]
+  if (
+    deniesMissingDocs(`${root}/src/lib.rs`) ||
+    deniesMissingDocs(`${root}/src/main.rs`)
+  )
+    return true
+  const stop = `${root}/src`
+  let dir = normalized.slice(0, normalized.lastIndexOf("/"))
+  while (dir.length > stop.length) {
+    if (deniesMissingDocs(`${dir}/mod.rs`)) return true
+    dir = dir.slice(0, dir.lastIndexOf("/"))
+  }
+  return false
+}
+
 export function addedProse(text, path, added) {
+  const keepDoc = keepsDocumentation(path, text)
   return commentRanges(text, path)
-    .filter((range) => !isDoc(text, range))
+    .filter((range) => !(keepDoc && isDoc(text, range)))
     .map(([start]) => lineOf(text, start))
     .filter((line) => added.has(line))
 }
@@ -270,7 +334,9 @@ function changedSources(base) {
   })
     .split("\n")
     .filter((path) =>
-      [".rs", ".css", ".ts", ".tsx", ".mjs", ".js"].includes(extname(path)),
+      [".rs", ".css", ".ts", ".tsx", ".mjs", ".js", ".sh", ".hcl", ".cedar"].includes(
+        extname(path),
+      ),
     )
     .filter((path) => !path.includes("/generated/"))
 }
@@ -295,7 +361,7 @@ function main(argv) {
     }
     if (failures.length) {
       console.error(
-        `Remove these source comments (CODING_STANDARDS.md, Source comments):\n${failures.join("\n")}`,
+        `Remove these source comments (CODING_STANDARDS.md, Source comments). Put the rationale in the owning documentation and the invariant in a test. A \`///\`, \`//!\`, or \`/**\` comment is kept only in crates/nessa-sdk or where a module denies missing_docs; a shell, Packer, or Cedar comment is not:\n${failures.join("\n")}`,
       )
       process.exitCode = 1
     }
@@ -312,9 +378,10 @@ function main(argv) {
       const text = readFileSync(path, "utf8")
       const keep = base ? addedLines(base, path) : null
       const ranges = commentRanges(text, path)
+      const keepDoc = keepsDocumentation(path, text)
       const next = strip(
         text,
-        keep ? ranges.filter((range) => !isDoc(text, range)) : ranges,
+        keep ? ranges.filter((range) => !(keepDoc && isDoc(text, range))) : ranges,
         keep ? (line) => keep.has(line) : undefined,
       )
       if (next !== text) writeFileSync(path, next)

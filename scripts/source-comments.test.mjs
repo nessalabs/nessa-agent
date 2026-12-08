@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { addedProse, commentRanges, strip } from "./source-comments.mjs"
+import { addedProse, commentRanges, keepsDocumentation, strip } from "./source-comments.mjs"
 
 const stripped = (text, path) => strip(text, commentRanges(text, path))
 
@@ -73,7 +73,56 @@ test("only the lines asked for are stripped", () => {
   )
 })
 
-test("a prose comment on an added line is found, and a doc comment is not", () => {
+test("a prose comment on an added line is found, and an SDK doc comment is not", () => {
   const source = "/// kept\nfn a() {}\n// new\nfn b() {}\n// old\n"
-  assert.deepEqual(addedProse(source, "src/a.rs", new Set([1, 3])), [3])
+  assert.deepEqual(
+    addedProse(source, "crates/nessa-sdk/src/a.rs", new Set([1, 3])),
+    [3],
+  )
+})
+
+test("a doc comment outside the SDK is prose, including one merged with the account row", () => {
+  const source =
+    "    /// The row of `agent`'s account `id`, whoever owns it.\n    fn row() {}\n"
+  const gateway = "crates/nessa-gateway/src/agents/application/accounts.rs"
+  assert.equal(keepsDocumentation(gateway, source), false)
+  assert.deepEqual(addedProse(source, gateway, new Set([1])), [1])
+  assert.deepEqual(
+    addedProse(source, "crates/nessa-types/src/agents/launch.rs", new Set([1])),
+    [],
+  )
+  assert.equal(
+    keepsDocumentation(
+      "crates/nessa-images/src/lib.rs",
+      "#![deny(missing_docs)]\n/// kept\n",
+    ),
+    true,
+  )
+})
+
+test("a shell, Packer, or Cedar comment on an added line is found, and a directive is not", () => {
+  const shell = [
+    "#!/bin/sh",
+    "# shellcheck disable=SC2016",
+    "# The server resolve must not enable pty-runtime's ghostty feature. That",
+    "set -eu",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(shell, "scripts/terminal/assert-server-omits-ghostty.sh", new Set([1, 2, 3])),
+    [3],
+  )
+  const packer =
+    "# Runs as root on the AMI build instance (sandbox.pkr.hcl). The scratch volume\n"
+  assert.deepEqual(addedProse(packer, "deploy/aws/ami/sandbox.pkr.hcl", new Set([1])), [1])
+  const cedar =
+    "// Who may see, rename and choose an agent account. The owner and the role\npermit(\n"
+  assert.deepEqual(
+    addedProse(
+      cedar,
+      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      new Set([1]),
+    ),
+    [1],
+  )
 })
