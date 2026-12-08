@@ -1273,6 +1273,7 @@ impl TerminalHub {
                 .iter()
                 .filter(|live| {
                     matches!(live.running, Process::Started(_))
+                        && live.entry.ended.is_none()
                         && !hub.omitted.contains(&live.entry.id)
                         && !sessions.iter().any(|session| session.id == live.entry.id)
                 })

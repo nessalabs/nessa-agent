@@ -1,0 +1,64 @@
+{
+  "budgetExhausted": [
+    {
+      "rule": "USAGE-007",
+      "scenario": "chat-wire",
+      "says": "the refused turn names ${exhausted.scope} ${exhausted.period}, not team day"
+    },
+    {
+      "rule": "USAGE-007",
+      "scenario": "chat-line",
+      "says": "the window's cost limit line does not name the team"
+    }
+  ],
+  "guestShare": [
+    {
+      "rule": "VISIT-008",
+      "scenario": "guest-share-unchanged",
+      "says": "the teammate cannot read the shared chat over the bridge"
+    }
+  ],
+  "resourceShare": [
+    {
+      "rule": "SHARE-002",
+      "scenario": "reads-while-it-lasts",
+      "says": "reading a chat shared to read:"
+    }
+  ],
+  "teamProfile": [
+    {
+      "rule": "TPROF-004",
+      "scenario": "read-policy",
+      "says": "a member lists another team's profile"
+    }
+  ],
+  "usageSummary": [
+    {
+      "rule": "USESUM-001",
+      "scenario": "rows-join-spend-and-work-by-subject",
+      "says": "the person who made the chat and the issue has no row counting both"
+    },
+    {
+      "rule": "USESUM-002",
+      "scenario": "a-window-is-whole-utc-days-at-most-366",
+      "says": "a 367 day window answered"
+    },
+    {
+      "rule": "USESUM-003",
+      "scenario": "member-refused",
+      "says": "a member reading usage.summary answered"
+    },
+    {
+      "rule": "USESUM-004",
+      "scenario": "every-count-lands-once-and-pages-split-the-rows",
+      "says": "answered a subject twice"
+    }
+  ],
+  "usageTab": [
+    {
+      "rule": "USAGE-003",
+      "scenario": "quiet-limit-cell",
+      "says": "after the limit was set"
+    }
+  ]
+}

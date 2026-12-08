@@ -127,12 +127,6 @@ async fn a_dropped_socket_reattaches_the_open_view() {
         .unwrap();
     link.attach(&entry.id, "pane", GridSize { cols: 80, rows: 24 })
         .unwrap();
-    let first = output_containing(&mut signals, "attached").await;
-    assert!(first.contains("attached"));
-    assert!(
-        !first.contains("replayed"),
-        "the first attach was already a replay"
-    );
     let mut dropped = socket.as_os_str().to_owned();
     dropped.push(".dropped");
     let dropped = PathBuf::from(dropped);

@@ -42,6 +42,7 @@ import { withoutComments } from "./architecture/without-comments.mjs"
 import { tsconfigTextViolations } from "./nessa-ui-paths.mjs"
 import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
 import { storeOwnerFailures } from "./architecture/store-owners.mjs"
+import { radixIndexViolations } from "./architecture/radix-index.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -121,6 +122,9 @@ for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
       text,
       rustTests.has(rel(file)),
     )) {
+      fail(file, violation)
+    }
+    for (const violation of radixIndexViolations(text)) {
       fail(file, violation)
     }
   }

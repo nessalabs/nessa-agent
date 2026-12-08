@@ -17,14 +17,14 @@
     },
     {
       "model": "gemini-4-carbon",
-      "modelSet": "refused model_change_uncertain",
+      "modelSet": "applied",
       "approvalMode": "ask",
       "modeSet": "applied",
       "status": "completed"
     },
     {
       "model": "gemini-4-carbon",
-      "modelSet": "refused model_change_uncertain",
+      "modelSet": "applied",
       "approvalMode": "auto",
       "modeSet": "applied",
       "status": "completed"
@@ -316,7 +316,16 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "_meta": {
+                    "antigravity": {
+                      "tier": {
+                        "name": "Google AI Pro",
+                        "id": "g1-pro-tier",
+                        "upgradeUri": "https://antigravity.google/g1-upgrade"
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -777,7 +786,16 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "_meta": {
+                    "antigravity": {
+                      "tier": {
+                        "name": "Google AI Pro",
+                        "id": "g1-pro-tier",
+                        "upgradeUri": "https://antigravity.google/g1-upgrade"
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -1235,279 +1253,12 @@
               "direction": "to-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "method": "session/cancel",
-                "params": {
-                  "sessionId": "<id-2>"
-                }
-              }
-            },
-            {
-              "direction": "to-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "method": "session/cancel",
-                "params": {
-                  "sessionId": "<id-2>"
-                }
-              }
-            }
-          ]
-        },
-        {
-          "process": 3,
-          "launch": {
-            "argv": [
-              "<node>",
-              "<repo>/scripts/mcp-test-server/scripted-agent.mjs",
-              "antigravity",
-              "--scenario",
-              "<repo>/scripts/mcp-test-server/scenarios/text-reply.json"
-            ],
-            "environment": {
-              "HOME": "<gateway>/home",
-              "PATH": "<host>",
-              "TMPDIR": "<host>"
-            }
-          },
-          "frames": [
-            {
-              "direction": "to-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                  "protocolVersion": 1,
-                  "clientInfo": {
-                    "name": "nessa-sdk",
-                    "version": "0.1.0"
-                  },
-                  "clientCapabilities": {
-                    "fs": {
-                      "readTextFile": false,
-                      "writeTextFile": false
-                    },
-                    "terminal": false
-                  }
-                }
-              }
-            },
-            {
-              "direction": "from-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "result": {
-                  "protocolVersion": 1,
-                  "agentInfo": {
-                    "name": "Antigravity ACP Server",
-                    "version": "1.5.25"
-                  },
-                  "agentCapabilities": {
-                    "loadSession": false,
-                    "promptCapabilities": {
-                      "image": true
-                    },
-                    "sessionCapabilities": {
-                      "resume": {}
-                    }
-                  },
-                  "authMethods": [],
-                  "_meta": {
-                    "steering": {
-                      "supported": false
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "direction": "to-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "session/resume",
-                "params": {
-                  "cwd": "<gateway>/workspace",
-                  "mcpServers": [
-                    {
-                      "name": "mcptest",
-                      "command": "<repo>/target/debug/nessa",
-                      "args": [
-                        "mcp-relay",
-                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
-                        "mcptest",
-                        "hmac-sha256:<hex-2>"
-                      ],
-                      "env": [
-                        {
-                          "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-8>"
-                        }
-                      ]
-                    },
-                    {
-                      "name": "nessa-agents",
-                      "command": "<repo>/target/debug/nessa",
-                      "args": [
-                        "mcp-relay",
-                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
-                        "nessa-agents",
-                        "hmac-sha256:<hex-4>"
-                      ],
-                      "env": [
-                        {
-                          "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-8>"
-                        }
-                      ]
-                    },
-                    {
-                      "name": "nessa-background",
-                      "command": "<repo>/target/debug/nessa",
-                      "args": [
-                        "mcp-relay",
-                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
-                        "nessa-background",
-                        "hmac-sha256:<hex-5>"
-                      ],
-                      "env": [
-                        {
-                          "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-8>"
-                        }
-                      ]
-                    },
-                    {
-                      "name": "nessa-issues",
-                      "command": "<repo>/target/debug/nessa",
-                      "args": [
-                        "mcp-relay",
-                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
-                        "nessa-issues",
-                        "hmac-sha256:<hex-6>"
-                      ],
-                      "env": [
-                        {
-                          "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-8>"
-                        }
-                      ]
-                    },
-                    {
-                      "name": "nessa-github",
-                      "command": "<repo>/target/debug/nessa",
-                      "args": [
-                        "mcp-relay",
-                        "<tmp>/nessa-mcp-0/<hex-1>.sock",
-                        "nessa-github",
-                        "hmac-sha256:<hex-7>"
-                      ],
-                      "env": [
-                        {
-                          "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-8>"
-                        }
-                      ]
-                    }
-                  ],
-                  "sessionId": "<id-2>"
-                }
-              }
-            },
-            {
-              "direction": "from-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "id": 2,
-                "result": {
-                  "sessionId": "<id-2>",
-                  "configOptions": [
-                    {
-                      "id": "model",
-                      "name": "model",
-                      "type": "select",
-                      "category": "model",
-                      "currentValue": "gemini-4-neon",
-                      "options": [
-                        {
-                          "value": "gemini-4-neon",
-                          "name": "Gemini 4 Neon"
-                        },
-                        {
-                          "value": "gemini-4-carbon",
-                          "name": "Gemini 4 Carbon"
-                        },
-                        {
-                          "value": "gemini-4-hydrogen",
-                          "name": "Gemini 4 Hydrogen"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "thought_level",
-                      "name": "thought_level",
-                      "type": "select",
-                      "category": "thought_level",
-                      "currentValue": "high",
-                      "options": [
-                        {
-                          "value": "low",
-                          "name": "low"
-                        },
-                        {
-                          "value": "medium",
-                          "name": "medium"
-                        },
-                        {
-                          "value": "high",
-                          "name": "high"
-                        },
-                        {
-                          "value": "xhigh",
-                          "name": "xhigh"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "mode",
-                      "name": "mode",
-                      "type": "select",
-                      "category": "mode",
-                      "currentValue": "default",
-                      "options": [
-                        {
-                          "value": "default",
-                          "name": "default"
-                        },
-                        {
-                          "value": "accept-edits",
-                          "name": "accept-edits"
-                        },
-                        {
-                          "value": "auto",
-                          "name": "auto"
-                        },
-                        {
-                          "value": "plan",
-                          "name": "plan"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "direction": "to-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "id": 3,
+                "id": 9,
                 "method": "session/set_config_option",
                 "params": {
                   "sessionId": "<id-2>",
                   "configId": "model",
-                  "value": "gemini-4-neon"
+                  "value": "gemini-4-carbon"
                 }
               }
             },
@@ -1515,7 +1266,7 @@
               "direction": "from-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 3,
+                "id": 9,
                 "result": {
                   "configOptions": [
                     {
@@ -1523,102 +1274,7 @@
                       "name": "model",
                       "type": "select",
                       "category": "model",
-                      "currentValue": "gemini-4-neon",
-                      "options": [
-                        {
-                          "value": "gemini-4-neon",
-                          "name": "Gemini 4 Neon"
-                        },
-                        {
-                          "value": "gemini-4-carbon",
-                          "name": "Gemini 4 Carbon"
-                        },
-                        {
-                          "value": "gemini-4-hydrogen",
-                          "name": "Gemini 4 Hydrogen"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "thought_level",
-                      "name": "thought_level",
-                      "type": "select",
-                      "category": "thought_level",
-                      "currentValue": "high",
-                      "options": [
-                        {
-                          "value": "low",
-                          "name": "low"
-                        },
-                        {
-                          "value": "medium",
-                          "name": "medium"
-                        },
-                        {
-                          "value": "high",
-                          "name": "high"
-                        },
-                        {
-                          "value": "xhigh",
-                          "name": "xhigh"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "mode",
-                      "name": "mode",
-                      "type": "select",
-                      "category": "mode",
-                      "currentValue": "default",
-                      "options": [
-                        {
-                          "value": "default",
-                          "name": "default"
-                        },
-                        {
-                          "value": "accept-edits",
-                          "name": "accept-edits"
-                        },
-                        {
-                          "value": "auto",
-                          "name": "auto"
-                        },
-                        {
-                          "value": "plan",
-                          "name": "plan"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "direction": "to-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "id": 4,
-                "method": "session/set_config_option",
-                "params": {
-                  "sessionId": "<id-2>",
-                  "configId": "mode",
-                  "value": "auto"
-                }
-              }
-            },
-            {
-              "direction": "from-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "id": 4,
-                "result": {
-                  "configOptions": [
-                    {
-                      "id": "model",
-                      "name": "model",
-                      "type": "select",
-                      "category": "model",
-                      "currentValue": "gemini-4-neon",
+                      "currentValue": "gemini-4-carbon",
                       "options": [
                         {
                           "value": "gemini-4-neon",
@@ -1692,7 +1348,7 @@
               "direction": "to-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 5,
+                "id": 10,
                 "method": "session/set_config_option",
                 "params": {
                   "sessionId": "<id-2>",
@@ -1705,7 +1361,7 @@
               "direction": "from-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 5,
+                "id": 10,
                 "result": {
                   "configOptions": [
                     {
@@ -1713,7 +1369,7 @@
                       "name": "model",
                       "type": "select",
                       "category": "model",
-                      "currentValue": "gemini-4-neon",
+                      "currentValue": "gemini-4-carbon",
                       "options": [
                         {
                           "value": "gemini-4-neon",
@@ -1787,7 +1443,7 @@
               "direction": "to-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 6,
+                "id": 11,
                 "method": "session/prompt",
                 "params": {
                   "sessionId": "<id-2>",
@@ -1822,7 +1478,7 @@
               "direction": "from-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 6,
+                "id": 11,
                 "result": {
                   "stopReason": "end_turn"
                 }
@@ -1836,13 +1492,13 @@
       "step": "model gemini-4-carbon approval auto",
       "processes": [
         {
-          "process": 3,
+          "process": 2,
           "frames": [
             {
               "direction": "to-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 7,
+                "id": 12,
                 "method": "session/set_config_option",
                 "params": {
                   "sessionId": "<id-2>",
@@ -1855,7 +1511,7 @@
               "direction": "from-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 7,
+                "id": 12,
                 "result": {
                   "configOptions": [
                     {
@@ -1863,7 +1519,7 @@
                       "name": "model",
                       "type": "select",
                       "category": "model",
-                      "currentValue": "gemini-4-neon",
+                      "currentValue": "gemini-4-carbon",
                       "options": [
                         {
                           "value": "gemini-4-neon",
@@ -1937,7 +1593,7 @@
               "direction": "to-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 8,
+                "id": 13,
                 "method": "session/prompt",
                 "params": {
                   "sessionId": "<id-2>",
@@ -1972,7 +1628,7 @@
               "direction": "from-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 8,
+                "id": 13,
                 "result": {
                   "stopReason": "end_turn"
                 }
@@ -1986,7 +1642,7 @@
       "step": "fork",
       "processes": [
         {
-          "process": 4,
+          "process": 3,
           "launch": {
             "argv": [
               "<node>",
@@ -2074,7 +1730,7 @@
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-9>"
+                          "value": "<hex-8>"
                         }
                       ]
                     },
@@ -2090,7 +1746,7 @@
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-9>"
+                          "value": "<hex-8>"
                         }
                       ]
                     },
@@ -2106,7 +1762,7 @@
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-9>"
+                          "value": "<hex-8>"
                         }
                       ]
                     },
@@ -2122,7 +1778,7 @@
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-9>"
+                          "value": "<hex-8>"
                         }
                       ]
                     },
@@ -2138,7 +1794,7 @@
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-9>"
+                          "value": "<hex-8>"
                         }
                       ]
                     }
@@ -2225,7 +1881,16 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "_meta": {
+                    "antigravity": {
+                      "tier": {
+                        "name": "Google AI Pro",
+                        "id": "g1-pro-tier",
+                        "upgradeUri": "https://antigravity.google/g1-upgrade"
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -2238,7 +1903,7 @@
                 "params": {
                   "sessionId": "<id-8>",
                   "configId": "model",
-                  "value": "gemini-4-neon"
+                  "value": "gemini-4-carbon"
                 }
               }
             },
@@ -2254,7 +1919,7 @@
                       "name": "model",
                       "type": "select",
                       "category": "model",
-                      "currentValue": "gemini-4-neon",
+                      "currentValue": "gemini-4-carbon",
                       "options": [
                         {
                           "value": "gemini-4-neon",
@@ -2349,7 +2014,7 @@
                       "name": "model",
                       "type": "select",
                       "category": "model",
-                      "currentValue": "gemini-4-neon",
+                      "currentValue": "gemini-4-carbon",
                       "options": [
                         {
                           "value": "gemini-4-neon",
@@ -2476,6 +2141,31 @@
       "step": "resume",
       "processes": [
         {
+          "process": 2,
+          "frames": [
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": {
+                  "sessionId": "<id-2>"
+                }
+              }
+            }
+          ]
+        },
+        {
           "process": 3,
           "frames": [
             {
@@ -2484,7 +2174,7 @@
                 "jsonrpc": "2.0",
                 "method": "session/cancel",
                 "params": {
-                  "sessionId": "<id-2>"
+                  "sessionId": "<id-8>"
                 }
               }
             },
@@ -2494,7 +2184,7 @@
                 "jsonrpc": "2.0",
                 "method": "session/cancel",
                 "params": {
-                  "sessionId": "<id-2>"
+                  "sessionId": "<id-8>"
                 }
               }
             }
@@ -2502,31 +2192,6 @@
         },
         {
           "process": 4,
-          "frames": [
-            {
-              "direction": "to-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "method": "session/cancel",
-                "params": {
-                  "sessionId": "<id-8>"
-                }
-              }
-            },
-            {
-              "direction": "to-agent",
-              "frame": {
-                "jsonrpc": "2.0",
-                "method": "session/cancel",
-                "params": {
-                  "sessionId": "<id-8>"
-                }
-              }
-            }
-          ]
-        },
-        {
-          "process": 5,
           "launch": {
             "argv": [
               "<node>",
@@ -2609,12 +2274,12 @@
                         "mcp-relay",
                         "<tmp>/nessa-mcp-0/<hex-1>.sock",
                         "mcptest",
-                        "hmac-sha256:<hex-10>"
+                        "hmac-sha256:<hex-9>"
                       ],
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-11>"
+                          "value": "<hex-10>"
                         }
                       ]
                     },
@@ -2625,12 +2290,12 @@
                         "mcp-relay",
                         "<tmp>/nessa-mcp-0/<hex-1>.sock",
                         "nessa-agents",
-                        "hmac-sha256:<hex-12>"
+                        "hmac-sha256:<hex-11>"
                       ],
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-11>"
+                          "value": "<hex-10>"
                         }
                       ]
                     },
@@ -2641,12 +2306,12 @@
                         "mcp-relay",
                         "<tmp>/nessa-mcp-0/<hex-1>.sock",
                         "nessa-background",
-                        "hmac-sha256:<hex-13>"
+                        "hmac-sha256:<hex-12>"
                       ],
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-11>"
+                          "value": "<hex-10>"
                         }
                       ]
                     },
@@ -2657,12 +2322,12 @@
                         "mcp-relay",
                         "<tmp>/nessa-mcp-0/<hex-1>.sock",
                         "nessa-issues",
-                        "hmac-sha256:<hex-14>"
+                        "hmac-sha256:<hex-13>"
                       ],
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-11>"
+                          "value": "<hex-10>"
                         }
                       ]
                     },
@@ -2673,12 +2338,12 @@
                         "mcp-relay",
                         "<tmp>/nessa-mcp-0/<hex-1>.sock",
                         "nessa-github",
-                        "hmac-sha256:<hex-15>"
+                        "hmac-sha256:<hex-14>"
                       ],
                       "env": [
                         {
                           "name": "NESSA_MCP_SESSION",
-                          "value": "<hex-11>"
+                          "value": "<hex-10>"
                         }
                       ]
                     }
@@ -2766,7 +2431,16 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "_meta": {
+                    "antigravity": {
+                      "tier": {
+                        "name": "Google AI Pro",
+                        "id": "g1-pro-tier",
+                        "upgradeUri": "https://antigravity.google/g1-upgrade"
+                      }
+                    }
+                  }
                 }
               }
             },
@@ -2779,7 +2453,7 @@
                 "params": {
                   "sessionId": "<id-2>",
                   "configId": "model",
-                  "value": "gemini-4-neon"
+                  "value": "gemini-4-carbon"
                 }
               }
             },
@@ -2795,7 +2469,7 @@
                       "name": "model",
                       "type": "select",
                       "category": "model",
-                      "currentValue": "gemini-4-neon",
+                      "currentValue": "gemini-4-carbon",
                       "options": [
                         {
                           "value": "gemini-4-neon",
@@ -2873,8 +2547,8 @@
                 "method": "session/set_config_option",
                 "params": {
                   "sessionId": "<id-2>",
-                  "configId": "mode",
-                  "value": "auto"
+                  "configId": "thought_level",
+                  "value": "high"
                 }
               }
             },
@@ -2890,7 +2564,102 @@
                       "name": "model",
                       "type": "select",
                       "category": "model",
-                      "currentValue": "gemini-4-neon",
+                      "currentValue": "gemini-4-carbon",
+                      "options": [
+                        {
+                          "value": "gemini-4-neon",
+                          "name": "Gemini 4 Neon"
+                        },
+                        {
+                          "value": "gemini-4-carbon",
+                          "name": "Gemini 4 Carbon"
+                        },
+                        {
+                          "value": "gemini-4-hydrogen",
+                          "name": "Gemini 4 Hydrogen"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "thought_level",
+                      "name": "thought_level",
+                      "type": "select",
+                      "category": "thought_level",
+                      "currentValue": "high",
+                      "options": [
+                        {
+                          "value": "low",
+                          "name": "low"
+                        },
+                        {
+                          "value": "medium",
+                          "name": "medium"
+                        },
+                        {
+                          "value": "high",
+                          "name": "high"
+                        },
+                        {
+                          "value": "xhigh",
+                          "name": "xhigh"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mode",
+                      "name": "mode",
+                      "type": "select",
+                      "category": "mode",
+                      "currentValue": "default",
+                      "options": [
+                        {
+                          "value": "default",
+                          "name": "default"
+                        },
+                        {
+                          "value": "accept-edits",
+                          "name": "accept-edits"
+                        },
+                        {
+                          "value": "auto",
+                          "name": "auto"
+                        },
+                        {
+                          "value": "plan",
+                          "name": "plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "direction": "to-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "session/set_config_option",
+                "params": {
+                  "sessionId": "<id-2>",
+                  "configId": "mode",
+                  "value": "auto"
+                }
+              }
+            },
+            {
+              "direction": "from-agent",
+              "frame": {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "result": {
+                  "configOptions": [
+                    {
+                      "id": "model",
+                      "name": "model",
+                      "type": "select",
+                      "category": "model",
+                      "currentValue": "gemini-4-carbon",
                       "options": [
                         {
                           "value": "gemini-4-neon",
@@ -2964,7 +2733,7 @@
               "direction": "to-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 5,
+                "id": 6,
                 "method": "session/prompt",
                 "params": {
                   "sessionId": "<id-2>",
@@ -2999,7 +2768,7 @@
               "direction": "from-agent",
               "frame": {
                 "jsonrpc": "2.0",
-                "id": 5,
+                "id": 6,
                 "result": {
                   "stopReason": "end_turn"
                 }
@@ -3013,7 +2782,7 @@
       "step": "delete",
       "processes": [
         {
-          "process": 5,
+          "process": 4,
           "frames": [
             {
               "direction": "to-agent",
@@ -3038,7 +2807,7 @@
           ]
         },
         {
-          "process": 6,
+          "process": 5,
           "launch": {
             "argv": [
               "<node>",

@@ -42,17 +42,35 @@ impl SqliteReader {
         }
     }
 
+    #[cfg(not(unix))]
+    fn resolved(&self) -> io::Result<PathBuf> {
+        Ok(self.path.clone())
+    }
+
+    #[cfg(unix)]
+    fn resolved(&self) -> io::Result<PathBuf> {
+        match (self.path.parent(), self.path.file_name()) {
+            (Some(folder), Some(name)) if !folder.as_os_str().is_empty() => {
+                Ok(folder.canonicalize()?.join(name))
+            }
+            _ => Ok(self.path.clone()),
+        }
+    }
+
     fn connection(&self) -> Result<Connection, SqlError> {
-        match nessa_local_storage::open(&self.path, nessa_local_storage::OpenMode::ReadNonblocking)
-        {
-            Ok(_) => {}
+        let opened = self.resolved().and_then(|path| {
+            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::ReadNonblocking)
+                .map(|_| path)
+        });
+        let path = match opened {
+            Ok(path) => path,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Err(SqlError::Unopened)
             }
             Err(error) => return Err(SqlError::Unavailable(error.to_string())),
-        }
+        };
         Ok(Connection::open_with_flags(
-            &self.path,
+            &path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?)
     }

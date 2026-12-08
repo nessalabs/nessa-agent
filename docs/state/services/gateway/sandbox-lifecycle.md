@@ -177,3 +177,10 @@ through a gateway from the desktop window:
   same generation and the same runner process, the agent opens the session it
   had before the restart with `session/resume`, and a file written to the
   workspace before the restart is still there.
+
+To find a process left in a sandbox, the step reads each process's working
+folder from `/proc`. A gateway marks itself not dumpable, so its folder cannot
+be read even by the same user. Run as root, the step reads a sandbox process
+(user `nobody`) as that user. Run as another user, a process whose folder it
+cannot read is not a sandbox process: the agents a runner starts are dumpable
+again after `exec`, and the runners are counted by their pid files.
