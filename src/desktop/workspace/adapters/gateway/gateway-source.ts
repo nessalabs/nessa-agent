@@ -111,6 +111,7 @@ import {
   NessaRpcError,
   NessaSessionUnavailableError,
   subscriptionLimits,
+  type AgentsApi,
   type AttachmentApi,
   type ChannelApi,
   type ConnectionState,
@@ -159,11 +160,18 @@ import {
   uploadFailureSummary,
   worthRetrying,
 } from "../../../../conversation"
-import type { Channel, SessionSummary, WorkspaceIndex } from "../../model/workspace-index"
+import type {
+  Channel,
+  ModelRef,
+  SessionSummary,
+  WorkspaceIndex,
+} from "../../model/workspace-index"
 import type { Viewer } from "../../model/viewer"
 import {
   channelFrom,
   gatewayChannel,
+  gatewayDefaultModel,
+  startingOn,
   gatewayChannelId,
   gatewaySection,
   modelFor,
@@ -217,6 +225,8 @@ export interface GatewayClient {
   readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
   /** The person's channels, which the index lists and a new session names. */
   readonly channels: Pick<ChannelApi, "list" | "create">
+  /** The gateway's agents, whose default its default channel starts new sessions on. */
+  readonly agents: Pick<AgentsApi, "list">
   /** Stops the active execution, which the gateway names from its own peek. */
   stopThread(threadId: string): Promise<StopThreadResult>
   readonly connectionState: ConnectionState
@@ -523,6 +533,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // listing fails, so a session in one of them is not left out of the index
   // for a read that did not answer.
   let channels: readonly Channel[] = [gatewayChannel]
+  let gatewayDefault: ModelRef | undefined
   // Each conversation's counter, and its latest frame.
   const transcriptCounts = new Map<string, number>()
   const reads = new Map<string, Read>()
@@ -917,7 +928,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const summary = summaries.get(sessionId)
     return summary !== undefined && gatewayChannelId(summary.channelId) !== undefined
   }
-  const modelOf = (sessionId: string) => modelFor(knownModel(sessionId))
+  const modelOf = (sessionId: string) => modelFor(knownModel(sessionId), gatewayDefault)
 
   /**
    * Says a session's summary again from everything known of it, at its next
@@ -1268,23 +1279,43 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     scheduleRetry()
   }
 
+  const readDefaultModel = async (live: () => boolean) => {
+    try {
+      const catalog = await dispatch(live, (connected) => connected.agents.list())
+      if (!live()) throw new WorkspaceSourceError("unavailable")
+      gatewayDefault = gatewayDefaultModel(catalog)
+    } catch (error) {
+      if (!live()) throw error
+      console.warn(
+        "The gateway's default agent was not read; the last one is kept",
+        error,
+      )
+    }
+    return gatewayDefault
+  }
+
   /**
    * Every channel the gateway lists, the default one first; the ones held
    * when it does not answer.
    */
   const listChannels = async (live: () => boolean): Promise<readonly Channel[]> => {
+    const read = dispatch(live, (connected) => connected.channels.list())
+    read.catch(noop)
+    const startsOn = await readDefaultModel(live)
     try {
-      const listed = await dispatch(live, (connected) => connected.channels.list())
-      const made = listed.channels.map(channelFrom)
+      const listed = await read
+      const made = listed.channels.map((wire) => channelFrom(wire, startsOn))
       return made.some((channel) => channel.id === gatewayChannel.id)
         ? made
-        : [gatewayChannel, ...made]
+        : [startingOn(gatewayChannel, startsOn), ...made]
     } catch (error) {
       if (!live()) throw error
       console.warn("The gateway's channels were not read; the last ones are kept", error)
       // A channel a session named is asked for again, by its next frame.
       unknownChannels.clear()
-      return channels
+      return channels.map((channel) =>
+        channel.id === gatewayChannel.id ? startingOn(channel, startsOn) : channel,
+      )
     }
   }
 

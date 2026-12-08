@@ -25,6 +25,12 @@ when the agent cannot work (not signed in, out of usage). The sources:
 - The picker names each configured agent by the display name the gateway
   describes; the window keeps no list of its own
   ([agent descriptors](agent-descriptors.md), AGENT-002).
+- A new chat the person types into the default channel without picking a
+  model runs on the gateway's default agent: the one its config selects, or
+  its one configured agent. `agents.list` names it (`defaultAgent`), and the
+  window starts the default channel's new sessions on that agent's default
+  model rather than on the agent first-run setup offers (eval E4 found
+  Claude chosen on a Codex-only gateway, 2026-12-08).
 - A sign-in failure is final: the turn fails once and is not retried, the chat
   shows one card that signs this computer's agent in and sends the message
   again; Try again or any new message takes the card away
@@ -49,6 +55,11 @@ when the agent cannot work (not signed in, out of usage). The sources:
 
 ## Observations and assumptions
 
+- AGENTSEL-011 holds once the window has read the gateway's `agents.list`
+  and its catalogue lists the default agent's default model. Before that
+  answer, or for a model this build of the window does not list, a new chat
+  starts on the window's own default; the next channels read moves an
+  untouched draft onto the gateway's.
 
 - The real CLIs' sign-in and usage-limit frames are recorded fixtures; the
   mocks replay them. A pin change re-records them (AGENT-008).
@@ -85,9 +96,12 @@ when the agent cannot work (not signed in, out of usage). The sources:
 - **AGENTSEL-010**: An agent missing from this computer is downloaded on demand at the pinned version and then answers a turn; `nessa install-agent` puts its report, and only its report, on stdout.
   Required scenarios: download-then-answer, install-report-on-stdout
   Tier: full
+- **AGENTSEL-011**: A chat typed into the default channel with no model picked runs on the gateway's default agent (`agents.list` `defaultAgent`) and that agent's default model.
+  Required scenarios: home-composer-runs-on-gateway-default
+  Tier: pr
 
 ## Plan
 
-- [ ] `stories` Stories for AGENTSEL-001 to AGENTSEL-010 on the mock agents.
+- [ ] `stories` Stories for AGENTSEL-001 to AGENTSEL-011 on the mock agents.
 - [ ] `live` The real-CLI lane under `agent.realCli`: hook behaviour, the real harness end to end (`e2e-agent`), golden capture and the MCP live check credit AGENT-003 and AGENT-008; the pinned agents' token helper test credits TTOKEN-006 and TTOKEN-010 ([turn tokens](../gateway/turn-tokens.md)).
 - [ ] `delete` The old steps agentsDescribe, model, handoff, unsigned, failedControl, signIn, usageLimit, mockAgents and style and the checks provider-sign-in, usage-limit, runtime-copy, style-writer, smoke-install-agent, smoke-native-downloads, e2e-agent, live-check, pinned-agents, golden capture and hook behaviour, with their receipts.

@@ -414,6 +414,7 @@
         ]
       }
     ],
+    "defaultAgent": "claude",
     "nativeHooks": {
       "claude": "off",
       "codex": "off"

@@ -93,6 +93,8 @@ export function agentsList(value: unknown): AgentsListResult {
     if (!startedSources.has(agent.launchSource as string))
       throw new Error("Invalid agent launch source")
   }
+  if (!agents.has(text(result, "defaultAgent", 32)))
+    throw new Error("Default agent is not configured")
   launchSourceChoices(result.launchSources)
   return result as unknown as AgentsListResult
 }

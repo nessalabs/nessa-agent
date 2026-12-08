@@ -21,11 +21,31 @@ describe("agent installation request ID", () => {
 describe("the agent catalog", () => {
   it("names its agents and hooks switches, and no other place to run", () => {
     const catalog = {
-      agents: [],
+      agents: [
+        {
+          agent: "claude",
+          launchSource: "default",
+          defaultModel: "claude-sonnet-5",
+          models: [
+            {
+              modelId: "claude-sonnet-5",
+              displayName: "Claude Sonnet 5",
+              maxContextWindowTokens: 200000,
+              reasoning: true,
+              imageInput: true,
+              approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
+            },
+          ],
+        },
+      ],
+      defaultAgent: "claude",
       nativeHooks: { claude: "off", codex: "off" },
       launchSources: [],
     }
     expect(agentsList(catalog)).toEqual(catalog)
+    expect(() => agentsList({ ...catalog, defaultAgent: "codex" })).toThrow(
+      "Default agent is not configured",
+    )
     // Every gateway runs only its own agents (ADR 1417): an older gateway's
     // places are not a catalog this client reads.
     expect(() =>

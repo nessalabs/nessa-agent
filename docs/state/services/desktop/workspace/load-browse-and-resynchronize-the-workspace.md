@@ -15,6 +15,8 @@ sources:
   - "src/desktop/workspace/adapters/store/index-commands.ts"
   - "src/desktop/workspace/adapters/store/effects.ts"
   - "src/desktop/workspace/application/usecases/updates.ts"
+  - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
+  - "src/desktop/workspace/adapters/gateway/gateway-views.ts"
   - "src/desktop/workspace/model/retention.ts"
   - "src/desktop/workspace/application/usecases/updates.test.ts"
   - "src/desktop/workspace/adapters/store/commands.test.ts"
@@ -60,6 +62,36 @@ stateDiagram-v2
         Transcript failure waits for explicit retry.
     end note
 ```
+
+## Where a new session starts
+
+The gateway owns which agent a conversation runs on when nothing names one:
+its config's `agents.selected`, or its one configured agent. `agents.list`
+names it as `defaultAgent`, always one of its `agents`, and the client
+refuses a catalog where it is not. Each read of the channels also reads
+`agents.list`, inside the same live read, and the default channel carries
+that agent's default model as its `defaults`. The window does not guess from
+which agent first-run setup offers while the gateway's answer is known.
+
+- A draft holds a model only once one is picked for it (the person's pick,
+  or a model its caller names). Until then it starts on its channel's
+  defaults as they are when it is shown or sent (`draftModel`), so a later
+  read of the channels moves an untouched draft too. A first message that
+  is discarded before the gateway began the chat goes back to a draft that
+  holds only the pick it had, if any.
+- A cloud twin starts on its root's defaults, else on the default of the
+  gateway it is made on.
+- An `agents.list` answer that arrives after its read was let go is dropped.
+- An `agents.list` that fails keeps the default last read; the channels are
+  still listed.
+- The window's own default (`defaultModel`) is the fallback only while the
+  gateway has not answered, or names a model the window's catalogue lacks.
+- New projects start on the model the gateway's default channel starts on,
+  and a row the window has not read yet is labelled with it.
+
+Checked by AGENTSEL-011: the gateway source's tests (every sequence of three
+reads, each answered, lost or unlisted), the first-index test, and the eval
+story `agentsel-home-composer-runs-on-gateway-default`.
 
 ## Further reading
 

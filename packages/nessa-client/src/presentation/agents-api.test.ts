@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { createAgentsApi } from "./agents-api.js"
 
 const offered = {
+  defaultAgent: "claude",
   nativeHooks: { claude: "off", codex: "off" },
   launchSources: [],
   agents: [
@@ -108,6 +109,7 @@ it("enforces the schema-owned configured-agent count for unique valid rows", asy
   const api = createAgentsApi({
     request: vi.fn().mockResolvedValue({
       agents,
+      defaultAgent: "agent-0",
       nativeHooks: offered.nativeHooks,
       launchSources: offered.launchSources,
     }),

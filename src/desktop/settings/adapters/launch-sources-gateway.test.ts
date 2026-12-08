@@ -13,6 +13,7 @@ function client(
 }
 
 const catalog: AgentsListResult = {
+  defaultAgent: "claude",
   nativeHooks: { claude: "off", codex: "off" },
   launchSources: [
     { agent: "claude", source: "mock" },

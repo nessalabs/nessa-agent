@@ -336,5 +336,10 @@ export function byRecency(a: SessionSummary, b: SessionSummary): number {
  */
 export function defaultModel(): ModelRef | undefined {
   const model = defaultComposerModel(composerModels)
-  return model && { provider: model.provider, modelId: model.modelId }
+  if (!model) return undefined
+  if (defaultRef?.provider !== model.provider || defaultRef.modelId !== model.modelId)
+    defaultRef = Object.freeze({ provider: model.provider, modelId: model.modelId })
+  return defaultRef
 }
+
+let defaultRef: ModelRef | undefined

@@ -8,7 +8,6 @@
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import {
   byRecency,
-  defaultModel,
   consistentIndex,
   type WorkspaceIndex,
   type SessionSummary,
@@ -228,9 +227,8 @@ export function indexLoaded(
     tree: { ...state.tree, expandedChannels },
   }
   if (opening) return withPanes(opened, singlePane(paneItemKey(sessionItem(opening.id))))
-  const model = defaultModel()
-  if (!channelId || !model) return opened
-  return createDraft(opened, { draftId, channelId, model })
+  if (!channelId) return opened
+  return createDraft(opened, { draftId, channelId })
 }
 
 /**

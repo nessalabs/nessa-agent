@@ -108,6 +108,7 @@
         "launchSource": "default"
       }
     ],
+    "defaultAgent": "codex",
     "nativeHooks": {
       "claude": "off",
       "codex": "off"

@@ -170,6 +170,7 @@ function Panel() {
             chosenAgent: undefined,
             catalog: {
               agents: [],
+              defaultAgent: "claude",
               nativeHooks: { claude: "off", codex: "off" },
               launchSources: [],
             },
