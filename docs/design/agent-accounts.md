@@ -411,9 +411,11 @@ Phase 1, first part, as built:
 - Wire: `agentAccount.list`, `add`, `rename`, `setDefault`. `signIn` reads
   `unknown` until the status checks land. `remove`, `signInCommand` and
   `setKey` arrive with admission, launch identity and keys.
-- Stress step `agentAccounts`: adds, retry, taken label, stale rename,
-  default, and a restart that keeps the accounts and sweeps a folder with no
-  row.
+- Eval stories in `verification/eval/turns/stories/` (`aacct-add-two-folder-accounts`,
+  `aacct-retried-add-is-the-same-account`, `aacct-taken-label-refused`,
+  `aacct-stale-rename-refused`, `aacct-accounts-survive-a-gateway-kill`):
+  adds, retry, taken label, stale rename, default, and a gateway kill and
+  start that keeps the accounts and sweeps a folder with no row.
 
 Phase 1, second part, as built:
 
@@ -451,9 +453,10 @@ Phase 1, second part, as built:
   host's own sign-in and `default` only), Codex's own login and limit reads,
   and Antigravity's usage read. Those arrive with the status checks and
   launch identity.
-- Stress step `agentAccounts` also runs a chat, checks its harness has a
-  record naming a running group, kills the gateway with `SIGKILL`, and checks
-  the start ended that group and deleted the old run's records.
+- Eval story `aacct-left-agent-process-ended` (AACCT-008) runs a turn whose
+  harness leaves a process behind, checks a record names its running group,
+  kills the gateway with `SIGKILL`, and checks that once the gateway serves
+  again the group has ended and the old run's records are deleted.
 
 Phase 1, third part (launch on an account), as built:
 
@@ -520,11 +523,13 @@ Phase 1, fourth part (an API key account's key), as built
   the credential the chat's agent really runs on.
 - Checked by the stress steps `accountLaunch` (the fixture agent, which now
   offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
-  changed key at the next start, none once deleted) and `agentAccounts`
-  (setKey over the wire: answered with `keySet` and a moved revision, or
-  `account_store_unavailable` with the row unchanged where there is no
-  keychain; a retry, a reused id, a folder account), registry tests with
-  every refusal and the put-back, store tests and socket tests.
+  changed key at the next start, none once deleted), the eval story
+  `aacct-stale-rename-refused` (a key change at a stale revision is refused
+  before any key is read or written, and leaves the row's revision and
+  `keySet` unchanged), registry tests with every refusal, the retry, a reused
+  id, a key that cannot be written and the put-back, store tests and socket
+  tests (a key set is never answered back). A key that is set is checked only
+  there, because the eval world's key store is the host's keychain.
 
 Phase 1, fifth part (signing a folder account in), as built:
 
@@ -546,10 +551,11 @@ Phase 1, fifth part (signing a folder account in), as built:
   own process and takes no lease; a removal racing it is the case described
   under "Remove" above.
 - Checked by registry tests (the command, every refusal), a socket test (the
-  wire answer and its refusals) and the stress step `agentAccounts` (the
-  answer points `CODEX_HOME` at the account's own folder with an absolute
-  program, or `agent_not_installed` on a gateway with no installed Codex;
-  `default` and an API key account are refused).
+  wire answer and its refusals) and the eval story
+  `aacct-add-two-folder-accounts` (`default` and an API key account are
+  refused). The answer for a folder account, the installed program with
+  `login` and `CODEX_HOME` at the account's folder, is checked by the registry
+  test `spec_aacct_001_folder_sign_in_command` with a stand-in program.
 
 Phase 1, sixth part (removing an account), as built (model: the removal
 steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
@@ -589,14 +595,13 @@ steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
   account's key deleted, a failed sign-out recorded, a removal carried on
   after a restart), a store test (both change records, the label freed, the
   id not reused), a socket test (answered `removing`, then not listed), the
-  sign-out runner's own tests, and the stress step `agentAccounts` (after the
-  restart a folder account and the API key account are removed and their
-  folders are gone; default and a stale revision are refused).
+  sign-out runner's own tests, and the eval story
+  `aacct-default-not-removable` (a folder account and an API key account with
+  no key are removed and the folder is gone; default and a stale revision are
+  refused).
 
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
-`agentAccounts` (two folder accounts, each chat launches with its own folder,
-removal suspends an idle chat and waits for a running one, a harness from
-before a restart is ended at start), `accountSwitch` (switch between turns,
+`accountSwitch` (switch between turns,
 history carried; a group chat stays on `default`; owner transfer rebinds), `accountSignIn` (Work
 refused, Personal still ready, card names Work), `accountLimit` (the limit row names the account; a switch from the
 composer cancels the scheduled continuation).

@@ -1913,7 +1913,7 @@ fn with_program(shared: &Shared, program: Result<Option<&str>, ProgramUnknown>) 
 }
 
 #[test]
-fn a_folder_accounts_sign_in_runs_the_agents_own_program_on_the_folder_its_launch_uses() {
+fn spec_aacct_001_folder_sign_in_command() {
     let shared = Shared::default();
     let accounts = with_program(&shared, Ok(Some("/nessa/agents/codex/bin/codex")));
     let made = accounts

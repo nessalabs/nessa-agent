@@ -92,6 +92,7 @@ Common stores (named once, then used by name below):
 | profile bound to a chat | `bindings(conversation → profile)` agent_profiles/mod.rs:44 | same | **none** | commit | `profile.list` `conversationProfileId` |
 | connector credential | `credentials(revision)`; `revocations(version, due_ms)` `nessa-mcp-authorization/src/infrastructure/connector_credentials.rs:36,42` | sqlite / Postgres | `revision` | commit | `connector.list` |
 | agent accounts | `agent_accounts.revision`; `agent_account_changes.sequence` `nessa-gateway/src/agents/infrastructure/accounts/schema.sql:4,60`; `agent_account_processes.sequence` :92 | accounts sqlite | `sequence` | commit | `agentAccount.list` |
+| agent account folders | `accounts/<agent>/<id>/` under the gateway's `auth` folder (`DiskAccountFolders`), mode 0700 | disk | (agent, id) | made at add, deleted at removal or by the start sweep | `agentAccount.list` |
 | person links (paired credentials) | `person_link_changes.sequence` grants.sql:84 | GRANTS | `sequence` | commit | SQL |
 | org links | `org_link_changes.sequence` grants.sql:164 | GRANTS | `sequence` | commit | `org.linkStatus` |
 | registry refusals | `registry_refusal_audit.rs` (unverified format) | — | — | — | — |

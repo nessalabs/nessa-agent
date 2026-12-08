@@ -33,6 +33,7 @@ import {
   type Planned,
 } from "./run.ts"
 import { lateStops, runStory, story, type StartWorld } from "./story.ts"
+import { waitFor } from "./wait.ts"
 import { chaos } from "./chaos.ts"
 import { realTimer } from "./time.ts"
 import { type OwnedWorld, startWorld } from "./world.ts"
@@ -636,6 +637,50 @@ describe("a check that runs past its area's budget, and the receipts", () => {
     assert.deepEqual(
       [told?.aborted, told?.reason],
       [true, "over budget: issues ran out of its 8 minutes while this check ran"],
+    )
+  })
+
+  test("a check stopped at its budget keeps what its own wait said", async () => {
+    let reach = () => {}
+    const deadlineSleep = (_ms: number, abort?: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        reach = resolve
+        abort?.addEventListener("abort", () => resolve(), { once: true })
+      })
+    const waits = story(
+      { rule: "EVAL-007", scenario: "waits", needs: [] },
+      async ({ abort }) => {
+        await waitFor(
+          () => {
+            reach()
+            return "not yet"
+          },
+          () => false,
+          abort,
+          "the thing",
+        )
+      },
+    )
+    const clock = [0, 0, 3 * 60]
+    const cases = await runChecks(
+      [{ area: "issues", path: join(root, "w.ts"), check: waits, budgetMinutes: 8 }].map(
+        (entry) => ({ ...entry, profile: "quiet" as const }),
+      ),
+      parseRunArgs(["--seed", "1"]),
+      {
+        late: lateStops(),
+        absence: absentFrom([]),
+        start: fakeStart,
+        seconds: () => clock.shift() ?? 3 * 60,
+        sleep: deadlineSleep,
+        record: () => {},
+      },
+    )
+    const result = cases[0].result
+    assert.equal(result.status, "failed")
+    assert.match(
+      result.status === "failed" ? (result.detail ?? "") : "",
+      /^Error: stopped waiting for the thing; last read nothing$/,
     )
   })
 

@@ -9,6 +9,7 @@ import type {
   WorldShape,
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
+import { realTimer } from "./time.ts"
 import { checkRule, checkScenario } from "./junit.ts"
 import { WorldStartError, type OwnedWorld } from "./world.ts"
 
@@ -109,6 +110,26 @@ function message(error: unknown): string {
   return error instanceof Error ? (error.stack ?? error.message) : String(error)
 }
 
+const OWN_STOP_MS = 200
+
+async function ownStop(body: Promise<unknown>): Promise<string | undefined> {
+  const settled = await Promise.race([
+    body.then(
+      () => undefined,
+      (error: unknown) =>
+        error instanceof DeadlineError
+          ? undefined
+          : error instanceof Error
+            ? `${error.name}: ${error.message}`
+            : String(error),
+    ),
+    realTimer()
+      .sleep(OWN_STOP_MS)
+      .then(() => undefined),
+  ])
+  return settled
+}
+
 export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   let world: OwnedWorld
   const starting = run.start({ ...run.shape, needs: run.needs, chaos: run.chaos })
@@ -163,11 +184,14 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   let value: T | undefined
   let failure: unknown
   let notReached: NotReachedError | undefined
+  let own: string | undefined
+  const body = run.body(context)
   try {
-    value = await untilAborted(run.body(context), run.abort)
+    value = await untilAborted(body, run.abort)
   } catch (error) {
     if (error instanceof NotReachedError) notReached = error
     else failure = error
+    if (error instanceof DeadlineError) own = await ownStop(body)
   }
   const report = await world.stop()
   if (failure !== undefined)
@@ -175,7 +199,7 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
       result: {
         status: "failed",
         message: message(failure),
-        detail: report.problems.join("\n") || undefined,
+        detail: [own, ...report.problems].filter(Boolean).join("\n") || undefined,
       },
       value,
     }

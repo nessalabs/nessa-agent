@@ -513,6 +513,7 @@ export async function startWorld(
       ? gatedClock(simClock(control), needs)
       : realClock(),
     chaos: options.chaos ?? chaos.quiet(),
+    groupRuns: (groupId) => dependencies.processes.groupMembers(groupId).length > 0,
     person(name) {
       if (!Object.hasOwn(people, name))
         throw new Error(`the world has no person named ${name}`)

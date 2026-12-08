@@ -344,6 +344,15 @@ const world = await World.start({
   `verification/eval/<area>/records/` and a check passes them as
   `World.start({ records: [...] })`, each a factory given the gateway
   endpoint; the world merges them and refuses two readers of one record.
+- **Waiting.** A check waits with `waitFor(read, holds, abort, what)`
+  (`src/wait.ts`): it reads until `holds` is true, bounded only by the
+  check's `abort`, and a stop names `what` and the last value read. A check
+  has no sleeps and no counted retries of its own.
+- **Process groups.** `world.groupRuns(group)` says whether any process of a
+  process group still runs; one that has exited but is not yet reaped does not
+  count (`ProcessPort.groupMembers` in `src/process.ts`, Linux and macOS). A
+  check that asks whether the product ended a process it left uses it rather
+  than a signal, which also reaches an unreaped one.
 - **Effects** are what the canaries outside the gateway saw. Reading them
   needs `effects.canary`: without it they are not reached rather than an
   empty list, and an invariant that reads them says `reads: ["effects"]`, which

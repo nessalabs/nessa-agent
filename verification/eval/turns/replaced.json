@@ -10,6 +10,56 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/agentAccounts.mjs",
+      "cases": [
+        {
+          "rule": "AACCT-001",
+          "scenario": "add-two-folder-accounts",
+          "tier": "pr"
+        },
+        {
+          "rule": "AACCT-001",
+          "scenario": "retried-add-is-the-same-account",
+          "tier": "pr"
+        },
+        {
+          "rule": "AACCT-001",
+          "scenario": "taken-label-refused",
+          "tier": "pr"
+        },
+        {
+          "rule": "AACCT-002",
+          "scenario": "stale-rename-refused",
+          "tier": "pr"
+        },
+        {
+          "rule": "AACCT-002",
+          "scenario": "accounts-survive-a-gateway-kill",
+          "tier": "pr"
+        },
+        {
+          "rule": "AACCT-008",
+          "scenario": "left-agent-process-ended",
+          "tier": "pr"
+        },
+        {
+          "rule": "AACCT-005",
+          "scenario": "default-not-removable",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-001",
+          "scenario": "picker-names-described-agents",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

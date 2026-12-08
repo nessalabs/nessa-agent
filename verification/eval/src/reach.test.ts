@@ -218,6 +218,7 @@ describe("the changed files come through the process adapter", () => {
       throw new Error("not used")
     },
     signalGroup: () => false,
+    groupMembers: () => [],
     runUntil: async () => ({ status: null, stdout: "", stderr: "" }),
     signal: () => false,
     left: () => [],
