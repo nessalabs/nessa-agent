@@ -148,6 +148,12 @@ importers:
 
   packages/nessa-client: {}
 
+  verification/eval:
+    devDependencies:
+      '@nessalabs/mock-agents':
+        specifier: github:nessalabs/mock-agents#8208215c0791de2e3a5675a70f86ea75b60e88a4
+        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/8208215c0791de2e3a5675a70f86ea75b60e88a4
+
 packages:
 
   '@apidevtools/json-schema-ref-parser@11.9.3':
@@ -949,6 +955,12 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [glibc]
+
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/8208215c0791de2e3a5675a70f86ea75b60e88a4':
+    resolution: {gitHosted: true, integrity: sha512-FsHYvtiteTzLfLVa1Z3IBtM03nxzSL6URs5w10HjjzsmVvaxF7J6v7XC/7TMpe5FkTJigY9urBuKjjXO7uZ+3g==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/8208215c0791de2e3a5675a70f86ea75b60e88a4}
+    version: 0.1.0
+    engines: {node: '>=22'}
+    hasBin: true
 
   '@poppinss/colors@4.1.6':
     resolution: {integrity: sha512-H9xkIdFswbS8n1d6vmRd8+c10t2Qe+rZITbbDHHkQixH5+2x1FDGmi/0K+WgWiqQFKPSlIYB7jlH6Kpfn6Fleg==}
@@ -3114,6 +3126,8 @@ snapshots:
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
+
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/8208215c0791de2e3a5675a70f86ea75b60e88a4': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:
