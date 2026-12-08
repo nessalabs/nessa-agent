@@ -2687,7 +2687,12 @@ fn agent_accounts(
         },
     )
     .with_keys(Arc::new(KeychainAccountKeys::new(credentials)))
-    .with_programs(Arc::new(super::installed_launch::InstalledPrograms {
+    .with_removal(
+        Arc::new(nessa_gateway::agents::application::NoIdleHarnesses),
+        Arc::new(ProcessAccountSignOut),
+    );
+    #[cfg(unix)]
+    let accounts = accounts.with_programs(Arc::new(super::installed_launch::InstalledPrograms {
         host: nessa_agent_install::infrastructure::host_platform(),
         store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
             directory
@@ -2695,11 +2700,7 @@ fn agent_accounts(
                 .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
                 .join("agents"),
         )),
-    }))
-    .with_removal(
-        Arc::new(nessa_gateway::agents::application::NoIdleHarnesses),
-        Arc::new(ProcessAccountSignOut),
-    );
+    }));
     accounts
         .start()
         .map_err(|_| RunError::Agent("the agent accounts start could not run".into()))?;
