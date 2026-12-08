@@ -35,12 +35,12 @@ export default story(
       document.activeElement?.classList.contains("issues-list"),
     )
     await page.keyboard.press("j")
+    const active = page.locator(".issues-list-row[data-active] .issue-title")
+    await active.waitFor({ timeout: 10_000 })
+    const chosen = (await active.textContent()) ?? ""
     await page.keyboard.press("Enter")
-    const opened = (await detail.first().textContent({ timeout: 10_000 })) ?? ""
-    assert.ok(
-      opened === "Opened by Enter" || opened === "Opened by a click",
-      `Enter opened ${opened}`,
-    )
+    await detail.filter({ hasText: chosen }).waitFor({ timeout: 10_000 })
+    assert.equal(await detail.first().textContent(), chosen, "Enter opened another task")
     await page.getByRole("button", { name: "Back to the tasks" }).click()
     await page.locator(".issues-list").waitFor({ timeout: 10_000 })
     await showBoard(page)

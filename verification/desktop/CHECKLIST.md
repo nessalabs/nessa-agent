@@ -1340,8 +1340,10 @@ _Check:_ `shared-work.mjs` drives all four in Chromium and WebKit.
   yet." line, and the box keeps the rail's column (34px in) whatever the rail
   holds, so it never jumps. The Comment button never looks disabled: an empty send puts the
   caret in the box. _Check:_ eval story IBOARD-008
-  `task-page-shows-no-empty-lines` (`verification/eval/issues/`); the mock
-  comparison is the visual coherence review.
+  `task-page-shows-no-empty-lines` (`verification/eval/issues/`) for the empty
+  lines; the column, the button's look and the empty send are the visual
+  coherence review beside the mock (no story yet, see
+  `design/features/issues/issue-board.md` assumptions).
 
 ## Settings
 

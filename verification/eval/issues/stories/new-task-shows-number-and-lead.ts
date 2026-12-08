@@ -52,6 +52,7 @@ export default story(
     const listed = await asApp(people, async (client) =>
       (await everyIssue(client, "default")).find((each) => each.title === title),
     )
+    assert.ok(shown, "the window shows no numbered row")
     assert.ok(listed, "the gateway has no task with that title")
     assert.equal(
       Number(shown.number),

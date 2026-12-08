@@ -5,7 +5,6 @@ import { agentWorld } from "../world.ts"
 import {
   WITH_WINDOW,
   card,
-  cardColumn,
   openProjectTasks,
   ownerWindow,
   settledIn,
@@ -39,7 +38,25 @@ export default story(
     await page.keyboard.press("Space")
     await page.keyboard.press("ArrowLeft")
     await page.keyboard.press("Space")
-    assert.equal(await cardColumn(page, TITLE), "todo")
+    const stayed = await page.evaluate(
+      (title) =>
+        new Promise<string>((resolve) => {
+          let frames = 0
+          const look = () => {
+            const found = Array.from(document.querySelectorAll(".issue-card")).find(
+              (each) => each.textContent?.includes(title),
+            )
+            const where = found?.closest("[data-status]")?.getAttribute("data-status")
+            if (where !== "todo" || found?.querySelector("[data-pending]"))
+              return resolve(`moved to ${where} or pending`)
+            if (++frames >= 30) return resolve("todo")
+            requestAnimationFrame(look)
+          }
+          look()
+        }),
+      TITLE,
+    )
+    assert.equal(stayed, "todo", "a card moved while the board was not live")
     await world.server.restart()
     await page.locator(`${BOARD}[data-phase='live']`).waitFor({ timeout: 60_000 })
     await settledIn(page, TITLE, "todo")

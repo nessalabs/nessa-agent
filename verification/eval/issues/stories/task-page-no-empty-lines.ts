@@ -25,12 +25,16 @@ export default story(
     await page.locator(".issues-page .issue-comment-box").waitFor({ timeout: 10_000 })
     await page.waitForFunction(
       () =>
-        !document
-          .querySelector(".issues-page .issue-detail")
-          ?.textContent?.includes("Reading"),
+        !Array.from(document.querySelectorAll(".issues-page .issue-detail-quiet")).some(
+          (line) => line.textContent?.startsWith("Reading"),
+        ),
+      undefined,
+      { timeout: 15_000 },
     )
-    const text = (await page.locator(".issues-page .issue-detail").textContent()) ?? ""
-    assert.ok(!/No comments yet/i.test(text), "the page says No comments yet")
+    const quiet = await page
+      .locator(".issues-page .issue-detail-quiet")
+      .evaluateAll((lines) => lines.map((line) => line.textContent ?? ""))
+    assert.deepEqual(quiet, [], "the page shows empty-state lines")
     assert.equal(
       await page.locator(".issues-page kbd").count(),
       0,

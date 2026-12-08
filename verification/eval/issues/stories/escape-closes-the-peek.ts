@@ -22,7 +22,9 @@ export default story(
     await page.locator(".issues-list").focus()
     await page.keyboard.press("j")
     await page.keyboard.press("Space")
-    await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
+    await page
+      .locator(".issues-peek .issue-detail-title", { hasText: "Peeked then closed" })
+      .waitFor({ timeout: 10_000 })
     await page.keyboard.press("Escape")
     await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
     await page.waitForFunction(() =>
