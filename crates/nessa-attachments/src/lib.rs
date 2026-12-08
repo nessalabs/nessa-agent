@@ -101,7 +101,7 @@
 //! does not register produced paths or activate protected content transport.
 // The one clock rule nessa-server holds (clippy.toml), kept here since this
 // code moved out of it.
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod application;
 pub mod domain;
 pub mod entrypoint;
@@ -114,5 +114,4 @@ mod agreement_tests;
 /// Fixtures for attachment tests, here and in nessa-server's.
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../tests/support.rs"]
-#[allow(clippy::disallowed_methods)] // test doubles may read the real clock
 pub mod test_support;

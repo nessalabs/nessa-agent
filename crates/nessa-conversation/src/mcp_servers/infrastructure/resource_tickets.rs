@@ -341,7 +341,7 @@ impl ResourceTicketStore {
     /// Holds it only while sweeping, so the store's drop is never waited on;
     /// returns at the first period after it.
     pub async fn sweep_periodically(store: Weak<Self>, period: Duration) {
-        let mut ticks = tokio::time::interval(period);
+        let mut ticks = nessa_timer::clock::interval(period);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             ticks.tick().await;

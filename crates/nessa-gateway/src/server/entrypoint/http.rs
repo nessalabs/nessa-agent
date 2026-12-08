@@ -155,7 +155,7 @@ async fn browser_upgrade(
         return StatusCode::FORBIDDEN.into_response();
     };
     let session = match (&state.browser.sessions, page.cookie(&headers)) {
-        (Some(store), Some(id)) => match tokio::time::timeout(
+        (Some(store), Some(id)) => match nessa_timer::clock::timeout(
             state.settings.handshake_timeout(),
             crate::browser_session::application::ReadBrowserSession {
                 store: store.as_ref(),

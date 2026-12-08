@@ -348,7 +348,7 @@ pub async fn serve(
 ) -> Result<i32, (i32, String)> {
     let failed = |message: String| (1, message);
     let began = nessa_timer::clock::now();
-    let since = |moment: tokio::time::Instant| {
+    let since = |moment: nessa_timer::clock::Instant| {
         u64::try_from(nessa_timer::clock::now().duration_since(moment).as_millis())
             .unwrap_or(u64::MAX)
     };

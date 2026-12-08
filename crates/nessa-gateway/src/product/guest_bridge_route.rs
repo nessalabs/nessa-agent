@@ -20,10 +20,11 @@ use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::product_contract::bridged_close;
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::RequestFrame;
+use nessa_timer::clock::{interval, timeout};
 use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::watch;
-use tokio::time::{interval, timeout, MissedTickBehavior};
+use tokio::time::MissedTickBehavior;
 
 pub const BRIDGE_REQUEST_PREFIX: &str = "nessa-l:";
 

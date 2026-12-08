@@ -1319,6 +1319,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_DEPLOYMENT_ID` | P2-2 | R | |
 | `NESSA_REPLICA_SLOT` | P2-2 | R | Fly machine id label; VPS `a`/`b` |
 | `NESSA_LEASE_TTL_MS` | P2-2 | O (10 000) | |
+| `NESSA_LOCAL_LEASE_TTL_MS` | `env::environment` (eval T0) | O (3 600 000) | refused with `NESSA_DEPLOYMENT_DATABASE_URL`; tests shorten it |
 | `NESSA_RELAY_LISTEN` | P2-2 | R `[::]:7443` | |
 | `NESSA_RELAY_ADDRESS` | P2-2 | R | `<machine>.vm.<app>.internal:7443` |
 | `NESSA_WORKLOAD_IDENTITY_DIR` | P2-2 `leader_relay::FileIdentity` | R | `/run/nessa/workload` (secret files) |
@@ -1338,6 +1339,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_LEDGER_DATABASE_URL` | P2-5 `nessa-model-egress` | R secret | `u_<D>`; never copied by a restore |
 | `NESSA_MODEL_EGRESS_URL` | P2-5 | R | `https://egress.A`, one per deployment origin; in P3 every deployment's `egress.A` reaches the cell's one egress process (§11) |
 | `NESSA_EGRESS_LISTEN` | P2-5 `nessa egress serve` | R | the egress listen address; the stress `egressProxy` fixture passes `127.0.0.1:<port>` |
+| `NESSA_EGRESS_CERTIFICATE_TTL_SECS` | `nessa egress serve` (eval T0) | O (86 400) | how long the egress's workload certificate lasts, 60 to 604 800 seconds; tests shorten it |
 | `NESSA_EGRESS_PRICE_BOOK` | P2-5 `nessa egress serve` | O | a price book file in place of `protocol/defaults/model-prices.json`; tests only |
 | `NESSA_EGRESS_ANTHROPIC_URL`, `NESSA_EGRESS_OPENAI_URL` | P2-5 `nessa egress serve` | O | the upstream bases (`https://api.anthropic.com`, `https://api.openai.com/v1` when absent); the stress fixture points them at `fake-model-provider.mjs` |
 | `NESSA_SANDBOX_PROVIDER` | P2-6 | R `fly` (`local-process` only with `NESSA_STAGE=ci`) | |

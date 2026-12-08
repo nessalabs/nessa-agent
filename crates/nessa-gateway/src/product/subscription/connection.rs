@@ -28,9 +28,10 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_timer::clock::Instant;
 use serde_json::json;
 use std::sync::Arc;
-use tokio::{sync::mpsc, sync::OwnedSemaphorePermit, task::AbortHandle, time::Instant};
+use tokio::{sync::mpsc, sync::OwnedSemaphorePermit, task::AbortHandle};
 
 struct Entry {
     id: String,

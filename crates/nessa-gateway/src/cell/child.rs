@@ -177,7 +177,7 @@ impl Drive {
     async fn signal(
         &mut self,
         phase: Phase,
-        deadline: Option<tokio::time::Instant>,
+        deadline: Option<nessa_timer::clock::Instant>,
         closed: bool,
     ) -> (Signal, Option<PathBuf>) {
         let probe = self.probe.clone();

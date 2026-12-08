@@ -4,8 +4,8 @@ use crate::application::{
 use crate::{Epoch, Incarnation, LeaseTerm, RelayAddress, ReplicaId, SlotId, StoreIncarnation};
 use async_trait::async_trait;
 use nessa_timer::clock;
+use nessa_timer::clock::Instant;
 use std::{collections::HashMap, sync::Mutex, time::Duration};
-use tokio::time::Instant;
 
 pub struct MemoryLease {
     ttl: Duration,

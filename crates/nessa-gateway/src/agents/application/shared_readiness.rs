@@ -85,7 +85,7 @@ impl SharedAgentReadiness {
     /// What this machine says about every agent, or why it did not say.
     pub async fn read(&self) -> Result<Vec<(AgentId, Readiness)>, ReadingFailure> {
         let mut answer = self.join_or_start();
-        match tokio::time::timeout(self.deadline, answer.changed()).await {
+        match nessa_timer::clock::timeout(self.deadline, answer.changed()).await {
             // Nothing is abandoned by giving up here: the probe belongs to a
             // task of its own, it is still the only one running, and it will
             // finish and be cleared away whether or not anyone is left waiting.

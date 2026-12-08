@@ -23,8 +23,10 @@ use std::future::IntoFuture;
 #[cfg(feature = "runtime")]
 use std::time::Duration;
 use std::time::SystemTime;
+
+/// A moment on the runtime's clock.
 #[cfg(feature = "runtime")]
-use tokio::time::Instant;
+pub use tokio::time::Instant;
 
 /// A wait that ends at a deadline on the runtime's clock.
 #[cfg(feature = "runtime")]

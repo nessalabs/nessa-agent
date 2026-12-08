@@ -24,9 +24,9 @@ use nessa_sdk::application::agent_execution::sessions::{
     CommittedEventCursor, CommittedEventReader, EventRead, EventReadError, EventReadLimits,
     EventStart,
 };
+use nessa_timer::clock::timeout_at;
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tokio::time::timeout_at;
 
 /// Run an event target using the connection's existing delivery owner.
 pub(super) async fn run(run: Run) {

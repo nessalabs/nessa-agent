@@ -84,7 +84,7 @@ pub(crate) async fn recreate(
             recreated.after.epoch.get()
         ))
     };
-    match tokio::time::timeout(AUDIT_WAIT, audit.record(&event)).await {
+    match nessa_timer::clock::timeout(AUDIT_WAIT, audit.record(&event)).await {
         Ok(Ok(())) => {}
         Ok(Err(error)) => return Err(unwritten(&error)),
         Err(_) => return Err(unwritten(&"the audit store did not answer in time")),
