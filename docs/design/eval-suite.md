@@ -358,7 +358,9 @@ alone leaves them absent.
 `clock.warp.*` is present only when every workspace crate `nessa-server`
 links (its normal dependencies, read from `cargo metadata`) is marked in
 `clock-clean/` and the `sim-clock` feature of `nessa-timer` is no longer
-empty. A T0 pull request adds an empty file named after its crate.
+empty. A T0 pull request adds an empty file named after its crate. Until T0 turns the clippy
+`disallowed-methods` list to deny, `census/time-sources.mjs` holds each marker;
+once it does, the lint is the one authority and the scanner goes.
 
 ## Clock seam
 
