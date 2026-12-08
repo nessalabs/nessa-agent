@@ -42,7 +42,8 @@
 //! `evaluator.rs` owns bundle loading, request evaluation, and fail-closed result
 //! mapping. `attributes.rs` owns ActorAttributes and ResourceAttributes, including
 //! their final string-key encoding. `entities.rs` assembles schema-validated entities.
-//! `evaluator_tests.rs` checks bundle validation and diagnostic failures; the
+//! `evaluator_tests.rs` checks bundle validation and diagnostic failures;
+//! `policy_table_tests.rs` holds the policy file's rows and its mutation table; the
 //! crate's `tests/cedar_flow.rs` exercises authorization through the public port.
 //!
 //! Attribute names such as `organizationId`, `role`, `grants`, `kind` and `path` match
