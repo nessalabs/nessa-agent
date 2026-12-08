@@ -14,6 +14,7 @@ sources:
   - verification/eval/src/process.ts
   - verification/eval/src/world.ts
   - verification/eval/src/gateway.ts
+  - verification/eval/src/window.ts
 diagramLinks: {}
 model:
   spec: tla/services/tooling/EvalWorld.tla
@@ -78,6 +79,14 @@ control directory and the gateway's home, data and workspace sit under it. A
 live process whose command line or working directory (on macOS, its
 arguments and environment as `ps` shows them) names a path under that root is
 the world's too. A process found either way after the stop fails the run.
+
+A window's browser is one more process the world starts: a Playwright
+browser server per engine, which needs the gateway and so stops before it.
+The browser it launches runs in a process group of its own, so only the
+server's clean close or the sweep ends it; that is why faults never pick the
+window browser. A one-shot gateway command (`world.server.run`) carries the
+tag too, is killed with its group when its timeout fires or the world begins
+to stop, and is refused once the stop has begun.
 
 **Assumption.** Every process the world starts, and every process those
 start, either inherits the tag or keeps a path under the world's root in its

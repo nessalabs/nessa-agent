@@ -16,9 +16,7 @@ import type { Windows } from "./window.ts"
 
 export const MEMBER_GRANTS = ["server.read", "conversation.read", "conversation.write"]
 
-export function roleOf(spec: PersonSpec): PersonRole {
-  return spec.role ?? (spec.admin ? "admin" : "member")
-}
+export const roleOf = (spec: PersonSpec): PersonRole => spec.role
 
 export function ownerOf(specs: Readonly<Record<string, PersonSpec>>): string {
   const owners = Object.entries(specs).filter(([, spec]) => roleOf(spec) === "owner")
@@ -32,16 +30,8 @@ export function ownerOf(specs: Readonly<Record<string, PersonSpec>>): string {
 export function defaultPeople(
   specs: Readonly<Record<string, PersonSpec>> | undefined,
 ): Readonly<Record<string, PersonSpec>> {
-  if (specs === undefined) return { owner: { admin: true, role: "owner" } }
-  if (Object.keys(specs).length === 1 && !Object.values(specs).some(isOwnerSpec)) {
-    const [[name, spec]] = Object.entries(specs)
-    if (spec.role === undefined && spec.admin)
-      return { [name]: { ...spec, role: "owner" } }
-  }
-  return specs
+  return specs ?? { owner: { role: "owner" } }
 }
-
-const isOwnerSpec = (spec: PersonSpec) => roleOf(spec) === "owner"
 
 let clientPackage: Promise<typeof import("@nessa/client")> | undefined
 
@@ -160,7 +150,8 @@ export type People = {
   readonly people: Readonly<Record<string, Person>>
   issue(): Promise<void>
   gatewayExited(): void
-  stop(): Promise<void>
+  stop(): void
+  drained(): Promise<void>
 }
 
 export function createPeople(options: PeopleOptions): People {
@@ -255,8 +246,7 @@ export function createPeople(options: PeopleOptions): People {
       }
     },
     gatewayExited: () => clients.gatewayExited(),
-    async stop() {
-      await clients.stop()
-    },
+    stop: () => clients.stop(),
+    drained: () => clients.drained(),
   }
 }

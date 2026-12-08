@@ -4,6 +4,7 @@ import type { Browser, BrowserContext, Page } from "playwright"
 import type { ProcessSpec, Window, WindowEngine } from "./api.ts"
 import { evalRoot } from "./capabilities.ts"
 import { STOP_GRACE_MS } from "./gateway-env.ts"
+import { WorldStopping } from "./people.ts"
 import type { Timer } from "./time.ts"
 
 export const WINDOW_ENGINES: readonly WindowEngine[] = ["chromium", "webkit"]
@@ -34,17 +35,24 @@ export function browserProcess(options: {
     env: { ...env, HOME: options.root, TMPDIR: options.root },
     graceMs: STOP_GRACE_MS,
     startTimeoutMs: 60_000,
-    ready: async (_child, abort) => {
-      while (!abort.aborted && !existsSync(endpoint)) await options.timer.sleep(50, abort)
+    ready: async (child, abort) => {
+      while (!abort.aborted && endpointPid(endpoint) !== child.pid)
+        await options.timer.sleep(50, abort)
     },
   }
 }
 
+function endpointPid(path: string): number | undefined {
+  if (!existsSync(path)) return undefined
+  return Number(readFileSync(path, "utf8").split("\n")[0])
+}
+
 export function browserEndpoint(controlDir: string, engine: WindowEngine): string {
-  return readFileSync(
+  const lines = readFileSync(
     join(controlDir, `${windowProcess(engine)}.endpoint`),
     "utf8",
-  ).trim()
+  ).split("\n")
+  return lines[1].trim()
 }
 
 export type SignIn = (page: Page) => Promise<void>
@@ -65,16 +73,26 @@ export function windows(controlDir: string): Windows {
   const browser = (engine: WindowEngine) => {
     let held = browsers.get(engine)
     if (held === undefined) {
-      held = load().then((playwright) =>
-        playwright[engine].connect(browserEndpoint(controlDir, engine)),
-      )
+      const connecting = load().then(async (playwright) => {
+        const connected = await playwright[engine].connect(
+          browserEndpoint(controlDir, engine),
+        )
+        connected.on("disconnected", () => {
+          if (browsers.get(engine) === connecting) browsers.delete(engine)
+        })
+        return connected
+      })
+      connecting.catch(() => {
+        if (browsers.get(engine) === connecting) browsers.delete(engine)
+      })
+      held = connecting
       browsers.set(engine, held)
     }
     return held
   }
   return {
     async open(engine, signIn) {
-      if (closed) throw new Error("the world is stopping")
+      if (closed) throw new WorldStopping()
       const context = await (
         await browser(engine)
       ).newContext({

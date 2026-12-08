@@ -19,7 +19,8 @@ type Held<C> = { readonly run: number; readonly pending: Promise<C> }
 export type PersonClients<C extends Closable> = {
   client(name: string): Promise<C>
   gatewayExited(): void
-  stop(): Promise<void>
+  stop(): void
+  drained(): Promise<void>
 }
 
 export function personClients<C extends Closable>(
@@ -39,14 +40,21 @@ export function personClients<C extends Closable>(
 
   const start = (name: string): Held<C> => {
     const started = run
-    const pending = connect(name).then((client) => {
-      if (stopping || started !== run) {
-        client.close()
-        throw stopping ? new WorldStopping() : new StaleClient()
-      }
-      open.add(client)
-      return client
-    })
+    const pending = connect(name).then(
+      (client) => {
+        if (stopping || started !== run) {
+          client.close()
+          throw stopping ? new WorldStopping() : new StaleClient()
+        }
+        open.add(client)
+        return client
+      },
+      (error: unknown) => {
+        if (stopping) throw new WorldStopping()
+        if (started !== run) throw new StaleClient()
+        throw error
+      },
+    )
     const settled = pending.then(
       () => {},
       () => {},
@@ -77,9 +85,11 @@ export function personClients<C extends Closable>(
       run += 1
       closeOpen()
     },
-    async stop() {
+    stop() {
       stopping = true
       closeOpen()
+    },
+    async drained() {
       while (inFlight.size > 0) await Promise.all([...inFlight])
     },
   }

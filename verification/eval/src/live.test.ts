@@ -64,6 +64,8 @@ describe("a live world", { skip: noGateway }, () => {
         systemWorldDependencies(),
       )
       try {
+        assert.deepEqual(world.faults.processes(), ["gateway"])
+        await assert.rejects(world.faults.kill("window.chromium"), /window browser/)
         const owner = await world.person("owner").window()
         assert.equal(owner.engine, "chromium")
         const status = await owner.page.evaluate(

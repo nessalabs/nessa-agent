@@ -54,6 +54,11 @@ function variant(
           disposed.count += 1
         },
         processes,
+        command: {
+          process: processes[0]?.name ?? "gateway",
+          executable: process.execPath,
+          env: { PATH: process.env.PATH ?? "" },
+        },
       }
     },
   }
@@ -147,7 +152,7 @@ describe("eval world", { skip: worldless }, () => {
           {
             needs: [],
             gateway: variant([], disposed, url),
-            people: { owner: { admin: true, role: "owner" }, guest: { admin: false } },
+            people: { owner: { role: "owner" }, guest: { role: "member" } },
           },
           withLocal,
         ),
@@ -239,6 +244,43 @@ describe("eval world", { skip: worldless }, () => {
         })
     } finally {
       await world.stop()
+    }
+  })
+
+  test("a one-shot gateway run in flight is killed when the world stops, a run asked after the stop is refused, and faults never pick the window browser", async () => {
+    const disposed = { count: 0 }
+    const world = await startWorld(
+      { needs: [], gateway: variant([idle("gateway")], disposed) },
+      dependencies,
+    )
+    const started = world.server.run(
+      ["-e", "console.log('up'); setInterval(() => {}, 1e6)"],
+      {
+        timeoutMs: 60_000,
+      },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const report = await world.stop()
+    assert.deepEqual(report.problems, [])
+    assert.equal((await started).status, null)
+    await assert.rejects(world.server.run(["-e", "0"]), /stopping/)
+    assert.deepEqual(world.faults.processes(), ["gateway"])
+  })
+
+  test("a one-shot gateway run is killed at its timeout", async () => {
+    const world = await startWorld(
+      { needs: [], gateway: variant([idle("gateway")], { count: 0 }) },
+      dependencies,
+    )
+    try {
+      const result = await world.server.run(["-e", "setInterval(() => {}, 1e6)"], {
+        timeoutMs: 200,
+      })
+      assert.equal(result.status, null)
+      const quick = await world.server.run(["-e", "process.exit(3)"])
+      assert.equal(quick.status, 3)
+    } finally {
+      assert.deepEqual((await world.stop()).problems, [])
     }
   })
 })

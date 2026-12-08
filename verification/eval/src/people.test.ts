@@ -93,7 +93,8 @@ describe("person clients (PersonClients model)", () => {
     const late = clients.client("bob")
     await fake.settle()
     let stopped = false
-    const stopping = clients.stop().then(() => {
+    clients.stop()
+    const stopping = clients.drained().then(() => {
       stopped = true
     })
     assert.equal(held.closed, true)
@@ -104,6 +105,19 @@ describe("person clients (PersonClients model)", () => {
     await stopping
     assert.equal(landed.closed, true)
     await assert.rejects(late, WorldStopping)
+  })
+
+  test("a connect that fails after a gateway exit is retried against the new run, not handed to the check as an error", async () => {
+    const fake = connector()
+    const clients = personClients(fake.connect)
+    const asked = clients.client("ada")
+    await fake.settle()
+    clients.gatewayExited()
+    fake.waiting[0].fail(new Error("connection refused"))
+    await fake.settle()
+    assert.equal(fake.waiting.length, 2)
+    const fresh = fake.waiting[1].land()
+    assert.equal(await asked, fresh)
   })
 
   test("a failed connect is forgotten, so the next ask connects again", async () => {

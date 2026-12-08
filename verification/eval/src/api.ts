@@ -128,8 +128,7 @@ export type HarnessVariant = {
 export type PersonRole = "owner" | "admin" | "member"
 
 export type PersonSpec = {
-  readonly admin: boolean
-  readonly role?: PersonRole
+  readonly role: PersonRole
 }
 
 export type PersonClient = NessaClient

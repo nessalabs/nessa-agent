@@ -32,6 +32,8 @@ import {
   NO_EFFECTS,
   noRecords,
 } from "./records.ts"
+import { STOP_GRACE_MS } from "./gateway-env.ts"
+import { WorldStopping } from "./people.ts"
 import { createPeople, defaultPeople, roleOf } from "./person.ts"
 import { createSupervisor, type Supervisor } from "./supervisor.ts"
 import { realTimer, type Timer } from "./time.ts"
@@ -42,6 +44,7 @@ export type WorldDependencies = {
   readonly timer: Timer
   readonly capabilities: CapabilityEnv
   readonly graceMs?: number
+  readonly host?: Readonly<Record<string, string | undefined>>
 }
 
 export function systemWorldDependencies(): WorldDependencies {
@@ -130,6 +133,22 @@ function realClock(): ClockHandle {
   }
 }
 
+async function withinLimit(
+  work: Promise<void>,
+  ms: number,
+  timer: Timer,
+): Promise<boolean> {
+  const abort = new AbortController()
+  try {
+    return await Promise.race([
+      work.then(() => true),
+      timer.sleep(ms, abort.signal).then(() => false),
+    ])
+  } finally {
+    abort.abort()
+  }
+}
+
 function describeError(error: unknown): string {
   if (!(error instanceof Error)) return String(error)
   const code = (error as { code?: unknown }).code
@@ -160,6 +179,8 @@ export async function startWorld(
   const engines = WINDOW_ENGINES.filter((engine) =>
     needs.includes(`world.window.${engine}`),
   )
+  if (engines.length > 0 && !options.gateway)
+    throw new Error("a window opens on a gateway, and the world starts none")
   let prepared: PreparedHarness | undefined
   const release = async () => {
     try {
@@ -191,8 +212,6 @@ export async function startWorld(
     await release()
     throw error
   }
-  if (engines.length > 0 && !prepared)
-    throw new Error("a window opens on a gateway, and the world starts none")
   const gatewayProcess = prepared?.command?.process
   const windowSpecs: ProcessSpec[] = engines.map((engine: WindowEngine) =>
     browserProcess({
@@ -200,7 +219,7 @@ export async function startWorld(
       root,
       controlDir,
       needs: gatewayProcess === undefined ? [] : [gatewayProcess],
-      host: process.env,
+      host: dependencies.host ?? process.env,
       timer: dependencies.timer,
     }),
   )
@@ -217,6 +236,8 @@ export async function startWorld(
   supervisor.watch((event) => {
     if (event.kind === "exited" && event.name === gatewayProcess) crowd.gatewayExited()
   })
+  const runs = new Set<AbortController>()
+  let ending = false
   const server: GatewayServer = {
     get directory() {
       if (!prepared) throw new NotReachedError(["world.local"])
@@ -232,7 +253,9 @@ export async function startWorld(
     async run(args, runOptions = {}) {
       const command = prepared?.command
       if (!command) throw new NotReachedError(["world.local"])
+      if (ending) throw new WorldStopping()
       const abort = new AbortController()
+      runs.add(abort)
       const limit = new AbortController()
       void dependencies.timer
         .sleep(runOptions.timeoutMs ?? 30_000, limit.signal)
@@ -251,8 +274,16 @@ export async function startWorld(
         )
       } finally {
         limit.abort()
+        runs.delete(abort)
       }
     },
+  }
+  const owned = (name: string) => {
+    if (windowSpecs.some((spec) => spec.name === name))
+      throw new Error(
+        `${name} is the world's window browser, not a process a fault may stop`,
+      )
+    return name
   }
   const faults: Faults = {
     proxy: {
@@ -266,9 +297,12 @@ export async function startWorld(
       clear: notReached("fault.slowStore"),
     },
     flags: { set: notReached("fault.flags"), clear: notReached("fault.flags") },
-    processes: () => supervisor.names(),
-    kill: (name, signal) => supervisor.kill(name, signal),
-    restart: (name) => supervisor.restart(name),
+    processes: () =>
+      supervisor
+        .names()
+        .filter((name) => !windowSpecs.some((spec) => spec.name === name)),
+    kill: async (name, signal) => supervisor.kill(owned(name), signal),
+    restart: async (name) => supervisor.restart(owned(name)),
   }
   let stopping: Promise<WorldReport> | undefined
   const world: OwnedWorld = {
@@ -299,9 +333,19 @@ export async function startWorld(
     stop() {
       stopping ??= (async () => {
         try {
-          await opened.close()
-          await crowd.stop()
-          return await supervisor.stop()
+          ending = true
+          for (const abort of runs) abort.abort()
+          crowd.stop()
+          const closed = await withinLimit(
+            opened.close(),
+            STOP_GRACE_MS,
+            dependencies.timer,
+          )
+          if (!closed)
+            supervisor.fail(`the windows did not close within ${STOP_GRACE_MS} ms`)
+          const report = await supervisor.stop()
+          await crowd.drained()
+          return report
         } finally {
           active.delete(world)
           await release()

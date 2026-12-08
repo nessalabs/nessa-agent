@@ -9,7 +9,7 @@ if ((engine !== "chromium" && engine !== "webkit") || endpointFile === undefined
 
 const type = engine === "chromium" ? chromium : webkit
 const server = await type.launchServer({ headless: true, env: process.env })
-writeFileSync(`${endpointFile}.part`, server.wsEndpoint())
+writeFileSync(`${endpointFile}.part`, `${process.pid}\n${server.wsEndpoint()}\n`)
 renameSync(`${endpointFile}.part`, endpointFile)
 
 let closing = false
