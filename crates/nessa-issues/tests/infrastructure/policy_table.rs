@@ -333,7 +333,7 @@ fn spec_issue_007_every_issue_policy_mutant_is_caught() {
         report.original_failures
     );
     assert!(report.invalid().is_empty(), "{:?}", report.invalid());
-    assert_eq!(report.outcomes.len(), 29);
+    assert_eq!(report.outcomes.len(), 51);
     let survivors: Vec<String> = report
         .survivors()
         .into_iter()
