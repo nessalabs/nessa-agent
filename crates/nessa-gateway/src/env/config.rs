@@ -26,6 +26,9 @@ pub mod key {
     pub const REPLICA_SLOT: &str = "NESSA_REPLICA_SLOT";
     /// How long a lease grant lasts, in milliseconds (default 10 000).
     pub const LEASE_TTL_MS: &str = "NESSA_LEASE_TTL_MS";
+    /// How long a local gateway's namespace lease grant lasts, in milliseconds
+    /// (default 3 600 000).
+    pub const LOCAL_LEASE_TTL_MS: &str = "NESSA_LOCAL_LEASE_TTL_MS";
     /// A hosted organization gateway's identity provider (ADR 1705). Set,
     /// people sign in with identity tokens from this exact issuer.
     pub const IDENTITY_ISSUER: &str = "NESSA_IDENTITY_ISSUER";

@@ -31,6 +31,7 @@ pub struct Environment {
     namespace: Option<PathBuf>,
     socket_directory: Option<PathBuf>,
     shared_deployment: Option<SharedDeployment>,
+    local_lease_ttl: Duration,
     hosted_identity: Option<HostedIdentity>,
     public_origin: Option<PublicOrigin>,
     sandbox_provider: Option<SandboxProviderConfig>,
@@ -272,6 +273,13 @@ impl Environment {
         };
 
         let shared_deployment = load_shared_deployment(source)?;
+        let local_lease_ttl = load_local_lease_ttl(source)?;
+        if shared_deployment.is_some() && read_optional(source, key::LOCAL_LEASE_TTL_MS)?.is_some()
+        {
+            return Err(EnvironmentError::Backend(
+                "NESSA_LOCAL_LEASE_TTL_MS is set with NESSA_DEPLOYMENT_DATABASE_URL",
+            ));
+        }
         let hosted_identity = super::hosted_identity::load(source)?;
         let sandbox_provider = load_sandbox_provider(source, stage)?;
 
@@ -287,6 +295,7 @@ impl Environment {
             namespace,
             socket_directory,
             shared_deployment,
+            local_lease_ttl,
             hosted_identity,
             public_origin,
             sandbox_provider,
@@ -359,6 +368,10 @@ impl Environment {
 
     pub fn shared_deployment(&self) -> Option<&SharedDeployment> {
         self.shared_deployment.as_ref()
+    }
+
+    pub fn local_lease_ttl(&self) -> Duration {
+        self.local_lease_ttl
     }
 
     pub fn public_origin(&self) -> Option<&PublicOrigin> {
@@ -579,6 +592,18 @@ fn read_millis(
     }
 }
 
+fn load_local_lease_ttl(source: &impl EnvSource) -> Result<Duration, EnvironmentError> {
+    match read_optional(source, key::LOCAL_LEASE_TTL_MS)? {
+        None => Ok(super::namespace_lock::DEFAULT_LOCAL_LEASE_TTL),
+        Some(value) => match value.parse::<u64>() {
+            Ok(millis) if (100..=86_400_000).contains(&millis) => Ok(Duration::from_millis(millis)),
+            _ => Err(EnvironmentError::Backend(
+                "NESSA_LOCAL_LEASE_TTL_MS must be between 100 and 86400000",
+            )),
+        },
+    }
+}
+
 fn load_shared_deployment(
     source: &impl EnvSource,
 ) -> Result<Option<SharedDeployment>, EnvironmentError> {
@@ -782,6 +807,36 @@ mod tests {
         let shared = serving.shared_deployment().expect("shared");
         assert_eq!(shared.database_url, settings.database_url);
         assert_eq!(shared.deployment, settings.deployment);
+    }
+
+    #[test]
+    fn the_local_lease_lasts_an_hour_unless_a_setting_names_another_length() {
+        let default = Environment::load(&MockEnv::new()).expect("defaults");
+        assert_eq!(default.local_lease_ttl(), Duration::from_secs(3600));
+        let short = Environment::load(&MockEnv::new().set(key::LOCAL_LEASE_TTL_MS, "250"))
+            .expect("a short lease");
+        assert_eq!(short.local_lease_ttl(), Duration::from_millis(250));
+        let replica = MockEnv::new()
+            .set(key::DEPLOYMENT_DATABASE_URL, "postgres://cell/nessa")
+            .set(key::DEPLOYMENT_ID, "team-a")
+            .set(key::REPLICA_SLOT, "a")
+            .set(key::WORKLOAD_IDENTITY_DIR, "/run/nessa/workload")
+            .set(key::LOCAL_LEASE_TTL_MS, "250");
+        assert_eq!(
+            Environment::load(&replica).err(),
+            Some(EnvironmentError::Backend(
+                "NESSA_LOCAL_LEASE_TTL_MS is set with NESSA_DEPLOYMENT_DATABASE_URL"
+            ))
+        );
+        for refused in ["0", "99", "86400001", "soon"] {
+            assert_eq!(
+                Environment::load(&MockEnv::new().set(key::LOCAL_LEASE_TTL_MS, refused)).err(),
+                Some(EnvironmentError::Backend(
+                    "NESSA_LOCAL_LEASE_TTL_MS must be between 100 and 86400000"
+                )),
+                "{refused}"
+            );
+        }
     }
 
     #[test]
