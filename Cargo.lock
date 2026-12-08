@@ -3874,6 +3874,7 @@ dependencies = [
  "hex",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-policy-table",
  "nessa-timer",
  "nessa-types",
  "serde",
