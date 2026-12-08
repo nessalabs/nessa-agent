@@ -22,8 +22,11 @@ export function outcome(entry) {
   return entry.ok ? "passed" : "failed"
 }
 
+const ILLEGAL = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu
+
 const escape = (text) =>
   String(text)
+    .replace(ILLEGAL, "\uFFFD")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")

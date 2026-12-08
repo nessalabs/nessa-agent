@@ -31,6 +31,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # The spec-test the rule evidence step and the rule coverage page both run.
+  SPEC_TEST_REF: 11353a679285f891ff6844ca4e9580279846914e
+
 jobs:
   # A workflow that will not start reports a failure with no jobs in it: nothing
   # to open, no log, no annotation. That is how a `secrets` reference in a step's
@@ -518,9 +522,10 @@ jobs:
         timeout-minutes: 15
       - name: Keep each run's results for the rule coverage page
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: stress-results-${{ strategy.job-index }}
+          name: stress-results-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: ${{ env.STRESS_EVIDENCE }}/**/result.json
           if-no-files-found: ignore
           retention-days: 7
@@ -1398,16 +1403,16 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         env:
-          SPEC_TEST_REF: 11353a679285f891ff6844ca4e9580279846914e
           REVISION: ${{ github.sha }}
           PROBES: probes.json
           EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
         run: scripts/spec-evidence.sh
       - name: Keep the rule evidence for the rule coverage page
         if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: rule-evidence
+          name: rule-evidence-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rule-evidence/*.json
           if-no-files-found: ignore
           retention-days: 7
@@ -1431,27 +1436,28 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          pattern: stress-results-*
+          pattern: stress-results-${{ github.run_attempt }}-*
           path: ${{ runner.temp }}/stress-results
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: rule-evidence
+          name: rule-evidence-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rule-evidence
       - name: Write the rule coverage page
         env:
-          SPEC_TEST_REF: 11353a679285f891ff6844ca4e9580279846914e
           REVISION: ${{ github.sha }}
           STRESS_RESULTS: ${{ runner.temp }}/stress-results
           RULE_EVIDENCE: ${{ runner.temp }}/rule-evidence
           PAGE: ${{ runner.temp }}/rule-coverage.md
         run: |
-          verification/eval/rule-coverage/run.sh
-          cat "$PAGE" >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          verification/eval/rule-coverage/run.sh || status=$?
+          if [ -f "$PAGE" ]; then cat "$PAGE" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: rule-coverage
+          name: rule-coverage-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rule-coverage.md
           if-no-files-found: ignore
           retention-days: 30

@@ -20,21 +20,16 @@
   ],
   "resourceShare": [
     {
-      "rule": "SHARE-001",
-      "scenario": "sharee-cannot-share",
-      "says": "sharing someone else's chat:"
-    },
-    {
       "rule": "SHARE-002",
       "scenario": "reads-while-it-lasts",
-      "says": "a team share still reads the chat after its end time"
+      "says": "reading a chat shared to read:"
     }
   ],
   "resourceShareUse": [
     {
       "rule": "SHARE-004",
       "scenario": "drive-needs-use-and-a-key",
-      "says": "a use share sent in the chat after its end time"
+      "says": "driving a chat whose agent runs on a subscription:"
     }
   ],
   "teamProfile": [
@@ -49,11 +44,6 @@
       "rule": "USESUM-001",
       "scenario": "rows-join-spend-and-work-by-subject",
       "says": "the person who made the chat and the issue has no row counting both"
-    },
-    {
-      "rule": "USESUM-001",
-      "scenario": "a-persons-cost-within-a-team-adds-up-to-the-teams",
-      "says": "the rows of one grouping cost ${sum} together, not the total"
     },
     {
       "rule": "USESUM-002",
@@ -76,11 +66,6 @@
       "rule": "USAGE-003",
       "scenario": "quiet-limit-cell",
       "says": "after the limit was set"
-    },
-    {
-      "rule": "USAGE-004",
-      "scenario": "one-button-filters",
-      "says": "the other periods show before the period button is pressed"
     }
   ]
 }

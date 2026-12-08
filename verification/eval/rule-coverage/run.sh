@@ -26,8 +26,7 @@ echo "${#runs[@]} stress runs"
 evidence=()
 if [ "${#runs[@]}" -gt 0 ]; then
   node "$here/stress-junit.mjs" --out "$scratch/stress.xml" "${runs[@]}"
-  spec-test receipt junit "$scratch/stress.xml" --runner conversation-stress --revision "$REVISION" -o "$scratch/stress.json"
-  if [ "$(jq '.checks | length' "$scratch/stress.json")" -gt 0 ]; then
+  if spec-test receipt junit "$scratch/stress.xml" --runner conversation-stress --revision "$REVISION" -o "$scratch/stress.json"; then
     evidence+=(--evidence "$scratch/stress.json")
   fi
 fi

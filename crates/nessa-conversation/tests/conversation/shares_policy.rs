@@ -15,6 +15,7 @@ enum Asker {
     Elsewhere(&'static str),
     OtherApp(&'static str),
     Turn(&'static str, bool),
+    TurnElsewhere(&'static str),
 }
 
 #[derive(Clone, Copy)]
@@ -488,6 +489,100 @@ const ROWS: &[Row] = &[
             ShareRole::Use,
         )
     },
+    Row {
+        today: true,
+        ..owner("owner-shares", AccessAction::Shares)
+    },
+    Row {
+        today: true,
+        ..owner("owner-shares", AccessAction::Unshare)
+    },
+    Row {
+        asker: Asker::OtherApp("boss"),
+        ..owner("owner-shares", AccessAction::Unshare)
+    },
+    Row {
+        asker: Asker::Elsewhere("boss"),
+        ..owner("owner-shares", AccessAction::Shares)
+    },
+    Row {
+        asker: Asker::Person("ana"),
+        ..owner("owner-shares", AccessAction::Shares)
+    },
+    Row {
+        asker: Asker::Person("ana"),
+        ..kai(
+            "comment-needs-comment",
+            AccessAction::Comment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        asker: Asker::Elsewhere("kai"),
+        ..kai(
+            "comment-needs-comment",
+            AccessAction::Comment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        asker: Asker::OtherApp("kai"),
+        ..kai(
+            "comment-needs-comment",
+            AccessAction::Comment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        asker: Asker::Person("ana"),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        api_key: None,
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::Drive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("kai"),
+        asker: Asker::OtherApp("kai"),
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asked_of: Some("ana"),
+        asker: Asker::Person("ana"),
+        ..kai(
+            "answered-by-its-person",
+            AccessAction::AskAnswer,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::TurnElsewhere("kai"),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Turn("ana", false),
+        ..kai(
+            "turn-tools-follow-the-share",
+            AccessAction::ReadTurns,
+            ShareRole::Use,
+        )
+    },
 ];
 
 #[derive(Clone, Copy)]
@@ -635,7 +730,9 @@ fn answer(bundle: &Bundle, row: &Row) -> bool {
     let named = |who: &str| principal(who);
     let (who, org, namespace) = match row.asker {
         Asker::Person(who) | Asker::Turn(who, _) => (named(who), &home, &AppNamespace::DEFAULT),
-        Asker::Elsewhere(who) => (named(who), &elsewhere, &AppNamespace::DEFAULT),
+        Asker::Elsewhere(who) | Asker::TurnElsewhere(who) => {
+            (named(who), &elsewhere, &AppNamespace::DEFAULT)
+        }
         Asker::OtherApp(who) => (named(who), &home, &other_app),
     };
     let mut ask = AccessAsk::person_in(row.action, &chat, org, &who, namespace);
@@ -650,7 +747,12 @@ fn answer(bundle: &Bundle, row: &Row) -> bool {
     } else {
         AccessResource::asked(&chat, row.asked_of)
     };
-    if let Asker::Turn(_, owner_initiated) = row.asker {
+    let turn = match row.asker {
+        Asker::Turn(_, owner_initiated) => Some(owner_initiated),
+        Asker::TurnElsewhere(_) => Some(false),
+        _ => None,
+    };
+    if let Some(owner_initiated) = turn {
         ask.subject = AccessSubject::AgentTurn {
             organization: org,
             principal: &who,
@@ -661,18 +763,18 @@ fn answer(bundle: &Bundle, row: &Row) -> bool {
     allowed(&bundle.policy.evaluate(&ask))
 }
 
-fn disagreements(shares: &str) -> Result<Vec<String>, String> {
+fn disagreements(shares: &str) -> Result<Vec<&'static str>, String> {
     let built = bundle(shares)?;
     let rows = ROWS
         .iter()
         .enumerate()
         .filter(|(_, row)| answer(&built, row) != row.today)
-        .map(|(at, row)| format!("row {at} ({})", row.scenario));
+        .map(|(_, row)| row.scenario);
     let paired = PAIRED
         .iter()
         .enumerate()
         .filter(|(_, row)| paired_answer(&built.policy, row) != row.today)
-        .map(|(at, _)| format!("paired row {at}"));
+        .map(|_| "paired-reader-share");
     Ok(rows.chain(paired).collect())
 }
 
@@ -742,50 +844,62 @@ fn spec_share_008_paired_reader_share() {
     }
 }
 
-const MUTANTS: &[(&str, &str, &str)] = &[
-    ("share.read", "    !resource.deleted &&\n", ""),
-    ("share.read", "    principal.appNamespace == resource.appNamespace &&\n", ""),
-    ("share.read", "    principal.organization == resource.organization &&\n", ""),
-    ("share.read", "context.nowMs < context.share.endsAtMs", "true"),
-    ("share.comment", "contains(\"comment\")", "contains(\"read\")"),
-    ("share.comment", "context.nowMs < context.share.endsAtMs", "true"),
-    ("share.comment", "    !resource.deleted &&\n", ""),
-    ("share.drive", "    context.agentCredential == \"api_key\" &&\n", ""),
-    ("share.drive", "contains(\"drive\")", "contains(\"comment\")"),
-    ("share.drive", "context.nowMs < context.share.endsAtMs", "true"),
-    ("share.drive", "    principal.organization == resource.organization &&\n", ""),
-    ("share.drive", "    principal.appNamespace == resource.appNamespace &&\n", ""),
-    ("share.drive", "    !resource.deleted &&\n", ""),
-    ("share.ask_answer", "    resource.askedOf == principal.id &&\n", ""),
-    ("share.ask_answer", "    context.agentCredential == \"api_key\" &&\n", ""),
-    ("share.ask_answer", "context.nowMs < context.share.endsAtMs", "true"),
-    ("share.ask_answer", "    principal.organization == resource.organization &&\n", ""),
-    ("share.ask_answer", "    !resource.deleted &&\n", ""),
-    ("share.member_only", "!(context has memberNow && context.memberNow)", "!(context has memberNow)"),
-    ("share.turn_tools", "    context.agentCredential == \"api_key\" &&\n", ""),
-    ("share.turn_tools", "contains(\"drive\")", "contains(\"comment\")"),
-    ("share.turn_tools", "context.nowMs < context.share.endsAtMs", "true"),
-    ("share.turn_tools", "    !resource.deleted &&\n", ""),
-    ("owner.share_grant", "    !(context.request.grantee.kind == \"person\" &&\n      context.request.grantee.id == principal.id) &&\n", ""),
-    ("owner.share_grant", "    !resource.deleted\n", "    true\n"),
-    ("owner.share_grant", "    principal.appNamespace == resource.appNamespace &&\n", ""),
-    ("owner.share_grant", "    principal.organization == resource.organization &&\n", ""),
-    ("owner.share_grant", "    principal in resource.owner &&\n", ""),
-    ("owner.share_grant_channel", "    !(context.request.grantee.kind == \"person\" &&\n      context.request.grantee.id == principal.id) &&\n", ""),
-    ("owner.share_grant_channel", "    principal in resource.owner &&\n    principal.organization", "    principal.organization"),
-    ("owner.share_grant_channel", "    principal in resource.owner &&\n    principal.organization == resource.organization\n", "    principal in resource.owner\n"),
-    ("owner.share_manage_channel", "    principal in resource.owner &&\n    principal.organization", "    principal.organization"),
-    ("owner.share_manage_channel", "    principal in resource.owner &&\n    principal.organization == resource.organization\n", "    principal in resource.owner\n"),
-    ("owner.share_manage", "    principal.organization == resource.organization &&\n", ""),
-    ("owner.share_manage", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
-    ("owner.share_manage", "    principal in resource.owner &&\n", ""),
-    ("owner.unshare", "    principal.organization == resource.organization &&\n", ""),
-    ("owner.unshare", "    principal in resource.owner &&\n", ""),
-    ("owner.shares", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
-    ("owner.share", "    context.target.bindingOwner == principal.id &&\n", ""),
-    ("owner.share", "    !resource.deleted &&\n", ""),
-    ("owner.share", "    context.target.organization == principal.organization &&\n", ""),
-    ("owner.share", "        action: \"conversation.read\",\n", "        action: \"conversation.serve\",\n"),
+const MUTANTS: &[(&str, &str, &str, &str)] = &[
+    ("share.read", "reads-while-it-lasts", "    !resource.deleted &&\n", ""),
+    ("share.read", "reads-while-it-lasts", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.read", "reads-while-it-lasts", "    principal.organization == resource.organization &&\n", ""),
+    ("share.read", "reads-while-it-lasts", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.comment", "comment-needs-comment", "contains(\"comment\")", "contains(\"read\")"),
+    ("share.comment", "comment-needs-comment", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.comment", "comment-needs-comment", "    !resource.deleted &&\n", ""),
+    ("share.drive", "drive-needs-use-and-a-key", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.drive", "drive-needs-use-and-a-key", "contains(\"drive\")", "contains(\"comment\")"),
+    ("share.drive", "drive-needs-use-and-a-key", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.drive", "drive-needs-use-and-a-key", "    principal.organization == resource.organization &&\n", ""),
+    ("share.drive", "drive-needs-use-and-a-key", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.drive", "drive-needs-use-and-a-key", "    !resource.deleted &&\n", ""),
+    ("share.ask_answer", "answered-by-its-person", "    resource.askedOf == principal.id &&\n", ""),
+    ("share.ask_answer", "answered-by-its-person", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.ask_answer", "answered-by-its-person", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.ask_answer", "answered-by-its-person", "    principal.organization == resource.organization &&\n", ""),
+    ("share.ask_answer", "answered-by-its-person", "    !resource.deleted &&\n", ""),
+    ("share.member_only", "former-member-holds-nothing", "!(context has memberNow && context.memberNow)", "!(context has memberNow)"),
+    ("share.turn_tools", "turn-tools-follow-the-share", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.turn_tools", "turn-tools-follow-the-share", "contains(\"drive\")", "contains(\"comment\")"),
+    ("share.turn_tools", "turn-tools-follow-the-share", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.turn_tools", "turn-tools-follow-the-share", "    !resource.deleted &&\n", ""),
+    ("owner.share_grant", "owner-shares", "    !(context.request.grantee.kind == \"person\" &&\n      context.request.grantee.id == principal.id) &&\n", ""),
+    ("owner.share_grant", "deleted-chat", "    !resource.deleted\n", "    true\n"),
+    ("owner.share_grant", "owner-shares", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("owner.share_grant", "owner-shares", "    principal.organization == resource.organization &&\n", ""),
+    ("owner.share_grant", "sharee-cannot-share", "    principal in resource.owner &&\n", ""),
+    ("owner.share_grant_channel", "owner-shares", "    !(context.request.grantee.kind == \"person\" &&\n      context.request.grantee.id == principal.id) &&\n", ""),
+    ("owner.share_grant_channel", "sharee-cannot-share", "    principal in resource.owner &&\n    principal.organization", "    principal.organization"),
+    ("owner.share_grant_channel", "owner-shares", "    principal in resource.owner &&\n    principal.organization == resource.organization\n", "    principal in resource.owner\n"),
+    ("owner.share_manage_channel", "sharee-cannot-share", "    principal in resource.owner &&\n    principal.organization", "    principal.organization"),
+    ("owner.share_manage_channel", "owner-shares", "    principal in resource.owner &&\n    principal.organization == resource.organization\n", "    principal in resource.owner\n"),
+    ("owner.share_manage", "owner-shares", "    principal.organization == resource.organization &&\n", ""),
+    ("owner.share_manage", "owner-shares", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
+    ("owner.share_manage", "sharee-cannot-share", "    principal in resource.owner &&\n", ""),
+    ("owner.unshare", "owner-shares", "    principal.organization == resource.organization &&\n", ""),
+    ("owner.unshare", "sharee-cannot-share", "    principal in resource.owner &&\n", ""),
+    ("owner.shares", "owner-shares", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
+    ("owner.share", "paired-reader-share", "    context.target.bindingOwner == principal.id &&\n", ""),
+    ("owner.share", "paired-reader-share", "    !resource.deleted &&\n", ""),
+    ("owner.share", "paired-reader-share", "    context.target.organization == principal.organization &&\n", ""),
+    ("owner.share", "paired-reader-share", "        action: \"conversation.read\",\n", "        action: \"conversation.serve\",\n"),
+    ("share.read", "reads-while-it-lasts", "    principal in context.share.subject &&\n", ""),
+    ("share.comment", "comment-needs-comment", "    principal in context.share.subject &&\n", ""),
+    ("share.comment", "comment-needs-comment", "    principal.organization == resource.organization &&\n", ""),
+    ("share.comment", "comment-needs-comment", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.drive", "drive-needs-use-and-a-key", "    principal in context.share.subject &&\n", ""),
+    ("share.ask_answer", "answered-by-its-person", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.ask_answer", "answered-by-its-person", "    principal in context.share.subject &&\n", ""),
+    ("share.turn_tools", "turn-tools-follow-the-share", "    principal.organization == resource.organization &&\n", ""),
+    ("share.turn_tools", "turn-tools-follow-the-share", "    principal in context.share.subject &&\n", ""),
+    ("owner.shares", "owner-shares", "    principal.organization == resource.organization &&\n", ""),
+    ("owner.shares", "owner-shares", "    principal in resource.owner &&\n", ""),
+    ("owner.unshare", "owner-shares", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
 ];
 
 const EQUIVALENT: &[(&str, &str, &str, &str)] = &[
@@ -820,12 +934,12 @@ fn mutate(policy: &str, from: &str, to: &str) -> String {
 
 #[test]
 fn every_shares_mutant_breaks_a_row_and_every_policy_has_one() {
-    for (policy, from, to) in MUTANTS {
+    for (policy, guarded, from, to) in MUTANTS {
         let broken = disagreements(&mutate(policy, from, to))
             .unwrap_or_else(|error| panic!("{policy} {from:?} does not validate: {error}"));
         assert!(
-            !broken.is_empty(),
-            "no row catches {policy} without {from:?}"
+            broken.contains(guarded),
+            "no {guarded} row catches {policy} without {from:?}, only {broken:?}"
         );
     }
     for (policy, from, to, why) in EQUIVALENT {

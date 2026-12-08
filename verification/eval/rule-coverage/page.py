@@ -9,17 +9,19 @@ from spec_test.types import VerificationType
 from spec_test.verifier import SpecVerifier
 
 STEP = re.compile(r"^\d{3} ([A-Za-z][A-Za-z0-9-]*)\b")
-RANK = {"passed": 0, "unknown": 1, "skipped": 2, "failed": 3}
 SHOWN = {"passed": "passing", "failed": "failing", "unknown": "unknown", "skipped": "not reached"}
 MIXED = "a [model] requirement names model rules, not scenarios"
 MIXED_TOO = "model rules belong to a [model] requirement"
 
 
 def scenario_state(checks, tagged):
-    if not checks:
-        return "not reached" if tagged else "missing"
-    worst = max((check.status for check in checks), key=lambda status: RANK.get(status, 1))
-    return SHOWN.get(worst, worst)
+    statuses = {check.status for check in checks}
+    for status in ("failed", "unknown", "passed", "skipped"):
+        if status in statuses:
+            return SHOWN[status]
+    if statuses:
+        return "unknown"
+    return "not reached" if tagged else "missing"
 
 
 def step_outcomes(results):
@@ -47,7 +49,8 @@ def render(report, parse_errors, tags, steps, revision, refused):
     for result in code:
         by_scenario = {}
         for check in result.evidence:
-            by_scenario.setdefault(check.scenario, []).append(check)
+            if check.kind == "test" and (revision is None or check.source_revision == revision):
+                by_scenario.setdefault(check.scenario, []).append(check)
         for scenario in result.spec.required_scenarios:
             state = scenario_state(by_scenario.get(scenario, []), (result.spec.id, scenario) in tagged)
             counts[state] = counts.get(state, 0) + 1
@@ -57,6 +60,7 @@ def render(report, parse_errors, tags, steps, revision, refused):
     mixed = sorted({e.split(":")[0] for e in parse_errors if MIXED in e or MIXED_TOO in e})
     broken = [e for e in parse_errors if MIXED not in e and MIXED_TOO not in e]
     untagged = sorted(kind for kind in steps if kind not in tags)
+    ran = [kind for kind in steps if steps[kind] - {"not reached"}]
     out = [
         "# Rule coverage from conversation stress",
         "",
@@ -69,14 +73,15 @@ def render(report, parse_errors, tags, steps, revision, refused):
         "only where a reviewed tag in `verification/eval/rule-coverage/stress-tags.json` names the "
         "failure message that checks it. Missing means no check in the receipts read here "
         "(Rust `spec_` tests and model controls from the rule evidence step, and stress) names "
-        "the scenario; not reached means a tagged step did not run.",
+        "the scenario; not reached means a tagged step did not run. A scenario passes when a check "
+        "of this revision passed and none failed; the rule's own verdict is spec-test's.",
         "",
         f"- Rules checked by code: {len(code)}, fully passing: {whole}.",
         f"- Their required scenarios: {sum(counts.values())}: "
         + ", ".join(f"{n} {state}" for state, n in sorted(counts.items())) + ".",
         f"- Model and property rules, which stress cannot credit: {len(outside)}.",
         f"- Feature files not read: {len(mixed) + len(broken)}.",
-        f"- Stress steps that back no rule: {len(untagged)} of {len(steps)} run.",
+        f"- Stress steps that back no rule: {len(untagged)} of the {len(steps)} planned ({len(ran)} ran).",
         "",
         "## Rules checked by code",
         "",

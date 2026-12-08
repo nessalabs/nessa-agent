@@ -34,8 +34,9 @@ Sources, each quoted where a rule below rests on it:
   `drive`. So every share reads.
 - Rows marked "to sign" in the table below are the places where no source
   above decides the answer, or two sources disagree. The table tests assert
-  what the policy does today; a signed row that disagrees becomes a change to
-  the policy, not to the row.
+  what the policy does today for D1 and D6 to D12; D2 to D5 are read from the
+  rule text, since no test can set up their case yet. A signed row that
+  disagrees becomes a change to the policy, not to the row.
 
 ## Requirements
 
