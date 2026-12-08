@@ -17,7 +17,7 @@ import { agentFault } from "./agents.ts"
 import { NotReachedError } from "./api.ts"
 import { faultCapability, seededRandom } from "./chaos.ts"
 import { checkRule, checkScenario } from "./junit.ts"
-import { withWorld, type StartWorld } from "./story.ts"
+import { type CheckRun, withWorld } from "./story.ts"
 
 export const MAX_ACTION_KINDS = 6
 
@@ -183,11 +183,7 @@ async function drive(
 
 export async function runModel(
   run: ModelRun,
-  options: {
-    readonly chaos: ChaosProfile
-    readonly seed: number
-    readonly start: StartWorld
-  },
+  options: CheckRun,
 ): Promise<readonly ModelRunCase[]> {
   const invariants = [...run.invariants, ...run.atEnd]
   const outcome = await withWorld({
@@ -196,6 +192,7 @@ export async function runModel(
     chaos: options.chaos,
     seed: options.seed,
     start: options.start,
+    abort: options.abort,
     body: (context) => drive(run, context, options.chaos),
   })
   const suffix = `(model run ${run.name}, seed ${options.seed})`

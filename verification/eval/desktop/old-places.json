@@ -64,6 +64,13 @@
     "note": "AMBIGUOUS"
   },
   {
+    "path": "scripts/mcp-test-server/boat-local-files.mjs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop fixture (Boat local files)"
+  },
+  {
     "path": "scripts/mcp-test-server/boat-local-files.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -76,6 +83,13 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with http-server.mjs; mock-agents/eval self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/panel-pin.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with panel-pin.mjs; mock-agents/eval self-test"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/stress/desktop.mjs",
@@ -108,6 +122,64 @@
     "phase": "A4",
     "replacement": "deleted with module",
     "note": "AMBIGUOUS"
+  },
+  {
+    "path": "scripts/workspaces/approvals.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with boat-e2e.mjs"
+  },
+  {
+    "path": "scripts/workspaces/approvals.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with approvals.mjs"
+  },
+  {
+    "path": "scripts/workspaces/boat-e2e.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (cloud box on Boat: VM assignment, workspace across stop and resume, local-file approval, delegation)",
+    "note": "opt-in by hand against a real Boat account; no workflow or legacy.json runs it"
+  },
+  {
+    "path": "scripts/workspaces/boat-sign-in-live.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (sign in with Boat, connect and disconnect)",
+    "note": "opt-in by hand against a real Boat account; no workflow or legacy.json runs it"
+  },
+  {
+    "path": "scripts/workspaces/cleanup.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with boat-e2e.mjs"
+  },
+  {
+    "path": "scripts/workspaces/cleanup.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with cleanup.mjs"
+  },
+  {
+    "path": "scripts/workspaces/evidence.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with boat-e2e.mjs"
+  },
+  {
+    "path": "scripts/workspaces/evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with evidence.mjs"
   },
   {
     "path": "verification/conversation/README.md",
@@ -1228,13 +1300,6 @@
     "note": "AMBIGUOUS: provider-alpha.md is a provider note"
   },
   {
-    "path": "verification/conversation/user-flow-ordering.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/conversation/vite.config.ts",
     "kind": "fixture",
     "area": "desktop",
@@ -1243,13 +1308,6 @@
   },
   {
     "path": "verification/desktop/fixtures/alpha-stress/reply.json",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/app-review/main.tsx",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1312,13 +1370,6 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/fixtures/message-sync/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/desktop/fixtures/message-sync/vite.config.ts",
     "kind": "fixture",
     "area": "desktop",
@@ -1340,20 +1391,6 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/fixtures/panel-list-follow/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/published-files/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/desktop/fixtures/resource-read/index.html",
     "kind": "fixture",
     "area": "desktop",
@@ -1369,13 +1406,6 @@
   },
   {
     "path": "verification/desktop/fixtures/send-failure/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/settings-action-owners/main.tsx",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1404,27 +1434,6 @@
   },
   {
     "path": "verification/desktop/fixtures/terminal-resume/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/transcript-notes/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/transcript-unreadable/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/user-attachments/main.tsx",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1529,6 +1538,13 @@
     "replacement": "eval/desktop shot runner (keep CLI for visual-coherence-review agent)"
   },
   {
+    "path": "verification/desktop/scripts/columns.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
     "path": "verification/desktop/scripts/committed-transcript.mjs",
     "kind": "check",
     "area": "desktop",
@@ -1555,6 +1571,13 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "eval/desktop demo story or tools (ambiguous: `pnpm demo` is a presenter tool, not a test)"
+  },
+  {
+    "path": "verification/desktop/scripts/fixtures/resume-probe.sh",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "fixture in eval/desktop (terminal resume)"
   },
   {
     "path": "verification/desktop/scripts/focus.mjs",
@@ -1641,6 +1664,13 @@
     "replacement": "helper in eval/desktop"
   },
   {
+    "path": "verification/desktop/scripts/lib/apps.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/apps.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
     "path": "verification/desktop/scripts/lib/coherence-screens.mjs",
     "kind": "helper",
     "area": "desktop",
@@ -1662,11 +1692,46 @@
     "replacement": "deleted with lib/coherence.mjs (eval/desktop self-test if logic survives)"
   },
   {
+    "path": "verification/desktop/scripts/lib/columns-held.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with columns; re-home assertion as eval/desktop story or eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/compact-glass.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with window chrome; re-home assertion as eval/desktop story or eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-plan.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
     "path": "verification/desktop/scripts/lib/demo-plan.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/demo-plan.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-seed.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-tour.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with demo-plan/demo-seed; re-home assertion as eval/desktop story or eval core self-test"
   },
   {
     "path": "verification/desktop/scripts/lib/demo-window.mjs",
@@ -1683,6 +1748,13 @@
     "replacement": "deleted with lib/demo-window.mjs (eval/desktop self-test if logic survives)"
   },
   {
+    "path": "verification/desktop/scripts/lib/fake-github.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/fake-github.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
     "path": "verification/desktop/scripts/lib/fd-targets.mjs",
     "kind": "helper",
     "area": "desktop",
@@ -1695,6 +1767,13 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/fd-targets.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/flat-surface.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with workspace; re-home assertion as eval/desktop story or eval core self-test"
   },
   {
     "path": "verification/desktop/scripts/lib/hover-state.mjs",
@@ -1767,6 +1846,27 @@
     "replacement": "deleted with lib/pane-settlement.mjs (eval/desktop self-test if logic survives)"
   },
   {
+    "path": "verification/desktop/scripts/lib/reduced-motion.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with shape-sampler/drag; re-home assertion as eval/desktop story or eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/resource-read-evidence.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/resource-read-liveness.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with resource-read-*; re-home assertion as eval/desktop story or eval core self-test"
+  },
+  {
     "path": "verification/desktop/scripts/lib/review-notices.mjs",
     "kind": "helper",
     "area": "desktop",
@@ -1809,11 +1909,25 @@
     "replacement": "deleted with lib/session-row-menu.mjs (eval/desktop self-test if logic survives)"
   },
   {
+    "path": "verification/desktop/scripts/lib/session-row-target.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
+  },
+  {
     "path": "verification/desktop/scripts/lib/settings-tabs.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/settings-tabs.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/settings.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "helper in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/lib/startup-sample.mjs",
@@ -1830,6 +1944,13 @@
     "replacement": "deleted with lib/startup-sample.mjs (eval/desktop self-test if logic survives)"
   },
   {
+    "path": "verification/desktop/scripts/lib/stress-paired-catalogue.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/stress-paired-catalogue.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
     "path": "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
     "kind": "helper",
     "area": "desktop",
@@ -1838,11 +1959,32 @@
     "note": "split out of its parent file: stress helpers only desktop files use"
   },
   {
+    "path": "verification/desktop/scripts/lib/stress-upgrade.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/stress-upgrade.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
     "path": "verification/desktop/scripts/lib/tunnel-restart-observation.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with tunnel step; re-home assertion as eval/desktop story or eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/voice-fixture-evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with lib/voice-fixture-evidence.mjs (eval/desktop self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/webhook-deadline.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "deleted with webhook step / gateway-stack; re-home assertion as eval/desktop story or eval core self-test"
   },
   {
     "path": "verification/desktop/scripts/linked-devices.mjs",
@@ -1948,13 +2090,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/perf-budget.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "perf story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/published-files.mjs",
@@ -2406,6 +2541,13 @@
     "replacement": "story in eval/desktop"
   },
   {
+    "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop"
+  },
+  {
     "path": "verification/desktop/scripts/stress-steps/wideIndex.mjs",
     "kind": "step",
     "area": "desktop",
@@ -2477,13 +2619,6 @@
   },
   {
     "path": "verification/desktop/scripts/vault.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/widgets.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",

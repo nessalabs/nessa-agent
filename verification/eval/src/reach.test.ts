@@ -23,12 +23,18 @@ const graph: CrateGraph = {
     { name: "nessa-conversation", dir: "crates/nessa-conversation" },
     { name: "nessa-issues", dir: "crates/nessa-issues" },
     { name: "nessa-app", dir: "src-tauri" },
+    { name: "nessa-window", dir: "crates/nessa-window" },
+    { name: "nessa-rules", dir: "crates/nessa-rules" },
+    { name: "nessa-server", dir: "crates/nessa-server" },
   ],
   dependents: new Map([
     ["nessa-types", new Set(["nessa-conversation"])],
     ["nessa-conversation", new Set<string>()],
     ["nessa-issues", new Set<string>()],
     ["nessa-app", new Set<string>()],
+    ["nessa-window", new Set(["nessa-app"])],
+    ["nessa-rules", new Set(["nessa-server"])],
+    ["nessa-server", new Set<string>()],
   ]),
 }
 
@@ -54,6 +60,20 @@ describe("which areas a change reaches", () => {
         ["nessa-conversation", "crates/nessa-types/src/lib.rs"],
       ],
     )
+  })
+
+  test("a crate no reach.json lists, and no listed crate uses, reaches every area", () => {
+    for (const file of [
+      "crates/nessa-server/src/main.rs",
+      "crates/nessa-rules/src/lib.rs",
+    ])
+      assert.deepEqual(areas([file]).sort(), [...AREAS].sort(), file)
+    assert.equal(
+      selectAreas(reaches, ["crates/nessa-rules/src/lib.rs"], graph).get("issues"),
+      "crates/nessa-rules/src/lib.rs is in nessa-rules, which no reach.json lists, nor any crate using it",
+    )
+    assert.deepEqual(areas(["crates/nessa-window/src/lib.rs"]), ["desktop"])
+    assert.deepEqual(areas(["crates/nessa-types/src/lib.rs"]), ["turns"])
   })
 
   test("a path reaches an area by folder prefix or exact file, never by substring", () => {

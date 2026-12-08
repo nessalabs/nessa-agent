@@ -99,6 +99,8 @@ export const STRESS_RUNNER = "verification/desktop/scripts/conversation-stress.m
 
 export const PAIR_RUNNER = "verification/desktop/scripts/two-replica.mjs"
 
+export const SCRIPTED_RUNNER = "verification/desktop/scripts/scripted-e2e.mjs"
+
 export const CHAOS_RUNNERS = {
   conversation: {
     path: "verification/desktop/scripts/conversation-chaos.mjs",

@@ -79,42 +79,7 @@
     "replacement": "eval/turns golden capture story"
   },
   {
-    "path": "verification/desktop/fixtures/approval-deadline/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
     "path": "verification/desktop/fixtures/approval-deadline/state.ts",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/mode-publication/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/native-hooks-on/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/provider-sign-in/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/provider-sign-in/panel.tsx",
     "kind": "fixture",
     "area": "turns",
     "phase": "A1",
@@ -163,20 +128,6 @@
     "replacement": "fixture page in eval/turns"
   },
   {
-    "path": "verification/desktop/fixtures/turn-outcomes/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/usage-limit/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/approval-deadline.mjs",
     "kind": "check",
     "area": "turns",
@@ -210,6 +161,20 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "deleted with lib/raise-evidence.mjs (eval/turns self-test if logic survives)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-access-refusals.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with stress-review-answers / refused-access; re-home assertion as eval/turns story or eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-close.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "turns",
+    "phase": "A1",
+    "replacement": "deleted with lib/stress-close.mjs (eval/turns self-test if logic survives)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-native-context.mjs",
@@ -674,14 +639,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "eval/turns helper"
-  },
-  {
-    "path": "verification/hook-behavior/hook_cmd.py",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns fixture",
-    "note": "AMBIGUOUS: crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs reads hook_cmd.py"
   },
   {
     "path": "verification/hook-behavior/lib.sh",

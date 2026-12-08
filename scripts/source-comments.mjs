@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process"
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { extname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Linter } from "eslint"
 import tseslint from "typescript-eslint"
 
+import { rustCommentRanges } from "./architecture/without-comments.mjs"
 import { noProseComments } from "./eslint/no-prose-comments.mjs"
 
 export const cleanRust = [
@@ -160,57 +161,9 @@ export const eslintFiles = cleanScripts.map((path) =>
 const keptRust = /^\/\/\s*SAFETY:/u
 
 function rustComments(text) {
-  const found = []
-  let i = 0
-  const n = text.length
-  while (i < n) {
-    const c = text[i]
-    const next = text[i + 1]
-    if (c === "/" && next === "/") {
-      const end = text.indexOf("\n", i)
-      const stop = end === -1 ? n : end
-      if (!keptRust.test(text.slice(i, stop))) found.push([i, stop])
-      i = stop
-    } else if (c === "/" && next === "*") {
-      let depth = 1
-      let j = i + 2
-      while (j < n && depth > 0) {
-        if (text[j] === "/" && text[j + 1] === "*") {
-          depth += 1
-          j += 2
-        } else if (text[j] === "*" && text[j + 1] === "/") {
-          depth -= 1
-          j += 2
-        } else j += 1
-      }
-      found.push([i, j])
-      i = j
-    } else if (
-      (c === "r" || (c === "b" && next === "r")) &&
-      /^b?r#*"/u.test(text.slice(i, i + 260)) &&
-      !/[A-Za-z0-9_]/u.test(text[i - 1] ?? "")
-    ) {
-      const head = /^b?r(#*)"/u.exec(text.slice(i))
-      const close = `"${head[1]}`
-      const end = text.indexOf(close, i + head[0].length)
-      i = end === -1 ? n : end + close.length
-    } else if (c === '"') {
-      let j = i + 1
-      while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
-      i = j + 1
-    } else if (c === "'") {
-      if (next === "\\") {
-        const end = text.indexOf("'", i + 3)
-        i = end === -1 ? n : end + 1
-      } else if (
-        text[i + 2] === "'" ||
-        (next && next.codePointAt(0) > 0xffff && text[i + 3] === "'")
-      ) {
-        i = text.indexOf("'", i + 2) + 1
-      } else i += 1
-    } else i += 1
-  }
-  return found
+  return rustCommentRanges(text).filter(
+    ([start, end]) => !keptRust.test(text.slice(start, end)),
+  )
 }
 
 function cssComments(text) {
@@ -332,7 +285,7 @@ export function strip(text, ranges, keepLine = () => true) {
 function tracked(prefixes, kind) {
   return execFileSync("git", ["ls-files", "--", ...prefixes], { encoding: "utf8" })
     .split("\n")
-    .filter((path) => path.endsWith(kind))
+    .filter((path) => path.endsWith(kind) && existsSync(path))
 }
 
 export function cleanFiles() {

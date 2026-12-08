@@ -7,6 +7,7 @@ import {
   AREA_PHASE,
   AREAS,
   areaLegacyList,
+  CHAOS_RUNNERS,
   areaOldPlaces,
   CENSUS_OLD_PLACES,
   CORE,
@@ -17,12 +18,14 @@ import {
   LEGACY_FIELDS,
   legacyPaths,
   PAIR_RUNNER,
+  RUN_ALL_DIR,
+  SCRIPTED_RUNNER,
   STEP_DIR,
   STEP_FIELDS,
   STRESS_RUNNER,
 } from "../../verification/eval/src/layout.ts"
 import { importedPaths } from "./imported-paths.mjs"
-import { withoutComments } from "./without-comments.mjs"
+import { withoutComments, withoutRustComments } from "./without-comments.mjs"
 
 export const OLD_PLACE_LISTS = [CENSUS_OLD_PLACES, ...AREAS.map(areaOldPlaces)]
 
@@ -57,6 +60,7 @@ export const MIXED_DIRECTORIES = {
   scripts: ["smoke-", "e2e-", "measure-", "chaos-"],
   "scripts/agents": ["smoke-"],
   "scripts/desktop": ["native-smoke-", "native-window-", "updater-harness"],
+  "scripts/workspaces": ["boat-", "approvals.", "cleanup.", "evidence."],
 }
 
 export const STEP_GATE = ["agent.mock", "world.window.chromium"]
@@ -271,13 +275,97 @@ function withoutHashComments(text) {
     .join("\n")
 }
 
-export function namedPaths(file, text) {
-  if (SOURCE.test(file))
-    return [
-      ...new Set([...relativeImports(file, text), ...repoPaths(withoutComments(text))]),
-    ]
+const HTML = /\.html?$/
+
+function withoutHtmlComments(text) {
+  return text.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, " "))
+}
+
+export function readableText(file, text) {
+  if (SOURCE.test(file)) return withoutComments(text)
+  if (file.endsWith(".rs")) return withoutRustComments(text)
+  if (HTML.test(file)) return withoutHtmlComments(text)
+  if (HASH_COMMENTS.test(file)) return withoutHashComments(text)
+  return text
+}
+
+const RELATIVE_STRING = /(["'`])(\.\.?\/[^"'`\s]*)\1/g
+
+const HTML_ATTRIBUTE = /\b(?:src|href)\s*=\s*["']([^"'#?]+)/g
+
+const MANIFEST_DIR = /env!\(\s*"CARGO_MANIFEST_DIR"\s*\)/g
+
+const CHAIN_STEP =
+  /^\s*\)?\s*\.(?:join\(\s*"([^"]*)"\s*\)|(parent)\(\)|(?:unwrap|to_path_buf|to_owned)\(\)|expect\(\s*"[^"]*"\s*\))/
+
+const CONCATENATED = /^\s*,\s*"(\/[^"]*)"/
+
+const JOINED = /\.join\(\s*"([^"]+)"\s*\)/g
+
+function plainPath(path) {
+  return !/[*${}%]/.test(path) && path !== ""
+}
+
+function joined(folder, path) {
+  return posix.normalize(posix.join(folder, path))
+}
+
+function manifestFolders(text, crateRoot) {
+  const folders = new Set([crateRoot])
+  const named = []
+  for (const match of text.matchAll(MANIFEST_DIR)) {
+    let rest = text.slice(match.index + match[0].length)
+    const concatenated = CONCATENATED.exec(rest)
+    if (concatenated) {
+      named.push(joined(crateRoot, `.${concatenated[1]}`))
+      continue
+    }
+    let path = crateRoot
+    for (let step = CHAIN_STEP.exec(rest); step; step = CHAIN_STEP.exec(rest)) {
+      if (step[1] !== undefined) path = joined(path, step[1])
+      else if (step[2] !== undefined) path = posix.dirname(path)
+      folders.add(path)
+      named.push(path)
+      rest = rest.slice(step[0].length)
+    }
+  }
+  return { folders: [...folders], named }
+}
+
+function manifestPaths(text, crateRoot) {
+  if (crateRoot === undefined || !text.includes("CARGO_MANIFEST_DIR")) return []
+  const { folders, named } = manifestFolders(text, crateRoot)
+  const paths = [...named]
+  for (const [, path] of text.matchAll(JOINED))
+    if (plainPath(path) && !path.startsWith("/"))
+      for (const folder of folders) paths.push(joined(folder, path))
+  return paths
+}
+
+function relativeCandidates(file, text, crateRoot) {
+  const folder = posix.dirname(file)
+  const candidates = [...text.matchAll(RELATIVE_STRING)]
+    .map((match) => match[2])
+    .filter(plainPath)
+    .map((path) => joined(folder, path))
+  if (HTML.test(file))
+    for (const [, value] of text.matchAll(HTML_ATTRIBUTE))
+      if (plainPath(value) && !/^(?:[a-z][\w+.-]*:|\/)/i.test(value))
+        candidates.push(joined(folder, value))
+  if (file.endsWith(".rs")) candidates.push(...manifestPaths(text, crateRoot))
+  return candidates
+}
+
+export function namedPaths(file, text, { known = () => false, crateRoot } = {}) {
+  const readable = readableText(file, text)
   return [
-    ...new Set(repoPaths(HASH_COMMENTS.test(file) ? withoutHashComments(text) : text)),
+    ...new Set([
+      ...(SOURCE.test(file) ? relativeImports(file, text) : []),
+      ...repoPaths(readable),
+      ...relativeCandidates(file, readable, crateRoot).filter(
+        (path) => !path.startsWith("../") && known(path),
+      ),
+    ]),
   ]
 }
 
@@ -309,11 +397,30 @@ export function scriptReferrer(name) {
   return `${PACKAGE}#scripts.${name}`
 }
 
-function referrers(sources, scripts) {
+export function crateRootOf(files) {
+  const manifests = new Set(
+    files.filter((file) => posix.basename(file) === "Cargo.toml").map(posix.dirname),
+  )
+  return (file) => {
+    for (let folder = posix.dirname(file); folder !== "."; folder = posix.dirname(folder))
+      if (manifests.has(folder)) return folder
+    return manifests.has(".") ? "." : undefined
+  }
+}
+
+function referrers(sources, scripts, { files = [], places = [] } = {}) {
+  const fileSet = new Set(files)
+  const placeOf = placeLookup(places)
+  const known = (path) => fileSet.has(path) || placeOf(path) !== undefined
+  const crateRoot = crateRootOf(files)
   const found = []
   for (const [file, text] of Object.entries(sources))
     if (readsReferences(file))
-      found.push({ referrer: file, file, named: namedPaths(file, text) })
+      found.push({
+        referrer: file,
+        file,
+        named: namedPaths(file, text, { known, crateRoot: crateRoot(file) }),
+      })
   for (const [name, command] of Object.entries(scripts))
     found.push({
       referrer: scriptReferrer(name),
@@ -332,11 +439,14 @@ function placeLookup(places) {
   return (file) => byPath.get(file) ?? folders.find(({ place }) => covers(place, file))
 }
 
-export function computedImporters(places, sources, scripts = {}) {
+export function computedImporters(places, sources, scripts = {}, files = []) {
   const placeOf = placeLookup(places)
   const importers = new Map()
   const failures = []
-  for (const { referrer, file, named } of referrers(sources, scripts)) {
+  for (const { referrer, file, named } of referrers(sources, scripts, {
+    files,
+    places,
+  })) {
     if (isPointer(file)) continue
     const own = placeOf(file)?.place
     for (const target of named) {
@@ -369,8 +479,8 @@ function sameList(left, right) {
   )
 }
 
-function referenceFailures(places, sources, scripts) {
-  const { importers, failures } = computedImporters(places, sources, scripts)
+function referenceFailures(places, files, sources, scripts) {
+  const { importers, failures } = computedImporters(places, sources, scripts, files)
   for (const { list, place } of places) {
     if (place.phase !== FINAL_PHASE) {
       if (place.importers !== undefined)
@@ -401,10 +511,13 @@ function folderSet(files) {
   return folders
 }
 
-function pointerFailures(files, sources, scripts) {
+function pointerFailures(places, files, sources, scripts) {
   const present = new Set([...files, ...folderSet(files)])
   const failures = []
-  for (const { referrer, file, named } of referrers(sources, scripts)) {
+  for (const { referrer, file, named } of referrers(sources, scripts, {
+    files,
+    places,
+  })) {
     if (!isPointer(file) || file.startsWith(`${WORKFLOWS}/`)) continue
     for (const target of named)
       if (!present.has(target))
@@ -461,10 +574,64 @@ function runsStress(command, runners) {
   )
 }
 
+const RUN =
+  /\b(?:node|tsx|python3?|bash|sh|swift)(?:\s+-[-\w]+)*\s+(?:\.\/)?((?:verification|scripts)\/[^\s"'`;|&()<>\\]+)/g
+
+export function runPaths(command) {
+  return [
+    ...new Set(
+      [...command.matchAll(RUN)].map(([, named]) => repoPath(named)).filter(Boolean),
+    ),
+  ]
+}
+
+export function scriptedChecks(text) {
+  const block = /^const checks = \[([\s\S]*?)^\]/m.exec(text ?? "")?.[1] ?? ""
+  return [...block.matchAll(/\bname: "([^"]+)"/g)].map(
+    (match) => `${RUN_ALL_DIR}/${match[1]}.mjs`,
+  )
+}
+
+function legacyNames(legacyLists, field) {
+  return new Set(
+    legacyLists.flatMap(({ list }) =>
+      Array.isArray(list?.[field])
+        ? list[field].filter((name) => typeof name === "string")
+        : [],
+    ),
+  )
+}
+
+function unlistedRuns(command, placeOf, legacyLists, sources) {
+  const checks = legacyNames(legacyLists, "checks")
+  const chaos = legacyNames(legacyLists, "chaos")
+  const chaosByPath = new Map(
+    Object.entries(CHAOS_RUNNERS).map(([name, runner]) => [runner.path, name]),
+  )
+  const problems = []
+  for (const path of runPaths(command)) {
+    if (placeOf(path) === undefined) continue
+    if (path === STRESS_RUNNER || path === PAIR_RUNNER) continue
+    if (chaosByPath.has(path)) {
+      if (!chaos.has(chaosByPath.get(path)))
+        problems.push(`runs ${path}, a chaos runner no legacy.json chaos lists`)
+    } else if (path === SCRIPTED_RUNNER) {
+      for (const check of scriptedChecks(sources[SCRIPTED_RUNNER]))
+        if (!checks.has(check))
+          problems.push(
+            `runs ${path}, which runs ${check}, which no legacy.json checks lists`,
+          )
+    } else if (!checks.has(path))
+      problems.push(`runs ${path}, an old check no legacy.json checks lists`)
+  }
+  return problems
+}
+
 function workflowFailures(places, files, sources, workflows, legacyLists, scripts) {
   const failures = []
   const fileSet = new Set(files)
   const guardedDirs = guardedDirectories(places)
+  const placeOf = placeLookup(places)
   const runners = stressRunners(scripts)
   const kinds = new Set(
     legacyLists.flatMap(({ list }) =>
@@ -492,6 +659,10 @@ function workflowFailures(places, files, sources, workflows, legacyLists, script
             `${where}: names ${named}, an old place that ${fileSet.has(named) ? "is not listed" : "does not exist"}; the change that deletes it also deletes this line`,
           )
       }
+      for (const problem of unlistedRuns(command, placeOf, legacyLists, sources))
+        failures.push(
+          `${where}: ${problem}; list it in its area's legacy.json, or delete this line with it`,
+        )
       if (!command.split("\n").some((run) => runsStress(run, runners))) return
       for (const kind of new Set(
         [...command.matchAll(/--only[\s=]+([\w,-]+)/g)].flatMap(([, value]) =>
@@ -592,8 +763,8 @@ export function oldPlaceFailures({
   failures.push(...guardFailures(places, files))
   failures.push(...additionFailures(places, base, stepsStillOpen(present)))
   failures.push(...legacyFailures(places, files, legacyLists, bridgeExists))
-  failures.push(...referenceFailures(places, sources, scripts))
-  failures.push(...pointerFailures(files, sources, scripts))
+  failures.push(...referenceFailures(places, files, sources, scripts))
+  failures.push(...pointerFailures(places, files, sources, scripts))
   failures.push(
     ...workflowFailures(places, files, sources, workflows, legacyLists, scripts),
   )

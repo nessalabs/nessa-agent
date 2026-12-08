@@ -8,18 +8,19 @@
     "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only enterprise steps use"
   },
   {
-    "path": "verification/desktop/fixtures/aws-setup/main.tsx",
-    "kind": "fixture",
+    "path": "scripts/scale/client-worker.mjs",
+    "kind": "helper",
     "area": "enterprise",
     "phase": "A2",
-    "replacement": "fixture page in eval/enterprise"
+    "replacement": "scale story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/fixtures/cost-limits/main.tsx",
-    "kind": "fixture",
+    "path": "scripts/scale/gateway-scale.mjs",
+    "kind": "runner",
     "area": "enterprise",
     "phase": "A2",
-    "replacement": "fixture page in eval/enterprise"
+    "replacement": "scale story in eval/enterprise",
+    "note": "gateway-scale.yml"
   },
   {
     "path": "verification/desktop/scripts/chaos-actions/egressRestart.mjs",
@@ -134,6 +135,13 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
+    "path": "verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "deleted with lib/enterprise-chaos-plan.mjs (eval/enterprise self-test if logic survives)"
+  },
+  {
     "path": "verification/desktop/scripts/lib/enterprise-org.mjs",
     "kind": "fake",
     "area": "enterprise",
@@ -141,7 +149,21 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
+    "path": "verification/desktop/scripts/lib/fake-model-provider.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "deleted with lib/fake-model-provider.mjs (eval/enterprise self-test if logic survives)"
+  },
+  {
     "path": "verification/desktop/scripts/lib/fake-oauth-rotating.mjs",
+    "kind": "fake",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "World fixture in eval/enterprise"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-oidc.mjs",
     "kind": "fake",
     "area": "enterprise",
     "phase": "A2",
@@ -170,6 +192,13 @@
   },
   {
     "path": "verification/desktop/scripts/lib/hosted-cell.mjs",
+    "kind": "starter",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "World fixture in eval/enterprise"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/hosted-gateway.mjs",
     "kind": "starter",
     "area": "enterprise",
     "phase": "A2",
@@ -212,6 +241,13 @@
   },
   {
     "path": "verification/desktop/scripts/lib/sandbox-netns-inside.mjs",
+    "kind": "helper",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "helper in eval/enterprise"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/shared-with-you.mjs",
     "kind": "helper",
     "area": "enterprise",
     "phase": "A2",
@@ -513,6 +549,13 @@
     "note": "pair step (two-replica.mjs)"
   },
   {
+    "path": "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
+    "kind": "step",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "story in eval/enterprise"
+  },
+  {
     "path": "verification/desktop/scripts/stress-steps/issueShare.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -557,6 +600,13 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
     "note": "STUB not built"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/orgLink.mjs",
+    "kind": "step",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/orgOffers.mjs",
@@ -627,6 +677,13 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/resourceShare.mjs",
+    "kind": "step",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "story in eval/enterprise"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
@@ -801,6 +858,13 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/teammateReach.mjs",
+    "kind": "step",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "story in eval/enterprise"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/teams.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",

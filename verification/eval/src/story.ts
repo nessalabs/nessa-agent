@@ -43,7 +43,24 @@ export type WorldRun<T> = {
   readonly chaos: ChaosProfile
   readonly seed: number
   readonly start: StartWorld
+  readonly abort?: AbortSignal
   body(context: CheckContext): Promise<T>
+}
+
+export class DeadlineError extends Error {}
+
+export function untilAborted<T>(work: Promise<T>, abort?: AbortSignal): Promise<T> {
+  if (abort === undefined) return work
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(new DeadlineError(String(abort.reason)))
+    if (abort.aborted) {
+      work.catch(() => {})
+      stop()
+      return
+    }
+    abort.addEventListener("abort", stop, { once: true })
+    work.then(resolve, reject).finally(() => abort.removeEventListener("abort", stop))
+  })
 }
 
 export type WorldOutcome<T> = {
@@ -52,14 +69,23 @@ export type WorldOutcome<T> = {
 }
 
 function message(error: unknown): string {
+  if (error instanceof DeadlineError) return error.message
   return error instanceof Error ? (error.stack ?? error.message) : String(error)
 }
 
 export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   let world: OwnedWorld
+  const starting = run.start({ ...run.shape, needs: run.needs, chaos: run.chaos })
   try {
-    world = await run.start({ ...run.shape, needs: run.needs, chaos: run.chaos })
+    world = await untilAborted(starting, run.abort)
   } catch (error) {
+    if (error instanceof DeadlineError) {
+      starting.then(
+        (late) => late.stop(),
+        () => {},
+      )
+      return { result: { status: "failed", message: error.message }, value: undefined }
+    }
     if (error instanceof NotReachedError)
       return {
         result: { status: "notReached", missing: error.missing },
@@ -89,7 +115,7 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   let failure: unknown
   let notReached: readonly Capability[] | undefined
   try {
-    value = await run.body(context)
+    value = await untilAborted(run.body(context), run.abort)
   } catch (error) {
     if (error instanceof NotReachedError) notReached = error.missing
     else failure = error
@@ -118,20 +144,21 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   return { result: { status: "passed" }, value }
 }
 
-export async function runStory(
-  check: Story,
-  options: {
-    readonly chaos: ChaosProfile
-    readonly seed: number
-    readonly start: StartWorld
-  },
-): Promise<CheckResult> {
+export type CheckRun = {
+  readonly chaos: ChaosProfile
+  readonly seed: number
+  readonly start: StartWorld
+  readonly abort?: AbortSignal
+}
+
+export async function runStory(check: Story, options: CheckRun): Promise<CheckResult> {
   const outcome = await withWorld({
     needs: check.needs,
     shape: check.world,
     chaos: options.chaos,
     seed: options.seed,
     start: options.start,
+    abort: options.abort,
     body: (context) => check.run(context),
   })
   return outcome.result

@@ -60,27 +60,49 @@ function matches(file: string, pattern: string): boolean {
   return prefix.endsWith("/") ? file.startsWith(prefix) : file === prefix
 }
 
+function closure(start: string, graph: CrateGraph): readonly string[] {
+  const seen = new Set([start])
+  const queue = [start]
+  while (queue.length > 0) {
+    const name = queue.pop() as string
+    for (const dependent of graph.dependents.get(name) ?? []) {
+      if (seen.has(dependent)) continue
+      seen.add(dependent)
+      queue.push(dependent)
+    }
+  }
+  return [...seen]
+}
+
+function changedMembers(
+  changed: readonly string[],
+  graph: CrateGraph,
+): ReadonlyMap<string, string> {
+  const members = new Map<string, string>()
+  for (const file of changed) {
+    const member = graph.members.find((each) => file.startsWith(`${each.dir}/`))
+    if (member && !members.has(member.name)) members.set(member.name, file)
+  }
+  return members
+}
+
 export function reachedCrates(
   changed: readonly string[],
   graph: CrateGraph,
 ): ReadonlyMap<string, string> {
   const reached = new Map<string, string>()
-  const queue: string[] = []
-  for (const file of changed) {
-    const member = graph.members.find((each) => file.startsWith(`${each.dir}/`))
-    if (!member || reached.has(member.name)) continue
-    reached.set(member.name, file)
-    queue.push(member.name)
-  }
-  while (queue.length > 0) {
-    const name = queue.pop() as string
-    for (const dependent of graph.dependents.get(name) ?? []) {
-      if (reached.has(dependent)) continue
-      reached.set(dependent, reached.get(name) as string)
-      queue.push(dependent)
-    }
-  }
+  for (const [name, file] of changedMembers(changed, graph))
+    for (const crate of closure(name, graph))
+      if (!reached.has(crate)) reached.set(crate, file)
   return reached
+}
+
+function listsCrate(reach: AreaReach, crate: string, graph: CrateGraph): boolean {
+  const dir = graph.members.find((each) => each.name === crate)?.dir
+  return (
+    reach.crates.includes(crate) ||
+    (dir !== undefined && reach.paths.some((pattern) => matches(`${dir}/`, pattern)))
+  )
 }
 
 function wholeBuild(file: string, graph: CrateGraph): boolean {
@@ -109,12 +131,20 @@ export function selectAreas(
     if (isArea(folder)) choose(folder, `${file} is in the area's folder`)
     else for (const area of AREAS) choose(area, `${file} is in the suite's core`)
   }
+  for (const [name, file] of changedMembers(changed, graph)) {
+    const crates = closure(name, graph)
+    if (crates.some((crate) => reaches.some((reach) => listsCrate(reach, crate, graph))))
+      continue
+    for (const area of AREAS)
+      choose(
+        area,
+        `${file} is in ${name}, which no reach.json lists, nor any crate using it`,
+      )
+  }
   const crates = reachedCrates(changed, graph)
   for (const reach of reaches) {
-    for (const crate of reach.crates) {
-      const file = crates.get(crate)
-      if (file !== undefined) choose(reach.area, `${file} reaches ${crate}`)
-    }
+    for (const [crate, file] of crates)
+      if (listsCrate(reach, crate, graph)) choose(reach.area, `${file} reaches ${crate}`)
     for (const file of changed)
       if (reach.paths.some((pattern) => matches(file, pattern)))
         choose(reach.area, `${file} is in the area's paths`)

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { after, describe, test } from "node:test"
@@ -12,16 +12,19 @@ import {
   discover,
   finalCases,
   inShard,
+  main,
   parseRunArgs,
   parseShard,
   plan,
   runChecks,
+  unmatchedOnly,
+  writeReceipts,
   type LoadedCheck,
   type Planned,
 } from "./run.ts"
 import { story, type StartWorld } from "./story.ts"
 import { realTimer } from "./time.ts"
-import { startWorld } from "./world.ts"
+import { type OwnedWorld, startWorld } from "./world.ts"
 
 const worldless = process.platform === "win32" && "the world runs on Linux and macOS"
 
@@ -34,6 +37,8 @@ const start: StartWorld = (options) =>
     timer: realTimer(),
     capabilities: systemCapabilityEnv(),
   })
+
+const sleep = realTimer().sleep
 
 const passing = story(
   { rule: "EVAL-001", scenario: "it-passes", needs: ["clock.real"] },
@@ -184,6 +189,7 @@ describe("runner", () => {
         return start(options)
       },
       seconds: () => 0,
+      sleep,
     })
     assert.equal(worlds, 0)
     assert.deepEqual(
@@ -205,6 +211,7 @@ describe("runner", () => {
       present: present(["agent.modelClient"]),
       start,
       seconds: () => clock.shift() ?? 9 * 60,
+      sleep,
     })
     assert.deepEqual(
       cases.map((entry) => entry.result.status),
@@ -311,6 +318,7 @@ describe("runner", () => {
         present: present(["agent.modelClient"]),
         start: counting,
         seconds: () => 0,
+        sleep,
       })
       assert.deepEqual(
         cases.map((entry) => [entry.rule, entry.kind, entry.result.status]),
@@ -340,7 +348,7 @@ describe("runner", () => {
       }
       const once = parseRunArgs(["--seed", "1"])
       const retried = parseRunArgs(["--seed", "1", "--retries", "1"])
-      const dependencies = { present: present([]), start, seconds: () => 0 }
+      const dependencies = { present: present([]), start, seconds: () => 0, sleep }
       const entry = (check: ReturnType<typeof flaky>) => [
         { area: "turns", path: join(root, "f.ts"), check, profile: "quiet" as const },
       ]
@@ -384,7 +392,7 @@ describe("runner", () => {
       const cases = await runChecks(
         [{ area: "turns", path: join(root, "m.ts"), check: run, profile: "quiet" }],
         parseRunArgs(["--seed", "1", "--retries", "1"]),
-        { present: present([]), start, seconds: () => 0 },
+        { present: present([]), start, seconds: () => 0, sleep },
       )
       const results = Object.fromEntries(
         cases.map((entry) => [entry.scenario, entry.result]),
@@ -432,7 +440,7 @@ describe("runner", () => {
       const cases = await runChecks(
         [{ area: "turns", path: join(root, "o.ts"), check: run, profile: "quiet" }],
         parseRunArgs(["--seed", "1", "--retries", "1"]),
-        { present: present([]), start, seconds: () => 0 },
+        { present: present([]), start, seconds: () => 0, sleep },
       )
       assert.equal(attempts, 2)
       assert.deepEqual(
@@ -444,4 +452,110 @@ describe("runner", () => {
       )
     },
   )
+})
+
+describe("a check that runs past its area's budget, and the receipts", () => {
+  const stopped: string[] = []
+  const fakeStart: StartWorld = async () =>
+    ({
+      stop: async () => {
+        stopped.push("stopped")
+        return { verdict: "pass", problems: [] }
+      },
+      person: () => {
+        throw new Error("no people")
+      },
+    }) as unknown as OwnedWorld
+
+  test("a running check is stopped at its area's remaining budget and fails over budget", async () => {
+    const waits: number[] = []
+    let reach = () => {}
+    const deadlineSleep = (ms: number, abort?: AbortSignal) => {
+      waits.push(ms)
+      return new Promise<void>((resolve) => {
+        reach = resolve
+        abort?.addEventListener("abort", () => resolve(), { once: true })
+      })
+    }
+    const hangs = story({ rule: "EVAL-007", scenario: "hangs", needs: [] }, async () => {
+      reach()
+      await new Promise(() => {})
+    })
+    const quick = story(
+      { rule: "EVAL-008", scenario: "quick", needs: [] },
+      async () => {},
+    )
+    const clock = [0, 0, 3 * 60, 3 * 60, 3 * 60]
+    const recorded: (readonly string[])[] = []
+    const cases = await runChecks(
+      [
+        { area: "issues", path: join(root, "q.ts"), check: quick, budgetMinutes: 8 },
+        { area: "issues", path: join(root, "h.ts"), check: hangs, budgetMinutes: 8 },
+      ].map((entry) => ({ ...entry, profile: "quiet" as const })),
+      parseRunArgs(["--seed", "1"]),
+      {
+        present: present([]),
+        start: fakeStart,
+        seconds: () => clock.shift() ?? 3 * 60,
+        sleep: deadlineSleep,
+        record: (sofar) => recorded.push(sofar.map((entry) => entry.result.status)),
+      },
+    )
+    assert.deepEqual(waits, [8 * 60 * 1000, 5 * 60 * 1000])
+    assert.deepEqual(recorded, [["passed"], ["passed", "failed"]])
+    assert.deepEqual(
+      [
+        cases[1].result.status,
+        cases[1].result.status === "failed" && cases[1].result.message,
+      ],
+      ["failed", "over budget: issues ran out of its 8 minutes while this check ran"],
+    )
+    assert.deepEqual(stopped, ["stopped", "stopped"])
+  })
+
+  test("receipts are rewritten whole, so what finished before a timeout is kept", () => {
+    const out = join(root, "receipts")
+    const one = {
+      suite: "eval.turns",
+      classname: "eval.turns.a",
+      rule: "EVAL-001" as const,
+      kind: "test" as const,
+      scenario: "it-passes",
+      title: "it passes",
+      seconds: 1,
+      result: { status: "passed" as const },
+    }
+    writeReceipts(out, 7, [])
+    assert.deepEqual(JSON.parse(readFileSync(join(out, "results.json"), "utf8")), {
+      seed: 7,
+      cases: [],
+    })
+    writeReceipts(out, 7, [one])
+    assert.equal(
+      JSON.parse(readFileSync(join(out, "results.json"), "utf8")).cases.length,
+      1,
+    )
+    assert.match(readFileSync(join(out, "junit.xml"), "utf8"), /EVAL-001/)
+  })
+})
+
+describe("--only", () => {
+  test("a filter that names no area, rule or check file is refused; an empty area is not", () => {
+    assert.deepEqual(
+      unmatchedOnly(entries, [
+        "turns",
+        "EVAL-001",
+        "a.ts",
+        "desktop",
+        "EVAL-999",
+        "typo",
+      ]),
+      ["EVAL-999", "typo"],
+    )
+  })
+
+  test("pnpm eval exits non-zero when --only matches nothing", async () => {
+    const code = await main(["--only", "no-such-check", "--out", join(root, "only")])
+    assert.equal(code, 2)
+  })
 })

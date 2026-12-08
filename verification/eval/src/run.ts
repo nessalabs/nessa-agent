@@ -14,14 +14,14 @@ import {
   type Presence,
 } from "./capabilities.ts"
 import { junit, passedOnRetry } from "./junit.ts"
-import { TIERS } from "./layout.ts"
+import { isArea, TIERS } from "./layout.ts"
 import { runModel, type ModelRunCase } from "./model-run.ts"
 import { systemProcesses } from "./process.ts"
 import { changedFiles, NOT_CHANGED, readReaches, selectAreas } from "./reach.ts"
 import { runStory, type StartWorld } from "./story.ts"
 import { type Engine, ENGINES, isEngine, readAreaPlan } from "./tiers.ts"
 import { readWorkspace } from "../../../scripts/ci-plan.mjs"
-import { realTimer } from "./time.ts"
+import { realTimer, type Timer } from "./time.ts"
 import { impliedNeeds, startWorld, stopWorldsOnInterrupt } from "./world.ts"
 
 export type RunOptions = {
@@ -142,6 +142,15 @@ export function matchesOnly(entry: LoadedCheck, only: readonly string[]): boolea
   )
 }
 
+export function unmatchedOnly(
+  entries: readonly LoadedCheck[],
+  only: readonly string[],
+): readonly string[] {
+  return only.filter(
+    (filter) => !isArea(filter) && !entries.some((entry) => matchesOnly(entry, [filter])),
+  )
+}
+
 function needsOf(check: Check) {
   return impliedNeeds({ ...check.world, needs: check.needs })
 }
@@ -204,6 +213,8 @@ export type RunDependencies = {
   readonly present: Presence
   readonly start: StartWorld
   readonly seconds: () => number
+  readonly sleep: Timer["sleep"]
+  readonly record?: (cases: readonly TaggedCase[]) => void
 }
 
 function suiteOf(entry: CheckFile) {
@@ -291,6 +302,101 @@ function overBudget(entry: Planned, spentSeconds: number): CheckResult | undefin
   }
 }
 
+function deadline(
+  entry: Planned,
+  spentSeconds: number,
+  sleep: Timer["sleep"],
+): { readonly signal?: AbortSignal; clear(): void } {
+  const budget = entry.budgetMinutes
+  if (budget === undefined) return { clear: () => {} }
+  const reached = new AbortController()
+  const cleared = new AbortController()
+  void sleep((budget * 60 - spentSeconds) * 1000, cleared.signal).then(() => {
+    if (!cleared.signal.aborted)
+      reached.abort(
+        `over budget: ${entry.area} ran out of its ${budget} minutes while this check ran`,
+      )
+  })
+  return { signal: reached.signal, clear: () => cleared.abort() }
+}
+
+async function runOne(
+  entry: Planned,
+  options: RunOptions,
+  dependencies: RunDependencies,
+  areaStarted: Map<string, number>,
+): Promise<readonly TaggedCase[]> {
+  const { suite, classname } = suiteOf(entry)
+  const check = entry.check
+  const tagged = (seconds: number) => (each: ReturnType<typeof everyCase>[number]) => ({
+    suite,
+    classname,
+    seconds,
+    ...each,
+  })
+  if (entry.unreached !== undefined)
+    return everyCase(check, {
+      status: "notReached",
+      missing: [],
+      reason: entry.unreached,
+    }).map(tagged(0))
+  const started = dependencies.seconds()
+  if (!areaStarted.has(entry.area)) areaStarted.set(entry.area, started)
+  const spent = started - (areaStarted.get(entry.area) as number)
+  const over = overBudget(entry, spent)
+  if (over) return everyCase(check, over).map(tagged(0))
+  const absent = missing(needsOf(check), dependencies.present)
+  if (absent.length > 0)
+    return everyCase(check, { status: "notReached", missing: absent }).map(
+      tagged(dependencies.seconds() - started),
+    )
+  const limit = deadline(entry, spent, dependencies.sleep)
+  const run = {
+    chaos: chaos.named(entry.profile),
+    seed: options.seed,
+    start: dependencies.start,
+    abort: limit.signal,
+  }
+  const retryable = () => limit.signal?.aborted !== true
+  try {
+    if (check.kind === "story") {
+      const { value, earlier } = await withRetries(
+        options.retries,
+        () => runStory(check, run),
+        (result) => result.status === "failed" && retryable(),
+      )
+      return [
+        {
+          suite,
+          classname,
+          rule: check.rule,
+          kind: "test",
+          scenario: check.scenario,
+          title: check.title,
+          seconds: dependencies.seconds() - started,
+          result: onRetry(value, earlier.length > 0),
+        },
+      ]
+    }
+    const { value, earlier } = await withRetries(
+      options.retries,
+      () => runModel(check, run),
+      (results) => results.some((each) => each.result.status === "failed") && retryable(),
+    )
+    const outcomes = finalCases(value, earlier)
+    const seconds = (dependencies.seconds() - started) / Math.max(1, outcomes.length)
+    return outcomes.map((outcome) => ({
+      suite,
+      classname,
+      kind: "property" as const,
+      seconds,
+      ...outcome,
+    }))
+  } finally {
+    limit.clear()
+  }
+}
+
 export async function runChecks(
   planned: readonly Planned[],
   options: RunOptions,
@@ -299,74 +405,23 @@ export async function runChecks(
   const cases: TaggedCase[] = []
   const areaStarted = new Map<string, number>()
   for (const entry of planned) {
-    const { suite, classname } = suiteOf(entry)
-    const check = entry.check
-    const tagged = (seconds: number) => (each: ReturnType<typeof everyCase>[number]) => ({
-      suite,
-      classname,
-      seconds,
-      ...each,
-    })
-    if (entry.unreached !== undefined) {
-      cases.push(
-        ...everyCase(check, {
-          status: "notReached",
-          missing: [],
-          reason: entry.unreached,
-        }).map(tagged(0)),
-      )
-      continue
-    }
-    const started = dependencies.seconds()
-    if (!areaStarted.has(entry.area)) areaStarted.set(entry.area, started)
-    const over = overBudget(entry, started - (areaStarted.get(entry.area) as number))
-    if (over) {
-      cases.push(...everyCase(check, over).map(tagged(0)))
-      continue
-    }
-    const absent = missing(needsOf(check), dependencies.present)
-    if (absent.length > 0) {
-      cases.push(
-        ...everyCase(check, { status: "notReached", missing: absent }).map(
-          tagged(dependencies.seconds() - started),
-        ),
-      )
-      continue
-    }
-    const run = {
-      chaos: chaos.named(entry.profile),
-      seed: options.seed,
-      start: dependencies.start,
-    }
-    if (check.kind === "story") {
-      const { value, earlier } = await withRetries(
-        options.retries,
-        () => runStory(check, run),
-        (result) => result.status === "failed",
-      )
-      cases.push({
-        suite,
-        classname,
-        rule: check.rule,
-        kind: "test",
-        scenario: check.scenario,
-        title: check.title,
-        seconds: dependencies.seconds() - started,
-        result: onRetry(value, earlier.length > 0),
-      })
-      continue
-    }
-    const { value, earlier } = await withRetries(
-      options.retries,
-      () => runModel(check, run),
-      (results) => results.some((each) => each.result.status === "failed"),
-    )
-    const outcomes = finalCases(value, earlier)
-    const seconds = (dependencies.seconds() - started) / Math.max(1, outcomes.length)
-    for (const outcome of outcomes)
-      cases.push({ suite, classname, kind: "property", seconds, ...outcome })
+    cases.push(...(await runOne(entry, options, dependencies, areaStarted)))
+    dependencies.record?.(cases)
   }
   return cases
+}
+
+export function writeReceipts(
+  out: string,
+  seed: number,
+  cases: readonly TaggedCase[],
+): void {
+  mkdirSync(out, { recursive: true })
+  writeFileSync(join(out, "junit.xml"), junit(cases))
+  writeFileSync(
+    join(out, "results.json"),
+    `${JSON.stringify({ seed, cases }, null, 2)}\n`,
+  )
 }
 
 export function summary(cases: readonly TaggedCase[]): string {
@@ -402,21 +457,25 @@ export async function main(argv: readonly string[]): Promise<number> {
   const release = stopWorldsOnInterrupt()
   try {
     const loaded = await Promise.all(discover().map(load))
+    const unmatched = unmatchedOnly(loaded, options.only)
+    if (unmatched.length > 0) {
+      process.stderr.write(
+        `eval: --only ${unmatched.join(", ")} matches no area, rule or check file\n`,
+      )
+      return 2
+    }
     const selected =
       options.changedFrom === undefined ? undefined : areasChanged(options.changedFrom)
     const planned = plan(loaded, options, evalRoot, selected)
     process.stderr.write(`eval: seed ${options.seed}, ${planned.length} checks\n`)
+    writeReceipts(options.out, options.seed, [])
     const cases = await runChecks(planned, options, {
       present: detect(systemCapabilityEnv()),
       start: (worldOptions) => startWorld(worldOptions),
       seconds: () => timer.now() / 1000,
+      sleep: timer.sleep,
+      record: (sofar) => writeReceipts(options.out, options.seed, sofar),
     })
-    mkdirSync(options.out, { recursive: true })
-    writeFileSync(join(options.out, "junit.xml"), junit(cases))
-    writeFileSync(
-      join(options.out, "results.json"),
-      `${JSON.stringify({ seed: options.seed, cases }, null, 2)}\n`,
-    )
     for (const entry of cases) {
       const status = entry.result.status
       const why =

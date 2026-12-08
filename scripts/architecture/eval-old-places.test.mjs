@@ -1,12 +1,18 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { registry } from "../../verification/eval/src/capabilities.ts"
-import { PAIR_RUNNER, STRESS_RUNNER } from "../../verification/eval/src/layout.ts"
+import {
+  CHAOS_RUNNERS,
+  PAIR_RUNNER,
+  SCRIPTED_RUNNER,
+  STRESS_RUNNER,
+} from "../../verification/eval/src/layout.ts"
 import {
   baseLists,
   baseRef,
   comparesBase,
   computedImporters,
+  crateRootOf,
   isPointer,
   namedPaths,
   oldPlaceFailures,
@@ -16,6 +22,8 @@ import {
   readsReferences,
   relativeImports,
   resolvedCommand,
+  runPaths,
+  scriptedChecks,
   shippedByRepo,
   SOURCE_COMMENTS,
   STRESS_PLAN,
@@ -728,6 +736,93 @@ test("named paths come from imports, URL forms and repo-relative strings, not co
   )
 })
 
+test("relative path strings resolve against the referring file's folder and count only when they exist", () => {
+  const known = (path) =>
+    [
+      "verification/desktop/scripts/example-widgets.mjs",
+      "scripts/smoke-example.mjs",
+    ].includes(path)
+  assert.deepEqual(
+    namedPaths(
+      "verification/desktop/scripts/lib/example.test.mjs",
+      [
+        'const a = join(here, "../example-widgets.mjs")',
+        'const b = join(here, "../gone.mjs")',
+        "const c = `../${name}.mjs`",
+        'const d = "../../../../../outside.mjs"',
+      ].join("\n"),
+      { known },
+    ),
+    ["verification/desktop/scripts/example-widgets.mjs"],
+  )
+  assert.deepEqual(
+    namedPaths("scripts/tool.py", 'open("./smoke-example.mjs")\n# open("./x.mjs")', {
+      known,
+    }),
+    ["scripts/smoke-example.mjs"],
+  )
+})
+
+test("an HTML page names what its src and href attributes load, and its comments are not read", () => {
+  const page = "verification/desktop/fixtures/example/index.html"
+  const known = (path) =>
+    [
+      "verification/desktop/fixtures/example/main.tsx",
+      "verification/desktop/fixtures/example/style.css",
+      "verification/desktop/fixtures/example/old.tsx",
+    ].includes(path)
+  assert.deepEqual(
+    namedPaths(
+      page,
+      [
+        '<script type="module" src="./main.tsx"></script>',
+        '<link rel="stylesheet" href="style.css" />',
+        '<a href="https://example.com/x.html">x</a>',
+        '<!-- <script src="./old.tsx"></script> -->',
+      ].join("\n"),
+      { known },
+    ).sort(),
+    [
+      "verification/desktop/fixtures/example/main.tsx",
+      "verification/desktop/fixtures/example/style.css",
+    ],
+  )
+})
+
+test("a Rust path joined after CARGO_MANIFEST_DIR resolves against the crate root, and comments are not read", () => {
+  const files = [
+    "crates/x/Cargo.toml",
+    "crates/x/tests/a/b.rs",
+    "scripts/mcp-test-server/scenarios/example-reply.json",
+    "scripts/mcp-test-server/example-server.mjs",
+    "verification/hook-behavior/example_cmd.py",
+    "verification/desktop/scripts/example-runner.mjs",
+  ]
+  const crateRoot = crateRootOf(files)("crates/x/tests/a/b.rs")
+  assert.equal(crateRoot, "crates/x")
+  const text = [
+    "//! Runs scripts/smoke-example.mjs by hand.",
+    "/* verification/desktop/scripts/example-runner.mjs */",
+    'let hook = PathBuf::from(env!("CARGO_MANIFEST_DIR"))',
+    '    .join("../../verification/hook-behavior/example_cmd.py");',
+    'let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/mcp-test-server");',
+    'fixture(&scripts.join("scenarios/example-reply.json"));',
+    'let server = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/mcp-test-server/example-server.mjs");',
+    "fn f<'a>(x: &'a str) -> char { '/' } // scripts/smoke-example.mjs",
+  ].join("\n")
+  assert.deepEqual(
+    namedPaths("crates/x/tests/a/b.rs", text, {
+      known: (path) => files.includes(path),
+      crateRoot,
+    }).sort(),
+    [
+      "scripts/mcp-test-server/example-server.mjs",
+      "scripts/mcp-test-server/scenarios/example-reply.json",
+      "verification/hook-behavior/example_cmd.py",
+    ],
+  )
+})
+
 test("package.json scripts are referrers by name, and a workflow's pnpm script is resolved", () => {
   const scripts = packageScripts(
     JSON.stringify({
@@ -819,7 +914,7 @@ test("a workflow may name listed old places, folders, globs, other scripts and l
   assert.deepEqual(
     withWorkflow(
       [
-        "      - run: node scripts/smoke-example.mjs",
+        "      - run: cat scripts/smoke-example.mjs",
         "      - run: node verification/desktop/scripts/example-check.mjs --out x",
         "      - run: node --test scripts/mcp-test-server/*.test.mjs",
         "      - run: pnpm exec tsc --noEmit -p verification/eval",
@@ -852,6 +947,77 @@ test("a workflow naming a deleted old script, an unlisted step or a gone knob is
     ".github/workflows/ci.yml:3: --only peer is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line",
     ".github/workflows/ci.yml:3: --webhooks is not a number the stress plan or a listed stress step takes; the change that deletes its step also deletes this line",
     ".github/workflows/ci.yml:5: --only peer is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line",
+  ])
+})
+
+test("every old check, runner or scripted check a workflow runs is listed in some legacy.json", () => {
+  const chaosRunner = CHAOS_RUNNERS.enterprise.path
+  const failures = oldPlaceFailures({
+    ...withFile(
+      chaosRunner,
+      SCRIPTED_RUNNER,
+      "verification/desktop/scripts/lib/new.test.mjs",
+    ),
+    lists: [
+      {
+        path: TURNS,
+        places: [
+          ...base.lists[0].places,
+          place("verification/desktop/scripts/lib/new.test.mjs"),
+        ],
+      },
+      base.lists[1],
+      {
+        path: CENSUS,
+        places: [
+          ...base.lists[2].places,
+          place(chaosRunner, "core", "final"),
+          place(SCRIPTED_RUNNER, "core", "final"),
+        ],
+      },
+    ],
+    sources: {
+      [SCRIPTED_RUNNER]: [
+        "const checks = [",
+        '  { name: "example-check", args: [] },',
+        '  { name: "example-gone-check", args: [] },',
+        "]",
+        'const other = [{ name: "x" }]',
+      ].join("\n"),
+    },
+    scripts: {
+      "example:smoke": "tsx scripts/e2e-example.mjs",
+      "example:scripted": `node ${SCRIPTED_RUNNER}`,
+      lint: "node scripts/ci-plan.mjs",
+    },
+    workflows: [
+      {
+        path: ".github/workflows/ci.yml",
+        text: [
+          "      # node scripts/smoke-example.mjs",
+          "      - run: node verification/desktop/scripts/example-check.mjs",
+          "      - run: node scripts/smoke-example.mjs",
+          "      - run: node --test verification/desktop/scripts/lib/new.test.mjs",
+          `      - run: node ${chaosRunner} --waves 1`,
+          "      - run: xvfb-run pnpm example:smoke && pnpm lint",
+          "      - run: pnpm example:scripted -- --channel bundled",
+        ].join("\n"),
+      },
+    ],
+  })
+  const fix = "list it in its area's legacy.json, or delete this line with it"
+  assert.deepEqual(failures, [
+    `.github/workflows/ci.yml:3: runs scripts/smoke-example.mjs, an old check no legacy.json checks lists; ${fix}`,
+    `.github/workflows/ci.yml:4: runs verification/desktop/scripts/lib/new.test.mjs, an old check no legacy.json checks lists; ${fix}`,
+    `.github/workflows/ci.yml:5: runs ${chaosRunner}, a chaos runner no legacy.json chaos lists; ${fix}`,
+    `.github/workflows/ci.yml:6: runs scripts/e2e-example.mjs, an old check no legacy.json checks lists; ${fix}`,
+    `.github/workflows/ci.yml:7: runs ${SCRIPTED_RUNNER}, which runs verification/desktop/scripts/example-gone-check.mjs, which no legacy.json checks lists; ${fix}`,
+  ])
+  assert.deepEqual(scriptedChecks('const checks = [\n  { name: "a", args: [] },\n]'), [
+    "verification/desktop/scripts/a.mjs",
+  ])
+  assert.deepEqual(runPaths("node --test ./scripts/a.test.mjs scripts/*.test.mjs"), [
+    "scripts/a.test.mjs",
   ])
 })
 

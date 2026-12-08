@@ -1312,7 +1312,7 @@ under `verification/eval/`, and the contract is
 `--engine`, `--profile`, `--changed-from`). Until an area has moved in, its old
 steps and checks are listed in the area's `legacy.json`. The bridge in
 `verification/eval/legacy/` is the local entry point for them; CI runs the same
-listed runners directly, and `verification/eval/legacy/workflows.test.ts` fails
+listed runners directly, and `scripts/architecture/eval-old-places.mjs` fails
 when a workflow runs an old step, check or runner that no `legacy.json` lists.
 `pnpm test:e2e:stress` and `pnpm test:e2e:chaos` keep working. They take no
 new steps or actions, except the

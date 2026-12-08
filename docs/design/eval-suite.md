@@ -85,7 +85,11 @@ depends on (the dependency graph `scripts/ci-plan.mjs` reads); when it is under
 a `paths` folder (`folder/**`) or is a listed file; or when it is in the area's
 own folder. A change to the suite's core (`verification/eval/` outside the area
 folders), `Cargo.lock`, a `Cargo.toml` or `rust-toolchain.toml` reaches every
-area. An area not reached is reported as `not reached: area not changed`, never
+area. A workspace member counts as listed when an area names it in `crates` or
+its folder is under one of the area's `paths`; a change to a member that no
+area lists, and that no listed member depends on, reaches every area, because
+nothing says which it touches (`nessa-server` and `nessa-policy-table` today).
+An area not reached is reported as `not reached: area not changed`, never
 left out. Each area owns its file, so no shared map is edited, and a test holds
 every listed crate and path to the tree.
 
@@ -111,7 +115,10 @@ The `pr` tier runs in `local-auth.yml`'s `conversation-checks` job, with
 `--changed-from` on pull requests and every area on pushes; its step bound is
 the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
 `tiers.test.ts`. Past its budget an area starts no more checks and the rest
-fail as over budget. `eval.yml` passes each leg's `--engine` and `--profile`,
+fail as over budget, and a check still running when the area's budget runs out
+is stopped (its world torn down) and fails as over budget. `junit.xml` and
+`results.json` are rewritten after every check, so a step stopped by its
+timeout keeps the receipts of what finished. `eval.yml` passes each leg's `--engine` and `--profile`,
 and bounds the step at the budget plus the same headroom.
 
 ### `legacy.json`
@@ -141,8 +148,9 @@ place of the same area. Run the bridge with
 The bridge in `legacy/` is the local entry point: it runs these through the
 old runners and reports each as a `LEGACY` case. CI does not go through the
 bridge; its workflows run the same listed runners directly, and
-`legacy/workflows.test.ts` holds every step kind, check, runner and `pnpm`
-alias a workflow runs to some `legacy.json`. `run-all.mjs` reads its checks
+`scripts/architecture/eval-old-places.mjs` refuses a workflow line that runs
+an old check, the scripted runner's checks or a chaos runner (directly or
+through a `pnpm` script) that no `legacy.json` lists. `run-all.mjs` reads its checks
 and their order from each `legacy.json`'s `runAll` field. An area pull request
 that moves a step in deletes the old file, its entry and the workflow lines
 that run it in the same change. The bridge and every shared (`final`)
@@ -215,6 +223,9 @@ its control, `plant(snapshot)`, is tested without a world.
 
 The runner: `pnpm eval [--only rule|area|file] [--tier] [--profile] [--seed]
 [--shard i/n] [--retries n] [--out dir]`, writing to `target/eval` by default.
+An `--only` value that names no area, rule or check file exits with status 2,
+so a mistyped filter does not pass by running nothing; an area name is accepted
+while the area has no checks yet.
 
 ## Capabilities
 
@@ -414,11 +425,17 @@ evidence folders `bounded-persistence/`, `external-events/` and
 `verification/agents/golden/`, `verification/agents/recordings/` and
 `verification/agents/golden.rs`, which Rust unit tests read, and
 `verification/hook-behavior/evidence/`), and under the old script prefixes.
-One reference check reads every tracked text file except records (Markdown,
-`docs/`, logs and evidence folders), binaries and the lists, and finds each old
-place a file names: by an import, a `new URL(…, import.meta.url)`, or a
-repo-relative path string. Each `package.json` script counts as a file of its
-own. A listed file may name old places of its own phase or `final` ones; any
+One reference check reads every text file git tracks or would track (untracked
+files that are not ignored count too) except records (Markdown, `docs/`, logs
+and evidence folders), binaries and the lists, with its comments left out
+(JavaScript and TypeScript, Rust `//` and `/* */`, HTML `<!-- -->`, and `#`
+lines in YAML, shell, Python and TOML), and finds each old place a file names:
+by an import, a `new URL(…, import.meta.url)`, a repo-relative path string, a
+`./` or `../` path string resolved against the file's folder, an HTML `src` or
+`href`, or a Rust string joined after `env!("CARGO_MANIFEST_DIR")`, resolved
+against the crate's folder. A resolved path counts only when it is a file or a
+listed place. Each `package.json` script is read as a pointer, named
+`package.json#scripts.<name>`. A listed file may name old places of its own phase or `final` ones; any
 other file that loads or reads an old place (the eval engine, product code,
 Rust tests) may name only `final` ones. Anything else is listed as `final` in
 the census list, keeping its area, so no area pull request deletes a file that
@@ -431,4 +448,6 @@ pull request that deletes a file edits their lines too, because a pointer that
 names a missing file fails. A workflow may name only old scripts that exist and
 are listed, `--only` stress kinds that some `legacy.json` lists, and stress
 numbers that the stress plan or a listed step takes, reading a `pnpm <script>`
-as that script's command.
+as that script's command; and every old check it runs, every check the scripted
+runner runs, and every chaos runner it starts must be in some `legacy.json`
+(the stress and pair runners are named in `src/layout.ts`).
