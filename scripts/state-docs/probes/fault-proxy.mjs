@@ -34,7 +34,7 @@ export const probes = [
   probe(
     "Heal throws away what was held",
     ["InOrderNoLossNoDuplicate"],
-    "  /\\ mode' = \"open\"\n  /\\ UNCHANGED <<conn, conns, sent, held, delivered>>",
+    '  /\\ mode\' = "open"\n  /\\ UNCHANGED <<conn, conns, sent, held, delivered>>',
     "  /\\ mode' = \"open\"\n  /\\ held' = <<>>\n  /\\ UNCHANGED <<conn, conns, sent, delivered>>",
   ),
   probe(

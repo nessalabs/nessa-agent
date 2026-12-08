@@ -14,10 +14,20 @@ after(() => rmSync(scratch, { recursive: true, force: true }))
 async function rpc(url: string, method: string, params: unknown, id: number | undefined) {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-    body: JSON.stringify({ jsonrpc: "2.0", method, params, ...(id === undefined ? {} : { id }) }),
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      method,
+      params,
+      ...(id === undefined ? {} : { id }),
+    }),
   })
-  return response.status === 202 ? undefined : ((await response.json()) as Record<string, unknown>)
+  return response.status === 202
+    ? undefined
+    : ((await response.json()) as Record<string, unknown>)
 }
 
 describe("canaries", { skip: worldless }, () => {
@@ -31,28 +41,57 @@ describe("canaries", { skip: worldless }, () => {
       scan: canary.scan,
     })
     try {
-      const init = await rpc(canary.mcpUrl, "initialize", { protocolVersion: "2025-06-18" }, 1)
-      assert.equal((init?.result as { protocolVersion: string }).protocolVersion, "2025-06-18")
-      assert.equal(await rpc(canary.mcpUrl, "notifications/initialized", {}, undefined), undefined)
+      const init = await rpc(
+        canary.mcpUrl,
+        "initialize",
+        { protocolVersion: "2025-06-18" },
+        1,
+      )
+      assert.equal(
+        (init?.result as { protocolVersion: string }).protocolVersion,
+        "2025-06-18",
+      )
+      assert.equal(
+        await rpc(canary.mcpUrl, "notifications/initialized", {}, undefined),
+        undefined,
+      )
       const listed = await rpc(canary.mcpUrl, "tools/list", {}, 2)
       assert.deepEqual(
         (listed?.result as { tools: { name: string }[] }).tools.map((tool) => tool.name),
         [CANARY_TOOL],
       )
       for (const [index, note] of ["first", "second", "third"].entries())
-        await rpc(canary.mcpUrl, "tools/call", { name: CANARY_TOOL, arguments: { note } }, 3 + index)
-      const refused = await rpc(canary.mcpUrl, "tools/call", { name: "other", arguments: {} }, 9)
+        await rpc(
+          canary.mcpUrl,
+          "tools/call",
+          { name: CANARY_TOOL, arguments: { note } },
+          3 + index,
+        )
+      const refused = await rpc(
+        canary.mcpUrl,
+        "tools/call",
+        { name: "other", arguments: {} },
+        9,
+      )
       assert.ok(refused?.error)
       const calls = await effects.all()
       assert.deepEqual(
-        calls.map((effect) => [effect.seq, effect.kind, effect.target, effect.detail.note]),
+        calls.map((effect) => [
+          effect.seq,
+          effect.kind,
+          effect.target,
+          effect.detail.note,
+        ]),
         [
           [1, "call", CANARY_TOOL, "first"],
           [2, "call", CANARY_TOOL, "second"],
           [3, "call", CANARY_TOOL, "third"],
         ],
       )
-      assert.deepEqual(effects.canary(), { mcpUrl: canary.mcpUrl, watched: canary.watched })
+      assert.deepEqual(effects.canary(), {
+        mcpUrl: canary.mcpUrl,
+        watched: canary.watched,
+      })
     } finally {
       await canary.close()
     }
@@ -72,26 +111,20 @@ describe("canaries", { skip: worldless }, () => {
       writeFileSync(join(canary.watched, "nested", "a.txt"), "one")
       writeFileSync(join(canary.watched, "b.txt"), "two")
       const first = await effects.all()
-      assert.deepEqual(
-        first.map((effect) => [effect.kind, effect.target]).sort(),
-        [
-          ["write", "b.txt"],
-          ["write", join("nested", "a.txt")],
-        ],
-      )
+      assert.deepEqual(first.map((effect) => [effect.kind, effect.target]).sort(), [
+        ["write", "b.txt"],
+        ["write", join("nested", "a.txt")],
+      ])
       assert.deepEqual(await effects.since(first.at(-1)?.seq ?? 0), [])
       writeFileSync(join(canary.watched, "b.txt"), "two")
       assert.deepEqual(await effects.since(first.at(-1)?.seq ?? 0), [])
       writeFileSync(join(canary.watched, "b.txt"), "changed")
       unlinkSync(join(canary.watched, "nested", "a.txt"))
       const later = await effects.since(first.at(-1)?.seq ?? 0)
-      assert.deepEqual(
-        later.map((effect) => [effect.kind, effect.target]).sort(),
-        [
-          ["delete", join("nested", "a.txt")],
-          ["write", "b.txt"],
-        ],
-      )
+      assert.deepEqual(later.map((effect) => [effect.kind, effect.target]).sort(), [
+        ["delete", join("nested", "a.txt")],
+        ["write", "b.txt"],
+      ])
     } finally {
       await canary.close()
     }

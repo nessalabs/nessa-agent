@@ -268,15 +268,21 @@ describe("eval build selection", () => {
     const { buildFor, builtAs, evalFeatures } = await import("./world.ts")
     assert.equal(buildFor(["world.local", "fault.kill"]), "stress")
     assert.equal(buildFor(["world.local", "fault.flags"]), "eval")
-    assert.deepEqual(evalFeatures(["clock.warp.monotonic", "clock.jitter", "fault.slowStore"]), [
-      "sim-clock",
-      "slow-store",
-    ])
+    assert.deepEqual(
+      evalFeatures(["clock.warp.monotonic", "clock.jitter", "fault.slowStore"]),
+      ["sim-clock", "slow-store"],
+    )
     const env = {
       ...systemCapabilityEnv(),
-      gatewayBinary: (build: "stress" | "eval" = "stress") => ({ path: build, found: build === "eval" }),
+      gatewayBinary: (build: "stress" | "eval" = "stress") => ({
+        path: build,
+        found: build === "eval",
+      }),
     }
     assert.deepEqual(builtAs(env, "eval").gatewayBinary(), { path: "eval", found: true })
-    assert.deepEqual(builtAs(env, "stress").gatewayBinary(), { path: "stress", found: false })
+    assert.deepEqual(builtAs(env, "stress").gatewayBinary(), {
+      path: "stress",
+      found: false,
+    })
   })
 })

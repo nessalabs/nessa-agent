@@ -127,7 +127,9 @@ export function evalFeatures(needs: readonly Capability[]): readonly EvalFeature
 }
 
 export function builtAs(env: CapabilityEnv, build: Build): CapabilityEnv {
-  return build === "eval" ? { ...env, gatewayBinary: () => env.gatewayBinary("eval") } : env
+  return build === "eval"
+    ? { ...env, gatewayBinary: () => env.gatewayBinary("eval") }
+    : env
 }
 
 export function buildFor(needs: readonly Capability[]): Build {
@@ -171,7 +173,10 @@ function without(name: string) {
     Object.fromEntries(Object.entries(current).filter(([key]) => key !== name))
 }
 
-function gatedClock(clock: ClockHandle, present: (capability: Capability) => boolean): ClockHandle {
+function gatedClock(
+  clock: ClockHandle,
+  present: (capability: Capability) => boolean,
+): ClockHandle {
   return {
     kind: clock.kind,
     warp: async (kind, ms) => {
@@ -296,7 +301,10 @@ export async function startWorld(
     slowStore: needs.includes("fault.slowStore")
       ? {
           set: ({ seed, maxMs }) =>
-            changeFaults(control, (current) => ({ ...current, slowStore: { seed, maxMs } })),
+            changeFaults(control, (current) => ({
+              ...current,
+              slowStore: { seed, maxMs },
+            })),
           clear: () => changeFaults(control, without("slowStore")),
         }
       : { set: notReached("fault.slowStore"), clear: notReached("fault.slowStore") },
@@ -304,7 +312,10 @@ export async function startWorld(
       ? {
           set: async (flags) => {
             try {
-              await changeFaults(control, (current) => ({ ...current, flags: [...flags] }))
+              await changeFaults(control, (current) => ({
+                ...current,
+                flags: [...flags],
+              }))
               flagsSet = [...flags]
             } catch (error) {
               await changeFaults(control, (current) => ({ ...current, flags: flagsSet }))
@@ -337,7 +348,9 @@ export async function startWorld(
       : NO_EFFECTS,
     metrics: { sample: notReached("metrics") },
     faults,
-    clock: needs.some((need) => need === "clock.warp.monotonic" || need === "clock.warp.wall")
+    clock: needs.some(
+      (need) => need === "clock.warp.monotonic" || need === "clock.warp.wall",
+    )
       ? gatedClock(simClock(control), present)
       : realClock(),
     chaos: options.chaos ?? chaos.quiet(),

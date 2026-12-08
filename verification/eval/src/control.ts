@@ -1,4 +1,10 @@
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import type { ChildProcessHandle, WarpKind } from "./api.ts"
 import type { Timer } from "./time.ts"
@@ -64,7 +70,9 @@ export type Control = {
   applied(): Applied
   totals(): { readonly monoMs: number; readonly wallMs: number }
   warp(kind: WarpKind, ms: number): number
-  faults(change: (current: Readonly<Record<string, unknown>>) => Record<string, unknown>): number
+  faults(
+    change: (current: Readonly<Record<string, unknown>>) => Record<string, unknown>,
+  ): number
   register(participant: Participant): void
   participants(): readonly Participant[]
   covered(participant: Participant, applied: Applied, abort?: AbortSignal): Promise<Ack>
@@ -72,7 +80,11 @@ export type Control = {
   everyone(applied: Applied, abort?: AbortSignal): Promise<void>
 }
 
-export function createControl(dir: string, timer: Timer, waitMs: number = 30_000): Control {
+export function createControl(
+  dir: string,
+  timer: Timer,
+  waitMs: number = 30_000,
+): Control {
   mkdirSync(join(dir, "seen"), { recursive: true })
   let clock = 0
   let monoMs = 0
@@ -105,7 +117,9 @@ export function createControl(dir: string, timer: Timer, waitMs: number = 30_000
   }
 
   const live = () =>
-    [...registered.values()].filter((participant) => participant.child.exitStatus() === undefined)
+    [...registered.values()].filter(
+      (participant) => participant.child.exitStatus() === undefined,
+    )
 
   const current = (participant: Participant) =>
     registered.get(participant.name) === participant &&
@@ -118,7 +132,8 @@ export function createControl(dir: string, timer: Timer, waitMs: number = 30_000
     applied,
     totals: () => ({ monoMs, wallMs }),
     warp(kind, ms) {
-      if (!Number.isInteger(ms) || ms <= 0) throw new Error(`a warp moves forward by whole ms, not ${ms}`)
+      if (!Number.isInteger(ms) || ms <= 0)
+        throw new Error(`a warp moves forward by whole ms, not ${ms}`)
       clock += 1
       monoMs += ms
       if (kind === "wall") wallMs += ms

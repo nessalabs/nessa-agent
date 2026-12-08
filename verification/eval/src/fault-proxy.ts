@@ -153,7 +153,11 @@ export async function startFaultProxy(
       client.destroy()
       return
     }
-    const upstream = connect({ port: target.port, host: target.host, allowHalfOpen: true })
+    const upstream = connect({
+      port: target.port,
+      host: target.host,
+      allowHalfOpen: true,
+    })
     const pipe: Pipe = {
       client,
       upstream,
@@ -197,7 +201,8 @@ export async function startFaultProxy(
     url: `http://127.0.0.1:${address.port}`,
     controls: {
       delay: async (ms) => {
-        if (!Number.isFinite(ms) || ms < 0) throw new Error(`a delay is a whole ms count, not ${ms}`)
+        if (!Number.isFinite(ms) || ms < 0)
+          throw new Error(`a delay is a whole ms count, not ${ms}`)
         core.delayMs = ms
       },
       stall: async () => core.stall(),

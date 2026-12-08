@@ -269,8 +269,14 @@ describe("model runs", () => {
         clock: { warp: record("warp") },
       },
     } as unknown as Parameters<typeof applyFault>[1]
-    const first = <T,>(items: readonly T[]) => items[0]
-    for (const fault of ["proxyDelay", "proxyStall", "proxyDrop", "slowStore", "clockWarp"] as const)
+    const first = <T>(items: readonly T[]) => items[0]
+    for (const fault of [
+      "proxyDelay",
+      "proxyStall",
+      "proxyDrop",
+      "slowStore",
+      "clockWarp",
+    ] as const)
       await applyFault(fault, context, first)
     assert.deepEqual(calls, [
       "delay 20",

@@ -592,7 +592,9 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     .filter((file) => file && existsSync(join(root, file)))
   for (const failure of oldPlaceFailures(readOldPlaceInputs(root, files)))
     failures.push(failure)
-  for (const failure of evalBuildFailures(files, (path) => readFileSync(join(root, path), "utf8")))
+  for (const failure of evalBuildFailures(files, (path) =>
+    readFileSync(join(root, path), "utf8"),
+  ))
     failures.push(failure)
 }
 

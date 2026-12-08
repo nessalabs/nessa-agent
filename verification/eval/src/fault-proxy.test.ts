@@ -1,13 +1,22 @@
 import assert from "node:assert/strict"
 import { connect, createServer, type Socket } from "node:net"
 import { describe, test } from "node:test"
-import { ProxyCore, startFaultProxy, type Connection, type Direction } from "./fault-proxy.ts"
+import {
+  ProxyCore,
+  startFaultProxy,
+  type Connection,
+  type Direction,
+} from "./fault-proxy.ts"
 import { realTimer } from "./time.ts"
 
 type Action =
   | { readonly kind: "accept" }
   | { readonly kind: "send"; readonly connection: number; readonly direction: Direction }
-  | { readonly kind: "forward"; readonly connection: number; readonly direction: Direction }
+  | {
+      readonly kind: "forward"
+      readonly connection: number
+      readonly direction: Direction
+    }
   | { readonly kind: "close"; readonly connection: number }
   | { readonly kind: "stall" }
   | { readonly kind: "drop" }
@@ -48,7 +57,8 @@ function apply(run: Run, action: Action): string | undefined {
   switch (action.kind) {
     case "accept": {
       const connection = core.accept()
-      if (before === "dropped" && connection !== undefined) return "accepted while dropped"
+      if (before === "dropped" && connection !== undefined)
+        return "accepted while dropped"
       if (connection !== undefined) run.opened.push(connection)
       break
     }
@@ -107,7 +117,11 @@ function apply(run: Run, action: Action): string | undefined {
   return undefined
 }
 
-function explore(depth: number, prefix: readonly Action[], visit: (path: readonly Action[]) => void) {
+function explore(
+  depth: number,
+  prefix: readonly Action[],
+  visit: (path: readonly Action[]) => void,
+) {
   visit(prefix)
   if (prefix.length === depth) return
   for (const action of ACTIONS) explore(depth, [...prefix, action], visit)
@@ -118,7 +132,12 @@ describe("fault proxy transitions", () => {
     let sequences = 0
     explore(5, [], (path) => {
       sequences += 1
-      const run: Run = { core: new ProxyCore<number>(), opened: [], sent: new Map(), counter: 0 }
+      const run: Run = {
+        core: new ProxyCore<number>(),
+        opened: [],
+        sent: new Map(),
+        counter: 0,
+      }
       for (const [step, action] of path.entries()) {
         const broken = apply(run, action)
         if (broken !== undefined)
@@ -128,7 +147,11 @@ describe("fault proxy transitions", () => {
         for (const connection of run.opened)
           for (const direction of DIRECTIONS)
             if (connection.open && connection.lanes[direction].held.length > 0)
-              assert.notEqual(run.core.next(connection, direction), undefined, "a healed byte did not flow")
+              assert.notEqual(
+                run.core.next(connection, direction),
+                undefined,
+                "a healed byte did not flow",
+              )
     })
     assert.ok(sequences > 500_000)
   })
@@ -171,7 +194,9 @@ function client(url: string): Promise<{ socket: Socket; text: () => string }> {
   const { port } = new URL(url)
   return new Promise((resolve, reject) => {
     let text = ""
-    const socket = connect(Number(port), "127.0.0.1", () => resolve({ socket, text: () => text }))
+    const socket = connect(Number(port), "127.0.0.1", () =>
+      resolve({ socket, text: () => text }),
+    )
     socket.on("data", (chunk) => {
       text += chunk.toString()
     })
@@ -192,7 +217,10 @@ async function withProxy(
   check: (proxy: Awaited<ReturnType<typeof startFaultProxy>>) => Promise<void>,
 ) {
   const upstream = await echo()
-  const proxy = await startFaultProxy({ host: "127.0.0.1", port: upstream.port }, realTimer())
+  const proxy = await startFaultProxy(
+    { host: "127.0.0.1", port: upstream.port },
+    realTimer(),
+  )
   try {
     await check(proxy)
   } finally {

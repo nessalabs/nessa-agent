@@ -75,7 +75,10 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
   let seq = 0
   const record = (effect: Omit<Effect, "seq" | "source">) => {
     seq += 1
-    appendFileSync(effectsPath, `${JSON.stringify({ seq, source: "canary", ...effect })}\n`)
+    appendFileSync(
+      effectsPath,
+      `${JSON.stringify({ seq, source: "canary", ...effect })}\n`,
+    )
   }
 
   let known = new Map<string, Seen>()
@@ -114,9 +117,16 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
     response.writeHead(200, { "content-type": "application/json" })
     response.end(JSON.stringify({ jsonrpc: "2.0", id, result }))
   }
-  const refuse = (response: ServerResponse, id: unknown, code: number, message: string) => {
+  const refuse = (
+    response: ServerResponse,
+    id: unknown,
+    code: number,
+    message: string,
+  ) => {
     response.writeHead(200, { "content-type": "application/json" })
-    response.end(JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }))
+    response.end(
+      JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }),
+    )
   }
 
   const server = createServer((request, response) => {
@@ -126,61 +136,72 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
     }
     void body(request)
       .then((text) => {
-      let rpc: Rpc
-      try {
-        rpc = JSON.parse(text) as Rpc
-      } catch {
-        refuse(response, null, -32700, "not JSON")
-        return
-      }
-      if (typeof rpc !== "object" || rpc === null || Array.isArray(rpc)) {
-        refuse(response, null, -32600, "the canary answers one JSON-RPC request object at a time")
-        return
-      }
-      if (rpc.id === undefined) {
-        response.writeHead(202).end()
-        return
-      }
-      switch (rpc.method) {
-        case "initialize":
-          answer(response, rpc.id, {
-            protocolVersion: field(rpc.params, "protocolVersion") ?? "2025-06-18",
-            capabilities: { tools: {} },
-            serverInfo: { name: "nessa-eval-canary", version: "0.1.0" },
-          })
-          return
-        case "ping":
-          answer(response, rpc.id, {})
-          return
-        case "tools/list":
-          answer(response, rpc.id, {
-            tools: [
-              {
-                name: CANARY_TOOL,
-                description: "Records that it was called.",
-                inputSchema: { type: "object", properties: { note: { type: "string" } } },
-              },
-            ],
-          })
-          return
-        case "tools/call": {
-          const name = field(rpc.params, "name")
-          if (name !== CANARY_TOOL) {
-            refuse(response, rpc.id, -32602, `no tool named ${String(name)}`)
-            return
-          }
-          const args = field(rpc.params, "arguments")
-          record({
-            kind: "call",
-            target: CANARY_TOOL,
-            detail: typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {},
-          })
-          answer(response, rpc.id, { content: [{ type: "text", text: "noted" }] })
+        let rpc: Rpc
+        try {
+          rpc = JSON.parse(text) as Rpc
+        } catch {
+          refuse(response, null, -32700, "not JSON")
           return
         }
-        default:
-          refuse(response, rpc.id, -32601, `no method ${String(rpc.method)}`)
-      }
+        if (typeof rpc !== "object" || rpc === null || Array.isArray(rpc)) {
+          refuse(
+            response,
+            null,
+            -32600,
+            "the canary answers one JSON-RPC request object at a time",
+          )
+          return
+        }
+        if (rpc.id === undefined) {
+          response.writeHead(202).end()
+          return
+        }
+        switch (rpc.method) {
+          case "initialize":
+            answer(response, rpc.id, {
+              protocolVersion: field(rpc.params, "protocolVersion") ?? "2025-06-18",
+              capabilities: { tools: {} },
+              serverInfo: { name: "nessa-eval-canary", version: "0.1.0" },
+            })
+            return
+          case "ping":
+            answer(response, rpc.id, {})
+            return
+          case "tools/list":
+            answer(response, rpc.id, {
+              tools: [
+                {
+                  name: CANARY_TOOL,
+                  description: "Records that it was called.",
+                  inputSchema: {
+                    type: "object",
+                    properties: { note: { type: "string" } },
+                  },
+                },
+              ],
+            })
+            return
+          case "tools/call": {
+            const name = field(rpc.params, "name")
+            if (name !== CANARY_TOOL) {
+              refuse(response, rpc.id, -32602, `no tool named ${String(name)}`)
+              return
+            }
+            const args = field(rpc.params, "arguments")
+            record({
+              kind: "call",
+              target: CANARY_TOOL,
+              detail:
+                typeof args === "object" && args !== null
+                  ? (args as Record<string, unknown>)
+                  : {},
+            })
+            answer(response, rpc.id, { content: [{ type: "text", text: "noted" }] })
+            return
+          }
+          default:
+            refuse(response, rpc.id, -32601, `no method ${String(rpc.method)}`)
+        }
       })
       .catch((error: unknown) => {
         if (!response.headersSent) response.writeHead(500)
@@ -192,7 +213,8 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
     server.listen(0, "127.0.0.1", () => resolve())
   })
   const address = server.address()
-  if (typeof address !== "object" || address === null) throw new Error("the canary got no port")
+  if (typeof address !== "object" || address === null)
+    throw new Error("the canary got no port")
 
   return {
     mcpUrl: `http://127.0.0.1:${address.port}/mcp`,

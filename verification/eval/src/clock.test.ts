@@ -12,13 +12,13 @@ import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
 
 const fixture =
-  process.env.NESSA_EVAL_FIXTURE ?? join(repoRoot, "target/eval-binary/debug/eval-clock-fixture")
+  process.env.NESSA_EVAL_FIXTURE ??
+  join(repoRoot, "target/eval-binary/debug/eval-clock-fixture")
 
 const skip =
   process.platform === "win32"
     ? "the world runs on Linux and macOS"
-    : !existsSync(fixture) &&
-      `no fixture at ${fixture} (${EVAL_BUILD_COMMAND})`
+    : !existsSync(fixture) && `no fixture at ${fixture} (${EVAL_BUILD_COMMAND})`
 
 const scratch = mkdtempSync(join(tmpdir(), "nessa-eval-clock-"))
 after(() => rmSync(scratch, { recursive: true, force: true }))
@@ -153,13 +153,17 @@ describe("acknowledgements racing warps", () => {
     const ack = (seen: number) =>
       writeFileSync(
         join(control.dir, "seen", "fixture.json"),
-        JSON.stringify({ pid: 4242, features: ["sim-clock"], clock: seen, faults: 0, refused: [] }),
+        JSON.stringify({
+          pid: 4242,
+          features: ["sim-clock"],
+          clock: seen,
+          faults: 0,
+          refused: [],
+        }),
       )
-    const spec = acknowledging(
-      { ...fixtureSpec(), ready: async () => {} },
-      control,
-      ["sim-clock"],
-    )
+    const spec = acknowledging({ ...fixtureSpec(), ready: async () => {} }, control, [
+      "sim-clock",
+    ])
     let up = false
     const starting = spec.ready(child, new AbortController().signal).then(() => {
       up = true

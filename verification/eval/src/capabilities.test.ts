@@ -45,7 +45,10 @@ function fakeEnv(
     platform: "linux",
     gatewayBinary: (build = "stress") =>
       build === "eval"
-        ? { path: "/repo/target/eval-binary/debug/nessa", found: options.evalGateway === true }
+        ? {
+            path: "/repo/target/eval-binary/debug/nessa",
+            found: options.evalGateway === true,
+          }
         : { path: "/repo/target/debug/nessa", found: options.gateway === true },
     exists: (path: string) =>
       has(path) || Object.keys(files).some((file) => file.startsWith(`${path}/`)),

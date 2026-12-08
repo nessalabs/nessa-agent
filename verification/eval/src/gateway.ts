@@ -67,7 +67,12 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
     },
     async prepare(context: ProcessContext) {
       const host = options.host ?? process.env
-      const executable = gatewayExecutable(options.executable, host, repoRoot, context.build)
+      const executable = gatewayExecutable(
+        options.executable,
+        host,
+        repoRoot,
+        context.build,
+      )
       if (!existsSync(executable))
         throw new Error(
           context.build === "eval"

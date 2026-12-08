@@ -4,7 +4,11 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { AGENT_HANDLES } from "./agents.ts"
 import type { Build, Capability, Phase } from "./api.ts"
-import { EVAL_BUILD_COMMAND, gatewayExecutable, type HostEnvironment } from "./gateway-env.ts"
+import {
+  EVAL_BUILD_COMMAND,
+  gatewayExecutable,
+  type HostEnvironment,
+} from "./gateway-env.ts"
 import {
   bridgePresent,
   CLOCK_CLEAN,
@@ -220,7 +224,8 @@ export function linkedWorkspaceCrates(
 }
 
 function clockWarps(env: CapabilityEnv): string | undefined {
-  if (!simClockBuilt(env)) return "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
+  if (!simClockBuilt(env))
+    return "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
   const metadata = env.cargoMetadata()
   if ("error" in metadata) return metadata.error
   const closure = linkedWorkspaceCrates(metadata.found)
@@ -282,7 +287,9 @@ const evalWorld = (env: CapabilityEnv) => {
 const warpingWorld = (env: CapabilityEnv) => clockWarps(env) ?? evalWorld(env)
 
 const jitteringWorld = (env: CapabilityEnv) =>
-  simClockBuilt(env) ? evalWorld(env) : "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
+  simClockBuilt(env)
+    ? evalWorld(env)
+    : "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
 
 const legacyBridge = (env: CapabilityEnv) =>
   bridgePresent(env.repoRoot, env.exists, env.listEntries)

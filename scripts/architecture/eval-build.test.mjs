@@ -11,17 +11,32 @@ import {
 } from "./eval-build.mjs"
 
 test("only a feature named eval turns on the active control or the sim clock", () => {
-  assert.deepEqual(cargoFailures("crates/a/Cargo.toml", '[features]\neval = ["nessa-eval-control/active"]\n'), [])
   assert.deepEqual(
-    cargoFailures("crates/nessa-eval-control/Cargo.toml", '[features]\nactive = ["nessa-timer/sim-clock"]\n'),
+    cargoFailures(
+      "crates/a/Cargo.toml",
+      '[features]\neval = ["nessa-eval-control/active"]\n',
+    ),
+    [],
+  )
+  assert.deepEqual(
+    cargoFailures(
+      "crates/nessa-eval-control/Cargo.toml",
+      '[features]\nactive = ["nessa-timer/sim-clock"]\n',
+    ),
     [],
   )
   assert.equal(
-    cargoFailures("crates/a/Cargo.toml", '[features]\ndefault = ["nessa-eval-control/active"]\n').length,
+    cargoFailures(
+      "crates/a/Cargo.toml",
+      '[features]\ndefault = ["nessa-eval-control/active"]\n',
+    ).length,
     1,
   )
   assert.equal(
-    cargoFailures("crates/a/Cargo.toml", '[features]\nfast = ["x", "nessa-timer/sim-clock"]\n[dependencies]\n').length,
+    cargoFailures(
+      "crates/a/Cargo.toml",
+      '[features]\nfast = ["x", "nessa-timer/sim-clock"]\n[dependencies]\n',
+    ).length,
     1,
   )
   assert.equal(
@@ -32,29 +47,46 @@ test("only a feature named eval turns on the active control or the sim clock", (
     1,
   )
   assert.deepEqual(
-    cargoFailures("crates/a/Cargo.toml", '[dependencies]\nnessa-timer = { path = "../nessa-timer", features = ["runtime"] }\n'),
+    cargoFailures(
+      "crates/a/Cargo.toml",
+      '[dependencies]\nnessa-timer = { path = "../nessa-timer", features = ["runtime"] }\n',
+    ),
     [],
   )
 })
 
 test("only the eval-world action builds nessa-server with eval", () => {
-  const build = "cargo build -p nessa-server --features nessa-server/terminals,nessa-server/eval"
+  const build =
+    "cargo build -p nessa-server --features nessa-server/terminals,nessa-server/eval"
   assert.deepEqual(workflowFailures(EVAL_ACTION, build), [])
   assert.equal(workflowFailures(".github/workflows/eval.yml", build).length, 1)
-  assert.deepEqual(workflowFailures(".github/workflows/eval.yml", "nessa-server/terminals"), [])
+  assert.deepEqual(
+    workflowFailures(".github/workflows/eval.yml", "nessa-server/terminals"),
+    [],
+  )
 })
 
 test("only the eval control crate moves the sim clock", () => {
   const writes = "nessa_timer::clock::sim::apply(totals);"
-  assert.deepEqual(simWriterFailures("crates/nessa-eval-control/src/control.rs", writes), [])
+  assert.deepEqual(
+    simWriterFailures("crates/nessa-eval-control/src/control.rs", writes),
+    [],
+  )
   assert.equal(simWriterFailures("crates/nessa-gateway/src/lib.rs", writes).length, 1)
-  assert.deepEqual(simWriterFailures("crates/nessa-gateway/src/lib.rs", "clock::now()"), [])
+  assert.deepEqual(
+    simWriterFailures("crates/nessa-gateway/src/lib.rs", "clock::now()"),
+    [],
+  )
 })
 
 test("the repository keeps every rule", () => {
-  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-    encoding: "utf8",
-  })
+  const files = execFileSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard"],
+    {
+      encoding: "utf8",
+    },
+  )
     .split("\n")
     .filter(
       (file) =>
@@ -63,13 +95,23 @@ test("the repository keeps every rule", () => {
         file.startsWith(".github/") ||
         (file.startsWith("crates/") && file.endsWith(".rs")),
     )
-  assert.deepEqual(evalBuildFailures(files, (path) => readFileSync(path, "utf8")), [])
+  assert.deepEqual(
+    evalBuildFailures(files, (path) => readFileSync(path, "utf8")),
+    [],
+  )
 })
 
 test("the action, the contract and the world name one eval build command", async () => {
-  const { EVAL_BUILD_COMMAND } = await import("../../verification/eval/src/gateway-env.ts")
+  const { EVAL_BUILD_COMMAND } =
+    await import("../../verification/eval/src/gateway-env.ts")
   const action = readFileSync(EVAL_ACTION, "utf8")
-  assert.ok(action.includes(EVAL_BUILD_COMMAND), `${EVAL_ACTION} does not run ${EVAL_BUILD_COMMAND}`)
+  assert.ok(
+    action.includes(EVAL_BUILD_COMMAND),
+    `${EVAL_ACTION} does not run ${EVAL_BUILD_COMMAND}`,
+  )
   const contract = readFileSync("docs/design/eval-suite.md", "utf8").replace(/\s+/g, " ")
-  assert.ok(contract.includes(`\`${EVAL_BUILD_COMMAND}\``), "docs/design/eval-suite.md names another build command")
+  assert.ok(
+    contract.includes(`\`${EVAL_BUILD_COMMAND}\``),
+    "docs/design/eval-suite.md names another build command",
+  )
 })
