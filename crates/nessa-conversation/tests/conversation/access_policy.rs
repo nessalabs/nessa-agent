@@ -3292,3 +3292,6 @@ mod profiles_policy;
 
 #[path = "shares_policy.rs"]
 mod shares_policy;
+
+#[path = "sandboxes_policy.rs"]
+mod sandboxes_policy;
