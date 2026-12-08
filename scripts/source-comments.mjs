@@ -206,17 +206,59 @@ function leadingLines(text, marker, keep = () => false) {
   return found
 }
 
+function hclHeredocEnd(text, i) {
+  const match = /^<<-?([A-Za-z_][A-Za-z0-9_]*)/u.exec(text.slice(i))
+  if (!match) return null
+  const marker = match[1]
+  let j = text.indexOf("\n", i)
+  if (j === -1) return text.length
+  j += 1
+  while (j < text.length) {
+    const end = text.indexOf("\n", j)
+    const stop = end === -1 ? text.length : end
+    if (text.slice(j, stop).trim() === marker) return end === -1 ? stop : end + 1
+    if (end === -1) return text.length
+    j = end + 1
+  }
+  return text.length
+}
+
+function hclComments(text) {
+  const found = [
+    ...leadingLines(text, "#", (line) => shellDirective.test(line)),
+    ...leadingLines(text, "//"),
+  ]
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text[i]
+    const next = text[i + 1]
+    if (c === '"') {
+      let j = i + 1
+      while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
+      i = j + 1
+    } else if (c === "<" && next === "<") {
+      i = hclHeredocEnd(text, i) ?? i + 1
+    } else if ((c === "/" && next === "/") || c === "#") {
+      const end = text.indexOf("\n", i)
+      i = end === -1 ? n : end + 1
+    } else if (c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2)
+      const stop = end === -1 ? n : end + 2
+      found.push([i, stop])
+      i = stop
+    } else i += 1
+  }
+  return found
+}
+
 export function commentRanges(text, path) {
   const kind = extname(path)
   if (kind === ".rs") return rustComments(text)
   if (kind === ".css") return cssComments(text)
   if ([".ts", ".tsx", ".mjs", ".js"].includes(kind)) return scriptComments(text, path)
   if (kind === ".sh") return leadingLines(text, "#", (line) => shellDirective.test(line))
-  if (kind === ".hcl")
-    return [
-      ...leadingLines(text, "#", (line) => shellDirective.test(line)),
-      ...leadingLines(text, "//"),
-    ]
+  if (kind === ".hcl") return hclComments(text)
   if (kind === ".cedar") return leadingLines(text, "//")
   throw new Error(`no comment lexer for ${path}`)
 }
@@ -293,13 +335,142 @@ function readCached(path) {
   return text
 }
 
-const deniesMissingDocs = (path) => /#!\[deny\(missing_docs\)\]/.test(readCached(path))
+function skipRustCommentOrLiteral(text, i) {
+  const n = text.length
+  const c = text[i]
+  const next = text[i + 1]
+  if (c === "/" && next === "/") {
+    const end = text.indexOf("\n", i)
+    return end === -1 ? n : end
+  }
+  if (c === "/" && next === "*") {
+    let depth = 1
+    let j = i + 2
+    while (j < n && depth > 0) {
+      if (text[j] === "/" && text[j + 1] === "*") {
+        depth += 1
+        j += 2
+      } else if (text[j] === "*" && text[j + 1] === "/") {
+        depth -= 1
+        j += 2
+      } else j += 1
+    }
+    return j
+  }
+  if (
+    (c === "r" || (c === "b" && next === "r")) &&
+    /^b?r#*"/u.test(text.slice(i, i + 260)) &&
+    !/[A-Za-z0-9_]/u.test(text[i - 1] ?? "")
+  ) {
+    const head = /^b?r(#*)"/u.exec(text.slice(i))
+    const close = `"${head[1]}`
+    const end = text.indexOf(close, i + head[0].length)
+    return end === -1 ? n : end + close.length
+  }
+  if (c === '"') {
+    let j = i + 1
+    while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
+    return j + 1
+  }
+  if (c === "'") {
+    if (next === "\\") {
+      const end = text.indexOf("'", i + 3)
+      return end === -1 ? n : end + 1
+    }
+    if (
+      text[i + 2] === "'" ||
+      (next && next.codePointAt(0) > 0xffff && text[i + 3] === "'")
+    ) {
+      const end = text.indexOf("'", i + 2)
+      return end === -1 ? n : end + 1
+    }
+  }
+  return i
+}
+
+function readBracket(text, i) {
+  const start = i
+  let depth = 1
+  const n = text.length
+  while (i < n && depth > 0) {
+    const skipped = skipRustCommentOrLiteral(text, i)
+    if (skipped !== i) {
+      i = skipped
+      continue
+    }
+    if (text[i] === "[") depth += 1
+    else if (text[i] === "]") {
+      depth -= 1
+      if (depth === 0) return { body: text.slice(start, i), end: i + 1 }
+    }
+    i += 1
+  }
+  return null
+}
+
+function attributeDeniesMissingDocs(body) {
+  let i = 0
+  const n = body.length
+  const ident = () => {
+    while (i < n && /[\s,]/u.test(body[i])) i += 1
+    const start = i
+    while (i < n && /[A-Za-z0-9_]/u.test(body[i])) i += 1
+    return body.slice(start, i)
+  }
+  if (ident() !== "deny") return false
+  while (i < n && /\s/u.test(body[i])) i += 1
+  if (body[i] !== "(") return false
+  i += 1
+  while (i < n) {
+    while (i < n && /[\s,]/u.test(body[i])) i += 1
+    if (body[i] === ")") return false
+    const skipped = skipRustCommentOrLiteral(body, i)
+    if (skipped !== i) {
+      i = skipped
+      continue
+    }
+    let item = ident()
+    while (body[i] === ":" && body[i + 1] === ":") {
+      i += 2
+      item = `${item}::${ident()}`
+    }
+    if (item === "missing_docs") return true
+    while (i < n && body[i] !== "," && body[i] !== ")") i += 1
+  }
+  return false
+}
+
+export function moduleDeniesMissingDocs(text) {
+  let i = 0
+  let depth = 0
+  const n = text.length
+  while (i < n) {
+    const skipped = skipRustCommentOrLiteral(text, i)
+    if (skipped !== i) {
+      i = skipped
+      continue
+    }
+    if (depth === 0 && text[i] === "#" && text[i + 1] === "!" && text[i + 2] === "[") {
+      const read = readBracket(text, i + 3)
+      if (!read) return false
+      if (attributeDeniesMissingDocs(read.body)) return true
+      i = read.end
+      continue
+    }
+    if (text[i] === "{") depth += 1
+    else if (text[i] === "}" && depth > 0) depth -= 1
+    i += 1
+  }
+  return false
+}
+
+const deniesMissingDocs = (path) => moduleDeniesMissingDocs(readCached(path))
 
 export function keepsDocumentation(path, text) {
   const normalized = path.replaceAll("\\", "/")
   if (normalized.startsWith("crates/nessa-sdk/")) return true
   if (!normalized.endsWith(".rs")) return false
-  if (/#!\[deny\(missing_docs\)\]/.test(text)) return true
+  if (moduleDeniesMissingDocs(text)) return true
   const crate = /^(crates\/[^/]+|src-tauri)\//.exec(normalized)
   if (!crate) return false
   const root = crate[1]
@@ -308,7 +479,7 @@ export function keepsDocumentation(path, text) {
   const stop = `${root}/src`
   let dir = normalized.slice(0, normalized.lastIndexOf("/"))
   while (dir.length > stop.length) {
-    if (deniesMissingDocs(`${dir}/mod.rs`)) return true
+    if (deniesMissingDocs(`${dir}/mod.rs`) || deniesMissingDocs(`${dir}.rs`)) return true
     dir = dir.slice(0, dir.lastIndexOf("/"))
   }
   return false
@@ -316,10 +487,19 @@ export function keepsDocumentation(path, text) {
 
 export function addedProse(text, path, added) {
   const keepDoc = keepsDocumentation(path, text)
-  return commentRanges(text, path)
-    .filter((range) => !(keepDoc && isDoc(text, range)))
-    .map(([start]) => lineOf(text, start))
-    .filter((line) => added.has(line))
+  const lines = []
+  const seen = new Set()
+  for (const range of commentRanges(text, path)) {
+    if (keepDoc && isDoc(text, range)) continue
+    const last = range[1] > range[0] ? range[1] - 1 : range[0]
+    for (let line = lineOf(text, range[0]); line <= lineOf(text, last); line += 1) {
+      if (added.has(line) && !seen.has(line)) {
+        seen.add(line)
+        lines.push(line)
+      }
+    }
+  }
+  return lines
 }
 
 function changedSources(base) {

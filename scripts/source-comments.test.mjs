@@ -5,6 +5,7 @@ import {
   addedProse,
   commentRanges,
   keepsDocumentation,
+  moduleDeniesMissingDocs,
   strip,
 } from "./source-comments.mjs"
 
@@ -133,5 +134,47 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
       new Set([1]),
     ),
     [1],
+  )
+  const packerBlock = [
+    "/* Runs as root",
+    "on the AMI build instance */",
+    "user_data = <<EOF",
+    "/* not a comment */",
+    "EOF",
+    'description = "/* kept */"',
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(packerBlock, "deploy/aws/ami/sandbox.pkr.hcl", new Set([1, 2, 4, 6])),
+    [1, 2],
+  )
+})
+
+test("only a real missing_docs deny keeps a doc comment, including one on a parent foo.rs", () => {
+  assert.equal(moduleDeniesMissingDocs('let s = "#![deny(missing_docs)]";\n'), false)
+  assert.equal(moduleDeniesMissingDocs("// #![deny(missing_docs)]\n"), false)
+  assert.equal(moduleDeniesMissingDocs("mod child {\n#![deny(missing_docs)]\n}\n"), false)
+  assert.equal(moduleDeniesMissingDocs("#![deny(missing_docs, dead_code)]\n"), true)
+  assert.equal(
+    moduleDeniesMissingDocs("#![deny(clippy::missing_docs_in_private_items)]\n"),
+    false,
+  )
+  const spelled = "// #![deny(missing_docs)]\n/// The row of `agent`'s account `id`.\n"
+  const absent = "crates/not-a-real-crate/src/lib.rs"
+  assert.equal(keepsDocumentation(absent, spelled), false)
+  assert.deepEqual(addedProse(spelled, absent, new Set([1, 2])), [1, 2])
+  assert.equal(
+    keepsDocumentation(
+      "crates/nessa-attachments/src/application/artifacts/child.rs",
+      "/// child\n",
+    ),
+    true,
+  )
+  assert.equal(
+    keepsDocumentation(
+      "crates/nessa-gateway/src/external_events/application/extra.rs",
+      "/// child\n",
+    ),
+    true,
   )
 })
