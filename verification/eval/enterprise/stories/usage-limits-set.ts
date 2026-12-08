@@ -1,0 +1,127 @@
+import assert from "node:assert/strict"
+import { gateway, story } from "../../src/index.ts"
+import { advanced, METER, openTeams, openUsage, until, usage } from "../usage-window.ts"
+
+type Scope = { readonly kind: string; readonly id?: string }
+type Limit = {
+  readonly scope: Scope
+  readonly period: string
+  readonly limitMicros: number
+}
+
+const ORG_DOLLARS = 5000
+const TEAM_DOLLARS = 5
+const micros = (dollars: number) => dollars * 1_000_000
+
+const held = (limits: readonly Limit[], scope: Scope, period: string) =>
+  limits.find(
+    (each) =>
+      each.period === period &&
+      each.scope.kind === scope.kind &&
+      (each.scope.id ?? "") === (scope.id ?? ""),
+  )
+
+export default story(
+  {
+    rule: "USAGE-003",
+    scenario: "quiet-limit-cell",
+    needs: ["world.local", "world.window.chromium"],
+    world: { gateway: gateway.local() },
+  },
+  async ({ people, seed, abort }) => {
+    const admin = await people.owner.client()
+    const listed = await admin.groups.list()
+    const root = listed.groups.find((group) => group.parentId === null)
+    assert.ok(root, "the organization's groups have a root")
+    const teamName = `Usage ${seed}`
+    const made = await admin.groups.create(listed.revision, root.id, teamName)
+    const organization: Scope = { kind: "organization" }
+    const team: Scope = { kind: "team", id: made.groupId }
+    const limitOf = (scope: Scope, period: string) => async () =>
+      held((await admin.budgets.list()).limits, scope, period)
+
+    const { page } = await people.owner.window("chromium")
+    await advanced(page, abort)
+    await openUsage(page, abort)
+    const cap = page.locator(usage.cap)
+    const editor = page.locator(usage.editor)
+    const amount = editor.getByRole("textbox", { name: "Limit in dollars" })
+    await until(
+      page,
+      abort,
+      async () => ((await cap.isDisabled({ timeout: 1_000 })) ? undefined : true),
+      "the limit cell to take a click",
+    )
+    await cap.click()
+    await amount.fill(String(ORG_DOLLARS))
+    await editor.getByRole("button", { name: "Save" }).click()
+    const set = await until(
+      page,
+      abort,
+      limitOf(organization, "month"),
+      "the gateway to list the organization's limit",
+    )
+    assert.equal(set.limitMicros, micros(ORG_DOLLARS))
+    await until(
+      page,
+      abort,
+      async () =>
+        /% of \$5,000$/.test(((await cap.textContent()) ?? "").trim()) ? true : undefined,
+      "the limit cell to show only its share of $5,000",
+    )
+    assert.equal(
+      await cap.locator("*").count(),
+      0,
+      "the limit cell is its share in words, with no meter drawn inside it",
+    )
+    assert.match(((await cap.textContent()) ?? "").trim(), /^\d+% of \$5,000$/)
+    assert.equal(
+      await page.locator(`[data-usage] ${METER}`).count(),
+      0,
+      "the tab draws no meter",
+    )
+    await cap.click()
+    await editor.getByRole("button", { name: "Remove limit" }).click({ timeout: 10_000 })
+    await until(
+      page,
+      abort,
+      async () =>
+        (await limitOf(organization, "month")()) === undefined ? true : undefined,
+      "Remove limit to take the organization's limit off the gateway",
+    )
+
+    await openTeams(page, abort)
+    await page.locator(usage.tab, { hasText: "All teams" }).click({ timeout: 10_000 })
+    await page
+      .locator(usage.teamsList)
+      .getByText(teamName, { exact: true })
+      .click({ timeout: 10_000 })
+    const section = page.locator(usage.teamLimit)
+    await section.getByRole("button", { name: "Set" }).click({ timeout: 10_000 })
+    await amount.fill(String(TEAM_DOLLARS))
+    await editor
+      .locator('[data-slot="segmented-control-option"][data-value="day"]')
+      .click()
+    await editor.getByRole("button", { name: "Save" }).click()
+    const teamSet = await until(
+      page,
+      abort,
+      limitOf(team, "day"),
+      "the gateway to list the team's daily limit",
+    )
+    assert.equal(teamSet.limitMicros, micros(TEAM_DOLLARS))
+    await until(
+      page,
+      abort,
+      async () =>
+        ((await section.textContent()) ?? "").includes("$5 a day") ? true : undefined,
+      "the team page to name the limit as $5 a day",
+    )
+    assert.match(
+      (await section.textContent()) ?? "",
+      /\d+%/,
+      "the team page shows the limit's share",
+    )
+    assert.equal(await section.locator(METER).count(), 0, "the team page draws no meter")
+  },
+)

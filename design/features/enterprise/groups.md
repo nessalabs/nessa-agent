@@ -37,8 +37,8 @@ Source: [Change an organization's groups](../../../docs/state/services/auth/auth
 - **GROUP-002**: The root group and a group with groups under it are never deleted; a group with nothing under it and owning nothing is, and the groups list is back to what it was.
   Required scenarios: root-and-parent-kept, empty-groups-deleted
   Tier: pr
-- **GROUP-003**: An admin puts a person in a group and the group lists them and offers itself to them; the admin takes them out and the offer is gone.
-  Required scenarios: people-in-and-out
+- **GROUP-003**: An admin puts a person in a group, themselves included, and the group lists them and offers itself to them; the admin takes them out and the offer is gone.
+  Required scenarios: people-in-and-out, admin-puts-self-in
   Tier: pr
 
 ## Plan
@@ -57,4 +57,5 @@ Source: [Change an organization's groups](../../../docs/state/services/auth/auth
 - `verification/eval/enterprise/stories/groups-delete.ts`
 - `verification/eval/enterprise/stories/groups-delete-empty.ts` (not reached until `agent.mock`)
 - `verification/eval/enterprise/stories/groups-members.ts`
+- `verification/eval/enterprise/stories/groups-admin-joins.ts`
 - Registry tests: `crates/nessa-auth/src/adapters/local/registry/groups_tests.rs`.

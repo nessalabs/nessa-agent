@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
+import { showTasks } from "../lib/stress-conversation.mjs"
 import {
   AWS_PROFILE,
   AWS_PUBLIC_ADDRESS,
@@ -281,5 +282,8 @@ async function inTheWindow(page, { say, cloud, account, ask }) {
     } catch (error) {
       say(`the setup the window opened was not closed: ${error?.message ?? error}`)
     }
+    await showTasks(page).catch((error) =>
+      say(`the window did not go back to Tasks: ${error?.message ?? error}`),
+    )
   }
 }
