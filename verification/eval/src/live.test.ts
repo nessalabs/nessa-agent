@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, type Person } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
@@ -26,6 +26,7 @@ test(
 
 describe("a live world", { skip: noGateway }, () => {
   test("people the check names sign in with their own credentials; a gateway restart closes their clients and the next ask reaches the new run", async () => {
+    let appAfter: Awaited<ReturnType<Person["app"]>> | undefined
     const world = await startWorld(
       {
         needs: ["world.local"],
@@ -50,8 +51,12 @@ describe("a live world", { skip: noGateway }, () => {
       const owner = await world.person("owner").client()
       assert.notEqual((await owner.auth.session()).principalId, session.principalId)
       assert.equal(await ada.client(), before)
+      const appBefore = await world.person("owner").app()
       await world.server.restart({ env: { RUST_LOG: "warn" } })
       assert.equal(before.connectionState.status, "closed")
+      assert.equal(appBefore.connectionState.status, "closed")
+      appAfter = await world.person("owner").app()
+      assert.notEqual(appAfter, appBefore)
       const after = await ada.client()
       assert.notEqual(after, before)
       assert.equal((await after.auth.session()).principalId, principalOf("ada"))
@@ -62,6 +67,7 @@ describe("a live world", { skip: noGateway }, () => {
       const report = await world.stop()
       assert.deepEqual(report.problems, [])
     }
+    assert.equal(appAfter?.connectionState.status, "closed")
   })
 
   test(
@@ -94,6 +100,11 @@ describe("a live world", { skip: noGateway }, () => {
         await owner.close()
         await assert.rejects(
           world.person("ada").window(),
+          (error) =>
+            error instanceof NotReachedError && error.missing.includes("people.window"),
+        )
+        await assert.rejects(
+          world.person("ada").app(),
           (error) =>
             error instanceof NotReachedError && error.missing.includes("people.window"),
         )
