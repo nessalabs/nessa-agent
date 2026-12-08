@@ -61,7 +61,6 @@ when the agent cannot work (not signed in, out of usage). The sources:
   starts on the window's own default; the next channels read moves an
   untouched draft onto the gateway's.
 
-
 - The real CLIs' sign-in and usage-limit frames are recorded fixtures; the
   mocks replay them. A pin change re-records them (AGENT-008).
 
