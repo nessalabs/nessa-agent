@@ -12,12 +12,6 @@ const capacity = entry("capacity")
 const cache = entry("cache")
 
 export const TENANT_GLOBALS = {
-  "crates/nessa-auth/src/adapters/offer_policy/cedar/mod.rs": {
-    POLICY: fixed(
-      "LazyLock<Option<(Schema, PolicySet)>>",
-      "the offer policy and schema, compiled in",
-    ),
-  },
   "crates/nessa-backup/src/infrastructure/bundle.rs": {
     ATTEMPT: numbers("AtomicU64", "names this process's staging directories apart"),
   },
@@ -61,13 +55,9 @@ export const TENANT_GLOBALS = {
     PATTERN: fixed("OnceLock<Regex>", "the background task id pattern, compiled in"),
   },
   "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/mod.rs": {
-    BASE: fixed(
-      "LazyLock<Result<(Schema, PolicySet), ()>>",
-      "the directory policy and schema, compiled in",
-    ),
-    RULE_SETS: cache(
-      "LazyLock<RuleSets>",
-      "the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
+    BASE: cache(
+      "LazyLock<Result<DirectoryBundle, ()>>",
+      "the directory policy and schema, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
   "crates/nessa-conversation/src/infrastructure/permission_rules/cedar/evaluator.rs": {

@@ -269,7 +269,7 @@ pub async fn placement_contract(
 
     let mut cache = PlacementSnapshot::default();
     while cache != last {
-        let next = tokio::time::timeout(Duration::from_secs(10), watched.next())
+        let next = nessa_timer::clock::timeout(Duration::from_secs(10), watched.next())
             .await
             .expect("what the feed delivers leaves the authority's snapshot")
             .expect("the feed stays open");

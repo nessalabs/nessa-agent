@@ -201,6 +201,39 @@ fn an_id_with_escapes_reads_as_cedar_decodes_it() {
     assert_eq!(found[0].id.as_deref(), Some("aA\nb\"c"));
 }
 
+#[test]
+fn a_scenario_with_rows_checks_each_row() {
+    let rows = [
+        Row::new("open", true, Decision::Allow),
+        Row::new("shut", false, Decision::Deny),
+    ];
+    let decide = |_: &(), row: &Row<bool>| {
+        if row.request {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        }
+    };
+    assert_scenario(&(), &rows, "open", decide);
+    assert_scenario(&(), &rows, "shut", decide);
+}
+
+#[test]
+#[should_panic(expected = "no row for missing")]
+fn a_scenario_with_no_rows_fails() {
+    let rows = [Row::new("open", true, Decision::Allow)];
+    assert_scenario(&(), &rows, "missing", |_: &(), _: &Row<bool>| {
+        Decision::Allow
+    });
+}
+
+#[test]
+#[should_panic(expected = "open")]
+fn a_row_deciding_otherwise_fails() {
+    let rows = [Row::new("open", true, Decision::Allow)];
+    assert_scenario(&(), &rows, "open", |_: &(), _: &Row<bool>| Decision::Deny);
+}
+
 const SETS: &str = r#"
 @id("either")
 permit (principal, action, resource)

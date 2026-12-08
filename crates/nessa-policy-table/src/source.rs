@@ -234,7 +234,7 @@ fn statement(src: &str, body: &[Token], end: usize) -> Option<Policy> {
 }
 
 fn operands(inside: &[Token]) -> Vec<Part> {
-    for operator in [b'|', b'&'] {
+    for operator in *b"|&" {
         let mut depth = 0usize;
         let mut pieces: Vec<Range<usize>> = Vec::new();
         let mut from: Option<usize> = None;

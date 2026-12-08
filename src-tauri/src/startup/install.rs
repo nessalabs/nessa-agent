@@ -117,7 +117,7 @@ impl InstallGate {
         drop(previous);
         tokio::select! {
             _ = superseded => {},
-            _ = tokio::time::timeout(
+            _ = nessa_timer::clock::timeout(
                 std::time::Duration::from_secs(10),
                 subscription.wait_for(|snapshot| Some(snapshot.revision) != after),
             ) => {},
@@ -674,7 +674,7 @@ mod tests {
                 })
                 .await;
                 assert_eq!(offer.observe(None).await, idle);
-                let superseded = tokio::time::timeout(Duration::from_secs(1), older)
+                let superseded = nessa_timer::clock::timeout(Duration::from_secs(1), older)
                     .await
                     .expect(
                         "replacement must release the old read without waiting for a heartbeat",

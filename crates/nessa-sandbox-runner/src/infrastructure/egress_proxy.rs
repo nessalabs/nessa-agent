@@ -97,7 +97,7 @@ async fn dial(dialer: Dialer, host: &str, port: u16) -> io::Result<TcpStream> {
         .collect();
     let mut last = io::Error::new(io::ErrorKind::NotFound, "no reachable address");
     for address in addresses {
-        match tokio::time::timeout(CONNECT_TIMEOUT, dialer.connect(address)).await {
+        match nessa_timer::clock::timeout(CONNECT_TIMEOUT, dialer.connect(address)).await {
             Ok(Ok(stream)) => return Ok(stream),
             Ok(Err(error)) => last = error,
             Err(_) => last = io::ErrorKind::TimedOut.into(),
@@ -123,7 +123,8 @@ async fn serve_one(
     tickets: Arc<Tickets>,
     inbox: Inbox,
 ) {
-    let Ok(Ok((head, early))) = tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut client)).await
+    let Ok(Ok((head, early))) =
+        nessa_timer::clock::timeout(HEAD_TIMEOUT, read_head(&mut client)).await
     else {
         answer(&mut client, "400 Bad Request").await;
         return;

@@ -295,7 +295,7 @@ impl McpAppAudit for Audit {
                     clippy::disallowed_methods,
                     reason = "a test fixture's deliberate slowness, on the test's own clock"
                 )]
-                tokio::time::sleep(slow).await;
+                nessa_timer::clock::sleep(slow).await;
             }
             if let Some(hold) = hold {
                 hold.waiting.notify_one();
@@ -348,7 +348,7 @@ impl Drops {
 
     /// Wait until every drop reported so far has been tried.
     pub async fn settled(&self) {
-        tokio::time::timeout(Duration::from_secs(5), async {
+        nessa_timer::clock::timeout(Duration::from_secs(5), async {
             while self.tried.load(Ordering::SeqCst) < self.reported.load(Ordering::SeqCst) {
                 tokio::task::yield_now().await;
             }
@@ -597,7 +597,7 @@ impl Fixture {
             .await
             .unwrap();
         let view =
-            tokio::time::timeout(Duration::from_secs(5), async {
+            nessa_timer::clock::timeout(Duration::from_secs(5), async {
                 loop {
                     let view = service.read(id.clone(), as_owner("read")).await.unwrap();
                     if view.messages.first().is_some_and(|message| {
@@ -706,7 +706,7 @@ impl Fixture {
     /// The message the agent was given as `execution`, once it was.
     pub async fn given(&self, execution: &str) -> UserMessage {
         let executions = || self.provider.executions.lock().unwrap().clone();
-        tokio::time::timeout(Duration::from_secs(5), async {
+        nessa_timer::clock::timeout(Duration::from_secs(5), async {
             loop {
                 if let Some(at) = executions().iter().position(|id| id == execution) {
                     break self.provider.messages.lock().unwrap()[at].clone();
@@ -752,7 +752,7 @@ impl Fixture {
             text: text.into(),
         };
         let task = tokio::spawn(async move { service.send_app_message(id, caller, message).await });
-        let review = tokio::time::timeout(Duration::from_secs(5), async {
+        let review = nessa_timer::clock::timeout(Duration::from_secs(5), async {
             loop {
                 let reviews = self.app_reviews().await;
                 if reviews.len() > before {
@@ -811,7 +811,7 @@ impl Fixture {
         let id = self.id.clone();
         let caller = self.caller("held");
         let task = tokio::spawn(async move { service.call_app_tool(id, caller, call).await });
-        let review = tokio::time::timeout(Duration::from_secs(5), async {
+        let review = nessa_timer::clock::timeout(Duration::from_secs(5), async {
             loop {
                 let reviews = self.app_reviews().await;
                 if reviews.len() > before {

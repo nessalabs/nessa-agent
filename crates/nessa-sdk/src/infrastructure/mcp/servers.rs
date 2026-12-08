@@ -1704,7 +1704,9 @@ async fn close(session: Arc<Session>, cause: McpError) {
         return;
     }
     if let Some(mut done) = http_done {
-        let _ = tokio::time::timeout(super::process::STOP_GRACE, done.wait_for(|done| *done)).await;
+        let _ =
+            nessa_timer::clock::timeout(super::process::STOP_GRACE, done.wait_for(|done| *done))
+                .await;
     }
     // The session holds the sender, so this ends.
     let _ = stopped.wait_for(|stopped| *stopped).await;

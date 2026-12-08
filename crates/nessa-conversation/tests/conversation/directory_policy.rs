@@ -194,13 +194,14 @@ fn cedar_matched_forbid_is_distinct_from_default_deny_as_the_rule_order_changes(
             observe(&state, &exec(true, true, &["ordinary", "second"])),
             DirectoryPolicyAnswer::Permit { .. }
         ));
-        // With no enforced sandbox, exec is forbidden by name, whatever
-        // the rules allow.
-        assert!(matches!(
-            observe(&state, &exec(true, false, &["ordinary"])),
-            DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids { policy_ids })
-                if policy_ids.iter().any(|id| &**id == "directory.exec.requires_boundary")
-        ));
+        for argv in [&["ordinary"][..], &["blocked-value"][..]] {
+            assert!(matches!(
+                observe(&state, &exec(true, false, argv)),
+                DirectoryPolicyAnswer::Deny(DirectoryDenialReason::MatchedForbids { policy_ids })
+                    if policy_ids.len() == 1
+                        && &*policy_ids[0] == "directory.exec.requires_boundary"
+            ));
+        }
     }
 }
 
@@ -235,5 +236,400 @@ fn only_the_owners_own_session_manages_folder_grants() {
             !allowed(manage(action, paired, owns, active)),
             "{action} {paired} {owns} {active}"
         );
+    }
+}
+
+mod table {
+    use super::super::DirectoryBundle;
+    use super::*;
+    use nessa_policy_table::{Decision, Row};
+
+    const SCHEMA: &str =
+        include_str!("../../src/infrastructure/directory_policy/cedar/schema.cedarschema");
+    const POLICY: &str =
+        include_str!("../../src/infrastructure/directory_policy/cedar/policy.cedar");
+
+    enum Grant {
+        None,
+        Revoked,
+        Live(&'static [DirectoryCapability]),
+    }
+
+    struct Ask {
+        grant: Grant,
+        rules: &'static [(DirectoryRuleEffect, &'static [&'static str])],
+        operation: fn() -> DirectoryOperation,
+    }
+
+    fn manage(
+        action: &'static str,
+        paired: bool,
+        owns_target: bool,
+        target_active: bool,
+    ) -> DirectoryOperation {
+        DirectoryOperation::Manage {
+            action,
+            paired,
+            owns_target,
+            target_active,
+        }
+    }
+
+    const ALL: &[DirectoryCapability] = &[
+        DirectoryCapability::Read,
+        DirectoryCapability::Write,
+        DirectoryCapability::Exec,
+    ];
+    const READ: &[DirectoryCapability] = &[DirectoryCapability::Read];
+    const WRITE: &[DirectoryCapability] = &[DirectoryCapability::Write];
+    const ALLOW_FIXTURE: &[(DirectoryRuleEffect, &[&str])] =
+        &[(DirectoryRuleEffect::Allow, &["build"])];
+    const DENY_AFTER_ALLOW: &[(DirectoryRuleEffect, &[&str])] = &[
+        (DirectoryRuleEffect::Allow, &["build"]),
+        (DirectoryRuleEffect::Deny, &["build"]),
+    ];
+
+    fn run(program: &str, argv: &[&str], approval: DirectoryApproval) -> DirectoryOperation {
+        DirectoryOperation::Exec {
+            within: true,
+            enforced_boundary: true,
+            approval,
+            command: DirectoryCommand::new(program.into(), args(argv)).unwrap(),
+        }
+    }
+
+    fn ask(grant: Grant, operation: fn() -> DirectoryOperation) -> Ask {
+        Ask {
+            grant,
+            rules: &[],
+            operation,
+        }
+    }
+
+    fn rows() -> Vec<Row<Ask>> {
+        let live = Grant::Live;
+        vec![
+            Row::new(
+                "reads-inside-live-grant",
+                ask(live(READ), || DirectoryOperation::Read { within: true }),
+                Decision::Allow,
+            ),
+            Row::new(
+                "nothing-read-outside",
+                ask(live(READ), || DirectoryOperation::Read { within: false }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "nothing-read-outside",
+                ask(live(WRITE), || DirectoryOperation::Read { within: true }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "nothing-read-outside",
+                ask(Grant::Revoked, || DirectoryOperation::Read { within: true }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "nothing-read-outside",
+                ask(Grant::None, || DirectoryOperation::Read { within: true }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "write-not-allowed-by-owner",
+                ask(live(ALL), || DirectoryOperation::Write {
+                    within: true,
+                    approval: DirectoryApproval::not_asked(),
+                }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "owner-allowed-write",
+                ask(live(WRITE), || write(true, true)),
+                Decision::Allow,
+            ),
+            Row::new(
+                "write-not-allowed-by-owner",
+                ask(live(WRITE), || write(true, false)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "write-not-allowed-by-owner",
+                ask(live(WRITE), || DirectoryOperation::Write {
+                    within: true,
+                    approval: allowed_by(false),
+                }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "write-not-allowed-by-owner",
+                ask(live(WRITE), || DirectoryOperation::Write {
+                    within: true,
+                    approval: DirectoryApproval {
+                        answer: "denied",
+                        ..allowed_by(true)
+                    },
+                }),
+                Decision::Deny,
+            ),
+            Row::new(
+                "write-not-allowed-by-owner",
+                ask(live(READ), || write(true, true)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "write-not-allowed-by-owner",
+                ask(live(WRITE), || write(false, true)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-without-boundary-refused",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, false, &["build"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, true, &["build"]),
+                },
+                Decision::Allow,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                ask(live(ALL), || exec(true, true, &["build"])),
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: DENY_AFTER_ALLOW,
+                    operation: || exec(true, true, &["build"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || DirectoryOperation::Exec {
+                        within: true,
+                        enforced_boundary: true,
+                        approval: allowed_by(false),
+                        command: DirectoryCommand::new("fixture".into(), args(&["build"])).unwrap(),
+                    },
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(false, true, &["build"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || run("other", &["build"], allowed_by(true)),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, true, &["test"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, true, &["build", "again"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || {
+                        run(
+                            "fixture",
+                            &["build"],
+                            DirectoryApproval {
+                                answer: "denied",
+                                ..allowed_by(true)
+                            },
+                        )
+                    },
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(READ),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, true, &["build"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "owner-lists",
+                ask(Grant::None, || manage("list", false, false, false)),
+                Decision::Allow,
+            ),
+            Row::new(
+                "owner-shares-own-active-pairing",
+                ask(Grant::None, || manage("share", false, true, true)),
+                Decision::Allow,
+            ),
+            Row::new(
+                "owner-revokes-ended-pairing",
+                ask(Grant::None, || manage("revoke", false, true, false)),
+                Decision::Allow,
+            ),
+            Row::new(
+                "not-own-pairing-refused",
+                ask(Grant::None, || manage("share", false, true, false)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "not-own-pairing-refused",
+                ask(Grant::None, || manage("share", false, false, true)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "not-own-pairing-refused",
+                ask(Grant::None, || manage("revoke", false, false, true)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "paired-session-manages-nothing",
+                ask(Grant::None, || manage("list", true, true, true)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "paired-session-manages-nothing",
+                ask(Grant::None, || manage("revoke", true, true, true)),
+                Decision::Deny,
+            ),
+            Row::new(
+                "unbounded-tool-refused",
+                ask(live(ALL), || DirectoryOperation::Tool),
+                Decision::Deny,
+            ),
+        ]
+    }
+
+    fn decide(bundle: &DirectoryBundle, row: &Row<Ask>) -> Decision {
+        let ask = &row.request;
+        let rules = ask
+            .rules
+            .iter()
+            .map(|(effect, argv)| rule(*effect, argv))
+            .collect();
+        let constraint = match ask.grant {
+            Grant::None => None,
+            Grant::Revoked => Some(DirectoryConstraint::Revoked { revision: 2 }),
+            Grant::Live(values) => Some(live(values, rules)),
+        };
+        match bundle.evaluate(constraint.as_ref(), &(ask.operation)()) {
+            Ok(DirectoryPolicyAnswer::Permit { .. }) => Decision::Allow,
+            Ok(DirectoryPolicyAnswer::Deny(_)) => Decision::Deny,
+            Err(error) => panic!("{} was not evaluated: {error:?}", row.name),
+        }
+    }
+
+    fn holds(scenario: &str) {
+        let bundle = DirectoryBundle::from_sources(SCHEMA, POLICY).unwrap();
+        nessa_policy_table::assert_scenario(&bundle, &rows(), scenario, decide);
+    }
+
+    #[test]
+    fn spec_dirgrant_001_reads_inside_live_grant() {
+        holds("reads-inside-live-grant");
+    }
+
+    #[test]
+    fn spec_dirgrant_001_nothing_read_outside() {
+        holds("nothing-read-outside");
+    }
+
+    #[test]
+    fn spec_dirgrant_002_owner_allowed_write() {
+        holds("owner-allowed-write");
+    }
+
+    #[test]
+    fn spec_dirgrant_002_write_not_allowed_by_owner() {
+        holds("write-not-allowed-by-owner");
+    }
+
+    #[test]
+    fn spec_dirgrant_003_exec_without_boundary_refused() {
+        holds("exec-without-boundary-refused");
+    }
+
+    #[test]
+    fn spec_dirgrant_003_exec_with_boundary_follows_rules() {
+        holds("exec-with-boundary-follows-rules");
+    }
+
+    #[test]
+    fn spec_dirgrant_004_owner_lists() {
+        holds("owner-lists");
+    }
+
+    #[test]
+    fn spec_dirgrant_004_owner_shares_own_active_pairing() {
+        holds("owner-shares-own-active-pairing");
+    }
+
+    #[test]
+    fn spec_dirgrant_004_owner_revokes_ended_pairing() {
+        holds("owner-revokes-ended-pairing");
+    }
+
+    #[test]
+    fn spec_dirgrant_004_paired_session_manages_nothing() {
+        holds("paired-session-manages-nothing");
+    }
+
+    #[test]
+    fn spec_dirgrant_004_not_own_pairing_refused() {
+        holds("not-own-pairing-refused");
+    }
+
+    #[test]
+    fn spec_dirgrant_005_unbounded_tool_refused() {
+        holds("unbounded-tool-refused");
+    }
+
+    #[test]
+    fn every_directory_policy_mutant_breaks_a_row() {
+        nessa_policy_table::check(
+            POLICY,
+            |policy| DirectoryBundle::from_sources(SCHEMA, policy),
+            &rows(),
+            decide,
+        )
+        .assert_every_policy_caught(&[]);
     }
 }

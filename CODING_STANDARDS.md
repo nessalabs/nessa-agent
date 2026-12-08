@@ -867,8 +867,9 @@ own `cargo clippy` or `pnpm lint` run rather than in review:
   [SDK API documentation](#sdk-api-documentation));
   `clippy.toml`'s `disallowed-methods` lists the calls it replaces —
   `Instant::now`, `Instant::elapsed`, `SystemTime::now`, `thread::sleep`,
-  tokio's `sleep`, `sleep_until` and `Instant::now`, and chrono's and time's
-  `now`. TypeScript under `src` and `packages` takes a clock as a parameter or
+  tokio's `sleep`, `sleep_until`, `timeout`, `timeout_at`, `interval`,
+  `interval_at`, `Instant::now` and `Instant::elapsed`, and chrono's and
+  time's `now`. TypeScript under `src` and `packages` takes a clock as a parameter or
   from `useClock()`; the `nessa/one-clock` ESLint rule refuses `Date.now` and
   `performance.now` (called, or handed on as a clock), `Date()` and
   `new Date()` outside the clock adapters, composition and tests that
@@ -877,8 +878,8 @@ own `cargo clippy` or `pnpm lint` run rather than in review:
   two are `disallowed-types`: a process is started and held only by a process
   adapter, an infrastructure module implementing a port its caller owns.
 
-Every crate root turns both lints on outside its tests
-(`#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]`),
+Every crate root denies both lints outside its tests
+(`#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]`),
 and `scripts/workspace-lints.test.mjs` checks that each root does and names
 every module allowed to opt out: `nessa_timer::clock`, the process adapters,
 and a burn-down list of older code not yet behind a port. That list only

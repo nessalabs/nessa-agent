@@ -72,14 +72,17 @@ pub struct LocalLease {
     epoch_file: PathBuf,
     incarnation_file: PathBuf,
     granted: std::sync::Mutex<Option<nessa_deployment::Epoch>>,
+    ttl: std::time::Duration,
 }
 
-const LOCAL_LEASE_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
+pub(super) const DEFAULT_LOCAL_LEASE_TTL: std::time::Duration =
+    std::time::Duration::from_secs(3600);
 
 impl LocalLease {
     pub fn acquire(
         namespace: &Path,
         missing: MissingNamespace,
+        ttl: std::time::Duration,
     ) -> Result<Self, NamespaceLockError> {
         let lock = NamespaceLock::acquire(namespace, missing)?;
         Ok(Self {
@@ -87,6 +90,7 @@ impl LocalLease {
             epoch_file: epoch_file(namespace),
             incarnation_file: incarnation_file(namespace),
             granted: std::sync::Mutex::new(None),
+            ttl,
         })
     }
 
@@ -230,7 +234,7 @@ impl nessa_deployment::application::DeploymentLease for LocalLease {
         Ok(Some(nessa_deployment::application::LeaseGrant {
             replica: replica.clone(),
             epoch,
-            ttl: LOCAL_LEASE_TTL,
+            ttl: self.ttl,
             store,
         }))
     }
@@ -307,9 +311,18 @@ mod tests {
         let slot = nessa_deployment::SlotId::new("local").unwrap();
         let mut epochs = Vec::new();
         for _ in 0..3 {
-            let lease = LocalLease::acquire(&namespace, MissingNamespace::Create).unwrap();
+            let lease = LocalLease::acquire(
+                &namespace,
+                MissingNamespace::Create,
+                DEFAULT_LOCAL_LEASE_TTL,
+            )
+            .unwrap();
             assert!(matches!(
-                LocalLease::acquire(&namespace, MissingNamespace::Create),
+                LocalLease::acquire(
+                    &namespace,
+                    MissingNamespace::Create,
+                    DEFAULT_LOCAL_LEASE_TTL
+                ),
                 Err(NamespaceLockError::InUse(_))
             ));
             let replica = lease.join(&slot).await.unwrap();
@@ -328,7 +341,12 @@ mod tests {
         let namespace = root.path().join("ns");
         let slot = nessa_deployment::SlotId::new("local").unwrap();
         let start = || async {
-            let lease = LocalLease::acquire(&namespace, MissingNamespace::Create).unwrap();
+            let lease = LocalLease::acquire(
+                &namespace,
+                MissingNamespace::Create,
+                DEFAULT_LOCAL_LEASE_TTL,
+            )
+            .unwrap();
             let replica = lease.join(&slot).await.unwrap();
             lease.acquire(&replica).await.unwrap().unwrap()
         };
@@ -357,7 +375,12 @@ mod tests {
         let namespace = root.path().join("ns");
         std::fs::create_dir_all(&namespace).unwrap();
         std::fs::write(incarnation_file(&namespace), "not-a-uuid").unwrap();
-        let lease = LocalLease::acquire(&namespace, MissingNamespace::Refuse).unwrap();
+        let lease = LocalLease::acquire(
+            &namespace,
+            MissingNamespace::Refuse,
+            DEFAULT_LOCAL_LEASE_TTL,
+        )
+        .unwrap();
         let replica = lease
             .join(&nessa_deployment::SlotId::new("local").unwrap())
             .await

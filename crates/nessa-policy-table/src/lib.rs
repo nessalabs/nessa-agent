@@ -1,5 +1,5 @@
 //! Table tests for a Cedar policy file, and the mutants that check the table.
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
 mod source;
@@ -233,6 +233,20 @@ impl Report {
                 }),
         );
         assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+}
+
+/// Asserts that `rows` hold at least one row named `scenario`, and that `evaluator` decides each as expected.
+pub fn assert_scenario<E, T, D: PartialEq + fmt::Debug>(
+    evaluator: &E,
+    rows: &[Row<T, D>],
+    scenario: &str,
+    decide: impl Fn(&E, &Row<T, D>) -> D,
+) {
+    let named: Vec<&Row<T, D>> = rows.iter().filter(|row| row.name == scenario).collect();
+    assert!(!named.is_empty(), "no row for {scenario}");
+    for row in named {
+        assert_eq!(decide(evaluator, row), row.expected, "{scenario}");
     }
 }
 

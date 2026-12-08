@@ -1,4 +1,4 @@
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 use nessa_agent_launch::protocol::{HelperAnswer, TOKEN_SOCKET};
 use nessa_sandbox_runner::{domain::runner::HELPER_V1, helpers::ask};

@@ -321,7 +321,7 @@ async fn write(value: Value) -> Result<(), Error> {
     let mut bytes = serde_json::to_vec(&value)?;
     bytes.push(b'\n');
     let mut stdout = tokio::io::stdout();
-    tokio::time::timeout(std::time::Duration::from_secs(1), async {
+    nessa_timer::clock::timeout(std::time::Duration::from_secs(1), async {
         stdout.write_all(&bytes).await?;
         stdout.flush().await
     })

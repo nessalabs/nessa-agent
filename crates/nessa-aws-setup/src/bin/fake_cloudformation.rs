@@ -1,4 +1,4 @@
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 use nessa_aws_setup::infrastructure::fake::{
     FakeCloudFormation, FakeZone, ACCESS_KEY, REGION, SECRET_KEY,
