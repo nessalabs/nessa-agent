@@ -107,10 +107,15 @@ function writeWhole(path: string, value: unknown) {
 
 export async function agentHandle(
   launch: AgentLaunch,
-  present: (capability: "agent.adversarial") => boolean,
+  declared: (capability: "agent.adversarial" | "agent.hold") => boolean,
 ): Promise<AgentHandle> {
   const { ControlFile } = await mockAgents()
   const at = (file: string) => join(launch.control, file)
+  const undeclared = (capability: "agent.adversarial" | "agent.hold"): never => {
+    throw new Error(
+      `${launch.name}: declare needs: ["${capability}"] in the check to use it`,
+    )
+  }
   return {
     name: launch.name,
     kind: launch.kind,
@@ -134,9 +139,11 @@ export async function agentHandle(
       }
     },
     async holdTool() {
+      if (!declared("agent.hold")) undeclared("agent.hold")
       throw new NotReachedError(["agent.hold"])
     },
     async releaseTool() {
+      if (!declared("agent.hold")) undeclared("agent.hold")
       throw new NotReachedError(["agent.hold"])
     },
     async calls(): Promise<readonly ModelCall[]> {
@@ -157,7 +164,7 @@ export async function agentHandle(
       }))
     },
     async adversarial(behaviour: AdversarialBehaviour) {
-      if (!present("agent.adversarial")) throw new NotReachedError(["agent.adversarial"])
+      if (!declared("agent.adversarial")) undeclared("agent.adversarial")
       if (behaviour.detail !== undefined && Object.keys(behaviour.detail).length > 0)
         throw new Error(
           "mock-agents takes an adversarial behaviour by name only: drop its detail",

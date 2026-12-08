@@ -218,7 +218,7 @@ export async function startWorld(
       await Promise.all(
         launches.map(async (launch): Promise<[string, AgentHandle]> => [
           launch.name,
-          await agentHandle(launch, present),
+          await agentHandle(launch, (capability) => needs.includes(capability)),
         ]),
       ),
     )

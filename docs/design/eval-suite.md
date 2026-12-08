@@ -316,8 +316,9 @@ const world = await World.start({
   `queueTurn({ steps })` writes the turn the next prompt plays
   (`next-turn.json`, which the mock removes when it plays it, so a second
   queue before then is refused), `calls()` and `frames()` read
-  `calls.jsonl` and `frames.jsonl`, and `adversarial()` writes `faults.json`
-  when `agent.adversarial` is present. Codex runs today; the other kinds
+  `calls.jsonl` and `frames.jsonl`, and `adversarial()` writes `faults.json`.
+  `adversarial()` and `holdTool()` need `agent.adversarial` and `agent.hold`
+  in the check's `needs`; using one undeclared is a mistake in the check. Codex runs today; the other kinds
   need `agent.mock.<kind>`, and holding a tool needs `agent.hold`.
   A capability the mock-agents manifest lists is present only when the
   world also wires it (`WIRED_BY_WORLD` in `src/capabilities.ts`, today

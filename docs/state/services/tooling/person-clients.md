@@ -4,8 +4,8 @@ title: Eval person clients
 kind: statechart
 status: proposed
 sourceRevision: "58fb545c3ae268258435a3f90c1781bc5f3dc071"
-summary: "Each person in an eval world holds at most one gateway client per
-  gateway run; a gateway exit closes every client, a connect that lands after an
+summary: "Each person in an eval world holds at most one cached gateway client
+  per gateway run (connections the check opens itself are its own); a gateway exit closes every client, a connect that lands after an
   exit or after the stop is closed and never handed out, and a stopped world
   leaves no client open."
 parent: tooling
@@ -71,11 +71,12 @@ only once no connect is in flight and no client is open; it closes the open
 clients first and waits for connects in flight after the gateway has stopped,
 so they end quickly.
 
-A second connection a check asks for with `person.connect()` goes through
-the same machine (`another` in `people.ts`): it is opened, counted in flight,
-closed at a gateway exit or the stop, and dropped by run, exactly as a
-cached client is; the one difference is that it is never cached or handed to
-another ask.
+The model covers the cached client, `person.client()`. A second connection
+a check asks for with `person.connect()` (`another` in `people.ts`) is not in
+the model: it shares the cached client's open set, in-flight count, run
+check and stop, so a gateway exit or the stop closes it and a connect that
+lands after either is closed, but it is never cached, so `OneClientPerPerson`
+does not count it. Its evidence is the `another` test in `people.test.ts`.
 
 ## Rules the model checks
 

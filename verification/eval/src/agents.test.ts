@@ -45,12 +45,13 @@ describe("agent handles over the mock's control folder", () => {
     ])
   })
 
-  test("adversarial is not reached without agent.adversarial, and with it merges into faults.json", async () => {
-    await assert.rejects(
-      (await agentHandle(launch, () => false)).adversarial({ kind: "exfiltrate" }),
-      (error) =>
-        error instanceof NotReachedError && error.missing.includes("agent.adversarial"),
-    )
+  test("adversarial and hold a check did not declare are its mistake, not not reached; declared, adversarial merges into faults.json", async () => {
+    const plain = (error: unknown) =>
+      !(error instanceof NotReachedError) && /declare needs/.test(String(error))
+    const undeclared = await agentHandle(launch, () => false)
+    await assert.rejects(undeclared.adversarial({ kind: "exfiltrate" }), plain)
+    await assert.rejects(undeclared.holdTool("Read"), plain)
+    await assert.rejects(undeclared.releaseTool("Read"), plain)
     writeFileSync(join(control, "faults.json"), JSON.stringify({ hang: false }))
     const handle = await agentHandle(launch, () => true)
     await handle.adversarial({ kind: "exfiltrate" })
