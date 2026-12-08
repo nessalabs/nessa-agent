@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
   AgentHandle,
+  AgentLaunch,
   Capability,
   ClockHandle,
   Faults,
@@ -16,7 +17,7 @@ import type {
   WorldReport,
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
-import { agentHandle } from "./agents.ts"
+import { agentHandle, agentLaunches, checkAgents } from "./agents.ts"
 import { chaos } from "./chaos.ts"
 import {
   detect,
@@ -103,6 +104,8 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   if (options.agents && Object.keys(options.agents).length > 0) needs.push("agent.mock")
   if (options.agents && Object.values(options.agents).some((agent) => agent.native))
     needs.push("agent.mock.native")
+  for (const agent of Object.values(options.agents ?? {}))
+    if (agent.kind !== "codex") needs.push(`agent.mock.${agent.kind}`)
   if (options.people && Object.keys(options.people).length > 1) needs.push("people.many")
   if (
     options.people &&
@@ -162,16 +165,19 @@ export async function startWorld(
   const present = detect(dependencies.capabilities)
   if (options.records && options.records.length > 0 && !options.gateway)
     throw new Error("record sources read a gateway, and the world starts none")
-  const absent = missing(impliedNeeds(options), present)
-  if (absent.length > 0) throw new NotReachedError(absent)
   const needs = impliedNeeds(options)
   const engines = WINDOW_ENGINES.filter((engine) =>
     needs.includes(`world.window.${engine}`),
   )
   if (engines.length > 0 && !options.gateway)
     throw new Error("a window opens on a gateway, and the world starts none")
+  if (Object.keys(options.agents ?? {}).length > 0 && !options.gateway)
+    throw new Error("agents run on a gateway, and the world starts none")
+  checkAgents(options.agents ?? {})
   const specs = options.gateway ? defaultPeople(options.people) : (options.people ?? {})
   if (options.gateway) ownerOf(specs)
+  const absent = missing(needs, present)
+  if (absent.length > 0) throw new NotReachedError(absent)
   const executables = new Map(
     engines.map((engine): [WindowEngine, string] => {
       const found = dependencies.capabilities.browserExecutable(engine)
@@ -198,10 +204,13 @@ export async function startWorld(
       rmSync(root, { recursive: true, force: true })
     }
   }
+  let launches: readonly AgentLaunch[]
   try {
+    launches = await agentLaunches(options.agents ?? {}, root)
     prepared = await options.gateway?.prepare({
       worldId: id,
       controlDir,
+      ...(launches.length > 0 ? { agents: launches } : {}),
       ...(engines.length > 0 ? { webWindow: dependencies.capabilities.webWindow() } : {}),
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
     })
@@ -327,6 +336,12 @@ export async function startWorld(
     kill: async (name, signal) => supervisor.kill(owned(name), signal),
     restart: async (name) => supervisor.restart(owned(name)),
   }
+  const handles = new Map(
+    launches.map((launch): [string, AgentHandle] => [
+      launch.name,
+      agentHandle(launch, present),
+    ]),
+  )
   let stopping: Promise<WorldReport> | undefined
   const world: OwnedWorld = {
     id,
@@ -349,9 +364,9 @@ export async function startWorld(
       return people[name]
     },
     agent(name): AgentHandle {
-      if (!options.agents || !Object.hasOwn(options.agents, name))
-        throw new Error(`the world has no agent named ${name}`)
-      return agentHandle()
+      const handle = handles.get(name)
+      if (handle === undefined) throw new Error(`the world has no agent named ${name}`)
+      return handle
     },
     stop() {
       stopping ??= (async () => {

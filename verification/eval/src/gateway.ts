@@ -1,6 +1,13 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { basename, dirname, join } from "node:path"
-import type { HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
+import type { AgentLaunch, HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
 import {
   freePort,
@@ -89,6 +96,12 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           host,
         )
         const ownerTokenFile = provisionOwner(executable, env, directory, context.run)
+        if (context.agents !== undefined && context.agents.length > 0)
+          writeAgents(
+            join(directory, "ci", "instances", options.instance ?? "eval", "config.json"),
+            join(directory, "workspace"),
+            context.agents,
+          )
         const url = `http://127.0.0.1:${port}`
         return {
           gateway: { url, ownerTokenFile, directory },
@@ -119,6 +132,36 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
       }
     },
   }
+}
+
+function writeAgents(path: string, workspace: string, agents: readonly AgentLaunch[]) {
+  const existing: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
+  const config = typeof existing === "object" && existing !== null ? existing : {}
+  writeFileSync(
+    path,
+    JSON.stringify({
+      ...config,
+      agents: {
+        catalog: join(repoRoot, "crates/nessa-sdk/data/models.json"),
+        workspace,
+        selected: agents[0].kind,
+        mcpServers: [],
+        runtimes: Object.fromEntries(
+          agents.map((agent) => [
+            agent.kind,
+            {
+              command: agent.command,
+              stagedRuntime: agent.stagedRuntime,
+              args: agent.args,
+              model: agent.model,
+              toolsEnabled: true,
+            },
+          ]),
+        ),
+      },
+    }),
+    { mode: 0o600 },
+  )
 }
 
 const keptByGateway = (directory: string): number[] =>

@@ -51,7 +51,17 @@ function failure(error: unknown): string {
 function systemPackageRoot(name: string): Lookup {
   try {
     const require = createRequire(join(evalRoot, "package.json"))
-    return { found: dirname(require.resolve(`${name}/package.json`)) }
+    let directory = dirname(require.resolve(name))
+    while (directory !== dirname(directory)) {
+      const manifest = join(directory, "package.json")
+      if (
+        existsSync(manifest) &&
+        (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name === name
+      )
+        return { found: directory }
+      directory = dirname(directory)
+    }
+    return { error: `no package.json named ${name} above its entry` }
   } catch (error) {
     return { error: failure(error) }
   }
@@ -374,13 +384,34 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   },
   "agent.mock": {
     phase: "E2a",
-    means: "mock-agents over ACP",
-    absence: fromMockAgents("agent.mock"),
+    means: "mock-agents over ACP, launched by the world's gateway",
+    absence: (env) => localWorld(env) ?? agentAbsence("agent.mock", env),
   },
   "agent.mock.native": {
+    phase: "E4",
+    means: "mock-agents under the real adapters, launched by the world's gateway",
+    absence: notShipped,
+  },
+  "agent.mock.claude": {
     phase: "E2a",
-    means: "mock-agents under the real adapters",
-    absence: fromMockAgents("agent.mock.native"),
+    means:
+      "mock-claude runs as the gateway's claude runtime (it selects the model the session asks for)",
+    absence: notShipped,
+  },
+  "agent.mock.opencode": {
+    phase: "E4",
+    means: "mock-opencode runs as the gateway's opencode runtime",
+    absence: notShipped,
+  },
+  "agent.mock.kiro": {
+    phase: "E4",
+    means: "mock-kiro runs as the gateway's kiro runtime",
+    absence: notShipped,
+  },
+  "agent.hold": {
+    phase: "E2a",
+    means: "a mock agent holds a tool call until the check releases it",
+    absence: notShipped,
   },
   "agent.modelClient": {
     phase: "E2b",
@@ -426,6 +457,11 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "clock.window": {
     phase: "E3",
     means: "the window's clock follows the sim clock",
+    absence: notShipped,
+  },
+  "fault.agent": {
+    phase: "E4",
+    means: "crash or hang one mock agent once",
     absence: notShipped,
   },
   "fault.kill": {

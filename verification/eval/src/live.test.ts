@@ -101,4 +101,48 @@ describe("a live world", { skip: noGateway }, () => {
       }
     },
   )
+  test("a world's mock agent plays the turn a check queued, records its frames, and a second connection of the owner is its own", async () => {
+    const world = await startWorld(
+      {
+        needs: ["world.local", "agent.mock"],
+        gateway: gateway.local(),
+        agents: { codex: { kind: "codex", native: false } },
+      },
+      systemWorldDependencies(),
+    )
+    try {
+      const owner = world.person("owner")
+      const client = await owner.client()
+      const second = await owner.connect()
+      assert.notEqual(second, client)
+      const agent = world.agent("codex")
+      await agent.queueTurn({
+        steps: [{ do: "text", chunks: ["queued ", "reply"] }, { do: "end" }],
+      })
+      await assert.rejects(agent.queueTurn({ steps: [] }), /has not played/)
+      const created = await client.conversation.create({ agent: "codex" })
+      const prepared = client.conversation.prepare(created.conversationId, "hello")
+      await client.conversation.submit(prepared)
+      const deadline = Date.now() + 60_000
+      let said = ""
+      while (Date.now() < deadline) {
+        const view = await second.conversation.read(created.conversationId)
+        said = JSON.stringify(view.messages)
+        if (said.includes("queued reply")) break
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+      assert.match(said, /queued reply/)
+      const frames = await agent.frames()
+      assert.ok(frames.some((frame) => frame.direction === "received"))
+      assert.ok(frames.some((frame) => frame.direction === "sent"))
+      await agent.queueTurn({ steps: [{ do: "end" }] })
+      await assert.rejects(
+        agent.holdTool("Read"),
+        (error) => error instanceof NotReachedError,
+      )
+    } finally {
+      const report = await world.stop()
+      assert.deepEqual(report.problems, [])
+    }
+  })
 })

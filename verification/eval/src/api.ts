@@ -16,10 +16,14 @@ export type Capability =
   | "records.read"
   | "agent.mock"
   | "agent.mock.native"
+  | "agent.mock.claude"
+  | "agent.mock.opencode"
+  | "agent.mock.kiro"
   | "agent.modelClient"
   | "agent.apiKeyTurn"
   | "agent.adversarial"
   | "agent.realCli"
+  | "agent.hold"
   | "provider.fake"
   | "clock.real"
   | "clock.warp.monotonic"
@@ -31,6 +35,7 @@ export type Capability =
   | "fault.slowStore"
   | "fault.flags"
   | "fault.partition"
+  | "fault.agent"
   | "effects.canary"
   | "metrics"
   | `legacy.${LegacyKind}`
@@ -68,6 +73,7 @@ export type ProcessContext = {
   readonly worldId: string
   readonly controlDir: string
   readonly webWindow?: string
+  readonly agents?: readonly AgentLaunch[]
   run(
     command: string,
     args: readonly string[],
@@ -150,6 +156,7 @@ export type Person = {
   readonly membershipId: string | undefined
   request(path: string, init?: RequestInit): Promise<Response>
   client(): Promise<PersonClient>
+  connect(): Promise<PersonClient>
   window(engine?: WindowEngine): Promise<Window>
 }
 
@@ -192,6 +199,16 @@ export type AgentFrame = {
 export type AdversarialBehaviour = {
   readonly kind: string
   readonly detail?: Readonly<Record<string, unknown>>
+}
+
+export type AgentLaunch = {
+  readonly name: string
+  readonly kind: AgentKind
+  readonly control: string
+  readonly command: string
+  readonly stagedRuntime: readonly string[]
+  readonly args: readonly string[]
+  readonly model: string
 }
 
 export type AgentHandle = {

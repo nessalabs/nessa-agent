@@ -10,7 +10,7 @@ import type {
   WindowEngine,
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
-import { personClients, type PersonClients } from "./people.ts"
+import { personClients, WorldStopping, type PersonClients } from "./people.ts"
 import type { Timer } from "./time.ts"
 import type { Windows } from "./window.ts"
 
@@ -165,6 +165,9 @@ export function createPeople(options: PeopleOptions): People {
     if (held === undefined) throw new Error(`${name} has no credential yet`)
     return held.secret
   }
+  const owned = new Set<PersonClient>()
+  let stopped = false
+  let extra = 0
   const clients: PersonClients<PersonClient> = personClients((name) => {
     if (gateway === undefined) throw new NotReachedError(["world.local"])
     return connectPerson(gateway, `${options.worldId}-${name}`, secretOf(name))
@@ -213,6 +216,21 @@ export function createPeople(options: PeopleOptions): People {
             return fetch(`${gateway.url}${path}`, { ...init, headers })
           },
           client,
+          async connect() {
+            if (gateway === undefined) throw new NotReachedError(["world.local"])
+            if (stopped) throw new WorldStopping()
+            const own = await connectPerson(
+              gateway,
+              `${options.worldId}-${name}-${(extra += 1)}`,
+              secretOf(name),
+            )
+            if (stopped) {
+              own.close()
+              throw new WorldStopping()
+            }
+            owned.add(own)
+            return own
+          },
           async window(engine): Promise<Window> {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
             const chosen = engineFor(engine)
@@ -244,7 +262,12 @@ export function createPeople(options: PeopleOptions): People {
       }
     },
     gatewayExited: () => clients.gatewayExited(),
-    stop: () => clients.stop(),
+    stop: () => {
+      stopped = true
+      for (const own of owned) own.close()
+      owned.clear()
+      clients.stop()
+    },
     drained: () => clients.drained(),
   }
 }

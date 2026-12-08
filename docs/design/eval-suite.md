@@ -279,6 +279,9 @@ const world = await World.start({
   run and closes it when the gateway exits, so after a restart a check asks
   `client()` again; a connect that lands after the exit is closed, never handed
   out ([Eval person clients](../state/services/tooling/person-clients.md)).
+  `connect()` opens one more client for that person, a separate connection
+  the check owns (two windows of one person, say); the world closes any still
+  open when it stops and refuses one asked after the stop began.
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
   its own browser context, signed in through the one-time link
@@ -302,8 +305,18 @@ const world = await World.start({
   binary with the world's gateway environment, tagged and swept like every
   other process and killed at its timeout (30 s by default). A second
   `server` on the world's namespace is `run(["server"])`.
-- **Agents** are mock-agents handles (queue turns, hold tools, read model
-  calls, switch to adversarial behaviour).
+- **Agents.** `agents: { name: { kind, native } }` names the mock agents
+  the world's gateway runs: the world gives each a control folder under its
+  root and writes the gateway's `agents` config (one runtime per kind, the
+  first agent selected) with the pinned `@nessalabs/mock-agents` command. Two
+  agents of one kind, or agents with no gateway, are a mistake in the check.
+  `world.agent(name)` (and `context.agents`) is that agent's handle:
+  `queueTurn({ steps })` writes the turn the next prompt plays
+  (`next-turn.json`, which the mock removes when it plays it, so a second
+  queue before then is refused), `calls()` and `frames()` read
+  `calls.jsonl` and `frames.jsonl`, and `adversarial()` writes `faults.json`
+  when `agent.adversarial` is present. Codex runs today; the other kinds
+  need `agent.mock.<kind>`, and holding a tool needs `agent.hold`.
 - **Records** are typed readers of the records listed in the census, ordered
   by the record's own key, never by timestamps from different clocks. They sit
   on a `RecordSource` port. In E0 the local gateway's source serves only
@@ -373,8 +386,12 @@ alone leaves them absent.
 | `people.many` | E4 | several people signed in at once |
 | `people.window` | E4 | a window signed in as a person who is not the owner |
 | `records.read` | E0 | typed record readers |
-| `agent.mock` | E2a | mock-agents over ACP |
-| `agent.mock.native` | E2a | mock-agents under the real adapters |
+| `agent.mock` | E2a | mock-agents over ACP, launched by the world's gateway |
+| `agent.mock.native` | E4 | mock-agents under the real adapters, launched by the world's gateway |
+| `agent.mock.claude` | E2a | mock-claude runs as the gateway's claude runtime (it selects the model the session asks for) |
+| `agent.mock.opencode` | E4 | mock-opencode runs as the gateway's opencode runtime |
+| `agent.mock.kiro` | E4 | mock-kiro runs as the gateway's kiro runtime |
+| `agent.hold` | E2a | a mock agent holds a tool call until the check releases it |
 | `agent.modelClient` | E2b | the mock calls a model with the launch's credential |
 | `agent.apiKeyTurn` | E2b | team turns through the egress with an API key |
 | `agent.adversarial` | E2b | the mock acts as an attacker on request |
@@ -390,6 +407,7 @@ alone leaves them absent.
 | `fault.slowStore` | E3 | seeded delay at store statements |
 | `fault.flags` | E3 | runtime guard mutations |
 | `fault.partition` | E4 | cut a replica off Postgres |
+| `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
 | `metrics` | E4 | memory, file descriptors, CPU, latency, frame time |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |

@@ -59,8 +59,8 @@ export const chaos = {
 export const faultCapability: Readonly<Record<FaultKind, Capability>> = {
   kill: "fault.kill",
   restart: "fault.kill",
-  agentCrash: "agent.mock",
-  agentHang: "agent.mock",
+  agentCrash: "fault.agent",
+  agentHang: "fault.agent",
   jitter: "clock.jitter",
   proxyDelay: "fault.proxy",
   proxyStall: "fault.proxy",

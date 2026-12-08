@@ -22,7 +22,7 @@ import { AGENT_HANDLES } from "./agents.ts"
 import { bridgePresent } from "./layout.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
-import { startWorld } from "./world.ts"
+import { impliedNeeds, startWorld } from "./world.ts"
 
 const worldless = process.platform === "win32" && "the world runs on Linux and macOS"
 
@@ -203,7 +203,7 @@ describe("capability registry", () => {
     )
   })
 
-  test("while the world cannot drive agents, a manifest alone leaves every agent capability absent", () => {
+  test("with agent handles on, a local world and a manifest listing agent.mock make it present; native is not launched yet", () => {
     const present = detect(
       fakeEnv(
         {
@@ -211,14 +211,17 @@ describe("capability registry", () => {
             capabilities: ["agent.mock", "provider.fake"],
           }),
         },
-        { mockAgents: "/mock" },
+        { mockAgents: "/mock", gateway: true },
       ),
     )
-    assert.equal(AGENT_HANDLES, false)
-    assert.deepEqual(missing(["agent.mock", "provider.fake"], present), [
-      "agent.mock",
-      "provider.fake",
-    ])
+    assert.equal(AGENT_HANDLES, true)
+    assert.deepEqual(
+      missing(
+        ["agent.mock", "provider.fake", "agent.mock.native", "agent.hold"],
+        present,
+      ),
+      ["agent.mock.native", "agent.hold"],
+    )
   })
 
   test("clock warps need a filled sim-clock feature and every crate the world's binary links marked", () => {
@@ -368,13 +371,14 @@ describe("a world refuses what it cannot reach", () => {
     )
   })
 
-  test("agents in the world imply agent.mock", async () => {
-    await assert.rejects(
-      startWorld(
-        { needs: [], agents: { claude: { kind: "claude", native: false } } },
-        dependencies,
-      ),
-      (error) => error instanceof NotReachedError && error.missing.includes("agent.mock"),
+  test("agents in the world imply agent.mock, and a kind whose mock is not launched yet implies its own capability", () => {
+    assert.deepEqual(
+      impliedNeeds({ needs: [], agents: { codex: { kind: "codex", native: false } } }),
+      ["agent.mock"],
+    )
+    assert.deepEqual(
+      impliedNeeds({ needs: [], agents: { claude: { kind: "claude", native: true } } }),
+      ["agent.mock", "agent.mock.native", "agent.mock.claude"],
     )
   })
 
