@@ -35,7 +35,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **APPGRANT-001**: An app that asks for notifications, a tray item or local code, and was granted that here for the bytes that run, may do it, and only for itself (row D1).
+- **APPGRANT-001**: An app that asks for notifications, a tray item or local code, and was granted that here for the bytes that run, may do it; that it may do it only for itself is row D1, held at the policy's answer until signed.
   Required scenarios: granted-and-asked, only-on-itself
 - **APPGRANT-002**: Asking without a grant, a grant the manifest never asked for, a grant for other bytes, or no grants file at all allows nothing; each grant allows only its own action.
   Required scenarios: ask-is-not-grant, grant-is-not-ask, other-bytes, no-grants-file, one-grant-one-action

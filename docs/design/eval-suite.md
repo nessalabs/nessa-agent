@@ -496,12 +496,18 @@ once it does, the lint is the one authority and the scanner goes.
 
 `nessa-policy-table` (a test-only crate) runs a table of rows against a policy
 set built from a string, and mutates each `@id` policy: drops it, flips
-`permit` and `forbid`, and drops each `when` or `unless` clause in turn. Its
+`permit` and `forbid`, drops each `when` or `unless` clause in turn, and
+drops each top-level operand of a clause and each string member of a set. A
+row expects what the product reads from the decision: `Decision` where it
+reads only allow or deny, or the caller's own answer type. Its
 splitter is held to Cedar's own parser by a test over a real policy file. A mutant that fails to build counts as invalid, not as
 caught: `assert_every_policy_caught` takes the invalid mutants the table
 expects, by `@id` and change, and fails on any other invalid one and on an
-expected one that builds. Each area gives its own evaluators a `from_sources`
-constructor.
+expected one that builds. A table that keeps an equivalent mutant (one that
+changes no answer the product can send, such as a permit a forbid fully
+masks) asserts the exact list of survivors around `check`, and its feature
+file says why each changes no answer. Each area gives its own evaluators a
+`from_sources` constructor.
 
 Divergence rows, for Saurav to sign, go in the feature file:
 
