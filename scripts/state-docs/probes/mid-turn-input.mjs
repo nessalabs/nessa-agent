@@ -17,7 +17,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         'Together(s, i) == {i} \\cup {j \\in Range(s) : kind[j] = "joined" /\\ host[j] = i}',
-          "Together(s, i) == {i}",
+        "Together(s, i) == {i}",
       ),
   },
   {

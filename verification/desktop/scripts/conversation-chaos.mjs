@@ -670,7 +670,11 @@ async function check(run, { views, quiet }) {
                 ? [each.steeringTarget, answeringTurn(view, each)?.status ?? "not listed"]
                 : []),
             ]),
-            turns: view.messages.map((each) => [each.executionId, each.status, each.userText.slice(0, 30)]),
+            turns: view.messages.map((each) => [
+              each.executionId,
+              each.status,
+              each.userText.slice(0, 30),
+            ]),
             pending: view.pending.map((each) => [each.mode, each.text.slice(0, 50)]),
             reviews: view.permissions.length,
             questions: view.questions.length,
