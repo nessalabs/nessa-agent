@@ -60,7 +60,7 @@ impl ServiceConfiguration {
 
     /// A new configuration with only the agent directories replaced, checked
     /// as [`Self::new`] checks them.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
     pub fn with_agent_directories(
         self,
         agent_directories: AgentDirectories,
