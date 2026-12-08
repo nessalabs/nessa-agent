@@ -3,7 +3,7 @@ id: tooling-person-clients
 title: Eval person clients
 kind: statechart
 status: proposed
-sourceRevision: "0d537ed2d63ecc1c72a9e4a1041ababddbca2b81"
+sourceRevision: "3c43f6f03c5342a31d81409f18f5c4323f99a516"
 summary: "Each person in an eval world holds at most one gateway client per
   gateway run; a gateway exit closes every client, a connect that lands after an
   exit or after the stop is closed and never handed out, and a stopped world
@@ -19,7 +19,7 @@ model:
   spec: tla/services/tooling/PersonClients.tla
   config: tla/services/tooling/PersonClients.cfg
 modelCheck:
-  sourceRevision: "0d537ed2d63ecc1c72a9e4a1041ababddbca2b81"
+  sourceRevision: "3c43f6f03c5342a31d81409f18f5c4323f99a516"
   checker: tlc-1.7.4
   date: 2026-12-08T05:11:11.582Z
   config: tla/services/tooling/PersonClients.cfg
@@ -71,11 +71,11 @@ only once no connect is in flight and no client is open; it closes the open
 clients first and waits for connects in flight after the gateway has stopped,
 so they end quickly.
 
-A second connection a check asks for with `person.connect()` is outside this
-machine: it is never cached or handed to another ask, so a stale one cannot
-be handed out. The world keeps it only to close it: at the stop it closes
-every one still open, and a connect that lands after the stop began is
-closed and refused (`WorldStopping`), the same as `Stop` and `Finish` below.
+A second connection a check asks for with `person.connect()` goes through
+the same machine (`another` in `people.ts`): it is opened, counted in flight,
+closed at a gateway exit or the stop, and dropped by run, exactly as a
+cached client is; the one difference is that it is never cached or handed to
+another ask.
 
 ## Rules the model checks
 
