@@ -3874,6 +3874,7 @@ dependencies = [
  "hex",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-policy-table",
  "nessa-timer",
  "nessa-types",
  "serde",
@@ -4192,6 +4193,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-eval-control"
+version = "0.1.0"
+dependencies = [
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-gateway"
 version = "0.1.0"
 dependencies = [
@@ -4328,6 +4340,7 @@ dependencies = [
  "nessa-auth",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-policy-table",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -4692,6 +4705,7 @@ dependencies = [
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
+ "nessa-eval-control",
  "nessa-gateway",
  "nessa-gateway-endpoint",
  "nessa-host-core",
@@ -4743,9 +4757,11 @@ dependencies = [
  "async-trait",
  "bytes",
  "nessa-deployment",
+ "nessa-eval-control",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-postgres",
+ "nessa-timer",
  "tempfile",
  "tokio",
  "tokio-postgres",
@@ -4795,6 +4811,7 @@ dependencies = [
 name = "nessa-timer"
 version = "0.1.0"
 dependencies = [
+ "pin-project-lite",
  "tokio",
 ]
 

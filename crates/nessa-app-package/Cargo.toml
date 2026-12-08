@@ -23,6 +23,7 @@ nessa-timer = { path = "../nessa-timer", default-features = false }
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 tempfile = "3"
 
