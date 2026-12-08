@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
 import {
   advancedMode,
   gateway,
+  LOOK_MS,
+  within,
   openSettingsTab,
   story,
   waitFor,
@@ -19,7 +21,6 @@ type Limit = {
 const ORG_DOLLARS = 5000
 const TEAM_DOLLARS = 5
 const micros = (dollars: number) => dollars * 1_000_000
-const LOOK_MS = 1_000
 
 const held = (limits: readonly Limit[], scope: Scope, period: string) =>
   limits.find(
@@ -48,9 +49,8 @@ export default story(
     const limitOf = (scope: Scope, period: string) => async () =>
       held((await admin.budgets.list()).limits, scope, period)
     const shown = (locator: Locator) =>
-      locator.textContent({ timeout: LOOK_MS }).then(
-        (text) => (text ?? "").trim(),
-        () => "",
+      within(locator.textContent({ timeout: LOOK_MS }), null).then((text) =>
+        (text ?? "").trim(),
       )
 
     const { page } = await people.owner.window("chromium")
@@ -60,7 +60,7 @@ export default story(
     const editor = page.locator(usage.editor)
     const amount = editor.getByRole("textbox", { name: "Limit in dollars" })
     await waitFor(
-      () => cap.isDisabled({ timeout: LOOK_MS }).catch(() => true),
+      () => within(cap.isDisabled({ timeout: LOOK_MS }), true),
       (disabled) => !disabled,
       abort,
       "the limit cell to take a click",
@@ -74,7 +74,8 @@ export default story(
       abort,
       "the gateway to list the organization's limit",
     )
-    assert.equal(set?.limitMicros, micros(ORG_DOLLARS))
+    assert.ok(set)
+    assert.equal(set.limitMicros, micros(ORG_DOLLARS))
     await waitFor(
       () => shown(cap),
       (text) => /% of \$5,000$/.test(text),
@@ -119,7 +120,8 @@ export default story(
       abort,
       "the gateway to list the team's daily limit",
     )
-    assert.equal(teamSet?.limitMicros, micros(TEAM_DOLLARS))
+    assert.ok(teamSet)
+    assert.equal(teamSet.limitMicros, micros(TEAM_DOLLARS))
     await waitFor(
       () => shown(section),
       (text) => text.includes("$5 a day"),
