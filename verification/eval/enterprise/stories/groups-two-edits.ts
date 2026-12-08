@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, story } from "../../src/index.ts"
-import { codeOf } from "../refusal.ts"
+import { gateway, nessaClient, story } from "../../src/index.ts"
 
 export default story(
   {
@@ -12,6 +11,7 @@ export default story(
     },
   },
   async ({ people }) => {
+    const { groupRefusal, NessaRpcError } = await nessaClient()
     const owner = await people.owner.client()
     const before = await owner.groups.list()
     const root = before.groups.find((group) => group.parentId === null)
@@ -28,8 +28,10 @@ export default story(
       each.status === "rejected" ? [each.reason as unknown] : [],
     )
     assert.equal(saved.length, 1, "exactly one rename is saved")
-    assert.deepEqual(refused.map(codeOf), ["revision_conflict"])
-    const named = (refused[0] as { details?: { revision?: number } }).details?.revision
+    assert.deepEqual(refused.map(groupRefusal), ["revision_conflict"])
+    const [conflict] = refused
+    assert.ok(conflict instanceof NessaRpcError)
+    const named = (conflict.details as { revision?: number } | undefined)?.revision
     assert.equal(named, saved[0].revision, "the refusal names the revision now")
     const after = await owner.groups.list()
     assert.equal(after.revision, saved[0].revision)

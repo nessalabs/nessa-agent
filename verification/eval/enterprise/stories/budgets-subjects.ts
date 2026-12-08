@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, story } from "../../src/index.ts"
-import { refusal } from "../refusal.ts"
+import { gateway, nessaClient, story } from "../../src/index.ts"
+import { refused } from "../refusal.ts"
 
 export default story(
   {
@@ -10,6 +10,7 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ people }) => {
+    const { budgetRefusal } = await nessaClient()
     const admin = await people.owner.client()
     const { revision } = await admin.budgets.list()
     const groups = await admin.groups.list()
@@ -22,13 +23,16 @@ export default story(
       { kind: "team" as const, id: root.id },
     ]
     for (const scope of cases)
-      assert.match(
-        await refusal(admin.budgets.set(`set-${scope.id}`, revision, scope, "day", 1)),
-        /^(budget_subject_not_found|invalid_request)$/,
+      assert.equal(
+        await refused(
+          admin.budgets.set(`set-${scope.id}`, revision, scope, "day", 1),
+          budgetRefusal,
+        ),
+        "budget_subject_not_found",
         `a limit on ${scope.kind} ${scope.id}`,
       )
     assert.equal(
-      await refusal(admin.budgets.usage({ groupId: "grp-nobody" })),
+      await refused(admin.budgets.usage({ groupId: "grp-nobody" }), budgetRefusal),
       "budget_subject_not_found",
     )
     const kept = await admin.budgets.list()

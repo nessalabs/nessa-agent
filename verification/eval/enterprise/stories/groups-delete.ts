@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, story } from "../../src/index.ts"
-import { refusal } from "../refusal.ts"
+import { gateway, nessaClient, story } from "../../src/index.ts"
+import { refused } from "../refusal.ts"
 
 export default story(
   {
@@ -10,6 +10,7 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ people }) => {
+    const { groupRefusal } = await nessaClient()
     const owner = await people.owner.client()
     const before = await owner.groups.list()
     const root = before.groups.find((group) => group.parentId === null)
@@ -17,11 +18,11 @@ export default story(
     const parent = await owner.groups.create(before.revision, root.id, "parent")
     const child = await owner.groups.create(parent.revision, parent.groupId, "child")
     assert.equal(
-      await refusal(owner.groups.delete(child.revision, parent.groupId)),
+      await refused(owner.groups.delete(child.revision, parent.groupId), groupRefusal),
       "group_has_children",
     )
     assert.equal(
-      await refusal(owner.groups.delete(child.revision, root.id)),
+      await refused(owner.groups.delete(child.revision, root.id), groupRefusal),
       "group_root_fixed",
     )
     const kept = await owner.groups.list()

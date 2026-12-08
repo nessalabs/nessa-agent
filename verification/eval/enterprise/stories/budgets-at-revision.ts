@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, story } from "../../src/index.ts"
-import { refusal } from "../refusal.ts"
+import { gateway, nessaClient, story } from "../../src/index.ts"
+import { refused } from "../refusal.ts"
 
 const DAY_MS = 86_400_000
 
@@ -12,26 +12,30 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ people }) => {
+    const { budgetRefusal } = await nessaClient()
     const admin = await people.owner.client()
     const scope = {
       kind: "person" as const,
       id: (await admin.auth.session()).principalId,
     }
     const read = await admin.budgets.list()
-    const answered = await people.owner.request("/health")
-    const gatewayNow = Date.parse(answered.headers.get("date") ?? "")
-    assert.ok(Number.isFinite(gatewayNow), "the gateway answers with its date")
     const set = await admin.budgets.set("set", read.revision, scope, "day", 2_500_000)
     assert.equal(set.revision, read.revision + 1)
     const retried = await admin.budgets.set("set", read.revision, scope, "day", 2_500_000)
     assert.equal(retried.revision, set.revision, "a retry answers its first result")
     assert.equal(
-      await refusal(admin.budgets.set("set", set.revision, scope, "day", 1)),
+      await refused(
+        admin.budgets.set("set", set.revision, scope, "day", 1),
+        budgetRefusal,
+      ),
       "invalid_request",
       "a request id reused for another change is refused",
     )
     assert.equal(
-      await refusal(admin.budgets.set("stale", read.revision, scope, "month", 1)),
+      await refused(
+        admin.budgets.set("stale", read.revision, scope, "month", 1),
+        budgetRefusal,
+      ),
       "revision_conflict",
     )
     const listed = await admin.budgets.list()
@@ -46,10 +50,11 @@ export default story(
     assert.equal(limit.limitMicros, 2_500_000)
     assert.equal(limit.revision, set.revision)
     assert.equal(limit.periodEndMs % DAY_MS, 0, "the day ends at a UTC midnight")
+    assert.ok(limit.setAtMs !== undefined, "the limit says when it was set")
+    const dayEnd = Math.ceil((limit.setAtMs + 1) / DAY_MS) * DAY_MS
     assert.ok(
-      limit.periodEndMs > gatewayNow - 1_000 &&
-        limit.periodEndMs <= gatewayNow + DAY_MS + 1_000,
-      "the day is the one the gateway is in",
+      [dayEnd, dayEnd + DAY_MS].includes(limit.periodEndMs),
+      "the day is the one the limit was set in, or the next if midnight passed since",
     )
     assert.equal(limit.spentMicros, 0)
     assert.equal(limit.reservedMicros, 0)

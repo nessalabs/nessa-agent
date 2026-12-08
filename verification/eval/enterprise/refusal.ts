@@ -1,16 +1,13 @@
-export async function refusal(work: Promise<unknown>): Promise<string> {
+export async function refused<Code>(
+  work: Promise<unknown>,
+  reader: (error: unknown) => Code | undefined,
+): Promise<Code | "saved"> {
   try {
     await work
     return "saved"
   } catch (error) {
-    return codeOf(error)
+    const code = reader(error)
+    if (code === undefined) throw error
+    return code
   }
-}
-
-export function codeOf(error: unknown): string {
-  for (let each: unknown = error; each; each = (each as { cause?: unknown }).cause) {
-    const code = (each as { code?: unknown }).code
-    if (typeof code === "string") return code
-  }
-  return String(error)
 }
