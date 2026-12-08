@@ -68,15 +68,13 @@ use crate::infrastructure::{
     json_rpc::{self, Reader, RpcId},
     process::{ProcessOutput, ProcessScope},
 };
+use nessa_timer::clock::timeout;
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
 };
-use tokio::{
-    sync::{oneshot, Notify},
-    time::timeout,
-};
+use tokio::sync::{oneshot, Notify};
 
 /// What the exchange confirmed, before an agent's binding says what it means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -501,7 +501,7 @@ impl OwnershipCoordinator {
             .ok_or(OwnershipFailure::Incomplete)?;
         match command.timeout {
             Some(duration) => {
-                match tokio::time::timeout(duration, wait_generation(generation)).await {
+                match nessa_timer::clock::timeout(duration, wait_generation(generation)).await {
                     Ok(result) => result,
                     Err(_) => Err(OwnershipFailure::Incomplete),
                 }
@@ -3138,7 +3138,7 @@ mod lifetime_races {
                 .poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending
         ));
-        let root = tokio::time::timeout(Duration::from_secs(3), async {
+        let root = nessa_timer::clock::timeout(Duration::from_secs(3), async {
             loop {
                 if let Some(row) = store.read().await.unwrap().lifetimes.first() {
                     break row.lifetime_id.clone();
@@ -3149,7 +3149,7 @@ mod lifetime_races {
         .await
         .expect("owned admission queued its unclaimed delivery");
         drop(opening);
-        tokio::time::timeout(Duration::from_secs(3), pause.entered.notified())
+        nessa_timer::clock::timeout(Duration::from_secs(3), pause.entered.notified())
             .await
             .expect("unclaimed reconciliation reached speculative absence boundary");
         assert_eq!(
@@ -3182,10 +3182,12 @@ mod lifetime_races {
             .unwrap();
         pause.release.notify_one();
         // Observe the original owned drain; no end_lifetime call starts a retry.
-        let result =
-            tokio::time::timeout(Duration::from_secs(3), coordinator.inner.wait_drain(&root))
-                .await
-                .expect("original unclaimed-root drain finished");
+        let result = nessa_timer::clock::timeout(
+            Duration::from_secs(3),
+            coordinator.inner.wait_drain(&root),
+        )
+        .await
+        .expect("original unclaimed-root drain finished");
         assert_eq!(
             result,
             Ok(()),
@@ -3221,10 +3223,12 @@ mod lifetime_races {
             .expect("legal Closing gate handoff");
         assert!(gate.is_sealed());
         pause.release.notify_one();
-        let result =
-            tokio::time::timeout(Duration::from_secs(3), coordinator.inner.wait_drain(&root))
-                .await
-                .expect("gate-only owned drain finished");
+        let result = nessa_timer::clock::timeout(
+            Duration::from_secs(3),
+            coordinator.inner.wait_drain(&root),
+        )
+        .await
+        .expect("gate-only owned drain finished");
         assert_eq!(result, Err(OwnershipFailure::Incomplete));
         assert_eq!(
             coordinator.lifetime_state(&root),
@@ -3545,7 +3549,7 @@ mod lifetime_races {
                     .await
             })
         };
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        nessa_timer::clock::timeout(std::time::Duration::from_secs(5), async {
             while resources.closes.load(Ordering::SeqCst) == 0 {
                 tokio::task::yield_now().await;
             }
@@ -3554,12 +3558,12 @@ mod lifetime_races {
         .expect("child close started");
         assert_eq!(resources.closes.load(Ordering::SeqCst), 1);
         hold.notify_one();
-        tokio::time::timeout(std::time::Duration::from_secs(5), first)
+        nessa_timer::clock::timeout(std::time::Duration::from_secs(5), first)
             .await
             .expect("first close")
             .unwrap()
             .unwrap();
-        tokio::time::timeout(std::time::Duration::from_secs(5), second)
+        nessa_timer::clock::timeout(std::time::Duration::from_secs(5), second)
             .await
             .expect("second close")
             .unwrap()

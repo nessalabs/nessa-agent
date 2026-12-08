@@ -45,7 +45,7 @@ impl ServerProcess {
     /// group. Waiting on the process is real time, not a clock's.
     pub(crate) async fn stop(mut self) {
         if let Some(mut child) = self.child.take() {
-            if tokio::time::timeout(STOP_GRACE, child.wait())
+            if nessa_timer::clock::timeout(STOP_GRACE, child.wait())
                 .await
                 .is_err()
             {
