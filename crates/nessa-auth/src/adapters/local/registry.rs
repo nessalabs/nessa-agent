@@ -1313,9 +1313,11 @@ impl LocalCredentialStore {
     async fn waited_slot(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
         let fence = match Arc::clone(&self.admission).try_write_owned() {
             Ok(fence) => fence,
-            Err(_) => tokio::time::timeout(WRITE_WAIT, Arc::clone(&self.admission).write_owned())
-                .await
-                .map_err(|_| LocalStoreError::Locked)?,
+            Err(_) => {
+                nessa_timer::clock::timeout(WRITE_WAIT, Arc::clone(&self.admission).write_owned())
+                    .await
+                    .map_err(|_| LocalStoreError::Locked)?
+            }
         };
         self.fenced_slot(fence)
     }
