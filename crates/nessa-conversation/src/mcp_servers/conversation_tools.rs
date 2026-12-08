@@ -119,7 +119,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## Concurrency limits\n\
-- If `create_thread` returns `thread_limit_reached`, finish your turn; a child thread's completion wakes you to spawn the next one.\n",
+- Only a turn the person started may call `create_thread`, `send_message`, `close_thread`, `stop_thread` or `request_access`. A turn a thread's report starts can read the report but cannot hand out more work.\n- If `create_thread` returns `thread_limit_reached`, stay in this turn: call `subscribe` with a thread's threadId and executionId until its turn ends, then create the next one.\n",
                     ),
                 ],
             }])
@@ -134,7 +134,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         vec![
             json!({
                 "name": "create_thread",
-                "description": "Create an empty thread owned by the person whose turn is calling. Returns its threadId. Uses the configured default agent/model; in a channel you made it stays in your conversation's channel and starts on your conversation's approval mode. It runs on this computer, like every thread this gateway runs. When the configuration bounds how many threads one conversation may have at work, past it this answers thread_limit_reached: end your turn, and a thread's report wakes you to create the next.",
+                "description": "Create an empty thread owned by the person whose turn is calling. Returns its threadId. Uses the configured default agent/model; in a channel you made it stays in your conversation's channel and starts on your conversation's approval mode. It runs on this computer, like every thread this gateway runs. When the configuration bounds how many threads one conversation may have at work, past it this answers thread_limit_reached: wait for one of your threads inside this turn with subscribe, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -148,7 +148,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "send_message",
-                "description": "Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. To wait for the reply inside this turn instead, call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.",
+                "description": "Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. A turn a report starts cannot send messages or create threads, so to hand out more work after the reply, wait for it inside this turn: call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -752,7 +752,7 @@ pub(super) fn identity(source: &ConversationId, request: &str, purpose: &str) ->
 /// What `create_thread` answers when the agent already has as many threads
 /// at work as it may (`subagents.maxLiveThreads`).
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
-const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; end your turn and a thread's report wakes you, then create the next one";
+const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; wait inside this turn with subscribe until one of your threads finishes its turn, then create the next one; a turn a report starts cannot create threads";
 
 pub(super) fn code(error: ConversationError) -> String {
     error_code(&error).as_str().into()
@@ -2134,6 +2134,22 @@ mod tests {
         }
         let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
         assert_eq!(listed, names, "the pages list every entry once, in order");
+    }
+
+    #[test]
+    fn past_the_thread_limit_the_agent_is_told_to_wait_in_its_own_turn() {
+        let tools = ConversationTools::new().tools();
+        let create = tools
+            .iter()
+            .find(|tool| tool["name"] == "create_thread")
+            .expect("create_thread");
+        let description = create["description"].as_str().expect("description");
+        for text in [description, THREAD_LIMIT] {
+            assert!(text.contains("subscribe"), "{text}");
+            assert!(text.contains("a turn a report starts cannot"), "{text}");
+            assert!(!text.contains("wakes you to create"), "{text}");
+            assert!(!text.contains("then create the next one\""), "{text}");
+        }
     }
 
     #[test]

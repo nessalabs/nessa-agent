@@ -90,8 +90,10 @@ sequenceDiagram
 `create_thread` counts, under the thread admission lock, the calling agent's
 open children that are at work (their agent is running a turn) or were made
 and not yet given work. At or past `subagents.maxLiveThreads` it refuses with
-`thread_limit_reached`: the agent ends its turn and a thread's report wakes
-it. A person's own creations are never counted. An unreadable family is
+`thread_limit_reached`: the agent waits inside its turn with `subscribe` for
+one of its threads to finish, then creates the next. It cannot end its turn
+and create the next thread from the report's turn instead, because only a
+turn the person started may create threads (`owner.agent_tools`). A person's own creations are never counted. An unreadable family is
 counted full, so a creation is refused rather than going past the bound.
 
 ## What an agent sees
