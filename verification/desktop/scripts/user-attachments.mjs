@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { attempt } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { userAttachments as ui } from "./lib/selectors.mjs"
+import { userAttachments as ui } from "./lib/selectors/desktop.mjs"
 
 await main(
   {

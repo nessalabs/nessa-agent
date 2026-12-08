@@ -28,52 +28,11 @@ import {
 } from "./lib/cli.mjs"
 import { functionalPreviewEnv, target } from "./lib/server.mjs"
 import { argsForCheck, ownsPreview } from "./lib/run-all-args.mjs"
+import { readLegacyLists, runAllChecks } from "../../eval/legacy/lists.ts"
 
 const here = dirname(fileURLToPath(import.meta.url))
-// workspace-load.mjs stays off this list. CHECKLIST.md › Seeded workspace load.
-const functional = [
-  "smoke",
-  "ambient-overview",
-  "resize-observers",
-  "icon-buttons",
-  "shared-controls",
-  "focus",
-  "drag",
-  "responsive",
-  "safe-area",
-  "columns",
-  "covers",
-  "committed-transcript",
-  "local-tab-lifetimes",
-  "lease-details",
-  "load-fallback",
-  "gateway-states",
-  "conversation-unread",
-  "mode-publication",
-  "panel-list-follow",
-  "linked-devices",
-  "share-dialog",
-  "shared-work",
-  "session-rows",
-  "settings-page",
-  "widgets",
-  "subagents",
-  "mcp-apps",
-  "app-review",
-  "approval-deadline",
-  "clock-snapshots",
-  "message-sync",
-  "command-order",
-  "published-files",
-  "transcript-notes",
-  "transcript-unreadable",
-  "tool-disclosure",
-  "user-attachments",
-  "turn-outcomes",
-  "send-failure",
-  "refused-messages",
-  "teams",
-]
+const all = runAllChecks(readLegacyLists(join(here, "../../eval")))
+const functional = all.filter((check) => check !== "perf-budget")
 
 const options = cli({
   name: "run-all",
@@ -86,7 +45,7 @@ const options = cli({
   help: `
 Usage: node verification/desktop/scripts/run-all.mjs [options]
 
-  --only <list>    Checks to run (default: ${[...functional, "perf-budget"].join(", ")});
+  --only <list>    Checks to run (default: ${all.join(", ")});
                    a name not among them is refused (exit 2).
   --skip-perf      Leave out perf-budget (the production build and its runs).
   --runs <n>       Passed to perf-budget.
@@ -155,12 +114,13 @@ function run(check, args) {
   })
 }
 
-const all = [...functional, "perf-budget"]
 let checks
 try {
   checks = options.only
     ? chosen(options.only, all, options.list)
-    : [...functional, ...(options["skip-perf"] ? [] : ["perf-budget"])]
+    : options["skip-perf"]
+      ? functional
+      : all
 } catch (error) {
   if (!(error instanceof UsageError)) throw error
   log(`run-all: ${error.message}`)

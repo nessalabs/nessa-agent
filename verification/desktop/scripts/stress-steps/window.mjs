@@ -7,16 +7,12 @@ import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"
 import { waitFor } from "../lib/gateway-stack.mjs"
+import { prompt, send, settled, titleOf, windowRead } from "../lib/stress-shared.mjs"
 import {
   chatTabs,
   noHistoryButtons,
-  prompt,
-  send,
-  settled,
   sidebarParks,
-  titleOf,
-  windowRead,
-} from "../lib/stress-shared.mjs"
+} from "../lib/stress-shared/desktop.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

@@ -1,0 +1,405 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { describe, test } from "node:test"
+import type { Capability, HarnessVariant } from "./api.ts"
+import { NotReachedError } from "./api.ts"
+import {
+  absences,
+  agentAbsence,
+  capabilityNames,
+  cargoMetadataRun,
+  detect,
+  linkedWorkspaceCrates,
+  missing,
+  registry,
+  repoRoot,
+  type CapabilityEnv,
+  type Lookup,
+} from "./capabilities.ts"
+import type { ProcessPort } from "./process.ts"
+import { AGENT_HANDLES } from "./agents.ts"
+import { bridgePresent } from "./layout.ts"
+import { systemProcesses } from "./process.ts"
+import { realTimer } from "./time.ts"
+import { startWorld } from "./world.ts"
+
+const worldless = process.platform === "win32" && "the world runs on Linux and macOS"
+
+type Files = Record<string, string>
+
+function fakeEnv(
+  files: Files = {},
+  options: {
+    gateway?: boolean
+    mockAgents?: string
+    metadata?: Lookup
+    onMetadata?: () => void
+  } = {},
+): CapabilityEnv {
+  const root = "/repo"
+  const has = (path: string) => Object.hasOwn(files, path)
+  return {
+    repoRoot: root,
+    platform: "linux",
+    gatewayBinary: () => ({
+      path: "/repo/target/debug/nessa",
+      found: options.gateway === true,
+    }),
+    exists: (path: string) =>
+      has(path) || Object.keys(files).some((file) => file.startsWith(`${path}/`)),
+    readText: (path) => (has(path) ? files[path] : undefined),
+    listEntries: (path) => [
+      ...new Set(
+        Object.keys(files)
+          .filter((file) => file.startsWith(`${path}/`))
+          .map((file) => file.slice(path.length + 1).split("/")[0])
+          .filter((name) => name.length > 0),
+      ),
+    ],
+    packageRoot: (name) =>
+      name === "@nessalabs/mock-agents" && options.mockAgents !== undefined
+        ? { found: options.mockAgents }
+        : { error: `Cannot find module '${name}/package.json'` },
+    cargoMetadata: () => {
+      options.onMetadata?.()
+      return options.metadata ?? { error: "no metadata in this test" }
+    },
+  }
+}
+
+type FakePackage = {
+  readonly name: string
+  readonly deps?: readonly { readonly name: string; readonly kind: string | null }[]
+  readonly member?: boolean
+}
+
+function metadata(packages: readonly FakePackage[]): { readonly found: string } {
+  const id = (name: string) => `path+file:///repo/crates/${name}#0.1.0`
+  return {
+    found: JSON.stringify({
+      packages: packages.map((entry) => ({ id: id(entry.name), name: entry.name })),
+      workspace_members: packages
+        .filter((entry) => entry.member !== false)
+        .map((entry) => id(entry.name)),
+      resolve: {
+        nodes: packages.map((entry) => ({
+          id: id(entry.name),
+          deps: (entry.deps ?? []).map((dep) => ({
+            pkg: id(dep.name),
+            dep_kinds: [{ kind: dep.kind }],
+          })),
+        })),
+      },
+    }),
+  }
+}
+
+describe("capability registry", () => {
+  test("names exactly the capabilities of the contract's table", () => {
+    const doc = readFileSync(join(repoRoot, "docs/design/eval-suite.md"), "utf8")
+    const table = doc.slice(doc.indexOf("## Capabilities"), doc.indexOf("## Clock seam"))
+    const named = [...table.matchAll(/^\| (.+?) \| (E0|E2a|E2b|E3|E4|S1) \|/gm)].flatMap(
+      (row) =>
+        [...row[1].matchAll(/`([^`]+)`/g)].map((name) => [name[1], row[2]] as const),
+    )
+    assert.ok(named.length > 30)
+    assert.deepEqual(
+      Object.fromEntries(capabilityNames.map((name) => [name, registry[name].phase])),
+      Object.fromEntries(named),
+    )
+  })
+
+  test("E0 capabilities are present with a built gateway; later ones are absent", () => {
+    const present = detect(
+      fakeEnv(
+        {
+          "/repo/verification/eval/legacy/run.mjs": "",
+        },
+        { gateway: true },
+      ),
+    )
+    const shipped: Capability[] = [
+      "world.local",
+      "records.read",
+      "clock.real",
+      "fault.kill",
+      "legacy.stress",
+      "legacy.pair",
+      "legacy.chaos",
+      "legacy.checks",
+    ]
+    assert.deepEqual(missing(shipped, present), [])
+    assert.deepEqual(
+      missing(
+        ["agent.mock", "world.pair", "legacy.junit", "clock.warp.monotonic"],
+        present,
+      ),
+      ["agent.mock", "world.pair", "legacy.junit", "clock.warp.monotonic"],
+    )
+  })
+
+  test("without a built gateway, world.local and records.read are not reached", () => {
+    const present = detect(fakeEnv())
+    assert.deepEqual(missing(["world.local", "records.read", "clock.real"], present), [
+      "world.local",
+      "records.read",
+    ])
+  })
+
+  test("records.read is present exactly when world.local is", () => {
+    for (const gateway of [true, false]) {
+      const present = detect(fakeEnv({}, { gateway }))
+      assert.equal(present("records.read"), present("world.local"))
+      assert.equal(present("records.read"), gateway)
+    }
+  })
+
+  test("agent capabilities need the mock-agents manifest and the world's agent handles", () => {
+    const manifests = {
+      "/mock/capabilities/eval.json": JSON.stringify({ capabilities: ["agent.mock"] }),
+      "/mock/capabilities/model.json": JSON.stringify({
+        capabilities: ["agent.mock.native"],
+      }),
+    }
+    const resolved = fakeEnv(manifests, { mockAgents: "/mock" })
+    const unresolved = fakeEnv(manifests)
+    const listed = (env: CapabilityEnv, handles: boolean) =>
+      (["agent.mock", "agent.mock.native", "agent.modelClient"] as const).filter(
+        (name) => agentAbsence(name, env, handles) === undefined,
+      )
+    assert.deepEqual(listed(resolved, true), ["agent.mock", "agent.mock.native"])
+    assert.deepEqual(listed(resolved, false), [])
+    assert.deepEqual(listed(unresolved, true), [])
+    assert.match(
+      agentAbsence("agent.mock", unresolved, true) ?? "",
+      /could not be found: Cannot find module '@nessalabs\/mock-agents\/package.json'/,
+    )
+    assert.match(
+      agentAbsence("agent.modelClient", resolved, true) ?? "",
+      /does not list agent.modelClient/,
+    )
+    assert.match(agentAbsence("agent.mock", resolved, false) ?? "", /AGENT_HANDLES/)
+  })
+
+  test("an absent capability carries why it is absent", () => {
+    const why = absences(fakeEnv())
+    assert.match(
+      why("world.local") ?? "",
+      /no gateway binary at \/repo\/target\/debug\/nessa/,
+    )
+    assert.equal(why("records.read"), why("world.local"))
+    assert.equal(why("world.pair"), "not shipped yet")
+    assert.equal(why("clock.real"), undefined)
+    assert.equal(
+      absences({ ...fakeEnv({}, { gateway: true }), platform: "win32" })("world.local"),
+      "the world runs on Linux and macOS, not win32",
+    )
+  })
+
+  test("while the world cannot drive agents, a manifest alone leaves every agent capability absent", () => {
+    const present = detect(
+      fakeEnv(
+        {
+          "/mock/capabilities/eval.json": JSON.stringify({
+            capabilities: ["agent.mock", "provider.fake"],
+          }),
+        },
+        { mockAgents: "/mock" },
+      ),
+    )
+    assert.equal(AGENT_HANDLES, false)
+    assert.deepEqual(missing(["agent.mock", "provider.fake"], present), [
+      "agent.mock",
+      "provider.fake",
+    ])
+  })
+
+  test("clock warps need a filled sim-clock feature and every crate the world's binary links marked", () => {
+    const filled = {
+      "/repo/crates/nessa-timer/Cargo.toml": '[features]\nsim-clock = ["dep:tokio"]\n',
+    }
+    const graph = metadata([
+      {
+        name: "nessa-server",
+        deps: [
+          { name: "nessa-timer", kind: null },
+          { name: "nessa-test-kit", kind: "dev" },
+        ],
+      },
+      { name: "nessa-timer", deps: [{ name: "serde", kind: null }] },
+      { name: "nessa-test-kit" },
+      { name: "nessa-desktop-only" },
+      { name: "serde", member: false },
+    ])
+    const marked = (names: readonly string[]): Files =>
+      Object.fromEntries(
+        names.map((name) => [`/repo/verification/eval/clock-clean/${name}`, ""]),
+      )
+    let runs = 0
+    const why = (names: readonly string[], extra: Files = {}, found: Lookup = graph) =>
+      absences(
+        fakeEnv(
+          { ...filled, ...marked(names), ...extra },
+          { metadata: found, onMetadata: () => (runs += 1) },
+        ),
+      )
+    assert.equal(why(["nessa-timer", "nessa-server"])("clock.warp.monotonic"), undefined)
+    assert.equal(
+      why(["nessa-server"])("clock.warp.monotonic"),
+      "crates nessa-server links are not marked in verification/eval/clock-clean: nessa-timer",
+    )
+    assert.equal(
+      why(["nessa-timer", "nessa-server"], {
+        "/repo/crates/nessa-timer/Cargo.toml": "[features]\nsim-clock = []\n",
+      })("clock.warp.monotonic"),
+      "the sim-clock feature of nessa-timer is empty",
+    )
+    assert.equal(
+      why(
+        [],
+        {},
+        { error: "cargo metadata exited with 101: no Cargo.toml" },
+      )("clock.warp.wall"),
+      "cargo metadata exited with 101: no Cargo.toml",
+    )
+    assert.deepEqual(linkedWorkspaceCrates("{}"), {
+      error: "cargo metadata printed no package graph",
+    })
+    assert.deepEqual(linkedWorkspaceCrates(graph.found, "nessa-missing"), {
+      error: "nessa-missing is not a workspace member",
+    })
+    runs = 0
+    const once = why(["nessa-timer", "nessa-server"])
+    once("clock.warp.monotonic")
+    once("clock.warp.monotonic")
+    assert.equal(runs, 1)
+  })
+
+  test("cargo metadata runs through the process adapter, and a failure keeps its stderr", () => {
+    const calls: string[][] = []
+    const port = (status: number, stdout: string, stderr: string): ProcessPort => ({
+      spawn: () => assert.fail("metadata does not spawn"),
+      signalGroup: () => false,
+      signal: () => false,
+      left: () => [],
+      run: (command, args) => {
+        calls.push([command, ...args])
+        return { status, stdout, stderr }
+      },
+    })
+    assert.deepEqual(cargoMetadataRun(port(0, "{}", ""), "/repo", { PATH: "/bin" }), {
+      found: "{}",
+    })
+    assert.deepEqual(calls[0], [
+      "cargo",
+      "metadata",
+      "--format-version",
+      "1",
+      "--manifest-path",
+      "/repo/Cargo.toml",
+    ])
+    assert.deepEqual(cargoMetadataRun(port(101, "", "no Cargo.toml\n"), "/repo", {}), {
+      error: "cargo metadata exited with 101: no Cargo.toml",
+    })
+  })
+
+  test("legacy capabilities need the bridge folder to exist and hold a file", () => {
+    const legacy = (files: Files) =>
+      missing(
+        ["legacy.stress", "legacy.pair", "legacy.chaos", "legacy.checks"],
+        detect(fakeEnv(files)),
+      )
+    assert.deepEqual(legacy({ "/repo/verification/eval/legacy/run.ts": "" }), [])
+    assert.equal(
+      bridgePresent(
+        "/repo",
+        () => true,
+        () => [],
+      ),
+      false,
+    )
+    assert.deepEqual(legacy({}), [
+      "legacy.stress",
+      "legacy.pair",
+      "legacy.chaos",
+      "legacy.checks",
+    ])
+  })
+
+  test("legacy.junit is present once the stress JUnit bridge exists", () => {
+    assert.equal(
+      detect(fakeEnv({ "/repo/verification/eval/legacy/stress-junit.mjs": "" }))(
+        "legacy.junit",
+      ),
+      true,
+    )
+    assert.equal(
+      detect(fakeEnv({ "/repo/verification/eval/legacy/bridge.mjs": "" }))(
+        "legacy.junit",
+      ),
+      false,
+    )
+  })
+})
+
+describe("a world refuses what it cannot reach", () => {
+  const dependencies = {
+    processes: systemProcesses(),
+    timer: realTimer(),
+    capabilities: fakeEnv(),
+  }
+
+  test("a missing capability is not reached, by name, before anything starts", async () => {
+    await assert.rejects(
+      startWorld({ needs: ["clock.real", "agent.modelClient"] }, dependencies),
+      (error) => {
+        assert.ok(error instanceof NotReachedError)
+        assert.deepEqual(error.missing, ["agent.modelClient"])
+        return true
+      },
+    )
+  })
+
+  test("agents in the world imply agent.mock", async () => {
+    await assert.rejects(
+      startWorld(
+        { needs: [], agents: { claude: { kind: "claude", native: false } } },
+        dependencies,
+      ),
+      (error) => error instanceof NotReachedError && error.missing.includes("agent.mock"),
+    )
+  })
+
+  test("a gateway variant implies the world capability it provides", async () => {
+    const variant: HarnessVariant = {
+      name: "local",
+      provides: ["world.local"],
+      capabilities: {
+        hasPage: false,
+        hasSimClock: false,
+        needsRoot: false,
+        hasPostgres: false,
+      },
+      prepare: async () => assert.fail("a world that is not reached prepares nothing"),
+    }
+    await assert.rejects(
+      startWorld({ needs: [], gateway: variant }, dependencies),
+      (error) =>
+        error instanceof NotReachedError && error.missing.join() === "world.local",
+    )
+  })
+
+  test(
+    "negative control: a world that needs only what is present starts and stops clean",
+    { skip: worldless },
+    async () => {
+      const world = await startWorld({ needs: ["clock.real"] }, dependencies)
+      assert.deepEqual(await world.stop(), { verdict: "pass", problems: [] })
+      await assert.rejects(
+        world.clock.warp("monotonic", 1_000),
+        (error) => error instanceof NotReachedError,
+      )
+    },
+  )
+})

@@ -80,6 +80,53 @@ export default tseslint.config(
     },
   },
   {
+    files: ["verification/eval/**/*.ts"],
+    languageOptions: {
+      globals: { ...globals.node },
+    },
+    plugins: { nessa },
+    rules: {
+      "nessa/inherited-lookups": "error",
+      "nessa/one-clock": "error",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    files: ["verification/eval/src/time.ts", "verification/eval/**/*.test.ts"],
+    rules: {
+      "nessa/one-clock": "off",
+    },
+  },
+  {
+    files: ["verification/eval/**/*.{ts,mjs}"],
+    ignores: [
+      "verification/eval/src/process.ts",
+      "verification/eval/**/*.test.ts",
+      "verification/eval/**/*.test.mjs",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["node:child_process", "child_process"].map((name) => ({
+            name,
+            message: "Start processes through verification/eval/src/process.ts.",
+          })),
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression[source.value=/^(?:node:)?child_process$/]",
+          message: "Start processes through verification/eval/src/process.ts.",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}"],
     languageOptions: {
       globals: { ...globals.browser },

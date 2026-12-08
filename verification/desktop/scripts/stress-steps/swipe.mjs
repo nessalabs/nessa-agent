@@ -2,13 +2,8 @@ import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stre
 import { css, keys, selectorFor } from "../lib/selectors.mjs"
 import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import {
-  codeBlocksShowTheirCode,
-  prompt,
-  returnToLatest,
-  send,
-  settled,
-} from "../lib/stress-shared.mjs"
+import { prompt, send, settled } from "../lib/stress-shared.mjs"
+import { codeBlocksShowTheirCode, returnToLatest } from "../lib/stress-shared/desktop.mjs"
 import replyStep from "./reply.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */

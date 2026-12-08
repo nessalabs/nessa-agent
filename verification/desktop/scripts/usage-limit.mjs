@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { attempt } from "./lib/cli.mjs"
 import { main } from "./lib/run.mjs"
-import { usageLimit as selectors } from "./lib/selectors.mjs"
+import { usageLimit as selectors } from "./lib/selectors/turns.mjs"
 
 const TITLE = "Usage limit reached"
 const EARLY = "Your last turn on this request ended early"

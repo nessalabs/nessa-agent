@@ -2,15 +2,8 @@ import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import {
-  briefed,
-  chooseLayout,
-  explain,
-  fold,
-  issueCall,
-  projectShot,
-  prompt,
-} from "../lib/stress-shared.mjs"
+import { explain, fold, issueCall, prompt } from "../lib/stress-shared.mjs"
+import { briefed, chooseLayout, projectShot } from "../lib/stress-shared/issues.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

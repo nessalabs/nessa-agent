@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createServer } from "vite"
 import { launch } from "./lib/browser.mjs"
-import { readinessVerification } from "./lib/selectors.mjs"
+import { readinessVerification } from "./lib/selectors/desktop.mjs"
 
 const root = resolve(fileURLToPath(import.meta.url), "../../../..")
 const server = await createServer({

@@ -1,12 +1,8 @@
 import { css } from "../lib/selectors.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import {
-  chooseLayout,
-  explain,
-  issueCall,
-  openProjectTasksList,
-} from "../lib/stress-shared.mjs"
+import { explain, issueCall } from "../lib/stress-shared.mjs"
+import { chooseLayout, openProjectTasksList } from "../lib/stress-shared/issues.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

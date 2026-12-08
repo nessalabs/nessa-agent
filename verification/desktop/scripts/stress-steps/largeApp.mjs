@@ -1,9 +1,8 @@
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import {
   LARGE_PAGE,
   LARGE_PAGE_PATH,
-  SAYS,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+} from "../../../../scripts/mcp-test-server/scenarios/stress/desktop.mjs"
 import { basename } from "node:path"
 import { createHash, randomUUID } from "node:crypto"
 import { css } from "../lib/selectors.mjs"

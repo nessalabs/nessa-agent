@@ -1,8 +1,5 @@
-import {
-  ACCESS,
-  SAYS,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { ACCESS } from "../../../../scripts/mcp-test-server/scenarios/stress/turns.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import { waitFor } from "../lib/gateway-stack.mjs"

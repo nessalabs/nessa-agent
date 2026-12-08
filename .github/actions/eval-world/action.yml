@@ -1,0 +1,45 @@
+name: Set up an eval world
+description: >-
+  The toolchain, Node, the pnpm install and the gateway build every eval tier
+  runs against. The pr tier in local-auth.yml and every tier in eval.yml use
+  this one action, so the same check meets the same gateway everywhere, and a
+  phase that ships a capability needing a build or a tool adds it here once.
+  The gateway is built with terminals and nessa-mcp, as the stress check's is,
+  and reads the conversation-stress Rust cache, which that job alone writes.
+
+inputs:
+  rust-cache:
+    description: restore reads the shared Rust cache; cold compiles without it.
+    required: false
+    default: restore
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+    - uses: Swatinem/rust-cache@v2
+      if: inputs.rust-cache != 'cold'
+      with:
+        shared-key: conversation-stress
+        save-if: false
+        cache-on-failure: true
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - uses: ./.github/actions/pnpm-install
+    - id: ghostty-pin
+      shell: bash
+      run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: .vendor/pty-runtime
+        key: ghostty-${{ runner.os }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
+    - name: Build the gateway
+      shell: bash
+      run: |
+        ghostty="$(scripts/terminal/ghostty.sh)"
+        eval "$ghostty"
+        cargo build -p nessa-terminal-helper --features engine
+        scripts/terminal/assert-server-omits-ghostty.sh
+        cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
+        echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"

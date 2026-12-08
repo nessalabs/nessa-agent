@@ -13,6 +13,13 @@ always test are in
 [`verification/desktop/CHECKLIST.md`](../../../verification/desktop/CHECKLIST.md).
 This skill is how to use them; it restates neither.
 
+**New checks go only to the evaluation suite.** The scripts below still run,
+through `verification/eval/legacy/` until the desktop area moves them in, but
+nothing new is added under `verification/desktop/`: a check a change needs is
+a story in its area's folder under `verification/eval/` (see
+[Evaluation checks](../../../CODING_STANDARDS.md#evaluation-checks) and
+[docs/design/eval-suite.md](../../../docs/design/eval-suite.md)).
+
 ## 1. Pick the checks that cover the change
 
 | The change touches | Run |
@@ -47,9 +54,8 @@ This skill is how to use them; it restates neither.
 | a UI branch before hand-off | `run-all.mjs` (the functional checks above, not `gateway-window.mjs` or `pnpm test:e2e:scripted`; gateway-window needs a signed-in agent unless `--scripted`, and runs on its own) |
 
 Then walk the CHECKLIST groups the change touches and do their manual items.
-A behaviour the change adds or alters that no script covers is a gap: add the
-check to the script that owns that area (or a new script sharing `lib/`), and
-the item to CHECKLIST.md with its contract.
+A behaviour the change adds or alters that no script covers is a gap: add a
+story for it in its area's folder under `verification/eval/`, tied to its rule.
 
 ## 2. Run
 
@@ -83,7 +89,7 @@ Iterate on the quick tier, then run the whole set once:
   the frames that broke, LoAF attribution for slow frames).
 - Exit codes are in [`verification/README.md` › Output](../../../verification/README.md#output).
   Exit `2` is not a pass: read the message; if the UI moved, update
-  `lib/selectors.mjs`.
+  `lib/selectors.mjs` or the area file under `lib/selectors/` that holds the name.
 - perf: trust a row only after `calibration` held. Report max **and** median
   over several runs; attribute every over-budget frame from its LoAF entry
   (script, source position, forced layout) before proposing a fix. Numbers
@@ -125,12 +131,10 @@ building from: do it in a tree only you are editing, or agree it first.
 
 ## 6. Turn a reviewer's reproduction into a script
 
-A reviewer's scratch script that found a real bug belongs under
-`verification/desktop/scripts/`: port it onto `lib/` (`openPage`, `need`,
-`attempt`, the samplers, the condition waits), move its selectors into
-`lib/selectors.mjs`, make it assert numbers (rects, frame times, the active
-element, zone sequences) rather than print them, and add its item to
-CHECKLIST.md. Then do the revert probe above to show it catches the bug.
+A reviewer's scratch script that found a real bug becomes a story in
+its area's `stories/` under `verification/eval/`: tie it to its rule, make it assert
+numbers (rects, frame times, the active element, zone sequences) rather than
+print them, and do the revert probe above to show it catches the bug.
 
 ## 7. Report
 

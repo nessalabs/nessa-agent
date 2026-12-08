@@ -78,8 +78,15 @@ src-tauri/examples/
 src-tauri/tests/
   page_load_server.rs     runs the fixture regressions in the desktop host suite
 verification/             scripts that drive real browsers against the running app
-  desktop/                the desktop window: CHECKLIST.md, scripts/, scripts/lib/
+  eval/                   the evaluation suite: every e2e-like check (src/ core, census/, legacy/ bridge, one folder per area)
+  desktop/                the desktop window: CHECKLIST.md, scripts/, scripts/lib/ (old place, moving into eval/)
+crates/nessa-policy-table/ test-only: row tables and @id mutations over a Cedar policy string
 ```
+
+Every e2e-like check lives in `verification/eval/`; its contract, census and
+the list of old places being deleted are in
+[docs/design/eval-suite.md](design/eval-suite.md). Nothing new is added to an
+old place.
 
 `verification/` is not product code and not a CI gate: its scripts measure
 what a person sees in Chromium and WebKit (frames, rects, focus, what is

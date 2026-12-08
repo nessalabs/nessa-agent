@@ -16,11 +16,10 @@ import {
   prompt,
   seenTurns,
   send,
-  sendShown,
   settled,
-  stopShown,
   untilTurn,
 } from "../lib/stress-shared.mjs"
+import { sendShown, stopShown } from "../lib/stress-shared/turns.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

@@ -12,8 +12,8 @@ import {
   prompt,
   send,
   settled,
-  stopShown,
 } from "../lib/stress-shared.mjs"
+import { stopShown } from "../lib/stress-shared/turns.mjs"
 
 export default async function refusedAccessStep(run, step, failures) {
   let text, seen

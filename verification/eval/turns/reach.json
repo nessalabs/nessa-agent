@@ -1,0 +1,19 @@
+{
+  "area": "turns",
+  "crates": [
+    "nessa-conversation",
+    "nessa-sdk",
+    "nessa-agent-launch",
+    "nessa-agent-credentials",
+    "nessa-agent-install",
+    "nessa-projection"
+  ],
+  "paths": [
+    "src/desktop/subagents/**",
+    "src/desktop/workspace/**",
+    "src/desktop/model/**",
+    "src/desktop/usage/**",
+    "scripts/mcp-test-server/**",
+    "verification/eval/turns/**"
+  ]
+}

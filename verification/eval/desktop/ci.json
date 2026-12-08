@@ -1,0 +1,41 @@
+{
+  "area": "desktop",
+  "budgetMinutes": {
+    "pr": 10,
+    "merge": 20,
+    "full": 40,
+    "chaos": 60,
+    "nightly": 60,
+    "perf": 20
+  },
+  "tiers": {
+    "pr": {
+      "profile": "quiet",
+      "requires": ["world.local", "records.read"],
+      "only": ["stories"]
+    },
+    "merge": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "full": {
+      "profile": "default",
+      "requires": ["world.local", "records.read"],
+      "engines": ["chromium", "webkit"],
+      "shards": 2
+    },
+    "chaos": {
+      "profile": "brutal",
+      "requires": ["world.local", "records.read"],
+      "only": ["modelRuns"]
+    },
+    "nightly": {
+      "profile": "brutal",
+      "requires": ["world.local", "records.read"],
+      "engines": ["chromium", "webkit"]
+    },
+    "perf": {
+      "profile": "quiet",
+      "requires": ["world.local", "records.read"],
+      "only": ["stories"],
+      "engines": ["chromium"]
+    }
+  }
+}

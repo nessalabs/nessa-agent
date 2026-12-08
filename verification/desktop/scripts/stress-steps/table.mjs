@@ -1,16 +1,19 @@
 import {
   CODE_LINES,
-  MATH_LINES,
   SAYS,
   STRESS,
+} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import {
+  MATH_LINES,
   TABLE_HOLD_MS,
   TABLE_LINES,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+} from "../../../../scripts/mcp-test-server/scenarios/stress/desktop.mjs"
 import { css } from "../lib/selectors.mjs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import { codeBlocksShowTheirCode, prompt, send, settled } from "../lib/stress-shared.mjs"
+import { prompt, send, settled } from "../lib/stress-shared.mjs"
+import { codeBlocksShowTheirCode } from "../lib/stress-shared/desktop.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

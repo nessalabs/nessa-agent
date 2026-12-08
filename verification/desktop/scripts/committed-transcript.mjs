@@ -6,7 +6,8 @@ import { startPreview, target, repoRoot } from "./lib/server.mjs"
 import { attempt } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { committedRoles, css } from "./lib/selectors.mjs"
+import { css } from "./lib/selectors.mjs"
+import { committedRoles } from "./lib/selectors/desktop.mjs"
 
 await main(
   {
