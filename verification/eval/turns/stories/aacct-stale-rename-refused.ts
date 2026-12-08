@@ -1,0 +1,43 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { gateway, mock, story } from "../../src/index.ts"
+
+export default story(
+  {
+    rule: "AACCT-002",
+    scenario: "stale-rename-refused",
+    needs: ["world.local"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ people }) => {
+    const accounts = (await people.owner.app()).agentAccounts
+    const home = await accounts.add("codex", "Home", "folder", randomUUID())
+    const renamed = await accounts.rename("codex", home.id, "Personal", home.revision)
+    assert.equal(
+      renamed.revision,
+      home.revision + 1,
+      "a rename did not move the revision",
+    )
+    await assert.rejects(accounts.rename("codex", home.id, "Old", home.revision), {
+      code: "revision_conflict",
+    })
+    const row = (await accounts.list()).accounts.find((one) => one.id === home.id)
+    assert.equal(row?.label, "Personal", "a stale rename changed the label")
+    assert.equal(row?.revision, renamed.revision, "a stale rename moved the revision")
+
+    const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
+    assert.equal(key.keySet, false, "a new API key account says it has a key")
+    const keyRenamed = await accounts.rename("claude", key.id, "Team key", key.revision)
+    await assert.rejects(
+      accounts.setKey("claude", key.id, "sk-stale", key.revision, randomUUID()),
+      { code: "revision_conflict" },
+    )
+    const kept = (await accounts.list()).accounts.find((one) => one.id === key.id)
+    assert.equal(
+      kept?.revision,
+      keyRenamed.revision,
+      "a stale key change moved the revision",
+    )
+    assert.equal(kept?.keySet, false, "a stale key change set a key")
+  },
+)

@@ -1,19 +1,34 @@
 {
   "area": "turns",
-  "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60 },
+  "budgetMinutes": {
+    "pr": 8,
+    "merge": 15,
+    "full": 40,
+    "chaos": 60,
+    "nightly": 60
+  },
   "tiers": {
     "pr": {
       "profile": "quiet",
-      "requires": ["world.local", "records.read"],
+      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"],
       "only": ["stories"]
     },
-    "merge": { "profile": "default", "requires": ["world.local", "records.read"] },
-    "full": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "merge": {
+      "profile": "default",
+      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"]
+    },
+    "full": {
+      "profile": "default",
+      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"]
+    },
     "chaos": {
       "profile": "brutal",
       "requires": ["world.local", "records.read"],
       "only": ["modelRuns"]
     },
-    "nightly": { "profile": "brutal", "requires": ["world.local", "records.read"] }
+    "nightly": {
+      "profile": "brutal",
+      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"]
+    }
   }
 }

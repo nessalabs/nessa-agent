@@ -225,8 +225,6 @@
         "leaderZombie",
         "restart",
         "resume",
-        "groups",
-        "groupDelete",
         "groupRemoval"
       ],
       "done": true

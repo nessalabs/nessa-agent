@@ -491,13 +491,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/groupDelete.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -506,13 +499,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groups.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",

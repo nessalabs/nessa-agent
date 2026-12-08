@@ -390,6 +390,7 @@ describe("capability registry", () => {
     const port = (status: number, stdout: string, stderr: string): ProcessPort => ({
       spawn: () => assert.fail("metadata does not spawn"),
       signalGroup: () => false,
+      groupMembers: () => [],
       runUntil: async () => ({ status: null, stdout: "", stderr: "" }),
       signal: () => false,
       left: () => [],

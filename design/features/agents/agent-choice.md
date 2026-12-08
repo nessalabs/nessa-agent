@@ -55,7 +55,7 @@ when the agent cannot work (not signed in, out of usage). The sources:
 
 ## Requirements
 
-- **AGENTSEL-001**: The picker lists every configured agent once, by the display name the gateway describes, in the gateway's order.
+- **AGENTSEL-001**: The gateway describes every configured agent once, in its own order, and the picker lists each configured agent's models once, under its model company's name or the agent's described name, never under another agent's name or a bare provider id.
   Required scenarios: picker-names-described-agents
   Tier: pr
 - **AGENTSEL-002**: A model picked in the composer is staged and made by the next send; that turn and the ones after run on it.

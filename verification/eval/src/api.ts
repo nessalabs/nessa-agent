@@ -405,6 +405,7 @@ export type World = {
   readonly chaos: ChaosProfile
   person(name: string): Person
   agent(name: string): AgentHandle
+  groupRuns(groupId: number): boolean
   stop(): Promise<WorldReport>
 }
 

@@ -40,7 +40,7 @@ The source is [several accounts per agent](../../../docs/design/agent-accounts.m
 ## Requirements
 
 - **AACCT-001**: Every agent lists its default account; added folder accounts each get a private folder and a sign-in command for that folder; a retried add answers the same account even after a rename; a reused add id with another label and a taken label are refused.
-  Required scenarios: add-two-folder-accounts, retried-add-is-the-same-account, taken-label-refused
+  Required scenarios: add-two-folder-accounts, retried-add-is-the-same-account, taken-label-refused, folder-sign-in-command
   Tier: pr
 - **AACCT-002**: A rename or key change at a stale revision is refused; a default set for an agent is listed and used by the next new chat; a key is never answered back; accounts and defaults are the same after the gateway is killed and started again.
   Required scenarios: stale-rename-refused, default-used-by-new-chat, accounts-survive-a-gateway-kill
@@ -60,6 +60,9 @@ The source is [several accounts per agent](../../../docs/design/agent-accounts.m
 - **AACCT-007**: A person adds, sees, renames, makes default, signs in to and removes only their own accounts; everyone sees and may choose the shared `default`, only an admin renames it, and a caller who is no longer active is refused everything.
   Required scenarios: manage-own-accounts-only
   Tier: pr
+- **AACCT-008**: An agent process that a killed gateway left running is ended before the gateway serves again, and that run's process records are deleted.
+  Required scenarios: left-agent-process-ended
+  Tier: pr
 
 ## Divergence rows
 
@@ -75,5 +78,7 @@ table test over the policy string, with every `@id` policy mutated, is
 ## Plan
 
 - [ ] `cedar` A `from_sources` constructor for the agent account policy evaluator, table tests with every `@id` mutated, divergence rows.
-- [ ] `stories` Stories for AACCT-001 to AACCT-006; the gateway-only ones (AACCT-001, AACCT-002) first.
-- [ ] `delete` The old steps agentAccounts and accountLaunch, with their receipts.
+- [ ] `stories` Stories for AACCT-001 to AACCT-006; the registry ones (AACCT-001, AACCT-002, AACCT-005's default) first.
+- [x] `delete` The old step agentAccounts, with its receipt.
+- [ ] `delete` The old step accountLaunch, with its receipt.
+- [ ] `stories` Window stories for Settings › Connections › Accounts (add, rename, remove through the window); the account stories drive the app's own client today, as the old step did.
