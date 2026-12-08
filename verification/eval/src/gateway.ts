@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, rmSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
 import type { HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
 import {
@@ -108,6 +108,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
               env,
               startTimeoutMs: 60_000,
               graceMs: STOP_GRACE_MS,
+              leaves: () => keptByGateway(directory),
               ready: (_child, abort) => waitHealthy(url, abort),
             },
           ],
@@ -119,5 +120,24 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
     },
   }
 }
+
+const keptByGateway = (directory: string): number[] =>
+  readdirSync(directory, { recursive: true, encoding: "utf8" })
+    .filter((path) => basename(dirname(path)) === "kept" && path.endsWith(".json"))
+    .flatMap((path) => {
+      try {
+        const record: unknown = JSON.parse(readFileSync(join(directory, path), "utf8"))
+        if (typeof record !== "object" || record === null) return []
+        const owner = Object.hasOwn(record, "owner")
+          ? (record as { owner: unknown }).owner
+          : undefined
+        const pid = Object.hasOwn(record, "os_pid")
+          ? (record as { os_pid: unknown }).os_pid
+          : undefined
+        return owner === "nessa-gateway" && typeof pid === "number" ? [pid] : []
+      } catch {
+        return []
+      }
+    })
 
 export const gateway = { local }

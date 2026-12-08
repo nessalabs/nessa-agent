@@ -92,6 +92,7 @@ export type ProcessSpec = {
   readonly stopSignal?: NodeJS.Signals
   readonly graceMs?: number
   readonly startTimeoutMs?: number
+  leaves?(): readonly number[]
   ready(child: ChildProcessHandle, abort: AbortSignal): Promise<void>
 }
 
