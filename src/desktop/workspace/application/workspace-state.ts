@@ -1,4 +1,5 @@
 import type { PlaceSwitch } from "../model/project-place"
+import { agentForProvider } from "../../model/composer-options"
 import {
   DEFAULT_CHANNEL_ID,
   parseQualifiedId,
@@ -629,6 +630,21 @@ export function channelStartsOn(
 ): ModelRef | undefined {
   const channel = channelOf(state, channelId)
   return channel?.defaults?.model ?? (channel?.agents ? undefined : defaultModel())
+}
+
+/**
+ * Whether a new session in `channelId` may run on `model`: any model where
+ * the channel's source says nothing of the agents it runs, else only one of
+ * an agent its gateway runs.
+ */
+export function channelRuns(
+  state: WorkspaceState,
+  channelId: string,
+  model: ModelRef,
+): boolean {
+  const agents = channelOf(state, channelId)?.agents
+  const agent = agentForProvider(model.provider)
+  return !agents || agents.some((run) => run.agent === agent)
 }
 
 /**

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest"
 import type { Channel } from "../model/workspace-index"
 import { defaultModel } from "../model/workspace-index"
 import { qualifyEntityId } from "../model/gateway-id"
+import { draftHome } from "./usecases/panes"
 import {
+  channelRuns,
   channelStartsOn,
   gatewayStartsOn,
   initialWorkspace,
@@ -48,5 +50,30 @@ describe("where a new session starts", () => {
         "box",
       ),
     ).toBeUndefined()
+  })
+
+  it("AGENTSEL-011: a draft in place of a session keeps its model only where the gateway runs that model's agent", () => {
+    const guess = { provider: "anthropic", modelId: "claude-opus-5" }
+    const state = holding(
+      channel("kiro-only", { agents: [] }),
+      channel("codex", {
+        defaults: { model: terra, access: "ask" },
+        agents: [{ agent: "codex", model: terra }],
+      }),
+      channel("sample"),
+    )
+    expect(channelRuns(state, "kiro-only", guess)).toBe(false)
+    expect(draftHome(state, { channelId: "kiro-only", model: guess })).toBeUndefined()
+    expect(draftHome(state, { channelId: "codex", model: guess })).toEqual({
+      channelId: "codex",
+    })
+    expect(draftHome(state, { channelId: "codex", model: terra })).toEqual({
+      channelId: "codex",
+      model: terra,
+    })
+    expect(draftHome(state, { channelId: "sample", model: guess })).toEqual({
+      channelId: "sample",
+      model: guess,
+    })
   })
 })

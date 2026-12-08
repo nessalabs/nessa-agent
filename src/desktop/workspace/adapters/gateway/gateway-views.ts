@@ -173,9 +173,11 @@ export function startingOn(channel: Channel, startsOn: ModelRef | undefined): Ch
  * A channel the gateway lists, as the index holds it. The default channel is
  * `gatewayChannel`, with the folder the gateway says it works in, the
  * person's own coordinator there, as a made channel has one, and the
- * gateway's own default model (`gatewayDefaultModel`) when it is known. A
- * channel whose model the catalogue does not list has no defaults: its new
- * sessions start as any other.
+ * gateway's own default model (`gatewayDefaultModel`) when it is known.
+ * Every one carries the agents its gateway runs (`agentStarts`), none when
+ * read without the catalog. A channel starts on its model as the catalogue
+ * lists it, else on another its agent runs (`agentStartsOn`); with neither it
+ * has no defaults, and starts no new session on a guess.
  */
 export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Channel {
   const coordinator = {

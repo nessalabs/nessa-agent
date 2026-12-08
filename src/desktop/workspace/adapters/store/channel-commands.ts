@@ -53,9 +53,9 @@ const openingOf = (state: {
 }) => state.workspace.channelCreation?.opening
 
 /**
- * Opens the flow, starting on the model the gateway's default channel
- * starts on (`channelStartsOn`); nothing opens with
- * no model to start on. Where the window has pickers, the person's home
+ * Opens the flow, starting on the model a new channel on the gateway
+ * starts on (`gatewayStartsOn`); nothing opens with no model to start on,
+ * as while the window holds none of that gateway's channels. Where the window has pickers, the person's home
  * folder is asked for once, so the paths they pick read from `~`.
  */
 export function openChannelCreation(gatewayId?: string): WorkspaceCommand {

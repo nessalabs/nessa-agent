@@ -82,7 +82,12 @@ which agent first-run setup offers while the gateway's answer is known.
   is discarded before the gateway began the chat goes back to a draft that
   holds only the pick it had, if any.
 - A cloud twin starts on its root's defaults, else on the default of the
-  gateway it is made on.
+  gateway it is made on (`gatewayStartsOn`). With neither known, as for a box
+  whose index has not been read yet, the twin step fails and Try again makes
+  it once the box's index has been read.
+- A draft opened in place of a session (its pane closed, or it was taken
+  out) keeps that session's model only when the channel's gateway runs that
+  model's agent (`channelRuns`); else it follows the channel's default.
 - An `agents.list` answer that arrives after its read was let go is dropped.
 - The window has no index from a gateway until it has read that gateway's
   `agents.list` once: a first read that fails fails the index read, and the
