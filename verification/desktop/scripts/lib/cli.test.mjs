@@ -30,7 +30,7 @@ import {
   UsageError,
   verdictOf,
 } from "./cli.mjs"
-import { argsForCheck, ownsPreview } from "./run-all-args.mjs"
+import { argsForCheck, ownsPreview, runAllRegistry } from "./run-all-args.mjs"
 
 const require = createRequire(import.meta.url)
 
@@ -379,12 +379,9 @@ describe("run-all's sum", () => {
   })
 
   it("recognizes the clock check by --only name and leaves it out of production previews", () => {
-    const source = readFileSync(new URL("../run-all.mjs", import.meta.url), "utf8")
-    const match = source.match(/const functional = \[([\s\S]*?)\n\]/)
-    assert.ok(match, "run-all declares its functional check registry")
-    const functional = Array.from(match[1].matchAll(/"([^"]+)"/g), ([, name]) => name)
+    const { all, functional } = runAllRegistry()
     assert.deepEqual(
-      chosen("clock-snapshots", functional, (value) => value.split(",").filter(Boolean)),
+      chosen("clock-snapshots", all, (value) => value.split(",").filter(Boolean)),
       ["clock-snapshots"],
     )
 
