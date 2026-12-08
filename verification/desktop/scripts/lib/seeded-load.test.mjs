@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import { it } from "node:test"
+
+import { runAllRegistry } from "./run-all-args.mjs"
 
 import { seededLoadSpec, seededSearch } from "./seeded-load.mjs"
 
@@ -32,9 +33,7 @@ it("the page parser accepts that query", async () => {
 })
 
 it("run-all does not run workspace-load", () => {
-  const source = readFileSync(new URL("../run-all.mjs", import.meta.url), "utf8")
-  const start = source.indexOf("const functional = [")
-  const end = source.indexOf("]", start)
-  assert.equal(start > 0 && end > start, true)
-  assert.equal(source.slice(start, end).includes("workspace-load"), false)
+  const { all } = runAllRegistry()
+  assert.ok(all.includes("perf-budget"))
+  assert.equal(all.includes("workspace-load"), false)
 })

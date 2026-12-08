@@ -27,12 +27,10 @@ import {
   verdictOf,
 } from "./lib/cli.mjs"
 import { functionalPreviewEnv, target } from "./lib/server.mjs"
-import { argsForCheck, ownsPreview } from "./lib/run-all-args.mjs"
-import { readLegacyLists, runAllChecks } from "../../eval/legacy/lists.ts"
+import { argsForCheck, ownsPreview, runAllRegistry } from "./lib/run-all-args.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
-const all = runAllChecks(readLegacyLists(join(here, "../../eval")))
-const functional = all.filter((check) => check !== "perf-budget")
+const { all, functional } = runAllRegistry()
 
 const options = cli({
   name: "run-all",

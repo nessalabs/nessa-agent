@@ -3,7 +3,7 @@ id: tooling-eval-world
 title: Eval world
 kind: statechart
 status: proposed
-sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
 summary: "An eval world starts its processes in dependency order, checks only a
   whole world, stops dependents first, kills a hung stop, sweeps processes that
   escaped, and fails the run on a start failure, an unplanned crash or a leak."
@@ -14,14 +14,15 @@ sources:
   - verification/eval/src/process.ts
   - verification/eval/src/world.ts
   - verification/eval/src/gateway.ts
+  - verification/eval/src/window.ts
 diagramLinks: {}
 model:
   spec: tla/services/tooling/EvalWorld.tla
   config: tla/services/tooling/EvalWorld.cfg
 modelCheck:
-  sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+  sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
   checker: tlc-1.7.4
-  date: 2026-12-08T01:02:53.509Z
+  date: 2026-12-08T05:11:10.694Z
   config: tla/services/tooling/EvalWorld.cfg
   modelDigest: 7ad28e3bd93e3018ee2a3a7b66e0e6fb928e8fd3c4b1f7905fcbafde468b73b7
   states: 453
@@ -78,6 +79,22 @@ control directory and the gateway's home, data and workspace sit under it. A
 live process whose command line or working directory (on macOS, its
 arguments and environment as `ps` shows them) names a path under that root is
 the world's too. A process found either way after the stop fails the run.
+
+A window's browser is one more process the world starts: a Playwright
+browser server per engine, which needs the gateway and so stops before it.
+The browser it launches runs in a process group of its own, so only the
+server's clean close or the sweep ends it; that is why faults never pick the
+window browser. A one-shot gateway command (`world.server.run`) carries the
+tag too, is killed with its group when its timeout fires or the world begins
+to stop, and is refused once the stop has begun.
+
+Some processes outlive their parent on purpose. The gateway keeps its
+terminal helper running across a server restart (a Shepherd kept process,
+[ADR 1671](../../../adr/done/1671-supervised-terminal-helper.md)), and records it under its own directory in a `kept` folder. A
+restart leaves it for the next server to adopt. When the world stops the
+gateway for good, it reads those records and ends the recorded processes
+that are still under the world's root, gracefully and then hard, before the
+sweep. Anything else that escaped is still a leak.
 
 **Assumption.** Every process the world starts, and every process those
 start, either inherits the tag or keeps a path under the world's root in its

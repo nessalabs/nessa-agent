@@ -35,6 +35,7 @@ function fakeEnv(
     mockAgents?: string
     metadata?: Lookup
     onMetadata?: () => void
+    browsers?: readonly string[]
   } = {},
 ): CapabilityEnv {
   const root = "/repo"
@@ -65,6 +66,11 @@ function fakeEnv(
       options.onMetadata?.()
       return options.metadata ?? { error: "no metadata in this test" }
     },
+    browserExecutable: (engine) =>
+      options.browsers?.includes(engine)
+        ? { found: `/browsers/${engine}` }
+        : { error: `the Playwright ${engine} browser is not installed` },
+    webWindow: () => "/repo/target/eval/web",
   }
 }
 
@@ -281,6 +287,7 @@ describe("capability registry", () => {
     const port = (status: number, stdout: string, stderr: string): ProcessPort => ({
       spawn: () => assert.fail("metadata does not spawn"),
       signalGroup: () => false,
+      runUntil: async () => ({ status: null, stdout: "", stderr: "" }),
       signal: () => false,
       left: () => [],
       run: (command, args) => {

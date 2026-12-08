@@ -10,8 +10,6 @@ from spec_test.verifier import SpecVerifier
 
 STEP = re.compile(r"^\d{3} ([A-Za-z][A-Za-z0-9-]*)\b")
 SHOWN = {"passed": "passing", "failed": "failing", "unknown": "unknown", "skipped": "not reached"}
-MIXED = "a [model] requirement names model rules, not scenarios"
-MIXED_TOO = "model rules belong to a [model] requirement"
 
 
 def scenario_state(checks, tagged):
@@ -42,14 +40,16 @@ def render(report, parse_errors, tags, steps, revision, refused):
     tagged = {(tag["rule"], tag["scenario"]): kind for kind, each in tags.items() for tag in each}
     known = {(result.spec.id, scenario) for result in report.results for scenario in result.spec.required_scenarios}
     unknown_tags = sorted(set(tagged) - known)
-    code = [r for r in report.results if r.spec.verification_type == VerificationType.TEST]
-    outside = [r for r in report.results if r.spec.verification_type != VerificationType.TEST]
+    code = [r for r in report.results if r.spec.required_scenarios or r.spec.verification_type == VerificationType.TEST]
+    outside = [r for r in report.results if r not in code]
     rows = []
     counts = {}
     for result in code:
         by_scenario = {}
+        kind = result.spec.verification_type
+        accepted = {"test", "property"} if kind == VerificationType.MODEL else {kind.value}
         for check in result.evidence:
-            if check.kind == "test" and (revision is None or check.source_revision == revision):
+            if check.kind in accepted and (revision is None or check.source_revision == revision):
                 by_scenario.setdefault(check.scenario, []).append(check)
         for scenario in result.spec.required_scenarios:
             state = scenario_state(by_scenario.get(scenario, []), (result.spec.id, scenario) in tagged)
@@ -57,8 +57,6 @@ def render(report, parse_errors, tags, steps, revision, refused):
             step = tagged.get((result.spec.id, scenario))
             rows.append((result.spec.id, scenario, state, f"`{step}`" if step else ""))
     whole = sum(1 for r in code if r.status.value == "passing")
-    mixed = sorted({e.split(":")[0] for e in parse_errors if MIXED in e or MIXED_TOO in e})
-    broken = [e for e in parse_errors if MIXED not in e and MIXED_TOO not in e]
     untagged = sorted(kind for kind in steps if kind not in tags)
     ran = [kind for kind in steps if steps[kind] - {"not reached"}]
     out = [
@@ -76,20 +74,20 @@ def render(report, parse_errors, tags, steps, revision, refused):
         "the scenario; not reached means a tagged step did not run. A scenario passes when a check "
         "of this revision passed and none failed; the rule's own verdict is spec-test's.",
         "",
-        f"- Rules checked by code: {len(code)}, fully passing: {whole}.",
+        f"- Rules with required scenarios or code tests: {len(code)}, fully passing: {whole}.",
         f"- Their required scenarios: {sum(counts.values())}: "
         + ", ".join(f"{n} {state}" for state, n in sorted(counts.items())) + ".",
-        f"- Model and property rules, which stress cannot credit: {len(outside)}.",
-        f"- Feature files not read: {len(mixed) + len(broken)}.",
+        f"- Rules checked only by models, proofs or properties, which stress cannot credit: {len(outside)}.",
+        f"- Feature files not read: {len(parse_errors)}.",
         f"- Stress steps that back no rule: {len(untagged)} of the {len(steps)} planned ({len(ran)} ran).",
         "",
-        "## Rules checked by code",
+        "## Required scenarios",
         "",
         "| Rule | Scenario | State | Stress step |",
         "| --- | --- | --- | --- |",
         *[f"| {rule} | {scenario} | {state} | {step} |" for rule, scenario, state, step in rows],
         "",
-        "## Model and property rules (outside what stress can credit)",
+        "## Rules checked only by models, proofs or properties (outside what stress can credit)",
         "",
         "| Rule | Kind | Verdict |",
         "| --- | --- | --- |",
@@ -97,12 +95,7 @@ def render(report, parse_errors, tags, steps, revision, refused):
         "",
         "## Feature files not read",
         "",
-        "Not read: a rule that carries both model rules and required scenarios, which spec-test "
-        "refuses today. These hold most of the turn rules, which is why turn coverage looks thin. "
-        "Pending E4s, which teaches spec-test to count both parts of one rule.",
-        "",
-        *[f"- `{name}`" for name in mixed],
-        *[f"- {error}" for error in broken],
+        *[f"- {error}" for error in parse_errors],
         "",
         "## Stress steps that back no rule",
         "",

@@ -11,13 +11,21 @@
   "tiers": {
     "pr": {
       "profile": "quiet",
-      "requires": ["world.local", "records.read"],
+      "requires": ["world.local", "records.read", "world.window.chromium"],
       "only": ["stories"]
     },
-    "merge": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "merge": {
+      "profile": "default",
+      "requires": ["world.local", "records.read", "world.window.chromium"]
+    },
     "full": {
       "profile": "default",
-      "requires": ["world.local", "records.read"],
+      "requires": [
+        "world.local",
+        "records.read",
+        "world.window.chromium",
+        "world.window.webkit"
+      ],
       "engines": ["chromium", "webkit"],
       "shards": 2
     },
@@ -28,12 +36,17 @@
     },
     "nightly": {
       "profile": "brutal",
-      "requires": ["world.local", "records.read"],
+      "requires": [
+        "world.local",
+        "records.read",
+        "world.window.chromium",
+        "world.window.webkit"
+      ],
       "engines": ["chromium", "webkit"]
     },
     "perf": {
       "profile": "quiet",
-      "requires": ["world.local", "records.read"],
+      "requires": ["world.local", "records.read", "world.window.chromium"],
       "only": ["stories"],
       "engines": ["chromium"]
     }

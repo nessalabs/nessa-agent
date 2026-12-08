@@ -31,13 +31,15 @@ pub struct CedarIssuePolicyEvaluator {
 
 impl CedarIssuePolicyEvaluator {
     pub fn new() -> Result<Self, InvalidPolicies> {
-        Self::from_policies(include_str!("policies.cedar"))
+        Self::from_sources(
+            include_str!("schema.cedarschema"),
+            include_str!("policies.cedar"),
+        )
     }
 
-    fn from_policies(text: &str) -> Result<Self, InvalidPolicies> {
-        let (schema, _) = Schema::from_cedarschema_str(include_str!("schema.cedarschema"))
-            .map_err(|_| InvalidPolicies)?;
-        let policies: PolicySet = text.parse().map_err(|_| InvalidPolicies)?;
+    pub fn from_sources(schema: &str, policies: &str) -> Result<Self, InvalidPolicies> {
+        let (schema, _) = Schema::from_cedarschema_str(schema).map_err(|_| InvalidPolicies)?;
+        let policies: PolicySet = policies.parse().map_err(|_| InvalidPolicies)?;
         if policies
             .policies()
             .any(|policy| policy.annotation("id").is_none_or(str::is_empty))

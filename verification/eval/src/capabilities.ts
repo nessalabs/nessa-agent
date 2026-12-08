@@ -3,7 +3,7 @@ import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { AGENT_HANDLES } from "./agents.ts"
-import type { Capability, Phase } from "./api.ts"
+import type { Capability, Phase, WindowEngine } from "./api.ts"
 import { gatewayExecutable, type HostEnvironment } from "./gateway-env.ts"
 import {
   bridgePresent,
@@ -30,6 +30,8 @@ export type CapabilityEnv = {
   listEntries(path: string): readonly string[]
   packageRoot(name: string): Lookup
   cargoMetadata(): Lookup
+  browserExecutable(engine: WindowEngine): Lookup
+  webWindow(): string
 }
 
 export type CapabilityEntry = {
@@ -50,6 +52,31 @@ function systemPackageRoot(name: string): Lookup {
   try {
     const require = createRequire(join(evalRoot, "package.json"))
     return { found: dirname(require.resolve(`${name}/package.json`)) }
+  } catch (error) {
+    return { error: failure(error) }
+  }
+}
+
+export const WEB_WINDOW_VARIABLE = "NESSA_EVAL_WEB"
+
+export function webWindowDirectory(
+  host: Readonly<Record<string, string | undefined>>,
+  root: string,
+): string {
+  return host[WEB_WINDOW_VARIABLE] ?? join(root, "target/eval/web")
+}
+
+function systemBrowserExecutable(engine: WindowEngine): Lookup {
+  try {
+    const require = createRequire(join(evalRoot, "package.json"))
+    const playwright = require("playwright") as Record<
+      WindowEngine,
+      { executablePath(): string }
+    >
+    const path = playwright[engine].executablePath()
+    return existsSync(path)
+      ? { found: path }
+      : { error: `the Playwright ${engine} browser is not installed at ${path}` }
   } catch (error) {
     return { error: failure(error) }
   }
@@ -107,6 +134,8 @@ export function systemCapabilityEnv(): CapabilityEnv {
     },
     packageRoot: systemPackageRoot,
     cargoMetadata: once(() => cargoMetadataRun(processes, repoRoot, process.env)),
+    browserExecutable: systemBrowserExecutable,
+    webWindow: () => webWindowDirectory(process.env, repoRoot),
   }
 }
 
@@ -265,6 +294,17 @@ const localWorld = (env: CapabilityEnv) => {
     : `no gateway binary at ${binary.path} (build it with cargo build -p nessa-server, or set MCP_LIVE_NESSA)`
 }
 
+export const windowAbsence = (engine: WindowEngine) => (env: CapabilityEnv) => {
+  const world = localWorld(env)
+  if (world !== undefined) return world
+  const browser = env.browserExecutable(engine)
+  if ("error" in browser) return browser.error
+  const built = env.webWindow()
+  return env.exists(built)
+    ? undefined
+    : `no web window at ${built} (build it with pnpm eval:web, or set ${WEB_WINDOW_VARIABLE})`
+}
+
 const legacyBridge = (env: CapabilityEnv) =>
   bridgePresent(env.repoRoot, env.exists, env.listEntries)
     ? undefined
@@ -293,12 +333,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "world.window.chromium": {
     phase: "E4",
     means: "a desktop window in a Chromium page",
-    absence: notShipped,
+    absence: windowAbsence("chromium"),
   },
   "world.window.webkit": {
     phase: "E4",
     means: "a desktop window in a WebKit page",
-    absence: notShipped,
+    absence: windowAbsence("webkit"),
   },
   "world.pair": {
     phase: "E4",
@@ -320,6 +360,11 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "people.many": {
     phase: "E4",
     means: "several people signed in at once",
+    absence: localWorld,
+  },
+  "people.window": {
+    phase: "E4",
+    means: "a window signed in as a person who is not the owner",
     absence: notShipped,
   },
   "records.read": {

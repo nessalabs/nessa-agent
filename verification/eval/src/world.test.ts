@@ -16,7 +16,7 @@ import { NotReachedError } from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
-import { activeWorlds, startWorld } from "./world.ts"
+import { activeWorlds, startWorld, WorldStartError } from "./world.ts"
 
 const worldless = process.platform === "win32" && "the world runs on Linux and macOS"
 
@@ -54,6 +54,11 @@ function variant(
           disposed.count += 1
         },
         processes,
+        command: {
+          process: processes[0]?.name ?? "gateway",
+          executable: process.execPath,
+          env: { PATH: process.env.PATH ?? "" },
+        },
       }
     },
   }
@@ -100,71 +105,6 @@ describe("eval world", { skip: worldless }, () => {
     assert.equal(disposed.count, 1)
   })
 
-  test("a person who is not the owner is refused rather than sent with the owner's token; negative control: the owner sends it", async () => {
-    const disposed = { count: 0 }
-    const seen: string[] = []
-    const server = createServer((request, response) => {
-      seen.push(request.headers.authorization ?? "")
-      response.end("ok")
-    })
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
-    const address = server.address()
-    const url = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`
-    try {
-      const owner = await startWorld(
-        {
-          needs: [],
-          gateway: variant([], disposed, url),
-          people: { owner: { admin: true } },
-        },
-        dependencies,
-      )
-      try {
-        assert.equal((await owner.person("owner").request("/health")).status, 200)
-      } finally {
-        await owner.stop()
-      }
-      assert.deepEqual(seen, ["Bearer owner-secret"])
-      const world = await startWorld(
-        {
-          needs: [],
-          gateway: variant([], disposed, url),
-          people: { guest: { admin: false } },
-        },
-        dependencies,
-      )
-      try {
-        await assert.rejects(world.person("guest").request("/health"), (error) => {
-          assert.ok(error instanceof NotReachedError)
-          assert.deepEqual(error.missing, ["people.many"])
-          return true
-        })
-      } finally {
-        await world.stop()
-      }
-      const plain = await startWorld(
-        {
-          needs: [],
-          gateway: variant([], disposed, url),
-          people: { owner: { admin: false } },
-        },
-        dependencies,
-      )
-      try {
-        await assert.rejects(plain.person("owner").request("/health"), (error) => {
-          assert.ok(error instanceof NotReachedError)
-          assert.deepEqual(error.missing, ["people.many"])
-          return true
-        })
-      } finally {
-        await plain.stop()
-      }
-      assert.equal(seen.length, 1)
-    } finally {
-      server.close()
-    }
-  })
-
   const withLocal = {
     ...dependencies,
     capabilities: {
@@ -183,6 +123,51 @@ describe("eval world", { skip: worldless }, () => {
         rows: async (record) => [{ record, key: [1], value: gateway.url }],
       }
     }
+
+  test("the implicit owner sends the owner token; people a check declares sign in at start, and a gateway that cannot sign them in means could not start", async () => {
+    const disposed = { count: 0 }
+    const seen: string[] = []
+    const server = createServer((request, response) => {
+      seen.push(request.headers.authorization ?? "")
+      response.end("ok")
+    })
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
+    const address = server.address()
+    const url = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`
+    try {
+      const owner = await startWorld(
+        { needs: [], gateway: variant([], disposed, url) },
+        dependencies,
+      )
+      try {
+        assert.equal((await owner.person("owner").request("/health")).status, 200)
+        assert.throws(() => owner.person("owner").principalId, /declare people/)
+      } finally {
+        await owner.stop()
+      }
+      assert.deepEqual(seen, ["Bearer owner-secret"])
+      const before = activeWorlds().length
+      await assert.rejects(
+        startWorld(
+          {
+            needs: [],
+            gateway: variant([], disposed, url),
+            people: { owner: { role: "owner" }, guest: { role: "member" } },
+          },
+          withLocal,
+        ),
+        (error) => {
+          assert.ok(error instanceof WorldStartError)
+          assert.match(error.report.problems.join("\n"), /people could not sign in/)
+          return true
+        },
+      )
+      assert.equal(activeWorlds().length, before)
+      assert.equal(disposed.count, 2)
+    } finally {
+      server.close()
+    }
+  })
 
   test("an area's record sources are given the gateway and read beside the harness's own", async () => {
     const seen: GatewayEndpoint[] = []
@@ -248,6 +233,42 @@ describe("eval world", { skip: worldless }, () => {
     )
   })
 
+  test("people without exactly one owner are refused before the world creates anything", async () => {
+    const disposed = { count: 0, contexts: [] as ProcessContext[] }
+    const before = activeWorlds().length
+    await assert.rejects(
+      startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed),
+          people: { guest: { role: "member" } },
+        },
+        withLocal,
+      ),
+      /exactly one owner/,
+    )
+    assert.equal(disposed.contexts.length, 0)
+    assert.equal(disposed.count, 0)
+    assert.equal(activeWorlds().length, before)
+  })
+
+  test("a window asked of a world that declared none is a mistake in the check, not a capability not reached", async () => {
+    const world = await startWorld(
+      { needs: [], gateway: variant([], { count: 0 }) },
+      dependencies,
+    )
+    try {
+      for (const engine of [undefined, "webkit" as const])
+        await assert.rejects(world.person("owner").window(engine), (error) => {
+          assert.ok(!(error instanceof NotReachedError))
+          assert.match(String(error), /declare needs/)
+          return true
+        })
+    } finally {
+      await world.stop()
+    }
+  })
+
   test("effects are not reached until effects.canary is present", async () => {
     const world = await startWorld({ needs: [] }, dependencies)
     try {
@@ -259,6 +280,43 @@ describe("eval world", { skip: worldless }, () => {
         })
     } finally {
       await world.stop()
+    }
+  })
+
+  test("a one-shot gateway run in flight is killed when the world stops, a run asked after the stop is refused, and faults never pick the window browser", async () => {
+    const disposed = { count: 0 }
+    const world = await startWorld(
+      { needs: [], gateway: variant([idle("gateway")], disposed) },
+      dependencies,
+    )
+    const started = world.server.run(
+      ["-e", "console.log('up'); setInterval(() => {}, 1e6)"],
+      {
+        timeoutMs: 60_000,
+      },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const report = await world.stop()
+    assert.deepEqual(report.problems, [])
+    assert.equal((await started).status, null)
+    await assert.rejects(world.server.run(["-e", "0"]), /stopping/)
+    assert.deepEqual(world.faults.processes(), ["gateway"])
+  })
+
+  test("a one-shot gateway run is killed at its timeout", async () => {
+    const world = await startWorld(
+      { needs: [], gateway: variant([idle("gateway")], { count: 0 }) },
+      dependencies,
+    )
+    try {
+      const result = await world.server.run(["-e", "setInterval(() => {}, 1e6)"], {
+        timeoutMs: 200,
+      })
+      assert.equal(result.status, null)
+      const quick = await world.server.run(["-e", "process.exit(3)"])
+      assert.equal(quick.status, 3)
+    } finally {
+      assert.deepEqual((await world.stop()).problems, [])
     }
   })
 })

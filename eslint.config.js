@@ -41,6 +41,17 @@ const tauriSeam = {
   ],
 }
 
+const evalErasableOnly = [
+  "TSEnumDeclaration",
+  "TSParameterProperty",
+  "TSModuleDeclaration[declare!=true]",
+  "TSImportEqualsDeclaration",
+  "TSExportAssignment",
+].map((selector) => ({
+  selector,
+  message: "Eval files run under Node type stripping: use erasable TypeScript only.",
+}))
+
 export default tseslint.config(
   {
     ignores: [
@@ -123,7 +134,14 @@ export default tseslint.config(
           selector: "ImportExpression[source.value=/^(?:node:)?child_process$/]",
           message: "Start processes through verification/eval/src/process.ts.",
         },
+        ...evalErasableOnly,
       ],
+    },
+  },
+  {
+    files: ["verification/eval/src/process.ts", "verification/eval/**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...evalErasableOnly],
     },
   },
   {
