@@ -3,8 +3,12 @@ id: tooling-shrink-loop
 title: Eval shrink loop
 kind: statechart
 status: proposed
-sourceRevision: "0000000000000000000000000000000000000000"
-summary: "A failing model run's trace is shrunk by rerunning smaller candidates in fresh worlds: a candidate is kept only when a rerun reproduces the same broken invariant, dropped only after every one of its tries missed, reruns stop at a budget, and the trace written as a story is the smallest one reproduced."
+sourceRevision: "418e79d5e9bac1e0aadc02aba165435ea1a87af5"
+summary: "A failing model run's trace is shrunk by rerunning smaller candidates
+  in fresh worlds: a candidate is kept only when a rerun reproduces the same
+  broken invariant, dropped only after every one of its tries missed, reruns
+  stop at a budget, and the trace written as a story is the smallest one
+  reproduced."
 parent: tooling
 sources:
   - docs/design/eval-suite.md
@@ -15,8 +19,27 @@ diagramLinks: {}
 model:
   spec: tla/services/tooling/ShrinkLoop.tla
   config: tla/services/tooling/ShrinkLoop.cfg
+modelCheck:
+  sourceRevision: "418e79d5e9bac1e0aadc02aba165435ea1a87af5"
+  checker: tlc-1.7.4
+  date: 2026-12-08T15:54:43.434Z
+  config: tla/services/tooling/ShrinkLoop.cfg
+  modelDigest: 9c6c8b271f7eb3a9b09da9d7e3ea82a90e5c35f8b817af185c7de95f77ba587d
+  states: 660
+  held:
+    - TypeOK
+    - BestFails
+    - BestShrinks
+    - TriesBounded
+    - WithinBudget
+    - RejectsAfterEveryTry
+    - WrittenIsBest
+    - NothingAfterDone
+    - DoneIsLocalMinimum
+    - NoDeadEnd
+  broke: []
+  unchecked: []
 ---
-
 # Eval shrink loop
 
 A model run picks its actions from its seed and gives each step a seed of its

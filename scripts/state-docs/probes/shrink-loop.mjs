@@ -17,7 +17,7 @@ export const probes = [
     name: "A candidate is dropped after its first miss",
     expectedRules: ["RejectsAfterEveryTry"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "IF tries + 1 = Tries", "IF tries + 1 >= 1"),
+      replaceExactlyOnce(spec, "IF tries + 1 = Tries", "IF tries + 1 = Tries \\/ cand = {}"),
   },
   {
     document: "tooling-shrink-loop",
