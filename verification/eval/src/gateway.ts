@@ -105,7 +105,12 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           host,
         )
         const ownerTokenFile = provisionOwner(executable, env, directory, context.run)
-        const namespace = join(directory, env.NESSA_STAGE, "instances", env.NESSA_INSTANCE)
+        const namespace = join(
+          directory,
+          env.NESSA_STAGE,
+          "instances",
+          env.NESSA_INSTANCE,
+        )
         if (context.agents !== undefined && context.agents.length > 0)
           writeAgents(
             join(namespace, "config.json"),
