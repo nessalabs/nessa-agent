@@ -12,6 +12,15 @@ export async function asOwner<T>(
   return use(await owner.client())
 }
 
+export async function asApp<T>(
+  people: Readonly<Record<string, Person>>,
+  use: (client: PersonClient) => Promise<T>,
+): Promise<T> {
+  const owner = people.owner
+  if (owner === undefined) throw new Error("the world has no person named owner")
+  return use(await owner.app())
+}
+
 export async function ownerConnection<T>(
   gateway: GatewayEndpoint,
   instance: string,
