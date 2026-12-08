@@ -26,6 +26,7 @@ export type ProcessPort = {
   spawn(request: SpawnRequest): ChildProcessHandle
   signalGroup(groupId: number, signal: NodeJS.Signals): boolean
   signal(pid: number, signal: NodeJS.Signals): boolean
+  groupMembers(groupId: number): readonly number[]
   left(search: Search): readonly TaggedProcess[]
   run(
     command: string,
@@ -87,6 +88,46 @@ function linuxLeft(entry: string, root: string | undefined): readonly TaggedProc
     found.push({ pid, command })
   }
   return found
+}
+
+export function statGroup(stat: string): { state: string; group: number } | undefined {
+  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
+  const group = Number(fields[2])
+  if (fields.length < 3 || !Number.isInteger(group)) return undefined
+  return { state: fields[0], group }
+}
+
+function linuxGroupMembers(groupId: number): readonly number[] {
+  const members: number[] = []
+  for (const name of readdirSync("/proc")) {
+    if (!/^\d+$/.test(name)) continue
+    const read = statGroup(readOr(() => readFileSync(`/proc/${name}/stat`, "utf8")))
+    if (read === undefined || read.group !== groupId) continue
+    if (read.state === "Z" || read.state === "X") continue
+    members.push(Number(name))
+  }
+  return members
+}
+
+export function psGroupMembers(listing: string, groupId: number): readonly number[] {
+  const members: number[] = []
+  for (const line of listing.split("\n")) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(\S+)/.exec(line)
+    if (!match || Number(match[2]) !== groupId || match[3].startsWith("Z")) continue
+    members.push(Number(match[1]))
+  }
+  return members
+}
+
+function macGroupMembers(groupId: number): readonly number[] {
+  const listed = spawnSync("ps", ["-axo", "pid=,pgid=,stat="], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  if (listed.error) throw listed.error
+  if (listed.status !== 0)
+    throw new Error(`ps exited with ${listed.status}: ${listed.stderr}`)
+  return psGroupMembers(listed.stdout, groupId)
 }
 
 export function workingFolders(listing: string): ReadonlyMap<number, string> {
@@ -178,6 +219,14 @@ export function systemProcesses(): ProcessPort {
     signal(pid, signal) {
       if (!Number.isInteger(pid) || pid <= 0) return false
       return send(pid, signal)
+    },
+    groupMembers(groupId) {
+      if (!Number.isInteger(groupId) || groupId <= 0) return []
+      if (process.platform === "win32")
+        throw new Error("process groups are read on Linux and macOS only")
+      return process.platform === "linux"
+        ? linuxGroupMembers(groupId)
+        : macGroupMembers(groupId)
     },
     left({ tag, root }) {
       const entry = `${WORLD_TAG}=${tag}`

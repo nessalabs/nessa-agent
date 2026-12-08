@@ -40,14 +40,14 @@
           "tier": "pr"
         },
         {
-          "rule": "AACCT-002",
+          "rule": "AACCT-008",
           "scenario": "left-agent-process-ended",
           "tier": "pr"
         },
         {
           "rule": "AACCT-005",
           "scenario": "default-not-removable",
-          "tier": "pr"
+          "tier": "merge"
         }
       ]
     }

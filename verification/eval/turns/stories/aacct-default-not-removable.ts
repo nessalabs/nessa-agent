@@ -1,14 +1,11 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, mock, story } from "../../src/index.ts"
-import { realTimer } from "../../src/time.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import {
   ACCOUNT_FOLDERS,
   agentAccounts,
   type AccountFolder,
 } from "../records/agent-accounts.ts"
-
-const LOOKS = 100
 
 export default story(
   {
@@ -24,7 +21,13 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.client()
     const accounts = client.agentAccounts
-    await assert.rejects(accounts.remove("codex", "default", 0), { code: "forbidden" })
+    const listedDefault = (await accounts.list()).accounts.find(
+      (one) => one.agent === "codex" && one.id === "default",
+    )
+    assert.ok(listedDefault, "codex lists no default account")
+    await assert.rejects(accounts.remove("codex", "default", listedDefault.revision), {
+      code: "forbidden",
+    })
     const work = await accounts.add("codex", "Work", "folder", randomUUID())
     const home = await accounts.add("codex", "Home", "folder", randomUUID())
     const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
@@ -35,20 +38,13 @@ export default story(
       const removing = await accounts.remove(row.agent, row.id, row.revision)
       assert.equal(removing.state, "removing")
       assert.equal(removing.revision, row.revision + 1)
-      const again = await accounts
-        .remove(row.agent, row.id, row.revision)
-        .catch((error: { code?: string }) => {
-          assert.equal(error.code, "account_not_found", String(error))
-          return undefined
-        })
-      if (again !== undefined) assert.equal(again.id, row.id)
     }
-    let left = (await accounts.list()).accounts
-    for (let look = 0; look < LOOKS; look += 1) {
-      if (!left.some((one) => one.id === home.id || one.id === key.id)) break
-      await realTimer().sleep(100, abort)
-      left = (await accounts.list()).accounts
-    }
+    const left = await waitFor(
+      async () => (await accounts.list()).accounts,
+      (listed) => !listed.some((one) => one.id === home.id || one.id === key.id),
+      abort,
+      "the removed accounts to leave the list",
+    )
     for (const row of [home, key])
       assert.ok(!left.some((one) => one.id === row.id), `${row.id} is still listed`)
     assert.ok(

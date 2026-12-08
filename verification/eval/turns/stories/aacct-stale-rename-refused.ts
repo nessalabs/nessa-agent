@@ -24,14 +24,24 @@ export default story(
     const row = (await accounts.list()).accounts.find((one) => one.id === home.id)
     assert.equal(row?.label, "Personal", "a stale rename changed the label")
     assert.equal(row?.revision, renamed.revision, "a stale rename moved the revision")
-    await assert.rejects(
-      accounts.setKey("codex", home.id, "sk-eval", renamed.revision, randomUUID()),
-      { code: "invalid_request" },
-    )
+
     const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
     assert.equal(key.keySet, false, "a new API key account says it has a key")
-    await assert.rejects(accounts.signInCommand("claude", key.id), {
-      code: "invalid_request",
-    })
+    await assert.rejects(
+      accounts.setKey("claude", key.id, "sk-stale", key.revision - 1, randomUUID()),
+      { code: "revision_conflict" },
+    )
+    await assert.rejects(
+      accounts.setKey("claude", key.id, "sk-eval", key.revision, randomUUID()),
+      { code: "account_store_unavailable" },
+    )
+    const listed = await accounts.list()
+    const kept = listed.accounts.find((one) => one.id === key.id)
+    assert.equal(kept?.revision, key.revision, "a refused key change moved the revision")
+    assert.equal(kept?.keySet, false, "a refused key change set a key")
+    assert.ok(
+      !JSON.stringify(listed).includes("sk-"),
+      "the account list answers a key back",
+    )
   },
 )

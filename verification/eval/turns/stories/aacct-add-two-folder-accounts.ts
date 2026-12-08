@@ -40,8 +40,15 @@ export default story(
       assert.ok(folder, `${made.id} has no folder`)
       assert.equal(folder.value.mode, 0o700, `${made.id}'s folder is not private`)
     }
+    await assert.rejects(accounts.signInCommand("codex", work.id), {
+      code: "agent_not_installed",
+    })
     await assert.rejects(accounts.signInCommand("codex", "default"), {
       code: "forbidden",
+    })
+    const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
+    await assert.rejects(accounts.signInCommand("claude", key.id), {
+      code: "invalid_request",
     })
   },
 )

@@ -14,6 +14,7 @@ export type AccountFolder = {
 }
 
 export type AccountProcess = {
+  readonly sequence: number
   readonly run: string
   readonly group: number | null
   readonly purpose: string
@@ -52,13 +53,14 @@ function processes(namespace: string): readonly RecordRow<AccountProcess>[] {
   try {
     return database
       .prepare(
-        "SELECT gateway_run AS run, process_group AS grp, purpose FROM agent_account_processes",
+        "SELECT sequence, gateway_run AS run, process_group AS grp, purpose FROM agent_account_processes ORDER BY sequence",
       )
       .all()
       .map((row) => ({
         record: ACCOUNT_PROCESSES,
-        key: [String(row.run), row.grp === null ? 0 : Number(row.grp)],
+        key: [Number(row.sequence)],
         value: {
+          sequence: Number(row.sequence),
           run: String(row.run),
           group: row.grp === null ? null : Number(row.grp),
           purpose: String(row.purpose),

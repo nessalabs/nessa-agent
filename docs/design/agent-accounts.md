@@ -453,10 +453,10 @@ Phase 1, second part, as built:
   host's own sign-in and `default` only), Codex's own login and limit reads,
   and Antigravity's usage read. Those arrive with the status checks and
   launch identity.
-- Eval story `aacct-left-agent-process-ended` runs a turn whose harness
-  leaves a process behind, checks a record names its running group, kills the
-  gateway with `SIGKILL`, and checks the start ended that group and deleted
-  the old run's records.
+- Eval story `aacct-left-agent-process-ended` (AACCT-008) runs a turn whose
+  harness leaves a process behind, checks a record names its running group,
+  kills the gateway with `SIGKILL`, and checks that once the gateway serves
+  again the group has ended and the old run's records are deleted.
 
 Phase 1, third part (launch on an account), as built:
 
@@ -524,9 +524,12 @@ Phase 1, fourth part (an API key account's key), as built
 - Checked by the stress steps `accountLaunch` (the fixture agent, which now
   offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
   changed key at the next start, none once deleted), the eval story
-  `aacct-stale-rename-refused` (setKey on a folder account is refused, a new
-  key account reads `keySet` false), registry tests with every refusal, the
-  retry, a reused id and the put-back, store tests and socket tests.
+  `aacct-stale-rename-refused` (a key change at a stale revision is refused;
+  a gateway with no keychain answers `account_store_unavailable` and leaves
+  the row's revision and `keySet` unchanged; no key is answered back), registry
+  tests with every refusal, the retry, a reused id and the put-back, store
+  tests and socket tests. A key that is set is checked only by the socket and
+  registry tests, because the eval world has no keychain.
 
 Phase 1, fifth part (signing a folder account in), as built:
 
@@ -548,9 +551,11 @@ Phase 1, fifth part (signing a folder account in), as built:
   own process and takes no lease; a removal racing it is the case described
   under "Remove" above.
 - Checked by registry tests (the command, every refusal), a socket test (the
-  wire answer and its refusals) and the eval stories
-  `aacct-add-two-folder-accounts` and `aacct-stale-rename-refused` (`default`
-  and an API key account are refused).
+  wire answer and its refusals) and the eval story
+  `aacct-add-two-folder-accounts` (`agent_not_installed` for a folder account
+  on a gateway with no installed Codex; `default` and an API key account are
+  refused). The answer for an installed program, `CODEX_HOME` at the
+  account's folder, is checked by the registry test with a stand-in program.
 
 Phase 1, sixth part (removing an account), as built (model: the removal
 steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
@@ -591,8 +596,9 @@ steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
   after a restart), a store test (both change records, the label freed, the
   id not reused), a socket test (answered `removing`, then not listed), the
   sign-out runner's own tests, and the eval story
-  `aacct-default-not-removable` (a folder account is removed and its folder is
-  gone; default and a stale revision are refused).
+  `aacct-default-not-removable` (a folder account and an API key account with
+  no key are removed and the folder is gone; default and a stale revision are
+  refused).
 
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `accountSwitch` (switch between turns,
