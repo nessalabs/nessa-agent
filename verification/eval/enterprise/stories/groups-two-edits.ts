@@ -17,7 +17,7 @@ export default story(
     const before = await owner.groups.list()
     const [root] = before.groups
     assert.ok(root && root.parentId === null, "the groups are listed root first")
-    const team = await owner.groups.create(before.revision, root.id, "team")
+    const team = await window.groups.create(before.revision, root.id, "team")
     const renames = await Promise.allSettled([
       owner.groups.rename(team.revision, team.groupId, "first"),
       window.groups.rename(team.revision, team.groupId, "second"),

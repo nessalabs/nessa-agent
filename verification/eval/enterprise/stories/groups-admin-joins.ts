@@ -13,6 +13,11 @@ export default story(
     const window = await people.owner.app()
     const surface = await window.auth.session()
     const person = await owner.auth.session()
+    assert.notEqual(
+      surface.membershipId,
+      person.membershipId,
+      "the window signs in as its own surface",
+    )
     const listed = await owner.groups.list()
     const [root] = listed.groups
     assert.ok(root && root.parentId === null, "the groups are listed root first")
