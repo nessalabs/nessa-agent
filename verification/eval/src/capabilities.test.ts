@@ -219,6 +219,7 @@ describe("capability registry", () => {
   test("clock warps need a filled sim-clock feature and every crate the world's binary links marked", () => {
     const filled = {
       "/repo/crates/nessa-timer/Cargo.toml": '[features]\nsim-clock = ["dep:tokio"]\n',
+      "/repo/crates/nessa-timer/src/clock/sim.rs": "",
     }
     const graph = metadata([
       {
@@ -258,7 +259,7 @@ describe("capability registry", () => {
           { metadata: graph, gateway: true },
         ),
       )("clock.warp.monotonic") ?? "",
-      /^no eval binary at \/repo\/target\/eval\/debug\/nessa/,
+      /^no eval binary at \/repo\/target\/eval-binary\/debug\/nessa/,
     )
     assert.equal(
       why(["nessa-server"])("clock.warp.monotonic"),
@@ -266,9 +267,9 @@ describe("capability registry", () => {
     )
     assert.equal(
       why(["nessa-timer", "nessa-server"], {
-        "/repo/crates/nessa-timer/Cargo.toml": "[features]\nsim-clock = []\n",
+        "/repo/crates/nessa-timer/Cargo.toml": "[features]\nruntime = []\n",
       })("clock.warp.monotonic"),
-      "the sim-clock feature of nessa-timer is empty",
+      "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)",
     )
     assert.equal(
       why(

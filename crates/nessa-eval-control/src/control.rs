@@ -18,7 +18,8 @@ use std::{
 };
 
 const POLL: Duration = Duration::from_millis(10);
-const FEATURES: [&str; 3] = ["sim-clock", "slow-store", "flags"];
+/// What an eval build can do, as its acknowledgements list it.
+pub const FEATURES: [&str; 3] = ["sim-clock", "slow-store", "flags"];
 
 /// One complete line of `clock.jsonl`: the totals after warp `seq`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -109,6 +110,9 @@ pub fn read_faults(text: &str) -> Result<Faults, String> {
             }
             None => refused.push(format!("flag {name}")),
         }
+    }
+    if !refused.is_empty() {
+        flags.clear();
     }
     Ok(Faults {
         seq: file.seq,

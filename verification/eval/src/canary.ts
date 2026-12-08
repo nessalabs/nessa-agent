@@ -23,7 +23,14 @@ type Seen = { readonly size: number; readonly hash: string }
 function files(root: string): readonly string[] {
   const found: string[] = []
   const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return
+      throw error
+    }
+    for (const entry of entries) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) walk(path)
       else if (entry.isFile()) found.push(path)
@@ -87,7 +94,21 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
       if (!now.has(path)) record({ kind: "delete", target: path, detail: {} })
     known = now
   }
-  const watcher: FSWatcher = watch(watched, { recursive: true }, () => scan())
+  let failure: Error | undefined
+  const scanNow = () => {
+    if (failure !== undefined) throw failure
+    scan()
+  }
+  const watcher: FSWatcher = watch(watched, { recursive: true }, () => {
+    try {
+      scan()
+    } catch (error) {
+      failure ??= error as Error
+    }
+  })
+  watcher.on("error", (error) => {
+    failure ??= error
+  })
 
   const answer = (response: ServerResponse, id: unknown, result: unknown) => {
     response.writeHead(200, { "content-type": "application/json" })
@@ -109,6 +130,10 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
         rpc = JSON.parse(text) as Rpc
       } catch {
         refuse(response, null, -32700, "not JSON")
+        return
+      }
+      if (Array.isArray(rpc)) {
+        refuse(response, null, -32600, "the canary answers one request at a time, not a batch")
         return
       }
       if (rpc.id === undefined) {
@@ -167,7 +192,7 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
   return {
     mcpUrl: `http://127.0.0.1:${address.port}/mcp`,
     watched,
-    scan,
+    scan: scanNow,
     close: () =>
       new Promise<void>((resolve) => {
         watcher.close()

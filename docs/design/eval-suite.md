@@ -423,7 +423,7 @@ once it does, the lint is the one authority and the scanner goes.
 | Canary MCP server | logs each call to `effects.jsonl` | E3 |
 | Filesystem sentinel | logs each write under a watched folder to `effects.jsonl` | E3 |
 
-`effects.jsonl` lines are `{"seq":1,"source":"canary-mcp","kind":"call","target":"write_file","detail":{}}`.
+`effects.jsonl` lines are `{"seq":1,"source":"canary","kind":"call","target":"canary_note","detail":{}}`.
 `seq` is written by the one process that writes the file.
 
 ## Eval binary
@@ -466,15 +466,21 @@ renaming it:
 {"pid":4242,"features":["sim-clock","slow-store","flags"],"clock":3,"faults":2,"refused":[]}
 ```
 
-The world deletes `seen/<process>.json` before it starts or restarts the
-process, and counts the process as up only once the file names the pid it
-started, lists the features the world needs, and covers every warp and fault
-change so far. A gateway without them ends the start as "could not start"
+The world counts a process as up only once the file names the pid it started
+(an acknowledgement left by an earlier pid never counts), lists the features
+the world needs, and covers every warp and fault change so far. The process
+joins the warps' waiting set before it acknowledges, so a warp written while
+it starts waits for it, and its start waits for that warp. The capability
+registry says which capability needs which feature (`evalFeature`); a world
+that needs any of them runs the eval binary. The three files' shapes are one
+table, `verification/eval/src/control-wire.json`, that the world's tests write
+and `nessa-eval-control`'s tests read. A gateway without them ends the start as "could not start"
 ([Sim clock control](../state/services/tooling/sim-clock-control.md)).
 
-**One control folder.** Under `eval`, the gateway passes `NESSA_EVAL_CONTROL`
-and `MOCK_AGENTS_CONTROL`, both set to its own control folder, to every agent
-it launches, so mock-agents read the same `clock.jsonl` and `faults.json` the
+**One control folder.** Under `eval`, the gateway's composition adds
+`NESSA_EVAL_CONTROL` and `MOCK_AGENTS_CONTROL`, both set to its own control
+folder, to each agent's runtime environment (`AcpConfig::runtime_environment`),
+so every agent it launches gets them, so mock-agents read the same `clock.jsonl` and `faults.json` the
 world writes. The world is the only writer of both files.
 
 **`clock.jsonl`** lines carry the running totals as well as the step:
@@ -505,8 +511,10 @@ on both ends, so it follows warps.
 **Sim clock.** Under `sim-clock`, `now()` is tokio's clock plus the monotonic
 offset and `wall_now()` is the system time plus the wall offset. A sleep
 subscribes to warps, reads the offset, and arms tokio's timer for the real
-time left; a warp re-arms it. An interval never bursts under the sim clock: a
-tick that a warp passed is skipped. `clock::os` is not warped: it serves
+time left; a warp re-arms it. An interval never bursts over a warp: when a warp
+moved the clock since its last tick, the ticks it passed are skipped; a tick
+late for any other reason follows the interval's missed-tick behavior, as it
+does in every build. `is_elapsed()` is true once a warp passed the deadline. `clock::os` is not warped: it serves
 threads no runtime drives and instants a library hands back. Jitter stretches
 each sim sleep by a seeded draw in `0..=maxMs`; `deadline()` still reports the
 deadline asked for.
@@ -530,8 +538,10 @@ sandboxes, and the leader and cell stores. The conversation store uses
 binary is built with `active` and the world set the flag. A guard reads it
 right where it decides. Each flag is one variant with its name; a name in
 `faults.json` that no variant has is listed in `refused`, and the world's
-`flags.set` fails with it. The first flag is `store-fence-off`: a `nessa_sql`
-write at a deposed epoch goes through.
+`flags.set` fails with it. A `faults.json` that names an unknown flag applies
+no flag at all, and `flags.set` puts the previous flags back and waits for that
+before it fails. The first flag is `store-fence-off`: a `nessa_sql` write at a
+deposed epoch goes through; both engines ask one `nessa_sql` helper.
 
 **A world that can warp today.** `clock.warp.*` stays not reached until every
 crate `nessa-server` links is clean. `nessa-eval-control` also builds a small

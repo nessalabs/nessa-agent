@@ -12,11 +12,11 @@ export function acknowledging(
     async ready(child, abort) {
       await spec.ready(child, abort)
       const participant = { name: spec.name, child }
-      const ack = await control.covered(participant, control.applied(), abort)
+      control.register(participant)
+      const ack = await control.caughtUp(participant, abort)
       const lacking = features.filter((feature) => !ack.features.includes(feature))
       if (lacking.length > 0)
         throw new Error(`${spec.name} was built without ${lacking.join(", ")}`)
-      control.register(participant)
     },
   }
 }

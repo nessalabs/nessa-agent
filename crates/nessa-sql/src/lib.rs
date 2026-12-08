@@ -204,6 +204,10 @@ pub(crate) fn selects(sql: &str) -> Result<(), SqlError> {
     }
 }
 
+pub(crate) fn fence_off() -> bool {
+    nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff)
+}
+
 struct Paced<'a>(&'a mut dyn Tx);
 
 impl Tx for Paced<'_> {

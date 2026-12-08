@@ -1,5 +1,5 @@
 use nessa_eval_control::{
-    agent_environment, before_statement, flag, read_clock, read_faults, start, Ack, Flag,
+    agent_environment, before_statement, flag, read_clock, read_faults, start, Ack, Flag, FEATURES,
 };
 use nessa_timer::clock::{os, sim};
 use std::{fs, io::Write, path::Path, sync::Mutex, time::Duration};
@@ -117,14 +117,22 @@ fn spec_evalworld_010_unknown_flag_refused() {
     .expect("faults");
     let seen = wait_for(folder.path(), "gateway", |ack| ack.faults == 1);
     assert_eq!(seen.refused, ["flag no-such-guard"]);
-    assert!(flag(Flag::StoreFenceOff));
+    assert!(!flag(Flag::StoreFenceOff));
     let waited = os::now();
     for _ in 0..20 {
         before_statement();
     }
     assert!(waited.elapsed() > Duration::from_millis(40));
-    fs::write(folder.path().join("faults.json"), r#"{"seq":2}"#).expect("faults");
+    fs::write(
+        folder.path().join("faults.json"),
+        r#"{"seq":2,"flags":["store-fence-off"]}"#,
+    )
+    .expect("faults");
     let seen = wait_for(folder.path(), "gateway", |ack| ack.faults == 2);
+    assert!(seen.refused.is_empty());
+    assert!(flag(Flag::StoreFenceOff));
+    fs::write(folder.path().join("faults.json"), r#"{"seq":3}"#).expect("faults");
+    let seen = wait_for(folder.path(), "gateway", |ack| ack.faults == 3);
     assert!(seen.refused.is_empty());
     assert!(!flag(Flag::StoreFenceOff));
     let waited = os::now();
@@ -154,4 +162,35 @@ fn the_readers_parse_what_the_world_writes() {
     assert!(read_faults("{").is_err());
     assert_eq!(Flag::named("store-fence-off"), Some(Flag::StoreFenceOff));
     assert_eq!(Flag::named("store-fence"), None);
+}
+
+const WIRE: &str = include_str!("../../../verification/eval/src/control-wire.json");
+
+#[test]
+fn the_wire_table_the_world_writes_reads_back_here() {
+    let wire: serde_json::Value = serde_json::from_str(WIRE).expect("wire table");
+    let lines = wire["clockLines"]
+        .as_array()
+        .expect("clock lines")
+        .iter()
+        .map(|line| format!("{line}\n"))
+        .collect::<String>();
+    let (newest, refused) = read_clock(&lines);
+    let newest = newest.expect("a line");
+    assert_eq!(
+        (newest.seq, newest.mono_ms, newest.wall_ms),
+        (2, 3_660_000, 60_000)
+    );
+    assert!(refused.is_empty());
+    let faults = read_faults(&wire["faults"].to_string()).expect("faults");
+    assert_eq!(faults.seq, 1);
+    assert!(faults.refused.is_empty());
+    assert!(faults.flags.contains(&Flag::StoreFenceOff));
+    assert_eq!(
+        faults.slow_store.map(|slow| slow.max),
+        Some(Duration::from_millis(40))
+    );
+    let ack: Ack = serde_json::from_value(wire["ack"].clone()).expect("ack");
+    assert_eq!(ack.features, FEATURES.map(str::to_owned));
+    assert_eq!(serde_json::to_value(&ack).expect("ack"), wire["ack"]);
 }

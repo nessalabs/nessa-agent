@@ -248,6 +248,41 @@ describe("model runs", () => {
     assert.deepEqual(killed, ["gateway"])
   })
 
+  test("proxy, store and clock faults go to the world's own handles", async () => {
+    const calls: string[] = []
+    const record =
+      (name: string) =>
+      async (...args: unknown[]) => {
+        calls.push([name, ...args.map((arg) => JSON.stringify(arg))].join(" "))
+      }
+    const context = {
+      world: {
+        faults: {
+          proxy: {
+            delay: record("delay"),
+            stall: record("stall"),
+            drop: record("drop"),
+            heal: record("heal"),
+          },
+          slowStore: { set: record("slowStore"), clear: record("clear") },
+        },
+        clock: { warp: record("warp") },
+      },
+    } as unknown as Parameters<typeof applyFault>[1]
+    const first = <T,>(items: readonly T[]) => items[0]
+    for (const fault of ["proxyDelay", "proxyStall", "proxyDrop", "slowStore", "clockWarp"] as const)
+      await applyFault(fault, context, first)
+    assert.deepEqual(calls, [
+      "delay 20",
+      "stall",
+      "heal",
+      "drop",
+      "heal",
+      'slowStore {"seed":1,"maxMs":5}',
+      'warp "monotonic" 1000',
+    ])
+  })
+
   test("envelope faults add the capabilities that drive them", () => {
     const check = modelRun({
       name: "x",

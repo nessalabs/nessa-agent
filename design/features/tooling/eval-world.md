@@ -31,7 +31,7 @@ and the TLA+ models.
   Required scenarios: jitter-never-early, jitter-same-seed-same-stretches
   Tier: pr
 - **EVALWORLD-007**: The world's warp returns only once every participant that acknowledges has applied it, a restarted participant counts as up only once it applied every warp so far, and a process that does not acknowledge with the pid the world started and the features it needs ends the start as "could not start".
-  Required scenarios: warp-wakes-fixture-sleeper, restarted-fixture-catches-up, eval-feature-missing-could-not-start
+  Required scenarios: warp-wakes-fixture-sleeper, restarted-fixture-catches-up, eval-feature-missing-could-not-start, warp-during-start-waits-for-starter
   Tier: nightly
 - **EVALWORLD-008** [model]: In the model of warps of both kinds delivered late and out of order, to participants that acknowledge and ones that do not, with restarts, no view goes back while a participant is up, a monotonic warp leaves the wall clock, a wall warp moves both, the world's warp returns only after every acknowledging participant applied it, and a restarted one counts as up only once it caught up.
   Model rules: tooling-sim-clock-control#MonoNeverBack, tooling-sim-clock-control#WallNeverBack, tooling-sim-clock-control#MonotonicLeavesWall, tooling-sim-clock-control#WallWarpMovesBoth, tooling-sim-clock-control#WarpReturnsAfterApplied, tooling-sim-clock-control#ReadyHasApplied, tooling-sim-clock-control#NoViewAhead, tooling-sim-clock-control#WallNeverAheadOfMono, tooling-sim-clock-control#WaitingCanReturn
@@ -42,7 +42,7 @@ and the TLA+ models.
   Required scenarios: fence-flag-lets-deposed-write, unknown-flag-refused, no-flag-without-eval-build
   Tier: pr
 - **EVALWORLD-011**: A client reaches the gateway through the world's fault proxy: stalled, it holds every byte both ways; dropped, it closes every connection and refuses new ones; healed, it forwards what it held, in order; delayed, each chunk waits and order is kept. Record readers never go through it.
-  Required scenarios: stall-then-heal-delivers-in-order, drop-refuses-until-heal, delay-keeps-order
+  Required scenarios: stall-then-heal-delivers-in-order, drop-refuses-until-heal, delay-keeps-order, upstream-close-delivers-held
   Tier: pr
 - **EVALWORLD-012** [model]: In the model of the proxy's modes and reconnects, no byte is lost or repeated on an open connection, none is delivered while stalled or after a drop, a dropped proxy has no open connection, and a healed proxy can always forward what it holds.
   Model rules: tooling-fault-proxy#InOrderNoLossNoDuplicate, tooling-fault-proxy#NothingWhileStalled, tooling-fault-proxy#NothingAfterDrop, tooling-fault-proxy#DroppedRefusesConnections, tooling-fault-proxy#HealedBytesFlow

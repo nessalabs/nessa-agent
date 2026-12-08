@@ -66,21 +66,11 @@ async fn ticks_after_a_stall(behavior: MissedTickBehavior) -> Vec<Duration> {
     due
 }
 
-#[cfg(not(feature = "sim-clock"))]
 #[tokio::test(start_paused = true)]
 async fn a_burst_interval_catches_up_missed_ticks() {
     assert_eq!(
         ticks_after_a_stall(MissedTickBehavior::Burst).await,
         [10, 20, 30].map(Duration::from_secs)
-    );
-}
-
-#[cfg(feature = "sim-clock")]
-#[tokio::test(start_paused = true)]
-async fn a_burst_interval_skips_missed_ticks_on_the_sim_clock() {
-    assert_eq!(
-        ticks_after_a_stall(MissedTickBehavior::Burst).await,
-        [10, 40, 50].map(Duration::from_secs)
     );
 }
 
@@ -121,4 +111,21 @@ fn an_interval_of_no_time_is_refused() {
     runtime.block_on(async {
         interval(Duration::ZERO);
     });
+}
+
+#[tokio::test]
+async fn a_timeout_ends_a_future_that_spends_its_whole_budget() {
+    let spinning = async {
+        loop {
+            tokio::task::consume_budget().await;
+        }
+    };
+    let bounded = tokio::time::timeout(
+        Duration::from_secs(5),
+        timeout(Duration::from_millis(50), spinning),
+    );
+    assert_eq!(
+        bounded.await.expect("the clock's timeout never fired"),
+        Err(Elapsed(()))
+    );
 }

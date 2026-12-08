@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
@@ -134,7 +134,48 @@ describe("sim clock through the control folder", { skip }, () => {
       start(acknowledging(fixtureSpec(), control, ["sim-clock", "teleport"])),
       /fixture was built without teleport/,
     )
+    for (const child of spawned) if (child.exitStatus() === undefined) await stop(child)
     assert.deepEqual(control.participants(), [])
+  })
+})
+
+describe("acknowledgements racing warps", () => {
+  test("[EVALWORLD-007|test|warp-during-start-waits-for-starter] a warp written while a process is still starting is acknowledged by it before either counts as done", async () => {
+    const control = createControl(join(scratch, "race"), timer, 10_000)
+    const clock = simClock(control)
+    const exited = new Promise<never>(() => {})
+    const child: ChildProcessHandle = {
+      pid: 4242,
+      exited,
+      exitStatus: () => undefined,
+      output: () => "",
+    }
+    const ack = (seen: number) =>
+      writeFileSync(
+        join(control.dir, "seen", "fixture.json"),
+        JSON.stringify({ pid: 4242, features: ["sim-clock"], clock: seen, faults: 0, refused: [] }),
+      )
+    const spec = acknowledging(
+      { ...fixtureSpec(), ready: async () => {} },
+      control,
+      ["sim-clock"],
+    )
+    let up = false
+    const starting = spec.ready(child, new AbortController().signal).then(() => {
+      up = true
+    })
+    await timer.sleep(30)
+    let warped = false
+    const warping = clock.warp("monotonic", 1_000).then(() => {
+      warped = true
+    })
+    ack(0)
+    await timer.sleep(60)
+    assert.equal(up, false)
+    assert.equal(warped, false)
+    ack(1)
+    await Promise.all([starting, warping])
+    assert.ok(up && warped)
   })
 })
 

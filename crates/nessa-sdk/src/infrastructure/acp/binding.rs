@@ -416,8 +416,7 @@ impl<V: VendorWire> AcpBinding<V> {
             .env_clear()
             .envs(&self.config.environment)
             .envs(&self.config.runtime_environment)
-            .envs(&self.config.credential_environment)
-            .envs(nessa_eval_control::agent_environment());
+            .envs(&self.config.credential_environment);
         V::finish_command(self, &mut command, allowed, private_home);
         command
     }

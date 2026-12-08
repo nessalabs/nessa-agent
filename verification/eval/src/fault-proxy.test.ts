@@ -201,8 +201,43 @@ async function withProxy(
   }
 }
 
+function speaker(text: string): Promise<{ port: number; close: () => Promise<void> }> {
+  const server = createServer((socket) => socket.end(text))
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address()
+      if (typeof address !== "object" || address === null) throw new Error("no port")
+      resolve({
+        port: address.port,
+        close: () => new Promise<void>((done) => server.close(() => done())),
+      })
+    }),
+  )
+}
+
 describe("fault proxy over sockets", () => {
   const timer = realTimer()
+
+  test("[EVALWORLD-011|test|upstream-close-delivers-held] what an upstream sent before it closed still reaches the client, delayed or after a stall", async () => {
+    const upstream = await speaker("hello")
+    const proxy = await startFaultProxy({ host: "127.0.0.1", port: upstream.port }, timer)
+    try {
+      await proxy.controls.delay(100)
+      const delayed = await client(proxy.url)
+      await until(() => delayed.text() === "hello")
+      await proxy.controls.heal()
+      await proxy.controls.stall()
+      const stalled = await client(proxy.url)
+      await timer.sleep(100)
+      assert.equal(stalled.text(), "")
+      await proxy.controls.heal()
+      await until(() => stalled.text() === "hello")
+      await until(() => stalled.socket.readableEnded)
+    } finally {
+      await proxy.close()
+      await upstream.close()
+    }
+  })
 
   test("[EVALWORLD-011|test|stall-then-heal-delivers-in-order] stalled, the proxy holds every byte; healed, it sends them in order", () =>
     withProxy(async (proxy) => {

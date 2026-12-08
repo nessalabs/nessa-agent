@@ -10,7 +10,9 @@ compile_error!("nessa-eval-control/active is for eval builds only, never a relea
 #[cfg(feature = "active")]
 mod control;
 #[cfg(feature = "active")]
-pub use control::{read_clock, read_faults, start, Ack, ClockLine, Faults, Running, StartError};
+pub use control::{
+    read_clock, read_faults, start, Ack, ClockLine, Faults, Running, StartError, FEATURES,
+};
 
 use std::ffi::OsString;
 
@@ -81,7 +83,7 @@ mod tests {
 
     #[test]
     fn spec_evalworld_010_no_flag_without_eval_build() {
-        assert!(!ACTIVE);
+        const { assert!(!ACTIVE) };
         assert!(Flag::ALL.into_iter().all(|guard| !flag(guard)));
         assert!(agent_environment().is_empty());
         before_statement();

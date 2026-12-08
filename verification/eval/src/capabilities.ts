@@ -32,9 +32,12 @@ export type CapabilityEnv = {
   cargoMetadata(): Lookup
 }
 
+export type EvalFeature = "sim-clock" | "slow-store" | "flags"
+
 export type CapabilityEntry = {
   readonly phase: Phase
   readonly means: string
+  readonly evalFeature?: EvalFeature
   absence(env: CapabilityEnv): string | undefined
 }
 
@@ -153,8 +156,10 @@ export function cleanCrates(env: CapabilityEnv): readonly string[] {
 
 export function simClockBuilt(env: CapabilityEnv): boolean {
   const manifest = env.readText(join(env.repoRoot, "crates/nessa-timer/Cargo.toml")) ?? ""
-  const feature = /^sim-clock\s*=\s*\[([^\]]*)\]/m.exec(manifest)
-  return feature !== null && feature[1].trim().length > 0
+  return (
+    /^sim-clock\s*=/m.test(manifest) &&
+    env.exists(join(env.repoRoot, "crates/nessa-timer/src/clock/sim.rs"))
+  )
 }
 
 type MetadataPackage = { readonly id: string; readonly name: string }
@@ -215,7 +220,7 @@ export function linkedWorkspaceCrates(
 }
 
 function clockWarps(env: CapabilityEnv): string | undefined {
-  if (!simClockBuilt(env)) return "the sim-clock feature of nessa-timer is empty"
+  if (!simClockBuilt(env)) return "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
   const metadata = env.cargoMetadata()
   if ("error" in metadata) return metadata.error
   const closure = linkedWorkspaceCrates(metadata.found)
@@ -277,7 +282,7 @@ const evalWorld = (env: CapabilityEnv) => {
 const warpingWorld = (env: CapabilityEnv) => clockWarps(env) ?? evalWorld(env)
 
 const jitteringWorld = (env: CapabilityEnv) =>
-  simClockBuilt(env) ? evalWorld(env) : "the sim-clock feature of nessa-timer is empty"
+  simClockBuilt(env) ? evalWorld(env) : "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
 
 const legacyBridge = (env: CapabilityEnv) =>
   bridgePresent(env.repoRoot, env.exists, env.listEntries)
@@ -380,21 +385,25 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "clock.warp.monotonic": {
     phase: "E3",
     means: "warps of now() and every sleep",
+    evalFeature: "sim-clock",
     absence: warpingWorld,
   },
   "clock.warp.wall": {
     phase: "E3",
     means: "warps of the wall clock (no egress, no sandboxes)",
+    evalFeature: "sim-clock",
     absence: warpingWorld,
   },
   "clock.jitter": {
     phase: "E3",
     means: "seeded stretch of each sleep",
+    evalFeature: "sim-clock",
     absence: jitteringWorld,
   },
   "clock.window": {
     phase: "E3",
     means: "the window's clock follows the sim clock",
+    evalFeature: "sim-clock",
     absence: warpingWorld,
   },
   "fault.kill": {
@@ -410,9 +419,15 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "fault.slowStore": {
     phase: "E3",
     means: "seeded delay at store statements",
+    evalFeature: "slow-store",
     absence: evalWorld,
   },
-  "fault.flags": { phase: "E3", means: "runtime guard mutations", absence: evalWorld },
+  "fault.flags": {
+    phase: "E3",
+    means: "runtime guard mutations",
+    evalFeature: "flags",
+    absence: evalWorld,
+  },
   "fault.partition": {
     phase: "E4",
     means: "cut a replica off Postgres",

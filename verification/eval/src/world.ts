@@ -25,7 +25,9 @@ import { startFaultProxy, type RunningProxy } from "./fault-proxy.ts"
 import { chaos } from "./chaos.ts"
 import {
   detect,
+  type EvalFeature,
   missing,
+  registry,
   systemCapabilityEnv,
   type CapabilityEnv,
 } from "./capabilities.ts"
@@ -113,26 +115,23 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   return [...new Set(needs)]
 }
 
-const EVAL_BUILD: readonly Capability[] = [
-  "clock.warp.monotonic",
-  "clock.warp.wall",
-  "clock.jitter",
-  "clock.window",
-  "fault.slowStore",
-  "fault.flags",
-]
-
-export function buildFor(needs: readonly Capability[]): Build {
-  return needs.some((need) => EVAL_BUILD.includes(need)) ? "eval" : "stress"
+export function evalFeatures(needs: readonly Capability[]): readonly EvalFeature[] {
+  return [
+    ...new Set(
+      needs.flatMap((need) => {
+        const feature = registry[need].evalFeature
+        return feature === undefined ? [] : [feature]
+      }),
+    ),
+  ]
 }
 
-export function evalFeatures(needs: readonly Capability[]): readonly string[] {
-  const features: string[] = []
-  if (needs.some((need) => need.startsWith("clock.") && need !== "clock.real"))
-    features.push("sim-clock")
-  if (needs.includes("fault.slowStore")) features.push("slow-store")
-  if (needs.includes("fault.flags")) features.push("flags")
-  return features
+export function builtAs(env: CapabilityEnv, build: Build): CapabilityEnv {
+  return build === "eval" ? { ...env, gatewayBinary: () => env.gatewayBinary("eval") } : env
+}
+
+export function buildFor(needs: readonly Capability[]): Build {
+  return evalFeatures(needs).length > 0 ? "eval" : "stress"
 }
 
 async function changeFaults(
@@ -203,13 +202,13 @@ export async function startWorld(
   options: WorldOptions,
   dependencies: WorldDependencies = systemWorldDependencies(),
 ): Promise<OwnedWorld> {
-  const present = detect(dependencies.capabilities)
   if (options.records && options.records.length > 0 && !options.gateway)
     throw new Error("record sources read a gateway, and the world starts none")
   const needs = impliedNeeds(options)
+  const build = buildFor(needs)
+  const present = detect(builtAs(dependencies.capabilities, build))
   const absent = missing(needs, present)
   if (absent.length > 0) throw new NotReachedError(absent)
-  const build = buildFor(needs)
   const id = `eval-${process.pid}-${randomBytes(6).toString("hex")}`
   const root = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-")))
   const controlDir = join(root, "control")
@@ -308,7 +307,7 @@ export async function startWorld(
               await changeFaults(control, (current) => ({ ...current, flags: [...flags] }))
               flagsSet = [...flags]
             } catch (error) {
-              control.faults((current) => ({ ...current, flags: flagsSet }))
+              await changeFaults(control, (current) => ({ ...current, flags: flagsSet }))
               throw error
             }
           },

@@ -83,7 +83,7 @@ impl Sleep {
 
     /// Whether the deadline has been reached.
     pub fn is_elapsed(&self) -> bool {
-        self.inner.is_elapsed()
+        self.inner.is_elapsed() || (cfg!(feature = "sim-clock") && now() >= self.deadline)
     }
 
     /// Ends this sleep at `deadline` instead.
@@ -144,13 +144,22 @@ impl From<Elapsed> for std::io::Error {
 #[cfg(feature = "runtime")]
 pin_project_lite::pin_project! {
     /// A future that gives up on its inner future at a deadline.
-    #[derive(Debug)]
     #[must_use = "a timeout does nothing unless it is awaited"]
     pub struct Timeout<F> {
         #[pin]
         value: F,
         #[pin]
-        delay: Sleep,
+        delay: tokio::task::Unconstrained<Sleep>,
+    }
+}
+
+#[cfg(feature = "runtime")]
+impl<F: std::fmt::Debug> std::fmt::Debug for Timeout<F> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Timeout")
+            .field("value", &self.value)
+            .finish_non_exhaustive()
     }
 }
 
@@ -195,6 +204,17 @@ pub struct Interval {
     delay: Pin<Box<Sleep>>,
     period: Duration,
     missed: MissedTickBehavior,
+    offset: Duration,
+}
+
+#[cfg(feature = "runtime")]
+fn monotonic_offset() -> Duration {
+    #[cfg(feature = "sim-clock")]
+    {
+        sim::offsets().monotonic
+    }
+    #[cfg(not(feature = "sim-clock"))]
+    Duration::ZERO
 }
 
 #[cfg(feature = "runtime")]
@@ -208,6 +228,7 @@ impl Interval {
             delay: Box::pin(Sleep::until(start)),
             period,
             missed: MissedTickBehavior::Burst,
+            offset: monotonic_offset(),
         }
     }
 
@@ -221,16 +242,19 @@ impl Interval {
         ready!(self.delay.as_mut().poll(context));
         let due = self.delay.deadline();
         let now = now();
+        let offset = monotonic_offset();
+        let warped = offset > self.offset;
         let next = if now.saturating_duration_since(due) > LATE {
-            self.after_missed(due, now)
+            self.after_missed(due, now, warped)
         } else {
             due + self.period
         };
+        self.offset = offset;
         self.delay.as_mut().reset(next);
         Poll::Ready(due)
     }
 
-    fn after_missed(&self, due: Instant, now: Instant) -> Instant {
+    fn after_missed(&self, due: Instant, now: Instant, warped: bool) -> Instant {
         let skip = || {
             let behind = now.saturating_duration_since(due).as_nanos();
             let into = behind % self.period.as_nanos();
@@ -239,7 +263,7 @@ impl Interval {
         match self.missed {
             MissedTickBehavior::Delay => now + self.period,
             MissedTickBehavior::Skip => skip(),
-            MissedTickBehavior::Burst if cfg!(feature = "sim-clock") => skip(),
+            MissedTickBehavior::Burst if warped => skip(),
             MissedTickBehavior::Burst => due + self.period,
         }
     }
@@ -261,6 +285,7 @@ impl Interval {
 
     /// Ticks next at `deadline`.
     pub fn reset_at(&mut self, deadline: Instant) {
+        self.offset = monotonic_offset();
         self.delay.as_mut().reset(deadline);
     }
 
@@ -314,7 +339,7 @@ pub fn timeout<F: IntoFuture>(period: Duration, fut: F) -> Timeout<F::IntoFuture
 pub fn timeout_at<F: IntoFuture>(deadline: Instant, fut: F) -> Timeout<F::IntoFuture> {
     Timeout {
         value: fut.into_future(),
-        delay: Sleep::until(deadline),
+        delay: tokio::task::unconstrained(Sleep::until(deadline)),
     }
 }
 

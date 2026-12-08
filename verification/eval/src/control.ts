@@ -15,8 +15,6 @@ export type Applied = { readonly clock: number; readonly faults: number }
 
 export type FaultsFile = Readonly<Record<string, unknown>> & { readonly seq: number }
 
-export const EVAL_FEATURES = ["sim-clock", "slow-store", "flags"] as const
-
 const POLL_MS = 10
 
 function isAck(value: unknown): value is Ack {
@@ -70,6 +68,7 @@ export type Control = {
   register(participant: Participant): void
   participants(): readonly Participant[]
   covered(participant: Participant, applied: Applied, abort?: AbortSignal): Promise<Ack>
+  caughtUp(participant: Participant, abort?: AbortSignal): Promise<Ack>
   everyone(applied: Applied, abort?: AbortSignal): Promise<void>
 }
 
@@ -108,9 +107,15 @@ export function createControl(dir: string, timer: Timer, waitMs: number = 30_000
   const live = () =>
     [...registered.values()].filter((participant) => participant.child.exitStatus() === undefined)
 
+  const current = (participant: Participant) =>
+    registered.get(participant.name) === participant &&
+    participant.child.exitStatus() === undefined
+
+  const applied = (): Applied => ({ clock, faults: faults.seq })
+
   return {
     dir,
-    applied: () => ({ clock, faults: faults.seq }),
+    applied,
     totals: () => ({ monoMs, wallMs }),
     warp(kind, ms) {
       if (!Number.isInteger(ms) || ms <= 0) throw new Error(`a warp moves forward by whole ms, not ${ms}`)
@@ -136,8 +141,24 @@ export function createControl(dir: string, timer: Timer, waitMs: number = 30_000
     },
     participants: live,
     covered,
+    async caughtUp(participant, abort) {
+      for (;;) {
+        const target = applied()
+        const ack = await covered(participant, target, abort)
+        const now = applied()
+        if (now.clock === target.clock && now.faults === target.faults) return ack
+      }
+    },
     async everyone(target, abort) {
-      await Promise.all(live().map((participant) => covered(participant, target, abort)))
+      await Promise.all(
+        live().map(async (participant) => {
+          try {
+            await covered(participant, target, abort)
+          } catch (error) {
+            if (current(participant)) throw error
+          }
+        }),
+      )
     },
   }
 }

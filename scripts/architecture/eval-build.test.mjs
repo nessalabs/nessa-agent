@@ -2,7 +2,13 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { cargoFailures, EVAL_ACTION, evalBuildFailures, workflowFailures } from "./eval-build.mjs"
+import {
+  cargoFailures,
+  EVAL_ACTION,
+  evalBuildFailures,
+  simWriterFailures,
+  workflowFailures,
+} from "./eval-build.mjs"
 
 test("only a feature named eval turns on the active control or the sim clock", () => {
   assert.deepEqual(cargoFailures("crates/a/Cargo.toml", '[features]\neval = ["nessa-eval-control/active"]\n'), [])
@@ -38,11 +44,24 @@ test("only the eval-world action builds nessa-server with eval", () => {
   assert.deepEqual(workflowFailures(".github/workflows/eval.yml", "nessa-server/terminals"), [])
 })
 
-test("the repository keeps both rules", () => {
+test("only the eval control crate moves the sim clock", () => {
+  const writes = "nessa_timer::clock::sim::apply(totals);"
+  assert.deepEqual(simWriterFailures("crates/nessa-eval-control/src/control.rs", writes), [])
+  assert.equal(simWriterFailures("crates/nessa-gateway/src/lib.rs", writes).length, 1)
+  assert.deepEqual(simWriterFailures("crates/nessa-gateway/src/lib.rs", "clock::now()"), [])
+})
+
+test("the repository keeps every rule", () => {
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
     encoding: "utf8",
   })
     .split("\n")
-    .filter((file) => file === "Cargo.toml" || file.endsWith("/Cargo.toml") || file.startsWith(".github/"))
+    .filter(
+      (file) =>
+        file === "Cargo.toml" ||
+        file.endsWith("/Cargo.toml") ||
+        file.startsWith(".github/") ||
+        (file.startsWith("crates/") && file.endsWith(".rs")),
+    )
   assert.deepEqual(evalBuildFailures(files, (path) => readFileSync(path, "utf8")), [])
 })

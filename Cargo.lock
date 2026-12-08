@@ -4640,7 +4640,6 @@ dependencies = [
  "libc",
  "markdown",
  "nessa-agent-launch",
- "nessa-eval-control",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-sync",

@@ -72,6 +72,7 @@ type Pipe = {
   readonly upstream: Socket
   readonly connection: Connection<Buffer>
   readonly pumping: Record<Direction, boolean>
+  readonly ended: Record<Direction, boolean>
 }
 
 export type RunningProxy = {
@@ -80,26 +81,51 @@ export type RunningProxy = {
   close(): Promise<void>
 }
 
+function drained(socket: Socket, abort: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      socket.off("drain", done)
+      socket.off("close", done)
+      abort.removeEventListener("abort", done)
+      resolve()
+    }
+    socket.once("drain", done)
+    socket.once("close", done)
+    abort.addEventListener("abort", done, { once: true })
+  })
+}
+
 export async function startFaultProxy(
   target: { readonly host: string; readonly port: number },
   timer: Timer,
 ): Promise<RunningProxy> {
   const core = new ProxyCore<Buffer>()
   const pipes = new Set<Pipe>()
+  const closing = new AbortController()
+
+  const destination = (pipe: Pipe, direction: Direction) =>
+    direction === "up" ? pipe.upstream : pipe.client
+
+  const finishLane = (pipe: Pipe, direction: Direction) => {
+    if (!pipe.ended[direction] || !pipe.connection.open) return
+    if (pipe.connection.lanes[direction].held.length > 0) return
+    destination(pipe, direction).end()
+  }
 
   const pump = async (pipe: Pipe, direction: Direction) => {
     if (pipe.pumping[direction]) return
     pipe.pumping[direction] = true
     try {
-      const to = direction === "up" ? pipe.upstream : pipe.client
+      const to = destination(pipe, direction)
       for (;;) {
         if (core.mode !== "open" || !pipe.connection.open) return
-        if (pipe.connection.lanes[direction].held.length === 0) return
-        if (core.delayMs > 0) await timer.sleep(core.delayMs)
+        if (pipe.connection.lanes[direction].held.length === 0) break
+        if (core.delayMs > 0) await timer.sleep(core.delayMs, closing.signal)
         const chunk = core.next(pipe.connection, direction)
         if (chunk === undefined) return
-        to.write(chunk)
+        if (!to.write(chunk)) await drained(to, closing.signal)
       }
+      finishLane(pipe, direction)
     } finally {
       pipe.pumping[direction] = false
     }
@@ -119,14 +145,20 @@ export async function startFaultProxy(
     pipe.upstream.destroy()
   }
 
-  const server: Server = createServer((client) => {
+  const server: Server = createServer({ allowHalfOpen: true }, (client) => {
     const connection = core.accept()
     if (connection === undefined) {
       client.destroy()
       return
     }
-    const upstream = connect(target.port, target.host)
-    const pipe: Pipe = { client, upstream, connection, pumping: { up: false, down: false } }
+    const upstream = connect({ port: target.port, host: target.host, allowHalfOpen: true })
+    const pipe: Pipe = {
+      client,
+      upstream,
+      connection,
+      pumping: { up: false, down: false },
+      ended: { up: false, down: false },
+    }
     pipes.add(pipe)
     client.on("data", (chunk) => {
       core.received(connection, "up", Buffer.from(chunk))
@@ -136,10 +168,17 @@ export async function startFaultProxy(
       core.received(connection, "down", Buffer.from(chunk))
       void pump(pipe, "down")
     })
-    for (const socket of [client, upstream]) {
-      socket.on("error", () => end(pipe))
-      socket.on("close", () => end(pipe))
-    }
+    client.on("end", () => {
+      pipe.ended.up = true
+      void pump(pipe, "up")
+    })
+    upstream.on("end", () => {
+      pipe.ended.down = true
+      void pump(pipe, "down")
+    })
+    client.on("error", () => end(pipe))
+    upstream.on("error", () => end(pipe))
+    client.on("close", () => end(pipe))
   })
 
   await new Promise<void>((resolve, reject) => {
@@ -169,6 +208,7 @@ export async function startFaultProxy(
     },
     close: () =>
       new Promise<void>((resolve) => {
+        closing.abort()
         for (const pipe of [...pipes]) end(pipe)
         server.close(() => resolve())
       }),

@@ -41,8 +41,18 @@ export function workflowFailures(path, text) {
     : []
 }
 
+const SIM_OWNERS = ["crates/nessa-timer/", "crates/nessa-eval-control/"]
+
+export function simWriterFailures(path, text) {
+  if (SIM_OWNERS.some((owner) => path.startsWith(owner))) return []
+  return /\bclock::sim\b/.test(text)
+    ? [`${path}: names nessa_timer::clock::sim; only nessa-eval-control moves the sim clock`]
+    : []
+}
+
 export function evalBuildFailures(files, read) {
   return files.flatMap((path) => {
+    if (path.endsWith(".rs")) return simWriterFailures(path, read(path))
     if (path === "Cargo.toml" || path.endsWith("/Cargo.toml")) return cargoFailures(path, read(path))
     if (path.startsWith(".github/") && /\.ya?ml$/.test(path)) return workflowFailures(path, read(path))
     return []

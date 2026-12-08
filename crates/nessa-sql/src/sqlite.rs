@@ -182,9 +182,7 @@ impl Engine for SqliteEngine {
         };
         let transaction = connection.transaction_with_behavior(behavior)?;
         if let Some(epoch) = fenced {
-            if epoch.against(fence(&transaction)?) == Fenced::Deposed
-                && !nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff)
-            {
+            if epoch.against(fence(&transaction)?) == Fenced::Deposed && !crate::fence_off() {
                 return Err(SqlError::Deposed);
             }
         }
