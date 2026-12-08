@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { after, describe, test } from "node:test"
-import type { Capability } from "./api.ts"
+import type { Capability, Invariant } from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { isRetriedPass } from "./junit.ts"
 import { modelRun } from "./model-run.ts"
@@ -196,6 +196,49 @@ describe("runner", () => {
       const [again] = await runChecks(entry(flaky()), retried, dependencies)
       assert.deepEqual(again.result, { status: "passed", retried: true })
       assert.ok(isRetriedPass(again.result))
+    },
+  )
+
+  test(
+    "a model run retried marks only the cases that failed on an earlier attempt",
+    { skip: worldless },
+    async () => {
+      let attempts = 0
+      const holds = (name: string, check: () => boolean): Invariant => ({
+        name,
+        rule: "EVAL-005",
+        records: [],
+        faults: [],
+        control: { name: `${name}-control`, plant: (snapshot) => snapshot },
+        check: () => (check() ? { holds: true } : { holds: false, why: "first attempt" }),
+      })
+      const run = modelRun({
+        name: "retried",
+        rules: ["EVAL-005"],
+        needs: [],
+        actions: [
+          {
+            name: "count",
+            run: async () => {
+              attempts += 1
+            },
+          },
+        ],
+        invariants: [holds("steady", () => true), holds("flaky", () => attempts > 1)],
+        envelope: { faults: [] },
+        steps: 1,
+      })
+      const cases = await runChecks(
+        [{ area: "turns", path: join(root, "m.ts"), check: run, profile: "quiet" }],
+        parseRunArgs(["--seed", "1", "--retries", "1"]),
+        { present: present([]), start, seconds: () => 0 },
+      )
+      const results = Object.fromEntries(
+        cases.map((entry) => [entry.scenario, entry.result]),
+      )
+      assert.equal(attempts, 2)
+      assert.deepEqual(results.steady, { status: "passed" })
+      assert.deepEqual(results.flaky, { status: "passed", retried: true })
     },
   )
 })

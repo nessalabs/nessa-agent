@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert"
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
@@ -97,6 +97,44 @@ describe(
         /^the runner left processes running:\nleft running: pid \d+ /,
       )
       assert.ok(!alive(Number(readFileSync(pidFile, "utf8"))))
+    })
+
+    test("a runner that leaves an untagged process in its temporary folder fails, and the process is killed", async () => {
+      const pidFile = join(scratch, "untagged.pid")
+      const script = `
+        const child = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)"], { detached: true, stdio: "ignore", env: {}, cwd: process.env.TMPDIR })
+        child.unref()
+        require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid))
+      `
+      const result = await resultOf(run(script))
+      assert.equal(result.status, "failed")
+      assert.match(
+        result.status === "failed" ? result.message : "",
+        /^the runner left processes running:\nleft running: pid \d+ /,
+      )
+      assert.ok(!alive(Number(readFileSync(pidFile, "utf8"))))
+    })
+
+    test("a runner that names its temporary folder in an untagged child's arguments fails, and the child is killed", async () => {
+      const pidFile = join(scratch, "argv.pid")
+      const script = `
+        const child = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)", require("path").join(process.env.TMPDIR, "gateway")], { detached: true, stdio: "ignore", env: {}, cwd: "/" })
+        child.unref()
+        require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid))
+      `
+      const result = await resultOf(run(script))
+      assert.equal(result.status, "failed")
+      assert.ok(!alive(Number(readFileSync(pidFile, "utf8"))))
+    })
+
+    test("each invocation's temporary folder is removed after it runs", async () => {
+      const seen = join(scratch, "tmpdir.txt")
+      await resultOf(
+        run(`require("fs").writeFileSync(${JSON.stringify(seen)}, process.env.TMPDIR)`),
+      )
+      const folder = readFileSync(seen, "utf8")
+      assert.match(folder, /nessa-eval-legacy-turns-/)
+      assert.ok(!existsSync(folder))
     })
 
     test("an interrupt stops the runner and fails its cases", async () => {

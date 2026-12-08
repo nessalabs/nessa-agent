@@ -1,0 +1,67 @@
+name: Evaluation tiers
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: Tier to run
+        type: choice
+        default: full
+        options: [pr, merge, full, chaos, nightly, perf]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.tier || 'full' }}
+  cancel-in-progress: true
+env:
+  EVAL_TIER: ${{ inputs.tier || 'full' }}
+jobs:
+  plan:
+    name: Plan the ${{ inputs.tier || 'full' }} tier
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      any: ${{ steps.matrix.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: matrix
+        run: |
+          set -euo pipefail
+          matrix="$(node verification/eval/src/tiers.ts --tier "$EVAL_TIER")"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "any=$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).include.length > 0))' "$matrix")" >> "$GITHUB_OUTPUT"
+  area:
+    name: ${{ matrix.area }} ${{ matrix.tier }} ${{ matrix.engine || '' }} ${{ matrix.shard }}
+    needs: plan
+    if: ${{ needs.plan.outputs.any == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/pnpm-install
+      - name: Build the gateway
+        run: cargo build -p nessa-server
+      - name: Run the area's checks
+        run: pnpm eval --tier "${{ matrix.tier }}" --only "${{ matrix.area }}" --shard "${{ matrix.shard }}" --out target/eval
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-${{ matrix.tier }}-${{ matrix.area }}-${{ strategy.job-index }}
+          path: target/eval
+          if-no-files-found: ignore

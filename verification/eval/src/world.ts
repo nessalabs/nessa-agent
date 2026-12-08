@@ -15,6 +15,7 @@ import type {
   WorldReport,
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
+import { agentHandle } from "./agents.ts"
 import { chaos } from "./chaos.ts"
 import {
   detect,
@@ -214,7 +215,7 @@ export async function startWorld(
     agent(name): AgentHandle {
       if (!options.agents || !Object.hasOwn(options.agents, name))
         throw new Error(`the world has no agent named ${name}`)
-      throw new NotReachedError(["agent.mock"])
+      return agentHandle()
     },
     stop() {
       stopping ??= (async () => {

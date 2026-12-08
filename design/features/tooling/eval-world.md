@@ -16,6 +16,7 @@ and the TLA+ models.
 
 - **EVALWORLD-001**: A check runs only on a whole world: the world starts every process it needs before the check, and the run fails when anything it started is still running at the end.
   Required scenarios: gateway-health-read
+  Tier: pr
 - **EVALWORLD-002** [model]: In the model of every start, kill, crash, hung stop and escape, dependents stop first, a check starts only on a whole world, an unplanned crash or a leak fails the run, and nothing is left running.
   Model rules: tooling-eval-world#StopsDependentsFirst, tooling-eval-world#CheckOnlyOnAWholeWorld, tooling-eval-world#CrashFails, tooling-eval-world#LeakFails, tooling-eval-world#NothingLeftRunning
 - **EVALWORLD-003** [model]: In the model of warps delivered late and out of order, no sleeper wakes before its deadline, no process's view of time goes back, an interval never bursts, and a due sleeper is never stuck waiting for real time.

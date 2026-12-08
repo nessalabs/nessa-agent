@@ -1,9 +1,13 @@
-import type { CheckResult, LegacyCase, LegacySuite } from "../src/api.ts"
-import { CHAOS_RUNNERS, type ChaosRunner } from "../src/layout.ts"
+import type { CheckResult, LegacyCase } from "../src/api.ts"
+import {
+  CHAOS_RUNNERS,
+  legacySuite,
+  PAIR_RUNNER,
+  STRESS_RUNNER,
+  type ChaosRunner,
+  type LegacySuite,
+} from "../src/layout.ts"
 import type { LegacyList } from "./lists.ts"
-
-export const STRESS_RUNNER = "verification/desktop/scripts/conversation-stress.mjs"
-export const PAIR_RUNNER = "verification/desktop/scripts/two-replica.mjs"
 
 export const COULD_NOT_RUN = 2
 
@@ -51,7 +55,7 @@ export function stressInvocations(
     groups.set(key, [...(groups.get(key) ?? []), kind])
   }
   return [...groups].map(([key, kinds]) => ({
-    suite: "LEGACY-stress",
+    suite: legacySuite("stress"),
     names: kinds,
     command: process.execPath,
     args: [STRESS_RUNNER, "--only", kinds.join(","), ...(JSON.parse(key) as string[])],
@@ -67,7 +71,7 @@ export function pairInvocations(
   if (kinds.length === 0) return []
   return [
     {
-      suite: "LEGACY-pair",
+      suite: legacySuite("pair"),
       names: kinds,
       command: process.execPath,
       args: [PAIR_RUNNER, "--only", kinds.join(",")],
@@ -81,7 +85,7 @@ export function chaosInvocations(
   chosen: (name: string) => boolean,
 ): readonly Invocation[] {
   return list.chaos.filter(chosen).map((runner: ChaosRunner) => ({
-    suite: "LEGACY-chaos",
+    suite: legacySuite("chaos"),
     names: [runner],
     command: process.execPath,
     args:
@@ -112,7 +116,7 @@ export function checkInvocations(
   chosen: (name: string) => boolean,
 ): readonly Invocation[] {
   return list.checks.filter(chosen).map((path) => ({
-    suite: "LEGACY-checks",
+    suite: legacySuite("checks"),
     names: [path],
     ...checkCommand(path),
     writesReport: false,
@@ -346,7 +350,7 @@ export function placeholderCases(
   chosen: (name: string) => boolean,
 ): readonly LegacyCase[] {
   return list.placeholders.filter(chosen).map((kind) => ({
-    suite: "LEGACY-stress",
+    suite: legacySuite("stress"),
     classname: `legacy.${list.area}`,
     title: kind,
     seconds: 0,

@@ -2,24 +2,24 @@
 
 Read at nessa-agent ea562d80 (2026-12-07). Part of the [evaluation suite](../eval-suite.md) contract. The lists use only the four suite areas (`turns`, `enterprise`, `issues`, `desktop`) and the phases `A1` to `A4` and `final`; the names of these come from [`verification/eval/src/layout.ts`](../../../verification/eval/src/layout.ts).
 
-Saurav's rule: every e2e-like test ends up under `verification/eval/`, and the old places are deleted. The machine-readable lists are one per area, `verification/eval/<area>/old-places.json` ([turns](../../../verification/eval/turns/old-places.json), [enterprise](../../../verification/eval/enterprise/old-places.json), [issues](../../../verification/eval/issues/old-places.json), [desktop](../../../verification/eval/desktop/old-places.json)), and one for shared pieces, [`verification/eval/census/old-places.json`](../../../verification/eval/census/old-places.json): one entry per old file, with its kind, its area, what replaces it and who deletes it. Only the open PR evidence store `verification/desktop/evidence/**` and the bridge `verification/eval/legacy/**` are listed as folders; every other folder is listed file by file. `scripts/architecture/eval-old-places.mjs` holds the lists to the tree: a new file in an old place fails, an entry added against the merge base fails, and so does a listed file that no longer exists, so the lists shrink with every deletion until they are empty.
+Saurav's rule: every e2e-like test ends up under `verification/eval/`, and the old places are deleted. The machine-readable lists are one per area, `verification/eval/<area>/old-places.json` ([turns](../../../verification/eval/turns/old-places.json), [enterprise](../../../verification/eval/enterprise/old-places.json), [issues](../../../verification/eval/issues/old-places.json), [desktop](../../../verification/eval/desktop/old-places.json)), and one for shared pieces, [`verification/eval/census/old-places.json`](../../../verification/eval/census/old-places.json): one entry per old file, with its kind, its area, what replaces it and who deletes it. Only the open PR evidence store `verification/desktop/evidence/**` and the bridge `verification/eval/legacy/**` are listed as folders; every other folder is listed file by file. Product test fixtures and design evidence are not old places and take new files: `verification/agents/golden/`, `verification/agents/recordings/` and `verification/agents/golden.rs` (Rust unit tests read them through `golden.rs`, and `scripts/mcp-test-server/scripted-frames.mjs` reads the recordings), and `verification/hook-behavior/evidence/` (linked from `docs/design/agent_execution/hook-capabilities.md`). `scripts/architecture/eval-old-places.mjs` holds the lists to the tree: a new file in an old place fails, an entry missing from the lists at the base branch's tip fails (in CI the pull request's merge commit is compared with the fetched base; a local branch behind `origin/main` merges main first), and so does a listed file that no longer exists, so the lists shrink with every deletion until they are empty. A file that an old file of another phase imports is listed as `final` in the census list, keeping its area, so no area pull request deletes a file another area still imports. A workflow may name only old scripts that exist and are listed, `--only` stress kinds that some `legacy.json` lists, and stress numbers that the stress plan or a listed step takes; an area pull request therefore also deletes the workflow lines that name its steps and scripts.
 
 **Who deletes what.** `A1` to `A4` are the area threads (turns, enterprise, issues, desktop); each deletes the entries in its own list in the pull request that moves them in, and no area pull request edits another area's list. `final` entries, all in the census list, are shared pieces (the runners, `scenarios/stress.mjs`, `stress-shared.mjs`, `selectors.mjs`, the scripted agent, the bridge in `verification/eval/legacy/`, and files other areas' files still import): one cleanup pull request after the last area deletes them. Until then the bridge stays even when every `legacy.json` is empty; once the bridge is gone, every `legacy.json` must be empty.
 
 | Area | Deleted by its area (own list) | Deleted in `final` (census list) | Total |
 |---|---:|---:|---:|
-| turns | 140 | 6 | 146 |
+| turns | 116 | 9 | 125 |
 | enterprise | 129 | 20 | 149 |
 | issues | 18 | 0 | 18 |
-| desktop | 391 | 29 | 420 |
+| desktop | 381 | 39 | 420 |
 | core | 0 | 114 | 114 |
-| **all** | **678** | **169** | **847** |
+| **all** | **644** | **182** | **826** |
 
 | Kind | Files |
 |---|---:|
-| fixture | 265 |
+| fixture | 245 |
 | step | 196 |
-| helper | 122 |
+| helper | 121 |
 | check | 107 |
 | unit-test-of-harness | 102 |
 | fake | 22 |

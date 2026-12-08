@@ -185,18 +185,21 @@ async function withRetries<T>(
   retries: number,
   attempt: () => Promise<T>,
   failed: (value: T) => boolean,
-): Promise<{ readonly value: T; readonly retried: boolean }> {
+): Promise<{ readonly value: T; readonly earlier: readonly T[] }> {
+  const earlier: T[] = []
   let value = await attempt()
   for (let round = 0; round < retries && failed(value); round += 1) {
-    const next = await attempt()
-    if (!failed(next)) return { value: next, retried: true }
-    value = next
+    earlier.push(value)
+    value = await attempt()
   }
-  return { value, retried: false }
+  return { value, earlier }
 }
 
-const onRetry = (result: CheckResult, retried: boolean): CheckResult =>
-  retried && result.status === "passed" ? passedOnRetry() : result
+const onRetry = (result: CheckResult, failedBefore: boolean): CheckResult =>
+  failedBefore && result.status === "passed" ? passedOnRetry() : result
+
+const caseKey = (entry: { readonly rule: string; readonly scenario: string }) =>
+  `${entry.rule}|${entry.scenario}`
 
 export async function runChecks(
   planned: readonly Planned[],
@@ -216,11 +219,11 @@ export async function runChecks(
       start: dependencies.start,
     }
     if (check.kind === "story") {
-      const { value, retried } =
+      const { value, earlier } =
         absent.length > 0
           ? {
               value: { status: "notReached", missing: absent } as CheckResult,
-              retried: false,
+              earlier: [],
             }
           : await withRetries(
               options.retries,
@@ -235,11 +238,11 @@ export async function runChecks(
         scenario: check.scenario,
         title: check.title,
         seconds: dependencies.seconds() - started,
-        result: onRetry(value, retried),
+        result: onRetry(value, earlier.length > 0),
       })
       continue
     }
-    const { value, retried } =
+    const { value, earlier } =
       absent.length > 0
         ? {
             value: [...check.invariants, ...check.atEnd].map((invariant) => ({
@@ -248,7 +251,7 @@ export async function runChecks(
               title: `${invariant.name} (model run ${check.name})`,
               result: { status: "notReached", missing: absent } as CheckResult,
             })),
-            retried: false,
+            earlier: [],
           }
         : await withRetries(
             options.retries,
@@ -256,6 +259,11 @@ export async function runChecks(
             (results) => results.some((entry) => entry.result.status === "failed"),
           )
     const seconds = (dependencies.seconds() - started) / Math.max(1, value.length)
+    const failedBefore = new Set(
+      earlier.flatMap((attempt) =>
+        attempt.filter((each) => each.result.status === "failed").map(caseKey),
+      ),
+    )
     for (const outcome of value)
       cases.push({
         suite,
@@ -263,7 +271,7 @@ export async function runChecks(
         kind: "property",
         seconds,
         ...outcome,
-        result: onRetry(outcome.result, retried),
+        result: onRetry(outcome.result, failedBefore.has(caseKey(outcome))),
       })
   }
   return cases

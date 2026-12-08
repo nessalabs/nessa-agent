@@ -1,3 +1,5 @@
+import type { LegacyKind, LegacySuite } from "./layout.ts"
+
 export type Capability =
   | "world.local"
   | "world.window.chromium"
@@ -28,10 +30,7 @@ export type Capability =
   | "fault.partition"
   | "effects.canary"
   | "metrics"
-  | "legacy.stress"
-  | "legacy.pair"
-  | "legacy.chaos"
-  | "legacy.checks"
+  | `legacy.${LegacyKind}`
   | "legacy.junit"
 
 export type { Area, Phase, Tier } from "./layout.ts"
@@ -398,9 +397,6 @@ export type TaggedCase = {
   readonly seconds: number
   readonly result: CheckResult
 }
-
-export type LegacySuite =
-  "LEGACY-stress" | "LEGACY-pair" | "LEGACY-chaos" | "LEGACY-checks"
 
 export type LegacyCase = {
   readonly suite: LegacySuite

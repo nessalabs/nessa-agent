@@ -1,7 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { detect } from "../../verification/eval/src/capabilities.ts"
-import { baseRef, oldPlaceFailures, stepsStillOpen } from "./eval-old-places.mjs"
+import {
+  baseLists,
+  baseRef,
+  comparesBase,
+  oldPlaceFailures,
+  relativeImports,
+  stepsStillOpen,
+} from "./eval-old-places.mjs"
 
 const CENSUS = "verification/eval/census/old-places.json"
 const TURNS = "verification/eval/turns/old-places.json"
@@ -78,11 +85,16 @@ const base = {
     { path: "verification/eval/issues/legacy.json", list: { area: "issues" } },
   ],
   bridgeExists: true,
-  basePaths: null,
+  base: null,
   present: notShipped,
 }
 
 const withFile = (...files) => ({ ...base, files: [...base.files, ...files] })
+
+const atBase = () => ({
+  ref: "origin/main",
+  paths: new Set(base.lists.flatMap(({ places }) => places.map(({ path }) => path))),
+})
 
 test("listed old files, files outside old places and a bridge with work pass", () => {
   assert.deepEqual(oldPlaceFailures(base), [])
@@ -212,11 +224,8 @@ test("one path is listed in one list only", () => {
   ])
 })
 
-test("a list that adds an entry against the merge base is refused", () => {
-  const basePaths = new Set(
-    base.lists.flatMap(({ places }) => places.map(({ path }) => path)),
-  )
-  assert.deepEqual(oldPlaceFailures({ ...base, basePaths }), [])
+test("a list that adds an entry against the base tip is refused", () => {
+  assert.deepEqual(oldPlaceFailures({ ...base, base: atBase() }), [])
   const lists = [
     {
       path: TURNS,
@@ -228,17 +237,14 @@ test("a list that adds an entry against the merge base is refused", () => {
   const failures = oldPlaceFailures({
     ...withFile("scripts/smoke-newthing.mjs"),
     lists,
-    basePaths,
+    base: atBase(),
   })
   assert.deepEqual(failures, [
-    `${TURNS}: scripts/smoke-newthing.mjs is added to the old places; old places only shrink, and new checks go under verification/eval/<area>/ (docs/design/eval-suite.md)`,
+    `${TURNS}: scripts/smoke-newthing.mjs is added to the old places against origin/main; old places only shrink, and new checks go under verification/eval/<area>/ (docs/design/eval-suite.md) (if this branch is behind origin/main, merge main first)`,
   ])
 })
 
 test("moving an entry between lists is not an addition", () => {
-  const basePaths = new Set(
-    base.lists.flatMap(({ places }) => places.map(({ path }) => path)),
-  )
   const lists = [
     { path: TURNS, places: base.lists[0].places },
     { path: DESKTOP, places: [base.lists[1].places[0]] },
@@ -250,14 +256,11 @@ test("moving an entry between lists is not an addition", () => {
       ],
     },
   ]
-  assert.deepEqual(oldPlaceFailures({ ...base, lists, basePaths }), [])
+  assert.deepEqual(oldPlaceFailures({ ...base, lists, base: atBase() }), [])
 })
 
-const newStep = (present) => {
-  const basePaths = new Set(
-    base.lists.flatMap(({ places }) => places.map(({ path }) => path)),
-  )
-  return oldPlaceFailures({
+const newStep = (present) =>
+  oldPlaceFailures({
     ...withFile(`${STEPS}/newKind.mjs`),
     lists: [
       { path: TURNS, places: [...base.lists[0].places, place(`${STEPS}/newKind.mjs`)] },
@@ -270,10 +273,9 @@ const newStep = (present) => {
         list: { ...base.legacyLists[0].list, stress: ["reply", "newKind"] },
       },
     ],
-    basePaths,
+    base: atBase(),
     present,
   })
-}
 
 test("a new stress step is allowed while the eval world cannot run a window with mock agents", () => {
   assert.equal(stepsStillOpen(notShipped), true)
@@ -391,7 +393,237 @@ test("a legacy list without the bridge must be empty", () => {
 
 test("the base is the pull request's target in CI and main otherwise", () => {
   assert.equal(baseRef({ GITHUB_BASE_REF: "release" }), "origin/release")
+  assert.equal(baseRef({ GITHUB_BASE_REF: "" }), "origin/main")
   assert.equal(baseRef({}), "origin/main")
+})
+
+test("CI compares on pull requests and the merge queue, not on pushes; local runs always compare", () => {
+  const ci = (event) => ({ GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: event })
+  assert.equal(comparesBase(ci("pull_request")), true)
+  assert.equal(comparesBase(ci("merge_group")), true)
+  assert.equal(comparesBase(ci("push")), false)
+  assert.equal(comparesBase(ci("schedule")), false)
+  assert.equal(comparesBase({}), true)
+})
+
+const gitAt = (lists) => (args) => {
+  if (args[0] === "rev-parse") return lists === undefined ? undefined : "abc\n"
+  const path = args[1].slice(args[1].indexOf(":") + 1)
+  return Object.hasOwn(lists, path) ? JSON.stringify(lists[path]) : undefined
+}
+
+test("the base lists are read at the base tip, without a merge base", () => {
+  const read = baseLists(
+    {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "pull_request",
+      GITHUB_BASE_REF: "main",
+    },
+    gitAt({ [TURNS]: [place("scripts/smoke-connect.mjs")] }),
+  )
+  assert.equal(read.ref, "origin/main")
+  assert.deepEqual([...read.paths], ["scripts/smoke-connect.mjs"])
+  assert.equal(baseLists({}, gitAt({})), null)
+  assert.equal(
+    baseLists({ GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push" }, gitAt(undefined)),
+    null,
+  )
+})
+
+test("an unreadable base skips the comparison locally and fails it in CI", () => {
+  assert.equal(baseLists({}, gitAt(undefined)), null)
+  const unread = baseLists(
+    {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "pull_request",
+      GITHUB_BASE_REF: "main",
+    },
+    gitAt(undefined),
+  )
+  assert.deepEqual(unread, { ref: "origin/main", paths: null })
+  assert.deepEqual(oldPlaceFailures({ ...base, base: unread }), [
+    "verification/eval/*/old-places.json: could not read the base lists at origin/main; fetch it before this check",
+  ])
+})
+
+test("relative imports are read from every static, dynamic and URL form", () => {
+  const text = [
+    'import { a } from "./a.mjs"',
+    'export { b } from "../lib/b.mjs"',
+    'import "./side.mjs"',
+    'const c = await import("./c.mjs")',
+    'const png = new URL("./d.png", import.meta.url)',
+    'import { e } from "node:fs"',
+    '// import { f } from "./f.mjs"',
+  ].join("\n")
+  assert.deepEqual(relativeImports("verification/desktop/scripts/x/y.mjs", text).sort(), [
+    "verification/desktop/scripts/lib/b.mjs",
+    "verification/desktop/scripts/x/a.mjs",
+    "verification/desktop/scripts/x/c.mjs",
+    "verification/desktop/scripts/x/d.png",
+    "verification/desktop/scripts/x/side.mjs",
+  ])
+})
+
+const importing = (importerList, importer, sources) =>
+  oldPlaceFailures({
+    ...base,
+    lists: [
+      {
+        path: TURNS,
+        places: [
+          ...base.lists[0].places,
+          place("scripts/conversation-smoke/tiny-png.mjs"),
+        ],
+      },
+      {
+        path: DESKTOP,
+        places: [
+          ...base.lists[1].places,
+          ...(importerList === DESKTOP ? [place(importer, "desktop", "A4")] : []),
+        ],
+      },
+      {
+        path: CENSUS,
+        places: [
+          ...base.lists[2].places,
+          ...(importerList === CENSUS ? [place(importer, "desktop", "final")] : []),
+        ],
+      },
+    ],
+    files: [...base.files, "scripts/conversation-smoke/tiny-png.mjs", importer],
+    sources,
+  })
+
+test("a file another phase's file imports must be final", () => {
+  const importer = `${STEPS}/attach.mjs`
+  const failures = importing(DESKTOP, importer, {
+    [importer]:
+      'import { png } from "../../../../scripts/conversation-smoke/tiny-png.mjs"',
+  })
+  assert.ok(
+    failures.includes(
+      `${TURNS}: scripts/conversation-smoke/tiny-png.mjs (phase A1) is imported by ${importer} (phase A4); move it to ${CENSUS} as phase final, keeping its area`,
+    ),
+  )
+  const finalImporter = "verification/desktop/scripts/lib/demo-tour.test.mjs"
+  assert.deepEqual(
+    importing(CENSUS, finalImporter, {
+      [finalImporter]:
+        'const png = new URL("../../../../scripts/conversation-smoke/tiny-png.mjs", import.meta.url)',
+    }),
+    [
+      `${TURNS}: scripts/conversation-smoke/tiny-png.mjs (phase A1) is imported by ${finalImporter} (phase final); move it to ${CENSUS} as phase final, keeping its area`,
+    ],
+  )
+})
+
+test("a file imported only from its own phase, or itself final, passes", () => {
+  assert.deepEqual(
+    oldPlaceFailures({
+      ...base,
+      sources: {
+        "verification/desktop/scripts/turn-outcomes.mjs": `import "../../../scripts/smoke-connect.mjs"\nimport "../../../scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs"`,
+      },
+    }),
+    [],
+  )
+})
+
+test("product test fixtures and review evidence are kept outside the old places", () => {
+  assert.deepEqual(
+    oldPlaceFailures(
+      withFile(
+        "verification/agents/golden/new-golden.json",
+        "verification/agents/recordings/new-vendor-1.0.json",
+        "verification/agents/golden.rs",
+        "verification/hook-behavior/evidence/kiro/rows.jsonl",
+      ),
+    ),
+    [],
+  )
+  const lists = [
+    {
+      path: TURNS,
+      places: [...base.lists[0].places, place("verification/agents/golden/a.json")],
+    },
+    base.lists[1],
+    base.lists[2],
+  ]
+  assert.deepEqual(
+    oldPlaceFailures({ ...withFile("verification/agents/golden/a.json"), lists }),
+    [
+      `${TURNS}: verification/agents/golden/a.json is kept outside the old places (REVIEW_EVIDENCE, PRODUCT_TEST_FIXTURES); take it off the list`,
+    ],
+  )
+})
+
+const STRESS_PLAN_TEXT = [
+  "const RUN_KNOBS = {",
+  "  seed: { default: 1 },",
+  "  rounds: { default: 16 },",
+  "}",
+].join("\n")
+
+const RUNNERS = [
+  "verification/desktop/scripts/two-replica.mjs",
+  "verification/desktop/scripts/conversation-stress.mjs",
+]
+
+const withWorkflow = (text) =>
+  oldPlaceFailures({
+    ...withFile(...RUNNERS),
+    lists: [
+      base.lists[0],
+      base.lists[1],
+      {
+        path: CENSUS,
+        places: [
+          ...base.lists[2].places,
+          ...RUNNERS.map((runner) => place(runner, "core", "final")),
+        ],
+      },
+    ],
+    sources: {
+      "verification/desktop/scripts/lib/stress-plan.mjs": STRESS_PLAN_TEXT,
+      [`${STEPS}/reply.mjs`]: 'export const plan = { knob: "replies", shuffled: 1 }',
+    },
+    workflows: [{ path: ".github/workflows/ci.yml", text }],
+  })
+
+test("a workflow may name listed old places, folders, globs, other scripts and listed steps", () => {
+  assert.deepEqual(
+    withWorkflow(
+      [
+        "      - run: node scripts/smoke-connect.mjs",
+        "      - run: node verification/desktop/scripts/turn-outcomes.mjs --out x",
+        "      - run: node --test scripts/mcp-test-server/*.test.mjs",
+        "      - run: pnpm exec tsc --noEmit -p verification/eval",
+        "      - run: node scripts/ci-plan.mjs",
+        "      # node verification/desktop/scripts/gone.mjs",
+        '          only="$(jq -r .pair verification/eval/enterprise/legacy.json)"',
+        '          node verification/desktop/scripts/two-replica.mjs --only "$only" --rounds 3',
+        "          pnpm test:e2e:stress -- --only reply --seed 1 --rounds 3 --replies 2",
+      ].join("\n"),
+    ),
+    [],
+  )
+})
+
+test("a workflow naming a deleted old script, an unlisted step or a gone knob is refused", () => {
+  const failures = withWorkflow(
+    [
+      "      - run: node verification/desktop/scripts/usage-limit.mjs --out x",
+      "      - run: node scripts/smoke-gone.mjs",
+      "          node verification/desktop/scripts/conversation-stress.mjs --only reply,peer --webhooks 1",
+    ].join("\n"),
+  )
+  assert.deepEqual(failures, [
+    ".github/workflows/ci.yml:1: names verification/desktop/scripts/usage-limit.mjs, an old place that does not exist; the change that deletes it also deletes this line",
+    ".github/workflows/ci.yml:2: names scripts/smoke-gone.mjs, an old place that does not exist; the change that deletes it also deletes this line",
+    ".github/workflows/ci.yml:3: --only peer is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line",
+    ".github/workflows/ci.yml:3: --webhooks is not a number the stress plan or a listed stress step takes; the change that deletes its step also deletes this line",
+  ])
 })
 
 test("the capability registry keeps new stress steps open until it ships a window and mock agents", () => {

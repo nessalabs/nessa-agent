@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, join, posix } from "node:path"
 import { detect, systemCapabilityEnv } from "../../verification/eval/src/capabilities.ts"
 import {
   AREA_PHASE,
@@ -18,6 +18,8 @@ import {
   STEP_DIR,
   STEP_FIELDS,
 } from "../../verification/eval/src/layout.ts"
+import { importedPaths } from "./imported-paths.mjs"
+import { withoutComments } from "./without-comments.mjs"
 
 export const OLD_PLACE_LISTS = [CENSUS_OLD_PLACES, ...AREAS.map(areaOldPlaces)]
 
@@ -33,7 +35,22 @@ export const REVIEW_EVIDENCE = [
   "verification/bounded-persistence/",
   "verification/external-events/",
   "verification/state-models/",
+  "verification/hook-behavior/evidence/",
 ]
+
+export const PRODUCT_TEST_FIXTURES = [
+  "verification/agents/golden/",
+  "verification/agents/recordings/",
+  "verification/agents/golden.rs",
+]
+
+export const WORKFLOWS = ".github/workflows"
+
+export const STRESS_PLAN = "verification/desktop/scripts/lib/stress-plan.mjs"
+
+const STRESS_RUNNERS = ["conversation-stress.mjs", "test:e2e:stress", "two-replica.mjs"]
+
+const STRESS_KIND_FIELDS = ["stress", "pair"]
 
 export const MIXED_DIRECTORIES = {
   scripts: ["smoke-", "e2e-", "measure-", "chaos-"],
@@ -63,8 +80,26 @@ function covers(place, file) {
 function unguarded(file) {
   return (
     file.startsWith(`${EVAL_ROOT}/`) ||
-    REVIEW_EVIDENCE.some((folder) => file.startsWith(folder))
+    [...REVIEW_EVIDENCE, ...PRODUCT_TEST_FIXTURES].some((kept) => file.startsWith(kept))
   )
+}
+
+function oldPlaceFile(file, places, guardedDirs) {
+  if (unguarded(file)) return false
+  return (
+    places.some(({ place }) => covers(place, file)) ||
+    RECURSIVE_ROOTS.some((root) => file.startsWith(root)) ||
+    guardedDirs.has(dirname(file)) ||
+    family(file) !== undefined
+  )
+}
+
+function guardedDirectories(places) {
+  const dirs = new Set()
+  for (const { place } of places)
+    if (!isFolder(place.path) && !Object.hasOwn(MIXED_DIRECTORIES, dirname(place.path)))
+      dirs.add(dirname(place.path))
+  return dirs
 }
 
 function family(file) {
@@ -120,36 +155,154 @@ function entryFailures(path, owner, places) {
 
 function guardFailures(places, files) {
   const failures = []
-  const guardedDirs = new Set()
   for (const { list, place } of places) {
     if (isFolder(place.path)) continue
     const dir = dirname(place.path)
-    if (!Object.hasOwn(MIXED_DIRECTORIES, dir)) guardedDirs.add(dir)
-    else if (family(place.path) === undefined)
+    if (Object.hasOwn(MIXED_DIRECTORIES, dir) && family(place.path) === undefined)
       failures.push(
         `${list}: ${place.path} is in ${dir}/, which holds other files too; add its name's prefix to MIXED_DIRECTORIES in scripts/architecture/eval-old-places.mjs`,
       )
+    if (unguarded(place.path))
+      failures.push(
+        `${list}: ${place.path} is kept outside the old places (REVIEW_EVIDENCE, PRODUCT_TEST_FIXTURES); take it off the list`,
+      )
   }
+  const guardedDirs = guardedDirectories(places)
   for (const file of files) {
-    if (unguarded(file) || places.some(({ place }) => covers(place, file))) continue
-    const guarded =
-      RECURSIVE_ROOTS.some((root) => file.startsWith(root)) ||
-      guardedDirs.has(dirname(file)) ||
-      family(file) !== undefined
-    if (guarded) failures.push(`${file}: is new in an old test place; ${NEW_CHECKS}`)
+    if (places.some(({ place }) => covers(place, file))) continue
+    if (oldPlaceFile(file, places, guardedDirs))
+      failures.push(`${file}: is new in an old test place; ${NEW_CHECKS}`)
   }
   return failures
 }
 
-function additionFailures(places, basePaths, stepsOpen) {
-  if (basePaths === null) return []
+function additionFailures(places, base, stepsOpen) {
+  if (base === null) return []
+  if (base.paths === null)
+    return [
+      `${EVAL_ROOT}/*/old-places.json: could not read the base lists at ${base.ref}; fetch it before this check`,
+    ]
   const failures = []
   for (const { list, place } of places) {
-    if (basePaths.has(place.path)) continue
+    if (base.paths.has(place.path)) continue
     if (stepsOpen && isStepFile(place.path)) continue
     failures.push(
-      `${list}: ${place.path} is added to the old places; old places only shrink, and ${NEW_CHECKS}`,
+      `${list}: ${place.path} is added to the old places against ${base.ref}; old places only shrink, and ${NEW_CHECKS} (if this branch is behind ${base.ref}, merge main first)`,
     )
+  }
+  return failures
+}
+
+const SOURCE = /\.(?:mjs|cjs|js|ts|tsx)$/
+
+const URL_FORM = /\bnew\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g
+
+export function relativeImports(file, text) {
+  const specifiers = [
+    ...importedPaths(text),
+    ...[...withoutComments(text).matchAll(URL_FORM)].map((match) => match[1]),
+  ]
+  return [
+    ...new Set(
+      specifiers
+        .filter((specifier) => specifier.startsWith("./") || specifier.startsWith("../"))
+        .map((specifier) => posix.normalize(posix.join(posix.dirname(file), specifier))),
+    ),
+  ]
+}
+
+function importFailures(places, sources) {
+  const failures = []
+  const byPath = new Map()
+  for (const { list, place } of places)
+    if (!isFolder(place.path)) byPath.set(place.path, { list, place })
+  for (const [importer, { place: outer }] of byPath) {
+    if (!SOURCE.test(importer) || !Object.hasOwn(sources, importer)) continue
+    for (const imported of relativeImports(importer, sources[importer])) {
+      const inner = byPath.get(imported)
+      if (inner === undefined) continue
+      const { list, place } = inner
+      if (place.phase === FINAL_PHASE || place.phase === outer.phase) continue
+      failures.push(
+        `${list}: ${imported} (phase ${place.phase}) is imported by ${importer} (phase ${outer.phase}); move it to ${CENSUS_OLD_PLACES} as phase ${FINAL_PHASE}, keeping its area`,
+      )
+    }
+  }
+  return failures
+}
+
+function runKnobs(sources) {
+  if (!Object.hasOwn(sources, STRESS_PLAN)) return []
+  const block = /const RUN_KNOBS = \{\n([\s\S]*?)\n\}/.exec(sources[STRESS_PLAN])
+  return block ? [...block[1].matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]) : []
+}
+
+function stepKnobs(files, sources) {
+  const knobs = []
+  for (const file of files.filter(isStepFile))
+    if (Object.hasOwn(sources, file))
+      for (const match of sources[file].matchAll(/\bknob:\s*["'](\w+)["']/g))
+        knobs.push(match[1])
+  return knobs
+}
+
+const WORKFLOW_PATH =
+  /(?<![\w.-])(?:\.\/|\/)?((?:verification|scripts)\/[^\s"'`;|&()<>]*)/g
+
+function workflowPath(named) {
+  const path = named.replace(/[.,:]+$/, "")
+  return /[*${}]/.test(path) || path.endsWith("/") ? undefined : path
+}
+
+function workflowFailures(places, files, sources, workflows, legacyLists) {
+  const failures = []
+  const fileSet = new Set(files)
+  const guardedDirs = guardedDirectories(places)
+  const kinds = new Set(
+    legacyLists.flatMap(({ list }) =>
+      STEP_FIELDS.filter((field) => STRESS_KIND_FIELDS.includes(field)).flatMap(
+        (field) =>
+          Array.isArray(list?.[field])
+            ? list[field].filter((name) => typeof name === "string")
+            : [],
+      ),
+    ),
+  )
+  const knobs = new Set([...runKnobs(sources), ...stepKnobs(files, sources)])
+  const folders = new Set()
+  for (const file of files) {
+    const parts = file.split("/")
+    for (let end = 1; end < parts.length; end++)
+      folders.add(parts.slice(0, end).join("/"))
+  }
+  for (const { path, text } of workflows) {
+    text.split("\n").forEach((line, index) => {
+      if (line.trimStart().startsWith("#")) return
+      const where = `${path}:${index + 1}`
+      for (const [, match] of line.matchAll(WORKFLOW_PATH)) {
+        const named = workflowPath(match)
+        if (named === undefined || folders.has(named)) continue
+        if (!oldPlaceFile(named, places, guardedDirs)) continue
+        const listed = places.some(({ place }) => covers(place, named))
+        if (!fileSet.has(named) || !listed)
+          failures.push(
+            `${where}: names ${named}, an old place that ${fileSet.has(named) ? "is not listed" : "does not exist"}; the change that deletes it also deletes this line`,
+          )
+      }
+      if (!STRESS_RUNNERS.some((runner) => line.includes(runner))) return
+      for (const [, value] of line.matchAll(/--only[\s=]+([\w,-]+)/g))
+        for (const kind of value.split(",").filter(Boolean))
+          if (!kinds.has(kind))
+            failures.push(
+              `${where}: --only ${kind} is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line`,
+            )
+      if (knobs.size === 0) return
+      for (const [, knob] of line.matchAll(/--(\w+)[\s=]+\d/g))
+        if (!knobs.has(knob))
+          failures.push(
+            `${where}: --${knob} is not a number the stress plan or a listed stress step takes; the change that deletes its step also deletes this line`,
+          )
+    })
   }
   return failures
 }
@@ -203,8 +356,10 @@ export function oldPlaceFailures({
   files,
   legacyLists,
   bridgeExists,
-  basePaths,
+  base,
   present,
+  sources = {},
+  workflows = [],
 }) {
   const failures = []
   const places = []
@@ -226,8 +381,10 @@ export function oldPlaceFailures({
     }
   }
   failures.push(...guardFailures(places, files))
-  failures.push(...additionFailures(places, basePaths, stepsStillOpen(present)))
+  failures.push(...additionFailures(places, base, stepsStillOpen(present)))
   failures.push(...legacyFailures(places, files, legacyLists, bridgeExists))
+  failures.push(...importFailures(places, sources))
+  failures.push(...workflowFailures(places, files, sources, workflows, legacyLists))
   return failures
 }
 
@@ -244,22 +401,44 @@ function git(root, args) {
   }
 }
 
+const COMPARED_EVENTS = ["pull_request", "pull_request_target", "merge_group"]
+
 export function baseRef(variables) {
-  return variables.GITHUB_BASE_REF ? `origin/${variables.GITHUB_BASE_REF}` : "origin/main"
+  return `origin/${variables.GITHUB_BASE_REF || "main"}`
 }
 
-export function readBasePaths(root, variables) {
-  const base = git(root, ["merge-base", "HEAD", baseRef(variables)])?.trim()
-  if (!base) return null
+export function comparesBase(variables) {
+  return (
+    !variables.GITHUB_ACTIONS || COMPARED_EVENTS.includes(variables.GITHUB_EVENT_NAME)
+  )
+}
+
+export function baseLists(variables, show) {
+  if (!comparesBase(variables)) return null
+  const ref = baseRef(variables)
+  if (show(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === undefined)
+    return variables.GITHUB_ACTIONS ? { ref, paths: null } : null
   const paths = new Set()
   let found = false
   for (const path of OLD_PLACE_LISTS) {
-    const text = git(root, ["show", `${base}:${path}`])
+    const text = show(["show", `${ref}:${path}`])
     if (text === undefined) continue
     found = true
     for (const place of JSON.parse(text)) paths.add(place.path)
   }
-  return found ? paths : null
+  return found ? { ref, paths } : null
+}
+
+function workflowTexts(root) {
+  const dir = join(root, WORKFLOWS)
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .sort()
+    .map((name) => ({
+      path: `${WORKFLOWS}/${name}`,
+      text: readFileSync(join(dir, name), "utf8"),
+    }))
 }
 
 export function readOldPlaceInputs(root, files) {
@@ -271,12 +450,23 @@ export function readOldPlaceInputs(root, files) {
     .map((path) => ({ path, list: JSON.parse(readFileSync(join(root, path), "utf8")) }))
   const bridge = join(root, LEGACY_BRIDGE)
   const bridgeExists = existsSync(bridge) && readdirSync(bridge).length > 0
+  const listed = new Set(
+    lists.flatMap(({ places }) =>
+      Array.isArray(places) ? places.map((place) => place?.path) : [],
+    ),
+  )
+  const sources = {}
+  for (const file of files)
+    if (SOURCE.test(file) && (listed.has(file) || file === STRESS_PLAN))
+      sources[file] = readFileSync(join(root, file), "utf8")
   return {
     lists,
     files,
     legacyLists,
     bridgeExists,
-    basePaths: readBasePaths(root, process.env),
+    base: baseLists(process.env, (args) => git(root, args)),
     present: detect(systemCapabilityEnv()),
+    sources,
+    workflows: workflowTexts(root),
   }
 }

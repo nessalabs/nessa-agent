@@ -1,3 +1,7 @@
+import {
+  STOP_GRACE_MS,
+  STOP_KILL_WAIT_MS,
+} from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import type { ChildProcessHandle, ExitStatus, ProcessSpec, WorldReport } from "./api.ts"
 import type { ProcessPort } from "./process.ts"
 import type { Timer } from "./time.ts"
@@ -96,8 +100,8 @@ export function dependencyOrder(specs: readonly ProcessSpec[]): readonly Process
 
 export function createSupervisor(options: SupervisorOptions): Supervisor {
   const { worldId, processes, timer, root } = options
-  const graceMs = options.graceMs ?? 10_000
-  const killWaitMs = options.killWaitMs ?? 5_000
+  const graceMs = options.graceMs ?? STOP_GRACE_MS
+  const killWaitMs = options.killWaitMs ?? STOP_KILL_WAIT_MS
   const settleMs = options.settleMs ?? 300
   const startTimeoutMs = options.startTimeoutMs ?? 60_000
   const resources = new Map<string, Resource>()

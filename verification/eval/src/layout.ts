@@ -42,6 +42,31 @@ export function areaLegacyList(area: Area): string {
 
 export const LEGACY_BRIDGE = `${EVAL_ROOT}/legacy`
 
+export const LEGACY_JUNIT = `${LEGACY_BRIDGE}/stress-junit.mjs`
+
+export const CLOCK_CLEAN = `${EVAL_ROOT}/clock-clean`
+
+export function bridgePresent(
+  root: string,
+  exists: (path: string) => boolean,
+  readdir: (path: string) => readonly string[],
+): boolean {
+  const bridge = `${root}/${LEGACY_BRIDGE}`
+  return exists(bridge) && readdir(bridge).length > 0
+}
+
+export const LEGACY_KINDS = ["stress", "pair", "chaos", "checks"] as const
+
+export type LegacyKind = (typeof LEGACY_KINDS)[number]
+
+export type LegacySuite = `LEGACY-${LegacyKind}`
+
+export function legacySuite(kind: LegacyKind): LegacySuite {
+  return `LEGACY-${kind}`
+}
+
+export const LEGACY_SUITES: readonly LegacySuite[] = LEGACY_KINDS.map(legacySuite)
+
 export const STEP_FIELDS = ["stress", "pair", "nested", "placeholders"] as const
 
 export const LEGACY_FIELDS = [
@@ -67,6 +92,10 @@ export function stepPath(name: string): string {
 export function chaosActionPath(name: string): string {
   return `${CHAOS_ACTION_DIR}/${name}.mjs`
 }
+
+export const STRESS_RUNNER = "verification/desktop/scripts/conversation-stress.mjs"
+
+export const PAIR_RUNNER = "verification/desktop/scripts/two-replica.mjs"
 
 export const CHAOS_RUNNERS = {
   conversation: {

@@ -255,6 +255,9 @@ jobs:
       - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings
       - run: cargo test -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws
       - run: cargo clippy -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws --all-targets -- -D warnings
+      - name: Fetch the base branch for the old-places comparison
+        shell: bash
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -445,6 +448,10 @@ jobs:
           cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
+      - name: Run the eval pr tier
+        if: startsWith(matrix.shard, '1/')
+        run: node verification/eval/src/run.ts --tier pr --out target/eval-pr
+        timeout-minutes: 10
       # nessa service against this gateway in a temp HOME with a fake
       # systemctl: install, credentials, a broken update rolled back, a
       # second gateway refused, repair after kill -9, prune and uninstall.
@@ -1056,6 +1063,9 @@ jobs:
       - run: node --test verification/eval/src/*.test.ts verification/eval/legacy/*.test.ts verification/eval/census/*.test.mjs
       - run: pnpm exec tsc --noEmit -p verification/eval
       - run: node --test scripts/agents/*.test.mjs
+      - name: Fetch the base branch for the old-places comparison
+        shell: bash
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
       - run: node scripts/check-architecture.mjs
       # Endpoint file publication crosses the platform-specific local-storage
       # adapters, so each OS gives a different answer. Lint this new crate before

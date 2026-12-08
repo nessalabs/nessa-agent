@@ -1,5 +1,13 @@
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
@@ -17,10 +25,8 @@ import {
   type Invocation,
   type Outcome,
 } from "./cases.ts"
-import { AREAS, TIERS } from "../src/layout.ts"
+import { AREAS, LEGACY_KINDS, TIERS } from "../src/layout.ts"
 import { readLegacyLists, type LegacyList } from "./lists.ts"
-
-export const LEGACY_KINDS = ["stress", "pair", "chaos", "checks"] as const
 
 export type LegacyOptions = {
   readonly areas: readonly string[]
@@ -124,11 +130,26 @@ export async function runInvocation(
   deps: LegacyDeps,
   options: { readonly tag: string; readonly timeoutMs: number },
 ): Promise<Outcome> {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), `nessa-eval-${options.tag}-`)))
+  try {
+    return await superviseRunner(invocation, reportPath, deps, { ...options, root })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+async function superviseRunner(
+  invocation: Invocation,
+  reportPath: string,
+  deps: LegacyDeps,
+  options: { readonly tag: string; readonly timeoutMs: number; readonly root: string },
+): Promise<Outcome> {
   const started = deps.timer.now()
   const supervisor = createSupervisor({
     worldId: options.tag,
     processes: deps.processes,
     timer: deps.timer,
+    root: options.root,
   })
   const spec: ProcessSpec = {
     name: "runner",
@@ -137,7 +158,7 @@ export async function runInvocation(
     args: invocation.writesReport
       ? [...invocation.args, "--out", reportPath]
       : invocation.args,
-    env: deps.env,
+    env: { ...deps.env, TMPDIR: options.root },
     cwd: deps.repoRoot,
     ready: async () => {},
   }

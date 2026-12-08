@@ -38,7 +38,7 @@ Clean: nessa-agent-credentials, nessa-agent-install, nessa-agent-launch, nessa-a
 | verification | production | 317 | 125 | 105 |
 | verification | test | 14 | 4 | 12 |
 
-`clock-clean.json` lists the clean crates. A T0 pull request moves one crate's sites onto `nessa_timer::clock` and adds that crate to the list.
+`verification/eval/clock-clean/` holds one empty file per clean crate. A T0 pull request moves one crate's sites onto `nessa_timer::clock` and adds an empty file named after that crate.
 
 ## Who keeps time, and whether a sim clock can reach it
 

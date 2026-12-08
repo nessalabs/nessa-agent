@@ -29,13 +29,6 @@
     "replacement": "deleted with module"
   },
   {
-    "path": "scripts/conversation-smoke/evidence.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (smoke-conversation)"
-  },
-  {
     "path": "scripts/conversation-smoke/evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
@@ -43,25 +36,11 @@
     "replacement": "deleted with module"
   },
   {
-    "path": "scripts/conversation-smoke/runtime.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (smoke-conversation)"
-  },
-  {
     "path": "scripts/conversation-smoke/runtime.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
     "phase": "A1",
     "replacement": "deleted with module"
-  },
-  {
-    "path": "scripts/conversation-smoke/tiny-png.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (smoke-conversation)"
   },
   {
     "path": "scripts/conversation-smoke/tiny-png.test.mjs",
@@ -120,118 +99,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "eval/turns golden capture story"
-  },
-  {
-    "path": "verification/agents/golden.rs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens/golden.rs (5 #[path] users must move)",
-    "note": "AMBIGUOUS: compiled into crates via #[path]"
-  },
-  {
-    "path": "verification/agents/golden/agent-names.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/error-classification.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/error-frames.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/permission-rule-sources.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/process-antigravity.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/process-claude.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/process-codex.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/process-kiro.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/process-opencode.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/sandbox-launch.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/golden/saved-usage-limit-provider.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/goldens",
-    "note": "AMBIGUOUS: read by Rust unit tests via verification/agents/golden.rs"
-  },
-  {
-    "path": "verification/agents/recordings/antigravity-1.5.25.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/recordings / mock-agents",
-    "note": "AMBIGUOUS: read by nessa-sdk tests and scripted-frames.mjs"
-  },
-  {
-    "path": "verification/agents/recordings/antigravity-usage-1.5.25.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns/recordings / mock-agents",
-    "note": "AMBIGUOUS: read by nessa-sdk tests and scripted-frames.mjs"
   },
   {
     "path": "verification/desktop/fixtures/approval-deadline/index.html",
@@ -900,62 +767,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "eval/turns helper"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/claude/live-acp-test.log",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/claude/rows.jsonl",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/claude/summary.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/codex/rows.jsonl",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/codex/summary.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/opencode/rows.jsonl",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/hook-behavior/evidence/opencode/summary.json",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
   },
   {
     "path": "verification/hook-behavior/hook_cmd.py",

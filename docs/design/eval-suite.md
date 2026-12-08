@@ -40,11 +40,12 @@ verification/eval/
   enterprise/       area A2
   issues/           area A3
   desktop/          area A4
-  clock-clean.json  crates whose time goes only through nessa_timer (a test holds it to the scanner)
+  clock-clean/      one empty file per crate whose time goes only through nessa_timer, named after the crate (a test holds it to the scanner)
 ```
 
-`src/layout.ts` owns the area, phase, tier and legacy-field names; everything
-else imports them.
+`src/layout.ts` owns the area, phase, tier and legacy-field names, the legacy
+kinds and suites, the old runner paths, `CLOCK_CLEAN`, `LEGACY_JUNIT` and
+`bridgePresent`; everything else imports them.
 
 Each area folder holds:
 
@@ -97,8 +98,10 @@ matches `paths`. Each area owns its file, so no shared map is edited.
 }
 ```
 
-The tier workflow lists `verification/eval/*/ci.json` by glob and builds its
+The tier workflow, `.github/workflows/eval.yml` (nightly and on demand), lists
+`verification/eval/*/ci.json` by glob through `src/tiers.ts` and builds its
 matrix from them, so adding an area or changing its tiers edits no workflow.
+The `pr` tier runs in `local-auth.yml`'s conversation-stress job, on shard 1.
 
 ### `legacy.json`
 
@@ -158,7 +161,9 @@ const world = await World.start({
   servers start with a cleared environment, so the tag alone misses them), a crash nobody
   asked for fails the run, a death during start ends the run as "could not
   start", and a process found alive at the end fails the run even after it is
-  cleaned up.
+  cleaned up. The legacy bridge gives each old runner its own root and sets
+  `TMPDIR` to it, so a gateway an old runner starts with a cleared environment
+  is still found by the sweep.
 - **Exits.** After the world asks a process to stop, an exit by a signal the
   world sent, or with status 0, is planned. Any other exit fails the run,
   including a non-zero exit after SIGTERM. Processes start only through
@@ -200,6 +205,9 @@ The runner: `pnpm eval [--only rule|area|file] [--tier] [--profile] [--seed]
 The registry in `src/capabilities.ts` names every capability with the phase
 that ships it. A capability is present when its provider says so at run time
 (for mock-agents, its manifest). Shipping one needs no edit to any check.
+Every `agent.*` capability and `provider.fake` also needs the world's agent
+handles (`AGENT_HANDLES` in `src/agents.ts`, which E4 turns on), so a manifest
+alone leaves them absent.
 
 | Capability | Ships in | Means |
 |---|---|---|
@@ -234,9 +242,9 @@ that ships it. A capability is present when its provider says so at run time
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 
-`clock.warp.*` is present only when every crate under `crates/` is listed in
-`clock-clean.json` and the `sim-clock` feature of `nessa-timer` is no longer
-empty. A T0 pull request adds its crate to the list.
+`clock.warp.*` is present only when every crate under `crates/` is marked in
+`clock-clean/` and the `sim-clock` feature of `nessa-timer` is no longer
+empty. A T0 pull request adds an empty file named after its crate.
 
 ## Clock seam
 
@@ -377,10 +385,22 @@ Each area's `verification/eval/<area>/old-places.json` lists the old files that
 area deletes, with their replacement; `verification/eval/census/old-places.json`
 lists the shared pieces (phase `final`). The
 [old places table](eval-suite/census-old-places.md) counts them. An area pull
-request edits only its own list. The lists only shrink: an entry added against
-the merge base is refused, and folders are listed file by file, except
+request edits only its own list. The lists only shrink: an entry missing from
+the lists at the base branch's tip is refused (CI fetches the base and checks
+the pull request's merge commit against it, and fails if it cannot read the
+base; a push to main does not compare; a local branch behind `origin/main`
+merges main first), and folders are listed file by file, except
 `verification/desktop/evidence/`, where review screenshots still go until the
 desktop area moves. `scripts/architecture/eval-old-places.mjs` refuses a new
 file in any listed place, in `verification/` outside `eval/` (the three review
 evidence folders `bounded-persistence/`, `external-events/` and
-`state-models/` excepted), and under the old script prefixes.
+`state-models/` excepted, and the product test fixtures
+`verification/agents/golden/`, `verification/agents/recordings/` and
+`verification/agents/golden.rs`, which Rust unit tests read, and
+`verification/hook-behavior/evidence/`), and under the old script prefixes.
+A file that an old file of another phase imports is listed as `final` in the
+census list, keeping its area, so no area pull request deletes a file another
+area still imports. A workflow may name only old scripts that exist and are
+listed, `--only` stress kinds that some `legacy.json` lists, and stress numbers
+that the stress plan or a listed step takes, so an area pull request also
+deletes the workflow lines that name its steps and scripts.

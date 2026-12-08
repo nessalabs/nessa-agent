@@ -8,6 +8,14 @@
     "note": "tests the chaos workflow guard"
   },
   {
+    "path": "scripts/conversation-smoke/evidence.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
+    "importers": ["scripts/conversation-smoke/runtime.mjs"]
+  },
+  {
     "path": "scripts/conversation-smoke/reviews.mjs",
     "kind": "helper",
     "area": "turns",
@@ -22,6 +30,26 @@
       "verification/desktop/scripts/lib/gateway-stack.mjs"
     ],
     "importer_count": 31
+  },
+  {
+    "path": "scripts/conversation-smoke/runtime.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
+    "importers": ["scripts/measure-subscription-bytes.mjs"]
+  },
+  {
+    "path": "scripts/conversation-smoke/tiny-png.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)",
+    "importers": [
+      "verification/desktop/scripts/stress-steps/attach.mjs",
+      "verification/desktop/scripts/stress-steps/paste.mjs",
+      "verification/desktop/scripts/stress-steps/teammateReach.mjs"
+    ]
   },
   {
     "path": "scripts/desktop/native-smoke-provider.mjs",
@@ -383,6 +411,14 @@
     "note": "doc for old harness"
   },
   {
+    "path": "verification/desktop/scripts/columns.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": ["verification/desktop/scripts/lib/columns-held.test.mjs"]
+  },
+  {
     "path": "verification/desktop/scripts/conversation-chaos.mjs",
     "kind": "runner",
     "area": "turns",
@@ -395,6 +431,17 @@
     "area": "core",
     "phase": "final",
     "replacement": "eval core runner + per-area stories"
+  },
+  {
+    "path": "verification/desktop/scripts/drag.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": [
+      "verification/desktop/scripts/lib/compact-glass.test.mjs",
+      "verification/desktop/scripts/lib/reduced-motion.test.mjs"
+    ]
   },
   {
     "path": "verification/desktop/scripts/enterprise-chaos.mjs",
@@ -575,6 +622,22 @@
     "replacement": "deleted with lib/compare.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
+    "path": "verification/desktop/scripts/lib/demo-plan.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": ["verification/desktop/scripts/lib/demo-tour.test.mjs"]
+  },
+  {
+    "path": "verification/desktop/scripts/lib/demo-seed.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": ["verification/desktop/scripts/lib/demo-tour.test.mjs"]
+  },
+  {
     "path": "verification/desktop/scripts/lib/demo-tour.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -618,6 +681,14 @@
       "verification/desktop/scripts/stress-steps/boatSignIn.mjs"
     ],
     "importer_count": 2
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-cloudflared.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": ["verification/desktop/scripts/conversation-stress.mjs"]
   },
   {
     "path": "verification/desktop/scripts/lib/fake-github.mjs",
@@ -973,6 +1044,18 @@
     "importer_count": 3
   },
   {
+    "path": "verification/desktop/scripts/lib/resource-read-observer.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": [
+      "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
+      "verification/desktop/scripts/lib/resource-read-liveness.test.mjs",
+      "verification/desktop/scripts/lib/resource-read-modules.mjs"
+    ]
+  },
+  {
     "path": "verification/desktop/scripts/lib/run-all-args.mjs",
     "kind": "runner",
     "area": "core",
@@ -1099,6 +1182,15 @@
     "replacement": "deleted with lib/selectors.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
+    "path": "verification/desktop/scripts/lib/selectors/desktop.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "page objects in eval/desktop (deleted in final: files other areas delete still import it)",
+    "note": "split out of its parent file: selectors only desktop files use",
+    "importers": ["verification/desktop/scripts/drag.mjs"]
+  },
+  {
     "path": "verification/desktop/scripts/lib/server-cache.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
@@ -1127,6 +1219,14 @@
     "area": "core",
     "phase": "final",
     "replacement": "deleted with lib/server.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/session-row-target.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": ["verification/desktop/scripts/columns.mjs"]
   },
   {
     "path": "verification/desktop/scripts/lib/settings-pages.mjs",
@@ -1635,6 +1735,14 @@
     "importer_count": 2
   },
   {
+    "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": ["verification/desktop/scripts/lib/setup-vault.test.mjs"]
+  },
+  {
     "path": "verification/desktop/scripts/stress-steps/orgLink.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -1681,6 +1789,14 @@
       "verification/desktop/scripts/stress-steps/usageTab.mjs"
     ],
     "importer_count": 4
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)",
+    "importers": ["verification/desktop/scripts/lib/webhook-deadline.test.mjs"]
   },
   {
     "path": "verification/desktop/scripts/two-replica.mjs",

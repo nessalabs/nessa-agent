@@ -13,6 +13,7 @@ import type {
   RuleId,
   WorldShape,
 } from "./api.ts"
+import { agentFault } from "./agents.ts"
 import { NotReachedError } from "./api.ts"
 import { faultCapability, seededRandom } from "./chaos.ts"
 import { checkRule, checkScenario } from "./junit.ts"
@@ -121,6 +122,7 @@ async function applyFault(
     await owned.restart(name)
     return `${fault} ${name}`
   }
+  if (fault === "agentCrash" || fault === "agentHang") agentFault(fault)
   throw new NotReachedError([faultCapability[fault]])
 }
 

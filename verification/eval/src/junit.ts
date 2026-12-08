@@ -32,13 +32,6 @@ export function isRetriedPass(result: CheckResult): boolean {
   return result.status === "passed" && Object.hasOwn(result, "retried")
 }
 
-export const LEGACY_SUITES = [
-  "LEGACY-stress",
-  "LEGACY-pair",
-  "LEGACY-chaos",
-  "LEGACY-checks",
-] as const
-
 const isLegacy = (entry: ReceiptCase): entry is LegacyCase =>
   !Object.hasOwn(entry, "rule")
 

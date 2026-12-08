@@ -101,6 +101,25 @@ export default tseslint.config(
     },
   },
   {
+    files: ["verification/eval/**/*.{ts,mjs}"],
+    ignores: [
+      "verification/eval/src/process.ts",
+      "verification/eval/**/*.test.ts",
+      "verification/eval/**/*.test.mjs",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["node:child_process", "child_process"].map((name) => ({
+            name,
+            message: "Start processes through verification/eval/src/process.ts.",
+          })),
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}"],
     languageOptions: {
       globals: { ...globals.browser },

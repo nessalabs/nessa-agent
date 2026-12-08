@@ -1311,8 +1311,10 @@ under `verification/eval/`, and the contract is
 `pnpm eval` runs the suite (`--only`, `--tier`, `--seed`, `--shard`). Until an
 area has moved in, its old steps still run through the bridge in
 `verification/eval/legacy/`, listed in the area's `legacy.json`:
-`pnpm test:e2e:stress` and `pnpm test:e2e:chaos` keep working, but they take
-no new steps or actions.
+`pnpm test:e2e:stress` and `pnpm test:e2e:chaos` keep working. They take no
+new steps or actions, except the
+[transition steps](docs/design/eval-suite.md#two-rules-from-saurav) allowed
+until the mock agents and the window are in the registry.
 
 ## Rules and their evidence
 

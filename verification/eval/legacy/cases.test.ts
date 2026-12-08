@@ -5,13 +5,12 @@ import {
   checkCommand,
   invocations,
   pairResults,
-  PAIR_RUNNER,
   placeholderCases,
-  STRESS_RUNNER,
   stressResults,
   wholeResult,
   type Outcome,
 } from "./cases.ts"
+import { PAIR_RUNNER, STRESS_RUNNER } from "../src/layout.ts"
 import { parseLegacyList } from "./lists.ts"
 
 const list = parseLegacyList(

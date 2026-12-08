@@ -3,7 +3,15 @@ import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gatewayExecutable } from "../../../scripts/mcp-test-server/local-gateway.mjs"
+import { AGENT_HANDLES } from "./agents.ts"
 import type { Capability, Phase } from "./api.ts"
+import {
+  bridgePresent,
+  CLOCK_CLEAN,
+  LEGACY_JUNIT,
+  LEGACY_KINDS,
+  type LegacyKind,
+} from "./layout.ts"
 
 export const evalRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 export const repoRoot = resolve(evalRoot, "../..")
@@ -15,6 +23,7 @@ export type CapabilityEnv = {
   exists(path: string): boolean
   readText(path: string): string | undefined
   listDirectories(path: string): readonly string[]
+  listEntries(path: string): readonly string[]
   packageRoot(name: string): string | undefined
 }
 
@@ -65,6 +74,13 @@ export function systemCapabilityEnv(): CapabilityEnv {
         return []
       }
     },
+    listEntries: (path) => {
+      try {
+        return readdirSync(path)
+      } catch {
+        return []
+      }
+    },
     packageRoot: systemPackageRoot,
   }
 }
@@ -103,17 +119,7 @@ function listedCapabilities(text: string | undefined): readonly string[] {
 }
 
 export function cleanCrates(env: CapabilityEnv): readonly string[] {
-  const listed = parsedJson(
-    env.readText(join(env.repoRoot, "verification/eval/clock-clean.json")),
-  )
-  const crates = Array.isArray(listed)
-    ? listed
-    : typeof listed === "object" && listed !== null && Object.hasOwn(listed, "crates")
-      ? (listed as { crates: unknown }).crates
-      : []
-  return Array.isArray(crates)
-    ? crates.filter((name): name is string => typeof name === "string")
-    : []
+  return env.listEntries(join(env.repoRoot, CLOCK_CLEAN))
 }
 
 export function worldCrates(env: CapabilityEnv): readonly string[] {
@@ -136,8 +142,16 @@ function clockWarps(env: CapabilityEnv): boolean {
   )
 }
 
+export function agentPresent(
+  name: Capability,
+  env: CapabilityEnv,
+  handles: boolean = AGENT_HANDLES,
+): boolean {
+  return handles && mockAgentsCapabilities(env).includes(name)
+}
+
 const fromMockAgents = (name: Capability) => (env: CapabilityEnv) =>
-  mockAgentsCapabilities(env).includes(name)
+  agentPresent(name, env)
 
 const notShipped = () => false
 
@@ -145,7 +159,21 @@ const localWorld = (env: CapabilityEnv) =>
   env.gatewayBinary() !== undefined && ["linux", "darwin"].includes(env.platform)
 
 const legacyBridge = (env: CapabilityEnv) =>
-  env.exists(join(env.repoRoot, "verification/eval/legacy"))
+  bridgePresent(env.repoRoot, env.exists, env.listEntries)
+
+const LEGACY_MEANS: Readonly<Record<LegacyKind, string>> = {
+  stress: "the bridge to the stress runner",
+  pair: "the bridge to the pair runner",
+  chaos: "the bridge to the chaos runner",
+  checks: "the bridge to the old check scripts",
+}
+
+const legacyEntries = Object.fromEntries(
+  LEGACY_KINDS.map((kind) => [
+    `legacy.${kind}`,
+    { phase: "E0", means: LEGACY_MEANS[kind], present: legacyBridge },
+  ]),
+) as Readonly<Record<`legacy.${LegacyKind}`, CapabilityEntry>>
 
 export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "world.local": {
@@ -277,31 +305,11 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "memory, file descriptors, CPU, latency, frame time",
     present: notShipped,
   },
-  "legacy.stress": {
-    phase: "E0",
-    means: "the bridge to the stress runner",
-    present: legacyBridge,
-  },
-  "legacy.pair": {
-    phase: "E0",
-    means: "the bridge to the pair runner",
-    present: legacyBridge,
-  },
-  "legacy.chaos": {
-    phase: "E0",
-    means: "the bridge to the chaos runner",
-    present: legacyBridge,
-  },
-  "legacy.checks": {
-    phase: "E0",
-    means: "the bridge to the old check scripts",
-    present: legacyBridge,
-  },
+  ...legacyEntries,
   "legacy.junit": {
     phase: "S1",
     means: "rule tags on stress results",
-    present: (env) =>
-      env.exists(join(env.repoRoot, "verification/eval/legacy/stress-junit.mjs")),
+    present: (env) => env.exists(join(env.repoRoot, LEGACY_JUNIT)),
   },
 }
 

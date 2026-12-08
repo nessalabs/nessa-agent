@@ -5,6 +5,7 @@ import { describe, test } from "node:test"
 import type { Capability, HarnessVariant } from "./api.ts"
 import { NotReachedError } from "./api.ts"
 import {
+  agentPresent,
   capabilityNames,
   detect,
   missing,
@@ -12,6 +13,8 @@ import {
   repoRoot,
   type CapabilityEnv,
 } from "./capabilities.ts"
+import { AGENT_HANDLES } from "./agents.ts"
+import { bridgePresent } from "./layout.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
 import { startWorld } from "./world.ts"
@@ -34,6 +37,14 @@ function fakeEnv(
       has(path) || Object.keys(files).some((file) => file.startsWith(`${path}/`)),
     readText: (path) => (has(path) ? files[path] : undefined),
     listDirectories: (path) => [
+      ...new Set(
+        Object.keys(files)
+          .filter((file) => file.startsWith(`${path}/`))
+          .map((file) => file.slice(path.length + 1).split("/")[0])
+          .filter((name) => name.length > 0),
+      ),
+    ],
+    listEntries: (path) => [
       ...new Set(
         Object.keys(files)
           .filter((file) => file.startsWith(`${path}/`))
@@ -106,45 +117,84 @@ describe("capability registry", () => {
     }
   })
 
-  test("agent capabilities come from the mock-agents manifest when the package resolves", () => {
+  test("agent capabilities need the mock-agents manifest and the world's agent handles", () => {
     const manifests = {
       "/mock/capabilities/eval.json": JSON.stringify({ capabilities: ["agent.mock"] }),
       "/mock/capabilities/model.json": JSON.stringify({
         capabilities: ["agent.mock.native"],
       }),
     }
-    const present = detect(fakeEnv(manifests, { mockAgents: "/mock" }))
-    assert.deepEqual(
-      missing(["agent.mock", "agent.mock.native", "agent.modelClient"], present),
-      ["agent.modelClient"],
-    )
-    const unresolved = detect(fakeEnv(manifests))
-    assert.deepEqual(missing(["agent.mock"], unresolved), ["agent.mock"])
+    const resolved = fakeEnv(manifests, { mockAgents: "/mock" })
+    const unresolved = fakeEnv(manifests)
+    const listed = (env: CapabilityEnv, handles: boolean) =>
+      (["agent.mock", "agent.mock.native", "agent.modelClient"] as const).filter((name) =>
+        agentPresent(name, env, handles),
+      )
+    assert.deepEqual(listed(resolved, true), ["agent.mock", "agent.mock.native"])
+    assert.deepEqual(listed(resolved, false), [])
+    assert.deepEqual(listed(unresolved, true), [])
   })
 
-  test("clock warps need a filled sim-clock feature and every crate in clock-clean.json", () => {
+  test("while the world cannot drive agents, a manifest alone leaves every agent capability absent", () => {
+    const present = detect(
+      fakeEnv(
+        {
+          "/mock/capabilities/eval.json": JSON.stringify({
+            capabilities: ["agent.mock", "provider.fake"],
+          }),
+        },
+        { mockAgents: "/mock" },
+      ),
+    )
+    assert.equal(AGENT_HANDLES, false)
+    assert.deepEqual(missing(["agent.mock", "provider.fake"], present), [
+      "agent.mock",
+      "provider.fake",
+    ])
+  })
+
+  test("clock warps need a filled sim-clock feature and every crate marked clock-clean", () => {
     const crates = {
       "/repo/crates/nessa-timer/Cargo.toml": '[features]\nsim-clock = ["dep:tokio"]\n',
       "/repo/crates/nessa-server/Cargo.toml": "",
     }
-    const both = JSON.stringify({ crates: ["nessa-timer", "nessa-server"] })
-    const one = JSON.stringify({ crates: ["nessa-timer"] })
-    const clean = (list: string, extra: Files = {}) =>
-      detect(
-        fakeEnv({
-          ...crates,
-          ...extra,
-          "/repo/verification/eval/clock-clean.json": list,
-        }),
-      )("clock.warp.monotonic")
-    assert.equal(clean(both), true)
-    assert.equal(clean(one), false)
+    const marked = (names: readonly string[]): Files =>
+      Object.fromEntries(
+        names.map((name) => [`/repo/verification/eval/clock-clean/${name}`, ""]),
+      )
+    const clean = (names: readonly string[], extra: Files = {}) =>
+      detect(fakeEnv({ ...crates, ...marked(names), ...extra }))("clock.warp.monotonic")
+    assert.equal(clean(["nessa-timer", "nessa-server"]), true)
+    assert.equal(clean(["nessa-timer"]), false)
     assert.equal(
-      clean(both, {
+      clean(["nessa-timer", "nessa-server"], {
         "/repo/crates/nessa-timer/Cargo.toml": "[features]\nsim-clock = []\n",
       }),
       false,
     )
+  })
+
+  test("legacy capabilities need the bridge folder to exist and hold a file", () => {
+    const legacy = (files: Files) =>
+      missing(
+        ["legacy.stress", "legacy.pair", "legacy.chaos", "legacy.checks"],
+        detect(fakeEnv(files)),
+      )
+    assert.deepEqual(legacy({ "/repo/verification/eval/legacy/run.ts": "" }), [])
+    assert.equal(
+      bridgePresent(
+        "/repo",
+        () => true,
+        () => [],
+      ),
+      false,
+    )
+    assert.deepEqual(legacy({}), [
+      "legacy.stress",
+      "legacy.pair",
+      "legacy.chaos",
+      "legacy.checks",
+    ])
   })
 
   test("legacy.junit is present once the stress JUnit bridge exists", () => {
