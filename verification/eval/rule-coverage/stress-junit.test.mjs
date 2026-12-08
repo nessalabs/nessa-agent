@@ -32,9 +32,11 @@ const tags = {
 }
 const run = (results) => [{ label: "shard-1", result: { results } }]
 const cases = (xml) =>
-  [...xml.matchAll(/<testcase classname="conversation-stress" name="([^"]+)"(\/>|>(.*?)<\/testcase>)/g)].map(
-    ([, name, , body]) => ({ name, body: body ?? "" }),
-  )
+  [
+    ...xml.matchAll(
+      /<testcase classname="conversation-stress" name="([^"]+)"(\/>|>(.*?)<\/testcase>)/g,
+    ),
+  ].map(([, name, , body]) => ({ name, body: body ?? "" }))
 
 test("a tagged step that held credits its scenario, and nothing else is tagged", () => {
   const xml = junit(
@@ -68,7 +70,12 @@ test("a tagged step that failed fails its scenario with what it said", () => {
 
 test("a tagged step that did not run is skipped, never passed", () => {
   for (const entry of [
-    { name: "004 usageSummary", ok: false, cannotRun: true, error: "not run: 003 x did not hold" },
+    {
+      name: "004 usageSummary",
+      ok: false,
+      cannotRun: true,
+      error: "not run: 003 x did not hold",
+    },
     { name: "004 usageSummary", ok: false, skipped: "no model provider" },
   ]) {
     const tagged = cases(junit(run([entry]), tags)).find((each) =>
