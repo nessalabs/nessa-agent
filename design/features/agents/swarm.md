@@ -44,7 +44,7 @@ single-thread rules are in [threads](threads.md),
   Required scenarios: no-call-after-stop, parent-stop-reaches-busy-children
   Tier: nightly
 - **SWARM-004** [property]: Across many threads and faults, thread tools work only in a turn the person started and only on the person's own threads, THREAD-004 and THREAD-005 hold, and past the thread limit `create_thread` is refused.
-  Model rules: gateway-swarm-access#SpawnNeedsAnOwnerTurnBelowTheLimit, gateway-swarm-access#SendNeedsAnOwnerTurnOfTheSameOwner, gateway-swarm-access#CloseOnlyWhatItCreated, gateway-swarm-access#StaysWithItsOwner, gateway-swarm-access#RefusedOnlyAtTheLimit
+  Model rules: gateway-swarm-access#SpawnNeedsAnOwnerTurnBelowTheLimit, gateway-swarm-access#SendNeedsAnOwnerTurnOfTheSameOwner, gateway-swarm-access#CloseOnlyWhatItCreated, gateway-swarm-access#RefusedOnlyAtTheLimit
   Required scenarios: report-turn-cannot-send, another-persons-thread-refused, limit-refuses-while-busy
   Tier: nightly
 - **SWARM-005** [property]: No message or report is lost across restarts and Stops, messages between two threads start turns in send order, and a passive note never starts a turn.

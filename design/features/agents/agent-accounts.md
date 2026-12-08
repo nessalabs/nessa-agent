@@ -66,7 +66,7 @@ The source is [several accounts per agent](../../../docs/design/agent-accounts.m
 Rows of the agent account management policy (`policies.cedar` in the gateway's
 accounts) where the intent and the code may differ, for Saurav to sign. The
 table test over the policy string, with every `@id` policy mutated, is
-`spec_aacct_007_who_may_manage_accounts_and_every_mutant_is_caught` (AACCT-007).
+`spec_aacct_007_manage_own_accounts_only` (AACCT-007).
 
 | Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
 |---|---|---|---|---|---|---|---|---|

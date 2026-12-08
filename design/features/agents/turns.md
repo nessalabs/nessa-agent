@@ -49,11 +49,14 @@ still works. The sources:
   profile and is answered `server.health` ready, and does so again after the
   gateway restarts
   ([local-auth gateway review](../../../docs/reviews/local-auth-gateway.md):
-  "authenticated product connection and health request";
-  [durable sessions and resume](../../../docs/design/durable-sessions-resume.md)).
+  "authenticated product connection and health request"; the restart half is
+  an assumption, below).
 
 ## Observations and assumptions
 
+- Assumption, for Saurav: TURN-013's owner client is answered ready again
+  after the gateway restarts. No document states it; the deleted
+  smoke-connect check never restarted.
 - Checked against mock-agents playing each agent's wire (ACP for Claude,
   Codex, OpenCode and Kiro; the native Codex app-server and Claude stream-json
   under the real adapters). The real CLIs are checked nightly where
@@ -108,7 +111,8 @@ still works. The sources:
 
 ## Plan
 
+- [x] `delete` The check smoke-connect, replaced by TURN-013|owner-client-connects.
 - [ ] `records` Turn record readers in `verification/eval/turns/records/`.
 - [ ] `stories` Stories for TURN-001 to TURN-010, TURN-012 and TURN-013 on the mock agents.
 - [ ] `model-run` The turn model run (send, steer, stop, answer, change model, restart) for TURN-011, replacing conversation chaos.
-- [ ] `delete` The old steps reply, fail, stop, restart, drift, park, fresh, providerConversation, settledResubmit, retryRow, retrySpent, stream, long, background and withdraw, the checks smoke-conversation, smoke-connect, scripted-scenarios, turn-outcomes and refused-messages, and conversation chaos, with their receipts.
+- [ ] `delete` The old steps reply, fail, stop, restart, drift, park, fresh, providerConversation, settledResubmit, retryRow, retrySpent, stream, long, background and withdraw, the checks smoke-conversation, scripted-scenarios, turn-outcomes and refused-messages, and conversation chaos, with their receipts.

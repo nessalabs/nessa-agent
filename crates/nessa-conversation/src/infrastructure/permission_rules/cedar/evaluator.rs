@@ -430,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_review_007_only_the_owner_changes_remembered_rules_and_every_mutant_is_caught() {
+    fn spec_review_007_only_owner_changes_rules() {
         let mut rows = Vec::new();
         for who in [RulePrincipal::Owner, RulePrincipal::Grant] {
             for change in [RuleChange::Grant, RuleChange::Revoke, RuleChange::List] {

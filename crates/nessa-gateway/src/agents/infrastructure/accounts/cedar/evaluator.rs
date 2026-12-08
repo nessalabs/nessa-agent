@@ -316,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_aacct_007_who_may_manage_accounts_and_every_mutant_is_caught() {
+    fn spec_aacct_007_manage_own_accounts_only() {
         let report = nessa_policy_table::check(
             POLICIES,
             |policies| CedarAgentAccountPolicy::from_sources(SCHEMA, policies),
