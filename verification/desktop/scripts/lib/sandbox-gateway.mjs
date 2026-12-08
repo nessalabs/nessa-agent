@@ -313,6 +313,16 @@ export function sandboxEgressConnections(logText) {
     })
 }
 
+function windowSessions(logText) {
+  return logText
+    .split("\n")
+    .filter(
+      (line) =>
+        line.includes("authenticated product session") &&
+        line.includes('surface_kind="desktop"'),
+    ).length
+}
+
 /**
  * The sandbox measures a gateway logged, oldest first: each
  * `{ measure, provider, phase, value }`, with `phase` null when it has none.
@@ -640,9 +650,17 @@ export async function startSandboxGateway(
     },
     async restart(signal) {
       const old = client
+      const windows = windowSessions(gateway.log())
       await gateway.restart(signal)
       old.close()
       client = await connectClient(gateway, instance, "panel")
+      if (!(await waitFor(() => windowSessions(gateway.log()) > windows, 30_000)))
+        throw new Error("the window did not connect to the restarted gateway")
+      const refused = `WebSocket connection to '${new URL("/session", gateway.url.replace(/^http/, "ws")).href}' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED`
+      other.reclassifyHeld(
+        (line) => line.includes(refused),
+        (line) => `the window redialed while its gateway restarted: ${line}`,
+      )
     },
     async stop(conversationId) {
       if (!shown.has(conversationId)) {
