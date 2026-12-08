@@ -36,6 +36,7 @@ use nessa_sdk::application::agent_execution::{
     },
 };
 use nessa_sdk::domain::agent_execution::{executions::Initiator, sessions::SessionId};
+use nessa_timer::clock::Instant;
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -44,7 +45,7 @@ use std::{
     sync::{Arc, OnceLock},
     time::Duration,
 };
-use tokio::{sync::watch, time::Instant};
+use tokio::sync::watch;
 
 pub(super) const SERVER_NAME: &str = "nessa-agents";
 const MAX_WAIT_MS: u64 = 30_000;

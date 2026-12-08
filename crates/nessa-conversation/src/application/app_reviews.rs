@@ -922,7 +922,7 @@ impl Waiting {
     pub async fn ended(mut self, deadline: Duration) -> ReviewEnd {
         // Borrowed, not taken: dropped mid-wait, this still withdraws.
         let ended = self.ended.as_mut().expect("waited once");
-        let end = match tokio::time::timeout(deadline, &mut *ended).await {
+        let end = match nessa_timer::clock::timeout(deadline, &mut *ended).await {
             Ok(end) => end,
             Err(_) => {
                 // The deadline: end it as expired — unless an answer ended
