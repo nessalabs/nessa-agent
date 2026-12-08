@@ -16,6 +16,7 @@ import {
   FOLDER_POINTERS,
   isPointer,
   lastAreaFailures,
+  lineFeeds,
   namedPaths,
   oldPlaceFailures,
   PACKAGE,
@@ -1226,5 +1227,12 @@ test("shared pieces and the bridge stay while any area list has entries", () => 
       true,
     ),
     [],
+  )
+})
+
+test("a Windows checkout's CRLF lines read the same as LF", () => {
+  assert.equal(
+    lineFeeds("const RUN_KNOBS = {\r\n  seed: 1,\r\n}\r\n"),
+    "const RUN_KNOBS = {\n  seed: 1,\n}\n",
   )
 })

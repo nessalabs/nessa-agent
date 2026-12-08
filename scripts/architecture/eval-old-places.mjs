@@ -899,8 +899,16 @@ function workflowTexts(root) {
     .sort()
     .map((name) => ({
       path: `${WORKFLOWS}/${name}`,
-      text: readFileSync(join(dir, name), "utf8"),
+      text: readText(join(dir, name)),
     }))
+}
+
+export function lineFeeds(text) {
+  return text.replaceAll("\r\n", "\n")
+}
+
+function readText(path) {
+  return lineFeeds(readFileSync(path, "utf8"))
 }
 
 export function readOldPlaceInputs(root, files) {
@@ -916,7 +924,7 @@ export function readOldPlaceInputs(root, files) {
   for (const file of files) {
     if (!readsReferences(file) && file !== STRESS_PLAN) continue
     if (!statSync(join(root, file)).isFile()) continue
-    const text = readFileSync(join(root, file), "utf8")
+    const text = readText(join(root, file))
     if (!text.includes("\0")) sources[file] = text
   }
   const manifest = join(root, PACKAGE)
