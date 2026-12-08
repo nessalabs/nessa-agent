@@ -1755,20 +1755,6 @@
     "replacement": "deleted with lib/fake-github.mjs (eval/desktop self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/lib/fd-targets.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "helper in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/fd-targets.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with lib/fd-targets.mjs (eval/desktop self-test if logic survives)"
-  },
-  {
     "path": "verification/desktop/scripts/lib/flat-surface.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -1957,13 +1943,6 @@
     "phase": "A4",
     "replacement": "helper in eval/desktop",
     "note": "split out of its parent file: stress helpers only desktop files use"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-upgrade.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with lib/stress-upgrade.mjs (eval/desktop self-test if logic survives)"
   },
   {
     "path": "verification/desktop/scripts/lib/tunnel-restart-observation.test.mjs",
@@ -2345,13 +2324,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/namespaceLock.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/outsideKey.mjs",
     "kind": "step",
     "area": "desktop",
@@ -2457,13 +2429,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/storeReset.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/swipe.mjs",
     "kind": "step",
     "area": "desktop",
@@ -2514,13 +2479,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/tunnel.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/upgrade.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",
