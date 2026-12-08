@@ -928,7 +928,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const summary = summaries.get(sessionId)
     return summary !== undefined && gatewayChannelId(summary.channelId) !== undefined
   }
-  const modelOf = (sessionId: string) => modelFor(knownModel(sessionId))
+  const modelOf = (sessionId: string) => modelFor(knownModel(sessionId), gatewayDefault)
 
   /**
    * Says a session's summary again from everything known of it, at its next
@@ -1279,15 +1279,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     scheduleRetry()
   }
 
-  /**
-   * Every channel the gateway lists, the default one first; the ones held
-   * when it does not answer.
-   */
   const readDefaultModel = async (live: () => boolean) => {
     try {
-      gatewayDefault = gatewayDefaultModel(
-        await dispatch(live, (connected) => connected.agents.list()),
-      )
+      const catalog = await dispatch(live, (connected) => connected.agents.list())
+      if (!live()) throw new WorkspaceSourceError("unavailable")
+      gatewayDefault = gatewayDefaultModel(catalog)
     } catch (error) {
       if (!live()) throw error
       console.warn(
@@ -1298,6 +1294,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     return gatewayDefault
   }
 
+  /**
+   * Every channel the gateway lists, the default one first; the ones held
+   * when it does not answer.
+   */
   const listChannels = async (live: () => boolean): Promise<readonly Channel[]> => {
     try {
       const [listed, startsOn] = await Promise.all([

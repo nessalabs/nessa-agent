@@ -13,7 +13,13 @@ import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profi
  */
 import type { StageMismatch, WorkspaceFailureReason } from "../model/failure"
 import { knownToSource } from "../model/revision"
-import type { Channel, ModelRef, Section, SessionSummary } from "../model/workspace-index"
+import {
+  defaultModel,
+  type Channel,
+  type ModelRef,
+  type Section,
+  type SessionSummary,
+} from "../model/workspace-index"
 import type {
   ChannelDraft,
   ChannelFailure,
@@ -605,6 +611,23 @@ export function channelOf(state: WorkspaceState, channelId: string): Channel | u
   return state.channels.find((channel) => channel.id === channelId)
 }
 
+/**
+ * The model a new session in `channelId` starts on when nobody picked one:
+ * the channel's own default, which for a gateway's default channel is the
+ * gateway's default agent, else the window's.
+ */
+export function channelStartsOn(
+  state: WorkspaceState,
+  channelId: string,
+): ModelRef | undefined {
+  return channelOf(state, channelId)?.defaults?.model ?? defaultModel()
+}
+
+/** The model a draft starts on: the one picked for it, else its channel's as it is now. */
+export function draftModel(state: WorkspaceState, draft: Draft): ModelRef | undefined {
+  return draft.model ?? channelStartsOn(state, draft.channelId)
+}
+
 /** Every session the source listed, drafts never among them. */
 export function listedSessions(state: WorkspaceState): SessionSummary[] {
   return Object.values(state.sessions)
@@ -913,8 +936,9 @@ export function modelForNextTurn(
   const session = sessionOf(state, sessionId)
   if (session && knownToSource(session))
     return entry(state.stagedModels, sessionId) ?? session.model
+  const draft = draftOf(state, sessionId)
   return (
-    draftOf(state, sessionId)?.model ??
+    (draft && draftModel(state, draft)) ??
     entry(state.chosenModels, sessionId) ??
     sessionOf(state, sessionId)?.model
   )

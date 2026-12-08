@@ -63,26 +63,31 @@ stateDiagram-v2
     end note
 ```
 
-## Where the first new session starts
+## Where a new session starts
 
 The gateway owns which agent a conversation runs on when nothing names one:
 its config's `agents.selected`, or its one configured agent. `agents.list`
-names it as `defaultAgent`. Each read of the channels also reads
+names it as `defaultAgent`, always one of its `agents`, and the client
+refuses a catalog where it is not. Each read of the channels also reads
 `agents.list`, inside the same live read, and the default channel carries
-that agent's default model as its `defaults`. The window keeps no other
-copy, and does not guess from which agent first-run setup offers.
+that agent's default model as its `defaults`. The window does not guess from
+which agent first-run setup offers while the gateway's answer is known.
 
-- A read for a client the source has let go is dropped with the rest of
-  that read.
+- A draft holds a model only once one is picked for it (the person's pick,
+  or a model its caller names). Until then it starts on its channel's
+  defaults as they are when it is shown or sent (`draftModel`), so a later
+  read of the channels moves an untouched draft too.
+- An `agents.list` answer that arrives after its read was let go is dropped.
 - An `agents.list` that fails keeps the default last read; the channels are
   still listed.
-- A default model the catalogue does not list gives the default channel no
-  defaults, and new sessions there start on the window's own default.
-- The first index opens a new session's home with no model of its own, so
-  it starts on its channel's defaults (`draftHome`).
+- The window's own default (`defaultModel`) is the fallback only while the
+  gateway has not answered, or names a model the window's catalogue lacks.
+- New projects start on the model the gateway's default channel starts on,
+  and a row the window has not read yet is labelled with it.
 
-Checked by AGENTSEL-011: the gateway source's tests (every order of three
-answers) and the eval story `agentsel-home-composer-runs-on-gateway-default`.
+Checked by AGENTSEL-011: the gateway source's tests (every sequence of three
+reads, each answered, lost or unlisted), the first-index test, and the eval
+story `agentsel-home-composer-runs-on-gateway-default`.
 
 ## Further reading
 

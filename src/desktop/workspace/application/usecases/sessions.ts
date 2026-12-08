@@ -21,6 +21,7 @@ import { paneCount, removePane } from "../../../split-panes/model/pane-layout"
 import {
   channelOf,
   draftOf,
+  draftModel,
   entry,
   forgetSession,
   modelForNextTurn,
@@ -69,6 +70,8 @@ export function messageSent(
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
   if (message.role !== "user") return state
+  const startsOn = draft && draftModel(state, draft)
+  if (draft && !startsOn) return state
   const outbox = entry(state.outbox, sessionId) ?? []
   if (outbox.some((row) => row.id === message.id)) return state
   const liveDraft = entry(state.composerText, sessionId)
@@ -89,17 +92,22 @@ export function messageSent(
   const { localImages: _ignored, ...sent } = message
   // The model chosen in the home is the person's, and stays theirs: no summary
   // the source sends of the new session speaks for it.
-  const started = draft
-    ? withSession(
-        {
-          ...state,
-          drafts: without(state.drafts, sessionId),
-          chosenModels: { ...state.chosenModels, [sessionId]: draft.model },
-        },
-        // Images alone name it by what they are: there are no words to title it.
-        startSession(draft, messageText(message) || imagesLine(attached), message.at),
-      )
-    : startingRun(state, sessionId)
+  const started =
+    draft && startsOn
+      ? withSession(
+          {
+            ...state,
+            drafts: without(state.drafts, sessionId),
+            chosenModels: { ...state.chosenModels, [sessionId]: startsOn },
+          },
+          startSession(
+            draft,
+            startsOn,
+            messageText(message) || imagesLine(attached),
+            message.at,
+          ),
+        )
+      : startingRun(state, sessionId)
   return {
     ...started,
     composerText: selection?.draft

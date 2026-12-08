@@ -19,6 +19,9 @@ import { decodeId, encodeId } from "../../model/id-encoding"
 /** Stable registry key for the primary local host gateway. */
 export const LOCAL_GATEWAY_ID = "local"
 
+/** The index's id for a gateway's default channel, before it is qualified with the gateway. */
+export const DEFAULT_CHANNEL_ID = "gateway-conversations"
+
 const remotePrefix = "gw:"
 const rawTerminalId = /^t_[0-9a-f]{32}$/
 

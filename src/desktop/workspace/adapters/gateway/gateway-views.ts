@@ -48,6 +48,7 @@ import {
   usageLimitOnClientClock,
 } from "../../../../conversation"
 import { isPlanCall } from "../../model/agent-plan"
+import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentForProvider, composerModels } from "../../../model/composer-options"
 import { retryCaption, retryChains, showsTerminal } from "../../model/retry"
 import { encodeId } from "../../../model/id-encoding"
@@ -87,7 +88,7 @@ export const gatewaySection: Section = { id: "gateway", name: "Nessa" }
 
 /** The gateway's default channel: every conversation made in no other. */
 export const gatewayChannel: Channel = {
-  id: "gateway-conversations",
+  id: DEFAULT_CHANNEL_ID,
   name: "Conversations",
   sectionId: gatewaySection.id,
   private: false,
@@ -128,7 +129,11 @@ function catalogueModel(agent: string, modelId: string): ModelRef | undefined {
  */
 export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undefined {
   const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
-  return agent && catalogueModel(agent.agent, agent.defaultModel)
+  if (!agent) return undefined
+  const named = composerModels.filter((model) => model.modelId === agent.defaultModel)
+  const listed =
+    named.length === 1 ? named[0] : catalogueModel(agent.agent, agent.defaultModel)
+  return listed && { provider: listed.provider, modelId: listed.modelId }
 }
 
 /**
@@ -339,11 +344,15 @@ export function runningModel(view: ConversationView | undefined): ModelRef | und
 
 /**
  * The model a session's summary names: the one it is known to run on (the
- * adapter's `knownModel`), else, knowing nothing, the composer's default — a
- * guess, said here because the gateway's list names no model.
+ * adapter's `knownModel`), else, knowing nothing, the gateway's default
+ * (`gatewayDefaultModel`), else the composer's — a guess, said here because
+ * the gateway's list names no model.
  */
-export function modelFor(known: ModelRef | undefined): ModelRef {
-  return known ?? defaultModel() ?? { provider: "", modelId: "" }
+export function modelFor(
+  known: ModelRef | undefined,
+  gatewayDefault: ModelRef | undefined,
+): ModelRef {
+  return known ?? gatewayDefault ?? defaultModel() ?? { provider: "", modelId: "" }
 }
 
 /**

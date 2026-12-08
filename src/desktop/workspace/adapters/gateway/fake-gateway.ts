@@ -493,7 +493,6 @@ export interface FakeGateway {
   sharedConversationIds: string[] | null
   firstListParts: number | null
   firstListRest: Promise<void> | null
-  /** What `agents.list` answers: by default no agent the catalogue lists, so no default model. */
   agentsCatalog: AgentsListResult
   /** The next call of `method` is answered by `behaviour` instead. */
   once(method: Exclude<Method, "answer">, behaviour: Behaviour): void
@@ -588,8 +587,15 @@ export function fakeGateway(
     firstListParts: null as number | null,
     firstListRest: null as Promise<void> | null,
     agentsCatalog: {
-      agents: [],
-      defaultAgent: "claude",
+      agents: [
+        {
+          agent: "fixture",
+          defaultModel: "unlisted",
+          models: [],
+          launchSource: "default",
+        },
+      ],
+      defaultAgent: "fixture",
       nativeHooks: { claude: "off", codex: "off" },
       launchSources: [],
     } as AgentsListResult,

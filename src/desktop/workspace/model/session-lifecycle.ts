@@ -24,7 +24,7 @@ export interface Draft {
   /** The session's identity from the moment it began; its first message keeps it. */
   readonly id: string
   readonly channelId: string
-  readonly model: ModelRef
+  readonly model?: ModelRef
 }
 
 /**
@@ -43,12 +43,17 @@ export function keepShownDrafts(
 }
 
 /** The session a draft becomes with its first message: running, and titled by it. */
-export function startSession(draft: Draft, text: string, at: number): SessionSummary {
+export function startSession(
+  draft: Draft,
+  model: ModelRef,
+  text: string,
+  at: number,
+): SessionSummary {
   return {
     id: draft.id,
     channelId: draft.channelId,
     title: titleFrom(text),
-    model: draft.model,
+    model,
     status: "running",
     startedAt: at,
     updatedAt: at,

@@ -99,6 +99,7 @@
         "launchSource": "default"
       }
     ],
+    "defaultAgent": "antigravity",
     "nativeHooks": {
       "claude": "off",
       "codex": "off"

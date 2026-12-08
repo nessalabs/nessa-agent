@@ -35,6 +35,7 @@
         "launchSource": "default"
       }
     ],
+    "defaultAgent": "opencode",
     "nativeHooks": {
       "claude": "off",
       "codex": "off"

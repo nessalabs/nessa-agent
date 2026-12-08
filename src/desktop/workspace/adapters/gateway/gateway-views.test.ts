@@ -1523,10 +1523,12 @@ describe("the model a session runs on", () => {
     })
   })
 
-  it("is said as the known one, else the composer's default", () => {
+  it("is said as the known one, else the gateway's default, else the composer's", () => {
     const known = { provider: "openai", modelId: "gpt-5" }
-    expect(modelFor(known)).toBe(known)
-    expect(modelFor(undefined)).toEqual(defaultModel())
+    const gatewayDefault = { provider: "openai", modelId: "gpt-5.6-terra" }
+    expect(modelFor(known, gatewayDefault)).toBe(known)
+    expect(modelFor(undefined, gatewayDefault)).toBe(gatewayDefault)
+    expect(modelFor(undefined, undefined)).toEqual(defaultModel())
   })
 })
 

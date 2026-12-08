@@ -81,11 +81,8 @@ describe("the index arriving", () => {
       draftId: "first",
       read: "r",
     })
-    expect(state.drafts.first).toEqual({
-      id: "first",
-      channelId: "desktop",
-      model: terra,
-    })
+    expect(state.drafts.first).toEqual({ id: "first", channelId: "desktop" })
+    expect(modelForNextTurn(state, "first")).toEqual(terra)
   })
 
   it("shows nothing at all with no channels to start in", () => {

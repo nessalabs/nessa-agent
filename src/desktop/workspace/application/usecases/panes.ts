@@ -14,7 +14,7 @@ import {
   parseRemoteQualifiedId,
   qualifyEntityId,
 } from "../../model/gateway-id"
-import { defaultModel, type ModelRef } from "../../model/workspace-index"
+import type { ModelRef } from "../../model/workspace-index"
 import {
   focusPane as focusLayoutPane,
   locate,
@@ -52,6 +52,7 @@ import {
 import type { TerminalEntry } from "../../model/terminal"
 import {
   channelOf,
+  channelStartsOn,
   draftOf,
   keptDraftIn,
   letGoOfDrafts,
@@ -402,19 +403,18 @@ function draftChannel(state: WorkspaceState): string | undefined {
 
 /**
  * Where a new session starts and on what: `channelId` if the window has it,
- * else where a new session goes (`draftChannel`); `model`, else the channel's
- * own default, else the window's.
+ * else where a new session goes (`draftChannel`); `model` when one was
+ * picked, else none, and the draft follows its channel's (`draftModel`).
  * None when there is no channel or no model to start on — a new session
  * runs on a model, and with none, none starts.
  */
 export function draftHome(
   state: WorkspaceState,
   { channelId, model }: { channelId?: string; model?: ModelRef },
-): { channelId: string; model: ModelRef } | undefined {
+): { channelId: string; model?: ModelRef } | undefined {
   const home = channelId && channelOf(state, channelId) ? channelId : draftChannel(state)
-  const startsOn =
-    model ?? (home && channelOf(state, home)?.defaults?.model) ?? defaultModel()
-  return home && startsOn ? { channelId: home, model: startsOn } : undefined
+  if (!home || !(model ?? channelStartsOn(state, home))) return undefined
+  return model ? { channelId: home, model } : { channelId: home }
 }
 
 /**
@@ -425,7 +425,7 @@ export function draftHome(
 function homeAfterLast(
   state: WorkspaceState,
   item: PaneItem | null,
-): { channelId: string; model: ModelRef } | undefined {
+): { channelId: string; model?: ModelRef } | undefined {
   // A terminal's pane goes back to a new session's home in the terminal's channel.
   if (item?.kind === "terminal") {
     const listed = Object.hasOwn(state.terminals, item.terminalId)
