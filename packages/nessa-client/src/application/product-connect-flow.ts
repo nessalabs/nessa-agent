@@ -60,10 +60,6 @@ export async function runProductHandshake(
       challenge.maxVersion,
     )
   }
-  const remainingMs = challenge.expiresAt * 1_000 - Date.now()
-  if (remainingMs <= 0) {
-    throw new RetryableConnectError("session.challenge expired")
-  }
   const authenticate: SessionAuthenticateParams = {
     minVersion,
     maxVersion,
@@ -72,11 +68,6 @@ export async function runProductHandshake(
     client: { id: options.client.id },
     surface: options.surface,
   }
-  const payload = await session.request(
-    ProductMethod.SessionAuthenticate,
-    authenticate,
-    // The challenge expires; waiting past it proves nothing.
-    { atMostMs: remainingMs },
-  )
+  const payload = await session.request(ProductMethod.SessionAuthenticate, authenticate)
   return assertProductSessionReady(payload)
 }

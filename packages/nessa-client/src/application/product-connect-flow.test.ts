@@ -7,9 +7,8 @@ import type { WireSession } from "../transport/wire-session.js"
 
 describe("runProductHandshake", () => {
   afterEach(() => vi.useRealTimers())
-  it("bounds the authentication wait by the advertised deadline and rejects expired challenges", async () => {
+  it("answers the challenge whatever this computer's wall clock says, leaving its expiry to the gateway", async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(100_500)
     const request = vi.fn().mockRejectedValue(new Error("sent"))
     const wire = { request } as unknown as WireSession
     const options: ResolvedProductConnectOptions = {
@@ -23,21 +22,18 @@ describe("runProductHandshake", () => {
       auth: { credential: "secret" },
     }
     const challenge = { minVersion: 1, maxVersion: 1, nonce: "challenge", expiresAt: 102 }
-    await expect(runProductHandshake(wire, options, challenge)).rejects.toThrow("sent")
-    // A cap, not a replacement: the wait may be shorter than the connection's
-    // deadline but never outlives the challenge it answers.
-    expect(request.mock.calls[0]?.[1]).toMatchObject({
-      credential: "secret",
-      client: { id: "test" },
-      surface: { kind: "cli", instance: "test" },
-    })
-    expect(request.mock.calls[0]?.[2]).toEqual({ atMostMs: 1_500 })
-    request.mockClear()
-    vi.setSystemTime(102_000)
-    await expect(runProductHandshake(wire, options, challenge)).rejects.toThrow(
-      "session.challenge expired",
-    )
-    expect(request).not.toHaveBeenCalled()
+    for (const skewed of [0, 102_000, 15 * 24 * 60 * 60 * 1000]) {
+      vi.setSystemTime(skewed)
+      request.mockClear()
+      await expect(runProductHandshake(wire, options, challenge)).rejects.toThrow("sent")
+      expect(request.mock.calls[0]?.[1]).toMatchObject({
+        nonce: "challenge",
+        credential: "secret",
+        client: { id: "test" },
+        surface: { kind: "cli", instance: "test" },
+      })
+      expect(request.mock.calls[0]?.[2]).toBeUndefined()
+    }
   })
   it("does not send credential evidence when protocol ranges do not overlap", async () => {
     let requests = 0
