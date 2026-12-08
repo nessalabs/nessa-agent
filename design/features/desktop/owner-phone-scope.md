@@ -40,14 +40,14 @@ Sources, each quoted where a rule below rests on it:
   method's published action comes from `action_for_method`, the protocol's
   own map, except in the rows that pair a method with a wrong one on purpose.
 - Which methods the phone may call beyond chats, reads, its session and the
-  agent list is not in a source above: rows D1 and D2 hold the policy's
+  agent list is not in a source above: rows D1 to D3 hold the policy's
   answer until they are signed.
 
 ## Requirements
 
 - **OPHONE-001**: A phone acts only while its credential and its signed purpose agree on owner, organization, membership, gateway and credential, its remembered receiver is the purpose's and agrees on owner, organization and credential and is active, the purpose names this gateway, and the gateway is in the purpose's organization.
   Required scenarios: current-linkage, broken-linkage, inactive-receiver, foreign-organization
-- **OPHONE-002**: A phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, and listing and making projects follow rows D1 and D2.
+- **OPHONE-002**: A phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, listing and making projects follow rows D1 and D2, and the gateway's health and reach follow D3.
   Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
 - **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
   Required scenarios: starts-in-ask, no-linked-files, never-remembers
@@ -61,6 +61,7 @@ Saurav's sign-off.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | the owner's phone | `channel.list` | the owner's gateway | `conversation.write` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
 | D2 | the owner's phone | `channel.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
+| D3 | the owner's phone | `server.health`, `server.reach` | the owner's gateway | `server.read` | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
 
 ## Plan
 
