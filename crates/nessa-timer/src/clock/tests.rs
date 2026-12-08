@@ -129,3 +129,10 @@ async fn a_timeout_ends_a_future_that_spends_its_whole_budget() {
         Err(Elapsed(()))
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_huge_period_waits_far_instead_of_overflowing() {
+    assert_eq!(timeout(Duration::MAX, async { 1 }).await, Ok(1));
+    let far = sleep(Duration::MAX);
+    assert!(far.deadline() > now() + Duration::from_secs(86_400 * 365));
+}

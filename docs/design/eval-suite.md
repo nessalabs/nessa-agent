@@ -440,8 +440,8 @@ cache has its own key (`eval-binary`). The world finds it at
 `target/eval-binary/debug/nessa`, or at `NESSA_EVAL_BINARY`. The `eval`
 feature of `nessa-server` turns on `nessa-eval-control/active`, which turns on
 `nessa-timer/sim-clock`; the crates that call `nessa-eval-control` (the store
-statements in `nessa-sql`, the agent launch in `nessa-sdk`) then run its
-active code. `nessa-mcp` is built in the same command, so it gets `sim-clock`
+statements in `nessa-sql`, the agent environment in `nessa-server`'s
+composition) then run its active code. `nessa-mcp` is built in the same command, so it gets `sim-clock`
 too, but it starts no control reader and so runs on real time. The eval-world
 action builds it when its `eval-binary` input is set; the nightly and chaos
 tiers set it.

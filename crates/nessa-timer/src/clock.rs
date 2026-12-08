@@ -85,7 +85,7 @@ impl Sleep {
     pub fn is_elapsed(&self) -> bool {
         #[cfg(feature = "sim-clock")]
         {
-            self.inner.is_elapsed() || now() >= self.deadline + self.armed.stretch()
+            self.inner.is_elapsed() || now() >= later(self.deadline, self.armed.stretch())
         }
         #[cfg(not(feature = "sim-clock"))]
         self.inner.is_elapsed()
@@ -213,6 +213,14 @@ pub struct Interval {
 }
 
 #[cfg(feature = "runtime")]
+pub(crate) fn later(from: Instant, by: Duration) -> Instant {
+    from.checked_add(by).unwrap_or_else(|| from + FAR)
+}
+
+#[cfg(feature = "runtime")]
+const FAR: Duration = Duration::from_secs(86_400 * 365 * 30);
+
+#[cfg(feature = "runtime")]
 fn monotonic_offset() -> Duration {
     #[cfg(feature = "sim-clock")]
     {
@@ -275,7 +283,7 @@ impl Interval {
 
     /// Ticks next one period from now.
     pub fn reset(&mut self) {
-        self.reset_at(now() + self.period);
+        self.reset_at(later(now(), self.period));
     }
 
     /// Ticks next at once.
@@ -285,7 +293,7 @@ impl Interval {
 
     /// Ticks next `after` from now.
     pub fn reset_after(&mut self, after: Duration) {
-        self.reset_at(now() + after);
+        self.reset_at(later(now(), after));
     }
 
     /// Ticks next at `deadline`.
@@ -324,7 +332,7 @@ pub fn now() -> Instant {
 /// Resolves once `period` has passed on the runtime's clock.
 #[cfg(feature = "runtime")]
 pub fn sleep(period: Duration) -> Sleep {
-    Sleep::until(now() + period)
+    Sleep::until(later(now(), period))
 }
 
 /// Resolves once the runtime's clock reaches `deadline`.
@@ -336,7 +344,7 @@ pub fn sleep_until(deadline: Instant) -> Sleep {
 /// Runs `fut` until `period` has passed on the runtime's clock.
 #[cfg(feature = "runtime")]
 pub fn timeout<F: IntoFuture>(period: Duration, fut: F) -> Timeout<F::IntoFuture> {
-    timeout_at(now() + period, fut)
+    timeout_at(later(now(), period), fut)
 }
 
 /// Runs `fut` until the runtime's clock reaches `deadline`.

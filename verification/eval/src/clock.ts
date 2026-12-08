@@ -10,9 +10,9 @@ export function acknowledging(
     ...spec,
     env: { ...spec.env, NESSA_EVAL_CONTROL: control.dir, NESSA_EVAL_PROCESS: spec.name },
     async ready(child, abort) {
-      await spec.ready(child, abort)
       const participant = { name: spec.name, child }
       control.register(participant)
+      await spec.ready(child, abort)
       const ack = await control.caughtUp(participant, abort)
       const lacking = features.filter((feature) => !ack.features.includes(feature))
       if (lacking.length > 0)

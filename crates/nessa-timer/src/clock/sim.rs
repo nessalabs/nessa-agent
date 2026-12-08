@@ -137,7 +137,7 @@ impl Armed {
     }
 
     pub(crate) fn real_deadline(&self, deadline: Instant) -> Instant {
-        (deadline + self.stretch)
+        super::later(deadline, self.stretch)
             .checked_sub(self.used)
             .unwrap_or_else(Instant::now)
     }

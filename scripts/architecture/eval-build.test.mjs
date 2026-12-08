@@ -55,6 +55,26 @@ test("only a feature named eval turns on the active control or the sim clock", (
   )
 })
 
+test("the guard also reads the eval features of nessa-server and nessa-sql, table-form dependencies and grouped imports", () => {
+  assert.equal(
+    cargoFailures("src-tauri/Cargo.toml", '[features]\ndefault = ["nessa-sql/eval"]\n')
+      .length,
+    1,
+  )
+  assert.equal(
+    cargoFailures(
+      "crates/a/Cargo.toml",
+      '[dependencies.nessa-timer]\npath = "../nessa-timer"\nfeatures = ["sim-clock"]\n',
+    ).length,
+    1,
+  )
+  assert.equal(
+    simWriterFailures("crates/a/src/lib.rs", "use nessa_timer::clock::{now, sim};")
+      .length,
+    1,
+  )
+})
+
 test("only the eval-world action builds nessa-server with eval", () => {
   const build =
     "cargo build -p nessa-server --features nessa-server/terminals,nessa-server/eval"

@@ -334,8 +334,6 @@ pub fn start(folder: &Path, process: &str) -> Result<Running, StartError> {
         written: None,
     };
     reader.poll().map_err(StartError::Folder)?;
-    *slot = Some(live);
-    drop(slot);
     let stop = Arc::new(AtomicBool::new(false));
     let stopping = stop.clone();
     let thread = std::thread::Builder::new()
@@ -349,6 +347,8 @@ pub fn start(folder: &Path, process: &str) -> Result<Running, StartError> {
             }
         })
         .map_err(StartError::Folder)?;
+    *slot = Some(live);
+    drop(slot);
     Ok(Running {
         stop,
         thread: Some(thread),

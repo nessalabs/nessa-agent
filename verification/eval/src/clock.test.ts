@@ -15,6 +15,9 @@ const fixture =
   process.env.NESSA_EVAL_FIXTURE ??
   join(repoRoot, "target/eval-binary/debug/eval-clock-fixture")
 
+if (process.env.NESSA_EVAL_FIXTURE !== undefined && !existsSync(fixture))
+  throw new Error(`NESSA_EVAL_FIXTURE names ${fixture}, which does not exist`)
+
 const skip =
   process.platform === "win32"
     ? "the world runs on Linux and macOS"

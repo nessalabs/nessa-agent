@@ -2,7 +2,12 @@ export const EVAL_ACTION = ".github/actions/eval-world/action.yml"
 
 const CONTROL_CRATE = "crates/nessa-eval-control/Cargo.toml"
 
-const EVAL_ONLY = ["nessa-eval-control/active", "nessa-timer/sim-clock"]
+const EVAL_ONLY = [
+  "nessa-eval-control/active",
+  "nessa-timer/sim-clock",
+  "nessa-server/eval",
+  "nessa-sql/eval",
+]
 
 function featureTable(text) {
   const start = text.search(/^\[features\]\s*$/m)
@@ -26,9 +31,17 @@ export function cargoFailures(path, text) {
         )
   }
   for (const [crate, feature] of EVAL_ONLY.map((entry) => entry.split("/")))
-    for (const match of text.matchAll(
-      new RegExp(`^${crate}\\s*=\\s*\\{[^}]*features\\s*=\\s*\\[([^\\]]*)\\]`, "gm"),
-    ))
+    for (const match of [
+      ...text.matchAll(
+        new RegExp(`^${crate}\\s*=\\s*\\{[^}]*features\\s*=\\s*\\[([^\\]]*)\\]`, "gm"),
+      ),
+      ...text.matchAll(
+        new RegExp(
+          `^\\[(?:[a-z-]+\\.)?dependencies\\.${crate}\\][^[]*?^features\\s*=\\s*\\[([^\\]]*)\\]`,
+          "gms",
+        ),
+      ),
+    ])
       if (match[1].includes(`"${feature}"`))
         failures.push(
           `${path}: depends on ${crate} with ${feature} always on; only a feature named eval may turn it on`,
@@ -47,7 +60,7 @@ const SIM_OWNERS = ["crates/nessa-timer/", "crates/nessa-eval-control/"]
 
 export function simWriterFailures(path, text) {
   if (SIM_OWNERS.some((owner) => path.startsWith(owner))) return []
-  return /\bclock::sim\b/.test(text)
+  return /\bclock::(?:sim\b|\{[^}]*\bsim\b)/.test(text)
     ? [
         `${path}: names nessa_timer::clock::sim; only nessa-eval-control moves the sim clock`,
       ]
