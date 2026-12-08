@@ -8,15 +8,10 @@
  */
 import { channelRules } from "@nessa/client"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
-import { channelOf, channelStartsOn } from "../../application/workspace-state"
+import { channelOf, gatewayStartsOn } from "../../application/workspace-state"
 import type { Channel } from "../../model/workspace-index"
 import { homeGateway } from "../../model/project-join"
-import {
-  DEFAULT_CHANNEL_ID,
-  LOCAL_GATEWAY_ID,
-  parseQualifiedId,
-  qualifyEntityId,
-} from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import {
   placeTransition,
   settledPlace,
@@ -211,13 +206,7 @@ function runStep(
         throw new ChannelCreationError("unavailable")
       const identity = await cloudPlaces.identity()
       const model =
-        root.defaults?.model ??
-        (root.agents
-          ? undefined
-          : channelStartsOn(
-              getState().workspace,
-              qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID),
-            ))
+        root.defaults?.model ?? gatewayStartsOn(getState().workspace, gatewayId)
       if (!model) throw new ChannelCreationError("invalid")
       const twin = await channels.create(
         {
