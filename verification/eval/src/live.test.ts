@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, test } from "node:test"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, type Person } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
@@ -24,6 +26,7 @@ test(
 
 describe("a live world", { skip: noGateway }, () => {
   test("people the check names sign in with their own credentials; a gateway restart closes their clients and the next ask reaches the new run", async () => {
+    let appAfter: Awaited<ReturnType<Person["app"]>> | undefined
     const world = await startWorld(
       {
         needs: ["world.local"],
@@ -48,8 +51,12 @@ describe("a live world", { skip: noGateway }, () => {
       const owner = await world.person("owner").client()
       assert.notEqual((await owner.auth.session()).principalId, session.principalId)
       assert.equal(await ada.client(), before)
+      const appBefore = await world.person("owner").app()
       await world.server.restart({ env: { RUST_LOG: "warn" } })
       assert.equal(before.connectionState.status, "closed")
+      assert.equal(appBefore.connectionState.status, "closed")
+      appAfter = await world.person("owner").app()
+      assert.notEqual(appAfter, appBefore)
       const after = await ada.client()
       assert.notEqual(after, before)
       assert.equal((await after.auth.session()).principalId, principalOf("ada"))
@@ -60,6 +67,7 @@ describe("a live world", { skip: noGateway }, () => {
       const report = await world.stop()
       assert.deepEqual(report.problems, [])
     }
+    assert.equal(appAfter?.connectionState.status, "closed")
   })
 
   test(
@@ -95,10 +103,98 @@ describe("a live world", { skip: noGateway }, () => {
           (error) =>
             error instanceof NotReachedError && error.missing.includes("people.window"),
         )
+        await assert.rejects(
+          world.person("ada").app(),
+          (error) =>
+            error instanceof NotReachedError && error.missing.includes("people.window"),
+        )
       } finally {
         const report = await world.stop()
         assert.deepEqual(report.problems, [])
       }
     },
   )
+  test(
+    "a chat the owner starts through the app shows in the owner's window; one started with the owner credential does not",
+    { skip: noWindow },
+    async () => {
+      const world = await startWorld(
+        {
+          needs: ["world.local", "agent.mock", "world.window.chromium"],
+          gateway: gateway.local(),
+          agents: { codex: { kind: "codex", native: false } },
+        },
+        systemWorldDependencies(),
+      )
+      try {
+        const owner = world.person("owner")
+        const app = await owner.app()
+        assert.equal(await owner.app(), app)
+        const admin = await owner.client()
+        assert.notEqual(
+          (await app.auth.session()).principalId,
+          (await admin.auth.session()).principalId,
+        )
+        const shown = await app.conversation.create({ agent: "codex" })
+        await app.conversation.submit(
+          app.conversation.prepare(shown.conversationId, "from the app"),
+        )
+        const hidden = await admin.conversation.create({ agent: "codex" })
+        await admin.conversation.submit(
+          admin.conversation.prepare(hidden.conversationId, "from the credential"),
+        )
+        const window = await owner.window()
+        await window.page.getByText("from the app").first().waitFor({ timeout: 30_000 })
+        assert.equal(await window.page.getByText("from the credential").count(), 0)
+      } finally {
+        const report = await world.stop()
+        assert.deepEqual(report.problems, [])
+      }
+    },
+  )
+  test("a world's mock agent plays the turn a check queued, records its frames, and a second connection of the owner is its own", async () => {
+    const world = await startWorld(
+      {
+        needs: ["world.local", "agent.mock"],
+        gateway: gateway.local(),
+        agents: { codex: { kind: "codex", native: false } },
+      },
+      systemWorldDependencies(),
+    )
+    try {
+      const owner = world.person("owner")
+      const client = await owner.client()
+      const second = await owner.connect()
+      assert.notEqual(second, client)
+      const agent = world.agent("codex")
+      await agent.queueTurn({
+        steps: [{ do: "text", chunks: ["queued ", "reply"] }, { do: "end" }],
+      })
+      await assert.rejects(agent.queueTurn({ steps: [] }), /has not played/)
+      const created = await client.conversation.create({ agent: "codex" })
+      const prepared = client.conversation.prepare(created.conversationId, "hello")
+      await client.conversation.submit(prepared)
+      const deadline = Date.now() + 60_000
+      let said = ""
+      while (Date.now() < deadline) {
+        const view = await second.conversation.read(created.conversationId)
+        said = JSON.stringify(view.messages)
+        if (said.includes("queued reply")) break
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+      assert.match(said, /queued reply/)
+      const config = JSON.parse(
+        readFileSync(join(world.gateway?.namespace ?? "", "config.json"), "utf8"),
+      )
+      assert.ok(Object.hasOwn(config.agents.runtimes, "codex"))
+      const frames = await agent.frames()
+      assert.ok(frames.some((frame) => frame.direction === "received"))
+      assert.ok(frames.some((frame) => frame.direction === "sent"))
+      await agent.queueTurn({ steps: [{ do: "end" }] })
+      await assert.rejects(agent.holdTool("Read"), /did not declare agent\.hold/)
+    } finally {
+      const report = await world.stop()
+      assert.deepEqual(report.problems, [])
+    }
+  })
 })

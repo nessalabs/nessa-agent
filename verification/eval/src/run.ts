@@ -36,6 +36,7 @@ import { type Engine, ENGINES, isEngine, readAreaPlan } from "./tiers.ts"
 import { readWorkspace } from "../../../scripts/ci-plan.mjs"
 import { realTimer, type Timer } from "./time.ts"
 import {
+  checkDeclaration,
   impliedNeeds,
   startWorld,
   stopWorldsOnInterrupt,
@@ -167,6 +168,18 @@ export function unmatchedOnly(
   return only.filter(
     (filter) => !isArea(filter) && !entries.some((entry) => matchesOnly(entry, [filter])),
   )
+}
+
+function declarationMistake(check: Check): CheckResult | undefined {
+  try {
+    checkDeclaration({ ...check.world, needs: check.needs })
+    return undefined
+  } catch (error) {
+    return {
+      status: "failed",
+      message: `the check's world is declared wrong: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
 }
 
 function needsOf(check: Check) {
@@ -364,6 +377,9 @@ async function runOne(
   const spent = started - (areaStarted.get(entry.area) as number)
   const over = overBudget(entry, spent)
   if (over) return everyCase(check, over).map(tagged(0))
+  const declared = declarationMistake(check)
+  if (declared !== undefined)
+    return everyCase(check, declared).map(tagged(dependencies.seconds() - started))
   const absent = missing(needsOf(check), presence(dependencies.absence))
   if (absent.length > 0)
     return everyCase(check, { status: "notReached", missing: absent }).map(

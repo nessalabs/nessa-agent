@@ -49,7 +49,13 @@ function variant(
     prepare: async (context) => {
       disposed.contexts?.push(context)
       return {
-        gateway: { url, ownerTokenFile: tokenFile, directory: scratch },
+        gateway: {
+          url,
+          ownerTokenFile: tokenFile,
+          appTokenFile: tokenFile,
+          directory: scratch,
+          namespace: scratch,
+        },
         records: { records: [], rows: async () => [] },
         dispose: async () => {
           disposed.count += 1
@@ -260,6 +266,93 @@ describe("eval world", { skip: worldless }, () => {
     assert.equal(activeWorlds().length, before)
   })
 
+  test("agent declarations are checked before the world creates anything: two agents of one kind, agents with no gateway, and kinds whose mock is not launched yet", async () => {
+    const disposed = { count: 0, contexts: [] as ProcessContext[] }
+    const noMock = {
+      ...withLocal,
+      capabilities: {
+        ...withLocal.capabilities,
+        packageRoot: () => ({ error: "not installed" }),
+      },
+    }
+    for (const mistake of [
+      startWorld({ needs: ["world.window.chromium"] }, noMock),
+      startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed),
+          agents: {
+            a: { kind: "codex", native: false },
+            b: { kind: "codex", native: false },
+          },
+        },
+        noMock,
+      ),
+      startWorld({ needs: [], agents: { a: { kind: "codex", native: false } } }, noMock),
+    ])
+      await assert.rejects(mistake, (error) => !(error instanceof NotReachedError))
+    await assert.rejects(
+      startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed),
+          agents: {
+            a: { kind: "codex", native: false },
+            b: { kind: "codex", native: false },
+          },
+        },
+        withLocal,
+      ),
+      /both codex/,
+    )
+    await assert.rejects(
+      startWorld(
+        { needs: [], agents: { a: { kind: "codex", native: false } } },
+        withLocal,
+      ),
+      /agents run on a gateway/,
+    )
+    await assert.rejects(
+      startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed),
+          agents: { a: { kind: "claude", native: false } },
+        },
+        withLocal,
+      ),
+      (error) =>
+        error instanceof NotReachedError && error.missing.includes("agent.mock.claude"),
+    )
+    assert.equal(disposed.contexts.length, 0)
+  })
+
+  test("a world's agents get a control folder under its root and a launch of the pinned mock, handed to the gateway it prepares", async () => {
+    const disposed = { count: 0, contexts: [] as ProcessContext[] }
+    const world = await startWorld(
+      {
+        needs: [],
+        gateway: variant([], disposed),
+        agents: { codex: { kind: "codex", native: false } },
+      },
+      withLocal,
+    )
+    try {
+      const [launch] = disposed.contexts[0].agents ?? []
+      assert.equal(launch.name, "codex")
+      assert.equal(launch.control, join(world.root, "agents", "codex"))
+      assert.ok(existsSync(launch.control))
+      assert.equal(launch.command, process.execPath)
+      assert.match(launch.stagedRuntime[0] ?? "", /mock-codex\.js$/)
+      assert.deepEqual(launch.args.slice(0, 3), ["acp", "--control", launch.control])
+      assert.equal(launch.model, "gpt-5.6-terra")
+      assert.equal(world.agent("codex").kind, "codex")
+      assert.throws(() => world.agent("claude"), /no agent named claude/)
+    } finally {
+      await world.stop()
+    }
+  })
+
   test("a window asked of a world that declared none is a mistake in the check, not a capability not reached", async () => {
     const world = await startWorld(
       { needs: [], gateway: variant([], { count: 0 }) },
@@ -354,14 +447,23 @@ describe("eval build selection", () => {
 })
 
 describe("the world's clock", () => {
-  test("a warp asked to reach agents or windows is not reached, since only the gateway acknowledges", async () => {
+  test("a warp asked to reach agents or windows is not reached, since only the gateway acknowledges, whatever is built", async () => {
+    const nothingBuilt = {
+      ...dependencies,
+      capabilities: {
+        ...systemCapabilityEnv(),
+        gatewayBinary: () => ({ path: "/nonexistent/nessa", found: false }),
+        exists: () => false,
+      },
+    }
     await assert.rejects(
       startWorld(
         { needs: [], clock: { kind: "sim", reaches: "gateway+agents" } },
-        dependencies,
+        nothingBuilt,
       ),
       (error: unknown) =>
         error instanceof NotReachedError &&
+        error.missing.length === 0 &&
         /agents and windows do not acknowledge it yet/.test(error.reason ?? ""),
     )
   })

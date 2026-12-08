@@ -13,7 +13,6 @@ import type {
   RuleId,
   WorldShape,
 } from "./api.ts"
-import { agentFault } from "./agents.ts"
 import { faultCapability, seededRandom } from "./chaos.ts"
 import { realTimer } from "./time.ts"
 import { checkRule, checkScenario } from "./junit.ts"
@@ -151,7 +150,6 @@ export async function applyFault(
     await owned.restart(name)
     return `${fault} ${name}`
   }
-  if (fault === "agentCrash" || fault === "agentHang") agentFault(fault)
   const { faults, clock } = context.world
   switch (fault) {
     case "proxyDelay": {
