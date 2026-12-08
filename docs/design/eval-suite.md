@@ -256,7 +256,10 @@ const world = await World.start({
   start", and a process found alive at the end fails the run even after it is
   cleaned up. The legacy bridge gives each old runner its own root and sets
   `TMPDIR` to it, so a gateway an old runner starts with a cleared environment
-  is still found by the sweep.
+  is still found by the sweep. A process the product keeps on purpose past
+  its parent and records (the gateway's terminal helper, under a `kept`
+  folder in the gateway directory) is ended with that parent when the world
+  stops, through the spec's `leaves()`, and is not a leak; a restart leaves it.
 - **Exits.** After the world asks a process to stop, an exit by a signal the
   world sent, or with status 0, is planned. Any other exit fails the run,
   including a non-zero exit after SIGTERM. Processes start only through

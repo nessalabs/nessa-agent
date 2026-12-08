@@ -263,7 +263,20 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       }
     }
     processes.signalGroup(child.pid, "SIGKILL")
+    await endLeft(owner)
     owner.state = "stopped"
+  }
+
+  const endLeft = async (owner: Resource) => {
+    const kept = new Set(owner.spec.leaves?.() ?? [])
+    const ours = () => left().filter((entry) => kept.has(entry.pid))
+    if (ours().length === 0) return
+    for (const entry of ours()) processes.signal(entry.pid, "SIGTERM")
+    const deadline = timer.now() + (owner.spec.graceMs ?? graceMs)
+    while (ours().length > 0 && timer.now() < deadline) await timer.sleep(25)
+    for (const entry of ours()) processes.signal(entry.pid, "SIGKILL")
+    const killDeadline = timer.now() + killWaitMs
+    while (ours().length > 0 && timer.now() < killDeadline) await timer.sleep(25)
   }
 
   const sweep = async () => {

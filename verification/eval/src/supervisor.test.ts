@@ -291,6 +291,20 @@ describe(
       nothingLeft(supervisor)
     })
 
+    test("a process the gateway keeps on purpose and records is ended with it, not reported as a leak", async () => {
+      const pidFile = join(scratch, "kept.pid")
+      const supervisor = newSupervisor()
+      const gateway = node("gateway", ESCAPER, { DETACH: "yes", PID_FILE: pidFile })
+      await supervisor.start([
+        { ...gateway, leaves: () => [Number(readFileSync(pidFile, "utf8"))] },
+      ])
+      const kept = Number(readFileSync(pidFile, "utf8"))
+      assert.ok(alive(kept))
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
+      assert.ok(!alive(kept))
+      nothingLeft(supervisor)
+    })
+
     test(
       "LeakFails: a grandchild with an empty environment in its own session is found by its cwd under the world root",
       { skip: process.platform !== "linux" && "cwd is read from /proc on Linux only" },
