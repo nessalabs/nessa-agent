@@ -1,0 +1,1549 @@
+[
+  {
+    "path": "scripts/agent-launch/pinned-agents.test.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (pinned agents launch) (deleted in final: files outside its area's list name it)",
+    "note": "AMBIGUOUS: agent-launch.yml:46; launches real pinned agents"
+  },
+  {
+    "path": "scripts/chaos-prerequisites.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval CI self-test",
+    "note": "tests the chaos workflow guard"
+  },
+  {
+    "path": "scripts/conversation-smoke/claude-acp-fixture.mjs",
+    "kind": "stand-in",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/conversation-smoke/evidence.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/conversation-smoke/reviews.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/conversation-smoke/runtime.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/conversation-smoke/tiny-png.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-app-host.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "native story in eval/desktop (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-app-package.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "native story in eval/desktop (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-build.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval core native build resolve (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-evidence.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-fixture.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval/desktop fixture (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-processes.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval core process cleanup (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-provider.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents (native lane)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-smoke-webdriver.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval core native driver (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/native-window-smoke.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "native story in eval/desktop (deleted in final: files outside its area's list name it)",
+    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
+  },
+  {
+    "path": "scripts/desktop/updater-harness.mjs",
+    "kind": "starter",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (upgrade) (deleted in final: files outside its area's list name it)",
+    "note": "AMBIGUOUS: release tooling"
+  },
+  {
+    "path": "scripts/e2e-verdict.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core verdict"
+  },
+  {
+    "path": "scripts/e2e-verdict.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/README.md",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval/README (mock-agents)"
+  },
+  {
+    "path": "scripts/mcp-test-server/acp-launch-recorder.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/acp-recorder.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/acp-recorder.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with acp-recorder.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/capture-http.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval/desktop fixture capture (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/evidence.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with evidence.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/fixtures/codex-config.expected.json",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents fixtures"
+  },
+  {
+    "path": "scripts/mcp-test-server/fixtures/codex-config.toml",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents fixtures"
+  },
+  {
+    "path": "scripts/mcp-test-server/fixtures/http-frames.json",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents fixtures"
+  },
+  {
+    "path": "scripts/mcp-test-server/http-server.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval/desktop HTTP MCP fake (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/live-check.mjs",
+    "kind": "runner",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "live-lane story in eval/turns (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/local-gateway.d.mts",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with local-gateway.mjs"
+  },
+  {
+    "path": "scripts/mcp-test-server/local-gateway.mjs",
+    "kind": "starter",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture (gateway) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/local-gateway.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with local-gateway.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/panel-pin.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "eval/desktop second MCP App fixture (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios.mjs",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents scenarios"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/demo.mjs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "mock-agents scenario (demo)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/enterprise.mjs",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "mock-agents scenario (enterprise)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "mock-agents scenario (enterprise phases)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/enterprise/P2-5b.mjs",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "mock-agents scenario (enterprise phases)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/stress.mjs",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents scenario + per-area story phrases"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/stress/shared.mjs",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents scenario + per-area story phrases",
+    "note": "split out of its parent file: the stress scenario's phrases, sayings and turns used by more than one area, or by a file deleted last; merged by scenarios/stress.mjs"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/text-reply.json",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents scenario"
+  },
+  {
+    "path": "scripts/mcp-test-server/scenarios/window.json",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents scenario"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-agent.mjs",
+    "kind": "stand-in",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-agent.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with scripted-agent.mjs; mock-agents/eval self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-frames.mjs",
+    "kind": "stand-in",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents (frames)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-frames.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with scripted-frames.mjs; mock-agents/eval self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-model.mjs",
+    "kind": "fake",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents model provider"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-model.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with scripted-model.mjs; mock-agents/eval self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-scenario.mjs",
+    "kind": "stand-in",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents (scenario rule)"
+  },
+  {
+    "path": "scripts/mcp-test-server/scripted-scenario.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with scripted-scenario.mjs; mock-agents/eval self-test"
+  },
+  {
+    "path": "scripts/mcp-test-server/server.mjs",
+    "kind": "fake",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core mock MCP server (mcptest) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/server.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with server.mjs; mock-agents/eval self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "scripts/mcp-test-server/stress-scenario.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents self-test (scenarios/stress.mjs)"
+  },
+  {
+    "path": "scripts/mcp-test-server/version-review.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents self-test"
+  },
+  {
+    "path": "scripts/smoke-auth.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (local auth lifecycle) (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "scripts/smoke-windows-private-files.ts",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (Windows lane) (deleted in final: files other areas delete still import it)",
+    "note": "AMBIGUOUS: Windows-only runtime check"
+  },
+  {
+    "path": "verification/README.md",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval/README + area READMEs",
+    "note": "doc for old harness"
+  },
+  {
+    "path": "verification/conversation/user-flow-ordering.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/conversation/user-flow-ordering.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/CHECKLIST.md",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval/README + area READMEs",
+    "note": "doc for old harness"
+  },
+  {
+    "path": "verification/desktop/MANUAL-CI.md",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval/README + area READMEs",
+    "note": "doc for old harness"
+  },
+  {
+    "path": "verification/desktop/evidence/**",
+    "kind": "fixture",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core evidence store (PR evidence store)",
+    "note": "AMBIGUOUS: PR evidence, not tests; links from merged PRs point here",
+    "open": true
+  },
+  {
+    "path": "verification/desktop/fixtures/app-review/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/app-review/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/approval-deadline/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/approval-deadline/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/aws-setup/index.html",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "fixture page in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/aws-setup/main.tsx",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "fixture page in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/cost-limits/index.html",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "fixture page in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/cost-limits/main.tsx",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "fixture page in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/message-sync/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/message-sync/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/mode-publication/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/mode-publication/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/native-hooks-on/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/native-hooks-on/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/native-hooks-on/vite.config.ts",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/panel-list-follow/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/panel-list-follow/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/panel.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/provider-sign-in/panel.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/published-files/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/published-files/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/sandbox-probes/index.html",
+    "kind": "fixture",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "fixture page in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/settings-action-owners/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/settings-action-owners/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-notes/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-notes/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-unreadable/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/transcript-unreadable/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/turn-outcomes/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/turn-outcomes/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/usage-limit/index.html",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/usage-limit/main.tsx",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/user-attachments/index.html",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/fixtures/user-attachments/main.tsx",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/page-lines.md",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval/README + area READMEs",
+    "note": "doc for old harness"
+  },
+  {
+    "path": "verification/desktop/resource-read-evidence.md",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval/README + area READMEs",
+    "note": "doc for old harness"
+  },
+  {
+    "path": "verification/desktop/scripts/aws-setup-shots.mjs",
+    "kind": "check",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "shot story in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/conversation-chaos.mjs",
+    "kind": "runner",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "eval core chaos runner (seeded actions over World)"
+  },
+  {
+    "path": "verification/desktop/scripts/conversation-stress.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core runner + per-area stories"
+  },
+  {
+    "path": "verification/desktop/scripts/drag.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/enterprise-chaos.mjs",
+    "kind": "runner",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "eval/enterprise chaos story over chaos actions"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/acp-recording.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core recorder (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/app-policy.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/apps.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/aws-setup-fixture.mjs",
+    "kind": "helper",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/browser.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core browser driver (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/browser.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/browser.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/chaos-plan.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core chaos plan (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/chaos-plan.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/chaos-plan.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/cli.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core CLI/result (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/cli.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/cli.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/cloud-box-host.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/compare.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core perf compare (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/compare.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/compare.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/dev-server.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core page/dev server (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
+    "kind": "helper",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-boat.mjs",
+    "kind": "fake",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-cloudflared.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-github.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-host.mjs",
+    "kind": "fake",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture (fake desktop host) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-model-provider.mjs",
+    "kind": "fake",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-otlp.mjs",
+    "kind": "fake",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "World fixture in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/fake-realtime.mjs",
+    "kind": "fake",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "World fixture in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/form-browser.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core form browser (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/gateway-namespace.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture (namespace) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/gateway-stack.mjs",
+    "kind": "starter",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture (gateway + client) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/gateway-stack.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/gateway-stack.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/gateway-view.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core view reader (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/gateway-view.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/gateway-view.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/lifetime-snapshot.d.mts",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core fixture reader (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/lifetime-snapshot.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core fixture reader (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/mode-content.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core view compare (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/mode-content.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/mode-content.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/open-failure-evidence.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/open-failure-evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/open-failure-evidence.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/page-lines.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core page diagnostics (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/page-lines.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/page-lines.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/perf.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core perf sampler (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/perf.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/perf.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/replica-pair.mjs",
+    "kind": "starter",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture (replica pair) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/resource-read-evidence.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/resource-read-modules.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/resource-read-observer.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/run-all-args.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core runner args (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/run-authority.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture (run authority) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/run.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core story runner (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/safe-area.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core safe-area sampler (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/scripted-evidence.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core evidence/verdict (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/scripted-evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/scripted-evidence.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/see-through.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core cover sampler (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/seeded-random.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core seeded random (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/selectors.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core selectors (or per-area page objects) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/selectors.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/selectors.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/selectors/desktop.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "page objects in eval/desktop (deleted in final: files other areas delete still import it)",
+    "note": "split out of its parent file: selectors only desktop files use"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/selectors/turns.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "page objects in eval/turns (deleted in final: files other areas delete still import it)",
+    "note": "split out of its parent file: selectors only turns files use"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/server-cache.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core self-test (server.mjs dev-server cache) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/server.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core page/dev server (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/server.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/server.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/settings-pages.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core settings page object (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/settings-tabs.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/setup-vault.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core self-test (vault.mjs) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/shape-sampler.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core frame sampler (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/shape-sampler.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/shape-sampler.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-close.mjs",
+    "kind": "helper",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "helper in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-conversation.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core conversation helpers (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-conversation.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-conversation.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-fixtures.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture loader (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-fixtures.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-fixtures.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-followers.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core follower clients (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-followers.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-followers.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-groups.mjs",
+    "kind": "helper",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "helper in eval/enterprise (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-input-files.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-list-reviews.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted (no importer: dead code)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-list-reviews.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-list-reviews.mjs; eval core self-test"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-paired-catalogue.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-plan.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core plan/knobs (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-plan.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-plan.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-profile.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "mock-agents profile (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-profile.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-profile.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-restart.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core restart observation (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-restart.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-restart.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-review-answers.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core wait (review answers) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-review-answers.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-review-answers.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-run.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core runner (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-run.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-run.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-shared.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core wait + shared helpers (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-shared/issues.mjs",
+    "kind": "helper",
+    "area": "issues",
+    "phase": "final",
+    "replacement": "helper in eval/issues (deleted in final: files other areas delete still import it)",
+    "note": "split out of its parent file: stress helpers only issues files use"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-step-evidence.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core evidence (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-step-evidence.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-step-evidence.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-steps.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core story loader (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-steps.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/stress-steps.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/stress-upgrade.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/vault.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "World fixture (vault unlock) (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/voice-fixture-evidence.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/workspace.mjs",
+    "kind": "helper",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core window page object (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/workspace.test.mjs",
+    "kind": "unit-test-of-harness",
+    "area": "core",
+    "phase": "final",
+    "replacement": "deleted with lib/workspace.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/mcp-apps.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "verification/desktop/scripts/perf-budget.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "perf story in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/run-all.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core runner (area selection)"
+  },
+  {
+    "path": "verification/desktop/scripts/scripted-e2e.mjs",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "eval core runner (signed-out scripted lane)"
+  },
+  {
+    "path": "verification/desktop/scripts/smoke.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (smoke) (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/gatewayPairing.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/issue.mjs",
+    "kind": "step",
+    "area": "issues",
+    "phase": "final",
+    "replacement": "story in eval/issues (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/leaderKill.mjs",
+    "kind": "step",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "story in eval/enterprise (two-replica pair story) (deleted in final: files outside its area's list name it)",
+    "note": "pair step (two-replica.mjs)"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
+    "kind": "step",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/stress-steps/reply.mjs",
+    "kind": "step",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/desktop/scripts/turn-outcomes.mjs",
+    "kind": "check",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "story in eval/turns (deleted in final: files outside its area's list name it)"
+  },
+  {
+    "path": "verification/desktop/scripts/two-replica.mjs",
+    "kind": "runner",
+    "area": "enterprise",
+    "phase": "final",
+    "replacement": "eval/enterprise pair-story runner"
+  },
+  {
+    "path": "verification/desktop/scripts/widgets.mjs",
+    "kind": "check",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
+  },
+  {
+    "path": "verification/eval/legacy/**",
+    "kind": "runner",
+    "area": "core",
+    "phase": "final",
+    "replacement": "nothing: the bridge to old runners ends with the last legacy.json",
+    "note": "deleted by the pull request that empties the last legacy.json; scripts/architecture/eval-old-places.mjs enforces it",
+    "open": true
+  },
+  {
+    "path": "verification/hook-behavior/hook_cmd.py",
+    "kind": "fixture",
+    "area": "turns",
+    "phase": "final",
+    "replacement": "eval/turns fixture (deleted in final: files outside its area's list name it)",
+    "note": "AMBIGUOUS: crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs reads hook_cmd.py"
+  }
+]

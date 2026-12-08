@@ -20,7 +20,8 @@ import { join } from "node:path"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { css, publishedFiles as ui } from "./lib/selectors.mjs"
+import { css } from "./lib/selectors.mjs"
+import { publishedFiles as ui } from "./lib/selectors/desktop.mjs"
 
 const meta = {
   name: "published-files",

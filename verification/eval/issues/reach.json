@@ -1,0 +1,5 @@
+{
+  "area": "issues",
+  "crates": ["nessa-issues"],
+  "paths": ["src/desktop/issues/**", "verification/eval/issues/**"]
+}

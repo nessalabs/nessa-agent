@@ -23,15 +23,17 @@ import { waitFor } from "../lib/gateway-stack.mjs"
 import {
   backToMain,
   closeSettings,
-  connectBox,
   explain,
   fold,
   openGateways,
   prompt,
   settled,
+} from "../lib/stress-shared.mjs"
+import {
+  connectBox,
   stackConfigPath,
   switchPlace,
-} from "../lib/stress-shared.mjs"
+} from "../lib/stress-shared/desktop.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

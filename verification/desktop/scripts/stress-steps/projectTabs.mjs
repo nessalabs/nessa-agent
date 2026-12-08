@@ -2,13 +2,12 @@ import { css, keys } from "../lib/selectors.mjs"
 import { join } from "node:path"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
+import { fold, makeChannel } from "../lib/stress-shared.mjs"
 import {
   chooseLayout,
-  fold,
-  makeChannel,
   openProjectTab,
   projectShot,
-} from "../lib/stress-shared.mjs"
+} from "../lib/stress-shared/issues.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

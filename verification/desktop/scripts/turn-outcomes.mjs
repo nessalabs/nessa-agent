@@ -14,7 +14,7 @@ import { join } from "node:path"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { turnOutcomes as ui } from "./lib/selectors.mjs"
+import { turnOutcomes as ui } from "./lib/selectors/turns.mjs"
 
 const meta = {
   name: "turn-outcomes",

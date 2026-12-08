@@ -19,7 +19,8 @@ import {
   sessionScore,
 } from "./lib/layout-shift.mjs"
 import { repoRoot, target } from "./lib/server.mjs"
-import { css, keys, names, sessionRowById } from "./lib/selectors.mjs"
+import { css, keys, names } from "./lib/selectors.mjs"
+import { sessionRowById } from "./lib/selectors/desktop.mjs"
 
 const WIDTHS = {
   phone: [390, 844],

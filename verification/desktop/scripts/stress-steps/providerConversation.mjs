@@ -1,11 +1,13 @@
 import {
-  CODEX_REVIEW,
-  OPENCODE_REVIEW,
   PROVIDER_REVIEW,
-  PROVIDER_TOOL,
   SAYS,
   STRESS,
 } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import {
+  CODEX_REVIEW,
+  OPENCODE_REVIEW,
+  PROVIDER_TOOL,
+} from "../../../../scripts/mcp-test-server/scenarios/stress/turns.mjs"
 import {
   OPENCODE_RESOURCE,
   OPENCODE_RESOURCE_TEXT,

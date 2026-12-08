@@ -1,4 +1,5 @@
-import { css, keys, names, overviewFilterKeys, storage } from "../lib/selectors.mjs"
+import { css, keys, names, storage } from "../lib/selectors.mjs"
+import { overviewFilterKeys } from "../lib/selectors/desktop.mjs"
 import { join } from "node:path"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"

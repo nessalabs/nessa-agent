@@ -1,0 +1,26 @@
+{
+  "area": "issues",
+  "stress": [
+    "issue",
+    "issueAnswer",
+    "issueBoard",
+    "issueDelivery",
+    "issueOwner",
+    "issueSidebar",
+    "needsYou",
+    "projectChats",
+    "projectTabs",
+    "turnProgress"
+  ],
+  "stressArgs": {},
+  "pair": [],
+  "checks": [
+    "verification/desktop/scripts/issue-decisions.mjs",
+    "verification/desktop/scripts/issues-board.mjs",
+    "verification/desktop/scripts/issues-github.mjs",
+    "verification/desktop/scripts/task-page-shots.mjs"
+  ],
+  "chaos": [],
+  "nested": [],
+  "placeholders": []
+}

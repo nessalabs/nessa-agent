@@ -7,7 +7,7 @@ import { main } from "./lib/run.mjs"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { agentTurn, panelTarget, startGatewayStack } from "./lib/gateway-stack.mjs"
-import { panelListFollow } from "./lib/selectors.mjs"
+import { panelListFollow } from "./lib/selectors/desktop.mjs"
 import { TEXT_REPLY_SCENARIO } from "../../../scripts/mcp-test-server/scenarios.mjs"
 
 const meta = {

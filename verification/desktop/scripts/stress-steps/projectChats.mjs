@@ -5,13 +5,8 @@ import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { projectChatWitness } from "../lib/stress-project-chats.mjs"
 import { randomUUID } from "node:crypto"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import {
-  chooseLayout,
-  makeChannel,
-  openProjectTab,
-  prompt,
-  settled,
-} from "../lib/stress-shared.mjs"
+import { makeChannel, prompt, settled } from "../lib/stress-shared.mjs"
+import { chooseLayout, openProjectTab } from "../lib/stress-shared/issues.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

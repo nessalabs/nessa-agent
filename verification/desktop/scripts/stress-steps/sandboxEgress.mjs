@@ -1,8 +1,5 @@
-import {
-  EGRESS,
-  SAYS,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { EGRESS } from "../../../../scripts/mcp-test-server/scenarios/stress/enterprise.mjs"
 import { createHash } from "node:crypto"
 import { request as plainRequest } from "node:http"
 import { join } from "node:path"

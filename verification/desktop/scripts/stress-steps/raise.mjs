@@ -1,8 +1,5 @@
-import {
-  RAISE_REVIEWS,
-  SAYS,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { RAISE_REVIEWS } from "../../../../scripts/mcp-test-server/scenarios/stress/turns.mjs"
 import { composerControls } from "../lib/selectors.mjs"
 import { raisedTurn } from "../lib/raise-evidence.mjs"
 import { readFileSync } from "node:fs"

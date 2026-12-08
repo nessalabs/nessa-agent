@@ -57,7 +57,8 @@ import {
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
 import { safeArea, safeAreaInit, summarize } from "./lib/safe-area.mjs"
-import { content, css, keys, modules, storage, zoneSaid } from "./lib/selectors.mjs"
+import { content, css, keys, storage, zoneSaid } from "./lib/selectors.mjs"
+import { modules } from "./lib/selectors/desktop.mjs"
 import {
   latestShapeFrame,
   recordShapeFrames,

@@ -22,7 +22,8 @@
 import { attempt, CannotRun, devServerOnlySteps, recordIfLeftOut } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { content, css, keys, modules, names } from "./lib/selectors.mjs"
+import { content, css, keys, names } from "./lib/selectors.mjs"
+import { modules } from "./lib/selectors/desktop.mjs"
 import {
   contentIs,
   frames,

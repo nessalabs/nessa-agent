@@ -4,7 +4,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import { INSTANCE, prompt, send, settled, sidebarParks } from "../lib/stress-shared.mjs"
+import { INSTANCE, prompt, send, settled } from "../lib/stress-shared.mjs"
+import { sidebarParks } from "../lib/stress-shared/desktop.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

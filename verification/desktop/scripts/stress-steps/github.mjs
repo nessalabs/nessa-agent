@@ -4,11 +4,8 @@ import {
   FAKE_REPOSITORY,
   GITHUB_AVATARS,
 } from "../lib/fake-github.mjs"
-import {
-  SAYS,
-  SHELL_REASON,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SHELL_REASON } from "../../../../scripts/mcp-test-server/scenarios/stress/desktop.mjs"
 import { css, keys, names } from "../lib/selectors.mjs"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"

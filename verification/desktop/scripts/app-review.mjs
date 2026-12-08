@@ -27,14 +27,8 @@ import { attempt, CannotRun } from "./lib/cli.mjs"
 import { readAppCaption } from "./lib/app-caption.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import {
-  appReview,
-  css,
-  keys,
-  names,
-  offeredLabel,
-  owningTranscriptMessage,
-} from "./lib/selectors.mjs"
+import { css, keys, names, offeredLabel } from "./lib/selectors.mjs"
+import { appReview, owningTranscriptMessage } from "./lib/selectors/desktop.mjs"
 import { frames, settled, unofferedAnswers, until } from "./lib/workspace.mjs"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"

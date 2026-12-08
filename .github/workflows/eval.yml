@@ -1,0 +1,78 @@
+name: Evaluation tiers
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "43 */6 * * *"
+    - cron: "17 3 * * *"
+    - cron: "29 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: Tier to run
+        type: choice
+        default: full
+        options: [pr, merge, full, chaos, nightly, perf]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.tier || github.event.schedule || github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+jobs:
+  plan:
+    name: Plan the tiers this trigger runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tiers: ${{ steps.tiers.outputs.tiers }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      any: ${{ steps.matrix.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: tiers
+        name: Choose the tiers from the trigger table
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          CHOSEN: ${{ inputs.tier }}
+        run: |
+          case "$EVENT|$SCHEDULE" in
+            "push|") tiers="merge" ;;
+            "schedule|43 */6 * * *") tiers="full" ;;
+            "schedule|17 3 * * *") tiers="nightly,chaos" ;;
+            "schedule|29 4 * * 0") tiers="perf" ;;
+            "workflow_dispatch|") tiers="$CHOSEN" ;;
+            *) echo "eval.yml: no tier for $EVENT $SCHEDULE" >&2; exit 1 ;;
+          esac
+          echo "tiers=$tiers" >> "$GITHUB_OUTPUT"
+      - id: matrix
+        env:
+          TIERS: ${{ steps.tiers.outputs.tiers }}
+        run: |
+          matrix="$(node verification/eval/src/tiers.ts --tier "$TIERS")"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "any=$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).include.length > 0))' "$matrix")" >> "$GITHUB_OUTPUT"
+  area:
+    name: ${{ matrix.area }} ${{ matrix.tier }} ${{ matrix.engine || '' }} ${{ matrix.shard }}
+    needs: plan
+    if: ${{ needs.plan.outputs.any == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/eval-world
+      - name: Run the area's checks
+        run: pnpm eval --tier "${{ matrix.tier }}" --only "${{ matrix.area }}" --shard "${{ matrix.shard }}" --profile "${{ matrix.profile }}" ${{ matrix.engine && format('--engine {0}', matrix.engine) || '' }} --out target/eval
+        timeout-minutes: ${{ matrix.timeoutMinutes }}
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-${{ matrix.tier }}-${{ matrix.area }}-${{ strategy.job-index }}
+          path: target/eval
+          if-no-files-found: ignore

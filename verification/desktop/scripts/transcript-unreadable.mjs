@@ -16,7 +16,7 @@ import { join } from "node:path"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { transcriptUnreadable as ui } from "./lib/selectors.mjs"
+import { transcriptUnreadable as ui } from "./lib/selectors/desktop.mjs"
 
 const meta = {
   name: "transcript-unreadable",

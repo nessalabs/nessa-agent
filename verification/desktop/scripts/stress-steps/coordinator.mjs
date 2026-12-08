@@ -7,14 +7,8 @@ import {
 } from "../lib/stress-conversation.mjs"
 import { pickChoice } from "../lib/settings-pages.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import {
-  fold,
-  makeChannel,
-  prompt,
-  send,
-  settled,
-  talkInChannel,
-} from "../lib/stress-shared.mjs"
+import { fold, makeChannel, prompt, send, settled } from "../lib/stress-shared.mjs"
+import { talkInChannel } from "../lib/stress-shared/turns.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
