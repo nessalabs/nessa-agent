@@ -15,7 +15,12 @@ sources:
   - crates/nessa-auth/src/application/group_admin.rs
   - crates/nessa-auth/src/adapters/local/registry/groups.rs
   - crates/nessa-gateway/src/product/groups.rs
-  - verification/desktop/scripts/stress-steps/groups.mjs
+  - verification/eval/enterprise/stories/groups-two-edits.ts
+  - verification/eval/enterprise/stories/groups-delete.ts
+  - verification/eval/enterprise/stories/groups-delete-empty.ts
+  - verification/eval/enterprise/stories/groups-owned-work.ts
+  - verification/eval/enterprise/stories/groups-members.ts
+  - verification/eval/enterprise/stories/groups-admin-joins.ts
 diagramLinks: {}
 model:
   spec: tla/services/auth/GroupRegistry.tla
