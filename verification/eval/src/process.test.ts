@@ -1,7 +1,16 @@
 import assert from "node:assert/strict"
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
-import { psGroupMembers, statGroup, systemProcesses, workingFolders } from "./process.ts"
-import { readdirSync, readFileSync } from "node:fs"
+import {
+  EVAL_LOG_VARIABLE,
+  psGroupMembers,
+  statGroup,
+  systemProcesses,
+  workingFolders,
+} from "./process.ts"
+import { realTimer } from "./time.ts"
 import { waitFor } from "./wait.ts"
 
 test("lsof's field output gives each process its working folder", () => {
@@ -82,3 +91,53 @@ test(
     }
   },
 )
+
+test("a held stdin stays open, and an ignored stdin is the end of the stream", async () => {
+  const processes = systemProcesses()
+  const script = 'process.exit(require("fs").readSync(0, Buffer.alloc(1)) === 0 ? 0 : 1)'
+  const ended = processes.spawn({
+    command: process.execPath,
+    args: ["-e", script],
+    env: { PATH: process.env.PATH ?? "" },
+    tag: "stdin-end",
+  })
+  assert.equal((await ended.exited).code, 0)
+  const held = processes.spawn({
+    command: process.execPath,
+    args: ["-e", script],
+    env: { PATH: process.env.PATH ?? "" },
+    tag: "stdin-held",
+    holdStdin: true,
+  })
+  try {
+    await realTimer().sleep(150)
+    assert.equal(held.exitStatus(), undefined)
+  } finally {
+    processes.signalGroup(held.pid, "SIGKILL")
+    await held.exited
+  }
+})
+
+test("a world log file receives the child's output and the child is not told the path", async () => {
+  const processes = systemProcesses()
+  const root = mkdtempSync(join(tmpdir(), "nessa-eval-log-"))
+  const log = join(root, "replica.log")
+  const child = processes.spawn({
+    command: process.execPath,
+    args: [
+      "-e",
+      `console.log(process.env.${EVAL_LOG_VARIABLE} ?? "absent"); console.error("err-line")`,
+    ],
+    env: { PATH: process.env.PATH ?? "", [EVAL_LOG_VARIABLE]: log },
+    tag: "process-log",
+  })
+  try {
+    await child.exited
+    const text = readFileSync(log, "utf8")
+    assert.match(text, /absent/)
+    assert.match(text, /err-line/)
+  } finally {
+    processes.signalGroup(child.pid, "SIGKILL")
+    rmSync(root, { recursive: true, force: true })
+  }
+})

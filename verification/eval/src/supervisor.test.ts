@@ -1,6 +1,13 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
@@ -100,6 +107,7 @@ function node(
   script: string,
   env: Record<string, string> = {},
   needs: string[] = [],
+  plannedCodes?: readonly number[],
 ): ProcessSpec {
   return {
     name,
@@ -107,6 +115,7 @@ function node(
     command: process.execPath,
     args: ["-e", script],
     env: { PATH: process.env.PATH ?? "", NAME: name, ...env },
+    plannedCodes,
     ready: (child, abort) => printed(child, "ready", abort),
   }
 }
@@ -426,6 +435,74 @@ describe(
       )
       assert.deepEqual(readFileSync(stops, "utf8").trim().split("\n"), ["postgres"])
       nothingLeft(supervisor)
+    })
+
+    test("[EVALWORLD-017|test|death-during-start-could-not-start] a replica's planned stop code during start is still could not start", async () => {
+      const supervisor = newSupervisor()
+      const started = await supervisor.start([
+        node("replica-a", "process.exit(75)", {}, [], [75]),
+      ])
+      assert.equal(started, false)
+      const report = await supervisor.stop()
+      assert.equal(report.verdict, "fail")
+      assert.match(
+        report.problems[0],
+        /^could not start: replica-a exited \(exit status 75\)/,
+      )
+      nothingLeft(supervisor)
+    })
+
+    test("[EVALWORLD-017|test|deposed-exit-is-planned] exit 75 is planned only after that replica's store link was cut", async () => {
+      const open = newSupervisor()
+      await open.start([
+        node(
+          "replica-a",
+          'console.log("ready"); setTimeout(() => process.exit(75), 50)',
+          {},
+          [],
+          [75],
+        ),
+      ])
+      await waitFor(() => open.events().some((event) => event.kind === "exited"))
+      const unplanned = await open.stop()
+      assert.equal(unplanned.verdict, "fail")
+      assert.match(
+        unplanned.problems[0],
+        /^unplanned exit of replica-a \(exit status 75\)/,
+      )
+      nothingLeft(open)
+
+      const go = join(scratch, "lease-cut")
+      const cut = newSupervisor()
+      await cut.start([
+        node("link-a", 'console.log("ready"); setInterval(() => {}, 1e6)'),
+        node(
+          "replica-a",
+          'console.log("ready"); const wait = () => { if (require("fs").existsSync(process.env.GO)) process.exit(75); else setTimeout(wait, 20) }; wait()',
+          { GO: go },
+          ["link-a"],
+          [75],
+        ),
+      ])
+      await cut.kill("link-a")
+      writeFileSync(go, "1")
+      await waitFor(() =>
+        cut
+          .events()
+          .some((event) => event.kind === "exited" && event.name === "replica-a"),
+      )
+      assert.deepEqual(await cut.stop(), { verdict: "pass", problems: [] })
+      nothingLeft(cut)
+
+      const crashed = newSupervisor()
+      await crashed.start([
+        node("replica-b", 'console.log("ready"); setTimeout(() => process.exit(1), 50)'),
+      ])
+      await waitFor(() => crashed.events().some((event) => event.kind === "exited"))
+      const report = await crashed.stop()
+      assert.equal(report.verdict, "fail")
+      assert.match(report.problems[0], /^unplanned exit of replica-b \(exit status 1\)/)
+      nothingLeft(crashed)
     })
 
     test("a pending kill is merged into the stop's request, so its exit stays planned", async () => {

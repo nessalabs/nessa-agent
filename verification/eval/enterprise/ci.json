@@ -1,6 +1,6 @@
 {
   "area": "enterprise",
-  "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60 },
+  "budgetMinutes": { "pr": 16, "merge": 25, "full": 40, "chaos": 60, "nightly": 60 },
   "tiers": {
     "pr": {
       "profile": "quiet",

@@ -1,14 +1,6 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
-import { basename, dirname, join } from "node:path"
-import type { AgentLaunch, HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
+import { existsSync, mkdirSync, rmSync } from "node:fs"
+import { dirname, join } from "node:path"
+import type { HarnessVariant, ProcessContext } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
 import {
   EVAL_BUILD_COMMAND,
@@ -19,8 +11,11 @@ import {
   appTokenOf,
   provisionOwner,
   STOP_GRACE_MS,
+  keptByGateway,
+  writeAgentConfig,
 } from "./gateway-env.ts"
-import { realTimer, type Timer } from "./time.ts"
+import { healthRecords, waitHealthy } from "./gateway-health.ts"
+import { pair, postgres } from "./pair.ts"
 
 export type LocalGatewayOptions = {
   readonly executable?: string
@@ -28,40 +23,6 @@ export type LocalGatewayOptions = {
   readonly environment?: Readonly<Record<string, string>>
   readonly serverArgs?: readonly string[]
   readonly host?: HostEnvironment
-}
-
-export async function waitHealthy(
-  url: string,
-  abort: AbortSignal,
-  timer: Timer = realTimer(),
-): Promise<void> {
-  while (!abort.aborted) {
-    try {
-      const response = await fetch(`${url}/health`, { signal: abort })
-      if (response.ok) return
-    } catch {
-      if (abort.aborted) return
-    }
-    await timer.sleep(100, abort)
-  }
-}
-
-function healthRecords(url: string): RecordSource {
-  return {
-    records: ["gateway.health"],
-    async rows(record) {
-      if (record !== "gateway.health") return []
-      const response = await fetch(`${url}/health`)
-      const text = await response.text()
-      let value: unknown
-      try {
-        value = JSON.parse(text)
-      } catch {
-        value = text
-      }
-      return [{ record, key: [1], value: { status: response.status, body: value } }]
-    },
-  }
 }
 
 function local(options: LocalGatewayOptions = {}): HarnessVariant {
@@ -114,10 +75,11 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
         )
         const appTokenFile = appTokenOf(namespace)
         if (context.agents !== undefined && context.agents.length > 0)
-          writeAgents(
+          writeAgentConfig(
             join(namespace, "config.json"),
             join(directory, "workspace"),
             context.agents,
+            repoRoot,
           )
         const url = `http://127.0.0.1:${port}`
         return {
@@ -152,53 +114,4 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
   }
 }
 
-function writeAgents(path: string, workspace: string, agents: readonly AgentLaunch[]) {
-  const existing: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
-  const config = typeof existing === "object" && existing !== null ? existing : {}
-  writeFileSync(
-    path,
-    JSON.stringify({
-      ...config,
-      agents: {
-        catalog: join(repoRoot, "crates/nessa-sdk/data/models.json"),
-        workspace,
-        selected: agents[0].kind,
-        mcpServers: [],
-        runtimes: Object.fromEntries(
-          agents.map((agent) => [
-            agent.kind,
-            {
-              command: agent.command,
-              stagedRuntime: agent.stagedRuntime,
-              args: agent.args,
-              model: agent.model,
-              toolsEnabled: true,
-            },
-          ]),
-        ),
-      },
-    }),
-  )
-  chmodSync(path, 0o600)
-}
-
-const keptByGateway = (directory: string): number[] =>
-  readdirSync(directory, { recursive: true, encoding: "utf8" })
-    .filter((path) => basename(dirname(path)) === "kept" && path.endsWith(".json"))
-    .flatMap((path) => {
-      try {
-        const record: unknown = JSON.parse(readFileSync(join(directory, path), "utf8"))
-        if (typeof record !== "object" || record === null) return []
-        const owner = Object.hasOwn(record, "owner")
-          ? (record as { owner: unknown }).owner
-          : undefined
-        const pid = Object.hasOwn(record, "os_pid")
-          ? (record as { os_pid: unknown }).os_pid
-          : undefined
-        return owner === "nessa-gateway" && typeof pid === "number" ? [pid] : []
-      } catch {
-        return []
-      }
-    })
-
-export const gateway = { local }
+export const gateway = { local, postgres, pair }

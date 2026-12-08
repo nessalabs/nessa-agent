@@ -41,6 +41,7 @@ type Resource = {
   state: "none" | "up" | "dead" | "stopped"
   child: ChildProcessHandle | undefined
   request: Request | undefined
+  leaseCut: boolean
 }
 
 export type SupervisorOptions = {
@@ -167,10 +168,16 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   const onExit = (owner: Resource, child: ChildProcessHandle, status: ExitStatus) => {
     if (owner.child !== child) return
     const request = owner.request
+    const plannedStop =
+      current !== "starting" &&
+      owner.leaseCut &&
+      status.code !== null &&
+      (owner.spec.plannedCodes ?? []).includes(status.code)
     const planned =
-      request !== undefined &&
-      ((status.signal !== null && request.signals.has(status.signal)) ||
-        status.code === 0)
+      plannedStop ||
+      (request !== undefined &&
+        ((status.signal !== null && request.signals.has(status.signal)) ||
+          status.code === 0))
     owner.request = undefined
     if (owner.state === "up") owner.state = "dead"
     record({ kind: "exited", name: owner.spec.name, status, planned })
@@ -201,6 +208,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   }
 
   const launch = async (owner: Resource) => {
+    owner.leaseCut = false
     const spec = owner.spec
     const child = processes.spawn({
       command: spec.command,
@@ -208,6 +216,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       env: spec.env,
       cwd: spec.cwd,
       tag: worldId,
+      ...(spec.holdStdin ? { holdStdin: true } : {}),
     })
     owner.child = child
     owner.state = "up"
@@ -390,6 +399,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
           state: "none",
           child: undefined,
           request: undefined,
+          leaseCut: false,
         })
       const ended = () =>
         found.length > 0 || current !== "starting" || stopping !== undefined
@@ -406,6 +416,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       const child = owner.child
       if (current !== "checking" || owner.state !== "up" || !child)
         throw new Error(`${name} is not running in a checking world`)
+      if (name.startsWith("link-"))
+        for (const dependent of dependents(name)) dependent.leaseCut = true
       const request = ask(owner, signal)
       record({ kind: "killRequested", name, signal })
       processes.signalGroup(child.pid, signal)

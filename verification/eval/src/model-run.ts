@@ -164,6 +164,23 @@ type Trace = {
   stoppedAt: number
 }
 
+async function leaderLink(
+  context: Pick<CheckContext, "world">,
+  links: readonly string[],
+): Promise<string | undefined> {
+  try {
+    const rows = await context.world.records.read<{ slot: string; role: string }>(
+      "pair.replicas",
+    )
+    const leader = rows.find((row) => row.value.role === "leader")
+    if (leader === undefined) return undefined
+    const name = `link-${leader.value.slot}`
+    return links.includes(name) ? name : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function applyFault(
   fault: FaultKind,
   context: Pick<CheckContext, "world">,
@@ -216,6 +233,17 @@ export async function applyFault(
       const ms = pick([1_000, 60_000, 3_600_000])
       await clock.warp(kind, ms)
       return `clockWarp ${kind} ${ms}`
+    }
+    case "partition": {
+      const links = faults.processes().filter((name) => name.startsWith("link-"))
+      if (links.length === 0)
+        throw new Error(
+          "partition was drawn but the world has no store link, so the fault would not be exercised",
+        )
+      const leader = await leaderLink(context, links)
+      const name = leader ?? pick(links)
+      await faults.kill(name, "SIGKILL")
+      return `partition ${name}`
     }
     default:
       throw new Error(

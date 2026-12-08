@@ -17,6 +17,7 @@ import {
   linkedWorkspaceCrates,
   missing,
   registry,
+  systemCapabilityEnv,
   WIRED_BY_WORLD,
   repoRoot,
   warpClash,
@@ -43,6 +44,8 @@ function fakeEnv(
     metadata?: Lookup
     onMetadata?: () => void
     browsers?: readonly string[]
+    postgres?: string
+    tools?: Readonly<Record<string, string>>
   } = {},
 ): CapabilityEnv {
   const root = "/repo"
@@ -81,6 +84,11 @@ function fakeEnv(
         ? { found: `/browsers/${engine}` }
         : { error: `the Playwright ${engine} browser is not installed` },
     webWindow: () => "/repo/target/eval/web",
+    postgresUrl: () => options.postgres,
+    tool: (name) => {
+      const found = options.tools?.[name]
+      return found === undefined ? { error: `${name} is not available` } : { found }
+    },
   }
 }
 
@@ -205,12 +213,54 @@ describe("capability registry", () => {
       /no gateway binary at \/repo\/target\/debug\/nessa/,
     )
     assert.equal(why("records.read"), why("world.local"))
-    assert.equal(why("world.pair"), "not shipped yet")
+    assert.match(why("world.pair") ?? "", /no gateway binary/)
+    assert.match(why("fault.partition") ?? "", /no gateway binary/)
     assert.equal(why("clock.real"), undefined)
     assert.equal(
       absences({ ...fakeEnv({}, { gateway: true }), platform: "win32" })("world.local"),
       "the world runs on Linux and macOS, not win32",
     )
+  })
+
+  test("[EVALWORLD-018|test|postgres-url-makes-them-present] a Postgres URL, the fake KMS and openssl make the deployment worlds present, and a missing piece names itself", () => {
+    const gateway = { gateway: true }
+    const why = absences(fakeEnv({}, gateway))
+    assert.match(why("world.postgres") ?? "", /no Postgres URL/)
+    assert.equal(why("world.pair"), why("world.postgres"))
+    assert.equal(why("fault.partition"), why("world.postgres"))
+    const withUrl = absences(fakeEnv({}, { ...gateway, postgres: "postgres://db/nessa" }))
+    assert.match(withUrl("world.pair") ?? "", /fake-kms is not available/)
+    const present = detect(
+      fakeEnv(
+        {},
+        {
+          ...gateway,
+          postgres: "postgres://db/nessa",
+          tools: { "fake-kms": "/kms", openssl: "/usr/bin/openssl" },
+        },
+      ),
+    )
+    assert.equal(present("world.postgres"), true)
+    assert.equal(present("world.pair"), true)
+    assert.equal(present("fault.partition"), true)
+    assert.match(
+      absences(
+        fakeEnv(
+          {},
+          { ...gateway, postgres: "postgres://db/nessa", tools: { "fake-kms": "/kms" } },
+        ),
+      )("world.pair") ?? "",
+      /openssl is not available/,
+    )
+  })
+
+  test("a tool lookup asks PATH for that tool's own name", () => {
+    const env = systemCapabilityEnv()
+    const openssl = env.tool("openssl")
+    const missing = env.tool("nessa-eval-no-such-tool" as "openssl")
+    assert.equal("found" in openssl, true)
+    assert.equal("error" in missing, true)
+    if ("error" in missing) assert.match(missing.error, /nessa-eval-no-such-tool/)
   })
 
   test("a capability the mock-agents manifest lists is present only when the world wires it", async () => {
