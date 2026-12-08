@@ -515,6 +515,10 @@ Phase 1, fourth part (an API key account's key), as built
   registry's change lock (`ReadLocked`), so a chat starting in the middle of
   a key change waits for it to commit or put the old key back, and never
   runs on a key whose change was refused.
+- What a launch on an account started with (its key, or the folder's own
+  sign-in) goes in the same launch records as a default launch, through the
+  gateway credential source's `recording`, so a share's use is asked about
+  the credential the chat's agent really runs on.
 - Checked by the stress steps `accountLaunch` (the fixture agent, which now
   offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
   changed key at the next start, none once deleted) and `agentAccounts`

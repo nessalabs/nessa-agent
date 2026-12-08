@@ -41,7 +41,7 @@ pub use native_hooks::{
 };
 pub use ports::{
     AgentCredential, AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource,
-    AgentProbe, AgentProbeEvidence, LaunchLease, ProbeFailure,
+    AgentProbe, AgentProbeEvidence, LaunchLease, NoCredential, ProbeFailure,
 };
 mod readiness;
 pub use readiness::ReadAgentReadiness;
