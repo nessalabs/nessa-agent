@@ -190,59 +190,52 @@ function widenToContainer(containers, [start, end]) {
 
 const shellDirective = /^(?:#!|#\s*shellcheck\b)/u
 
-function leadingLines(text, marker, keep = () => false) {
-  const found = []
-  let i = 0
-  while (i < text.length) {
-    const end = text.indexOf("\n", i)
-    const stop = end === -1 ? text.length : end
-    const line = text.slice(i, stop)
-    const trimmed = line.trimStart()
-    if (trimmed.startsWith(marker) && !keep(trimmed))
-      found.push([i + line.length - trimmed.length, stop])
-    if (end === -1) break
-    i = end + 1
-  }
-  return found
+function quotedEnd(text, i, quote) {
+  let j = i + 1
+  const n = text.length
+  while (j < n && text[j] !== quote) j += text[j] === "\\" && quote !== "'" ? 2 : 1
+  return j + 1
 }
 
-function hclHeredocEnd(text, i) {
-  const match = /^<<-?([A-Za-z_][A-Za-z0-9_]*)/u.exec(text.slice(i))
+function heredocEnd(text, i, loose) {
+  const match = /^<<(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/u.exec(text.slice(i))
   if (!match) return null
-  const marker = match[1]
+  const marker = match[3]
+  const trimClose = loose || match[1] === "-"
   let j = text.indexOf("\n", i)
   if (j === -1) return text.length
   j += 1
   while (j < text.length) {
     const end = text.indexOf("\n", j)
     const stop = end === -1 ? text.length : end
-    if (text.slice(j, stop).trim() === marker) return end === -1 ? stop : end + 1
+    const line = text.slice(j, stop)
+    if ((trimClose ? line.trim() : line) === marker) return end === -1 ? stop : end + 1
     if (end === -1) return text.length
     j = end + 1
   }
   return text.length
 }
 
+function lineComment(text, i, found, keep = () => false) {
+  const end = text.indexOf("\n", i)
+  const stop = end === -1 ? text.length : end
+  if (!keep(text.slice(i, stop).trimStart())) found.push([i, stop])
+  return end === -1 ? text.length : end + 1
+}
+
 function hclComments(text) {
-  const found = [
-    ...leadingLines(text, "#", (line) => shellDirective.test(line)),
-    ...leadingLines(text, "//"),
-  ]
+  const found = []
   let i = 0
   const n = text.length
   while (i < n) {
     const c = text[i]
     const next = text[i + 1]
-    if (c === '"') {
-      let j = i + 1
-      while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
-      i = j + 1
-    } else if (c === "<" && next === "<") {
-      i = hclHeredocEnd(text, i) ?? i + 1
-    } else if ((c === "/" && next === "/") || c === "#") {
-      const end = text.indexOf("\n", i)
-      i = end === -1 ? n : end + 1
-    } else if (c === "/" && next === "*") {
+    if (c === '"') i = quotedEnd(text, i, '"')
+    else if (c === "<" && next === "<") i = heredocEnd(text, i, true) ?? i + 1
+    else if (c === "/" && next === "/") i = lineComment(text, i, found)
+    else if (c === "#")
+      i = lineComment(text, i, found, (line) => shellDirective.test(line))
+    else if (c === "/" && next === "*") {
       const end = text.indexOf("*/", i + 2)
       const stop = end === -1 ? n : end + 2
       found.push([i, stop])
@@ -252,14 +245,43 @@ function hclComments(text) {
   return found
 }
 
+function shellComments(text) {
+  const found = []
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text[i]
+    const next = text[i + 1]
+    if (c === "'" || c === '"') i = quotedEnd(text, i, c)
+    else if (c === "<" && next === "<") i = heredocEnd(text, i, false) ?? i + 1
+    else if (c === "#" && (i === 0 || /[\s;|&()<>`]/u.test(text[i - 1])))
+      i = lineComment(text, i, found, (line) => shellDirective.test(line))
+    else i += 1
+  }
+  return found
+}
+
+function cedarComments(text) {
+  const found = []
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text[i]
+    if (c === '"') i = quotedEnd(text, i, '"')
+    else if (c === "/" && text[i + 1] === "/") i = lineComment(text, i, found)
+    else i += 1
+  }
+  return found
+}
+
 export function commentRanges(text, path) {
   const kind = extname(path)
   if (kind === ".rs") return rustComments(text)
   if (kind === ".css") return cssComments(text)
   if ([".ts", ".tsx", ".mjs", ".js"].includes(kind)) return scriptComments(text, path)
-  if (kind === ".sh") return leadingLines(text, "#", (line) => shellDirective.test(line))
+  if (kind === ".sh") return shellComments(text)
   if (kind === ".hcl") return hclComments(text)
-  if (kind === ".cedar") return leadingLines(text, "//")
+  if (kind === ".cedar") return cedarComments(text)
   throw new Error(`no comment lexer for ${path}`)
 }
 

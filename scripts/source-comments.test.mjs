@@ -148,6 +148,45 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
     addedProse(packerBlock, "deploy/aws/ami/sandbox.pkr.hcl", new Set([1, 2, 4, 6])),
     [1, 2],
   )
+  const shellInline = [
+    'echo " # inside"',
+    "count=${#count}",
+    "cat <<EOF",
+    "# payload",
+    "EOF",
+    "set -eu # The server resolve must not enable pty-runtime's ghostty feature.",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(
+      shellInline,
+      "scripts/terminal/assert-server-omits-ghostty.sh",
+      new Set([1, 2, 4, 6]),
+    ),
+    [6],
+  )
+  const cedarInline =
+    'permit(principal, action, resource); // Who may see, rename and choose an agent account.\nprincipal == "// kept"\n'
+  assert.deepEqual(
+    addedProse(
+      cedarInline,
+      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      new Set([1, 2]),
+    ),
+    [1],
+  )
+  const packerHeredoc = [
+    "user_data = <<EOF",
+    "# payload",
+    "// payload",
+    "EOF",
+    "# Runs as root on the AMI build instance",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(packerHeredoc, "deploy/aws/ami/sandbox.pkr.hcl", new Set([2, 3, 5])),
+    [5],
+  )
 })
 
 test("only a real missing_docs deny keeps a doc comment, including one on a parent foo.rs", () => {
