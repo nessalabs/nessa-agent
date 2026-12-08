@@ -50,14 +50,6 @@
     "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only turns steps use"
   },
   {
-    "path": "scripts/smoke-connect.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (connect and server.health)",
-    "note": "run only by pnpm server:smoke and turns/legacy.json checks; nothing imports it"
-  },
-  {
     "path": "scripts/smoke-conversation.mjs",
     "kind": "check",
     "area": "turns",

@@ -30,9 +30,9 @@ struct Bundle {
     policies: PolicySet,
 }
 
-fn load() -> Result<Bundle, PermissionRuleUnavailable> {
-    let schema = Schema::from_json_str(SCHEMA).map_err(|_| PermissionRuleUnavailable)?;
-    let parsed = PolicySet::from_str(RULES).map_err(|_| PermissionRuleUnavailable)?;
+fn load(schema: &str, rules: &str) -> Result<Bundle, PermissionRuleUnavailable> {
+    let schema = Schema::from_json_str(schema).map_err(|_| PermissionRuleUnavailable)?;
+    let parsed = PolicySet::from_str(rules).map_err(|_| PermissionRuleUnavailable)?;
     let mut policies = PolicySet::new();
     for policy in parsed.policies() {
         let id = policy
@@ -60,16 +60,29 @@ fn validate(schema: &Schema, policies: &PolicySet) -> Result<(), PermissionRuleU
     }
 }
 
-static BUNDLE: LazyLock<Result<Bundle, PermissionRuleUnavailable>> = LazyLock::new(load);
-
 type RuleSets =
     Validated<(), Vec<StoredPermissionRule>, Result<Arc<PolicySet>, PermissionRuleUnavailable>>;
 
-static RULE_SETS: LazyLock<RuleSets> = LazyLock::new(Validated::new);
+struct Loaded {
+    bundle: Bundle,
+    rule_sets: RuleSets,
+}
+
+fn loaded(schema: &str, rules: &str) -> Result<Arc<Loaded>, PermissionRuleUnavailable> {
+    Ok(Arc::new(Loaded {
+        bundle: load(schema, rules)?,
+        rule_sets: Validated::new(),
+    }))
+}
+
+static SHIPPED: LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>> =
+    LazyLock::new(|| loaded(SCHEMA, RULES));
 
 /// The Cedar evaluator for remembered permission rules.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct CedarPermissionRuleEvaluator;
+#[derive(Clone)]
+pub struct CedarPermissionRuleEvaluator {
+    loaded: Arc<Loaded>,
+}
 
 impl CedarPermissionRuleEvaluator {
     /// Load and strictly validate the checked-in schema and policies.
@@ -78,10 +91,12 @@ impl CedarPermissionRuleEvaluator {
     /// instead of failing closed on the first review.
     pub(in crate::infrastructure::permission_rules) fn validated(
     ) -> Result<Self, PermissionRuleUnavailable> {
-        match BUNDLE.as_ref() {
-            Ok(_) => Ok(Self),
-            Err(_) => Err(PermissionRuleUnavailable),
-        }
+        SHIPPED.clone().map(|loaded| Self { loaded })
+    }
+
+    #[cfg(test)]
+    fn from_sources(schema: &str, rules: &str) -> Result<Self, PermissionRuleUnavailable> {
+        loaded(schema, rules).map(|loaded| Self { loaded })
     }
 }
 
@@ -97,8 +112,8 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         if rules.is_empty() {
             return Ok(RuleSettlement::Ask);
         }
-        let bundle = BUNDLE.as_ref().map_err(|_| PermissionRuleUnavailable)?;
-        let policies = RULE_SETS.get(&(), rules, || {
+        let bundle = &self.loaded.bundle;
+        let policies = self.loaded.rule_sets.get(&(), rules, || {
             let mut policies = bundle.policies.clone();
             for rule in rules {
                 policies
@@ -148,7 +163,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         who: RulePrincipal,
         change: RuleChange,
     ) -> Result<bool, PermissionRuleUnavailable> {
-        let bundle = BUNDLE.as_ref().map_err(|_| PermissionRuleUnavailable)?;
+        let bundle = &self.loaded.bundle;
         let action = match change {
             RuleChange::Grant => "rule.grant",
             RuleChange::Revoke => "rule.revoke",
@@ -322,7 +337,7 @@ mod tests {
 
     #[test]
     fn an_allow_rule_answers_only_that_tool_in_that_workspace() {
-        let evaluator = CedarPermissionRuleEvaluator;
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
         let rules = [rule("rule-a", PermissionEffect::Allow, "Bash", "/work")];
         assert_eq!(
             evaluator
@@ -354,7 +369,7 @@ mod tests {
 
     #[test]
     fn a_deny_rule_denies_and_a_miss_asks() {
-        let evaluator = CedarPermissionRuleEvaluator;
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
         let rules = [rule("rule-d", PermissionEffect::Deny, "Bash", "/work")];
         assert_eq!(
             evaluator
@@ -374,7 +389,7 @@ mod tests {
 
     #[test]
     fn a_changed_rule_set_settles_by_its_own_rows() {
-        let evaluator = CedarPermissionRuleEvaluator;
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
         let allow = [rule("rule-a", PermissionEffect::Allow, "Bash", "/work")];
         let deny = [rule("rule-d", PermissionEffect::Deny, "Bash", "/work")];
         let settle = |rules: &[StoredPermissionRule]| {
@@ -400,10 +415,45 @@ mod tests {
 
     #[test]
     fn only_the_owner_may_change_rules() {
-        let evaluator = CedarPermissionRuleEvaluator;
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
         for change in [RuleChange::Grant, RuleChange::Revoke, RuleChange::List] {
             assert!(evaluator.may(RulePrincipal::Owner, change).unwrap());
             assert!(!evaluator.may(RulePrincipal::Grant, change).unwrap());
         }
+    }
+
+    fn intended(who: RulePrincipal) -> nessa_policy_table::Decision {
+        match who {
+            RulePrincipal::Owner => nessa_policy_table::Decision::Allow,
+            RulePrincipal::Grant => nessa_policy_table::Decision::Deny,
+        }
+    }
+
+    #[test]
+    fn spec_review_007_only_owner_changes_rules() {
+        let mut rows = Vec::new();
+        for who in [RulePrincipal::Owner, RulePrincipal::Grant] {
+            for change in [RuleChange::Grant, RuleChange::Revoke, RuleChange::List] {
+                rows.push(nessa_policy_table::Row::new(
+                    format!("{who:?} {change:?}"),
+                    (who, change),
+                    intended(who),
+                ));
+            }
+        }
+        let report = nessa_policy_table::check(
+            RULES,
+            |rules| CedarPermissionRuleEvaluator::from_sources(SCHEMA, rules),
+            &rows,
+            |evaluator, row| {
+                let (who, change) = row.request;
+                if evaluator.may(who, change).unwrap() {
+                    nessa_policy_table::Decision::Allow
+                } else {
+                    nessa_policy_table::Decision::Deny
+                }
+            },
+        );
+        report.assert_every_policy_caught(&[]);
     }
 }

@@ -28,8 +28,12 @@ pub struct PolicyUnavailable;
 
 impl CedarAgentAccountPolicy {
     pub fn new() -> Result<Self, PolicyUnavailable> {
-        let schema = Schema::from_json_str(SCHEMA).map_err(|_| PolicyUnavailable)?;
-        let parsed = PolicySet::from_str(POLICIES).map_err(|_| PolicyUnavailable)?;
+        Self::from_sources(SCHEMA, POLICIES)
+    }
+
+    fn from_sources(schema: &str, policies: &str) -> Result<Self, PolicyUnavailable> {
+        let schema = Schema::from_json_str(schema).map_err(|_| PolicyUnavailable)?;
+        let parsed = PolicySet::from_str(policies).map_err(|_| PolicyUnavailable)?;
         let mut policies = PolicySet::new();
         for policy in parsed.policies() {
             let id = policy
@@ -234,5 +238,94 @@ mod tests {
                 policy_ids: vec!["agent-account.inactive".to_owned()]
             }
         );
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Holder {
+        Caller,
+        Other,
+        Shared,
+    }
+
+    struct Ask {
+        role: &'static str,
+        active: bool,
+        holder: Holder,
+        what: AccountManagement,
+    }
+
+    const ALL: [AccountManagement; 6] = [
+        AccountManagement::Add,
+        AccountManagement::See,
+        AccountManagement::Rename,
+        AccountManagement::Choose,
+        AccountManagement::SignIn,
+        AccountManagement::Remove,
+    ];
+
+    fn intended(ask: &Ask) -> nessa_policy_table::Decision {
+        use nessa_policy_table::Decision::{Allow, Deny};
+        if !ask.active {
+            return Deny;
+        }
+        match (ask.holder, ask.what) {
+            (Holder::Caller, _) => Allow,
+            (Holder::Other, _) => Deny,
+            (Holder::Shared, AccountManagement::See | AccountManagement::Choose) => Allow,
+            (Holder::Shared, AccountManagement::Rename) if ask.role == "admin" => Allow,
+            (Holder::Shared, _) => Deny,
+        }
+    }
+
+    fn table() -> Vec<nessa_policy_table::Row<Ask>> {
+        let mut rows = Vec::new();
+        for role in ["member", "admin"] {
+            for active in [true, false] {
+                for holder in [Holder::Caller, Holder::Other, Holder::Shared] {
+                    for what in ALL {
+                        let ask = Ask {
+                            role,
+                            active,
+                            holder,
+                            what,
+                        };
+                        let name = format!("{role} active={active} {holder:?} {}", what.name());
+                        let expected = intended(&ask);
+                        rows.push(nessa_policy_table::Row::new(name, ask, expected));
+                    }
+                }
+            }
+        }
+        rows
+    }
+
+    fn decide(
+        policy: &CedarAgentAccountPolicy,
+        row: &nessa_policy_table::Row<Ask>,
+    ) -> nessa_policy_table::Decision {
+        let ask = &row.request;
+        let facts = account(match ask.holder {
+            Holder::Caller => Some("p1"),
+            Holder::Other => Some("p2"),
+            Holder::Shared => None,
+        });
+        match policy.may_manage(&caller("p1", ask.role, ask.active), ask.what, &facts) {
+            AccountUseDecision::Allow => nessa_policy_table::Decision::Allow,
+            AccountUseDecision::Deny { .. } => nessa_policy_table::Decision::Deny,
+        }
+    }
+
+    #[test]
+    fn spec_aacct_007_manage_own_accounts_only() {
+        let report = nessa_policy_table::check(
+            POLICIES,
+            |policies| CedarAgentAccountPolicy::from_sources(SCHEMA, policies),
+            &table(),
+            decide,
+        );
+        report.assert_every_policy_caught(&[(
+            "agent-account.own",
+            nessa_policy_table::Change::OperandDropped(0, "resource has owner".into()),
+        )]);
     }
 }
