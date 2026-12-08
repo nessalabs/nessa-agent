@@ -82,6 +82,18 @@ export interface Channel {
   readonly twinOf?: { readonly gateway: string; readonly channel: string }
   /** Who owns it, as its gateway says: a person or a team (group). */
   readonly owner?: ChannelOwner
+  /**
+   * The agents its gateway runs, in the gateway's order, each on the model a
+   * new session on it starts on, where the source says. Absent, the window's
+   * catalogue says which agents there are.
+   */
+  readonly agents?: readonly AgentStart[]
+}
+
+/** An agent a gateway runs, on the model the catalogue lists that a new session on it starts on. */
+export interface AgentStart {
+  readonly agent: string
+  readonly model: ModelRef
 }
 
 /** A person (their principal id) or a team (its group id), as the gateway names them. */

@@ -1,3 +1,4 @@
+import type { AgentsListResult } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
 import {
   channelRules as publishedRules,
@@ -28,10 +29,48 @@ const made: WireChannel = {
   createdAtMs: 1,
 }
 
+const unread = (): Promise<AgentsListResult> => Promise.reject(new Error("unread"))
+
 describe("making a channel on the gateway", () => {
+  it("AGENTSEL-011: answers a channel on a model the catalogue lacks on another model its agent runs", async () => {
+    const create = vi.fn().mockResolvedValue({ ...made, model: "gpt-7-unreleased" })
+    const runnable = (modelId: string) => ({
+      modelId,
+      displayName: modelId,
+      maxContextWindowTokens: 1,
+      reasoning: false,
+      imageInput: false,
+      approvalModes: [],
+    })
+    const source = channelGateway({
+      connected: async () => ({ channels: { create } }),
+      agents: async () => ({
+        agents: [
+          {
+            agent: "codex",
+            defaultModel: "gpt-5.6-terra",
+            models: [runnable("gpt-7-unreleased"), runnable("gpt-5.6-luna")],
+            launchSource: "default",
+          },
+        ],
+        defaultAgent: "codex",
+        nativeHooks: { claude: "off", codex: "off" },
+        launchSources: [],
+      }),
+    })
+    const channel = await source.create({ ...emptyDraft(model), name: "x" }, "r")
+    expect(channel.defaults?.model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-luna",
+    })
+  })
+
   it("asks with the draft in the protocol's words and answers the index's channel", async () => {
     const create = vi.fn().mockResolvedValue(made)
-    const source = channelGateway({ connected: async () => ({ channels: { create } }) })
+    const source = channelGateway({
+      connected: async () => ({ channels: { create } }),
+      agents: unread,
+    })
     const channel = await source.create(
       {
         ...emptyDraft(model),
@@ -56,6 +95,7 @@ describe("making a channel on the gateway", () => {
       name: "design-review",
       folder: made.folder,
       defaults: { model, access: "auto" },
+      agents: [],
     })
   })
 
@@ -63,7 +103,10 @@ describe("making a channel on the gateway", () => {
     const create = vi
       .fn()
       .mockResolvedValue({ ...made, folderMade: false, folder: "/repo" })
-    const source = channelGateway({ connected: async () => ({ channels: { create } }) })
+    const source = channelGateway({
+      connected: async () => ({ channels: { create } }),
+      agents: unread,
+    })
     await source.create({ ...emptyDraft(model), name: "x", folder: "/repo" }, "r")
     expect(create.mock.calls[0]?.[0]).toEqual({
       requestId: "r",
@@ -77,7 +120,10 @@ describe("making a channel on the gateway", () => {
 
   it("names a GitHub repository the issues come from, and says its refusals at that step", async () => {
     const create = vi.fn().mockResolvedValue({ ...made, folderMade: true })
-    const source = channelGateway({ connected: async () => ({ channels: { create } }) })
+    const source = channelGateway({
+      connected: async () => ({ channels: { create } }),
+      agents: unread,
+    })
     expect(source.issueSources).toBe(true)
     await source.create(
       { ...emptyDraft(model), name: "x", issues: { kind: "github", repository: "o/r" } },
@@ -87,6 +133,7 @@ describe("making a channel on the gateway", () => {
       issues: { kind: "github", repository: "o/r" },
     })
     const refused = channelGateway({
+      agents: unread,
       connected: async () => ({
         channels: {
           create: vi
@@ -105,6 +152,7 @@ describe("making a channel on the gateway", () => {
   it("says each refusal by kind, and anything else as unavailable", async () => {
     const refusing = (error: unknown) =>
       channelGateway({
+        agents: unread,
         connected: async () => ({
           channels: { create: vi.fn().mockRejectedValue(error) },
         }),
@@ -152,6 +200,7 @@ describe("the flow's bounds", () => {
         twinOf: null,
       })
     const source = channelGateway({
+      agents: unread,
       connected: async () => ({ channels: { create: vi.fn(), setCoordinator } }),
     })
     const off = await source.setCoordinator?.(made.channelId, false, "req-off")
@@ -183,6 +232,7 @@ describe("the flow's bounds", () => {
       createdAtMs: 0,
     })
     const source = channelGateway({
+      agents: unread,
       connected: async () => ({ channels: { create: vi.fn(), setCoordinator } }),
     })
     const off = await source.setCoordinator?.(gatewayChannel.id, false, "r")

@@ -30,7 +30,9 @@ when the agent cannot work (not signed in, out of usage). The sources:
   its one configured agent. `agents.list` names it (`defaultAgent`), and the
   window starts the default channel's new sessions on that agent's default
   model rather than on the agent first-run setup offers (eval E4 found
-  Claude chosen on a Codex-only gateway, 2026-12-08).
+  Claude chosen on a Codex-only gateway, 2026-12-08). Handing an issue to an
+  agent offers the agents the project's gateway runs, the one its project
+  starts on first.
 - A sign-in failure is final: the turn fails once and is not retried, the chat
   shows one card that signs this computer's agent in and sends the message
   again; Try again or any new message takes the card away
@@ -55,11 +57,12 @@ when the agent cannot work (not signed in, out of usage). The sources:
 
 ## Observations and assumptions
 
-- AGENTSEL-011 holds once the window has read the gateway's `agents.list`
-  and its catalogue lists the default agent's default model. Before that
-  answer, or for a model this build of the window does not list, a new chat
-  starts on the window's own default; the next channels read moves an
-  untouched draft onto the gateway's.
+- AGENTSEL-011 holds when the window's catalogue lists at least one model
+  the gateway's default agent runs. Until the window has read a gateway's
+  `agents.list` once, that gateway's index read fails and is asked again on
+  the retry clock, so no new chat starts there on a guess. When the catalogue
+  lists no model the default agent runs, the default channel offers no new
+  chat: this build of the window cannot run that agent's models.
 
 - The real CLIs' sign-in and usage-limit frames are recorded fixtures; the
   mocks replay them. A pin change re-records them (AGENT-008).

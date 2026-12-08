@@ -17,6 +17,12 @@ sources:
   - "src/desktop/workspace/application/usecases/updates.ts"
   - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
   - "src/desktop/workspace/adapters/gateway/gateway-views.ts"
+  - "src/desktop/workspace/application/workspace-state.ts"
+  - "src/desktop/issues/ui/lead-choice.ts"
+  - "src/desktop/workspace/application/usecases/panes.ts"
+  - "src/desktop/workspace/adapters/store/place-commands.ts"
+  - "src/desktop/workspace/adapters/store/channel-commands.ts"
+  - "src/desktop/workspace/adapters/gateway/channel-gateway.ts"
   - "src/desktop/workspace/model/retention.ts"
   - "src/desktop/workspace/application/usecases/updates.test.ts"
   - "src/desktop/workspace/adapters/store/commands.test.ts"
@@ -80,18 +86,46 @@ which agent first-run setup offers while the gateway's answer is known.
   is discarded before the gateway began the chat goes back to a draft that
   holds only the pick it had, if any.
 - A cloud twin starts on its root's defaults, else on the default of the
-  gateway it is made on.
+  gateway it is made on (`gatewayStartsOn`). With neither known, as for a box
+  whose index has not been read yet, the twin step fails and Try again makes
+  it once the box's index has been read.
+- A channel never starts on a default whose agent its own gateway does not
+  run (`channelRuns`, `channelStartsOn`).
 - An `agents.list` answer that arrives after its read was let go is dropped.
-- An `agents.list` that fails keeps the default last read; the channels are
-  still listed.
-- The window's own default (`defaultModel`) is the fallback only while the
-  gateway has not answered, or names a model the window's catalogue lacks.
+- The window has no index from a gateway until it has read that gateway's
+  `agents.list` once: a first read that fails fails the index read, and the
+  source owes an index (`indexOwed`, kept apart from the stream's `gap`), so
+  its retry clock says resync and the window reads the index again with no
+  one asking. A later `agents.list` that fails keeps the catalog last read;
+  the channels are still listed. Rows said before the first answer are said
+  again once the default model is known.
+- A channel starts on the model the gateway names for it (for the default
+  channel, its default agent's default model) as the window's catalogue lists
+  it for that agent, else on the first other model the gateway says that
+  agent runs that the catalogue lists (`agentStartsOn`). A model id matched
+  under another agent never counts. A gateway channel with no such model has
+  no default, and no new session, project or cloud twin starts from it on a
+  guess: the window's own default (`defaultModel`) is only for a channel whose
+  source says nothing of the agents it runs. A channel the gateway answers
+  when it is made, placed or switched is read with the gateway's catalog,
+  read then if none was; one read without it runs no agent the window knows
+  until the next index.
+- Every gateway channel carries `agents`: each agent its gateway runs, on the
+  model a new session on it starts on. A new project on a gateway starts on
+  that gateway's default channel's model (`gatewayStartsOn`), and none opens
+  while the window holds none of that gateway's channels, or holds them but
+  not its default channel.
+- The issue lead choices (New task, Hand it to an agent) are the project's
+  `agents`, the agent its channel starts on (`channelStartsOn`) first on that
+  model; a source that says no `agents` offers the catalogue's. The New task
+  choice follows the project until the person picks an agent or
+  "Nobody yet".
 - New projects start on the model the gateway's default channel starts on,
   and a row the window has not read yet is labelled with it.
 
 Checked by AGENTSEL-011: the gateway source's tests (every sequence of three
-reads, each answered, lost or unlisted), the first-index test, and the eval
-story `agentsel-home-composer-runs-on-gateway-default`.
+reads, each answered, lost or unlisted), the first-index test, the lead
+choice tests, and the eval story `agentsel-home-composer-runs-on-gateway-default`.
 
 ## Further reading
 

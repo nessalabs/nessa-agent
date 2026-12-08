@@ -48,20 +48,39 @@ function cloud(options: { signedIn?: boolean } = {}) {
   return { places, asked }
 }
 
+const terra = { provider: "openai", modelId: "gpt-5.6-terra" }
+const luna = { provider: "openai", modelId: "gpt-5.6-luna" }
+const runs = [{ agent: "codex", model: terra }]
+
 async function storeWith(
   cloudPlaces: CloudPlaces,
   wrap: (real: ChannelSource["setHome"]) => ChannelSource["setHome"] = (real) => real,
+  gateways: { rootStartsOn?: typeof terra | null; boxStartsOn?: typeof terra } = {},
 ) {
   let next = 0
   const index = testIndex()
   const listed = index.channels as Channel[]
   const at = listed.findIndex((each) => each.id === "desktop")
+  const startsOn = gateways.rootStartsOn === undefined ? terra : gateways.rootStartsOn
   listed[at] = {
     ...listed[at]!,
     gatewayId: "local",
     notes: "Answer in short sentences.",
     place: { version: 0, homeBox: null, twins: [] },
+    agents: runs,
+    ...(startsOn ? { defaults: { model: startsOn, access: "ask" as const } } : {}),
   }
+  if (gateways.boxStartsOn)
+    listed.push({
+      id: qualifyEntityId(BOX_GW, "gateway-conversations"),
+      name: "Conversations",
+      sectionId: "labs",
+      private: false,
+      topic: "",
+      gatewayId: BOX_GW,
+      agents: runs,
+      defaults: { model: gateways.boxStartsOn, access: "ask" },
+    })
   // The root as the gateway has it now; immer freezes what the store read.
   const root = { get: () => listed[at]! }
   const created: unknown[][] = []
@@ -169,6 +188,43 @@ describe("switching where a project runs", () => {
       expect.any(String),
     )
     expect(placeOf(store.getState().workspace, "desktop")).toBe("cloud")
+  })
+
+  it("AGENTSEL-011: makes the twin on the project's own starting model", async () => {
+    const { places } = cloud()
+    const { store, created, phase } = await storeWith(places, undefined, {
+      boxStartsOn: luna,
+    })
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
+    expect(created[0]?.[0]).toMatchObject({ model: terra })
+  })
+
+  it("AGENTSEL-011: a project with no starting model of its own makes its twin on the box's", async () => {
+    const { places } = cloud()
+    const { store, created, phase } = await storeWith(places, undefined, {
+      rootStartsOn: null,
+      boxStartsOn: luna,
+    })
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
+    expect(created[0]?.[0]).toMatchObject({ model: luna })
+  })
+
+  it("AGENTSEL-011: makes no twin on a guess when neither the project nor a held box says what to start on", async () => {
+    const { places } = cloud()
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { store, created, channels, phase } = await storeWith(places, undefined, {
+      rootStartsOn: null,
+    })
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "failed" }))
+    expect(created).toEqual([])
+    expect(channels.setHome).not.toHaveBeenCalled()
+    error.mockRestore()
   })
 
   it("copies the project's folder into the twin before the twin step answers, once", async () => {

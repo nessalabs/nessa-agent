@@ -337,6 +337,15 @@ describe("the index and the list subscription", () => {
     launchSources: [],
   })
 
+  const runnable = (modelId: string) => ({
+    modelId,
+    displayName: modelId,
+    maxContextWindowTokens: 1,
+    reasoning: false,
+    imageInput: false,
+    approvalModes: [],
+  })
+
   it("AGENTSEL-011: the default channel starts new sessions on the gateway's default agent", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
@@ -352,13 +361,11 @@ describe("the index and the list subscription", () => {
     )
   })
 
-  it("AGENTSEL-011: an unread default agent leaves the channels listed and keeps the last one read", async () => {
+  it("AGENTSEL-011: no index is answered before the gateway's default agent is first read", async () => {
     const warned = quiet()
     const { gateway, source } = started()
     gateway.once("listAgents", () => Promise.reject(new Error("lost")))
-    const first = await source.index()
-    expect(first.channels[0].id).toBe("gateway-conversations")
-    expect(first.channels[0].defaults).toBeUndefined()
+    await expect(source.index()).rejects.toThrow("lost")
     gateway.agentsCatalog = codexOnly("gpt-5.6-sol")
     expect((await source.index()).channels[0].defaults?.model).toEqual({
       provider: "openai",
@@ -369,7 +376,7 @@ describe("the index and the list subscription", () => {
       provider: "openai",
       modelId: "gpt-5.6-sol",
     })
-    expect(warned).toHaveBeenCalledTimes(2)
+    expect(warned).toHaveBeenCalledTimes(1)
   })
 
   it("AGENTSEL-011: over every order of answers, the default channel holds the newest default read", async () => {
@@ -386,6 +393,7 @@ describe("the index and the list subscription", () => {
     quiet()
     for (const sequence of sequences) {
       const { gateway, source } = started()
+      let read = false
       let expected: string | undefined
       for (const answer of sequence) {
         if (answer === "lost")
@@ -394,6 +402,11 @@ describe("the index and the list subscription", () => {
           gateway.agentsCatalog = codexOnly(modelOf[answer])
           expected = answer === "unlisted" ? undefined : modelOf[answer]
         }
+        if (answer === "lost" && !read) {
+          await expect(source.index(), sequence.join(" ")).rejects.toThrow("lost")
+          continue
+        }
+        read = true
         const shown = (await source.index()).channels[0].defaults?.model.modelId
         expect(shown, sequence.join(" ")).toBe(expected)
       }
@@ -411,7 +424,140 @@ describe("the index and the list subscription", () => {
     })
   })
 
-  it("AGENTSEL-011: a default model the catalogue does not list gives the default channel no defaults", async () => {
+  it("AGENTSEL-011: a default model the catalogue does not list starts on another model the default agent runs", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = {
+      ...codexOnly("not-in-the-catalogue"),
+      agents: [
+        {
+          agent: "codex",
+          defaultModel: "not-in-the-catalogue",
+          models: [runnable("also-not-listed"), runnable("gpt-5.6-sol")],
+          launchSource: "default",
+        },
+      ],
+    }
+    expect((await source.index()).channels[0].defaults?.model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-sol",
+    })
+  })
+
+  it("AGENTSEL-011: a failed first read of the default agent is read again on the retry clock, with no one asking", async () => {
+    quiet()
+    const { gateway, source, updates, follow, advance } = started()
+    follow()
+    gateway.agentsCatalog = codexOnly("gpt-5.6-sol")
+    gateway.once("listAgents", () => Promise.reject(new Error("lost")))
+    await expect(source.index()).rejects.toThrow("lost")
+    updates.length = 0
+    await advance(timing.retryMs)
+    expect(kinds(updates)).toContain("resync")
+    expect((await source.index()).channels[0].defaults?.model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-sol",
+    })
+  })
+
+  it("AGENTSEL-011: rows listed before the default agent is read are said again on its model once it is", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
+    gateway.rows.set(conversationA, row(conversationA))
+    const held = deferred<void>()
+    const catalog = gateway.agentsCatalog
+    gateway.once("listAgents", () => held.promise.then(() => catalog))
+    follow()
+    const index = source.index()
+    await flush()
+    held.resolve()
+    expect((await index).sessions[0].model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-terra",
+    })
+    const said = updates.flatMap((update) =>
+      update.kind === "session" && update.session.id === conversationA
+        ? [update.session.model]
+        : [],
+    )
+    expect(said.at(-1)).toEqual({ provider: "openai", modelId: "gpt-5.6-terra" })
+  })
+
+  it("AGENTSEL-011: every channel says which agents its gateway runs, each on its listed starting model", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = {
+      ...codexOnly("gpt-5.6-terra"),
+      agents: [
+        {
+          agent: "codex",
+          defaultModel: "gpt-5.6-terra",
+          models: [],
+          launchSource: "default",
+        },
+        { agent: "kiro", defaultModel: "unlisted", models: [], launchSource: "default" },
+      ],
+    }
+    await gateway.client.channels.create({
+      requestId: "made",
+      name: "made",
+      agent: "codex",
+      model: "gpt-5.6-sol",
+    })
+    const starts = [
+      { agent: "codex", model: { provider: "openai", modelId: "gpt-5.6-terra" } },
+    ]
+    for (const channel of (await source.index()).channels)
+      expect(channel.agents, channel.id).toEqual(starts)
+  })
+
+  it("AGENTSEL-011: a model id another agent's catalogue entry uses is not the default agent's", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = {
+      ...codexOnly("unused"),
+      agents: [
+        {
+          agent: "kiro",
+          defaultModel: "claude-sonnet-5",
+          models: [runnable("kiro_planner")],
+          launchSource: "default",
+        },
+      ],
+      defaultAgent: "kiro",
+    }
+    expect((await source.index()).channels[0].defaults?.model).toEqual({
+      provider: "kiro",
+      modelId: "kiro_planner",
+    })
+  })
+
+  it("AGENTSEL-011: a made channel on a model the catalogue does not list starts on another model its agent runs", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = {
+      ...codexOnly("gpt-5.6-terra"),
+      agents: [
+        {
+          agent: "codex",
+          defaultModel: "gpt-5.6-terra",
+          models: [runnable("gpt-7-unreleased"), runnable("gpt-5.6-luna")],
+          launchSource: "default",
+        },
+      ],
+    }
+    await gateway.client.channels.create({
+      requestId: "made",
+      name: "newer",
+      folder: "/work/site",
+      agent: "codex",
+      model: "gpt-7-unreleased",
+      approvalMode: "auto",
+    })
+    const channelId = gateway.channels[0].channel.channelId
+    const made = (await source.index()).channels.find(
+      (channel) => channel.id === channelId,
+    )
+    expect(made?.defaults?.model).toEqual({ provider: "openai", modelId: "gpt-5.6-luna" })
+  })
+
+  it("AGENTSEL-011: a default agent running no model the catalogue lists gives the default channel no defaults", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = codexOnly("not-in-the-catalogue")
     expect((await source.index()).channels[0].defaults).toBeUndefined()
@@ -1300,6 +1446,8 @@ describe("conversations", () => {
     expect(transcriptsOf(updates, conversationA)).toEqual([
       expect.objectContaining({ sessionId: conversationA, revision: 1 }),
     ])
+    await advance(timing.retryMs * 3)
+    expect(kinds(updates)).not.toContain("resync")
     gateway.publishList()
     await flush()
     expect(kinds(updates)).toContain("resync")
