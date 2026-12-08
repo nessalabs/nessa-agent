@@ -6,7 +6,8 @@
     "nessa-agent-launch",
     "nessa-agent-credentials",
     "nessa-agent-install",
-    "nessa-projection"
+    "nessa-projection",
+    "nessa-gateway"
   ],
   "paths": [
     "src/desktop/subagents/**",
@@ -14,6 +15,9 @@
     "src/desktop/model/**",
     "src/desktop/usage/**",
     "scripts/mcp-test-server/**",
+    "src/desktop/ui/**",
+    "desktop.html",
+    "output.html",
     "verification/eval/turns/**"
   ]
 }

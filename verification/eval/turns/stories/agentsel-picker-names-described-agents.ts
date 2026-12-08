@@ -46,7 +46,11 @@ export default story(
         1,
         `the picker does not list ${agent.displayName}'s models once`,
       )
-      const label = (await item.innerText()).trim().replace(/ mock$/, "")
+      const label = ((await item.getAttribute("title")) ?? "").trim()
+      assert.ok(
+        label !== "",
+        `the picker lists ${agent.displayName}'s models with no name`,
+      )
       assert.ok(
         label === agent.displayName ||
           (label !== agent.catalogProvider &&
@@ -57,7 +61,7 @@ export default story(
       )
     }
     await window.page.keyboard.press("Escape")
-    await picker.waitFor({ state: "hidden", timeout: 30_000 })
+    await picker.waitFor({ state: "hidden" })
     assert.deepEqual(window.errors(), [])
   },
 )
