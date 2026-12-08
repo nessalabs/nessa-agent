@@ -97,7 +97,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
   assert.equal(count("drift"), knobs.drifts)
-  assert.equal(count("upgrade"), knobs.upgrades)
   assert.equal(count("launch"), knobs.launches)
   assert.equal(count("github"), knobs.githubs)
   assert.equal(count("passphrase"), knobs.passphrases)
@@ -186,7 +185,7 @@ test("parent Stop appears once by default and at the raised flag or environment 
   assert.equal(count(knobsFrom({ parentstops: "0" }, {})), 0)
 })
 
-test("handoffs, refused ones too, run last of all, after every upgrade, whatever the seed", () => {
+test("handoffs, refused ones too, run last of all, whatever the seed", () => {
   for (let seed = 0; seed < 50; seed += 1) {
     const steps = plan(knobsFrom({ seed: String(seed), handoffs: "2" }, {}))
     const first = steps.findIndex((step) => step.kind === "handoff")
@@ -194,7 +193,6 @@ test("handoffs, refused ones too, run last of all, after every upgrade, whatever
     assert.ok(
       steps.slice(first).every((step) => ["handoff", "unsigned"].includes(step.kind)),
     )
-    assert.ok(first > steps.findLastIndex((step) => step.kind === "upgrade"))
   }
 })
 
@@ -636,7 +634,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "tunnel",
     "turnProgress",
     "unsigned",
-    "upgrade",
     "usageLimit",
     "voice",
     "waitingRow",

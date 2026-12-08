@@ -150,9 +150,9 @@ file, and each must set the version one above the one it started from.
 | M6 | Two openers of an older file | The second waits on the write lock, then reads the version again and finds it current | the version is read again under the lock that runs the steps |
 | M7 | A version no step starts from | Refused as G3 | `a_version_no_step_starts_from_is_still_refused`, `a_version_5_database_is_refused_without_erasing_its_grants` |
 
-The stress check's `upgrade` step turns a live gateway's file back into an
-older build's, restarts it on that file, and checks every conversation is
-still listed and the next message is answered.
+The eval story GWSTART-002 (`verification/eval/desktop/stories/store-older-reset.ts`)
+turns a stopped gateway's file back into an older build's, starts it on that
+file, and checks the conversations folder is started again.
 
 ## Decisions taken for the owner
 

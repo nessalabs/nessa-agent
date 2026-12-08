@@ -201,15 +201,12 @@ export async function send(
   failures,
   known,
   where = dock(run.page),
-  sendBy,
 ) {
   const before = known ?? (await seenTurns(run, conversationId))
   const box = where.locator("textarea")
   await box.fill(text)
   const button = where.getByRole(...composerControls.send)
-  const timeout = sendBy === undefined ? 10_000 : sendBy - Date.now()
-  if (timeout <= 0) throw new Error("the upgraded Send exhausted its click budget")
-  await button.click({ timeout })
+  await button.click({ timeout: 10_000 })
   const taken = await waitFor(async () => (await box.inputValue()) === "", 10_000)
   if (!taken) failures.push(`the composer kept ${JSON.stringify(text)} after Send`)
   run.sent.set(conversationId, (run.sent.get(conversationId) ?? 0) + 1)

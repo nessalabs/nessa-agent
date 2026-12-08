@@ -1,1 +1,80 @@
-{ "area": "desktop", "replaced": [] }
+{
+  "area": "desktop",
+  "replaced": [
+    {
+      "path": "verification/desktop/scripts/stress-steps/namespaceLock.mjs",
+      "cases": [
+        {
+          "rule": "GWSTART-001",
+          "scenario": "second-gateway-refused",
+          "tier": "pr"
+        },
+        {
+          "rule": "GWSTART-001",
+          "scenario": "running-gateway-kept",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/storeReset.mjs",
+      "cases": [
+        {
+          "rule": "GWSTART-002",
+          "scenario": "older-store-reset",
+          "tier": "pr"
+        },
+        {
+          "rule": "GWSTART-002",
+          "scenario": "newer-store-refused",
+          "tier": "pr"
+        },
+        {
+          "rule": "GWSTART-003",
+          "scenario": "chats-keyed-by-owner",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fd-targets.mjs",
+      "cases": [
+        {
+          "rule": "GWSTART-002",
+          "scenario": "older-store-reset",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fd-targets.test.mjs",
+      "cases": [
+        {
+          "rule": "GWSTART-002",
+          "scenario": "older-store-reset",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/upgrade.mjs",
+      "cases": [
+        {
+          "rule": "PLACE-001",
+          "scenario": "older-places-kept",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-upgrade.test.mjs",
+      "cases": [
+        {
+          "rule": "PLACE-001",
+          "scenario": "older-places-kept",
+          "tier": "pr"
+        }
+      ]
+    }
+  ]
+}

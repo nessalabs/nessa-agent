@@ -496,7 +496,6 @@ async function startStack(options) {
     ...(boat ? { NESSA_BOAT_APP: boat.app(join(directory, "boat-app.json")) } : {}),
     // The `tunnel` step's cloudflared (debug builds only).
     NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
-    // The `namespaceLock` step's unix socket, beside the TCP port.
     NESSA_SOCKET_DIR: sockets,
     ...(options.desktopLiveRecord
       ? { RUST_LOG: "info,nessa_client_core::retained::carrier::grant_live=debug" }
