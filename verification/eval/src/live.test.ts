@@ -11,6 +11,17 @@ const absent = absences(systemCapabilityEnv())
 const noGateway = absent("world.local")
 const noWindow = absent("world.window.chromium")
 
+test(
+  "where CI built the gateway, the web window and the browsers, a live world is reached",
+  {
+    skip: process.env.NESSA_EVAL_LIVE !== "required" && "NESSA_EVAL_LIVE is not required",
+  },
+  () => {
+    assert.equal(noGateway, undefined)
+    assert.equal(noWindow, undefined)
+  },
+)
+
 describe("a live world", { skip: noGateway }, () => {
   test("people the check names sign in with their own credentials; a gateway restart closes their clients and the next ask reaches the new run", async () => {
     const world = await startWorld(

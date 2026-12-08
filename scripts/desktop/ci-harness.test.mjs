@@ -1188,10 +1188,13 @@ test("the stress check and its companion checks run on two runners with the same
     checks,
     /- id: gateway-build\r?\n\s+uses: \.\/\.github\/actions\/eval-world\r?\n/,
   )
+  const browsers = /pnpm exec playwright install --with-deps chromium webkit/
+  assert.match(stress, browsers)
+  assert.match(evalWorld, browsers)
+  assert.doesNotMatch(checks, browsers)
   for (const job of [stress, checks]) {
     assert.match(job, /needs: changes\r?\n/)
     assert.match(job, /run: cargo build -p nessa-client-core --example read_only_sync/)
-    assert.match(job, /pnpm exec playwright install --with-deps chromium webkit/)
   }
   // The default stress run stays in its own job; everything else that used
   // to queue behind it is in the companion job, each once.

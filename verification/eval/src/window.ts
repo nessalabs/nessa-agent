@@ -11,10 +11,11 @@ export const WINDOW_ENGINES: readonly WindowEngine[] = ["chromium", "webkit"]
 
 export const windowProcess = (engine: WindowEngine) => `window.${engine}`
 
-const KEPT_FROM_HOST = ["PATH", "PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "XDG_RUNTIME_DIR"]
+const KEPT_FROM_HOST = ["PATH", "DISPLAY", "XDG_RUNTIME_DIR"]
 
 export function browserProcess(options: {
   readonly engine: WindowEngine
+  readonly executable: string
   readonly root: string
   readonly controlDir: string
   readonly needs: readonly string[]
@@ -31,7 +32,12 @@ export function browserProcess(options: {
     name: windowProcess(options.engine),
     needs: options.needs,
     command: process.execPath,
-    args: [join(evalRoot, "src/window-browser.ts"), options.engine, endpoint],
+    args: [
+      join(evalRoot, "src/window-browser.ts"),
+      options.engine,
+      endpoint,
+      options.executable,
+    ],
     env: { ...env, HOME: options.root, TMPDIR: options.root },
     graceMs: STOP_GRACE_MS,
     startTimeoutMs: 60_000,
