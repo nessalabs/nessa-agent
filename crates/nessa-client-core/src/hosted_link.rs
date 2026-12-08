@@ -73,7 +73,7 @@ pub(crate) fn dial(address: &HostedAddress, timeout: Duration) -> IoResult<std::
             };
             runtime.block_on(async move {
                 let left = deadline.saturating_duration_since(nessa_timer::clock::os::now());
-                let joined = tokio::time::timeout(left, open(&address)).await;
+                let joined = nessa_timer::clock::timeout(left, open(&address)).await;
                 let (websocket, ours, theirs) = match joined {
                     Ok(Ok(joined)) => joined,
                     Ok(Err(error)) => {
@@ -171,7 +171,7 @@ where
     let outbound = async {
         let mut frames = FrameReader::new(MAX_PROTECTED_REQUEST_BYTES);
         let mut ping =
-            tokio::time::interval_at(nessa_timer::clock::now() + TUNNEL_PING, TUNNEL_PING);
+            nessa_timer::clock::interval_at(nessa_timer::clock::now() + TUNNEL_PING, TUNNEL_PING);
         while let Ok(buffer) = frames.unfilled() {
             let read = tokio::select! {
                 read = from_socket.read(buffer) => Some(read),
