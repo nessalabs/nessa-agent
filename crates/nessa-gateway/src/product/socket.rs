@@ -60,6 +60,7 @@ use nessa_protocol::protocol::{
     health_check_message, unique_envelope, EventFrame, OutgoingMessage, RequestFrame,
     ResponseFrame, MAX_PAYLOAD_BYTES,
 };
+use nessa_timer::clock::{interval, timeout, timeout_at, Instant};
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
 use std::future::{poll_fn, Future};
@@ -70,7 +71,7 @@ use std::time::Duration;
 use tokio::sync::mpsc::Receiver;
 use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::error::Elapsed;
-use tokio::time::{interval, timeout, timeout_at, Instant, MissedTickBehavior};
+use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 /// How credential evidence presented on one kind of connection is checked.
@@ -4268,7 +4269,7 @@ mod tests {
             session,
             authority_updates,
         ));
-        let queued = tokio::time::timeout(std::time::Duration::from_secs(2), recv.recv())
+        let queued = nessa_timer::clock::timeout(std::time::Duration::from_secs(2), recv.recv())
             .await
             .expect("the empty board is sent")
             .expect("the notice task stays up");
@@ -4350,7 +4351,7 @@ mod tests {
             session,
             authority_updates,
         ));
-        let queued = tokio::time::timeout(std::time::Duration::from_secs(2), recv.recv())
+        let queued = nessa_timer::clock::timeout(std::time::Duration::from_secs(2), recv.recv())
             .await
             .expect("a board is sent")
             .expect("the notice task stays up");
@@ -5280,7 +5281,7 @@ mod tests {
             session,
             authority_updates,
         ));
-        let first = tokio::time::timeout(std::time::Duration::from_secs(2), recv.recv())
+        let first = nessa_timer::clock::timeout(std::time::Duration::from_secs(2), recv.recv())
             .await
             .expect("the granted review is sent")
             .expect("the notice task stays up");
@@ -5299,7 +5300,7 @@ mod tests {
         let generation_before = board.current().0;
         board.recheck_visibility();
         assert_eq!(board.current().0, generation_before);
-        let second = tokio::time::timeout(std::time::Duration::from_secs(2), recv.recv())
+        let second = nessa_timer::clock::timeout(std::time::Duration::from_secs(2), recv.recv())
             .await
             .expect("the revoked grant is filtered")
             .expect("the notice task stays up");
@@ -5939,7 +5940,7 @@ mod tests {
         let reopen = mcp_servers_call(&state, &session, "server.reopen", json!({}));
         tokio::pin!(reopen);
         assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(50), &mut reopen)
+            nessa_timer::clock::timeout(std::time::Duration::from_millis(50), &mut reopen)
                 .await
                 .is_err()
         );
@@ -7178,7 +7179,7 @@ mod tests {
             Box::pin(async move {
                 let read = self.reads.fetch_add(1, Ordering::SeqCst);
                 if read == 0 && !self.first_read_delay.is_zero() {
-                    tokio::time::sleep(self.first_read_delay).await;
+                    nessa_timer::clock::sleep(self.first_read_delay).await;
                 }
                 self.authority.read(id).await
             })
@@ -9358,9 +9359,9 @@ mod tests {
         // The first refusal takes the lane's place; the second waits.
         admit(&peer, "server.health", "over-0").await;
         admit(&peer, "server.health", "over-1").await;
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        nessa_timer::clock::sleep(Duration::from_millis(50)).await;
         state.close_sockets();
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        nessa_timer::clock::sleep(Duration::from_millis(50)).await;
         release.send(()).unwrap();
         let mut sent = Vec::new();
         let close = loop {

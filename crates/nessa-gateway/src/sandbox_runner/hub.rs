@@ -93,13 +93,13 @@ struct Live {
     closing: Closer,
     snapshots: BTreeMap<String, oneshot::Sender<SnapshotAnswer>>,
     egress_revision: u64,
-    adopting_since: Option<tokio::time::Instant>,
+    adopting_since: Option<nessa_timer::clock::Instant>,
 }
 
 #[derive(Default)]
 struct Links {
     live: BTreeMap<SandboxId, Live>,
-    last_seen: BTreeMap<InstanceKey, tokio::time::Instant>,
+    last_seen: BTreeMap<InstanceKey, nessa_timer::clock::Instant>,
     next: u64,
     derivations: u64,
     derived: BTreeMap<SandboxId, u64>,
@@ -120,7 +120,7 @@ pub struct RunnerHub {
     git: Arc<dyn GitCredentialSource>,
     frames: Arc<dyn RunnerFrames>,
     timing: HubTiming,
-    started: tokio::time::Instant,
+    started: nessa_timer::clock::Instant,
     links: Mutex<Links>,
 }
 
@@ -291,19 +291,22 @@ impl RunnerHub {
     }
 
     pub async fn serve(self: Arc<Self>, mut socket: WebSocket) {
-        let hello = match tokio::time::timeout(self.timing.handshake, next_frame(&mut socket)).await
-        {
-            Ok(Some(RunnerFrame::Hello(hello))) => hello,
-            Ok(Some(other)) => {
-                tracing::info!(?other, "a runner's first frame was not hello");
-                close(&mut socket, self.timing.write).await;
-                return;
-            }
-            Ok(None) | Err(_) => return,
-        };
+        let hello =
+            match nessa_timer::clock::timeout(self.timing.handshake, next_frame(&mut socket)).await
+            {
+                Ok(Some(RunnerFrame::Hello(hello))) => hello,
+                Ok(Some(other)) => {
+                    tracing::info!(?other, "a runner's first frame was not hello");
+                    close(&mut socket, self.timing.write).await;
+                    return;
+                }
+                Ok(None) | Err(_) => return,
+            };
         let ticket = self.links().derivations;
         let adoption =
-            match tokio::time::timeout(self.timing.silence, self.admission.admit(&hello)).await {
+            match nessa_timer::clock::timeout(self.timing.silence, self.admission.admit(&hello))
+                .await
+            {
                 Ok(Ok(adoption)) => adoption,
                 Ok(Err(refused)) => {
                     refuse(&mut socket, refused.0, self.timing.write).await;
@@ -452,9 +455,9 @@ impl RunnerHub {
         mut inbox: mpsc::UnboundedReceiver<Outgoing>,
         closing: Closer,
     ) {
-        let mut keepalive = tokio::time::interval(self.timing.keepalive);
+        let mut keepalive = nessa_timer::clock::interval(self.timing.keepalive);
         keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut renewal = tokio::time::interval(self.timing.renewal);
+        let mut renewal = nessa_timer::clock::interval(self.timing.renewal);
         renewal.tick().await;
         let mut heard = nessa_timer::clock::now();
         let mut work: JoinSet<Done> = JoinSet::new();
@@ -787,7 +790,7 @@ async fn send(socket: &mut WebSocket, frame: &LeaderFrame, limit: Duration) -> R
 }
 
 async fn write(socket: &mut WebSocket, message: Message, limit: Duration) -> Result<(), ()> {
-    match tokio::time::timeout(limit, socket.send(message)).await {
+    match nessa_timer::clock::timeout(limit, socket.send(message)).await {
         Ok(Ok(())) => Ok(()),
         Ok(Err(_)) | Err(_) => Err(()),
     }
@@ -900,7 +903,7 @@ impl RunnerLink for RunnerHub {
             key,
             request,
         };
-        let answered = tokio::time::timeout(self.timing.snapshot, answer).await;
+        let answered = nessa_timer::clock::timeout(self.timing.snapshot, answer).await;
         drop(pending);
         let answered = match answered {
             Ok(Ok(answered)) => answered,

@@ -16,7 +16,7 @@ pub trait MachineProbe: Send + Sync {
 /// [`MACHINE_READ_LIMIT`]; `None` too for one out of its bounds.
 pub async fn read_machine(probe: &Arc<dyn MachineProbe>) -> Option<MachineReport> {
     let probe = probe.clone();
-    tokio::time::timeout(
+    nessa_timer::clock::timeout(
         MACHINE_READ_LIMIT,
         tokio::task::spawn_blocking(move || probe.read()),
     )

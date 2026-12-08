@@ -54,7 +54,11 @@ pub(super) async fn dispatch(
     // Expiring this waiter does not cancel the retained runtime job. Its source
     // lease, authority and reader permit survive until physical work is joined.
     let outcome = if requested_head {
-        match tokio::time::timeout(super::passive_read::deadlines::PASSIVE_READ_TIMEOUT, work).await
+        match nessa_timer::clock::timeout(
+            super::passive_read::deadlines::PASSIVE_READ_TIMEOUT,
+            work,
+        )
+        .await
         {
             Ok(outcome) => outcome,
             Err(_) => return failure(&id, "read_timeout"),

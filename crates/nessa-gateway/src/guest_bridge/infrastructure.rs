@@ -117,7 +117,7 @@ async fn relay_leg(
         stream.set_nonblocking(false)?;
         Ok::<_, Error>(stream)
     };
-    match tokio::time::timeout(RELAY_CONNECT + JOIN_DEADLINE, joining).await {
+    match nessa_timer::clock::timeout(RELAY_CONNECT + JOIN_DEADLINE, joining).await {
         Ok(Ok(stream)) => Ok(stream),
         Ok(Err(error)) if RelayRefusal::carried(&error) == Some(RelayRefusal::Offline) => {
             Err(DialFailure::Away)

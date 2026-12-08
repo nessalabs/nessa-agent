@@ -141,7 +141,7 @@ impl RelayWatch {
         let limits = WebSocketConfig::default()
             .max_message_size(Some(CHANGED.len()))
             .max_frame_size(Some(125)); // RFC 6455 control frames may carry 125 bytes.
-        let (socket, _) = tokio::time::timeout(
+        let (socket, _) = nessa_timer::clock::timeout(
             Duration::from_secs(15),
             tokio_tungstenite::connect_async_with_config(request, Some(limits), false),
         )
