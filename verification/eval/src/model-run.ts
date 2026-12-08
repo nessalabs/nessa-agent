@@ -134,15 +134,18 @@ type Trace = {
   stoppedAt: number
 }
 
-async function applyFault(
+export async function applyFault(
   fault: FaultKind,
-  context: CheckContext,
+  context: Pick<CheckContext, "world">,
   pick: <T>(items: readonly T[]) => T,
 ) {
   if (fault === "kill" || fault === "restart") {
     const owned = context.world.faults
     const names = owned.processes()
-    if (names.length === 0) return "no process to kill"
+    if (names.length === 0)
+      throw new Error(
+        `${fault} was drawn but the world owns no process, so the fault would not be exercised`,
+      )
     const name = pick(names)
     await owned.kill(name, "SIGKILL")
     await owned.restart(name)

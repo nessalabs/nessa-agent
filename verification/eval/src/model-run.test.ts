@@ -10,7 +10,7 @@ import type {
 } from "./api.ts"
 import { chaos } from "./chaos.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
-import { controlCaught, modelRun, runModel } from "./model-run.ts"
+import { applyFault, controlCaught, modelRun, runModel } from "./model-run.ts"
 import { NotReachedError } from "./api.ts"
 import { systemProcesses } from "./process.ts"
 import { lateStops, type StartWorld } from "./story.ts"
@@ -220,6 +220,32 @@ describe("model runs", () => {
         }),
       /at least one invariant/,
     )
+  })
+
+  test("a process fault on a world that owns no process fails instead of passing as applied", async () => {
+    const killed: string[] = []
+    const world = (names: readonly string[]) =>
+      ({
+        world: {
+          faults: {
+            processes: () => names,
+            kill: async (name: string) => {
+              killed.push(name)
+            },
+            restart: async () => {},
+          },
+        },
+      }) as unknown as Parameters<typeof applyFault>[1]
+    for (const fault of ["kill", "restart"] as const)
+      await assert.rejects(
+        applyFault(fault, world([]), (items) => items[0]),
+        /owns no process/,
+      )
+    assert.equal(
+      await applyFault("kill", world(["gateway"]), (items) => items[0]),
+      "kill gateway",
+    )
+    assert.deepEqual(killed, ["gateway"])
   })
 
   test("envelope faults add the capabilities that drive them", () => {
