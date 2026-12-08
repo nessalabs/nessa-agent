@@ -35,6 +35,7 @@ pub const DEFAULT_FILTER: &str = concat!(
     "nessa_device_client=off,nessa_host_core=off,nessa_images=off,nessa_local_database=off,",
     "nessa_local_storage=off,nessa_projection=off,nessa_protocol=off,nessa_ssh_forward=off,",
     "nessa_telemetry=warn,",
+    "nessa_eval_control=off,nessa_policy_table=off,",
     "nessa_timer=off,nessa_types=off,nessa_vault=off",
 );
 
