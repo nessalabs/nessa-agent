@@ -3,7 +3,6 @@
   "stress": [
     "accessRequest",
     "accountLaunch",
-    "agentAccounts",
     "agentPlan",
     "agentsDescribe",
     "ask",
