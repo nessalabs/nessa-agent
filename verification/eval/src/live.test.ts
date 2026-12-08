@@ -6,6 +6,7 @@ import { NotReachedError, type Person } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
+import { advancedMode, openSettingsTab, settingsPanel } from "./window-settings.ts"
 import { principalOf } from "./person.ts"
 import { startWorld, systemWorldDependencies } from "./world.ts"
 
@@ -97,6 +98,22 @@ describe("a live world", { skip: noGateway }, () => {
             ).status,
         )
         assert.equal(status, 204)
+        const stop = new AbortController()
+        const limit = setTimeout(() => stop.abort(), 60_000)
+        try {
+          await advancedMode(owner.page, stop.signal)
+          await advancedMode(owner.page, stop.signal)
+          await openSettingsTab(owner.page, stop.signal, "Advanced", "Mode")
+          assert.equal(
+            await owner.page
+              .locator(settingsPanel)
+              .getByRole("switch", { name: "Advanced mode" })
+              .isChecked(),
+            true,
+          )
+        } finally {
+          clearTimeout(limit)
+        }
         await owner.close()
         await assert.rejects(
           world.person("ada").window(),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, story } from "../../src/index.ts"
-import { advanced, METER, openTeams, openUsage, until, usage } from "../usage-window.ts"
+import { advancedMode, gateway, openSettingsTab, story } from "../../src/index.ts"
+import { METER, openUsage, until, usage } from "../usage-window.ts"
 
 type Scope = { readonly kind: string; readonly id?: string }
 type Limit = {
@@ -41,7 +41,7 @@ export default story(
       held((await admin.budgets.list()).limits, scope, period)
 
     const { page } = await people.owner.window("chromium")
-    await advanced(page, abort)
+    await advancedMode(page, abort)
     await openUsage(page, abort)
     const cap = page.locator(usage.cap)
     const editor = page.locator(usage.editor)
@@ -90,8 +90,7 @@ export default story(
       "Remove limit to take the organization's limit off the gateway",
     )
 
-    await openTeams(page, abort)
-    await page.locator(usage.tab, { hasText: "All teams" }).click({ timeout: 10_000 })
+    await openSettingsTab(page, abort, "Teams", "All teams")
     await page
       .locator(usage.teamsList)
       .getByText(teamName, { exact: true })
