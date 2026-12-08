@@ -1,71 +1,91 @@
-import type { Page } from "playwright"
+import { errors, type Locator, type Page } from "playwright"
 import { waitFor } from "./wait.ts"
 
-const CATEGORY = ".settings-nav-item"
-export const settingsTab = '.settings-tabs [role="tab"]'
-const PANEL = "#settings-panel"
+const CATEGORY = ".settings-nav-item:not(.settings-result)"
+const TABS = ".settings-tabs"
 const OPEN_KEY = "ControlOrMeta+Comma"
 const LOOK_MS = 1_000
 
-export const settingsPanel = PANEL
+export const settingsPanel = "#settings-panel"
+
+const exactly = (label: string) =>
+  new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`)
+
+async function within<T>(look: Promise<T>, otherwise: T): Promise<T> {
+  try {
+    return await look
+  } catch (error) {
+    if (error instanceof errors.TimeoutError) return otherwise
+    throw error
+  }
+}
+
+function category(page: Page, name: string): Locator {
+  return page.locator(CATEGORY).filter({ hasText: exactly(name) })
+}
 
 export async function openSettings(
   page: Page,
   abort: AbortSignal,
-  category: string,
+  name: string,
 ): Promise<void> {
-  const item = page.locator(CATEGORY, { hasText: category })
+  const item = category(page, name)
   await waitFor(
     async () => {
       if (await item.isVisible()) return true
       await page.keyboard.press(OPEN_KEY)
-      return item
-        .waitFor({ timeout: LOOK_MS })
-        .then(() => true)
-        .catch(() => false)
+      return within(
+        item.waitFor({ timeout: LOOK_MS }).then(() => true),
+        false,
+      )
     },
     (shown) => shown,
     abort,
-    `Settings to open on ${category}`,
+    `Settings to open on ${name}`,
   )
   await item.click()
   await waitFor(
     () => item.getAttribute("aria-current"),
-    (current) => current !== null && current !== "false",
+    (current) => current === "page",
     abort,
-    `Settings to show ${category}`,
+    `Settings to show ${name}`,
   )
 }
 
 export async function openSettingsTab(
   page: Page,
   abort: AbortSignal,
-  category: string,
+  name: string,
   tab: string,
 ): Promise<void> {
-  await openSettings(page, abort, category)
-  const item = page.locator(settingsTab, { hasText: tab })
+  await openSettings(page, abort, name)
+  const item = page.locator(TABS).getByRole("tab", { name: tab, exact: true })
   await waitFor(
     () =>
-      item
-        .click({ timeout: LOOK_MS })
-        .then(() => item.getAttribute("aria-selected"))
-        .catch(() => null),
+      within(
+        item.click({ timeout: LOOK_MS }).then(() => item.getAttribute("aria-selected")),
+        null,
+      ),
     (selected) => selected === "true",
     abort,
-    `the ${tab} tab of ${category}`,
+    `the ${tab} tab of ${name}`,
   )
 }
 
 export async function advancedMode(page: Page, abort: AbortSignal): Promise<void> {
   await openSettingsTab(page, abort, "Advanced", "Mode")
-  const toggle = page.locator(PANEL).getByRole("switch", { name: "Advanced mode" })
+  const toggle = page
+    .locator(settingsPanel)
+    .getByRole("switch", { name: "Advanced mode", exact: true })
+  const before = await waitFor(
+    () => within(toggle.isChecked({ timeout: LOOK_MS }), undefined),
+    (checked) => checked !== undefined,
+    abort,
+    "the Advanced mode switch",
+  )
+  if (!before) await toggle.click()
   await waitFor(
-    async () => {
-      if (await toggle.isChecked({ timeout: LOOK_MS })) return true
-      await toggle.click({ timeout: LOOK_MS })
-      return toggle.isChecked({ timeout: LOOK_MS })
-    },
+    () => toggle.isChecked(),
     (on) => on,
     abort,
     "Advanced mode to turn on",

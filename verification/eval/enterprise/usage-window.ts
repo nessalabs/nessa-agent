@@ -1,14 +1,7 @@
 import type { Page } from "playwright"
-import {
-  advancedMode,
-  openSettings,
-  openSettingsTab,
-  settingsPanel,
-  settingsTab,
-} from "../src/index.ts"
+import { advancedMode, openSettingsTab, settingsPanel } from "../src/index.ts"
 
 export const usage = {
-  tab: settingsTab,
   panel: settingsPanel,
   teamsList: ".settings-teams .teams-list",
   cap: "[data-usage-cap]",
@@ -49,10 +42,6 @@ export async function until<T>(
 
 export async function advanced(page: Page, abort: AbortSignal): Promise<void> {
   await advancedMode(page, abort)
-}
-
-export async function openTeams(page: Page, abort: AbortSignal): Promise<void> {
-  await openSettings(page, abort, "Teams")
 }
 
 export async function openUsage(page: Page, abort: AbortSignal): Promise<void> {

@@ -10,7 +10,6 @@ export {
   openSettings,
   openSettingsTab,
   settingsPanel,
-  settingsTab,
 } from "./window-settings.ts"
 export { World } from "./world.ts"
 export { loadClient as nessaClient } from "./person.ts"
