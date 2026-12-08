@@ -18,7 +18,7 @@ pub const CALL_SPACING: Duration = Duration::from_millis(50);
 
 pub(crate) struct Calls {
     post: SignedCalls,
-    next_call: tokio::sync::Mutex<Option<tokio::time::Instant>>,
+    next_call: tokio::sync::Mutex<Option<nessa_timer::clock::Instant>>,
 }
 
 fn unavailable(what: &str) -> Refusal {
