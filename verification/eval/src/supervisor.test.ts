@@ -100,6 +100,7 @@ function node(
   script: string,
   env: Record<string, string> = {},
   needs: string[] = [],
+  plannedCodes?: readonly number[],
 ): ProcessSpec {
   return {
     name,
@@ -107,6 +108,7 @@ function node(
     command: process.execPath,
     args: ["-e", script],
     env: { PATH: process.env.PATH ?? "", NAME: name, ...env },
+    plannedCodes,
     ready: (child, abort) => printed(child, "ready", abort),
   }
 }
@@ -426,6 +428,47 @@ describe(
       )
       assert.deepEqual(readFileSync(stops, "utf8").trim().split("\n"), ["postgres"])
       nothingLeft(supervisor)
+    })
+
+    test("[EVALWORLD-017|test|death-during-start-could-not-start] a replica's planned stop code during start is still could not start", async () => {
+      const supervisor = newSupervisor()
+      const started = await supervisor.start([
+        node("replica-a", "process.exit(75)", {}, [], [75]),
+      ])
+      assert.equal(started, false)
+      const report = await supervisor.stop()
+      assert.equal(report.verdict, "fail")
+      assert.match(
+        report.problems[0],
+        /^could not start: replica-a exited \(exit status 75\)/,
+      )
+      nothingLeft(supervisor)
+    })
+
+    test("[EVALWORLD-017|test|deposed-exit-is-planned] exit 75 after the world is checking is the replica's own stop, and any other code still fails the run", async () => {
+      const planned = newSupervisor()
+      await planned.start([
+        node(
+          "replica-a",
+          'console.log("ready"); setTimeout(() => process.exit(75), 150)',
+          {},
+          [],
+          [75],
+        ),
+      ])
+      await waitFor(() => planned.events().some((event) => event.kind === "exited"))
+      assert.deepEqual(await planned.stop(), { verdict: "pass", problems: [] })
+      nothingLeft(planned)
+
+      const crashed = newSupervisor()
+      await crashed.start([
+        node("replica-b", 'console.log("ready"); setTimeout(() => process.exit(1), 150)'),
+      ])
+      await waitFor(() => crashed.events().some((event) => event.kind === "exited"))
+      const report = await crashed.stop()
+      assert.equal(report.verdict, "fail")
+      assert.match(report.problems[0], /^unplanned exit of replica-b \(exit status 1\)/)
+      nothingLeft(crashed)
     })
 
     test("a pending kill is merged into the stop's request, so its exit stays planned", async () => {

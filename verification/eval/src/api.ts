@@ -108,6 +108,8 @@ export type ProcessSpec = {
   readonly graceMs?: number
   readonly startTimeoutMs?: number
   readonly acknowledges?: boolean
+  readonly plannedCodes?: readonly number[]
+  readonly holdStdin?: boolean
   leaves?(): readonly number[]
   ready(child: ChildProcessHandle, abort: AbortSignal): Promise<void>
 }

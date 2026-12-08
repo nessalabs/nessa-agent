@@ -55,6 +55,14 @@ and the TLA+ models.
 - **EVALWORLD-015**: A world gets a warp only when every crate its gateway links reads time through `nessa_timer::clock`, or is bound: it reads a time no warp can move (a database's clock, a peer's certificate check) only in code that the capabilities it names as reaching it run. A world that needs a warp that bound crate's time breaks, beside a capability that reaches it, is "not reached", naming the crate.
   Required scenarios: warp-refused-where-a-bound-crate-runs
   Tier: pr
+- **EVALWORLD-016** [model]: In the model of two or three replicas, at most one leads, a leader's link to the store is open, cutting that link drops the lead, the check starts only once every replica is up and one leads, a death during start is "could not start" rather than a crash, a replica that stops itself after the cut is not a crash, and an unplanned crash fails the finished run.
+  Model rules: tooling-eval-pair#OneLeader, tooling-eval-pair#LeaderSeesTheStore, tooling-eval-pair#PartitionDropsTheLead, tooling-eval-pair#CheckOnlyOnAWholePair, tooling-eval-pair#StartDeathIsCouldNotStart, tooling-eval-pair#DeposedStopIsPlanned, tooling-eval-pair#UnplannedCrashFails, tooling-eval-pair#CouldNotStartIsNotACrash, tooling-eval-pair#NoDeadEnd
+- **EVALWORLD-017**: Two replicas share one Postgres and one of them leads. Killing a replica's store link stops that replica from seeing the store: an open connection ends, the cut replica's later exit 75 is a planned stop, and the replica whose link is open becomes the leader. A death during start is "could not start".
+  Required scenarios: link-cut-drops-the-connection, deposed-exit-is-planned, death-during-start-could-not-start, one-leader, partition-moves-the-lead
+  Tier: pr
+- **EVALWORLD-018**: A Postgres URL, the gateway, the fake KMS and openssl make `world.postgres`, `world.pair` and `fault.partition` present, and the gateway those worlds start keeps its stores in that database. Without the URL the three stay absent and a check that needs them is not reached.
+  Required scenarios: postgres-url-makes-them-present, postgres-gateway-healthy
+  Tier: pr
 
 ## Plan
 
@@ -69,3 +77,4 @@ and the TLA+ models.
 - [x] `proxy` The fault proxy in the eval core, people's requests through it when a world needs `fault.proxy` (EVALWORLD-011, 012).
 - [x] `canary` The canary in the runner's process: MCP server and filesystem sentinel, one writer of `effects.jsonl` (EVALWORLD-013).
 - [x] `window-clock` `ClockHandle.bridge` (EVALWORLD-014).
+- [x] `pair` Two replicas on one Postgres, one leader, a store link per replica, and a partition that drops the cut replica's lead (EVALWORLD-016, 017, 018).

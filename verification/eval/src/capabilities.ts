@@ -6,8 +6,10 @@ import { AGENT_HANDLES } from "./agents.ts"
 import type { Build, Capability, Phase, WindowEngine } from "./api.ts"
 import {
   EVAL_BUILD_COMMAND,
+  fakeKmsExecutable,
   gatewayExecutable,
   type HostEnvironment,
+  postgresUrl,
 } from "./gateway-env.ts"
 import {
   bridgePresent,
@@ -36,6 +38,8 @@ export type CapabilityEnv = {
   cargoMetadata(): Lookup
   browserExecutable(engine: WindowEngine): Lookup
   webWindow(): string
+  postgresUrl(): string | undefined
+  tool(name: "openssl" | "fake-kms"): Lookup
 }
 
 export type EvalFeature = "sim-clock" | "slow-store" | "flags"
@@ -153,7 +157,38 @@ export function systemCapabilityEnv(): CapabilityEnv {
     cargoMetadata: once(() => cargoMetadataRun(processes, repoRoot, process.env)),
     browserExecutable: systemBrowserExecutable,
     webWindow: () => webWindowDirectory(process.env, repoRoot),
+    postgresUrl: () => postgresUrl(process.env),
+    tool: (name) => {
+      if (name === "fake-kms") {
+        const path = fakeKmsExecutable(process.env, repoRoot)
+        return existsSync(path)
+          ? { found: path }
+          : {
+              error: `no fake KMS at ${path} (cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms)`,
+            }
+      }
+      return commandOnPath(processes, process.env, "openssl")
+    },
   }
+}
+
+function commandOnPath(
+  processes: ProcessPort,
+  host: HostEnvironment,
+  name: string,
+): Lookup {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(host))
+    if (value !== undefined) env[key] = value
+  const result = processes.run(
+    "sh",
+    ["-c", "command -v openssl"],
+    env,
+    `eval-tool-${process.pid}`,
+  )
+  if (result.status !== 0 || result.stdout.trim() === "")
+    return { error: `${name} is not on PATH` }
+  return { found: result.stdout.trim() }
 }
 
 function parsedJson(text: string | undefined): unknown {
@@ -404,6 +439,18 @@ const jitteringWorld = (env: CapabilityEnv) =>
     ? evalWorld(env)
     : "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)"
 
+function deploymentWorld(env: CapabilityEnv): string | undefined {
+  const local = localWorld(env)
+  if (local !== undefined) return local
+  if (env.postgresUrl() === undefined)
+    return "no Postgres URL (set NESSA_EVAL_POSTGRES_URL or NESSA_STRESS_POSTGRES_URL)"
+  const kms = env.tool("fake-kms")
+  if ("error" in kms) return kms.error
+  const openssl = env.tool("openssl")
+  if ("error" in openssl) return openssl.error
+  return undefined
+}
+
 export const windowAbsence = (engine: WindowEngine) => (env: CapabilityEnv) => {
   const world = localWorld(env)
   if (world !== undefined) return world
@@ -453,12 +500,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "world.pair": {
     phase: "E4",
     means: "two replicas on one Postgres",
-    absence: notShipped,
+    absence: deploymentWorld,
   },
   "world.postgres": {
     phase: "E4",
     means: "a Postgres URL is given (CI service)",
-    absence: notShipped,
+    absence: deploymentWorld,
   },
   "world.hosted": { phase: "E4", means: "the hosted gateway", absence: notShipped },
   "world.cells": { phase: "E4", means: "cells", absence: notShipped },
@@ -593,7 +640,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "fault.partition": {
     phase: "E4",
     means: "cut a replica off Postgres",
-    absence: notShipped,
+    absence: deploymentWorld,
   },
   "effects.canary": {
     phase: "E3",

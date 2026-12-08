@@ -167,10 +167,15 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   const onExit = (owner: Resource, child: ChildProcessHandle, status: ExitStatus) => {
     if (owner.child !== child) return
     const request = owner.request
+    const plannedStop =
+      current !== "starting" &&
+      status.code !== null &&
+      (owner.spec.plannedCodes ?? []).includes(status.code)
     const planned =
-      request !== undefined &&
-      ((status.signal !== null && request.signals.has(status.signal)) ||
-        status.code === 0)
+      plannedStop ||
+      (request !== undefined &&
+        ((status.signal !== null && request.signals.has(status.signal)) ||
+          status.code === 0))
     owner.request = undefined
     if (owner.state === "up") owner.state = "dead"
     record({ kind: "exited", name: owner.spec.name, status, planned })
@@ -208,6 +213,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       env: spec.env,
       cwd: spec.cwd,
       tag: worldId,
+      ...(spec.holdStdin ? { holdStdin: true } : {}),
     })
     owner.child = child
     owner.state = "up"

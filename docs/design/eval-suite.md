@@ -261,9 +261,23 @@ const world = await World.start({
   folder in the gateway directory) is ended with that parent when the world
   stops, through the spec's `leaves()`, and is not a leak; a restart leaves it.
 - **Exits.** After the world asks a process to stop, an exit by a signal the
-  world sent, or with status 0, is planned. Any other exit fails the run,
+  world sent, or with status 0, is planned. A process may also name exit codes
+  that are its own planned stop: a replica that loses the deployment lease
+  exits 75, and that exit is planned once the world is checking. The same exit
+  during start is still "could not start". Any other exit fails the run,
   including a non-zero exit after SIGTERM. Processes start only through
   `src/process.ts`, and the core reads time only through `src/time.ts`.
+- **Postgres and a pair.** `gateway.postgres()` is one replica whose
+  event-stream fence, catalog and feed live in the Postgres named by
+  `NESSA_EVAL_POSTGRES_URL` or `NESSA_STRESS_POSTGRES_URL`. Postgres is a CI
+  service, not a process the world starts. `gateway.pair()` is two replicas on
+  that database; the check runs once one of them leads. Each replica reaches
+  Postgres through a store link the world owns (`link-<slot>`).
+  `fault.partition` kills that link. The cut replica loses the lease and stops
+  itself, and the replica whose link is still open takes the lead. These
+  capabilities are present only when the URL is set and the gateway,
+  `nessa-fake-kms` and `openssl` are available. Otherwise the check is not
+  reached.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
   `member`. E4 changed this signature from E0's `person({ admin })`, because
   a world needs to name its one owner; `Person` carries `role` only. A world has exactly one owner, signed in with the gateway's owner

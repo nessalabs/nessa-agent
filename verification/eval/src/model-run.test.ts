@@ -275,6 +275,43 @@ describe("model runs", () => {
       "kill gateway",
     )
     assert.deepEqual(killed, ["gateway"])
+    const killedLinks: string[] = []
+    const restarted: string[] = []
+    const linked = {
+      world: {
+        faults: {
+          processes: () => ["replica-a", "link-a", "link-b"],
+          kill: async (name: string) => {
+            killedLinks.push(name)
+          },
+          restart: async (name: string) => {
+            restarted.push(name)
+          },
+        },
+      },
+    } as unknown as Parameters<typeof applyFault>[1]
+    assert.equal(
+      await applyFault("partition", linked, (items) => items[0]),
+      "partition link-a",
+    )
+    const led = {
+      world: {
+        faults: linked.world.faults,
+        records: {
+          read: async () => [{ value: { slot: "b", role: "leader" } }],
+        },
+      },
+    } as unknown as Parameters<typeof applyFault>[1]
+    assert.equal(
+      await applyFault("partition", led, (items) => items[0]),
+      "partition link-b",
+    )
+    assert.deepEqual(killedLinks, ["link-a", "link-b"])
+    assert.deepEqual(restarted, [])
+    await assert.rejects(
+      applyFault("partition", world(["gateway"]), (items) => items[0]),
+      /no store link/,
+    )
   })
 
   test("proxy, store, jitter and clock faults go to the world's own handles, so a drawn fault is never a green skip", async () => {

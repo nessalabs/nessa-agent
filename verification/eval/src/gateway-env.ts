@@ -1,8 +1,15 @@
-import { existsSync, mkdirSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer } from "node:net"
-import { delimiter, dirname, join, resolve } from "node:path"
+import { basename, delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { Build, RunResult } from "./api.ts"
+import type { AgentLaunch, Build, RunResult } from "./api.ts"
 
 export const MOCK_AGENT_COMMANDS = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -110,6 +117,78 @@ export function provisionOwner(
   )
   if (init.status !== 0) throw new Error(`provisioning failed: ${init.stderr}`)
   return token
+}
+
+export const POSTGRES_URL_VARIABLES = [
+  "NESSA_EVAL_POSTGRES_URL",
+  "NESSA_STRESS_POSTGRES_URL",
+] as const
+
+export function postgresUrl(host: HostEnvironment): string | undefined {
+  for (const name of POSTGRES_URL_VARIABLES) {
+    const value = host[name]
+    if (value !== undefined && value !== "") return value
+  }
+  return undefined
+}
+
+export function fakeKmsExecutable(host: HostEnvironment, root: string): string {
+  return host.NESSA_FAKE_KMS ?? join(root, "target/debug/nessa-fake-kms")
+}
+
+export function keptByGateway(directory: string): number[] {
+  return readdirSync(directory, { recursive: true, encoding: "utf8" })
+    .filter((path) => basename(dirname(path)) === "kept" && path.endsWith(".json"))
+    .flatMap((path) => {
+      try {
+        const record: unknown = JSON.parse(readFileSync(join(directory, path), "utf8"))
+        if (typeof record !== "object" || record === null) return []
+        const owner = Object.hasOwn(record, "owner")
+          ? (record as { owner: unknown }).owner
+          : undefined
+        const pid = Object.hasOwn(record, "os_pid")
+          ? (record as { os_pid: unknown }).os_pid
+          : undefined
+        return owner === "nessa-gateway" && typeof pid === "number" ? [pid] : []
+      } catch {
+        return []
+      }
+    })
+}
+
+export function writeAgentConfig(
+  path: string,
+  workspace: string,
+  agents: readonly AgentLaunch[],
+  root: string,
+) {
+  const existing: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
+  const config = typeof existing === "object" && existing !== null ? existing : {}
+  writeFileSync(
+    path,
+    JSON.stringify({
+      ...config,
+      agents: {
+        catalog: join(root, "crates/nessa-sdk/data/models.json"),
+        workspace,
+        selected: agents[0].kind,
+        mcpServers: [],
+        runtimes: Object.fromEntries(
+          agents.map((agent) => [
+            agent.kind,
+            {
+              command: agent.command,
+              stagedRuntime: agent.stagedRuntime,
+              args: agent.args,
+              model: agent.model,
+              toolsEnabled: true,
+            },
+          ]),
+        ),
+      },
+    }),
+  )
+  chmodSync(path, 0o600)
 }
 
 export function appTokenOf(namespace: string): string {
