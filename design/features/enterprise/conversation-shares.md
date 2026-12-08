@@ -82,8 +82,10 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
   in `tests/conversation/shares_policy.rs`, one per scenario, and a mutation
   test that every `shares.cedar` mutant breaks at least one row.
 - [ ] `sign` Saurav signs D1 to D9; a disagreement changes the policy.
-- [x] `stress` `resourceShare` and `resourceShareUse` are tagged in
-  `verification/eval/rule-coverage/stress-tags.json`.
+- [x] `stress` `resourceShare` is tagged in
+  `verification/eval/rule-coverage/stress-tags.json`. `resourceShareUse` is
+  not: its subscription check runs only on Codex, so a held step on another
+  agent would credit a scenario it never looked at.
 
 ## Verification
 

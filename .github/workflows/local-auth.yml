@@ -1421,47 +1421,6 @@ jobs:
   # rule evidence back, as one page in the run summary. It waits for every
   # stress shard, so it cannot live in a job that already exists; it builds
   # nothing (verification/eval/rule-coverage/README.md).
-  rule-coverage:
-    name: Rule coverage page (advisory)
-    needs: [conversation-stress, state-models]
-    if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
-    runs-on: ubuntu-latest
-    # A checkout, a pipx install of spec-test and a page: about two minutes.
-    timeout-minutes: 15
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: stress-results-${{ github.run_attempt }}-*
-          path: ${{ runner.temp }}/stress-results
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: rule-evidence-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/rule-evidence
-      - name: Write the rule coverage page
-        env:
-          REVISION: ${{ github.sha }}
-          STRESS_RESULTS: ${{ runner.temp }}/stress-results
-          RULE_EVIDENCE: ${{ runner.temp }}/rule-evidence
-          PAGE: ${{ runner.temp }}/rule-coverage.md
-        run: |
-          status=0
-          verification/eval/rule-coverage/run.sh || status=$?
-          if [ -f "$PAGE" ]; then cat "$PAGE" >> "$GITHUB_STEP_SUMMARY"; fi
-          exit "$status"
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: rule-coverage-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/rule-coverage.md
-          if-no-files-found: ignore
-          retention-days: 30
-
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a
   # documentation-only change may skip the compile jobs and nothing else.
@@ -1481,15 +1440,54 @@ jobs:
       - state-models
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
-    # At most 0.2 minutes in that sample. Ten minutes bounds a hung checkout.
-    timeout-minutes: 10
+    # The verdict took at most 0.2 minutes in that sample; the rule coverage
+    # page adds a pipx install of spec-test, about two minutes.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/ci-result.mjs
-          sparse-checkout-cone-mode: false
           fetch-depth: 1
       - name: Fail unless every owned check ran and passed
         env:
           NEEDS: ${{ toJson(needs) }}
         run: node scripts/ci-result.mjs
+      # The rule coverage page waits for every stress shard, so it rides here
+      # after the verdict; it is advisory and cannot change it.
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          pattern: stress-results-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/stress-results
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          name: rule-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rule-evidence
+      - name: Write the rule coverage page
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        env:
+          REVISION: ${{ github.sha }}
+          STRESS_RESULTS: ${{ runner.temp }}/stress-results
+          RULE_EVIDENCE: ${{ runner.temp }}/rule-evidence
+          PAGE: ${{ runner.temp }}/rule-coverage.md
+        run: |
+          status=0
+          verification/eval/rule-coverage/run.sh || status=$?
+          if [ -f "$PAGE" ]; then cat "$PAGE" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          name: rule-coverage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rule-coverage.md
+          if-no-files-found: ignore
+          retention-days: 30

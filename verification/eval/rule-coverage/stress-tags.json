@@ -25,13 +25,6 @@
       "says": "reading a chat shared to read:"
     }
   ],
-  "resourceShareUse": [
-    {
-      "rule": "SHARE-004",
-      "scenario": "drive-needs-use-and-a-key",
-      "says": "driving a chat whose agent runs on a subscription:"
-    }
-  ],
   "teamProfile": [
     {
       "rule": "TPROF-004",
