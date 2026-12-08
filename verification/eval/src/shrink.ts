@@ -1,6 +1,4 @@
-export type Rerun<S> = (
-  steps: readonly S[],
-) => Promise<"reproduced" | "missed" | "stopped">
+export type Rerun<S> = (steps: readonly S[]) => Promise<"reproduced" | "missed">
 
 export type ShrinkLimits = {
   readonly reruns: number
@@ -30,19 +28,19 @@ export async function shrink<S>(
   let size = Math.max(1, Math.ceil(best.length / 2))
   for (;;) {
     let kept = false
-    for (let from = 0; from + size <= best.length && !kept; from += size) {
+    let from = 0
+    while (from < best.length) {
       const candidate = without(best, from, size)
-      for (let tried = 0; tried < limits.tries; tried += 1) {
+      let reproduced = false
+      for (let tried = 0; tried < limits.tries && !reproduced; tried += 1) {
         if (out()) return done(false)
         spent += 1
-        const outcome = await rerun(candidate)
-        if (outcome === "stopped") return done(false)
-        if (outcome === "reproduced") {
-          best = candidate
-          kept = true
-          break
-        }
+        reproduced = (await rerun(candidate)) === "reproduced"
       }
+      if (reproduced) {
+        best = candidate
+        kept = true
+      } else from += size
     }
     if (best.length === 0) return done(true)
     if (kept) {

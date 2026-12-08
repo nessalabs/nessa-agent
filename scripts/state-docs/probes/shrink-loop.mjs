@@ -39,7 +39,11 @@ export const probes = [
     name: "The story file is written from the original trace",
     expectedRules: ["WrittenIsBest"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "  /\\ written' = best\n", "  /\\ written' = Steps\n"),
+      replaceExactlyOnce(
+        spec,
+        "  /\\ phase' = \"done\"\n  /\\ written' = best\n",
+        "  /\\ phase' = \"done\"\n  /\\ written' = Steps\n",
+      ),
   },
   {
     document: "tooling-shrink-loop",
@@ -47,5 +51,16 @@ export const probes = [
     expectedRules: ["DoneIsLocalMinimum"],
     mutate: (spec) =>
       replaceExactlyOnce(spec, "  /\\ (spent = Budget \\/ Settled)\n", ""),
+  },
+  {
+    document: "tooling-shrink-loop",
+    name: "An abort writes the original trace instead of the best one",
+    expectedRules: ["WrittenIsBest"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "  /\\ aborted' = TRUE\n  /\\ candOn' = FALSE\n  /\\ tries' = 0\n  /\\ written' = best\n",
+        "  /\\ aborted' = TRUE\n  /\\ candOn' = FALSE\n  /\\ tries' = 0\n  /\\ written' = Steps\n",
+      ),
   },
 ]

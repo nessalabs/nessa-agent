@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
+import { SHRINK_RERUNS, SHRINK_TRIES } from "./run.ts"
 import { shrink, type Rerun } from "./shrink.ts"
 
 const steps = ["a", "b", "c", "d", "e", "f", "g", "h"]
@@ -52,20 +53,39 @@ describe("shrinking a failing trace", () => {
     assert.ok(shrunk.steps.includes("h"))
   })
 
-  test("an abort, or a rerun the abort stopped, ends the shrink without counting as a miss", async () => {
+  test("an abort ends the shrink at the next rerun, keeping the best trace so far, unsettled", async () => {
     const abort = new AbortController()
     let calls = 0
     const shrunk = await shrink(
       steps,
-      async () => {
+      async (candidate) => {
         calls += 1
-        abort.abort()
-        return "stopped"
+        if (calls === 2) abort.abort()
+        return candidate.includes("h") ? "reproduced" : "missed"
       },
       { reruns: 200, tries: 3, abort: abort.signal },
     )
-    assert.equal(calls, 1)
-    assert.deepEqual(shrunk.steps, steps)
+    assert.equal(calls, 2)
+    assert.deepEqual(shrunk.steps, ["e", "f", "g", "h"])
     assert.equal(shrunk.settled, false)
+  })
+
+  test("at the runner's limits, a 50-step trace settles on the steps the failure needs", async () => {
+    const trace = Array.from({ length: 50 }, (_, index) => String(index))
+    for (const needed of [
+      ["5", "30"],
+      ["10"],
+      ["3", "17", "41"],
+      ["0", "49"],
+      ["1", "2", "3", "4", "5"],
+    ]) {
+      const { rerun } = failsWith(needed)
+      const shrunk = await shrink(trace, rerun, {
+        reruns: SHRINK_RERUNS,
+        tries: SHRINK_TRIES,
+      })
+      assert.deepEqual(shrunk.steps, needed)
+      assert.equal(shrunk.settled, true)
+    }
   })
 })

@@ -395,11 +395,12 @@ A world that finishes starting after its check's deadline is stopped in the
 background; the runner awaits those stops before exiting and fails one that
 does not stop clean.
 A model run picks its actions from its seed and gives each step a seed of its
-own (`stepSeed` in `src/model-run.ts`); an action's `random` is seeded with it,
-so a replay of a step draws what the step drew. When an invariant breaks, the
+own (`stepSeed` in `src/chaos.ts`, which also seeds the fault schedule); an
+action's `random` is seeded with it, so a replay of a step draws what the step
+drew. When an invariant breaks on the last attempt (retries do not shrink), the
 runner shrinks the trace (`src/shrink.ts`): it takes chunks out, halves first,
-and reruns each candidate in a fresh world up to three times, keeping it when
-the same invariant breaks; reruns stop after 30 or at the check's deadline.
+and reruns each candidate in a fresh world up to twice, keeping it when the
+same invariant breaks; reruns stop after 80 or at the check's deadline.
 The case's detail lists the shrunk trace, and the runner writes it to
 `<out>/shrunk/<run>-<invariant>-<seed>.ts`: a story that replays those steps
 (`replay(run, invariant, steps)`) and fails while the bug is there. Saved

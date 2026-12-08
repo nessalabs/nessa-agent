@@ -2,9 +2,9 @@
 EXTENDS Naturals, FiniteSets
 CONSTANTS Steps, Budget, Tries
 
-VARIABLES needed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, early
+VARIABLES needed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, missesAtReject, aborted
 
-vars == <<needed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, early>>
+vars == <<needed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
 
 TypeOK ==
   /\ needed \in SUBSET Steps
@@ -17,7 +17,8 @@ TypeOK ==
   /\ phase \in {"shrinking", "done"}
   /\ written \in SUBSET Steps
   /\ wrote \in BOOLEAN
-  /\ early \in BOOLEAN
+  /\ missesAtReject \in 0..Tries
+  /\ aborted \in BOOLEAN
 
 Init ==
   /\ needed \in SUBSET Steps
@@ -30,7 +31,8 @@ Init ==
   /\ phase = "shrinking"
   /\ written = {}
   /\ wrote = FALSE
-  /\ early = FALSE
+  /\ missesAtReject = 0
+  /\ aborted = FALSE
 
 Propose(c) ==
   /\ phase = "shrinking"
@@ -42,7 +44,7 @@ Propose(c) ==
   /\ cand' = c
   /\ candOn' = TRUE
   /\ tries' = 0
-  /\ UNCHANGED <<needed, best, spent, rejected, phase, written, wrote, early>>
+  /\ UNCHANGED <<needed, best, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
 
 Reproduced ==
   /\ candOn
@@ -54,7 +56,7 @@ Reproduced ==
   /\ candOn' = FALSE
   /\ tries' = 0
   /\ rejected' = {}
-  /\ UNCHANGED <<needed, cand, phase, written, wrote, early>>
+  /\ UNCHANGED <<needed, cand, phase, written, wrote, missesAtReject, aborted>>
 
 Missed ==
   /\ candOn
@@ -65,17 +67,17 @@ Missed ==
      THEN /\ rejected' = rejected \cup {cand}
           /\ candOn' = FALSE
           /\ tries' = 0
-          /\ early' = (early \/ tries + 1 < Tries)
+          /\ missesAtReject' = tries + 1
      ELSE /\ tries' = tries + 1
-          /\ UNCHANGED <<rejected, candOn, early>>
-  /\ UNCHANGED <<needed, best, cand, phase, written, wrote>>
+          /\ UNCHANGED <<rejected, candOn, missesAtReject>>
+  /\ UNCHANGED <<needed, best, cand, phase, written, wrote, aborted>>
 
 OutOfBudget ==
   /\ candOn
   /\ spent = Budget
   /\ candOn' = FALSE
   /\ tries' = 0
-  /\ UNCHANGED <<needed, best, cand, spent, rejected, phase, written, wrote, early>>
+  /\ UNCHANGED <<needed, best, cand, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
 
 Settled == \A s \in best : best \ {s} \in rejected
 
@@ -86,7 +88,17 @@ Finish ==
   /\ phase' = "done"
   /\ written' = best
   /\ wrote' = TRUE
-  /\ UNCHANGED <<needed, best, cand, candOn, tries, spent, rejected, early>>
+  /\ UNCHANGED <<needed, best, cand, candOn, tries, spent, rejected, missesAtReject, aborted>>
+
+Abort ==
+  /\ phase = "shrinking"
+  /\ phase' = "done"
+  /\ aborted' = TRUE
+  /\ candOn' = FALSE
+  /\ tries' = 0
+  /\ written' = best
+  /\ wrote' = TRUE
+  /\ UNCHANGED <<needed, best, cand, spent, rejected, missesAtReject>>
 
 Next ==
   \/ \E c \in SUBSET Steps : Propose(c)
@@ -94,6 +106,7 @@ Next ==
   \/ Missed
   \/ OutOfBudget
   \/ Finish
+  \/ Abort
 
 Spec == Init /\ [][Next]_vars
 
@@ -105,13 +118,15 @@ TriesBounded == tries <= Tries
 
 WithinBudget == spent <= Budget
 
-RejectsAfterEveryTry == ~early
+RejectsAfterEveryTry == missesAtReject \in {0, Tries}
 
 WrittenIsBest == (phase = "done" => (wrote /\ written = best)) /\ (wrote => phase = "done")
 
 NothingAfterDone == phase = "done" => ~candOn
 
-DoneIsLocalMinimum == (phase = "done" /\ spent < Budget) => Settled
+DoneIsLocalMinimum == (phase = "done" /\ spent < Budget /\ ~aborted) => Settled
+
+AbortOnlyEnds == aborted => phase = "done"
 
 NoDeadEnd == phase # "done" => ENABLED Next
 ====
