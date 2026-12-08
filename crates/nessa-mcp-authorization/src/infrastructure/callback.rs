@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::stream::{FuturesUnordered, StreamExt};
+use nessa_timer::clock::{timeout, timeout_at};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{self, Sender};
 use tokio::task::JoinHandle;
-use tokio::time::{timeout, timeout_at};
 
 use crate::application::{CallbackBind, CallbackQuery, ConsentCallback};
 
@@ -574,7 +574,7 @@ mod tests {
                 if peer.write_all(chunk).await.is_err() {
                     return;
                 }
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                nessa_timer::clock::sleep(Duration::from_millis(20)).await;
             }
         });
         let result = timeout(
