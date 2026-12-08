@@ -352,6 +352,9 @@ function deadline(
   return { signal: reached.signal, clear: () => cleared.abort() }
 }
 
+const SHRINK_RERUNS = 30
+const SHRINK_TRIES = 3
+
 async function runOne(
   entry: Planned,
   options: RunOptions,
@@ -399,6 +402,17 @@ async function runOne(
     start: dependencies.start,
     late: dependencies.late,
     abort: limit.signal,
+    shrink: {
+      reruns: SHRINK_RERUNS,
+      tries: SHRINK_TRIES,
+      source: entry.path,
+      write: (file: string, text: string) => {
+        const folder = join(options.out, "shrunk")
+        mkdirSync(folder, { recursive: true })
+        writeFileSync(join(folder, file), text)
+        return join(folder, file)
+      },
+    },
   }
   const retryable = () => limit.signal?.aborted !== true
   try {

@@ -1,0 +1,46 @@
+function replaceExactlyOnce(spec, before, after) {
+  const first = spec.indexOf(before)
+  if (first < 0 || spec.indexOf(before, first + before.length) >= 0)
+    throw new Error("The expected unique shrink-loop text was not found")
+  return spec.slice(0, first) + after + spec.slice(first + before.length)
+}
+
+export const probes = [
+  {
+    document: "tooling-shrink-loop",
+    name: "A candidate is kept without reproducing the failure",
+    expectedRules: ["BestFails"],
+    mutate: (spec) => replaceExactlyOnce(spec, "  /\\ needed \\subseteq cand\n", ""),
+  },
+  {
+    document: "tooling-shrink-loop",
+    name: "A candidate is dropped after its first miss",
+    expectedRules: ["RejectsAfterEveryTry"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "IF tries + 1 = Tries", "IF tries + 1 >= 1"),
+  },
+  {
+    document: "tooling-shrink-loop",
+    name: "Reruns go on past the budget",
+    expectedRules: ["WithinBudget"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "Missed ==\n  /\\ candOn\n  /\\ tries < Tries\n  /\\ spent < Budget\n",
+        "Missed ==\n  /\\ candOn\n  /\\ tries < Tries\n",
+      ),
+  },
+  {
+    document: "tooling-shrink-loop",
+    name: "The story file is written from the original trace",
+    expectedRules: ["WrittenIsBest"],
+    mutate: (spec) => replaceExactlyOnce(spec, "  /\\ written' = best\n", "  /\\ written' = Steps\n"),
+  },
+  {
+    document: "tooling-shrink-loop",
+    name: "Shrinking stops with budget left before every single step was tried",
+    expectedRules: ["DoneIsLocalMinimum"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "  /\\ (spent = Budget \\/ Settled)\n", ""),
+  },
+]

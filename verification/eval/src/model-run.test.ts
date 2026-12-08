@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { describe, test } from "node:test"
+import { fileURLToPath } from "node:url"
 import type {
   Action,
   FaultKind,
@@ -7,13 +10,21 @@ import type {
   Invariant,
   RecordRow,
   RecordSnapshot,
+  Story,
 } from "./api.ts"
-import { chaos } from "./chaos.ts"
+import { chaos, seededRandom } from "./chaos.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
-import { applyFault, controlCaught, modelRun, runModel } from "./model-run.ts"
+import {
+  applyFault,
+  controlCaught,
+  modelRun,
+  replay,
+  runModel,
+  storyFile,
+} from "./model-run.ts"
 import { NotReachedError } from "./api.ts"
 import { systemProcesses } from "./process.ts"
-import { lateStops, type StartWorld } from "./story.ts"
+import { lateStops, runStory, type StartWorld } from "./story.ts"
 import { realTimer } from "./time.ts"
 import { startWorld } from "./world.ts"
 
@@ -642,5 +653,172 @@ describe("model runs", () => {
         chaos.brutal().schedule(3).draw(step, allowed),
       ),
     )
+  })
+})
+
+function freshHarness(store: Store, reset: () => void): HarnessVariant {
+  const base = harness(store)
+  return {
+    ...base,
+    prepare: async (context) => {
+      reset()
+      return base.prepare(context)
+    },
+  }
+}
+
+function armed(store: Store, drawn: number[]) {
+  let armed = false
+  const reset = () => {
+    armed = false
+    store.sent.length = 0
+    store.delivered.length = 0
+  }
+  const steps: Action[] = [
+    {
+      name: "arm",
+      run: async (_, random) => {
+        drawn.push(random.next())
+        armed = true
+      },
+    },
+    {
+      name: "noise",
+      run: async (_, random) => {
+        drawn.push(random.next())
+      },
+    },
+    {
+      name: "fire",
+      enabled: () => armed,
+      run: async () => {
+        store.sent.push(1)
+        store.delivered.push(1, 1)
+      },
+    },
+  ]
+  return {
+    reset,
+    run: modelRun({
+      name: "armed",
+      rules: ["SWARM-004"],
+      needs: [],
+      world: { gateway: freshHarness(store, reset) },
+      actions: steps,
+      invariants: [deliveredOnce],
+      envelope: { faults: [] },
+      steps: 20,
+    }),
+  }
+}
+
+describe("shrinking and replaying a model run", { skip: worldless }, () => {
+  test("a failing run shrinks to the steps the failure needs and writes them as a story that replays it", async () => {
+    const store: Store = { sent: [], delivered: [] }
+    const { run: armedRun } = armed(store, [])
+    const written: { file: string; text: string }[] = []
+    const cases = await runModel(armedRun, {
+      chaos: chaos.quiet(),
+      seed: 11,
+      start,
+      late,
+      shrink: {
+        reruns: 40,
+        tries: 3,
+        source: fileURLToPath(new URL("../swarm/stories/armed.ts", import.meta.url)),
+        write: (file, text) => {
+          written.push({ file, text })
+          return `/out/shrunk/${file}`
+        },
+      },
+    })
+    const failed = cases.find((entry) => entry.scenario === "delivered-at-most-once")
+    assert.equal(failed?.result.status, "failed")
+    const detail = failed?.result.status === "failed" ? (failed.result.detail ?? "") : ""
+    assert.match(
+      detail,
+      /shrunk to 2 of \d+ steps \(no single step can go\):\n1\. arm\n2\. fire/,
+    )
+    assert.match(detail, /story: \/out\/shrunk\/armed-delivered-at-most-once-11\.ts/)
+    assert.equal(written.length, 1)
+    assert.match(written[0].text, /import \{ replay \} from "\.\.\/\.\.\/src\/index\.ts"/)
+    assert.match(written[0].text, /import run from "\.\/armed\.ts"/)
+    assert.match(
+      written[0].text,
+      /replay\(run, "delivered-at-most-once", \[\n {2}\{"action":"arm","seed":\d+\},\n {2}\{"action":"fire","seed":\d+\},\n\]\)/,
+    )
+  })
+
+  test("a replayed trace runs each action with its recorded seed, skips one not enabled, and fails while the failure reproduces", async () => {
+    const store: Store = { sent: [], delivered: [] }
+    const draws: number[] = []
+    const { run: armedRun } = armed(store, draws)
+    const steps = [
+      { action: "fire", seed: 1 },
+      { action: "arm", seed: 41 },
+      { action: "noise", seed: 42 },
+    ]
+    const quiet = replay(armedRun, "delivered-at-most-once", steps)
+    assert.equal(quiet.scenario, "delivered-at-most-once-replayed")
+    assert.equal(quiet.rule, "SWARM-004")
+    assert.deepEqual(
+      await runStory(quiet, { chaos: chaos.quiet(), seed: 1, start, late }),
+      {
+        status: "passed",
+      },
+    )
+    assert.deepEqual(draws, [seededRandom(41).next(), seededRandom(42).next()])
+    const failing = replay(armedRun, "delivered-at-most-once", [
+      { action: "arm", seed: 41 },
+      { action: "fire", seed: 2 },
+    ])
+    const result = await runStory(failing, { chaos: chaos.quiet(), seed: 1, start, late })
+    assert.equal(result.status, "failed")
+    assert.match(
+      result.status === "failed" ? result.message : "",
+      /delivered-at-most-once broke at step 1/,
+    )
+    assert.throws(() => replay(armedRun, "no-such", steps), /no invariant named no-such/)
+  })
+
+  test("the story file loads beside its model run and is a check the runner can run", async () => {
+    const folder = mkdtempSync(join(dirname(fileURLToPath(import.meta.url)), ".shrunk-"))
+    try {
+      const source = join(folder, "loaded.ts")
+      writeFileSync(
+        source,
+        [
+          'import { modelRun } from "../index.ts"',
+          "export default modelRun({",
+          '  name: "loaded",',
+          '  rules: ["SWARM-004"],',
+          "  needs: [],",
+          '  actions: [{ name: "arm", run: async () => {} }],',
+          "  invariants: [",
+          "    {",
+          '      name: "never-broken",',
+          '      rule: "SWARM-004",',
+          "      records: [],",
+          "      faults: [],",
+          '      control: { name: "c", plant: (snapshot) => snapshot },',
+          "      check: () => ({ holds: true }),",
+          "    },",
+          "  ],",
+          "  envelope: { faults: [] },",
+          "})",
+          "",
+        ].join("\n"),
+      )
+      const story = join(folder, "loaded-never-broken-3.ts")
+      writeFileSync(
+        story,
+        storyFile(source, "never-broken", [{ action: "arm", seed: 9 }]),
+      )
+      const loaded = (await import(story)) as { default: Story }
+      assert.equal(loaded.default.kind, "story")
+      assert.equal(loaded.default.scenario, "never-broken-replayed")
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })

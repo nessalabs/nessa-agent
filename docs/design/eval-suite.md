@@ -394,6 +394,17 @@ The runner: `pnpm eval [--only rule|area|file] [--tier] [--profile] [--seed]
 A world that finishes starting after its check's deadline is stopped in the
 background; the runner awaits those stops before exiting and fails one that
 does not stop clean.
+A model run picks its actions from its seed and gives each step a seed of its
+own (`stepSeed` in `src/model-run.ts`); an action's `random` is seeded with it,
+so a replay of a step draws what the step drew. When an invariant breaks, the
+runner shrinks the trace (`src/shrink.ts`): it takes chunks out, halves first,
+and reruns each candidate in a fresh world up to three times, keeping it when
+the same invariant breaks; reruns stop after 30 or at the check's deadline.
+The case's detail lists the shrunk trace, and the runner writes it to
+`<out>/shrunk/<run>-<invariant>-<seed>.ts`: a story that replays those steps
+(`replay(run, invariant, steps)`) and fails while the bug is there. Saved
+beside its model run, it is a check like any other
+([Eval shrink loop](../state/services/tooling/shrink-loop.md)).
 An `--only` value that names no area, rule or check file exits with status 2,
 so a mistyped filter does not pass by running nothing; an area name is accepted
 while the area has no checks yet.

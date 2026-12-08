@@ -1,5 +1,6 @@
 import type {
   Action,
+  ActionOutcome,
   Capability,
   ChaosProfile,
   CheckContext,
@@ -11,12 +12,17 @@ import type {
   ModelRun,
   RecordSnapshot,
   RuleId,
+  Story,
+  TraceStep,
   WorldShape,
 } from "./api.ts"
 import { faultCapability, seededRandom } from "./chaos.ts"
 import { realTimer } from "./time.ts"
 import { checkRule, checkScenario } from "./junit.ts"
-import { type CheckRun, withWorld } from "./story.ts"
+import { basename, dirname, join, relative, sep } from "node:path"
+import { fileURLToPath } from "node:url"
+import { shrink } from "./shrink.ts"
+import { type CheckRun, story, withWorld } from "./story.ts"
 
 export const MAX_ACTION_KINDS = 6
 
@@ -127,6 +133,7 @@ type Observed = {
 
 type Trace = {
   readonly steps: string[]
+  readonly recorded: TraceStep[]
   readonly reached: Map<string, { readonly rule: RuleId; readonly scenario: string }>
   readonly checked: Map<Invariant, Observed>
   violation: Violation | undefined
@@ -213,46 +220,120 @@ async function checkAll(
   return undefined
 }
 
-async function drive(
+export function stepSeed(seed: number, step: number, salt: number): number {
+  return (
+    (Math.imul(seed >>> 0, 2246822519) ^ Math.imul(step + 1, 3266489917) ^ salt) >>> 0
+  )
+}
+
+const FAULT_SALT = 1
+const ACTION_SALT = 2
+
+type Plan = { readonly explore: ChaosProfile } | { readonly replay: readonly TraceStep[] }
+
+function noteReached(
   run: ModelRun,
-  context: CheckContext,
-  chaos: ChaosProfile,
-): Promise<Trace> {
-  const random = seededRandom(context.seed)
-  const schedule = chaos.schedule(context.seed)
+  trace: Trace,
+  action: Action,
+  reached: ActionOutcome | void,
+): void {
+  for (const each of reached?.reached ?? []) {
+    const rule = checkRule(each.rule)
+    if (!run.rules.includes(rule))
+      throw new Error(`${action.name} reached ${rule}, not one of the run's rules`)
+    const scenario = checkScenario(each.scenario)
+    trace.reached.set(`${rule}|${scenario}`, { rule, scenario })
+  }
+}
+
+async function drive(run: ModelRun, context: CheckContext, plan: Plan): Promise<Trace> {
   const trace: Trace = {
     steps: [],
+    recorded: [],
     reached: new Map(),
     checked: new Map(),
     violation: undefined,
     stoppedAt: 0,
   }
-  for (let step = 0; step < run.steps; step += 1) {
-    if (context.abort.aborted) return trace
-    const fault = schedule.draw(step, run.envelope.faults)
-    if (fault !== undefined)
-      trace.steps.push(`fault: ${await applyFault(fault, context, random.pick)}`)
-    if (context.abort.aborted) return trace
-    const enabled = run.actions.filter((action) => action.enabled?.(context) ?? true)
-    trace.stoppedAt = step
-    if (enabled.length === 0) break
-    const action = random.pick(enabled)
+  const fault = async (kind: FaultKind, seed: number) => {
+    trace.recorded.push({ fault: kind, seed })
+    trace.steps.push(`fault: ${await applyFault(kind, context, seededRandom(seed).pick)}`)
+  }
+  const act = async (action: Action, seed: number, step: number) => {
+    trace.recorded.push({ action: action.name, seed })
     trace.steps.push(action.name)
-    const outcome = await action.run(context, random)
-    for (const reached of outcome?.reached ?? []) {
-      const rule = checkRule(reached.rule)
-      if (!run.rules.includes(rule))
-        throw new Error(`${action.name} reached ${rule}, not one of the run's rules`)
-      const scenario = checkScenario(reached.scenario)
-      trace.reached.set(`${rule}|${scenario}`, { rule, scenario })
-    }
+    noteReached(run, trace, action, await action.run(context, seededRandom(seed)))
+    trace.stoppedAt = step
     trace.violation = await checkAll(run.invariants, context, step, trace)
-    if (trace.violation) return trace
-    trace.stoppedAt = step + 1
+    if (!trace.violation) trace.stoppedAt = step + 1
+  }
+  const enabled = () => run.actions.filter((action) => action.enabled?.(context) ?? true)
+  if ("explore" in plan) {
+    const chooser = seededRandom(context.seed)
+    const schedule = plan.explore.schedule(context.seed)
+    for (let step = 0; step < run.steps; step += 1) {
+      if (context.abort.aborted) return trace
+      const drawn = schedule.draw(step, run.envelope.faults)
+      if (drawn !== undefined)
+        await fault(drawn, stepSeed(context.seed, step, FAULT_SALT))
+      if (context.abort.aborted) return trace
+      const open = enabled()
+      trace.stoppedAt = step
+      if (open.length === 0) break
+      await act(chooser.pick(open), stepSeed(context.seed, step, ACTION_SALT), step)
+      if (trace.violation) return trace
+    }
+  } else {
+    let step = 0
+    for (const recorded of plan.replay) {
+      if (context.abort.aborted) return trace
+      if ("fault" in recorded) {
+        await fault(recorded.fault, recorded.seed)
+        continue
+      }
+      const action = enabled().find((each) => each.name === recorded.action)
+      if (action === undefined) {
+        trace.steps.push(`skipped ${recorded.action}: not enabled`)
+        continue
+      }
+      await act(action, recorded.seed, step)
+      step += 1
+      if (trace.violation) return trace
+    }
   }
   if (context.abort.aborted) return trace
   trace.violation = await checkAll(run.atEnd, context, run.steps, trace)
   return trace
+}
+
+function listed(steps: readonly string[]): string {
+  return steps.map((name, index) => `${index + 1}. ${name}`).join("\n")
+}
+
+export function replay(
+  run: ModelRun,
+  invariant: string,
+  steps: readonly TraceStep[],
+): Story {
+  const broken = [...run.invariants, ...run.atEnd].find((each) => each.name === invariant)
+  if (broken === undefined)
+    throw new Error(`${run.name} has no invariant named ${invariant}`)
+  return story(
+    {
+      rule: broken.rule,
+      scenario: `${invariant}-replayed`,
+      title: `${invariant} replayed from ${run.name}`,
+      needs: run.needs,
+      world: run.world,
+    },
+    async (context) => {
+      const trace = await drive(run, context, { replay: steps })
+      if (trace.violation)
+        throw new Error(
+          `${trace.violation.invariant.name} broke at step ${trace.violation.step}: ${trace.violation.why}\ntrace:\n${listed(trace.steps)}`,
+        )
+    },
+  )
 }
 
 export async function runModel(
@@ -268,7 +349,7 @@ export async function runModel(
     start: options.start,
     late: options.late,
     abort: options.abort,
-    body: (context) => drive(run, context, options.chaos),
+    body: (context) => drive(run, context, { explore: options.chaos }),
   })
   const suffix = `(model run ${run.name}, seed ${options.seed})`
   const trace = outcome.value
@@ -283,10 +364,14 @@ export async function runModel(
   const violation = trace?.violation
   const steps = trace?.steps ?? []
   const failedRules = new Set<RuleId>(violation ? [violation.invariant.rule] : [])
+  const shrunk =
+    violation && trace && options.shrink
+      ? await shrinkTrace(run, options, violation.invariant.name, trace.recorded)
+      : undefined
   const violated: CheckResult | undefined = violation && {
     status: "failed",
     message: `${violation.invariant.name} broke at step ${violation.step}: ${violation.why}`,
-    detail: `trace:\n${steps.map((name, index) => `${index + 1}. ${name}`).join("\n")}`,
+    detail: [`trace:\n${listed(steps)}`, ...(shrunk ? [shrunk] : [])].join("\n"),
   }
   const worldResult = outcome.result
   const resultFor = (rule: RuleId, invariant?: Invariant): CheckResult => {
@@ -299,7 +384,7 @@ export async function runModel(
       return {
         status: "failed",
         message: `never checked: the run stopped at step ${trace?.stoppedAt ?? 0}`,
-        detail: `trace:\n${steps.map((name, index) => `${index + 1}. ${name}`).join("\n")}`,
+        detail: `trace:\n${listed(steps)}`,
       }
     if (!controlCaught(invariant, last.snapshot, last.effects))
       return {
@@ -322,3 +407,74 @@ export async function runModel(
   }))
   return [...reached, ...held]
 }
+
+async function shrinkTrace(
+  run: ModelRun,
+  options: CheckRun,
+  invariant: string,
+  recorded: readonly TraceStep[],
+): Promise<string> {
+  const limits = options.shrink
+  if (limits === undefined) return ""
+  const rerun = async (candidate: readonly TraceStep[]) => {
+    const outcome = await withWorld({
+      needs: run.needs,
+      shape: run.world,
+      chaos: options.chaos,
+      seed: options.seed,
+      start: options.start,
+      late: options.late,
+      abort: options.abort,
+      body: (context) => drive(run, context, { replay: candidate }),
+    })
+    if (options.abort?.aborted) return "stopped" as const
+    return outcome.value?.violation?.invariant.name === invariant
+      ? ("reproduced" as const)
+      : ("missed" as const)
+  }
+  const shrunk = await shrink(recorded, rerun, {
+    reruns: limits.reruns,
+    tries: limits.tries,
+    ...(options.abort ? { abort: options.abort } : {}),
+  })
+  const how = shrunk.settled
+    ? "no single step can go"
+    : `stopped after ${shrunk.reruns} reruns, not settled`
+  const shown = shrunk.steps.map((step) =>
+    "fault" in step ? `fault: ${step.fault}` : step.action,
+  )
+  const lines = [
+    `shrunk to ${shrunk.steps.length} of ${recorded.length} steps (${how}):`,
+    listed(shown),
+  ]
+  if (limits.write !== undefined) {
+    const file = limits.write(
+      `${run.name}-${invariant}-${options.seed}.ts`,
+      storyFile(limits.source, invariant, shrunk.steps),
+    )
+    lines.push(`story: ${file} (save it beside ${limits.source} to keep it as a check)`)
+  }
+  return lines.join("\n")
+}
+
+export function storyFile(
+  source: string,
+  invariant: string,
+  steps: readonly TraceStep[],
+): string {
+  const from = dirname(source)
+  const index = relative(from, join(EVAL_SRC, "index.ts")).replaceAll(sep, "/")
+  const own = `./${basename(source)}`
+  const listedSteps = steps.map((step) => `  ${JSON.stringify(step)},`).join("\n")
+  return [
+    `import { replay } from "${index.startsWith(".") ? index : `./${index}`}"`,
+    `import run from "${own}"`,
+    "",
+    `export default replay(run, ${JSON.stringify(invariant)}, [`,
+    listedSteps,
+    "])",
+    "",
+  ].join("\n")
+}
+
+const EVAL_SRC = dirname(fileURLToPath(import.meta.url))

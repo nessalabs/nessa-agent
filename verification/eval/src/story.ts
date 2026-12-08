@@ -216,12 +216,20 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   return { result: { status: "passed" }, value }
 }
 
+export type ShrinkRun = {
+  readonly reruns: number
+  readonly tries: number
+  readonly source: string
+  write?(file: string, text: string): string
+}
+
 export type CheckRun = {
   readonly chaos: ChaosProfile
   readonly seed: number
   readonly start: StartWorld
   readonly late: LateStops
   readonly abort?: AbortSignal
+  readonly shrink?: ShrinkRun
 }
 
 export async function runStory(check: Story, options: CheckRun): Promise<CheckResult> {
