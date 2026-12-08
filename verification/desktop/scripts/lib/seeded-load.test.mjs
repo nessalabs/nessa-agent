@@ -1,8 +1,7 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { it } from "node:test"
-import { fileURLToPath } from "node:url"
 
-import { readLegacyLists, runAllChecks } from "../../../eval/legacy/lists.ts"
 import { seededLoadSpec, seededSearch } from "./seeded-load.mjs"
 
 const dryRun =
@@ -33,9 +32,9 @@ it("the page parser accepts that query", async () => {
 })
 
 it("run-all does not run workspace-load", () => {
-  const checks = runAllChecks(
-    readLegacyLists(fileURLToPath(new URL("../../../eval", import.meta.url))),
-  )
-  assert.equal(checks.length > 0, true)
-  assert.equal(checks.includes("workspace-load"), false)
+  const source = readFileSync(new URL("../run-all.mjs", import.meta.url), "utf8")
+  const start = source.indexOf("const functional = [")
+  const end = source.indexOf("]", start)
+  assert.equal(start > 0 && end > start, true)
+  assert.equal(source.slice(start, end).includes("workspace-load"), false)
 })

@@ -31,7 +31,6 @@ import {
   verdictOf,
 } from "./cli.mjs"
 import { argsForCheck, ownsPreview } from "./run-all-args.mjs"
-import { readLegacyLists, runAllChecks } from "../../../eval/legacy/lists.ts"
 
 const require = createRequire(import.meta.url)
 
@@ -380,9 +379,10 @@ describe("run-all's sum", () => {
   })
 
   it("recognizes the clock check by --only name and leaves it out of production previews", () => {
-    const functional = runAllChecks(
-      readLegacyLists(fileURLToPath(new URL("../../../eval", import.meta.url))),
-    ).filter((check) => check !== "perf-budget")
+    const source = readFileSync(new URL("../run-all.mjs", import.meta.url), "utf8")
+    const match = source.match(/const functional = \[([\s\S]*?)\n\]/)
+    assert.ok(match, "run-all declares its functional check registry")
+    const functional = Array.from(match[1].matchAll(/"([^"]+)"/g), ([, name]) => name)
     assert.deepEqual(
       chosen("clock-snapshots", functional, (value) => value.split(",").filter(Boolean)),
       ["clock-snapshots"],
