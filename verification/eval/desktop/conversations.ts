@@ -39,3 +39,21 @@ export async function settled(
   }
   return undefined
 }
+
+export async function until<T>(
+  read: () => Promise<T>,
+  holds: (value: T) => boolean,
+  abort: AbortSignal,
+  attempts = 100,
+): Promise<T> {
+  let value = await read()
+  for (
+    let attempt = 0;
+    attempt < attempts && !holds(value) && !abort.aborted;
+    attempt += 1
+  ) {
+    await timer.sleep(POLL_MS, abort)
+    value = await read()
+  }
+  return value
+}
