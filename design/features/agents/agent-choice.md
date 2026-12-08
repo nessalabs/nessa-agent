@@ -61,8 +61,8 @@ when the agent cannot work (not signed in, out of usage). The sources:
   the gateway's default agent runs. Until the window has read a gateway's
   `agents.list` once, that gateway's index read fails and is asked again on
   the retry clock, so no new chat starts there on a guess. When the catalogue
-  lists no model the default agent runs, no new chat starts in the default
-  channel until the person picks a model.
+  lists no model the default agent runs, the default channel offers no new
+  chat: this build of the window cannot run that agent's models.
 
 - The real CLIs' sign-in and usage-limit frames are recorded fixtures; the
   mocks replay them. A pin change re-records them (AGENT-008).
