@@ -151,8 +151,8 @@ importers:
   verification/eval:
     devDependencies:
       '@nessalabs/mock-agents':
-        specifier: git+https://github.com/nessalabs/mock-agents.git#51b8b297b84879154b50b99d203886c4202a04a0
-        version: git+https://github.com/nessalabs/mock-agents.git#51b8b297b84879154b50b99d203886c4202a04a0
+        specifier: git+https://github.com/nessalabs/mock-agents.git#26fc7ac1d46f0910ca0a5b7effed85034ce1d56b
+        version: git+https://github.com/nessalabs/mock-agents.git#26fc7ac1d46f0910ca0a5b7effed85034ce1d56b
 
 packages:
 
@@ -956,8 +956,8 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@nessalabs/mock-agents@git+https://github.com/nessalabs/mock-agents.git#51b8b297b84879154b50b99d203886c4202a04a0':
-    resolution: {commit: 51b8b297b84879154b50b99d203886c4202a04a0, repo: https://github.com/nessalabs/mock-agents.git, type: git}
+  '@nessalabs/mock-agents@git+https://github.com/nessalabs/mock-agents.git#26fc7ac1d46f0910ca0a5b7effed85034ce1d56b':
+    resolution: {commit: 26fc7ac1d46f0910ca0a5b7effed85034ce1d56b, repo: https://github.com/nessalabs/mock-agents.git, type: git}
     version: 0.1.0
     engines: {node: '>=22'}
     hasBin: true
@@ -3127,7 +3127,7 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
-  '@nessalabs/mock-agents@git+https://github.com/nessalabs/mock-agents.git#51b8b297b84879154b50b99d203886c4202a04a0': {}
+  '@nessalabs/mock-agents@git+https://github.com/nessalabs/mock-agents.git#26fc7ac1d46f0910ca0a5b7effed85034ce1d56b': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:
