@@ -119,7 +119,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## Concurrency limits\n\
-- Only a turn the person started may call `create_thread`, `send_message`, `close_thread`, `stop_thread` or `request_access`. A turn a thread's report starts can read the report but cannot hand out more work.\n- If `create_thread` returns `thread_limit_reached`, stay in this turn: call `subscribe` with a thread's threadId and executionId until its turn ends, then create the next one.\n",
+- A turn a report starts may read the report and call only `read_turn`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: send a made thread its work or close it, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -134,7 +134,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         vec![
             json!({
                 "name": "create_thread",
-                "description": "Create an empty thread owned by the person whose turn is calling. Returns its threadId. Uses the configured default agent/model; in a channel you made it stays in your conversation's channel and starts on your conversation's approval mode. It runs on this computer, like every thread this gateway runs. When the configuration bounds how many threads one conversation may have at work, past it this answers thread_limit_reached: wait for one of your threads inside this turn with subscribe, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
+                "description": "Create an empty thread owned by the person whose turn is calling. Returns its threadId. Uses the configured default agent/model; in a channel you made it stays in your conversation's channel and starts on your conversation's approval mode. It runs on this computer, like every thread this gateway runs. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, send a made thread its work or close it, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -148,7 +148,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "send_message",
-                "description": "Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. A turn a report starts cannot send messages or create threads, so to hand out more work after the reply, wait for it inside this turn: call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.",
+                "description": "Send plain text in another thread of the same owner. queued (default) starts a queued turn; steering uses the existing steering semantics; passive records a note without starting or steering a turn. When a queued or steering message's turn ends, a report with the thread's outcome and final reply is queued into this conversation as a new turn (reportsBack: true), so there is no need to poll for it: end your turn and the report wakes you. A turn a report starts cannot send messages, create threads or subscribe, so to hand out more work after the reply, wait for it inside this turn: call subscribe once with this threadId and the returned executionId; the report is then not sent, unless the reply came back cut (replyCut: true) or the report was already queued before that call. Retry with identical thread, text and mode using the same requestId. Passive notes and active submissions retain separate existing operation namespaces.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -164,7 +164,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "subscribe",
-                "description": "Wait for a thread's turn, or read its events. To get the reply to a message you sent, pass the executionId send_message returned: the call waits (up to waitMs, default and most 30000) and returns turn: {finished: true, outcome, reply} as soon as that turn ends, even if it already had. turn.replyCut: true means the reply was cut to fit, and the turn's report still comes with the whole reply. If turn.finished is false it is still running: call again the same way, or end your turn and its report wakes you. While waiting it reads past the thread's other events; its cursor continues after everything it read. Without executionId it returns the next committed events (metadata only; an empty answer means nothing new yet when more is false, or, with timedOut: true and more: true, that the read ran out of time before reaching an event: call again with its cursor) and a cursor; repeat with after to continue, omit after to start from now, or use replay:true to start from the beginning. A turn.ended event comes with turn: {outcome, reply}: the turn's settled end, the same its report carries, which can differ from the event's own local outcome when settlement later replaced it (its settlement events follow after the cursor). This call does not send a message, run an agent, or arrange a future model turn.",
+                "description": "Wait for a thread's turn, or read its events. To get the reply to a message you sent, pass the executionId send_message returned: the call waits (up to waitMs, default and most 30000) and returns turn: {finished: true, outcome, reply} as soon as that turn ends, even if it already had. turn.replyCut: true means the reply was cut to fit, and the turn's report still comes with the whole reply. If turn.finished is false it is still running: call again the same way, or end your turn and its report wakes you; a turn a report starts cannot call subscribe. While waiting it reads past the thread's other events; its cursor continues after everything it read. Without executionId it returns the next committed events (metadata only; an empty answer means nothing new yet when more is false, or, with timedOut: true and more: true, that the read ran out of time before reaching an event: call again with its cursor) and a cursor; repeat with after to continue, omit after to start from now, or use replay:true to start from the beginning. A turn.ended event comes with turn: {outcome, reply}: the turn's settled end, the same its report carries, which can differ from the event's own local outcome when settlement later replaced it (its settlement events follow after the cursor). This call does not send a message, run an agent, or arrange a future model turn.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -752,7 +752,7 @@ pub(super) fn identity(source: &ConversationId, request: &str, purpose: &str) ->
 /// What `create_thread` answers when the agent already has as many threads
 /// at work as it may (`subagents.maxLiveThreads`).
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
-const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; wait inside this turn with subscribe until one of your threads finishes its turn, then create the next one; a turn a report starts cannot create threads";
+const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; threads made but not yet given work count too; inside this turn, send a made thread its work or close it, or wait with subscribe and its executionId until a busy thread finishes its turn, then create the next one; a turn a report starts cannot create threads";
 
 pub(super) fn code(error: ConversationError) -> String {
     error_code(&error).as_str().into()
@@ -2138,17 +2138,35 @@ mod tests {
 
     #[test]
     fn past_the_thread_limit_the_agent_is_told_to_wait_in_its_own_turn() {
-        let tools = ConversationTools::new().tools();
-        let create = tools
-            .iter()
-            .find(|tool| tool["name"] == "create_thread")
-            .expect("create_thread");
-        let description = create["description"].as_str().expect("description");
-        for text in [description, THREAD_LIMIT] {
-            assert!(text.contains("subscribe"), "{text}");
-            assert!(text.contains("a turn a report starts cannot"), "{text}");
+        let server = ConversationTools::new();
+        let tools = server.tools();
+        let description = |name: &str| {
+            tools
+                .iter()
+                .find(|tool| tool["name"] == name)
+                .and_then(|tool| tool["description"].as_str())
+                .unwrap_or_else(|| panic!("{name}"))
+                .to_owned()
+        };
+        let catalog = server.skills().expect("skills");
+        let workflows = catalog
+            .list_resources()
+            .into_iter()
+            .find(|resource| resource.0.ends_with("references/workflows.md"))
+            .and_then(|resource| catalog.read_resource(resource.0))
+            .map(|(_, _, bytes)| String::from_utf8(bytes.to_vec()).expect("utf-8"))
+            .expect("workflows.md");
+        let create = description("create_thread");
+        let send = description("send_message");
+        let subscribe = description("subscribe");
+        for text in [&create, THREAD_LIMIT, &workflows] {
+            assert!(text.contains("not yet given work"), "{text}");
+            assert!(text.contains("executionId"), "{text}");
+            assert!(text.contains("close"), "{text}");
+        }
+        for text in [&create, THREAD_LIMIT, &workflows, &send, &subscribe] {
+            assert!(text.contains("turn a report starts"), "{text}");
             assert!(!text.contains("wakes you to create"), "{text}");
-            assert!(!text.contains("then create the next one\""), "{text}");
         }
     }
 
