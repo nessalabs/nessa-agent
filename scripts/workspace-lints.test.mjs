@@ -136,7 +136,6 @@ const BURN_DOWN = {
  * `cfg(test)`. Each allow sits on the `mod` that brings in one fixture file.
  */
 const TEST_SUPPORT = {
-  "crates/nessa-attachments/src/lib.rs": ["disallowed_methods"],
   "crates/nessa-webhooks/src/infrastructure/mod.rs": ["disallowed_methods"],
 }
 

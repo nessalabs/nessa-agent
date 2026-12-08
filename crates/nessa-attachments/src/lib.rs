@@ -114,5 +114,4 @@ mod agreement_tests;
 /// Fixtures for attachment tests, here and in nessa-server's.
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../tests/support.rs"]
-#[allow(clippy::disallowed_methods)] // test doubles may read the real clock
 pub mod test_support;
