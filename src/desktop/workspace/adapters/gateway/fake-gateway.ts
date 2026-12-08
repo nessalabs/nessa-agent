@@ -19,6 +19,7 @@ import {
   subscriptionLimits,
   viewEntryBounds,
   type AgentsListResult,
+  NativeHooksAgent,
   type Channel as WireChannel,
   type ChannelCreateParams,
   type ConnectionState,
@@ -596,7 +597,9 @@ export function fakeGateway(
         },
       ],
       defaultAgent: "fixture",
-      nativeHooks: { claude: "off", codex: "off" },
+      nativeHooks: Object.fromEntries(
+        Object.values(NativeHooksAgent).map((agent) => [agent, "off"]),
+      ) as Record<NativeHooksAgent, "off">,
       launchSources: [],
     } as AgentsListResult,
   }

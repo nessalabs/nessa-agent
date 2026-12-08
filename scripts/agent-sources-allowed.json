@@ -8,10 +8,5 @@
     "path": "src-tauri/src/settings.rs",
     "line": "#[serde(rename = \"claude\")]",
     "reason": "Stored spelling (AGENT-003 e): the same settings key, as serde reads it."
-  },
-  {
-    "path": "src/desktop/workspace/adapters/gateway/fake-gateway.ts",
-    "line": "nativeHooks: { claude: \"off\", codex: \"off\" },",
-    "reason": "Wire shape (AgentsNativeHooks names one field per agent): the fake gateway's agents.list answer must carry it to type-check."
   }
 ]
