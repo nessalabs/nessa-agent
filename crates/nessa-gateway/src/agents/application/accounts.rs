@@ -78,6 +78,13 @@ pub enum AccountChange {
     /// The person's default for the agent; `before` is `None` when they had
     /// none of their own.
     DefaultChosen { before: Option<AgentAccountId> },
+    /// An `apiKey` account's key was written; `revision` is the account's
+    /// after the change and `fingerprint` names the key without holding it.
+    KeySet {
+        request_id: String,
+        revision: u64,
+        fingerprint: String,
+    },
 }
 
 /// The record of one change, written with it.
@@ -119,6 +126,28 @@ pub enum Renamed {
     NotFound,
     RevisionMoved,
     LabelTaken,
+}
+
+/// The key change a request id made, as it was asked, and its account now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyRequest {
+    pub agent: AgentId,
+    pub account: AgentAccountId,
+    pub fingerprint: String,
+    /// The account's row now; `None` once it is gone.
+    pub row: Option<AgentAccount>,
+}
+
+/// What recording a key change found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeySet {
+    Committed(AgentAccount),
+    NotFound,
+    /// The account is being removed.
+    NotActive,
+    RevisionMoved,
+    /// The account does not keep a key.
+    NotApiKey,
 }
 
 /// What setting a default found.
@@ -186,6 +215,23 @@ pub trait AgentAccountStore: Send + Sync {
         agent: AgentId,
         id: &AgentAccountId,
     ) -> Result<DefaultSet, AccountStoreFailed>;
+    /// The key change `owner`'s `request_id` made, from its record, if any.
+    fn key_set_by(
+        &self,
+        owner: &PrincipalId,
+        request_id: &str,
+    ) -> Result<Option<KeyRequest>, AccountStoreFailed>;
+    /// Record that the active `apiKey` account `by.principal` sees has its
+    /// key, when its revision is still `expected_revision`.
+    fn set_key(
+        &self,
+        by: &ChangedBy,
+        agent: AgentId,
+        id: &AgentAccountId,
+        expected_revision: u64,
+        request_id: &str,
+        fingerprint: &str,
+    ) -> Result<KeySet, AccountStoreFailed>;
     /// Every added account with a row, active or removing.
     fn added(&self) -> Result<Vec<(AgentId, AgentAccountId)>, AccountStoreFailed>;
     /// The row of `agent`'s account `id`, whoever owns it.
@@ -227,6 +273,8 @@ pub trait AccountIds: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountCommandError {
     InvalidLabel,
+    /// The key is empty, too long, or not printable ASCII.
+    InvalidKey,
     KindNotOffered,
     NotFound,
     LabelTaken,
@@ -237,6 +285,8 @@ pub enum AccountCommandError {
     NotActive,
     /// The policy refused.
     Forbidden,
+    /// This gateway has no program for the agent.
+    NotInstalled,
     /// The person already has [`MAX_OWN_ACCOUNTS`] accounts.
     TooMany,
     Unavailable,
@@ -285,6 +335,13 @@ pub struct AgentAccounts {
     agents: Vec<AgentId>,
     admission: AdmissionParts,
     leases: Leases,
+    keys: std::sync::Arc<dyn AccountKeys>,
+    programs: std::sync::Arc<dyn AgentPrograms>,
+    /// Held by every change of an account's key and by a removal's steps,
+    /// so a key is never written beside a removal of its account
+    /// (docs/state/services/gateway/agent-account-keys.md, `Locking`), and
+    /// by every launch's read of a key (`ReadLocked`).
+    changing: std::sync::Arc<std::sync::Mutex<()>>,
 }
 
 impl AgentAccounts {
@@ -305,7 +362,27 @@ impl AgentAccounts {
             agents,
             admission,
             leases: Leases::default(),
+            keys: std::sync::Arc::new(NoAccountKeys),
+            programs: std::sync::Arc::new(NoAgentPrograms),
+            changing: std::sync::Arc::default(),
         }
+    }
+
+    /// The registry keeping `apiKey` accounts' keys in `keys`. Without it
+    /// no key can be set or read.
+    #[must_use]
+    pub fn with_keys(mut self, keys: std::sync::Arc<dyn AccountKeys>) -> Self {
+        self.keys = keys;
+        self
+    }
+
+    /// The registry finding each agent's own program in `programs`, for
+    /// the command that signs a folder account in. Without it every sign-in
+    /// is refused as not installed.
+    #[must_use]
+    pub fn with_programs(mut self, programs: std::sync::Arc<dyn AgentPrograms>) -> Self {
+        self.programs = programs;
+        self
     }
 
     /// Seed each agent's `default`, end every process an older gateway run
@@ -505,14 +582,18 @@ impl AgentAccounts {
 }
 
 mod admission;
+mod keys;
 mod launch;
+mod sign_in;
 use admission::Leases;
 pub use admission::{
     gateway_run, purpose_name, AccountGate, AccountLease, AccountProcessRecords, AdmissionParts,
     GroupEnd, NewProcessRecord, ProcessGroups, ProcessRecord, ACCOUNT_STORE_UNAVAILABLE,
     ACCOUNT_UNAVAILABLE,
 };
+pub use keys::{AccountKey, AccountKeys, KeyFailed, NoAccountKeys, SetKey, MAX_KEY_BYTES};
 pub use launch::{account_environment, AccountLaunch, AccountLaunches, NoAccountLaunches};
+pub use sign_in::{AgentPrograms, NoAgentPrograms, ProgramUnknown, SignInCommand};
 
 #[cfg(test)]
 mod tests;

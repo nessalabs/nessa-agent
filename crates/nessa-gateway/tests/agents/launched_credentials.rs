@@ -32,3 +32,21 @@ fn a_session_keeps_what_its_running_process_started_with_until_it_ends() {
     drop(second);
     assert_eq!(launched.started_with("chat"), None);
 }
+
+#[test]
+fn a_launch_on_another_source_is_recorded_with_the_rest() {
+    let launched =
+        LaunchedAgentCredentials::new(Arc::new(Stored(Some(AgentCredentialKind::OAuthToken))));
+    let account = launched.recording(Arc::new(Stored(Some(AgentCredentialKind::ApiKey))));
+    assert_eq!(
+        account.read(AgentId::CLAUDE).unwrap().map(|key| key.kind()),
+        Some(AgentCredentialKind::ApiKey)
+    );
+    let lease = account.launched("chat", Some(AgentCredentialKind::ApiKey));
+    assert_eq!(
+        launched.started_with("chat"),
+        Some(Some(AgentCredentialKind::ApiKey))
+    );
+    drop(lease);
+    assert_eq!(launched.started_with("chat"), None);
+}

@@ -3315,6 +3315,8 @@ export interface AgentAccount {
   isDefault: boolean
   /** Moves on every committed change of the account. */
   revision: number
+  /** Whether an apiKey account has its key, as its last answered agentAccount.setKey left it. Always false for other kinds. */
+  keySet: boolean
 }
 /** Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added. */
 export interface AgentAccountListResult {
@@ -3371,8 +3373,10 @@ export interface AgentAccountVariable {
   /** Its value. */
   value: string
 }
-/** Store the key of an apiKey account in Nessa's keychain. The registry is the only writer of that item. */
+/** Store the key of the caller's own active apiKey account in its Nessa keychain item, at the revision the person saw; the registry is the only writer of that entry, and the account's chats read it at each start. A retry with the same requestId answers the account the first attempt changed; the same requestId for another account or key is refused invalid_request. Refused account_not_found for an account that is not the caller's own, invalid_request for a key that is empty, too long or not printable ASCII and for an account that keeps no key, account_not_active while it is being removed, revision_conflict when the revision moved, and account_store_unavailable when the keychain or the store could not be written, or this gateway has no keychain. */
 export interface AgentAccountSetKeyParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
   id: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
@@ -7793,7 +7797,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 281,
+  maxReadyMethods: 283,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8087,6 +8091,8 @@ export const ProductMethod = {
   AgentAccountAdd: "agentAccount.add",
   AgentAccountRename: "agentAccount.rename",
   AgentAccountSetDefault: "agentAccount.setDefault",
+  AgentAccountSetKey: "agentAccount.setKey",
+  AgentAccountSignInCommand: "agentAccount.signInCommand",
   AgentsList: "agents.list",
   AgentsDescribe: "agents.describe",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -8391,6 +8397,8 @@ export const productReadyMethods = [
   "agentAccount.add",
   "agentAccount.rename",
   "agentAccount.setDefault",
+  "agentAccount.setKey",
+  "agentAccount.signInCommand",
   "agents.list",
   "agents.describe",
   "agents.applyLaunchSources",
@@ -8676,6 +8684,8 @@ export const productMethodGrants = {
   "agentAccount.add": "conversation.write",
   "agentAccount.rename": "conversation.write",
   "agentAccount.setDefault": "conversation.write",
+  "agentAccount.setKey": "conversation.write",
+  "agentAccount.signInCommand": "conversation.write",
   "agents.list": "server.read",
   "agents.describe": "server.read",
   "agents.applyLaunchSources": "credential.manage",

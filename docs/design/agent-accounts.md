@@ -342,7 +342,7 @@ refused at delivery and shows the same card a send would.
 | `agentAccount.rename {id, label, expectedRevision}` | the account | |
 | `agentAccount.remove {id, expectedRevision}` | `removing`, then a change event when gone | |
 | `agentAccount.signInCommand {id}` | program and environment for the desktop to run | local gateway only; the desktop quotes it |
-| `agentAccount.setKey {id, key, expectedRevision}` | | Claude `apiKey` accounts; the registry is the only keychain writer |
+| `agentAccount.setKey {agent, id, key, expectedRevision, requestId}` | the account (`keySet`, never the key) | Claude `apiKey` accounts, the owner's own; the registry is the only keychain writer |
 | `agentAccount.setDefault {agent, id}` | | the person's own default per agent |
 | `conversation.switchAgent` | gains optional `account` | same-agent account switch allowed |
 
@@ -374,7 +374,10 @@ Phase 0 as built:
   `account_for` in phase 2.
 - Store: `agents/infrastructure/accounts/schema.sql` (rows, ids never reused,
   labels unique per agent and owner while removing, per-person defaults
-  cleared by marking removing, process records that keep their row).
+  cleared by marking removing, process records that keep their row). A
+  store from before account keys (version 1) is upgraded in one transaction
+  by `accounts_from_1.sql`: every row is kept, `key_set` starts at 0, and the
+  upgraded file has the same tables as a new one.
 - Wire: the `AgentAccount*` shapes in `protocol/product/v1.json`. The
   `agentAccount.*` methods join `manifest.json` in phase 1 with their
   handlers; `conversation.switchAgent` gains `account` in phase 2.
@@ -475,8 +478,8 @@ Phase 1, third part (launch on an account), as built:
   for that account alone, and launches it under
   `AccountRef::Registered(id)`, which admission then checks for each
   process. Phase 2's `account_for` fills it in; until then every chat is on
-  `default`. An API key account's key is read at each start once
-  `agentAccount.setKey` lands.
+  `default`. An API key account's key is read at each start (see the
+  fourth part).
 - Checked by the stress step `accountLaunch`: the fixture agent, composed as
   a chat's agent is, runs a turn on a seeded folder account and answers with
   the home it was launched with and the sign-in variables it was handed
@@ -484,6 +487,70 @@ Phase 1, third part (launch on an account), as built:
   sign-ins). Also a resolver test (an unknown account is refused
   before anything is built), registry tests, and exhaustive tests of
   `account_environment` over every agent and account kind.
+
+Phase 1, fourth part (an API key account's key), as built
+(state page `gateway-agent-account-keys`, model `AgentAccountKeys.tla`):
+
+- `agentAccount.setKey` (grant `conversation.write`, Cedar account action
+  `signIn`: the owner's own accounts only, never `default`) keeps the key of
+  an active `apiKey` account in a Nessa keychain item named for the account:
+  the agent's own stored key item with the account id after it
+  (`<stage>:claude-api-key-<id>`), in the same service. The gateway writes
+  the item itself, so its noninteractive read at each start finds it without
+  a prompt. A gateway with no keychain (Linux, Windows today) answers
+  `account_store_unavailable`. The gateway's vault was not used: it is open
+  only while the connection that unlocked it lives, and a chat's agent starts
+  when no window is connected.
+- The change runs under the registry's change lock, which removal takes too
+  (`Locking`); only on an active account at the revision the person read
+  (`ActiveOnly`); writes the key before it records the change (`SecretFirst`),
+  and puts back the key it found when the record is not written (`Restore`).
+  The record (`keySet`) keeps the request id and a fingerprint of the key,
+  never the key; a retry with the same request id answers the first result,
+  and the same id with another key is refused. The row's `key_set` flag and
+  the answer's `keySet` say whether a key is kept.
+- A launch on an `apiKey` account is handed `AccountKey`, a credential
+  source reading the account's item at each start, as its only sign-in: a
+  key set later is the next start's key, a deleted one leaves it none. The read takes the
+  registry's change lock (`ReadLocked`), so a chat starting in the middle of
+  a key change waits for it to commit or put the old key back, and never
+  runs on a key whose change was refused.
+- What a launch on an account started with (its key, or the folder's own
+  sign-in) goes in the same launch records as a default launch, through the
+  gateway credential source's `recording`, so a share's use is asked about
+  the credential the chat's agent really runs on.
+- Checked by the stress steps `accountLaunch` (the fixture agent, which now
+  offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
+  changed key at the next start, none once deleted) and `agentAccounts`
+  (setKey over the wire: answered with `keySet` and a moved revision, or
+  `account_store_unavailable` with the row unchanged where there is no
+  keychain; a retry, a reused id, a folder account), registry tests with
+  every refusal and the put-back, store tests and socket tests.
+
+Phase 1, fifth part (signing a folder account in), as built:
+
+- `agentAccount.signInCommand {agent, id}` (grant `conversation.write`,
+  Cedar action `signIn`: the owner's own accounts only, never `default`)
+  answers for an active `folder` account the agent's own program, the words
+  after the program in its descriptor's `terminal_sign_in` (`codex login`,
+  `claude auth login`), and one variable: the descriptor's `account_home`
+  set to the account's folder, spelled by `AccountFolders::path`, the same
+  call a launch on the account uses.
+- The program comes from `AgentPrograms`, which composition answers with
+  the executable the runtime store verified for the agent's current pin, the
+  one a chat's agent runs. A gateway with no installed program answers
+  `agent_not_installed`; a program found on `PATH` is never offered. An
+  `apiKey` account or an agent with no home variable is refused
+  `invalid_request`, one being removed `account_not_active`.
+- Only the local gateway builds the registry, so only it answers; the
+  desktop runs the command in its own terminal. The sign-in is the person's
+  own process and takes no lease; a removal racing it is the case described
+  under "Remove" above.
+- Checked by registry tests (the command, every refusal), a socket test (the
+  wire answer and its refusals) and the stress step `agentAccounts` (the
+  answer points `CODEX_HOME` at the account's own folder with an absolute
+  program, or `agent_not_installed` on a gateway with no installed Codex;
+  `default` and an API key account are refused).
 
 Stress steps (one file each in `verification/desktop/scripts/stress-steps/`):
 `agentAccounts` (two folder accounts, each chat launches with its own folder,

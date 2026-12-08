@@ -2123,6 +2123,7 @@ impl crate::agents::application::AccountLaunches for OneFolderAccount {
             id: id.clone(),
             kind: nessa_types::agents::AccountKind::Folder,
             home: Some(self.0.clone()),
+            key: None,
         })
     }
 }

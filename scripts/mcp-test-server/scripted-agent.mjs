@@ -506,6 +506,7 @@ async function openSession(params, sessionId, opening) {
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
       accountFolder: accountFolder(agent, process.env),
       signIns: signIns(process.env),
+      signInTails: signInTails(process.env),
     },
   })
   if (agent === "kiro") return { sessionId, ...kiroSession(values) }
@@ -537,11 +538,25 @@ function accountFolder(agentName, env) {
  * ending in `_KEY` or `_TOKEN`), sorted and joined by commas, or `none`, so a
  * check can say no sign-in of the gateway's reached a launch on an account.
  */
-function signIns(env) {
-  const names = Object.keys(env)
+function signInNames(env) {
+  return Object.keys(env)
     .filter((name) => /_(KEY|TOKEN)$/.test(name) && env[name])
     .sort()
+}
+
+function signIns(env) {
+  const names = signInNames(env)
   return names.length ? names.join(",") : "none"
+}
+
+/**
+ * Each sign-in variable with the last four characters of its value, so a
+ * test can tell which key a launch was handed without a whole key in its
+ * output.
+ */
+function signInTails(env) {
+  const tails = signInNames(env).map((name) => `${name}:${env[name].slice(-4)}`)
+  return tails.length ? tails.join(",") : "none"
 }
 
 function sessionModel(params) {
