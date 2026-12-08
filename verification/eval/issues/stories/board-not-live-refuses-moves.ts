@@ -35,6 +35,10 @@ export default story(
     await page.locator(`${BOARD}:not([data-phase='live'])`).waitFor({ timeout: 30_000 })
     assert.equal(await card(page, TITLE).getAttribute("data-disabled"), "true")
     await card(page, TITLE).focus()
+    assert.ok(
+      await card(page, TITLE).evaluate((each) => each === document.activeElement),
+      "the disabled card took no focus, so the keys reached nothing",
+    )
     await page.keyboard.press("Space")
     await page.keyboard.press("ArrowLeft")
     await page.keyboard.press("Space")

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { story, waitFor } from "../../src/index.ts"
-import { madeSince, sessions } from "../agent-sessions.ts"
+import { story } from "../../src/index.ts"
+import { madeSince, sessions, sessionsThrough } from "../agent-sessions.ts"
 import { asOwner, everyIssue, refusal } from "../client.ts"
 import { LEAD_AGENT, WITH_PROJECTS, agentWorld } from "../world.ts"
 
@@ -27,18 +27,10 @@ export default story(
         parent: parent.issueId,
         startLead: { agent: LEAD_AGENT },
       })
-      const afterLed = await waitFor(
-        () => sessions(agent),
-        (now) => madeSince(beforeLed, now).length > 0,
-        abort,
-        "the lead's session in the agent's frames",
-      )
+      const led1 = await sessionsThrough(agent, "Under a real parent", abort)
+      const afterLed = led1.sessions
       const started = madeSince(beforeLed, afterLed)
-      assert.equal(
-        started.length,
-        1,
-        `opening with a lead started ${JSON.stringify(started)}`,
-      )
+      assert.deepEqual(started, [led1.briefed], "opening with a lead started one thread")
       assert.ok(!afterLed.deleted.has(started[0]), "the taken open's thread was removed")
       assert.notEqual(led.lead, undefined)
       const title = "Under no parent"
@@ -56,25 +48,15 @@ export default story(
         title: "Opened after the refusal",
         startLead: { agent: LEAD_AGENT },
       })
-      await waitFor(
-        () => agent.frames(),
-        (frames) =>
-          frames.some(
-            (each) =>
-              each.direction === "received" &&
-              JSON.stringify(each.frame).includes("Opened after the refusal"),
-          ),
-        abort,
-        "the later open's brief in the agent's frames",
-      )
-      const afterRefused = await sessions(agent)
+      const later = await sessionsThrough(agent, "Opened after the refusal", abort)
+      const afterRefused = later.sessions
       const left = madeSince(afterLed, afterRefused).filter(
         (id) => !afterRefused.deleted.has(id),
       )
-      assert.equal(
-        left.length,
-        1,
-        `the refused open left the thread it started: ${JSON.stringify(left)} kept beside the later open's`,
+      assert.deepEqual(
+        left,
+        [later.briefed],
+        "the refused open left the thread it started",
       )
       assert.ok(
         !afterRefused.deleted.has(started[0]),

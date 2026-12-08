@@ -38,6 +38,7 @@ export default story(
     const active = page.locator(".issues-list-row[data-active] .issue-title")
     await active.waitFor({ timeout: 10_000 })
     const chosen = (await active.textContent()) ?? ""
+    assert.notEqual(chosen, "", "the active row has no title")
     await page.keyboard.press("Enter")
     await detail.filter({ hasText: chosen }).waitFor({ timeout: 10_000 })
     assert.equal(await detail.first().textContent(), chosen, "Enter opened another task")
