@@ -113,6 +113,7 @@ import {
   ended,
   escapeRegExp,
   explain,
+  openDialog,
   otherAgent,
   settled,
   titleOf,
@@ -189,21 +190,8 @@ async function unlockAfterRestart(run) {
 }
 
 async function noDialogLeftOpen(page, failures) {
-  const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
-  if (await waitFor(async () => (await open.count()) === 0, 3_000)) return
-  const named = await page
-    .locator(
-      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
-    )
-    .first()
-    .evaluate(
-      (dialog) =>
-        dialog.getAttribute("aria-label") ??
-        dialog.querySelector('[data-slot="dialog-title"], h1, h2')?.textContent ??
-        dialog.className,
-    )
-    .catch(() => "unnamed")
-  failures.push(`the step left a dialog open: ${named}`)
+  const named = await openDialog(page)
+  if (named) failures.push(`the step left a dialog open: ${named}`)
 }
 
 /**

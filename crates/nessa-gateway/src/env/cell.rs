@@ -162,12 +162,19 @@ mod tests {
     use super::*;
     use crate::env::MockEnv;
 
+    fn host_path(path: &str) -> String {
+        std::env::temp_dir()
+            .join(path)
+            .to_string_lossy()
+            .into_owned()
+    }
+
     fn full() -> MockEnv {
         MockEnv::new()
             .set(CELL_ID, "c1")
             .set(CELL_LISTEN, "0.0.0.0:7420")
-            .set(CELL_DEPLOYMENTS, "/etc/nessa/deployments")
-            .set(CELL_SOCKETS, "/run/nessa/cell")
+            .set(CELL_DEPLOYMENTS, host_path("deployments"))
+            .set(CELL_SOCKETS, host_path("cell"))
             .set(CELL_DATABASE_URL, "postgres://cell@db/cell")
     }
 
@@ -188,12 +195,13 @@ mod tests {
             CellTenancy::Postgres("postgres://cell@db/cell".into())
         );
         assert!(!format!("{settings:?}").contains("postgres://"));
+        let tenancy = host_path("tenancy.sqlite");
         let file = MockEnv::new()
             .set(CELL_ID, "c1")
-            .set(CELL_TENANCY_FILE, "/data/tenancy.sqlite");
+            .set(CELL_TENANCY_FILE, &tenancy);
         assert_eq!(
             CellStore::load(&file).unwrap().tenancy,
-            CellTenancy::File("/data/tenancy.sqlite".into())
+            CellTenancy::File(tenancy.into())
         );
     }
 

@@ -110,6 +110,11 @@ sequenceDiagram
   build (`scripts/desktop/prepare-runtime.mjs`, when that variable is set) do
   both. A gateway built without terminals, or without the helper beside it,
   answers `terminal_unavailable`, and the window offers no terminal.
+  `ghostty.sh --pin` prints only that rev. CI keys its `.vendor/pty-runtime`
+  cache on it, because the build depends on the rev alone: a key that also
+  hashed the gateway's Cargo.toml was thrown away by unrelated dependency
+  edits, and every miss fetched Ghostty's Zig dependencies from their hosts
+  again (a codeberg outage then failed the build).
 
 Scrolling back asks the helper for that view's history rows. Selection
 copies text from those rows, so a copy is exactly what is on screen.
