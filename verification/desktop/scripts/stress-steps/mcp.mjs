@@ -2,7 +2,8 @@ import { basename, join } from "node:path"
 import { css, keys, names, selectorFor } from "../lib/selectors.mjs"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { INSTANCE, closeSettings, noHistoryButtons } from "../lib/stress-shared.mjs"
+import { INSTANCE, closeSettings } from "../lib/stress-shared.mjs"
+import { noHistoryButtons } from "../lib/stress-shared/desktop.mjs"
 import replyStep from "./reply.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */

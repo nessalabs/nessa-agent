@@ -4,21 +4,13 @@
  * own file under `../stress-steps/`.
  */
 import {
-  CODE_LINES,
-  ISSUE_BRIEF,
   SAYS,
   STRESS,
   WATCH_CALLS,
-  issueSaid,
 } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { CannotRun, log } from "./cli.mjs"
 import { basename, join } from "node:path"
-import {
-  chatIdentityTexts,
-  openStressConversation,
-  selectStressModel,
-  selectedStressConversation,
-} from "./stress-conversation.mjs"
+import { openStressConversation, selectStressModel } from "./stress-conversation.mjs"
 import {
   composerControls,
   css,
@@ -29,7 +21,7 @@ import {
 } from "./selectors.mjs"
 import { connectClient, waitFor } from "./gateway-stack.mjs"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
-import { randomUUID } from "node:crypto"
+
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import { repoRoot } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { reviewAnswerAcknowledged } from "./stress-review-answers.mjs"
@@ -151,88 +143,8 @@ export async function untilView(run, conversationId, ready, seconds = 60) {
 
 export const ended = (turn) => turnEnded(turn.status)
 
-/** The macOS traffic lights end at x=76 (`traffic_lights.rs`). */
-export const LIGHTS_END = 76
-
-export async function sidebarParks(page, failures, open) {
-  const read = () =>
-    page.evaluate((selector) => {
-      const aside = document.querySelector(selector)
-      if (!aside) return null
-      return {
-        hidden: aside.getAttribute("aria-hidden") === "true",
-        inert: aside.hasAttribute("inert"),
-        parked: aside.hasAttribute("data-parked"),
-        skipped: getComputedStyle(aside).contentVisibility === "hidden",
-        visible: getComputedStyle(aside).visibility === "visible",
-      }
-    }, css.sidebar)
-  if (open) {
-    const now = await read()
-    if (!now || now.hidden || now.inert || now.parked || now.skipped || !now.visible)
-      failures.push(`the opened sidebar is not reachable: ${JSON.stringify(now)}`)
-    return
-  }
-  // Sliding (340 ms): hidden from assistive tech, focus already out of it,
-  // but not parked yet — parking on the key restyled every row (#1177).
-  let folding = await read()
-  if (!(await waitFor(async () => (folding = await read())?.hidden === true, 1_000)))
-    failures.push(
-      `the folding sidebar is not hidden from assistive tech: ${JSON.stringify(folding)}`,
-    )
-  else if (folding.inert || folding.parked)
-    failures.push(
-      `the sidebar parked on the fold's key, not after its slide: ${JSON.stringify(folding)}`,
-    )
-  if (
-    await page.evaluate(
-      (selector) => document.querySelector(selector)?.contains(document.activeElement),
-      css.sidebar,
-    )
-  )
-    failures.push("focus stayed inside the folding sidebar")
-  const parked = async () => {
-    const now = await read()
-    return Boolean(now?.inert && now.parked && now.skipped && !now.visible)
-  }
-  if (!(await waitFor(parked, 5_000)))
-    failures.push(`the folded sidebar never parked: ${JSON.stringify(await read())}`)
-}
-
 /** The sidebar channel the main conversation is listed in. */
 export const MAIN_CHANNEL = "Conversations"
-
-/**
- * Back to the main conversation, in its own channel: a step that opened a
- * project of its own leaves the window where later steps expect it, or a
- * later step's session list shows that project instead.
- */
-/**
- * Back to the focused chat's newest turn, as the person would with Jump to
- * Latest, and wait until it lands: a later step reads the turns it sends there.
- */
-export async function returnToLatest(run, failures) {
-  const jump = run.page
-    .locator(css.focusedPane)
-    .getByRole("button", { name: "Jump to Latest" })
-  if (!(await jump.isVisible().catch(() => false))) return
-  await jump.click()
-  const landed = await waitFor(
-    () =>
-      run.page
-        .locator(css.focusedPane)
-        .locator(css.transcript)
-        .first()
-        .evaluate(
-          (element) =>
-            element.scrollHeight - element.scrollTop - element.clientHeight < 2,
-        )
-        .catch(() => false),
-    15_000,
-  )
-  if (!landed)
-    failures.push("Jump to Latest did not bring the chat back to its newest turn")
-}
 
 export async function backToMain(run) {
   await run.page
@@ -242,30 +154,6 @@ export async function backToMain(run) {
     .click({ timeout: 10_000 })
     .catch(() => {})
   await openStressConversation(run.page, run.main.id, run.main.title)
-}
-
-/**
- * Where the titlebar's first control starts, from the window's left edge, and
- * the window controls' inset it should start at (the traffic lights' room).
- */
-export function titlebarStart(page) {
-  return page.evaluate(
-    ({ frame, control }) => {
-      const length = (inside, token) => {
-        const probe = document.createElement("div")
-        probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`
-        inside.append(probe)
-        const width = probe.getBoundingClientRect().width
-        probe.remove()
-        return width
-      }
-      return {
-        inset: length(document.querySelector(frame), "--desktop-window-controls-inset"),
-        control: document.querySelector(control)?.getBoundingClientRect().left ?? NaN,
-      }
-    },
-    { frame: css.workspaceWindow, control: `${css.titlebar} button` },
-  )
 }
 
 /** The row of the conversation `conversationId` in the window's list. */
@@ -328,23 +216,6 @@ export async function send(
   return before
 }
 
-/**
- * Evidence of the live run, taken from the page by the transcript's box: an
- * element's own screenshot waits for it to keep still, which a shimmering
- * line never does within the hold. A run that ended first is not shot.
- */
-export async function liveShot(run, transcript, name) {
-  const box = await transcript.boundingBox({ timeout: 1_000 }).catch(() => null)
-  if (!box) return
-  await run.page
-    .screenshot({
-      path: join(run.evidence, `trace-${run.engine ?? "window"}-${name}.png`),
-      clip: box,
-      timeout: 4_000,
-    })
-    .catch((error) => log(`trace ${name} screenshot: ${error.message.split("\n")[0]}`))
-}
-
 /** The execution ids of the turns `conversationId` has now. */
 export async function seenTurns(run, conversationId) {
   const view = await run.client.conversation.read(conversationId)
@@ -364,54 +235,11 @@ export function carried(view, seen, text) {
   )
 }
 
-export async function terminalsBuilt(run, failures) {
-  try {
-    await run.client.terminals.list()
-    return true
-  } catch (error) {
-    failures.push(
-      `the gateway has no terminals (${error.code ?? error.message}; it logged ${JSON.stringify(terminalLog(run))}): build it with eval "$(scripts/terminal/ghostty.sh)" && cargo build -p nessa-terminal-helper --features engine && cargo build -p nessa-server --features nessa-server/terminals`,
-    )
-    return false
-  }
-}
-
-/** What the gateway logged about terminals, last few lines: why one is unavailable. */
-export function terminalLog(run) {
-  return run.stack.gateway
-    .log()
-    .split("\n")
-    .filter((line) => /terminal|pty/i.test(line))
-    .slice(-4)
-}
-
 /** Back to the workspace from Settings. */
 export async function leaveTerminalSettings(page) {
   if (!(await page.$(css.settings))) return
   await page.getByRole("button", { name: names.leaveSettings }).first().click()
   await page.waitForSelector(css.settings, { state: "detached", timeout: 10_000 })
-}
-
-/** A terminal grid's rows as text, top to bottom. */
-export async function gridRows(grid) {
-  return grid
-    .locator('[data-slot="terminal-row"]')
-    .evaluateAll((rows) => rows.map((row) => row.textContent ?? ""))
-    .catch(() => [])
-}
-
-/** Shows the main conversation in the focused pane again, after a step put a terminal there. */
-export async function showMainAgain(run, failures) {
-  const row = run.page.locator(selectorFor.sessionListRowFor(run.main.id))
-  await row.click({ timeout: 10_000 }).catch(() => {})
-  const shown = await dock(run.page)
-    .locator("textarea")
-    .waitFor({ timeout: 10_000 })
-    .then(
-      () => true,
-      () => false,
-    )
-  if (!shown) failures.push("the main conversation did not show again after the terminal")
 }
 
 export async function settled(
@@ -626,21 +454,6 @@ export const accessIs = (run, conversationId, mode, ms = 20_000) =>
       return false
     }
   }, ms)
-
-/** Waits until Send has turned into Stop. */
-export const stopShown = (page, ms = 15_000) =>
-  dock(page)
-    .getByRole(...composerControls.stop)
-    .waitFor({ timeout: ms })
-    .then(() => true)
-    .catch(() => false)
-
-export const sendShown = (page, ms = 15_000) =>
-  dock(page)
-    .getByRole(...composerControls.send)
-    .waitFor({ timeout: ms })
-    .then(() => true)
-    .catch(() => false)
 
 export const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
@@ -1038,124 +851,6 @@ export async function dropOnChannel(run, failures, dropped, photograph, name) {
   if (!out) failures.push("the drop target stays lit after the drop")
 }
 
-/**
- * The `await` turn in `parentId`: the agent makes a thread naming where it
- * runs (`here`), sends to it and waits for its reply with one subscribe
- * call. Answers the thread's id, or `undefined` when the turn failed.
- */
-export async function awaitThread(run, step, parentId, failures, extra = "") {
-  const text = prompt(run, STRESS.await, step, extra)
-  const seen = await send(run, parentId, text, failures)
-  const { turn } = await settled(run, parentId, seen, text, "completed", failures)
-  if (!turn) return undefined
-  const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
-  const found = new RegExp(`${SAYS.awaited}([0-9a-f-]+): (.*)`, "s").exec(said)
-  if (!found) {
-    failures.push(`the await turn did not say what it waited for: ${said.slice(0, 160)}`)
-    return undefined
-  }
-  const agentReply = `${SAYS.echo}Agent-authored input`
-  if (
-    !found[2].startsWith(agentReply) ||
-    !found[2].includes(`${STRESS.reply} awaited by the parent`)
-  )
-    failures.push(
-      `one subscribe call did not return the thread's reply: ${found[2].slice(0, 160)}`,
-    )
-  const expected = fold(`${SAYS.awaited}${found[1]}: ${found[2]}`)
-  const shown = await waitFor(async () => {
-    const lines = await run.page
-      .locator(`${css.focusedPane} .workspace-message[data-role="agent"] p:visible`)
-      .evaluateAll(chatIdentityTexts)
-    return lines.some((line) => fold(line) === expected)
-  }, 30_000)
-  if (!shown)
-    failures.push(
-      `the window does not show the exact awaited chat identity and reply: ${expected}`,
-    )
-  // The reply came back in the call, so no report wakes the conversation.
-  // A report would be queued as soon as the thread's turn settled, which
-  // was before the call returned.
-  await sleep(3_000)
-  const view = await run.client.conversation.read(parentId)
-  if (
-    view.messages.some(
-      (each) =>
-        !seen.has(each.executionId) &&
-        each.userText.startsWith(STRESS.report) &&
-        each.userText.includes(found[1]),
-    )
-  )
-    failures.push("a report followed the reply the agent already took with subscribe")
-  return found[1]
-}
-
-/**
- * The first message of a new session in `channel`, from the home Create left
- * open: it is listed in that channel, and its agent works in the channel's
- * folder, told the channel's notes (Claude's system prompt, where it has one).
- * Answers the session's id, or `undefined` when it was never listed.
- */
-export async function talkInChannel(run, step, channel, failures, notes, attached = []) {
-  const text = prompt(run, STRESS.channel, step, ` ${channel.name}`)
-  const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
-  await home.locator(css.field).waitFor({ timeout: 15_000 })
-  await home.locator(css.field).fill(text)
-  await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
-  const conversationId = await waitFor(
-    () => selectedStressConversation(run.page, text),
-    30_000,
-  )
-  if (!conversationId) {
-    failures.push(`the first message in ${channel.name} was never listed`)
-    return undefined
-  }
-  run.checked.push(conversationId)
-  const { view } = await settled(
-    run,
-    conversationId,
-    new Set(),
-    text,
-    "completed",
-    failures,
-  )
-  const { conversations } = await run.client.conversation.list({})
-  const summary = conversations.find((each) => each.conversationId === conversationId)
-  if (summary?.channelId !== channel.channelId)
-    failures.push(
-      `the conversation started in ${channel.name} is in ${summary?.channelId ?? "no channel"}`,
-    )
-  const reply = (view?.messages.find((each) => each.userText === text)?.parts ?? [])
-    .filter((part) => part.kind === "text")
-    .map((part) => part.text)
-    .join("")
-  if (!reply.includes(`${SAYS.channel}${channel.folder}\n`))
-    failures.push(
-      `the agent in ${channel.name} did not work in ${channel.folder}: ${fold(reply.slice(0, 300))}`,
-    )
-  if (notes && run.stack.agent === "claude" && !reply.includes(notes))
-    failures.push(`the agent in ${channel.name} was not told the channel's notes`)
-  for (const path of run.stack.agent === "claude" ? attached : [])
-    if (!reply.includes(path))
-      failures.push(`the agent in ${channel.name} was not told of ${path}`)
-  // A local channel's chat runs on this computer, the usual place, so its
-  // heading says nothing under the title: no start time, place or lease
-  // (UI audit #6). The pane menu and the shield say those.
-  const heading = run.page.locator(`${css.focusedPane} .workspace-heading`)
-  const quiet = await waitFor(
-    async () =>
-      (await heading.count()) === 1 &&
-      (await heading.locator("p").count()) === 0 &&
-      (await heading.locator("[data-workspace-place]").count()) === 0,
-    10_000,
-  )
-  if (!quiet)
-    failures.push(
-      `the chat in ${channel.name} says more than its title: ${(await heading.count()) ? await heading.innerText() : "no heading"}`,
-    )
-  return conversationId
-}
-
 /** The enrolled-peer example (`read_only_sync`), built beside the gateway. */
 export function peerExampleBin() {
   const bin = join(repoRoot, "target/debug/examples/read_only_sync")
@@ -1193,50 +888,6 @@ export function peerExample(args, input) {
     stderr: (result.stderr ?? "").trim(),
     error: result.error,
   }
-}
-
-/**
- * How many tabs or tab lists the window draws for its chats: any shown one
- * outside the right panel and outside what a chat shows (a tool card's own
- * Input/Output tabs are the chat's content, not tabs for chats); one in a
- * pane's header counts.
- */
-export function chatTabs(page) {
-  return page.evaluate(
-    ({ pane, paneHeader }) =>
-      [...document.querySelectorAll('[role="tablist"], [role="tab"]')].filter(
-        (tab) =>
-          tab.getClientRects().length > 0 &&
-          !tab.closest("[inert], #workspace-panel") &&
-          (!tab.closest(pane) || tab.closest(paneHeader)),
-      ).length,
-    { pane: css.pane, paneHeader: css.paneHeader },
-  )
-}
-
-/**
- * Opens a new session beside the one pane (⇧⌘N), checks its header reads
- * "New session" and is shown while the conversation's stays as it was, then
- * closes it again (⌘W).
- */
-/**
- * The titlebar has no Back or Forward: the window keeps no history for them
- * to walk, and two buttons that never did anything were noise (UI audit #31).
- */
-export async function noHistoryButtons(page, failures, where) {
-  const titlebar = page.locator(".workspace-titlebar, .settings-titlebar")
-  if (!(await titlebar.count())) {
-    failures.push(`${where} has no titlebar to look at`)
-    return
-  }
-  const named = await titlebar.evaluateAll((bars) =>
-    bars.flatMap((bar) =>
-      [...bar.querySelectorAll("button")]
-        .map((button) => button.getAttribute("aria-label") ?? "")
-        .filter((label) => /^Go (Back|Forward)\b/.test(label)),
-    ),
-  )
-  if (named.length) failures.push(`${where}'s titlebar shows ${JSON.stringify(named)}`)
 }
 
 export async function windowRead(run, conversationId, step, extra, failures, holds) {
@@ -1284,73 +935,6 @@ export async function openLinkedDevices(page) {
   await page.locator(css.settingsTab, { hasText: names.linkedDevices }).click()
 }
 
-/**
- * The window is dark only, and so are its code and diagrams: with the OS
- * turned to light, the answer's code block is still drawn on a dark ground and
- * its Mermaid diagram's boxes are still dark (UI audit #29). The code is read
- * from the screen, as the highlighter draws its own colours; the diagram from
- * its boxes' fills. The page's appearance is put back after, whatever the
- * check found.
- */
-/**
- * The code each fenced block in a `table` answer holds, in order, read from
- * the lines the scripted agent streams (`CODE_LINES`): Mermaid is a diagram,
- * not a block.
- */
-export function fencedCode() {
-  const fences = []
-  let open = null
-  for (const line of CODE_LINES) {
-    if (line.startsWith("```")) {
-      if (open === null) open = { language: line.slice(3), lines: [] }
-      else {
-        if (open.language !== "mermaid") fences.push(open.lines.join("\n"))
-        open = null
-      }
-    } else if (open !== null) open.lines.push(line)
-  }
-  return fences
-}
-
-/**
- * Every code block in the answer shows its own code and takes room. The
- * highlighter draws its lines inside a shadow root, so a block whose engine
- * never drew stays an empty, zero-height `<pre>` that every check reading
- * the block's box or colour would pass.
- */
-export async function codeBlocksShowTheirCode(message, failures) {
-  const want = fencedCode()
-  const read = () =>
-    message.evaluate((element) =>
-      [...element.querySelectorAll('[data-slot="code-block"]')].map((block) => ({
-        text: [...block.querySelectorAll("*")]
-          .map((each) => each.shadowRoot?.textContent ?? "")
-          .join(""),
-        height: block.getBoundingClientRect().height,
-      })),
-    )
-  const shows = (blocks) =>
-    blocks.length === want.length &&
-    blocks.every(
-      (block, index) =>
-        block.height > 0 &&
-        want[index].split("\n").every((line) => block.text.includes(line)),
-    )
-  if (await waitFor(async () => shows(await read()), 20_000)) return
-  const blocks = await read()
-  if (blocks.length !== want.length)
-    failures.push(`the answer has ${blocks.length} code blocks, not ${want.length}`)
-  for (const [index, block] of blocks.entries()) {
-    const missing = (want[index] ?? "")
-      .split("\n")
-      .filter((line) => !block.text.includes(line))
-    if (missing.length > 0 || block.height <= 0)
-      failures.push(
-        `code block ${index + 1} does not show its code (${Math.round(block.height)} px high, missing ${JSON.stringify(missing)})`,
-      )
-  }
-}
-
 /** What the gateway's own setup route says about the stack's agent now. */
 export async function readiness(run) {
   const response = await fetch(`${run.stack.gateway.url}/onboarding/agents`).catch(
@@ -1380,155 +964,6 @@ export async function openGateways(page) {
   const tab = page.locator(css.settingsTab, { hasText: "Gateways" })
   await tab.waitFor()
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click()
-}
-
-/** The check's own gateway's `config.json`. */
-export function stackConfigPath(run) {
-  return join(run.stack.gateway.directory, "ci", "instances", INSTANCE, "config.json")
-}
-
-/**
- * A project's Where it runs page, opened from its row in the sidebar. The
- * sheet is returned open; the caller closes it with Escape.
- */
-export async function openWhereItRuns(page, project) {
-  // A project made a moment ago is listed once the window hears of it.
-  await page
-    .locator(`${css.sidebar} nav`)
-    .getByText(project.name, { exact: true })
-    .first()
-    .hover({ timeout: 60_000 })
-  await page
-    .locator(`${css.channelSettingsOpen}[data-channel-settings-open="${project.id}"]`)
-    .click({ timeout: 10_000 })
-  const sheet = page.locator(css.channelSettingsDialog)
-  await sheet.locator('[data-channel-settings-tab="where"]').click({ timeout: 10_000 })
-  await sheet.locator('[data-channel-place="here"]').waitFor({ timeout: 10_000 })
-  return sheet
-}
-
-/**
- * Runs `act` while taking the window's hand-off of a Boat link (the app
- * hands it to the system browser, src-tauri/src/links.rs), then plays that
- * browser: Boat's page is opened in a page of its own and approves. Answers
- * what the page said, or null when no Boat page was opened at all.
- */
-export async function approveBoatHandOff(page, boat, act, ms = 30_000) {
-  await page.evaluate((base) => {
-    window.__boatHanded = null
-    window.__boatClick ??= HTMLAnchorElement.prototype.click
-    const click = window.__boatClick
-    HTMLAnchorElement.prototype.click = function () {
-      if (this.href.startsWith(base)) window.__boatHanded = this.href
-      else click.call(this)
-    }
-  }, boat.base)
-  try {
-    await act()
-    let url = null
-    await waitFor(async () => (url = await page.evaluate(() => window.__boatHanded)), ms)
-    if (!url) return null
-    const browser = await page.context().newPage()
-    try {
-      await browser.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 })
-      return await browser.locator("h1").textContent({ timeout: 30_000 })
-    } finally {
-      await browser.close().catch(() => {})
-    }
-  } finally {
-    await page
-      .evaluate(() => {
-        HTMLAnchorElement.prototype.click = window.__boatClick
-      })
-      .catch(() => {})
-  }
-}
-
-/**
- * Switches `project` to `to` through its Where it runs, as a person does:
- * the tick, then Switch on the dialog when sessions work elsewhere (its
- * words checked against `working`), Boat's page when Boat is not signed in,
- * and the page's quiet line until the switch settles. Leaves the sheet
- * closed. `shot` keeps a picture at each stop.
- */
-export async function switchPlace(
-  run,
-  project,
-  to,
-  failures,
-  { working, shot = async () => {} } = {},
-) {
-  const page = run.page
-  const sheet = await openWhereItRuns(page, project)
-  try {
-    const confirm = page.locator("[data-place-confirm]")
-    let boatSaid = null
-    const pick = async () => {
-      await sheet.locator(`[data-channel-place="${to}"]`).click({ timeout: 10_000 })
-      if (working) {
-        if (
-          !(await confirm.waitFor({ timeout: 15_000 }).then(
-            () => true,
-            () => false,
-          ))
-        ) {
-          failures.push(`switching to ${to} with sessions working asked nothing`)
-          return
-        }
-        const said = fold(await confirm.innerText())
-        if (!working.test(said))
-          failures.push(`the switch dialog says ${JSON.stringify(said)}`)
-        await shot("confirm")
-        await confirm.locator('[data-place-action="confirm"]').click({ timeout: 10_000 })
-      }
-    }
-    if (to === "cloud" && run.stack.boat) {
-      boatSaid = await approveBoatHandOff(page, run.stack.boat, pick, 15_000)
-      if (boatSaid !== null && boatSaid !== "Nessa is connected to Boat")
-        failures.push(`Boat's page during the switch says ${JSON.stringify(boatSaid)}`)
-    } else await pick()
-    if (failures.length) return { boatSaid }
-    if (!working && (await confirm.count()) > 0)
-      failures.push(`switching to ${to} asked though nothing works elsewhere`)
-    const where = sheet.locator(".channel-settings-rows[data-channel-where]")
-    const note = sheet.locator("[data-channel-place-note]")
-    // The quiet line, while a cloud switch works, once.
-    if (to === "cloud" && (await note.count()) > 0) await shot("switching")
-    const settled = await waitFor(
-      async () =>
-        (await where.getAttribute("data-channel-where")) === to &&
-        (await where.getAttribute("data-channel-place-phase")) === "settled",
-      240_000,
-    )
-    if (!settled)
-      failures.push(
-        `switching to ${to} did not settle: ${await where.getAttribute("data-channel-where")} ${await where.getAttribute("data-channel-place-phase")}: ${fold(await note.innerText().catch(() => ""))}`,
-      )
-    else await shot(`on-${to}`)
-    return { boatSaid }
-  } finally {
-    await page.keyboard.press("Escape")
-    await sheet.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
-  }
-}
-
-/**
- * A client on a Cloud Box's gateway at `url`, signed in with the desktop
- * credential the box made, as the window's registry connects to it.
- */
-export async function connectBox(url, credential) {
-  const { register } = await import("tsx/esm/api")
-  register()
-  const { NessaClient } = await import("@nessa/client")
-  return NessaClient.connect({
-    stage: "ci",
-    url,
-    role: "surface",
-    surface: { kind: "panel", instance: `cloudbox-${randomUUID()}` },
-    client: { id: "nessa-stress-cloudbox", version: "0.1.0", platform: "node" },
-    profile: "product",
-    auth: { credential },
-  })
 }
 
 export async function closeSettings(page) {
@@ -1593,35 +1028,6 @@ export async function switchLinking(run, enabled, failures) {
 }
 
 /**
- * The first view frame of `conversationId` from a view subscription, which
- * never opens an agent. Closed at once: a follower keeps its agent from
- * being parked.
- */
-export async function followedOnce(run, conversationId) {
-  let seen
-  let lost
-  const first = new Promise((resolve, reject) => ((seen = resolve), (lost = reject)))
-  const opening = run.client.subscriptions.view(conversationId, {
-    view: (each) => seen(each.view),
-    ended: (end) => lost(new Error(`the view ended ${end.reason}`)),
-  })
-  try {
-    return await Promise.race([
-      first,
-      opening.then(() => first),
-      sleep(15_000).then(() => {
-        throw new Error("no view frame in 15 s")
-      }),
-    ])
-  } finally {
-    // Closed whatever happened, so nothing follows it afterwards; an open
-    // that failed left nothing to close.
-    const subscription = await opening.catch(() => null)
-    await subscription?.close().catch(() => {})
-  }
-}
-
-/**
  * What a watch turn's reads came to, as the agent said it: of `WATCH_CALLS`
  * at once, some were refused for want of room and the rest waited, and
  * nothing else happened to any of them.
@@ -1656,46 +1062,6 @@ export function watched(turn, failures) {
   if (!waited.length) failures.push("no read at all was taken")
   if (waited.some((each) => each.timedOut !== true && !each.events?.length))
     failures.push("a read that was taken neither waited nor returned events")
-}
-
-/** What must hold once everything has run, in every conversation the run made. */
-/**
- * A lead thread's brief: the one turn the gateway sends it, unasked, when it
- * is handed an issue (docs/state/services/gateway/issue-lead-brief.md). It
- * must arrive once, run to the end, and find the issue as led. Answers the
- * thread's turns after it, or `null` with a failure.
- */
-export async function briefed(run, conversationId, issue, failures) {
-  const head = `${ISSUE_BRIEF}${issue.number} (${issue.issueId}).`
-  let view
-  const turn = await waitFor(async () => {
-    view = await readWithReviews(run.client, conversationId).catch(() => undefined)
-    const found = view?.messages.find((each) => each.userText.includes(head))
-    return found && ended(found) ? found : undefined
-  }, 60_000)
-  if (!turn) {
-    failures.push(
-      `the lead thread was never sent its brief: ${JSON.stringify(view?.messages.map((each) => [each.status, each.userText.slice(0, 60)]))}`,
-    )
-    return null
-  }
-  const copies = view.messages.filter((each) => each.userText.includes(ISSUE_BRIEF))
-  if (copies.length !== 1)
-    failures.push(`the lead thread was sent ${copies.length} briefs, not one`)
-  if (turn.status !== "completed")
-    failures.push(`the brief's turn ended ${turn.status}, so the lead never ran`)
-  if (!turn.userText.includes(issue.title))
-    failures.push("the brief does not carry the issue's title")
-  const mine = issueSaid(turnText(turn), SAYS.issueBriefed)?.mine
-  if (
-    !mine?.issues?.some?.(
-      (each) => each.issueId === issue.issueId && each.yourRole === "lead",
-    )
-  )
-    failures.push(
-      `the briefed lead's my_issues does not list the issue as led: ${JSON.stringify(mine)}`,
-    )
-  return new Set(view.messages.map((each) => each.executionId))
 }
 
 export async function titleOf(run, conversationId) {
@@ -1774,37 +1140,6 @@ export async function measureDecisions(page, askId, when, failures) {
     failures.push(
       `Needs you ${when}: Decide is at ${JSON.stringify(send)}, outside the view or window (${viewport.width}×${viewport.height})`,
     )
-}
-
-export async function projectShot(run, name) {
-  if (!run.evidence) return
-  await run.page.waitForTimeout(300)
-  await run.page.screenshot({ path: join(run.evidence, `project-tabs-${name}.png`) })
-}
-
-export async function openProjectTab(page, item) {
-  await page.getByRole("button", { name: "New tab", exact: true }).click()
-  await page
-    .locator(".project-new-tab-tile", {
-      has: page.locator(".project-new-tab-tile-label", {
-        hasText: new RegExp(`^${item}$`),
-      }),
-    })
-    .click()
-}
-
-export async function openProjectTasksList(page) {
-  await openProjectTab(page, "Tasks")
-  const back = page.locator(".project-page [aria-label='Back to the tasks']")
-  if (await back.isVisible()) await back.click()
-}
-
-export async function chooseLayout(page, label) {
-  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
-  await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
-  await page.locator(css.settingsTab, { hasText: "Layout" }).click()
-  await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
-  await closeSettings(page)
 }
 
 export async function noticeTakenBack(run, notice, how, failures) {

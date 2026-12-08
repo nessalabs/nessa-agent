@@ -1,0 +1,14 @@
+[package]
+name = "nessa-policy-table"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Table tests and mutants for Cedar policy files."
+
+[dependencies]
+
+[dev-dependencies]
+nessa-backup = { path = "../nessa-backup" }
+
+[lints]
+workspace = true

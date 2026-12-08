@@ -441,15 +441,6 @@ export const css = {
   pictureBand: "[data-sliver]",
 }
 
-export const localLifetimeRoles = {
-  start: ["button", { name: "Start original close", exact: true }],
-  restore: ["button", { name: "Restore replacement", exact: true }],
-  finish: ["button", { name: "Finish original close", exact: true }],
-}
-
-export const owningTranscriptMessage =
-  "xpath=ancestor::*[@data-role and contains(concat(' ', normalize-space(@class), ' '), ' workspace-message ')][1]"
-
 /** Parameterized selectors, built before passing their strings to the page. */
 export const selectorFor = {
   /** A row in the open Settings tab, by its catalogue id. */
@@ -516,24 +507,6 @@ export const safeAreaTokens = {
   height: "--desktop-titlebar-height",
 }
 
-/**
- * Model modules a script reads a rule from rather than retyping it (gate 13),
- * imported in the page through the dev server — so only with `--mode dev`.
- */
-export const modules = {
-  drop: "/src/desktop/split-panes/model/drop.ts",
-  /** The gateway source's call and retry timing (`defaultGatewayTiming`). */
-  gatewaySource: "/src/desktop/workspace/adapters/gateway/gateway-source.ts",
-  /** What a widget host says in each case (`hostLines`). */
-  hostTable: "/src/desktop/widgets/model/host-table.ts",
-}
-
-/** The SDK's model catalogue, which the composer reads; scripts read it too, never retype it. */
-export const catalogueFile = new URL(
-  "../../../../crates/nessa-sdk/data/models.json",
-  import.meta.url,
-)
-
 /** localStorage keys the scripts seed before the page loads. */
 export const storage = {
   layout: "nessa.desktop.workspace-layout",
@@ -546,25 +519,12 @@ export const storage = {
   appMode: "nessa.desktop.app-mode", // Simple or Advanced and the features picked, as JSON (`app-mode-preference.ts`)
 }
 
-/** The number each overview filter choice shows and answers to (`choiceKey`). */
-export const overviewFilterKeys = {
-  ongoing: "1",
-  all: "2",
-  any: "3",
-  today: "4",
-  week: "5",
-  month: "6",
-}
-
 /** The same-window event a stored preference announces a change on. */
 export const preferenceEvents = {
   layout: "nessa:workspace-layout",
   greeting: "nessa:desktop-greeting",
   starredModels: "nessa:desktop-starred-models",
 }
-
-/** The workspace layouts the scripts cover (`src/desktop/model/workspace-layout.ts`). */
-export const layouts = ["columns", "sidebar"]
 
 /**
  * Keyboard chords, as Playwright names them
@@ -873,37 +833,6 @@ export function offeredLabel(options, effect) {
       : "Allow once"
 }
 
-/** Role and accessible-name selectors for the committed conversation fixture. */
-export const committedRoles = {
-  state: (state, authority) => [
-    "button",
-    { name: authority ? state : "complete without live attachment", exact: true },
-  ],
-  questionAnswer: ["button", { name: "Answer", exact: true }],
-  questionSkip: ["button", { name: "Skip", exact: true }],
-  questionConversation: (second) => [
-    "button",
-    {
-      name: second ? "Second question conversation" : "First question conversation",
-      exact: true,
-    },
-  ],
-  questions: (limited) => [
-    "button",
-    { name: limited ? "questions with display limit" : "questions", exact: true },
-  ],
-  tabHistory: (state, truncated) => [
-    "button",
-    { name: `tabs:${state}${truncated ? ":truncated" : ""}`, exact: true },
-  ],
-  closeHistory: ["button", { name: "Close history tab", exact: true }],
-}
-
-/** Role and accessible-name selectors for the details sheet's lease fixture. */
-export const leaseRoles = {
-  whereItRuns: ["region", { name: "Where it runs", exact: true }],
-}
-
 /** Console noise that is known to be harmless (see CHECKLIST.md, "Console errors"). */
 export const harmlessConsole = [
   // A fresh browser asks for /favicon.ico, which the dev server does not serve.
@@ -930,236 +859,6 @@ export const attachmentVerification = {
   selectedName: "picked.png",
   pendingNotice: "Attachments still loading",
   busyDropNotice: "Still reading files",
-}
-
-/** Setup request-deadline verification fixture and user-facing controls. */
-export const readinessVerification = {
-  checkingButton: "Checking…",
-  retryButton: "Check again",
-  readyObservation: "false:ready",
-  buttons: "button",
-}
-
-/**
- * The app-review fixture (`fixtures/app-review/`, #436): the window over a
- * fake gateway whose one conversation holds an MCP App's call, which asks for
- * a review when the page calls a tool (`__appReview.call`), or sends a
- * message (`__appReview.message`, #390). The longest tool's name and message
- * are the page's (`__appReview.longestTool`, `.longestMessage`,
- * `.longestWord`), from the client's own bounds.
- */
-/**
- * An armed review on the approval card (`fixtures/approval-deadline/`).
- * The deadline is due a few seconds after the page loads. The card counts
- * down, then the fixture publishes the deadline's notice and the card goes.
- */
-export const approvalDeadline = {
-  page: "verification/desktop/fixtures/approval-deadline/index.html",
-  session: "Armed review",
-  /** The past-tense sentence the notice names once the deadline wins. */
-  reason:
-    "No human answered in time. Continue without this tool or try another approach.",
-  notice: (reason) => `Denied automatically: ${reason}`,
-  /** The fixture's wait (`waitMs` in its `main.tsx`): the most the countdown may start at. */
-  waitSeconds: 10,
-}
-
-export const appReview = {
-  page: "verification/desktop/fixtures/app-review/index.html",
-  session: "Clean up the stale rows",
-  sessionId: "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d",
-  /** The card's head: the app by its server, and the tool it named. */
-  head: (tool) => names.appAsks("mcptest", tool),
-  /**
-   * The overview row's accessible name: the title, then the app asking, its
-   * server and its command each isolated between FSI and PDI (`spoken` in
-   * `said.tsx`, #390).
-   */
-  row: (tool) =>
-    `Clean up the stale rows. ${names.appAsks("\u2068mcptest\u2069", `\u2068${tool} {}\u2069`)}.`,
-  tool: "app_delete_row",
-  /** The app's own tool and server, as its message's review and label name them (#390). */
-  appTool: "show_rows",
-  server: "mcptest",
-  /** What the app sends. */
-  message: "Plot May next to April",
-  /** A message's review card's head (#390). */
-  messageHead: names.appAsksToMessage("mcptest"),
-  /** A message's overview row's accessible name. */
-  messageRow: `Clean up the stale rows. ${names.appAsksToMessage("\u2068mcptest\u2069")}.`,
-  /**
-   * Names carrying bidi controls (E2-1 on #390) — a stray PDI then an
-   * embedding, and an override — and each as the window shows it, every
-   * control as U+FFFD (`shownName` in `said.tsx`).
-   */
-  bidiNames: [
-    {
-      server: "a\u2069\u202Eb",
-      tool: "c\u2069\u2069\u202Bd",
-      shownServer: "a\uFFFD\uFFFDb",
-      shownTool: "c\uFFFD\uFFFD\uFFFDd",
-    },
-    {
-      server: "evil\u202Egnp.exe",
-      tool: "show_rows",
-      shownServer: "evil\uFFFDgnp.exe",
-      shownTool: "show_rows",
-    },
-  ],
-  /** The fixture page's title, by which the script knows it is served. */
-  title: "Nessa: an app's review",
-}
-
-/** Usage-limit card on the desktop transcript and the panel (#1075). */
-export const usageLimit = {
-  page: "verification/desktop/fixtures/usage-limit/index.html",
-  desktop: "#desktop",
-  panel: "#panel",
-  card: "[data-usage-limit]",
-  detail: "[data-usage-limit-detail]",
-  toggle: "Auto-continue this project's threads when limits reset",
-}
-
-/** Provider recovery fixture and accessible controls (#501). */
-export const providerSignIn = {
-  page: "verification/desktop/fixtures/provider-sign-in/index.html",
-  panelPage: "verification/desktop/fixtures/provider-sign-in/panel.html",
-  card: ".provider-sign-in",
-  button: ".provider-sign-in [data-action=sign-in]",
-  retry: ".provider-sign-in button.is-quiet",
-  failure: ".provider-sign-in [role=status]",
-}
-
-/** Controlled gateway replies under the production desktop source/store (#532). */
-export const messageSync = {
-  page: "verification/desktop/fixtures/message-sync/index.html",
-  title: "Nessa: message synchronization",
-  session: "Message synchronization",
-}
-
-/** Real gateway mode publications consumed by the production panel and source (#712). */
-export const modePublication = {
-  more: ["button", { name: "More options", exact: true }],
-  approval: ["button", { name: /Tool approval/ }],
-  autoLabel: ["button", { name: /Tool approval.*Auto/ }],
-  askLabel: ["button", { name: /Tool approval.*Ask/ }],
-  page: "verification/desktop/fixtures/mode-publication/index.html",
-  panel: "[data-mode-panel]",
-  value: "[data-mode-value]",
-  auto: "[data-tray-focus=mode-auto]",
-  ask: "[data-tray-focus=mode-ask]",
-}
-
-/** Production panel Messages catalogue fixture (#722). */
-export const panelListFollow = {
-  page: "verification/desktop/fixtures/panel-list-follow/index.html",
-  panel: "[data-panel-list-follow]",
-  row: "[data-slot=conversation-history-item]",
-}
-
-/**
- * The published-files fixture (`fixtures/published-files/`, slice D2b): the
- * desktop window and two panel transcripts, each card a file an agent
- * published (`src/conversation/ui/published-files.tsx`).
- */
-export const publishedFiles = {
-  page: "verification/desktop/fixtures/published-files/index.html",
-  title: "Nessa: published files",
-  /** The desktop window's half of the page, and the panels'. */
-  desktop: "#root",
-  panel: "#panel",
-  loosePanel: "#panel-loose",
-  /** One file's card, by the name it was published under. */
-  card: (name) => `[data-published-file="${name}"]`,
-  /** Where a card's picture stands: shown, loading, failed or unread. */
-  picture: "[data-held-file]",
-  shownPicture: '[data-held-file="shown"] img',
-  save: (name) => `button[aria-label="Save ${name}"]`,
-  status: '[role="status"]',
-  download: "a[download]",
-  notKept: "No longer kept",
-  notLoaded: "Couldn’t load",
-  notSaved: "Couldn’t save",
-  retry: "Retry",
-  /** The empty welcome a conversation with nothing in it shows. */
-  welcome: "Nothing here yet",
-  /** Every picture the fixture publishes that is held and readable. */
-  pictures: [
-    "noise.png",
-    ...Array.from({ length: 10 }, (_, index) => `tile-${index}.png`),
-  ],
-}
-
-/**
- * The transcript-notes fixture (`fixtures/transcript-notes/`): the desktop
- * window and the panel's transcript of one conversation, each note a row of
- * its own (`src/conversation/ui/transcript-note.tsx`).
- */
-/**
- * The turn-outcomes fixture (`fixtures/turn-outcomes/`): a failed, cancelled,
- * and unresolved turn, a question, and a withheld-review notice, on the
- * desktop window and the panel.
- */
-export const turnOutcomes = {
-  page: "verification/desktop/fixtures/turn-outcomes/index.html",
-  title: "Nessa: turn outcomes",
-  desktop: "#root",
-  panel: "#panel",
-  /** How the desktop says a turn ended. */
-  terminal: "[data-turn-terminal]",
-  /** The gateway's notice, in its own words. */
-  notice: "[data-interaction-notice]",
-  /** Act in the conversation pane; Needs you also renders these questions. */
-  question: (id) => `${css.pane} [data-question="${id}"]`,
-  choice: "[data-slot='questionnaire-choice']",
-}
-
-export const transcriptNotes = {
-  page: "verification/desktop/fixtures/transcript-notes/index.html",
-  title: "Nessa: transcript notes",
-  /** The desktop window's half of the page, and the panel's. */
-  desktop: "#root",
-  panel: "#panel",
-  /** Every note's row, and one by its id. */
-  anyNote: "[data-note]",
-  note: (id) => `[data-note="${id}"]`,
-  /** Who left it, where it stands, and what it says, inside a row. */
-  label: "[data-note-label]",
-  status: "[data-note-status]",
-  text: "[data-note-text]",
-  /** What a turn says on each surface: the desktop's bubbles and replies, the panel's bubbles. */
-  said: ".workspace-bubble, .workspace-message-body, [data-slot='chat-bubble']",
-  /** A bounded-view history notice in the desktop transcript. */
-  history: (kind) => `[data-history-extent="${kind}"]`,
-}
-
-/**
- * The transcript-unreadable fixture (`fixtures/transcript-unreadable/`): one
- * conversation whose saved record could not be read, as one line on the
- * desktop window and the panel (`src/conversation/ui/unreadable-part.tsx`).
- */
-export const transcriptUnreadable = {
-  page: "verification/desktop/fixtures/transcript-unreadable/index.html",
-  title: "Nessa: unreadable record",
-  desktop: "#root",
-  panel: "#panel",
-  anyLine: "[data-unreadable]",
-  line: (id) => `[data-unreadable="${id}"]`,
-  /** Where a future report action attaches. Present, and empty, on every line. */
-  report: "[data-unreadable-report]",
-  said: ".workspace-bubble, .workspace-message-body, [data-slot='chat-bubble']",
-}
-
-/** Retained user inputs through the desktop projection and message renderer. */
-export const userAttachments = {
-  page: "/verification/desktop/fixtures/user-attachments/index.html",
-  ready: "[data-user-attachments]",
-  case: (phase, kind) => `[data-input-case="${phase}-${kind}"]`,
-  tiles: ".nessa-message-images li",
-  lists: ".nessa-message-images",
-  text: ".workspace-bubble p",
-  pictures: "img",
-  controls: "button",
 }
 
 /**
@@ -1193,41 +892,6 @@ export const composerControls = {
   pickerNote: '.desktop-tip-anchor:has(> [data-slot="model-level-picker-trigger"])',
   /** Words of the picker's note for a switch to an agent not signed in where the chat runs (`composer-model.ts`). */
   signInRequired: "isn’t signed in where this chat runs",
-}
-
-export function sessionRowById(id) {
-  return `[data-session-row="${id}"]`
-}
-
-/** Deterministic production-hook/component ordering fixture for #1087. */
-export const userFlowOrdering = {
-  page: "/verification/conversation/user-flow-ordering.html",
-  ready: "[data-user-flow-ordering]",
-  download: 'button[aria-label^="Download Claude"]',
-  permissionSection: 'section[aria-label="Permission revoke ordering fixture"]',
-  revokeRequests: 'output[aria-label="Revoke requests"]',
-  installRequests: 'output[aria-label="Installation requests"]',
-  expanded: 'output[aria-label="Expanded editor"]',
-}
-
-/** Controlled native-hook/notification permission owners, #1087 follow-up. */
-export const settingsActionOwners = {
-  page: "/verification/desktop/fixtures/settings-action-owners/index.html",
-  ready: "[data-settings-action-owners]",
-  native: 'section[aria-label="Native hook ownership"]',
-  notices: 'section[aria-label="Notification permission ownership"]',
-  claude: '[data-setting="claude-native-hooks"] [role="switch"]',
-  codex: '[data-setting="codex-native-hooks"] [role="switch"]',
-  nativeCounts: 'output[aria-label="Native request counts"]',
-  noticeCounts: 'output[aria-label="Notice request counts"]',
-  allow: 'button:has-text("Allow")',
-  acknowledgeA: "A acknowledges save",
-  rereadA: "A finishes reread",
-  replaceNative: "Replace native source",
-  refuseB: "B refuses save",
-  grantA: "A grants notification access",
-  grantB: "B grants notification access",
-  replaceNotice: "Replace notification source",
 }
 
 /** The dev-only teams preview (src/desktop/teams/preview.tsx), #1688. */

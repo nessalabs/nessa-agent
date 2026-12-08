@@ -4,7 +4,8 @@ import { join } from "node:path"
 import { log } from "../lib/cli.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import { awaitThread, choose, makeChannel, talkInChannel } from "../lib/stress-shared.mjs"
+import { choose, makeChannel } from "../lib/stress-shared.mjs"
+import { awaitThread, talkInChannel } from "../lib/stress-shared/turns.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

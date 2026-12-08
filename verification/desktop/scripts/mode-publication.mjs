@@ -7,7 +7,8 @@ import { main } from "./lib/run.mjs"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { panelTarget, startGatewayStack } from "./lib/gateway-stack.mjs"
-import { attachmentVerification, keys, modePublication } from "./lib/selectors.mjs"
+import { attachmentVerification, keys } from "./lib/selectors.mjs"
+import { modePublication } from "./lib/selectors/turns.mjs"
 import { modeIndependentContent } from "./lib/mode-content.mjs"
 
 const meta = {

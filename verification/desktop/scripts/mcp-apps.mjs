@@ -33,13 +33,8 @@ import { appFrame, settleAppFrame } from "./lib/apps.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
 import { target } from "./lib/server.mjs"
-import {
-  content,
-  css,
-  names,
-  owningTranscriptMessage,
-  selectorFor,
-} from "./lib/selectors.mjs"
+import { content, css, names, selectorFor } from "./lib/selectors.mjs"
+import { owningTranscriptMessage } from "./lib/selectors/desktop.mjs"
 import { contentIs, paneCount, settled, until } from "./lib/workspace.mjs"
 
 const meta = {

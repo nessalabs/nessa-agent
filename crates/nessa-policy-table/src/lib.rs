@@ -1,0 +1,245 @@
+//! Table tests for a Cedar policy file, and the mutants that check the table.
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![deny(missing_docs)]
+
+mod source;
+
+use std::fmt;
+use std::ops::Range;
+
+pub use source::{policies, Condition, ConditionKind, Effect, Policy};
+
+/// What a policy set answers for a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Decision {
+    /// The request is allowed.
+    Allow,
+    /// The request is denied.
+    Deny,
+}
+
+/// One named request and the decision the table expects for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row<T> {
+    /// The row's name in reports.
+    pub name: String,
+    /// What the caller's evaluator reads to decide the row.
+    pub request: T,
+    /// The decision the row expects.
+    pub expected: Decision,
+}
+
+impl<T> Row<T> {
+    /// A row named `name` expecting `expected` for `request`.
+    pub fn new(name: impl Into<String>, request: T, expected: Decision) -> Self {
+        Self {
+            name: name.into(),
+            request,
+            expected,
+        }
+    }
+}
+
+/// How a mutant changes one policy.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Change {
+    /// The policy is removed.
+    Dropped,
+    /// `permit` becomes `forbid`, or `forbid` becomes `permit`.
+    Flipped,
+    /// The policy's condition at this index is removed.
+    ConditionDropped(usize),
+}
+
+/// A policy file with one policy changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mutant {
+    /// The `@id` of the changed policy.
+    pub policy: String,
+    /// What was changed.
+    pub change: Change,
+    /// The whole changed policy file.
+    pub source: String,
+}
+
+impl fmt::Display for Mutant {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.change {
+            Change::Dropped => write!(f, "{} dropped", self.policy),
+            Change::Flipped => write!(f, "{} flipped", self.policy),
+            Change::ConditionDropped(index) => {
+                write!(f, "{} without condition {index}", self.policy)
+            }
+        }
+    }
+}
+
+/// The mutants of every `@id` policy in `src`.
+pub fn mutants(src: &str) -> Vec<Mutant> {
+    let mut found = Vec::new();
+    for policy in policies(src) {
+        let Some(id) = policy.id.clone() else {
+            continue;
+        };
+        let mutant = |change, source| Mutant {
+            policy: id.clone(),
+            change,
+            source,
+        };
+        found.push(mutant(Change::Dropped, splice(src, &policy.span, "")));
+        found.push(mutant(
+            Change::Flipped,
+            splice(src, &policy.effect_span, policy.effect.flipped().keyword()),
+        ));
+        for (index, condition) in policy.conditions.iter().enumerate() {
+            found.push(mutant(
+                Change::ConditionDropped(index),
+                splice(src, &condition.span, ""),
+            ));
+        }
+    }
+    found
+}
+
+fn splice(src: &str, range: &Range<usize>, with: &str) -> String {
+    [&src[..range.start], with, &src[range.end..]].concat()
+}
+
+/// What the table did to one mutant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// These rows decided differently than on the original.
+    Caught(Vec<String>),
+    /// Every row decided as on the original.
+    Survived,
+    /// The mutant did not build; it tells nothing about the table.
+    Invalid(String),
+}
+
+/// One mutant and its verdict.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    /// The mutant.
+    pub mutant: Mutant,
+    /// What the table did to it.
+    pub verdict: Verdict,
+}
+
+/// The result of running a table against a policy file and its mutants.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    /// Policies without an `@id`, by their first line.
+    pub unnamed: Vec<String>,
+    /// Why the original failed: a build error, or the rows it decided wrongly.
+    pub original_failures: Vec<String>,
+    /// Every mutant's verdict.
+    pub outcomes: Vec<Outcome>,
+}
+
+impl Report {
+    /// The mutants no row caught.
+    pub fn survivors(&self) -> Vec<&Mutant> {
+        self.with(|verdict| matches!(verdict, Verdict::Survived))
+    }
+
+    /// The mutants that did not build.
+    pub fn invalid(&self) -> Vec<&Mutant> {
+        self.with(|verdict| matches!(verdict, Verdict::Invalid(_)))
+    }
+
+    /// The mutants some row caught.
+    pub fn caught(&self) -> Vec<&Mutant> {
+        self.with(|verdict| matches!(verdict, Verdict::Caught(_)))
+    }
+
+    fn with(&self, keep: impl Fn(&Verdict) -> bool) -> Vec<&Mutant> {
+        self.outcomes
+            .iter()
+            .filter(|outcome| keep(&outcome.verdict))
+            .map(|outcome| &outcome.mutant)
+            .collect()
+    }
+
+    /// Panics unless every policy is named, the original passes, and no mutant survives.
+    pub fn assert_every_policy_caught(&self) {
+        let mut problems = Vec::new();
+        problems.extend(self.unnamed.iter().map(|first| format!("no @id: {first}")));
+        problems.extend(self.original_failures.iter().cloned());
+        problems.extend(
+            self.survivors()
+                .iter()
+                .map(|mutant| format!("survived: {mutant}")),
+        );
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+}
+
+/// Runs `rows` on `src` and on each of its mutants, and reports which mutants the rows catch.
+pub fn check<E, Err: fmt::Debug, T>(
+    src: &str,
+    build: impl Fn(&str) -> Result<E, Err>,
+    rows: &[Row<T>],
+    decide: impl Fn(&E, &Row<T>) -> Decision,
+) -> Report {
+    let mut report = Report {
+        unnamed: policies(src)
+            .iter()
+            .filter(|policy| policy.id.is_none())
+            .map(|policy| first_line(&src[policy.span.clone()]))
+            .collect(),
+        ..Report::default()
+    };
+    let original = match build(src) {
+        Ok(original) => original,
+        Err(error) => {
+            report
+                .original_failures
+                .push(format!("the original does not build: {error:?}"));
+            return report;
+        }
+    };
+    report.original_failures = rows
+        .iter()
+        .filter_map(|row| {
+            let decided = decide(&original, row);
+            (decided != row.expected).then(|| {
+                format!(
+                    "row {} expected {:?} and the original decided {decided:?}",
+                    row.name, row.expected
+                )
+            })
+        })
+        .collect();
+    if !report.original_failures.is_empty() {
+        return report;
+    }
+    report.outcomes = mutants(src)
+        .into_iter()
+        .map(|mutant| {
+            let verdict = match build(&mutant.source) {
+                Err(error) => Verdict::Invalid(format!("{error:?}")),
+                Ok(evaluator) => {
+                    let caught: Vec<String> = rows
+                        .iter()
+                        .filter(|row| decide(&evaluator, row) != row.expected)
+                        .map(|row| row.name.clone())
+                        .collect();
+                    if caught.is_empty() {
+                        Verdict::Survived
+                    } else {
+                        Verdict::Caught(caught)
+                    }
+                }
+            };
+            Outcome { mutant, verdict }
+        })
+        .collect();
+    report
+}
+
+fn first_line(text: &str) -> String {
+    text.lines().next().unwrap_or_default().trim().to_owned()
+}
+
+#[cfg(test)]
+mod tests;

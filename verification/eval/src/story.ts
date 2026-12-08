@@ -1,0 +1,153 @@
+import type {
+  Capability,
+  ChaosProfile,
+  CheckContext,
+  CheckResult,
+  RuleId,
+  Story,
+  WorldOptions,
+  WorldShape,
+} from "./api.ts"
+import { NotReachedError } from "./api.ts"
+import { WorldStartError, type OwnedWorld } from "./world.ts"
+
+export const RULE_ID = /^[A-Z][A-Z0-9]*-\d+$/
+export const SCENARIO = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
+
+export function checkRule(rule: string): RuleId {
+  if (!RULE_ID.test(rule))
+    throw new Error(`${rule} is not a rule ID ([A-Z][A-Z0-9]*-\\d+)`)
+  return rule as RuleId
+}
+
+export function checkScenario(scenario: string): string {
+  if (!SCENARIO.test(scenario))
+    throw new Error(`${scenario} is not a scenario name (kebab-case)`)
+  return scenario
+}
+
+export type StorySpec = {
+  readonly rule: string
+  readonly scenario: string
+  readonly title?: string
+  readonly needs: readonly Capability[]
+  readonly world?: WorldShape
+}
+
+export function story(
+  spec: StorySpec,
+  run: (context: CheckContext) => Promise<void>,
+): Story {
+  const scenario = checkScenario(spec.scenario)
+  return {
+    kind: "story",
+    rule: checkRule(spec.rule),
+    scenario,
+    title: spec.title ?? scenario.replaceAll("-", " "),
+    needs: spec.needs,
+    world: spec.world ?? {},
+    run,
+  }
+}
+
+export type StartWorld = (options: WorldOptions) => Promise<OwnedWorld>
+
+export type WorldRun<T> = {
+  readonly needs: readonly Capability[]
+  readonly shape: WorldShape
+  readonly chaos: ChaosProfile
+  readonly seed: number
+  readonly start: StartWorld
+  body(context: CheckContext): Promise<T>
+}
+
+export type WorldOutcome<T> = {
+  readonly result: CheckResult
+  readonly value: T | undefined
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error)
+}
+
+export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
+  let world: OwnedWorld
+  try {
+    world = await run.start({ ...run.shape, needs: run.needs, chaos: run.chaos })
+  } catch (error) {
+    if (error instanceof NotReachedError)
+      return {
+        result: { status: "notReached", missing: error.missing },
+        value: undefined,
+      }
+    if (error instanceof WorldStartError)
+      return {
+        result: {
+          status: "failed",
+          message: "could not start",
+          detail: error.report.problems.join("\n"),
+        },
+        value: undefined,
+      }
+    return {
+      result: { status: "failed", message: "could not start", detail: message(error) },
+      value: undefined,
+    }
+  }
+  const people = Object.fromEntries(
+    Object.keys(run.shape.people ?? (world.gateway ? { owner: null } : {})).map(
+      (name) => [name, world.person(name)],
+    ),
+  )
+  const context: CheckContext = { world, people, agents: {}, seed: run.seed }
+  let value: T | undefined
+  let failure: unknown
+  let notReached: readonly Capability[] | undefined
+  try {
+    value = await run.body(context)
+  } catch (error) {
+    if (error instanceof NotReachedError) notReached = error.missing
+    else failure = error
+  }
+  const report = await world.stop()
+  if (failure !== undefined)
+    return {
+      result: {
+        status: "failed",
+        message: message(failure),
+        detail: report.problems.join("\n") || undefined,
+      },
+      value,
+    }
+  if (report.verdict === "fail")
+    return {
+      result: {
+        status: "failed",
+        message: "the world failed",
+        detail: report.problems.join("\n"),
+      },
+      value,
+    }
+  if (notReached !== undefined)
+    return { result: { status: "notReached", missing: notReached }, value }
+  return { result: { status: "passed" }, value }
+}
+
+export async function runStory(
+  check: Story,
+  options: {
+    readonly chaos: ChaosProfile
+    readonly seed: number
+    readonly start: StartWorld
+  },
+): Promise<CheckResult> {
+  const outcome = await withWorld({
+    needs: check.needs,
+    shape: check.world,
+    chaos: options.chaos,
+    seed: options.seed,
+    start: options.start,
+    body: (context) => check.run(context),
+  })
+  return outcome.result
+}

@@ -1,11 +1,8 @@
 import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import {
-  PLANTS,
-  SAYS,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { PLANTS } from "../../../../scripts/mcp-test-server/scenarios/stress/enterprise.mjs"
 import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
 import { CannotRun, log } from "../lib/cli.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"

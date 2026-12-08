@@ -135,14 +135,14 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
     scan grants, or match names to reach the answer itself. What counts as
     policy, what does not, and what enforces this are in
     [policy goes through Cedar](#policy-goes-through-cedar).
-19. **A feature is flexed in the conversation stress check.** A change that
-    adds or alters what a person or an agent can do through a conversation —
-    sending, stopping, permissions and access modes, reviews and questions,
-    threads, resumption, anything the gateway or the window does with a turn —
-    adds a step to the conversation stress check, or shows which existing step
-    already drives it. Its tests alone do not count: each of the bugs that
-    check was built for had unit tests that passed. How is in
-    [conversation stress](#conversation-stress).
+19. **A feature is flexed in the evaluation suite.** A change that adds or
+    alters what a person or an agent can do through a conversation — sending,
+    stopping, permissions and access modes, reviews and questions, threads,
+    resumption, anything the gateway or the window does with a turn — adds a
+    check under `verification/eval/<area>/` tied to its rule, or shows which
+    existing check already drives it. Its tests alone do not count: each of
+    the bugs the suite was built for had unit tests that passed. How is in
+    [evaluation checks](#evaluation-checks).
 
 If a gate fails, fix it in the same PR.
 
@@ -1253,74 +1253,62 @@ it: is it a cover; is it opaque on its first frame; does anything under it
 move differently from it, or stay painted where its motion uncovers it; and
 does a settings change replay an entrance.
 
-## Conversation stress
+## Evaluation checks
 
 A unit test checks one rule with everything else held still. What people hit
 is the sequence: a second message after a failed turn, an access change while
 the agent is working, a restart in the middle of a turn, two conversations
 created at the same moment. Each of those broke while every unit test passed.
-`pnpm test:e2e:stress` (`verification/desktop/scripts/conversation-stress.mjs`)
-plays those sequences: one conversation talked to for many rounds through the
-real gateway and the desktop window, with the scripted agent as the model, and
-background conversations running at the same time. Its plan is seeded, so a
-failure is replayed by passing the same numbers again.
+The evaluation suite plays those sequences through the real gateway, the
+window and mock agents, and it is the only place they live: everything is
+under `verification/eval/`, and the contract is
+[docs/design/eval-suite.md](docs/design/eval-suite.md).
 
+- **One place.** A new check goes in `verification/eval/<area>/` (`turns`,
+  `enterprise`, `issues`, `desktop`), never in an old test place:
+  `verification/desktop/scripts/`, its `stress-steps/`, `scripts/mcp-test-server/`
+  and the rest of `verification/eval/census/old-places.json`.
+  `scripts/architecture/eval-old-places.mjs` refuses a new file there. An area
+  moving its old steps in deletes them in the same pull request.
+- **A check starts from a rule.** Its intent cites a source (an issue, an ADR,
+  a quoted decision of Saurav's, a service doc), and the check names its rule
+  and scenario. A required scenario is one outcome a user can see that differs
+  from the others; scenarios that differ only in input are generator
+  parameters. An intent with no source is an assumption and goes to Saurav.
+- **Two forms.** A story is one outcome a user can see, played as the user
+  would live it. A model run draws at most six action kinds at random and
+  checks every invariant after each one. At most three stories per rule; each
+  area has a minutes budget in its `ci.json`, and going over it needs review.
 - **Every step goes through the surface a person uses.** Messages are typed
-  into the window's composer and sent with its button; cards are answered in
-  the window. The client library is for setup, background load and reading
-  results, never for the step under test: it makes fresh request ids and so
-  hid the desktop's own send bug.
-- **Add a step for a new feature.** Give the agent's side a turn in
-  `scripts/mcp-test-server/scenarios/stress.mjs` (a phrase in `STRESS`, what it
-  says in `SAYS`, and its steps), then add one new file,
-  `verification/desktop/scripts/stress-steps/<kind>.mjs`. It opens with what
-  the step checks, exports `plan` (its knob, default, what it counts, and
-  `after:` a place past the existing ones, so no seed reshuffles) and exports
-  the step as its default function: what the person does, then the end state
-  in both the window and the gateway's view. Helpers only this step uses stay
-  in its file; import shared ones from `lib/stress-shared.mjs` and other steps
-  directly. A step file never imports `lib/stress-plan.mjs` or
-  `lib/stress-steps.mjs`, which load it. Two pull requests that each add a step
-  then share no line, and `lib/stress-steps.test.mjs` already checks the file
-  is found and that it reshuffles no seed. If the step needs the agent to do
-  something no scenario step can, add that step to `scripted-scenario.mjs`
-  with its test. Run it at its default numbers and at a raised count of the new
-  step before the pull request.
-- **Assert the end state, never a proxy.** A step waits for the turn's final
-  status and the text the window shows, and the run ends by checking that
-  every conversation is at rest: no turn left running, no review left open,
-  nothing denied automatically or hidden behind a display limit.
-- **The numbers are knobs.** Each count is a flag (`--rounds 60`) or an
-  environment variable (`NESSA_STRESS_ROUNDS=60`). The `conversation-stress`
-  job runs the defaults on `main` every six hours and when started by hand,
-  not on each pull request, so the step a pull request adds is run by its
-  author (`--only <kind>`) before review; `conversation-stress-load.yml`
-  runs them raised every night, or by hand with any number changed.
+  into the window's composer and cards are answered in the window. The client
+  library is for setup, background load and reading results, never for the
+  step under test: it makes fresh request ids and so hid the desktop's own
+  send bug.
+- **Assert the end state through the record that owns it**, ordered by that
+  record's key, never by timestamps from different clocks. Wait with the one
+  wait helper on an observable condition: no sleeps, no swallowed errors, no
+  fixed timeouts outside the clock.
+- **Prove it bites.** Every invariant has an oracle control, a planted record
+  change it must catch. Every guard a check claims to cover has a mutation the
+  check catches; for Cedar, a row table over `nessa-policy-table`. Before
+  adding a check, show that no existing check catches the same mutants; of two
+  checks that catch exactly the same ones, delete one.
+- **Quiet unless it says otherwise.** A story runs without chaos unless its
+  invariant states the faults it holds under. A failing model run's shrunk
+  trace becomes a deterministic story before its fix merges.
+- **Name what it needs.** A check lists its capabilities. One not built yet
+  makes it "not reached" by name, never a failure, so no pull request waits
+  for another.
 - **A failure is a bug until shown otherwise.** Fix it in the pull request
-  that found it, with a test at the layer that owns it, and keep the step.
-  The check gets its own CI job because it needs both the gateway build and a
-  browser, which no other job has.
+  that found it, with a test at the layer that owns it, and keep the check.
+- **Review asks** which intent and source, which record, which control, which
+  mutation, why this form, and what it costs in minutes.
 
-The stress check plays sequences someone thought of. `pnpm test:e2e:chaos`
-(`verification/desktop/scripts/conversation-chaos.mjs`) plays the ones nobody
-did: seeded waves of random actions (messages of every kind, steering, notes,
-answers, access changes, stops, queue edits, closes, archives, restarts) sent
-at once from several clients to a few conversations, while followers churn
-their subscriptions. However they land, the gateway must settle: every
-conversation at rest, every message it took ended once, nothing failed that
-did not ask to, every follower caught up.
-
-- **Add an action for a new feature.** A new way to change a conversation is
-  a new kind in `verification/desktop/scripts/lib/chaos-plan.mjs` (its weight
-  and what it picks) and its `apply` entry in `conversation-chaos.mjs`; a new
-  end state is a check in `check`. An error the action may meet without
-  anything being wrong goes in `EXPECTED`, with why.
-- **A failure comes with its smallest case.** The run prints the seed, cuts
-  the actions down to the fewest that still fail the same way, and writes
-  them where `--replay` reruns them. A seed fixes what is tried, not the order
-  it lands in, so run a replay a few times before calling it fixed.
-- **Pull requests run a few short seeds** after the stress check in its job;
-  the nightly load workflow runs many long ones.
+`pnpm eval` runs the suite (`--only`, `--tier`, `--seed`, `--shard`). Until an
+area has moved in, its old steps still run through the bridge in
+`verification/eval/legacy/`, listed in the area's `legacy.json`:
+`pnpm test:e2e:stress` and `pnpm test:e2e:chaos` keep working, but they take
+no new steps or actions.
 
 ## Rules and their evidence
 
@@ -1349,7 +1337,7 @@ is the worked example.
 - **Behavior** is a plain rule with `Required scenarios:`. Name a Rust test
   `spec_<prefix>_<number>_<scenario>` and a TypeScript or Playwright test
   `[ID|test|scenario] title`. App behavior still needs its
-  [conversation stress](#conversation-stress) step.
+  [evaluation check](#evaluation-checks).
 
 The `state-models` job runs `scripts/spec-evidence.sh` when a feature file, a
 `*_proofs.rs` file or a state page changes. While rule evidence is new, that

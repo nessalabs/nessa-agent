@@ -4492,6 +4492,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-policy-table"
+version = "0.1.0"
+dependencies = [
+ "nessa-backup",
+]
+
+[[package]]
 name = "nessa-postgres"
 version = "0.1.0"
 dependencies = [

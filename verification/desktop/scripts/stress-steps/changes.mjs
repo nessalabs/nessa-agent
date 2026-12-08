@@ -1,9 +1,9 @@
 import {
-  CHANGE_GUIDE,
   SAYS,
   STRESS,
   issueSaid,
 } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { CHANGE_GUIDE } from "../../../../scripts/mcp-test-server/scenarios/stress/turns.mjs"
 import { css } from "../lib/selectors.mjs"
 import { join } from "node:path"
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs"

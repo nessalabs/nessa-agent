@@ -9,14 +9,8 @@ import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import {
-  expectShown,
-  followedOnce,
-  prompt,
-  send,
-  settled,
-  titleOf,
-} from "../lib/stress-shared.mjs"
+import { expectShown, prompt, send, settled, titleOf } from "../lib/stress-shared.mjs"
+import { followedOnce } from "../lib/stress-shared/turns.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

@@ -204,7 +204,7 @@ failures, access changes mid-turn, gateway restarts, other threads and other
 conversations mixed in by a seeded plan, while background conversations run
 beside it. Build the gateway first (`cargo build -p nessa-server`). How to add
 a step to it is in
-[Conversation stress](../../CODING_STANDARDS.md#conversation-stress).
+[Evaluation checks](../../CODING_STANDARDS.md#evaluation-checks).
 
 `pnpm test:e2e:scripted` builds the gateway and runs the signed-out checks in
 Chromium and WebKit. It does not need harness `node_modules`. The summary it

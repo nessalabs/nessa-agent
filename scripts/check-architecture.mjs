@@ -43,6 +43,7 @@ import { tsconfigTextViolations } from "./nessa-ui-paths.mjs"
 import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
 import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
+import { oldPlaceFailures, readOldPlaceInputs } from "./architecture/eval-old-places.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -570,6 +571,22 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     product("manifest.json"),
   ))
     failures.push(`protocol/product/v1.json: ${violation}`)
+}
+
+{
+  const files = execFileSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    },
+  )
+    .split("\n")
+    .filter((file) => file && existsSync(join(root, file)))
+  for (const failure of oldPlaceFailures(readOldPlaceInputs(root, files)))
+    failures.push(failure)
 }
 
 if (failures.length > 0) {

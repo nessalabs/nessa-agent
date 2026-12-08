@@ -5,13 +5,8 @@ import { mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { repoRoot } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { tmpdir } from "node:os"
-import {
-  INSTANCE,
-  gridRows,
-  leaveTerminalSettings,
-  showMainAgain,
-  terminalsBuilt,
-} from "../lib/stress-shared.mjs"
+import { INSTANCE, leaveTerminalSettings } from "../lib/stress-shared.mjs"
+import { gridRows, showMainAgain, terminalsBuilt } from "../lib/stress-shared/desktop.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

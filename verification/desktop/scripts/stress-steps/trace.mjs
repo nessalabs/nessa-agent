@@ -6,7 +6,8 @@ import {
 } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { join } from "node:path"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import { liveShot, prompt, send, settled } from "../lib/stress-shared.mjs"
+import { prompt, send, settled } from "../lib/stress-shared.mjs"
+import { liveShot } from "../lib/stress-shared/desktop.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

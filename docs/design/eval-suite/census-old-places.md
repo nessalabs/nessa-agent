@@ -1,0 +1,121 @@
+# Eval suite census: old places
+
+Read at nessa-agent ea562d80 (2026-12-07). Part of the [evaluation suite](../eval-suite.md) contract. Areas named turns, enterprise, sharing, issues, apps, devices and window below map to the four suite folders: sharing goes to `enterprise/`; apps, devices and window go to `desktop/`.
+
+Saurav's rule: every e2e-like test ends up under `verification/eval/`, and the old places are deleted. The machine-readable list is [`verification/eval/census/old-places.json`](../../../verification/eval/census/old-places.json): one entry per old file or folder, with its kind, its area, what replaces it and who deletes it. `scripts/architecture/eval-old-places.mjs` holds the list to the tree: a new file in an old place fails, and so does a listed file that no longer exists, so the list shrinks with every deletion until it is empty.
+
+**Who deletes what.** `A1` to `A4` are the area threads (turns, enterprise, issues, desktop); each deletes its own entries in the pull request that moves them in. `last-area` entries are shared pieces (the runners, `scenarios/stress.mjs`, `stress-shared.mjs`, `selectors.mjs`, the scripted agent, the bridge in `verification/eval/legacy/`): whichever area pull request empties the last `legacy.json` deletes them, which the same architecture check enforces.
+
+| Area | Deleted by its area | Deleted last | Total |
+|---|---:|---:|---:|
+| turns | 109 | 5 | 114 |
+| core | 0 | 113 | 113 |
+| desktop | 246 | 29 | 275 |
+| enterprise | 127 | 19 | 146 |
+| issues | 18 | 0 | 18 |
+| **all** | | | **666** |
+
+| Kind | Files |
+|---|---:|
+| step | 196 |
+| helper | 121 |
+| check | 107 |
+| unit-test-of-harness | 102 |
+| fixture | 85 |
+| fake | 22 |
+| runner | 20 |
+| starter | 9 |
+| stand-in | 4 |
+
+### CI jobs and workflow entries that run old places
+
+| file:line | job | runs |
+|---|---|---|
+| .github/workflows/local-auth.yml:372 | conversation-stress (sharded) | job header |
+| .github/workflows/local-auth.yml:421 | conversation-stress | `node --test vds/lib/hover-state.test.mjs` |
+| .github/workflows/local-auth.yml:451 | conversation-stress | `verification/host-service/host-service.mjs` |
+| .github/workflows/local-auth.yml:460 | conversation-stress | `verification/host-service/remote-host.mjs` |
+| .github/workflows/local-auth.yml:484 | conversation-stress | `pnpm test:e2e:stress` (sharded) |
+| .github/workflows/local-auth.yml:497-500 | conversation-stress | Codex/OpenCode `providerConversation` via `test:e2e:stress --only`; reads KNOBS from `vds/lib/stress-plan.mjs` |
+| .github/workflows/local-auth.yml:503-516 | conversation-stress | sandbox isolation steps as root (`conversation-stress.mjs --sandboxEgresses 1 --teammat...`) |
+| .github/workflows/local-auth.yml:531 | conversation-checks | job header |
+| .github/workflows/local-auth.yml:614 | conversation-checks | `pnpm agents:golden` (verification/agents/golden-capture.mjs) |
+| .github/workflows/local-auth.yml:627 | conversation-checks | `pnpm test:e2e:scripted` |
+| .github/workflows/local-auth.yml:629 | conversation-checks | `vds/github-live-events.mjs` |
+| .github/workflows/local-auth.yml:631 | conversation-checks | `vds/usage-limit.mjs` |
+| .github/workflows/local-auth.yml:633 | conversation-checks | `vds/chat-details.mjs` |
+| .github/workflows/local-auth.yml:635 | conversation-checks | `vds/style-writer.mjs` |
+| .github/workflows/local-auth.yml:637 | conversation-checks | `vds/drag.mjs --only resize-mid-drag,return-interrupted` |
+| .github/workflows/local-auth.yml:645-647 | conversation-checks | webhook step in WebKit/Chromium (`conversation-stress.mjs --webhooks`) |
+| .github/workflows/local-auth.yml:651-742 | conversation-checks | WebKit single-step runs: menuPanels, peer, menus, asks, sidebarViews, pickers+appModes, composers+voices, githubs, channels, onboardings (each reads KNOBS from stress-plan.mjs) |
+| .github/workflows/local-auth.yml:753 | conversation-checks | `pnpm test:e2e:chaos` |
+| .github/workflows/local-auth.yml:1023 | local-auth (perf leg) | imports `vds/lib/browser.mjs` inline |
+| .github/workflows/local-auth.yml:1033 | local-auth (perf leg) | `vds/perf-budget.mjs --mode prod` |
+| .github/workflows/local-auth.yml:921,924,930 | linux-desktop | `pnpm desktop:smoke` (+ `--app-package`, `--app-host`) — scripts/desktop/native-window-smoke.mjs (AMBIGUOUS) |
+| .github/workflows/local-auth.yml:1054 | local-auth | `node --test scripts/agents/*.test.mjs` (tooling tests; not moved) |
+| .github/workflows/local-auth.yml:1195 | local-auth | `node --test scripts/conversation-smoke/*.test.mjs` |
+| .github/workflows/local-auth.yml:1198 | local-auth | `scripts/smoke-conversation.mjs` |
+| .github/workflows/local-auth.yml:1201 | local-auth | `scripts/smoke-windows-private-files.ts` |
+| .github/workflows/local-auth.yml:1204 | local-auth | `scripts/smoke-auth.mjs` |
+| .github/workflows/local-auth.yml:1211 | local-auth | `scripts/smoke-install-agent.mjs` |
+| .github/workflows/local-auth.yml:346,354 | frontend | comment: mcp-test-server tests via `pnpm scripts:test`; `pnpm scripts:cloud:test` |
+| .github/workflows/local-auth.yml:115-116,375,379,1409 | changes / required-checks | `stress`, `stress_shards` outputs and `conversation-stress` in required-checks needs |
+| .github/workflows/conversation-stress-load.yml:77,171,179 | load | `pnpm test:e2e:stress` at load; `pnpm test:e2e:chaos` |
+| .github/workflows/canonical-browser-verification.yml:22,58,65,71 | browsers | `vds/user-flow-ordering.mjs`, `vds/settings-action-owners.mjs`, `pnpm test:e2e:scripted` |
+| .github/workflows/store-contract.yml:21,66 | store-contract | `vds/two-replica.mjs --only leaderKill,...` (pair steps) |
+| .github/workflows/store-contract.yml:69 | store-contract | `vds/enterprise-chaos.mjs --only leaderKill,sandboxCrash,runnerZombie,lostStart` |
+| .github/workflows/gateway-scale.yml:41,72 | scale | `pnpm test:scale` (scripts/scale/gateway-scale.mjs) |
+| .github/workflows/agent-launch.yml:20,46 | pinned-agents | `scripts/agent-launch/pinned-agents.test.mjs` (AMBIGUOUS) |
+| .github/workflows/visual-review.yml:27 | review | `scripts/visual-review/check.mjs` (tooling; not moved) |
+| justfile:224 | spec | `spec-test verify --specs verification/specs --tests verification` |
+| justfile:229 | spec (native browser) | `spec-test verify --specs verification/specs/browser --tests verification/desktop/specs` |
+
+### package.json scripts pointing at old places
+
+| line | script | target |
+|---|---|---|
+| package.json:22 | `scripts:test` | `…scripts/mcp-test-server/*.test.mjs… (one glob of several)` |
+| package.json:29 | `agents:golden` | `node verification/agents/golden-capture.mjs` |
+| package.json:52 | `desktop:smoke` | `node scripts/desktop/native-window-smoke.mjs` |
+| package.json:57 | `server:smoke` | `tsx scripts/smoke-connect.mjs` |
+| package.json:72 | `agent:e2e` | `cargo build -p nessa-server && tsx scripts/e2e-agent.mjs` |
+| package.json:73 | `auth:e2e` | `cargo build -p nessa-server && tsx scripts/smoke-auth.mjs` |
+| package.json:74 | `install:e2e` | `cargo build -p nessa-server && tsx scripts/smoke-install-agent.mjs` |
+| package.json:80 | `test:e2e:scripted` | `node verification/desktop/scripts/scripted-e2e.mjs` |
+| package.json:81 | `test:e2e:stress` | `node verification/desktop/scripts/conversation-stress.mjs` |
+| package.json:82 | `demo` | `cargo build -p nessa-server && node verification/desktop/scripts/demo.mjs` |
+| package.json:83 | `test:e2e:chaos` | `node verification/desktop/scripts/conversation-chaos.mjs` |
+| package.json:84 | `test:scale` | `node scripts/scale/gateway-scale.mjs` |
+| package.json:85 | `verify:desktop` | `node verification/desktop/scripts/run-all.mjs` |
+| package.json:86 | `check:layout-shift` | `node verification/desktop/scripts/layout-shift.mjs` |
+| package.json:87 | `verify:desktop:test` | `node --test verification/desktop/scripts/lib/*.test.mjs` |
+| package.json:88 | `verify:desktop:smoke` | `node verification/desktop/scripts/smoke.mjs` |
+| package.json:89 | `verify:desktop:perf` | `node verification/desktop/scripts/perf-budget.mjs` |
+| package.json:90 | `verify:desktop:alpha` | `node verification/desktop/scripts/alpha-perf.mjs` |
+| package.json:91 | `verify:desktop:safe-area` | `node verification/desktop/scripts/safe-area.mjs` |
+| package.json:92 | `verify:desktop:drag` | `node verification/desktop/scripts/drag.mjs` |
+| package.json:93 | `verify:desktop:focus` | `node verification/desktop/scripts/focus.mjs` |
+| package.json:94 | `verify:desktop:responsive` | `node verification/desktop/scripts/responsive.mjs` |
+
+### Docs and skill text that tell people to add stress steps or use old places
+
+Instructions (must be rewritten to point at verification/eval/):
+
+| file:line | what it says |
+|---|---|
+| AGENTS.md:90-93 | Conversation stress: add a step to `pnpm test:e2e:stress` |
+| CODING_STANDARDS.md:138-145 | Gate 19: a feature is flexed in the conversation stress check; add a step |
+| CODING_STANDARDS.md:1256-1300 | "Conversation stress" section: `pnpm test:e2e:stress`, add `STRESS` phrase in `scripts/mcp-test-server/scenarios/stress.mjs` (1274), step file `vds/stress-steps/<kind>.mjs` (1276), `lib/stress-shared.mjs`/`stress-plan.mjs`/`stress-steps.mjs`/`stress-steps.test.mjs` (1281-1284), `NESSA_STRESS_ROUNDS` and the `conversation-stress` job (1294-1297) |
+| CODING_STANDARDS.md:1304-1322 | chaos: `pnpm test:e2e:chaos`, add a kind in `vds/lib/chaos-plan.mjs` |
+| CODING_STANDARDS.md:1352 | feature-file evidence names a conversation stress step |
+| CODING_STANDARDS.md:296,341 | visual coherence: `node vds/coherence.mjs`, `vds/lib/coherence.mjs` |
+| CODING_STANDARDS.md:1175-1178,1200,1207,1246-1248 | browser verification: script under `verification/`, `verification/desktop/CHECKLIST.md`, `pnpm test:e2e:scripted`, `lib/browser.mjs`, `covers.mjs`, `lib/see-through.mjs` |
+| .claude/skills/desktop-verification/SKILL.md:3,13,58-61,129,158,164 | runs `vds/smoke.mjs`, `safe-area.mjs`, `perf-budget.mjs`, `run-all.mjs`; port onto `lib/`; evidence under `verification/desktop/evidence/<check>/` |
+| .claude/agents/visual-coherence-review.md:16 | `node vds/coherence.mjs --shots ...` |
+| docs/design/logical-gateway/enterprise-contracts.md:47,1585,1599 | stress step names owned by phases; stubs have no `plan`; pair steps run by `two-replica.mjs` |
+| docs/design/agent-accounts.md:488 | "Stress steps (one file each in `vds/stress-steps/`)" |
+| docs/codebase-structure.md:91,1791 | stress runner background pause/drain location; qualification list |
+| verification/README.md, verification/desktop/CHECKLIST.md, MANUAL-CI.md | harness docs (in Part 1) |
+
+References (update links when files move): 37 pages under docs/state/ (62 lines) list old files in `sources:` front matter, e.g. docs/state/user-flow-coverage.md:20-21, services/desktop/workspace/transcript-follow.md:17, ssh-forward.md:28, gateway/sandbox-lifecycle.md:19-20, sandbox-ec2-key.md:23, sandbox-turn-defences.md:14,164, sandbox-boat-key.md:21, auth/auth-group-registry.md:18, tooling/demo-run.md:16, host/remote/remote-operation.md:22, sdk/save-takeover.md:17 (their `sourceRevision` checkpoints must advance per docs/state/authoring.md). 25 further docs/ pages outside docs/state and docs/reviews mention old paths or `test:e2e` (e.g. docs/design/conversation-handoffs.md:179, terminals.md:311-312, channels.md:115,186,334, voice-chat.md:257, github-connect.md:201, boat-sign-in.md:146, durable-sessions-resume.md:226,301, user-flow-ordering.md:66, external-events.md:126, enrolled-record-head-lab.md:243). docs/reviews/** (historical evidence) mention them ~100 more times; leave as history.
+

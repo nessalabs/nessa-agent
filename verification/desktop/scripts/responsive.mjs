@@ -109,16 +109,8 @@ import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
 import { clearStarredModels } from "./lib/stress-conversation.mjs"
 import { integrationsFit, openIntegrations } from "./lib/settings.mjs"
-import {
-  catalogueFile,
-  content,
-  css,
-  keys,
-  layouts,
-  names,
-  preferenceEvents,
-  storage,
-} from "./lib/selectors.mjs"
+import { content, css, keys, names, preferenceEvents, storage } from "./lib/selectors.mjs"
+import { catalogueFile, layouts } from "./lib/selectors/desktop.mjs"
 import {
   frames,
   hideColumns,

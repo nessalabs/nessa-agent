@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { launch, openPage } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { userFlowOrdering as ui } from "./lib/selectors.mjs"
+import { userFlowOrdering as ui } from "./lib/selectors/desktop.mjs"
 
 await main(
   {

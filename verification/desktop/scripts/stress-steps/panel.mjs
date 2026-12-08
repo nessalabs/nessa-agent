@@ -1,7 +1,7 @@
 import { css, keys } from "../lib/selectors.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import { chatTabs } from "../lib/stress-shared.mjs"
+import { chatTabs } from "../lib/stress-shared/desktop.mjs"
 import replyStep from "./reply.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */

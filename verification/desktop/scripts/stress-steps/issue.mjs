@@ -11,7 +11,6 @@ import { log } from "../lib/cli.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import {
-  briefed,
   expectShown,
   explain,
   followIssues,
@@ -22,6 +21,7 @@ import {
   titleOf,
   turnText,
 } from "../lib/stress-shared.mjs"
+import { briefed } from "../lib/stress-shared/issues.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

@@ -1,0 +1,324 @@
+import type { ChildProcessHandle, ExitStatus, ProcessSpec, WorldReport } from "./api.ts"
+import type { ProcessPort } from "./process.ts"
+import type { Timer } from "./time.ts"
+
+export type SupervisorPhase = "starting" | "checking" | "ending" | "done"
+
+export type SupervisorEvent =
+  | { readonly kind: "started"; readonly name: string; readonly pid: number }
+  | {
+      readonly kind: "stopRequested"
+      readonly name: string
+      readonly signal: NodeJS.Signals
+    }
+  | {
+      readonly kind: "killRequested"
+      readonly name: string
+      readonly signal: NodeJS.Signals
+    }
+  | { readonly kind: "escalated"; readonly name: string }
+  | {
+      readonly kind: "exited"
+      readonly name: string
+      readonly status: ExitStatus
+      readonly planned: boolean
+    }
+  | { readonly kind: "leaked"; readonly pid: number; readonly command: string }
+
+type Request = {
+  readonly signals: Set<NodeJS.Signals>
+}
+
+type Resource = {
+  readonly spec: ProcessSpec
+  state: "none" | "up" | "dead" | "stopped"
+  child: ChildProcessHandle | undefined
+  request: Request | undefined
+}
+
+export type SupervisorOptions = {
+  readonly worldId: string
+  readonly processes: ProcessPort
+  readonly timer: Timer
+  readonly graceMs?: number
+  readonly killWaitMs?: number
+  readonly settleMs?: number
+  readonly startTimeoutMs?: number
+}
+
+export type Supervisor = {
+  readonly worldId: string
+  phase(): SupervisorPhase
+  events(): readonly SupervisorEvent[]
+  problems(): readonly string[]
+  start(specs: readonly ProcessSpec[]): Promise<boolean>
+  child(name: string): ChildProcessHandle | undefined
+  names(): readonly string[]
+  kill(name: string, signal?: NodeJS.Signals): Promise<ExitStatus>
+  restart(name: string): Promise<void>
+  fail(problem: string): void
+  stop(): Promise<WorldReport>
+}
+
+export function describeExit(status: ExitStatus): string {
+  if (status.signal) return `signal ${status.signal}`
+  if (status.code === null) return "no exit status"
+  return `exit status ${status.code}`
+}
+
+export function dependencyOrder(specs: readonly ProcessSpec[]): readonly ProcessSpec[] {
+  const byName = new Map<string, ProcessSpec>()
+  for (const spec of specs) {
+    if (byName.has(spec.name)) throw new Error(`two processes are named ${spec.name}`)
+    byName.set(spec.name, spec)
+  }
+  const ordered: ProcessSpec[] = []
+  const placed = new Set<string>()
+  const visiting = new Set<string>()
+  const visit = (spec: ProcessSpec) => {
+    if (placed.has(spec.name)) return
+    if (visiting.has(spec.name)) throw new Error(`dependency cycle through ${spec.name}`)
+    visiting.add(spec.name)
+    for (const need of spec.needs) {
+      const dependency = byName.get(need)
+      if (!dependency)
+        throw new Error(`${spec.name} needs ${need}, which the world does not start`)
+      visit(dependency)
+    }
+    visiting.delete(spec.name)
+    placed.add(spec.name)
+    ordered.push(spec)
+  }
+  for (const spec of specs) visit(spec)
+  return ordered
+}
+
+export function createSupervisor(options: SupervisorOptions): Supervisor {
+  const { worldId, processes, timer } = options
+  const graceMs = options.graceMs ?? 10_000
+  const killWaitMs = options.killWaitMs ?? 5_000
+  const settleMs = options.settleMs ?? 300
+  const startTimeoutMs = options.startTimeoutMs ?? 60_000
+  const resources = new Map<string, Resource>()
+  const log: SupervisorEvent[] = []
+  const found: string[] = []
+  let current: SupervisorPhase = "starting"
+  let startBroken: (() => void) | undefined
+  let stopping: Promise<WorldReport> | undefined
+
+  const live = (resource: Resource) =>
+    resource.state === "up" || resource.state === "dead"
+  const dependents = (name: string) =>
+    [...resources.values()].filter((resource) => resource.spec.needs.includes(name))
+
+  const resource = (name: string) => {
+    const found = resources.get(name)
+    if (!found) throw new Error(`the world owns no process named ${name}`)
+    return found
+  }
+
+  const onExit = (owner: Resource, child: ChildProcessHandle, status: ExitStatus) => {
+    if (owner.child !== child) return
+    const request = owner.request
+    const planned =
+      request !== undefined &&
+      ((status.signal !== null && request.signals.has(status.signal)) ||
+        status.code === 0)
+    owner.request = undefined
+    if (owner.state === "up") owner.state = "dead"
+    log.push({ kind: "exited", name: owner.spec.name, status, planned })
+    if (planned) return
+    const tail = child.output().slice(-2_000)
+    if (current === "starting") {
+      found.push(
+        `could not start: ${owner.spec.name} exited (${describeExit(status)})\n${tail}`,
+      )
+      startBroken?.()
+    } else {
+      found.push(
+        `unplanned exit of ${owner.spec.name} (${describeExit(status)})\n${tail}`,
+      )
+    }
+  }
+
+  const waitExit = async (child: ChildProcessHandle, ms: number) => {
+    const abort = new AbortController()
+    try {
+      return await Promise.race([
+        child.exited.then(() => true),
+        timer.sleep(ms, abort.signal).then(() => false),
+      ])
+    } finally {
+      abort.abort()
+    }
+  }
+
+  const launch = async (owner: Resource) => {
+    const spec = owner.spec
+    const child = processes.spawn({
+      command: spec.command,
+      args: spec.args,
+      env: spec.env,
+      cwd: spec.cwd,
+      tag: worldId,
+    })
+    owner.child = child
+    owner.state = "up"
+    owner.request = undefined
+    log.push({ kind: "started", name: spec.name, pid: child.pid })
+    void child.exited.then((status) => onExit(owner, child, status))
+    const abort = new AbortController()
+    const broken = new Promise<null>((resolve) => {
+      startBroken = () => resolve(null)
+    })
+    try {
+      const outcome = await Promise.race([
+        spec.ready(child, abort.signal).then(() => undefined),
+        child.exited.then(() => null),
+        broken,
+        timer
+          .sleep(spec.startTimeoutMs ?? startTimeoutMs, abort.signal)
+          .then(() => (abort.signal.aborted ? undefined : "was not ready in time")),
+      ])
+      if (typeof outcome === "string")
+        found.push(
+          `could not start: ${spec.name} ${outcome}\n${child.output().slice(-2_000)}`,
+        )
+    } catch (error) {
+      found.push(
+        `could not start: ${spec.name}: ${(error as Error).message}\n${child.output().slice(-2_000)}`,
+      )
+    } finally {
+      startBroken = undefined
+      abort.abort()
+    }
+  }
+
+  const stopOne = async (owner: Resource) => {
+    const child = owner.child
+    if (!child) {
+      owner.state = "stopped"
+      return
+    }
+    if (owner.state === "up" && child.exitStatus() === undefined) {
+      const signal = owner.spec.stopSignal ?? "SIGTERM"
+      owner.request = { signals: new Set([signal]) }
+      log.push({ kind: "stopRequested", name: owner.spec.name, signal })
+      processes.signalGroup(child.pid, signal)
+      if (!(await waitExit(child, owner.spec.graceMs ?? graceMs))) {
+        log.push({ kind: "escalated", name: owner.spec.name })
+        owner.request.signals.add("SIGKILL")
+        processes.signalGroup(child.pid, "SIGKILL")
+        if (!(await waitExit(child, killWaitMs)))
+          found.push(
+            `could not stop ${owner.spec.name} (pid ${child.pid}) even with SIGKILL`,
+          )
+      }
+    }
+    processes.signalGroup(child.pid, "SIGKILL")
+    owner.state = "stopped"
+  }
+
+  const sweep = async () => {
+    const deadline = timer.now() + settleMs
+    let left = processes.tagged(worldId)
+    while (left.length > 0 && timer.now() < deadline) {
+      await timer.sleep(25)
+      left = processes.tagged(worldId)
+    }
+    if (left.length === 0) return
+    for (const escaped of left) {
+      log.push({ kind: "leaked", pid: escaped.pid, command: escaped.command })
+      found.push(
+        `process left running after the world stopped: pid ${escaped.pid} ${escaped.command}`,
+      )
+      processes.signal(escaped.pid, "SIGKILL")
+    }
+    const cleanDeadline = timer.now() + killWaitMs
+    while (processes.tagged(worldId).length > 0 && timer.now() < cleanDeadline)
+      await timer.sleep(25)
+    const stuck = processes.tagged(worldId)
+    if (stuck.length > 0)
+      found.push(
+        `could not clean up: ${stuck.map((entry) => entry.pid).join(", ")} still running`,
+      )
+  }
+
+  const end = async (): Promise<WorldReport> => {
+    current = "ending"
+    for (;;) {
+      const ready = [...resources.values()].filter(
+        (owner) =>
+          live(owner) &&
+          dependents(owner.spec.name).every((dependent) => !live(dependent)),
+      )
+      if (ready.length === 0) break
+      await Promise.all(ready.map(stopOne))
+    }
+    for (const owner of resources.values())
+      if (owner.state === "none") owner.state = "stopped"
+    await sweep()
+    current = "done"
+    return { verdict: found.length === 0 ? "pass" : "fail", problems: [...found] }
+  }
+
+  return {
+    worldId,
+    phase: () => current,
+    events: () => [...log],
+    problems: () => [...found],
+    child: (name) => resources.get(name)?.child,
+    names: () => [...resources.keys()],
+    async start(specs) {
+      if (current !== "starting" || resources.size > 0)
+        throw new Error("a world starts once")
+      const ordered = dependencyOrder(specs)
+      for (const spec of ordered)
+        resources.set(spec.name, {
+          spec,
+          state: "none",
+          child: undefined,
+          request: undefined,
+        })
+      for (const spec of ordered) {
+        if (found.length > 0) break
+        await launch(resource(spec.name))
+      }
+      if (found.length > 0) return false
+      current = "checking"
+      return true
+    },
+    async kill(name, signal = "SIGKILL") {
+      const owner = resource(name)
+      const child = owner.child
+      if (current !== "checking" || owner.state !== "up" || !child)
+        throw new Error(`${name} is not running in a checking world`)
+      owner.request = { signals: new Set([signal]) }
+      log.push({ kind: "killRequested", name, signal })
+      processes.signalGroup(child.pid, signal)
+      const status = await child.exited
+      processes.signalGroup(child.pid, "SIGKILL")
+      return status
+    },
+    async restart(name) {
+      const owner = resource(name)
+      if (current !== "checking" || owner.state !== "dead")
+        throw new Error(
+          `${name} can be restarted only after it exited in a checking world`,
+        )
+      const missing = owner.spec.needs.filter((need) => resource(need).state !== "up")
+      if (missing.length > 0)
+        throw new Error(`${name} needs ${missing.join(", ")} running to restart`)
+      const before = found.length
+      await launch(owner)
+      if (found.length > before) throw new Error(found.slice(before).join("\n"))
+    },
+    fail(problem) {
+      found.push(problem)
+    },
+    stop() {
+      stopping ??= end()
+      return stopping
+    },
+  }
+}

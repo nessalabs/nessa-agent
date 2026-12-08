@@ -1,7 +1,5 @@
-import {
-  QUESTION,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { QUESTION } from "../../../../scripts/mcp-test-server/scenarios/stress/turns.mjs"
 import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"

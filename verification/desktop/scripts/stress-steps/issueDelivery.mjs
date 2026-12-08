@@ -10,7 +10,6 @@ import { randomUUID } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"
 import {
   INSTANCE,
-  briefed,
   explain,
   issueCall,
   prompt,
@@ -18,6 +17,7 @@ import {
   titleOf,
   turnText,
 } from "../lib/stress-shared.mjs"
+import { briefed } from "../lib/stress-shared/issues.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {

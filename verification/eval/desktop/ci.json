@@ -1,0 +1,19 @@
+{
+  "area": "desktop",
+  "budgetMinutes": {
+    "pr": 10,
+    "merge": 20,
+    "full": 40,
+    "chaos": 60,
+    "nightly": 60,
+    "perf": 20
+  },
+  "tiers": {
+    "pr": { "profile": "quiet", "only": ["stories"] },
+    "merge": { "profile": "default" },
+    "full": { "profile": "default", "engines": ["chromium", "webkit"], "shards": 2 },
+    "chaos": { "profile": "brutal", "only": ["modelRuns"] },
+    "nightly": { "profile": "brutal", "engines": ["chromium", "webkit"] },
+    "perf": { "profile": "quiet", "only": ["stories"], "engines": ["chromium"] }
+  }
+}

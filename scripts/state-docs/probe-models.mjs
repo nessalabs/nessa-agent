@@ -50,6 +50,10 @@ import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
 import { probes as sharedReach } from "./probes/shared-reach.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
+import { probes as evalWorld } from "./probes/eval-world.mjs"
+import { probes as simClock } from "./probes/sim-clock.mjs"
+import { probes as swarmAccess } from "./probes/swarm-access.mjs"
+import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
@@ -148,6 +152,10 @@ const probes = [
   ...teammateReach,
   ...sharedReach,
   ...demoRun,
+  ...evalWorld,
+  ...simClock,
+  ...swarmAccess,
+  ...swarmDelivery,
   ...teamOwners,
   ...shareDialog,
   ...sharedWithYou,

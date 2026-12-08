@@ -1,0 +1,11 @@
+{
+  "area": "turns",
+  "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60 },
+  "tiers": {
+    "pr": { "profile": "quiet", "only": ["stories"] },
+    "merge": { "profile": "default" },
+    "full": { "profile": "default" },
+    "chaos": { "profile": "brutal", "only": ["modelRuns"] },
+    "nightly": { "profile": "brutal" }
+  }
+}

@@ -1,0 +1,148 @@
+import { spawn, spawnSync } from "node:child_process"
+import { readdirSync, readFileSync } from "node:fs"
+import type { ChildProcessHandle, ExitStatus, RunResult } from "./api.ts"
+
+export const WORLD_TAG = "NESSA_EVAL_WORLD"
+
+export type SpawnRequest = {
+  readonly command: string
+  readonly args: readonly string[]
+  readonly env: Readonly<Record<string, string>>
+  readonly cwd?: string
+  readonly tag: string
+}
+
+export type TaggedProcess = {
+  readonly pid: number
+  readonly command: string
+}
+
+export type ProcessPort = {
+  spawn(request: SpawnRequest): ChildProcessHandle
+  signalGroup(groupId: number, signal: NodeJS.Signals): boolean
+  signal(pid: number, signal: NodeJS.Signals): boolean
+  tagged(tag: string): readonly TaggedProcess[]
+  run(
+    command: string,
+    args: readonly string[],
+    env: Readonly<Record<string, string>>,
+    tag: string,
+  ): RunResult
+}
+
+const OUTPUT_LIMIT = 64 * 1024
+
+function send(target: number, signal: NodeJS.Signals): boolean {
+  try {
+    process.kill(target, signal)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false
+    throw error
+  }
+}
+
+function linuxTagged(entry: string): readonly TaggedProcess[] {
+  const found: TaggedProcess[] = []
+  for (const name of readdirSync("/proc")) {
+    if (!/^\d+$/.test(name)) continue
+    const pid = Number(name)
+    if (pid === process.pid) continue
+    try {
+      const environ = readFileSync(`/proc/${name}/environ`, "utf8").split("\0")
+      if (!environ.includes(entry)) continue
+      const stat = readFileSync(`/proc/${name}/stat`, "utf8")
+      const state = stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3)
+      if (state === "Z" || state === "X") continue
+      const command = readFileSync(`/proc/${name}/cmdline`, "utf8")
+        .split("\0")
+        .join(" ")
+        .trim()
+      found.push({ pid, command })
+    } catch {
+      continue
+    }
+  }
+  return found
+}
+
+function macTagged(entry: string): readonly TaggedProcess[] {
+  const listed = spawnSync("ps", ["-axeww", "-o", "pid=,stat=,command="], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  if (listed.error) throw listed.error
+  if (listed.status !== 0)
+    throw new Error(`ps exited with ${listed.status}: ${listed.stderr}`)
+  const found: TaggedProcess[] = []
+  for (const line of listed.stdout.split("\n")) {
+    const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line)
+    if (!match) continue
+    const pid = Number(match[1])
+    if (pid === process.pid || match[2].startsWith("Z")) continue
+    if (!match[3].split(/\s+/).includes(entry)) continue
+    found.push({ pid, command: match[3] })
+  }
+  return found
+}
+
+export function systemProcesses(): ProcessPort {
+  return {
+    spawn(request) {
+      const child = spawn(request.command, [...request.args], {
+        cwd: request.cwd,
+        env: { ...request.env, [WORLD_TAG]: request.tag },
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+      let text = ""
+      const keep = (chunk: Buffer) => {
+        text = (text + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
+      }
+      child.stdout?.on("data", keep)
+      child.stderr?.on("data", keep)
+      let status: ExitStatus | undefined
+      const exited = new Promise<ExitStatus>((resolve) => {
+        child.once("exit", (code, signal) => {
+          status = { code, signal }
+          child.stdout?.destroy()
+          child.stderr?.destroy()
+          resolve(status)
+        })
+        child.once("error", (error) => {
+          text += `\n${error.message}\n`
+          status = { code: null, signal: null }
+          resolve(status)
+        })
+      })
+      return {
+        pid: child.pid ?? -1,
+        exited,
+        exitStatus: () => status,
+        output: () => text,
+      }
+    },
+    signalGroup(groupId, signal) {
+      if (!Number.isInteger(groupId) || groupId <= 0) return false
+      return send(-groupId, signal)
+    },
+    signal(pid, signal) {
+      if (!Number.isInteger(pid) || pid <= 0) return false
+      return send(pid, signal)
+    },
+    tagged(tag) {
+      const entry = `${WORLD_TAG}=${tag}`
+      if (process.platform === "win32")
+        throw new Error("the process sweep runs on Linux and macOS only")
+      return process.platform === "linux" ? linuxTagged(entry) : macTagged(entry)
+    },
+    run(command, args, env, tag) {
+      const result = spawnSync(command, [...args], {
+        env: { ...env, [WORLD_TAG]: tag },
+        encoding: "utf8",
+      })
+      if (result.error) return { status: null, stdout: "", stderr: result.error.message }
+      return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+    },
+  }
+}

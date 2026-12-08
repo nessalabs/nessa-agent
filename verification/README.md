@@ -1,5 +1,10 @@
 # Verification
 
+Every e2e-like check now goes in [`eval/`](eval/README.md), the evaluation
+suite ([contract](../docs/design/eval-suite.md)). The scripts under `desktop/`
+are old places: they keep running through the suite's legacy bridge until
+their area moves them in and deletes them, and nothing new is added there.
+
 Scripts that drive real browsers against the running app and measure what a
 person sees and does: frames, rects, where the caret is, what is painted under
 the window's controls. The rule for when a UI change needs them lives in

@@ -87,10 +87,11 @@ examples.
   before every push that changes what a person sees: a fresh reviewer shoots
   the changed screens and holds them to the app's existing screens and the
   mock. Claude Code runs it as the `visual-coherence-review` agent.
-- [Conversation stress](CODING_STANDARDS.md#conversation-stress) — every new
-  or changed feature a person or an agent reaches through a conversation, and
-  [gate 19](CODING_STANDARDS.md#gates): how to add its step to
-  `pnpm test:e2e:stress`, and how to run it at higher numbers.
+- [Evaluation checks](CODING_STANDARDS.md#evaluation-checks) — every new or
+  changed feature a person or an agent reaches through a conversation, and
+  [gate 19](CODING_STANDARDS.md#gates): checks live only in
+  `verification/eval/<area>/`, start from a rule, and never go in an old test
+  place.
 - [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — before you
   add a job.
 

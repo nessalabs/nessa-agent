@@ -10,7 +10,8 @@ import { join } from "node:path"
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { approvalDeadline, css } from "./lib/selectors.mjs"
+import { css } from "./lib/selectors.mjs"
+import { approvalDeadline } from "./lib/selectors/turns.mjs"
 import { settled, until } from "./lib/workspace.mjs"
 
 const meta = {

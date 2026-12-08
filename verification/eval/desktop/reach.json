@@ -1,0 +1,26 @@
+{
+  "area": "desktop",
+  "crates": [
+    "nessa-app-package",
+    "nessa-desktop-notices",
+    "nessa-client-core",
+    "nessa-device-client",
+    "nessa-device-pairing",
+    "nessa-host-core",
+    "nessa-gateway-endpoint",
+    "nessa-mcp",
+    "nessa-webhooks",
+    "nessa-backup",
+    "nessa-terminal-helper",
+    "nessa-ssh-forward",
+    "nessa-changes",
+    "nessa-attachments",
+    "nessa-images"
+  ],
+  "paths": [
+    "src/desktop/**",
+    "src-tauri/**",
+    "packages/github-webhooks/**",
+    "verification/eval/desktop/**"
+  ]
+}

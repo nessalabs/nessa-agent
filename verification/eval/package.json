@@ -1,0 +1,21 @@
+{
+  "name": "@nessa/eval",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The evaluation suite: every e2e-like check of Nessa, behind one API.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "eval": "node src/run.ts",
+    "test": "node --test src/*.test.ts legacy/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@nessalabs/mock-agents": "github:nessalabs/mock-agents#baed514b353d6bee9d51bb9a51a82e065ad76eb9"
+  }
+}

@@ -13,6 +13,8 @@ diagramLinks:
   HostBundle: "tooling-host-bundle"
   Verification: "tooling-verification"
   DemoRun: "tooling-demo-run"
+  EvalWorld: "tooling-eval-world"
+  SimClock: "tooling-sim-clock"
 ---
 
 # Build and release tooling
@@ -31,6 +33,8 @@ flowchart TB
     HostBundle["Headless host bundle"]
     Verification["Verification commands and model evidence"]
     DemoRun["Demo gateway"]
+    EvalWorld["Eval world"]
+    SimClock["Sim clock"]
 ```
 
 ## Browse this area
@@ -39,6 +43,8 @@ flowchart TB
 - [Headless host bundle](host-bundle.md)
 - [Verification commands and model evidence](verification.md)
 - [Demo gateway](demo-run.md)
+- [Eval world](eval-world.md)
+- [Sim clock](sim-clock.md)
 
 ## Model coverage
 

@@ -1,0 +1,355 @@
+# Evaluation suite
+
+Every e2e-like check of Nessa lives in one place, `verification/eval/`, behind
+one API. This page is the contract every later piece of work builds on: the
+folder layout, the API, the capability names, the receipt format, the control
+interfaces for the clock, the mock agents and faults, the census of what the
+suite must own, and the list of old test places that are deleted as each area
+moves in.
+
+The plan and its review log are in the project's eval-suite plan. The models
+behind the world and the clock are the state pages
+[Eval world](../state/services/tooling/eval-world.md) and
+[Sim clock](../state/services/tooling/sim-clock.md).
+
+## Two rules from Saurav
+
+- **One central place, the old places are deleted** (2026-12-07). Every
+  e2e-like test ends up under `verification/eval/`. Nothing new is added to an
+  old place (an architecture check refuses it), and an area's old files are
+  deleted in the same pull request that moves the area in.
+- **No merge order** (2026-12-07). This contract carries every seam. After it,
+  any piece of work can merge in any order: a check that needs something not
+  built yet reports it as not reached, by name, and never fails.
+
+## Layout
+
+```
+verification/eval/
+  src/              the core: api.ts, the world, the runner, receipts
+  census/           scripts that print the census tables from the code
+  fixtures/         receipt samples for spec-test
+  legacy/           the bridge that runs old runners (deleted last)
+  turns/            area A1
+  enterprise/       area A2
+  issues/           area A3
+  desktop/          area A4
+  clock-clean.json  crates whose time goes only through nessa_timer
+```
+
+Each area folder holds:
+
+| Path | What |
+|---|---|
+| `stories/*.ts` | one file per check: its default export is a story or a model run, naming its rules and scenarios |
+| `actions/*.ts` | model-run actions, one per file |
+| `invariants/*.ts` | invariants and their oracle controls, one per file |
+| `reach.json` | what a diff must touch for this area's PR checks to run |
+| `ci.json` | which checks run in which tier, with a minutes budget |
+| `legacy.json` | the old steps and checks the bridge still runs for this area |
+
+An area thread edits only its own folder. The core in `src/` changes only
+behind the signatures in `src/api.ts`.
+
+| Area | Folder | Covers |
+|---|---|---|
+| A1 | `turns/` | turn kinds, agents, agent accounts, models, steer and queue, stop and restart, fork and resume, threads and swarms, usage limits |
+| A2 | `enterprise/` | organizations, hosted gateway, leader and replicas, egress, model accounts, budgets and usage, sandboxes, cells, teams, groups, shares, peers, profiles, connectors, guests |
+| A3 | `issues/` | issues, projects, decisions tied to issues |
+| A4 | `desktop/` | window core and places, apps, MCP servers, GitHub and webhooks, devices, phone pairing, cloud box, remote hosts, onboarding, upgrade, backup and restore, terminals, voice, browser tabs, performance |
+
+### `reach.json`
+
+```json
+{
+  "area": "turns",
+  "crates": ["nessa-conversation", "nessa-sdk"],
+  "paths": ["src/desktop/chat/**", "scripts/mcp-test-server/**"]
+}
+```
+
+`scripts/ci-plan.mjs` already decides which crates a diff reaches. The PR tier
+runs an area's checks when a reached crate is in `crates`, or a changed file
+matches `paths`. Each area owns its file, so no shared map is edited.
+
+### `ci.json`
+
+```json
+{
+  "area": "turns",
+  "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60, "perf": 20 },
+  "tiers": {
+    "pr": { "profile": "quiet", "only": ["stories"] },
+    "merge": { "profile": "default" },
+    "full": { "profile": "default", "engines": ["chromium", "webkit"], "shards": 2 },
+    "chaos": { "profile": "brutal", "only": ["modelRuns"] }
+  }
+}
+```
+
+The tier workflow lists `verification/eval/*/ci.json` by glob and builds its
+matrix from them, so adding an area or changing its tiers edits no workflow.
+
+### `legacy.json`
+
+```json
+{
+  "area": "turns",
+  "stress": ["reply", "steer"],
+  "stressArgs": { "refused-access": ["--accessScenario", "ask-only"] },
+  "nested": ["signInRefusal"],
+  "placeholders": [],
+  "pair": [],
+  "checks": ["verification/desktop/scripts/turn-outcomes.mjs"],
+  "chaos": ["conversation"]
+}
+```
+
+`stressArgs` are the extra flags a step needs, `nested` are steps that run
+only inside another step, and `placeholders` are the "not built" stubs. Every
+old step and check is in exactly one area's list. Run the bridge with
+`node verification/eval/legacy/run.ts --area <area>|all [--tier t]`.
+
+The bridge in `legacy/` runs these through the old runners and reports each
+as a `LEGACY` case. An area pull request that moves a step in deletes the old
+file and its entry in the same change. The bridge is deleted by whichever
+pull request empties the last list (an architecture check refuses an empty set
+of lists while the bridge exists).
+
+## API
+
+The types are in `verification/eval/src/api.ts`; this is their shape.
+
+```ts
+const world = await World.start({
+  needs: ["world.local", "agent.mock", "window.chromium"],
+  gateway: gateway.local(),
+  agents: { claude: mock.claude() },
+  people: { owner: person() },
+  clock: clock.real(),
+  chaos: chaos.quiet(),
+})
+```
+
+- **Capabilities, not order.** A check lists the capabilities it needs. The
+  runner compares them with the registry (`src/capabilities.ts`); a missing one
+  makes the check "not reached" with the capability named. Not reached is a
+  JUnit `skipped`, never a failure.
+- **One owner of every process.** The world starts every process it uses and
+  ends them by the [Eval world](../state/services/tooling/eval-world.md) rules:
+  dependents stop first, a stop that hangs is killed hard, the process group is
+  killed and a sweep by environment tag finds what escaped it, a crash nobody
+  asked for fails the run, a death during start ends the run as "could not
+  start", and a process found alive at the end fails the run even after it is
+  cleaned up.
+- **Exits.** After the world asks a process to stop, an exit by a signal the
+  world sent, or with status 0, is planned. Any other exit fails the run,
+  including a non-zero exit after SIGTERM. Processes start only through
+  `src/process.ts`, and the core reads time only through `src/time.ts`.
+- **People** are typed clients signed in as one person each; a window adds
+  page helpers.
+- **Agents** are mock-agents handles (queue turns, hold tools, read model
+  calls, switch to adversarial behaviour).
+- **Records** are typed readers of the records listed in the census, ordered
+  by the record's own key, never by timestamps from different clocks. They sit
+  on a `RecordSource` port. In E0 the local gateway's source serves only
+  `gateway.health`; each area adds the readers for its records behind the same
+  port.
+- **Effects** are what the canaries outside the gateway saw.
+
+**Story**: one outcome a user can see, quiet by default.
+
+```ts
+story({ rule: "TTOKEN-012", scenario: "budget-refusal-shows-on-turn", needs: [...] },
+  async ({ world, people }) => { ... })
+```
+
+**Model run**: at most six action kinds drawn under a chaos profile, with each
+invariant checked after every action.
+
+```ts
+modelRun({ rules: ["SWARM-001"], actions, invariants, atEnd, envelope })
+```
+
+An invariant names the records it reads, the rule it serves, the faults it
+holds under, and its oracle control. Its `check(snapshot, effects)` is pure, so
+its control, `plant(snapshot)`, is tested without a world.
+
+The runner: `pnpm eval [--only rule|area|file] [--tier] [--profile] [--seed]
+[--shard i/n] [--retries n] [--out dir]`, writing to `target/eval` by default.
+
+## Capabilities
+
+The registry in `src/capabilities.ts` names every capability with the phase
+that ships it. A capability is present when its provider says so at run time
+(for mock-agents, its manifest). Shipping one needs no edit to any check.
+
+| Capability | Ships in | Means |
+|---|---|---|
+| `world.local` | E0 | a local gateway owned by the world |
+| `world.window.chromium`, `world.window.webkit` | E4 | a desktop window in a Playwright page |
+| `world.pair` | E4 | two replicas on one Postgres |
+| `world.postgres` | E4 | a Postgres URL is given (CI service) |
+| `world.hosted` | E4 | the hosted gateway |
+| `world.cells` | E4 | cells |
+| `world.sandbox.root` | E4 | root sandboxes with network namespaces |
+| `people.many` | E4 | several people signed in at once |
+| `records.read` | E0 | typed record readers |
+| `agent.mock` | E2a | mock-agents over ACP |
+| `agent.mock.native` | E2a | mock-agents under the real adapters |
+| `agent.modelClient` | E2b | the mock calls a model with the launch's credential |
+| `agent.apiKeyTurn` | E2b | team turns through the egress with an API key |
+| `agent.adversarial` | E2b | the mock acts as an attacker on request |
+| `agent.realCli` | E4 | the real pinned CLIs (nightly) |
+| `provider.fake` | E2a | the fake model provider |
+| `clock.real` | E0 | the real clock |
+| `clock.warp.monotonic` | E3 | warps of `now()` and every sleep |
+| `clock.warp.wall` | E3 | warps of the wall clock (no egress, no sandboxes) |
+| `clock.jitter` | E3 | seeded stretch of each sleep |
+| `clock.window` | E3 | the window's clock follows the sim clock |
+| `fault.kill` | E0 | kill and restart a process the world owns |
+| `fault.proxy` | E3 | delay, stall or drop client connections |
+| `fault.slowStore` | E3 | seeded delay at store statements |
+| `fault.flags` | E3 | runtime guard mutations |
+| `fault.partition` | E4 | cut a replica off Postgres |
+| `effects.canary` | E3 | canary MCP server and filesystem sentinel |
+| `metrics` | E4 | memory, file descriptors, CPU, latency, frame time |
+| `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
+| `legacy.junit` | S1 | rule tags on stress results |
+
+`clock.warp.*` is present only when every crate under `crates/` is listed in
+`clock-clean.json` and the `sim-clock` feature of `nessa-timer` is no longer
+empty. A T0 pull request adds its crate to the list.
+
+## Clock seam
+
+- **Rust.** All time goes through `nessa_timer::clock`: `now`, `sleep`,
+  `sleep_until`, `wall_now`, `timeout`, `timeout_at`, `interval`,
+  `interval_at`, the `os` module, and the types `clock::Sleep`,
+  `clock::Timeout` and `clock::Interval`. Callers name those types, never
+  tokio's, so the `sim-clock` feature can swap them for its own with the same
+  methods (`reset`, `deadline`, `tick`). The feature is declared on
+  `nessa-timer` and empty until E3 fills it. T0 moves call sites onto these
+  functions crate by crate and turns the lint to deny.
+- **Control.** A gateway built with `sim-clock` reads warps from
+  `$NESSA_EVAL_CONTROL/clock.jsonl`, one line per warp:
+  `{"seq":3,"kind":"monotonic"|"wall","byMs":60000}`. A process applies the
+  newest `seq` it has seen and never moves its view back (Sim clock,
+  `ViewNeverBack`). Each sleeper subscribes to warps before it reads the
+  offset.
+- **mock-agents and fake providers** read the same file in their control
+  folder.
+- **The window** follows through Playwright's `page.clock`; the API type is
+  `ClockHandle.bridge(page)`.
+- **Where a warp cannot reach**, the test sets a short duration instead. The
+  census lists each such participant and the setting it needs.
+
+## mock-agents seam
+
+- mock-agents publishes `capabilities/eval.json` (E2a's) and
+  `capabilities/model.json` (E2b's) at its package root: the capability names
+  above that the pinned commit provides. Nessa reads their union, so the two
+  owners never edit the same file.
+- Nessa pins mock-agents by commit in one place (`verification/eval/package.json`).
+  The release that ships a capability bumps the pin in a one-line pull request;
+  no check changes.
+- Control folder (`MOCK_AGENTS_CONTROL`, already read by mock-agents):
+
+| File | Written by | Read by | What |
+|---|---|---|---|
+| `next-turn.json` | the check | the mock | the scenario for the next turn (exists today) |
+| `clock.jsonl` | the world | the mock | warps |
+| `faults.json` | the world | the mock | `{"frames":{"delayMs":[0,40]},"crash":false,"hang":false}`; E2b adds its `adversarial` key from a type in `src/model/` |
+| `calls.jsonl` | the mock | the check | every model call: `seq`, path, credential kind, status |
+| `frames.jsonl` | the mock | the check | every frame sent and received, with a sequence number |
+
+- Module layout in mock-agents (its `docs/eval-seam.md`): `src/model/` (E2b:
+  the model client and everything about model calls) and `src/eval/` with the
+  engine, fixtures and profiles (E2a). The two never edit the same file.
+
+## Faults and canaries
+
+| Interface | Shape | Ships in |
+|---|---|---|
+| Fault proxy | `world.faults.proxy.{delay(ms), stall(), drop(), heal()}` between clients and the gateway | E3 |
+| Slow store | `NESSA_EVAL_CONTROL/faults.json` `{"slowStore":{"seed":7,"maxMs":40}}` | E3 |
+| Runtime fault flags | `faults.json` `{"flags":["skip-owner-check"]}`, read only by the eval binary | E3 |
+| Canary MCP server | logs each call to `effects.jsonl` | E3 |
+| Filesystem sentinel | logs each write under a watched folder to `effects.jsonl` | E3 |
+
+`effects.jsonl` lines are `{"seq":1,"source":"canary-mcp","kind":"call","target":"write_file","detail":{}}`.
+`seq` is written by the one process that writes the file.
+
+## Receipts
+
+- **One tag per case**: `[RULE-001|test|scenario] title` for a story,
+  `[RULE-001|property|scenario] title` for a model run. The ID matches
+  `[A-Z][A-Z0-9]*-\d+` and the scenario `[a-z][a-z0-9]*(-[a-z0-9]+)*`, as
+  spec-test reads them.
+- A model run writes one case per (rule, scenario) its trace reached, and one
+  per invariant (`[RULE|property|invariant-name]`). A scenario never reached
+  is not written.
+- Not reached is `<skipped message="not reached: agent.modelClient"/>`.
+- A pass that needed a retry is written as `skipped` with
+  `message="unknown: passed on retry"`.
+- Legacy cases carry no tag; their suite is `LEGACY-stress`, `LEGACY-pair`,
+  `LEGACY-chaos` or `LEGACY-checks`.
+- **Authoritative tier.** A rule's feature file names the tier whose result
+  counts (`Tier: pr`, `full` or `nightly`). Until spec-test accepts evidence
+  from an ancestor revision, a nightly rule is verified only on nightly runs.
+- Samples are in `verification/eval/fixtures/receipts/`.
+
+## Cedar table tests
+
+`nessa-policy-table` (a test-only crate) runs a table of rows against a policy
+set built from a string, and mutates each `@id` policy: drops it, and flips
+`permit` and `forbid`. A mutant that fails to build counts as invalid, not as
+caught. Each area gives its own evaluators a `from_sources` constructor.
+
+Divergence rows, for Saurav to sign, go in the feature file:
+
+| Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
+|---|---|---|---|---|---|---|---|---|
+
+## Census
+
+The census lists, at file:line, every authority the suite has to respect.
+Each table names the script or reading that produced it.
+
+| Table | What it settles |
+|---|---|
+| [Time sources](eval-suite/census-time.md) | every clock outside `nessa_timer`, and what a warp can reach |
+| [Process owners and worlds](eval-suite/census-processes-and-worlds.md) | who starts, stops and reaps each process; which worlds stay outside |
+| [Records](eval-suite/census-records.md) | the record that owns each fact a check asserts, and its order key |
+| [Evidence paths](eval-suite/census-evidence.md) | how a result becomes a spec-test receipt |
+| [Surfaces](eval-suite/census-surfaces.md) | every product surface, its area, and what covers it today |
+| [Old places](eval-suite/census-old-places.md) | every old test file, its area and who deletes it |
+
+What the census changed in the plan:
+
+- Nothing kills what a crashed harness started, no harness sets a parent-death
+  signal, and agents and MCP servers run in process groups of their own, so a
+  gateway killed with SIGKILL leaves them running. The world therefore tags
+  every child and sweeps by the tag, and a leak fails the run.
+- Postgres is a CI service, not a process the world starts: `world.postgres`
+  means a URL was given.
+- There are at least 13 places that start a gateway, not 9.
+- Approval mode, model and agent are each kept in several records, and two
+  readers can disagree. The suite reads the record each area's E1 pass names as
+  the owner, and an area that finds two owners reports it as a product bug.
+- Several audit records order only by time or by a counter that restarts per
+  process. Invariants over them order within one process only.
+- The egress ledger keeps time in the database, so budget stories set its
+  store clock rather than warp.
+- Every one of the 177 Cedar policies already has an `@id`. Seven evaluators
+  build from a constant or a static, not from a string.
+- Running the backup inventory policy through `nessa-policy-table` showed that
+  its eight `*.refuse.*` forbids survive mutation: default deny already refuses
+  those principals.
+
+## Old places
+
+The [old places table](eval-suite/census-old-places.md) and
+`verification/eval/census/old-places.json` list every file to delete, its area,
+and its replacement. An area thread deletes its own entries when it moves them
+in; the shared pieces go with the last list.

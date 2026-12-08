@@ -8,7 +8,8 @@
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { css, leaseRoles } from "./lib/selectors.mjs"
+import { css } from "./lib/selectors.mjs"
+import { leaseRoles } from "./lib/selectors/desktop.mjs"
 
 const granted = (status) => [
   ["Computer", "This computer"],

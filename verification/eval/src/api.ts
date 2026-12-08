@@ -1,0 +1,427 @@
+export type Capability =
+  | "world.local"
+  | "world.window.chromium"
+  | "world.window.webkit"
+  | "world.pair"
+  | "world.postgres"
+  | "world.hosted"
+  | "world.cells"
+  | "world.sandbox.root"
+  | "people.many"
+  | "records.read"
+  | "agent.mock"
+  | "agent.mock.native"
+  | "agent.modelClient"
+  | "agent.apiKeyTurn"
+  | "agent.adversarial"
+  | "agent.realCli"
+  | "provider.fake"
+  | "clock.real"
+  | "clock.warp.monotonic"
+  | "clock.warp.wall"
+  | "clock.jitter"
+  | "clock.window"
+  | "fault.kill"
+  | "fault.proxy"
+  | "fault.slowStore"
+  | "fault.flags"
+  | "fault.partition"
+  | "effects.canary"
+  | "metrics"
+  | "legacy.stress"
+  | "legacy.pair"
+  | "legacy.chaos"
+  | "legacy.checks"
+  | "legacy.junit"
+
+export type Phase = "E0" | "E2a" | "E2b" | "E3" | "E4" | "S1"
+
+export type Area = "turns" | "enterprise" | "issues" | "desktop"
+
+export type Tier = "pr" | "merge" | "full" | "chaos" | "nightly" | "perf"
+
+export type RuleId = `${Uppercase<string>}-${number}`
+
+export type CheckKind = "test" | "property"
+
+export type RuleScenario = {
+  readonly rule: RuleId
+  readonly scenario: string
+}
+
+export type ExitStatus = {
+  readonly code: number | null
+  readonly signal: NodeJS.Signals | null
+}
+
+export type GatewayEndpoint = {
+  readonly url: string
+  readonly ownerTokenFile: string
+  readonly directory: string
+}
+
+export type RunResult = {
+  readonly status: number | null
+  readonly stdout: string
+  readonly stderr: string
+}
+
+export type ProcessContext = {
+  readonly worldId: string
+  readonly controlDir: string
+  run(
+    command: string,
+    args: readonly string[],
+    env: Readonly<Record<string, string>>,
+  ): RunResult
+}
+
+export type ChildProcessHandle = {
+  readonly pid: number
+  readonly exited: Promise<ExitStatus>
+  exitStatus(): ExitStatus | undefined
+  output(): string
+}
+
+export type ProcessSpec = {
+  readonly name: string
+  readonly needs: readonly string[]
+  readonly command: string
+  readonly args: readonly string[]
+  readonly env: Readonly<Record<string, string>>
+  readonly cwd?: string
+  readonly stopSignal?: NodeJS.Signals
+  readonly graceMs?: number
+  readonly startTimeoutMs?: number
+  ready(child: ChildProcessHandle, abort: AbortSignal): Promise<void>
+}
+
+export type HarnessCapabilities = {
+  readonly hasPage: boolean
+  readonly hasSimClock: boolean
+  readonly needsRoot: boolean
+  readonly hasPostgres: boolean
+}
+
+export type PreparedHarness = {
+  readonly processes: readonly ProcessSpec[]
+  readonly gateway: GatewayEndpoint
+  readonly records: RecordSource
+  dispose(): Promise<void>
+}
+
+export type HarnessVariant = {
+  readonly name: "local" | "pair" | "hosted" | "cells" | "sandbox"
+  readonly provides: readonly Capability[]
+  readonly capabilities: HarnessCapabilities
+  prepare(context: ProcessContext): Promise<PreparedHarness>
+}
+
+export type PersonSpec = {
+  readonly admin: boolean
+}
+
+export type Person = {
+  readonly name: string
+  readonly admin: boolean
+  request(path: string, init?: RequestInit): Promise<Response>
+}
+
+export type AgentKind = "claude" | "codex" | "opencode" | "kiro"
+
+export type AgentSpec = {
+  readonly kind: AgentKind
+  readonly native: boolean
+}
+
+export type ModelCall = {
+  readonly seq: number
+  readonly path: string
+  readonly credentialKind: string
+  readonly status: number
+}
+
+export type AgentFrame = {
+  readonly seq: number
+  readonly direction: "sent" | "received"
+  readonly frame: unknown
+}
+
+export type AdversarialBehaviour = {
+  readonly kind: string
+  readonly detail?: Readonly<Record<string, unknown>>
+}
+
+export type AgentHandle = {
+  readonly name: string
+  readonly kind: AgentKind
+  queueTurn(scenario: unknown): Promise<void>
+  holdTool(tool: string): Promise<void>
+  releaseTool(tool: string): Promise<void>
+  calls(): Promise<readonly ModelCall[]>
+  frames(): Promise<readonly AgentFrame[]>
+  adversarial(behaviour: AdversarialBehaviour): Promise<void>
+}
+
+export type RecordKey = readonly (number | string)[]
+
+export type RecordRow<T = unknown> = {
+  readonly record: string
+  readonly key: RecordKey
+  readonly value: T
+}
+
+export type RecordSource = {
+  readonly records: readonly string[]
+  rows(record: string, scope?: string): Promise<readonly RecordRow[]>
+}
+
+export type RecordReader = {
+  readonly records: readonly string[]
+  read<T = unknown>(record: string, scope?: string): Promise<readonly RecordRow<T>[]>
+  last<T = unknown>(record: string, scope?: string): Promise<RecordRow<T> | undefined>
+  snapshot(records: readonly string[], scope?: string): Promise<RecordSnapshot>
+}
+
+export type RecordSnapshot = Readonly<Record<string, readonly RecordRow[]>>
+
+export type Effect = {
+  readonly seq: number
+  readonly source: string
+  readonly kind: string
+  readonly target: string
+  readonly detail: Readonly<Record<string, unknown>>
+}
+
+export type EffectLog = {
+  all(): Promise<readonly Effect[]>
+  since(seq: number): Promise<readonly Effect[]>
+}
+
+export type MetricSample = {
+  readonly rssBytes: number
+  readonly heapBytes: number | null
+  readonly fileDescriptors: number
+  readonly cpuMs: number
+  readonly latencyMs: number | null
+  readonly frameMs: number | null
+}
+
+export type Metrics = {
+  sample(process: string): Promise<MetricSample>
+}
+
+export type WarpKind = "monotonic" | "wall"
+
+export type ClockPage = {
+  readonly clock: {
+    fastForward(ticks: number | string): Promise<void>
+  }
+}
+
+export type ClockSpec =
+  | { readonly kind: "real" }
+  | {
+      readonly kind: "sim"
+      readonly reaches: "gateway" | "gateway+agents" | "gateway+agents+window"
+    }
+
+export type ClockHandle = {
+  readonly kind: "real" | "sim"
+  warp(kind: WarpKind, ms: number): Promise<void>
+  bridge(page: ClockPage): Promise<void>
+}
+
+export type FaultProxy = {
+  delay(ms: number): Promise<void>
+  stall(): Promise<void>
+  drop(): Promise<void>
+  heal(): Promise<void>
+}
+
+export type SlowStoreFault = {
+  set(options: { readonly seed: number; readonly maxMs: number }): Promise<void>
+  clear(): Promise<void>
+}
+
+export type FaultFlags = {
+  set(flags: readonly string[]): Promise<void>
+  clear(): Promise<void>
+}
+
+export type Faults = {
+  readonly proxy: FaultProxy
+  readonly slowStore: SlowStoreFault
+  readonly flags: FaultFlags
+  processes(): readonly string[]
+  kill(process: string, signal?: NodeJS.Signals): Promise<ExitStatus>
+  restart(process: string): Promise<void>
+}
+
+export type FaultKind =
+  | "kill"
+  | "restart"
+  | "agentCrash"
+  | "agentHang"
+  | "jitter"
+  | "proxyDelay"
+  | "proxyStall"
+  | "proxyDrop"
+  | "slowStore"
+  | "partition"
+  | "clockWarp"
+
+export type ProfileName = "quiet" | "default" | "brutal"
+
+export type FaultSchedule = {
+  readonly seed: number
+  draw(step: number, allowed: readonly FaultKind[]): FaultKind | undefined
+}
+
+export type ChaosProfile = {
+  readonly name: ProfileName
+  schedule(seed: number): FaultSchedule
+}
+
+export type WorldOptions = {
+  readonly needs: readonly Capability[]
+  readonly gateway?: HarnessVariant
+  readonly agents?: Readonly<Record<string, AgentSpec>>
+  readonly people?: Readonly<Record<string, PersonSpec>>
+  readonly clock?: ClockSpec
+  readonly chaos?: ChaosProfile
+  readonly metrics?: boolean
+}
+
+export type WorldVerdict = "pass" | "fail"
+
+export type WorldReport = {
+  readonly verdict: WorldVerdict
+  readonly problems: readonly string[]
+}
+
+export type World = {
+  readonly id: string
+  readonly controlDir: string
+  readonly gateway: GatewayEndpoint | undefined
+  readonly records: RecordReader
+  readonly effects: EffectLog
+  readonly metrics: Metrics
+  readonly faults: Faults
+  readonly clock: ClockHandle
+  readonly chaos: ChaosProfile
+  person(name: string): Person
+  agent(name: string): AgentHandle
+  stop(): Promise<WorldReport>
+}
+
+export type CheckContext = {
+  readonly world: World
+  readonly people: Readonly<Record<string, Person>>
+  readonly agents: Readonly<Record<string, AgentHandle>>
+  readonly seed: number
+}
+
+export type WorldShape = Omit<WorldOptions, "needs" | "chaos">
+
+export type Story = {
+  readonly kind: "story"
+  readonly rule: RuleId
+  readonly scenario: string
+  readonly title: string
+  readonly needs: readonly Capability[]
+  readonly world: WorldShape
+  run(context: CheckContext): Promise<void>
+}
+
+export type ActionOutcome = {
+  readonly reached?: readonly RuleScenario[]
+}
+
+export type Action = {
+  readonly name: string
+  enabled?(context: CheckContext): boolean
+  run(context: CheckContext, random: Random): Promise<ActionOutcome | void>
+}
+
+export type Random = {
+  next(): number
+  int(maxExclusive: number): number
+  pick<T>(items: readonly T[]): T
+}
+
+export type OracleControl = {
+  readonly name: string
+  plant(snapshot: RecordSnapshot): RecordSnapshot
+}
+
+export type InvariantVerdict =
+  { readonly holds: true } | { readonly holds: false; readonly why: string }
+
+export type Invariant = {
+  readonly name: string
+  readonly rule: RuleId
+  readonly records: readonly string[]
+  readonly faults: readonly FaultKind[]
+  readonly control: OracleControl
+  check(snapshot: RecordSnapshot, effects: readonly Effect[]): InvariantVerdict
+}
+
+export type Envelope = {
+  readonly faults: readonly FaultKind[]
+}
+
+export type ModelRun = {
+  readonly kind: "modelRun"
+  readonly name: string
+  readonly rules: readonly RuleId[]
+  readonly needs: readonly Capability[]
+  readonly world: WorldShape
+  readonly actions: readonly Action[]
+  readonly invariants: readonly Invariant[]
+  readonly atEnd: readonly Invariant[]
+  readonly envelope: Envelope
+  readonly steps: number
+}
+
+export type Check = Story | ModelRun
+
+export type CheckResult =
+  | { readonly status: "passed" }
+  | { readonly status: "failed"; readonly message: string; readonly detail?: string }
+  | { readonly status: "notReached"; readonly missing: readonly Capability[] }
+  | { readonly status: "unknown"; readonly reason: string }
+
+export type TaggedCase = {
+  readonly suite: string
+  readonly classname: string
+  readonly rule: RuleId
+  readonly kind: CheckKind
+  readonly scenario: string
+  readonly title: string
+  readonly seconds: number
+  readonly result: CheckResult
+}
+
+export type LegacySuite =
+  "LEGACY-stress" | "LEGACY-pair" | "LEGACY-chaos" | "LEGACY-checks"
+
+export type LegacyCase = {
+  readonly suite: LegacySuite
+  readonly classname: string
+  readonly title: string
+  readonly seconds: number
+  readonly result: CheckResult
+}
+
+export type ReceiptCase = TaggedCase | LegacyCase
+
+export class NotReachedError extends Error {
+  readonly missing: readonly Capability[]
+
+  constructor(missing: readonly Capability[]) {
+    super(`not reached: ${missing.join(", ")}`)
+    this.name = "NotReachedError"
+    this.missing = missing
+  }
+}

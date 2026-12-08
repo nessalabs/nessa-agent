@@ -13,7 +13,8 @@ import {
 } from "./lib/cli.mjs"
 import { main } from "./lib/run.mjs"
 import { appFrame } from "./lib/apps.mjs"
-import { css, messageSync, selectorFor } from "./lib/selectors.mjs"
+import { css, selectorFor } from "./lib/selectors.mjs"
+import { messageSync } from "./lib/selectors/desktop.mjs"
 import {
   calibrate,
   calibrationFrame,

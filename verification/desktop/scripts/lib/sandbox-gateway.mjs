@@ -15,11 +15,8 @@ import { createHash } from "node:crypto"
 import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import {
-  EGRESS,
-  SAYS,
-  STRESS,
-} from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { EGRESS } from "../../../../scripts/mcp-test-server/scenarios/stress/enterprise.mjs"
 import { turnEnded } from "../../../../scripts/mcp-test-server/evidence.mjs"
 import { startLocalGateway } from "../../../../scripts/mcp-test-server/local-gateway.mjs"
 import { CannotRun, log } from "./cli.mjs"

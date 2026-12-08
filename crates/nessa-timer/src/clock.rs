@@ -19,10 +19,24 @@
 // clippy.toml's `disallowed-methods` lists.
 #![allow(clippy::disallowed_methods)]
 #[cfg(feature = "runtime")]
+use std::future::IntoFuture;
+#[cfg(feature = "runtime")]
 use std::time::Duration;
 use std::time::SystemTime;
 #[cfg(feature = "runtime")]
-use tokio::time::{Instant, Sleep};
+use tokio::time::Instant;
+
+/// A wait that ends at a deadline on the runtime's clock.
+#[cfg(feature = "runtime")]
+pub type Sleep = tokio::time::Sleep;
+
+/// A future that gives up on its inner future at a deadline.
+#[cfg(feature = "runtime")]
+pub type Timeout<F> = tokio::time::Timeout<F>;
+
+/// A stream of ticks on the runtime's clock.
+#[cfg(feature = "runtime")]
+pub type Interval = tokio::time::Interval;
 
 /// The current moment on the runtime's clock.
 #[cfg(feature = "runtime")]
@@ -40,6 +54,30 @@ pub fn sleep(period: Duration) -> Sleep {
 #[cfg(feature = "runtime")]
 pub fn sleep_until(deadline: Instant) -> Sleep {
     tokio::time::sleep_until(deadline)
+}
+
+/// Runs `fut` until `period` has passed on the runtime's clock.
+#[cfg(feature = "runtime")]
+pub fn timeout<F: IntoFuture>(period: Duration, fut: F) -> Timeout<F::IntoFuture> {
+    tokio::time::timeout(period, fut)
+}
+
+/// Runs `fut` until the runtime's clock reaches `deadline`.
+#[cfg(feature = "runtime")]
+pub fn timeout_at<F: IntoFuture>(deadline: Instant, fut: F) -> Timeout<F::IntoFuture> {
+    tokio::time::timeout_at(deadline, fut)
+}
+
+/// Ticks now and then every `period` on the runtime's clock.
+#[cfg(feature = "runtime")]
+pub fn interval(period: Duration) -> Interval {
+    tokio::time::interval(period)
+}
+
+/// Ticks at `start` and then every `period` on the runtime's clock.
+#[cfg(feature = "runtime")]
+pub fn interval_at(start: Instant, period: Duration) -> Interval {
+    tokio::time::interval_at(start, period)
 }
 
 /// The wall-clock time now.
@@ -79,5 +117,25 @@ mod tests {
         assert!(real.elapsed() < Duration::from_secs(60));
         sleep_until(now() + Duration::from_secs(1)).await;
         assert_eq!(now() - started, Duration::from_secs(3601));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn timeout_and_interval_move_with_a_paused_clock() {
+        let started = now();
+        let real = os::now();
+        let expired = timeout(Duration::from_secs(600), std::future::pending::<()>()).await;
+        assert!(expired.is_err());
+        assert_eq!(now() - started, Duration::from_secs(600));
+        let finished = timeout_at(now() + Duration::from_secs(5), async { 7 }).await;
+        assert_eq!(finished, Ok(7));
+        let mut ticks = interval(Duration::from_secs(60));
+        ticks.tick().await;
+        ticks.tick().await;
+        assert_eq!(now() - started, Duration::from_secs(660));
+        let mut later = interval_at(now() + Duration::from_secs(30), Duration::from_secs(30));
+        later.tick().await;
+        later.tick().await;
+        assert_eq!(now() - started, Duration::from_secs(720));
+        assert!(real.elapsed() < Duration::from_secs(60));
     }
 }

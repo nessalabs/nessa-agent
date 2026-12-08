@@ -1,0 +1,25 @@
+{
+  "area": "enterprise",
+  "crates": [
+    "nessa-auth",
+    "nessa-model-egress",
+    "nessa-sandbox",
+    "nessa-sandbox-runner",
+    "nessa-placement",
+    "nessa-deployment",
+    "nessa-postgres",
+    "nessa-secrets",
+    "nessa-peer-gateways",
+    "nessa-mcp-authorization",
+    "nessa-cognito-aws",
+    "nessa-aws",
+    "nessa-kms-aws"
+  ],
+  "paths": [
+    "src/desktop/teams/**",
+    "src/desktop/shares/**",
+    "src/desktop/org-link/**",
+    "src/desktop/clouds/**",
+    "verification/eval/enterprise/**"
+  ]
+}

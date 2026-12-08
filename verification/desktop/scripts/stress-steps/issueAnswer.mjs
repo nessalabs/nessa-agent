@@ -7,15 +7,8 @@ import { openStressConversation } from "../lib/stress-conversation.mjs"
 import { randomUUID } from "node:crypto"
 import { readWithReviews } from "../../../../scripts/conversation-smoke/reviews.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
-import {
-  briefed,
-  chooseLayout,
-  explain,
-  issueCall,
-  prompt,
-  settled,
-  turnText,
-} from "../lib/stress-shared.mjs"
+import { explain, issueCall, prompt, settled, turnText } from "../lib/stress-shared.mjs"
+import { briefed, chooseLayout } from "../lib/stress-shared/issues.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
 export const plan = {
