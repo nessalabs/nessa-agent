@@ -19,7 +19,7 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
-    const client = await people.owner.client()
+    const client = await people.owner.app()
     const accounts = client.agentAccounts
     const listedDefault = (await accounts.list()).accounts.find(
       (one) => one.agent === "codex" && one.id === "default",

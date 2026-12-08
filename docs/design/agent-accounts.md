@@ -524,12 +524,12 @@ Phase 1, fourth part (an API key account's key), as built
 - Checked by the stress steps `accountLaunch` (the fixture agent, which now
   offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
   changed key at the next start, none once deleted), the eval story
-  `aacct-stale-rename-refused` (a key change at a stale revision is refused;
-  a gateway with no keychain answers `account_store_unavailable` and leaves
-  the row's revision and `keySet` unchanged; no key is answered back), registry
-  tests with every refusal, the retry, a reused id and the put-back, store
-  tests and socket tests. A key that is set is checked only by the socket and
-  registry tests, because the eval world has no keychain.
+  `aacct-stale-rename-refused` (a key change at a stale revision is refused
+  before any key is read or written, and leaves the row's revision and
+  `keySet` unchanged), registry tests with every refusal, the retry, a reused
+  id, a key that cannot be written and the put-back, store tests and socket
+  tests (a key set is never answered back). A key that is set is checked only
+  there, because the eval world's key store is the host's keychain.
 
 Phase 1, fifth part (signing a folder account in), as built:
 
@@ -552,10 +552,10 @@ Phase 1, fifth part (signing a folder account in), as built:
   under "Remove" above.
 - Checked by registry tests (the command, every refusal), a socket test (the
   wire answer and its refusals) and the eval story
-  `aacct-add-two-folder-accounts` (`agent_not_installed` for a folder account
-  on a gateway with no installed Codex; `default` and an API key account are
-  refused). The answer for an installed program, `CODEX_HOME` at the
-  account's folder, is checked by the registry test with a stand-in program.
+  `aacct-add-two-folder-accounts` (`default` and an API key account are
+  refused). The answer for a folder account, the installed program with
+  `login` and `CODEX_HOME` at the account's folder, is checked by the registry
+  test `spec_aacct_001_folder_sign_in_command` with a stand-in program.
 
 Phase 1, sixth part (removing an account), as built (model: the removal
 steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):

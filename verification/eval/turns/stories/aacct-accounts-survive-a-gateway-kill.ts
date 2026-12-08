@@ -21,7 +21,7 @@ export default story(
     },
   },
   async ({ world, people }) => {
-    const accounts = (await people.owner.client()).agentAccounts
+    const accounts = (await people.owner.app()).agentAccounts
     const work = await accounts.add("codex", "Work", "folder", randomUUID())
     const home = await accounts.add("codex", "Home", "folder", randomUUID())
     await accounts.rename("codex", home.id, "Personal", home.revision)
@@ -35,7 +35,7 @@ export default story(
     mkdirSync(orphan, { recursive: true, mode: 0o700 })
     await world.faults.restart("gateway")
 
-    const after = await people.owner.client()
+    const after = await people.owner.app()
     const listed = (await after.agentAccounts.list()).accounts
     const mine = listed.filter((row) => row.id === work.id || row.id === home.id)
     assert.equal(mine.length, 2, "the accounts did not survive the kill")

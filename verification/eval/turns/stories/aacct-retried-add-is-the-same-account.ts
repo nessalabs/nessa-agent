@@ -13,7 +13,7 @@ export default story(
     },
   },
   async ({ people }) => {
-    const client = await people.owner.client()
+    const client = await people.owner.app()
     const accounts = client.agentAccounts
     const attempt = randomUUID()
     const first = await accounts.add("codex", "Home", "folder", attempt)

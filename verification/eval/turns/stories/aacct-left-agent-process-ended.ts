@@ -18,7 +18,7 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
-    const client = await people.owner.client()
+    const client = await people.owner.app()
     await world.agent("codex").queueTurn({
       steps: [
         { do: "run", script: "sleep 600", background: true, outlives: true },

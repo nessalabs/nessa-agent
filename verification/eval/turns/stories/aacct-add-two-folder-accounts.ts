@@ -19,7 +19,7 @@ export default story(
     },
   },
   async ({ world, people }) => {
-    const client = await people.owner.client()
+    const client = await people.owner.app()
     const accounts = client.agentAccounts
     const described = (await client.agents.describe()).agents.map((agent) => agent.name)
     assert.ok(described.length > 0, "the gateway describes no agent")
@@ -40,9 +40,6 @@ export default story(
       assert.ok(folder, `${made.id} has no folder`)
       assert.equal(folder.value.mode, 0o700, `${made.id}'s folder is not private`)
     }
-    await assert.rejects(accounts.signInCommand("codex", work.id), {
-      code: "agent_not_installed",
-    })
     await assert.rejects(accounts.signInCommand("codex", "default"), {
       code: "forbidden",
     })

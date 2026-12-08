@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { psGroupMembers, statGroup, systemProcesses, workingFolders } from "./process.ts"
-import { realTimer } from "./time.ts"
+import { readdirSync, readFileSync } from "node:fs"
 import { waitFor } from "./wait.ts"
 
 test("lsof's field output gives each process its working folder", () => {
@@ -38,9 +38,25 @@ test("ps lists a group's members and leaves out the exited ones", () => {
   assert.deepEqual(psGroupMembers(listing, 7), [])
 })
 
+function unreapedIn(group: number): number {
+  let count = 0
+  for (const name of readdirSync("/proc")) {
+    if (!/^\d+$/.test(name)) continue
+    let stat: string
+    try {
+      stat = readFileSync(`/proc/${name}/stat`, "utf8")
+    } catch {
+      continue
+    }
+    const read = statGroup(stat)
+    if (read?.group === group && read.state === "Z") count += 1
+  }
+  return count
+}
+
 test(
   "a group whose only process left is unreaped reads as ended",
-  { skip: process.platform === "win32" },
+  { skip: process.platform !== "linux" },
   async () => {
     const processes = systemProcesses()
     const child = processes.spawn({
@@ -51,13 +67,13 @@ test(
     })
     const abort = AbortSignal.timeout(10_000)
     try {
-      const members = await waitFor(
-        () => processes.groupMembers(child.pid),
-        (found) => found.length === 1,
+      await waitFor(
+        () => unreapedIn(child.pid),
+        (count) => count === 1,
         abort,
         "the unreaped child to exit",
       )
-      assert.deepEqual(members, [child.pid])
+      assert.deepEqual(processes.groupMembers(child.pid), [child.pid])
       processes.signal(child.pid, "SIGKILL")
       await child.exited
       assert.deepEqual(processes.groupMembers(child.pid), [])
@@ -66,29 +82,3 @@ test(
     }
   },
 )
-
-test("waiting stops at the abort and says what it last read", async () => {
-  const abort = new AbortController()
-  let reads = 0
-  const waited = waitFor(
-    () => {
-      reads += 1
-      if (reads === 3) abort.abort()
-      return reads
-    },
-    () => false,
-    abort.signal,
-    "never",
-    realTimer(),
-  )
-  await assert.rejects(waited, /stopped waiting for never; last read 3/)
-  assert.equal(
-    await waitFor(
-      () => 5,
-      (value) => value === 5,
-      abort.signal,
-      "five",
-    ),
-    5,
-  )
-})

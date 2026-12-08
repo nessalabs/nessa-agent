@@ -40,7 +40,7 @@ The source is [several accounts per agent](../../../docs/design/agent-accounts.m
 ## Requirements
 
 - **AACCT-001**: Every agent lists its default account; added folder accounts each get a private folder and a sign-in command for that folder; a retried add answers the same account even after a rename; a reused add id with another label and a taken label are refused.
-  Required scenarios: add-two-folder-accounts, retried-add-is-the-same-account, taken-label-refused
+  Required scenarios: add-two-folder-accounts, retried-add-is-the-same-account, taken-label-refused, folder-sign-in-command
   Tier: pr
 - **AACCT-002**: A rename or key change at a stale revision is refused; a default set for an agent is listed and used by the next new chat; a key is never answered back; accounts and defaults are the same after the gateway is killed and started again.
   Required scenarios: stale-rename-refused, default-used-by-new-chat, accounts-survive-a-gateway-kill
@@ -81,3 +81,4 @@ table test over the policy string, with every `@id` policy mutated, is
 - [ ] `stories` Stories for AACCT-001 to AACCT-006; the registry ones (AACCT-001, AACCT-002, AACCT-005's default) first.
 - [x] `delete` The old step agentAccounts, with its receipt.
 - [ ] `delete` The old step accountLaunch, with its receipt.
+- [ ] `stories` Window stories for Settings › Connections › Accounts (add, rename, remove through the window); the account stories drive the app's own client today, as the old step did.
