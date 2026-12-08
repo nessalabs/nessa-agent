@@ -117,7 +117,7 @@ fn a_declared_equivalent_passes_only_while_it_survives() {
         Change::ConditionDropped(1),
         "no principal is named mallory;",
     );
-    report.assert_caught_but_equivalent(&INVALID, &[unless.clone()]);
+    report.assert_caught_but_equivalent(&INVALID, std::slice::from_ref(&unless));
     let caught = ("alice.reads", Change::Dropped, "claimed but caught");
     let result = std::panic::catch_unwind(|| {
         report.assert_caught_but_equivalent(&INVALID, &[unless.clone(), caught.clone()])
