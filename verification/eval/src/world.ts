@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -7,9 +7,10 @@ import type {
   Capability,
   ClockHandle,
   Faults,
-  Person,
-  PersonSpec,
+  GatewayServer,
   PreparedHarness,
+  ProcessSpec,
+  WindowEngine,
   World as WorldApi,
   WorldOptions,
   WorldReport,
@@ -31,8 +32,10 @@ import {
   NO_EFFECTS,
   noRecords,
 } from "./records.ts"
+import { createPeople, defaultPeople, roleOf } from "./person.ts"
 import { createSupervisor, type Supervisor } from "./supervisor.ts"
 import { realTimer, type Timer } from "./time.ts"
+import { browserProcess, WINDOW_ENGINES, windows as openWindows } from "./window.ts"
 
 export type WorldDependencies = {
   readonly processes: ProcessPort
@@ -98,6 +101,11 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   if (options.agents && Object.values(options.agents).some((agent) => agent.native))
     needs.push("agent.mock.native")
   if (options.people && Object.keys(options.people).length > 1) needs.push("people.many")
+  if (
+    options.people &&
+    Object.values(options.people).some((spec) => roleOf(spec) === "admin")
+  )
+    needs.push("world.hosted")
   if (options.clock?.kind === "sim") needs.push("clock.warp.monotonic")
   if (options.metrics) needs.push("metrics")
   if (options.records && options.records.length > 0) needs.push("records.read")
@@ -110,26 +118,6 @@ const notReached = (capability: Capability) => async (): Promise<never> => {
   throw new NotReachedError([capability])
 }
 
-function person(
-  name: string,
-  spec: PersonSpec,
-  prepared: PreparedHarness | undefined,
-): Person {
-  return {
-    name,
-    admin: spec.admin,
-    async request(path, init = {}) {
-      if (!prepared) throw new NotReachedError(["world.local"])
-      if (name !== "owner" || spec.admin !== true)
-        throw new NotReachedError(["people.many"])
-      const token = readFileSync(prepared.gateway.ownerTokenFile, "utf8").trim()
-      const headers = new Headers(init.headers)
-      headers.set("authorization", `Bearer ${token}`)
-      return fetch(`${prepared.gateway.url}${path}`, { ...init, headers })
-    },
-  }
-}
-
 function realClock(): ClockHandle {
   return {
     kind: "real",
@@ -140,6 +128,12 @@ function realClock(): ClockHandle {
     },
     bridge: async () => {},
   }
+}
+
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error)
+  const code = (error as { code?: unknown }).code
+  return typeof code === "string" ? `${error.message} (${code})` : error.message
 }
 
 export async function startWorld(
@@ -162,6 +156,10 @@ export async function startWorld(
     graceMs: dependencies.graceMs,
     root,
   })
+  const needs = impliedNeeds(options)
+  const engines = WINDOW_ENGINES.filter((engine) =>
+    needs.includes(`world.window.${engine}`),
+  )
   let prepared: PreparedHarness | undefined
   const release = async () => {
     try {
@@ -174,6 +172,7 @@ export async function startWorld(
     prepared = await options.gateway?.prepare({
       worldId: id,
       controlDir,
+      ...(engines.length > 0 ? { webWindow: dependencies.capabilities.webWindow() } : {}),
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
     })
   } catch (error) {
@@ -192,14 +191,69 @@ export async function startWorld(
     await release()
     throw error
   }
-  const peopleSpecs: Readonly<Record<string, PersonSpec>> =
-    options.people ?? (prepared ? { owner: { admin: true } } : {})
-  const people = Object.fromEntries(
-    Object.entries(peopleSpecs).map(([name, spec]) => [
-      name,
-      person(name, spec, prepared),
-    ]),
+  if (engines.length > 0 && !prepared)
+    throw new Error("a window opens on a gateway, and the world starts none")
+  const gatewayProcess = prepared?.command?.process
+  const windowSpecs: ProcessSpec[] = engines.map((engine: WindowEngine) =>
+    browserProcess({
+      engine,
+      root,
+      controlDir,
+      needs: gatewayProcess === undefined ? [] : [gatewayProcess],
+      host: process.env,
+      timer: dependencies.timer,
+    }),
   )
+  const opened = openWindows(controlDir)
+  const crowd = createPeople({
+    worldId: id,
+    gateway: prepared?.gateway,
+    specs: prepared ? defaultPeople(options.people) : (options.people ?? {}),
+    windows: opened,
+    engines,
+    timer: dependencies.timer,
+  })
+  const people = crowd.people
+  supervisor.watch((event) => {
+    if (event.kind === "exited" && event.name === gatewayProcess) crowd.gatewayExited()
+  })
+  const server: GatewayServer = {
+    get directory() {
+      if (!prepared) throw new NotReachedError(["world.local"])
+      return prepared.gateway.directory
+    },
+    async restart(change = {}) {
+      const command = prepared?.command
+      if (!command) throw new NotReachedError(["world.local"])
+      if (supervisor.child(command.process)?.exitStatus() === undefined)
+        await supervisor.kill(command.process, "SIGTERM")
+      await supervisor.restart(command.process, change)
+    },
+    async run(args, runOptions = {}) {
+      const command = prepared?.command
+      if (!command) throw new NotReachedError(["world.local"])
+      const abort = new AbortController()
+      const limit = new AbortController()
+      void dependencies.timer
+        .sleep(runOptions.timeoutMs ?? 30_000, limit.signal)
+        .then(() => {
+          if (!limit.signal.aborted) abort.abort()
+        })
+      try {
+        return await dependencies.processes.runUntil(
+          {
+            command: command.executable,
+            args,
+            env: { ...command.env, ...runOptions.env },
+            tag: id,
+          },
+          abort.signal,
+        )
+      } finally {
+        limit.abort()
+      }
+    },
+  }
   const faults: Faults = {
     proxy: {
       delay: notReached("fault.proxy"),
@@ -223,6 +277,7 @@ export async function startWorld(
     root,
     supervisor,
     gateway: prepared?.gateway,
+    server,
     records: createRecordReader(records),
     effects: present("effects.canary")
       ? effectsFile(join(controlDir, "effects.jsonl"))
@@ -244,6 +299,8 @@ export async function startWorld(
     stop() {
       stopping ??= (async () => {
         try {
+          await opened.close()
+          await crowd.stop()
           return await supervisor.stop()
         } finally {
           active.delete(world)
@@ -256,12 +313,22 @@ export async function startWorld(
   active.add(world)
   let started: boolean
   try {
-    started = await supervisor.start(prepared?.processes ?? [])
+    started = await supervisor.start([...(prepared?.processes ?? []), ...windowSpecs])
   } catch (error) {
     await world.stop()
     throw error
   }
   if (!started) throw new WorldStartError(await world.stop())
+  if (options.people !== undefined && prepared) {
+    try {
+      await crowd.issue()
+    } catch (error) {
+      supervisor.fail(
+        `could not start: the people could not sign in: ${describeError(error)}`,
+      )
+      throw new WorldStartError(await world.stop())
+    }
+  }
   return world
 }
 

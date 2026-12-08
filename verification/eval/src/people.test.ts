@@ -1,0 +1,122 @@
+import assert from "node:assert/strict"
+import { describe, test } from "node:test"
+import { personClients, WorldStopping } from "./people.ts"
+
+type Fake = {
+  readonly id: number
+  readonly person: string
+  closed: boolean
+  close(): void
+}
+
+function connector() {
+  let next = 0
+  const waiting: { readonly person: string; land(): Fake; fail(error: Error): void }[] =
+    []
+  const made: Fake[] = []
+  const connect = (person: string) =>
+    new Promise<Fake>((resolve, reject) => {
+      waiting.push({
+        person,
+        land: () => {
+          next += 1
+          const client: Fake = {
+            id: next,
+            person,
+            closed: false,
+            close() {
+              this.closed = true
+            },
+          }
+          made.push(client)
+          resolve(client)
+          return client
+        },
+        fail: reject,
+      })
+    })
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  return { connect, waiting, made, settle }
+}
+
+describe("person clients (PersonClients model)", () => {
+  test("two asks while one connect is in flight join it: one client per person per gateway run", async () => {
+    const fake = connector()
+    const clients = personClients(fake.connect)
+    const first = clients.client("ada")
+    const second = clients.client("ada")
+    await fake.settle()
+    assert.equal(fake.waiting.length, 1)
+    fake.waiting[0].land()
+    assert.equal(await first, await second)
+    assert.equal(await clients.client("ada"), await first)
+    assert.equal(fake.waiting.length, 1)
+  })
+
+  test("a connect that lands after a gateway exit is closed, never handed out, and the ask connects again to the new run", async () => {
+    const fake = connector()
+    const clients = personClients(fake.connect)
+    const asked = clients.client("ada")
+    await fake.settle()
+    clients.gatewayExited()
+    const stale = fake.waiting[0].land()
+    await fake.settle()
+    assert.equal(stale.closed, true)
+    assert.equal(fake.waiting.length, 2)
+    const fresh = fake.waiting[1].land()
+    assert.equal(await asked, fresh)
+    assert.equal(fresh.closed, false)
+  })
+
+  test("a gateway exit closes every open client, and the next ask connects a new one", async () => {
+    const fake = connector()
+    const clients = personClients(fake.connect)
+    const asked = clients.client("ada")
+    await fake.settle()
+    const old = fake.waiting[0].land()
+    assert.equal(await asked, old)
+    clients.gatewayExited()
+    assert.equal(old.closed, true)
+    const again = clients.client("ada")
+    await fake.settle()
+    const fresh = fake.waiting[1].land()
+    assert.equal(await again, fresh)
+  })
+
+  test("the stop closes open clients, refuses new asks, waits for a connect in flight and closes it when it lands", async () => {
+    const fake = connector()
+    const clients = personClients(fake.connect)
+    const open = clients.client("ada")
+    await fake.settle()
+    const held = fake.waiting[0].land()
+    await open
+    const late = clients.client("bob")
+    await fake.settle()
+    let stopped = false
+    const stopping = clients.stop().then(() => {
+      stopped = true
+    })
+    assert.equal(held.closed, true)
+    await assert.rejects(clients.client("ada"), WorldStopping)
+    await fake.settle()
+    assert.equal(stopped, false)
+    const landed = fake.waiting[1].land()
+    await stopping
+    assert.equal(landed.closed, true)
+    await assert.rejects(late, WorldStopping)
+  })
+
+  test("a failed connect is forgotten, so the next ask connects again", async () => {
+    const fake = connector()
+    const clients = personClients(fake.connect)
+    const failed = clients.client("ada")
+    await fake.settle()
+    fake.waiting[0].fail(new Error("refused"))
+    await assert.rejects(failed, /refused/)
+    const again = clients.client("ada")
+    await fake.settle()
+    assert.equal(fake.waiting.length, 2)
+    const client = fake.waiting[1].land()
+    assert.equal(await again, client)
+  })
+})
