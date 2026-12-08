@@ -266,6 +266,7 @@ pub trait OwnerPhoneReceiverAuthority: Send + Sync {
 
 /// The operation whose policy is being asked. These variants name factual
 /// application operations, not a Rust access verdict or a grant scan.
+#[derive(Clone, Copy, Debug)]
 pub enum OwnerPhoneOperation<'a> {
     /// Current source/session/receiver linkage before exposing a Person subject.
     Linkage,

@@ -45,6 +45,7 @@ import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { radixIndexViolations } from "./architecture/radix-index.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
 import { oldPlaceFailures, readOldPlaceInputs } from "./architecture/eval-old-places.mjs"
+import { evalBuildFailures } from "./architecture/eval-build.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -590,6 +591,10 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     .split("\n")
     .filter((file) => file && existsSync(join(root, file)))
   for (const failure of oldPlaceFailures(readOldPlaceInputs(root, files)))
+    failures.push(failure)
+  for (const failure of evalBuildFailures(files, (path) =>
+    readFileSync(join(root, path), "utf8"),
+  ))
     failures.push(failure)
 }
 

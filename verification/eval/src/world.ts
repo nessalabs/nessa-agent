@@ -5,7 +5,9 @@ import { join } from "node:path"
 import type {
   AgentHandle,
   AgentLaunch,
+  Build,
   Capability,
+  ClientGateway,
   ClockHandle,
   Faults,
   GatewayServer,
@@ -13,15 +15,23 @@ import type {
   ProcessSpec,
   WindowEngine,
   World as WorldApi,
+  WarpKind,
   WorldOptions,
   WorldReport,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 import { AGENT_MODELS, agentHandle, agentLaunches, checkAgents } from "./agents.ts"
+import { startCanary, type Canary } from "./canary.ts"
+import { acknowledging, simClock } from "./clock.ts"
+import { createControl, type Control } from "./control.ts"
+import { startFaultProxy, type RunningProxy } from "./fault-proxy.ts"
 import { chaos } from "./chaos.ts"
 import {
   detect,
+  type EvalFeature,
   missing,
+  warpClash,
+  registry,
   systemCapabilityEnv,
   type CapabilityEnv,
 } from "./capabilities.ts"
@@ -114,6 +124,7 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   )
     needs.push("world.hosted")
   if (options.clock?.kind === "sim") needs.push("clock.warp.monotonic")
+  if (options.clock?.kind === "sim" && options.clock.jitter) needs.push("clock.jitter")
   if (options.metrics) needs.push("metrics")
   if (options.records && options.records.length > 0) needs.push("records.read")
   if (options.gateway)
@@ -121,17 +132,74 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   return [...new Set(needs)]
 }
 
-const notReached = (capability: Capability) => async (): Promise<never> => {
-  throw new NotReachedError([capability])
+export function evalFeatures(needs: readonly Capability[]): readonly EvalFeature[] {
+  return [
+    ...new Set(
+      needs.flatMap((need) => {
+        const feature = registry[need].evalFeature
+        return feature === undefined ? [] : [feature]
+      }),
+    ),
+  ]
+}
+
+export function builtAs(env: CapabilityEnv, build: Build): CapabilityEnv {
+  return build === "eval"
+    ? { ...env, gatewayBinary: () => env.gatewayBinary("eval") }
+    : env
+}
+
+export function buildFor(needs: readonly Capability[]): Build {
+  return evalFeatures(needs).length > 0 ? "eval" : "stress"
+}
+
+async function changeFaults(
+  control: Control,
+  change: (current: Readonly<Record<string, unknown>>) => Record<string, unknown>,
+): Promise<void> {
+  const faults = control.faults(change)
+  await control.everyone({ clock: control.applied().clock, faults })
+}
+
+const undeclared = (capability: Capability) => async (): Promise<never> => {
+  throw new UndeclaredError(capability)
+}
+
+function without(name: string) {
+  return (current: Readonly<Record<string, unknown>>) =>
+    Object.fromEntries(Object.entries(current).filter(([key]) => key !== name))
+}
+
+const WARP_NEED: Readonly<Record<WarpKind, Capability>> = {
+  monotonic: "clock.warp.monotonic",
+  wall: "clock.warp.wall",
+}
+
+export function gatedClock(
+  clock: ClockHandle,
+  needs: readonly Capability[],
+): ClockHandle {
+  const warps = clock.warps.filter((kind) => needs.includes(WARP_NEED[kind]))
+  return {
+    kind: clock.kind,
+    warps,
+    warp: async (kind, ms) => {
+      if (!warps.includes(kind)) throw new UndeclaredError(WARP_NEED[kind])
+      await clock.warp(kind, ms)
+    },
+    bridge: async (page) => {
+      if (!needs.includes("clock.window")) throw new UndeclaredError("clock.window")
+      await clock.bridge(page)
+    },
+  }
 }
 
 function realClock(): ClockHandle {
   return {
     kind: "real",
+    warps: [],
     warp: async (kind) => {
-      throw new NotReachedError([
-        kind === "wall" ? "clock.warp.wall" : "clock.warp.monotonic",
-      ])
+      throw new UndeclaredError(WARP_NEED[kind])
     },
     bridge: async () => {},
   }
@@ -163,6 +231,10 @@ export function checkDeclaration(options: WorldOptions): void {
   const gateway = options.gateway !== undefined
   if (options.records && options.records.length > 0 && !gateway)
     throw new Error("record sources read a gateway, and the world starts none")
+  if (options.needs.includes("fault.proxy") && !gateway)
+    throw new Error(
+      "the fault proxy stands in front of a gateway, and the world starts none",
+    )
   if (!gateway && impliedNeeds(options).some((need) => need.startsWith("world.window.")))
     throw new Error("a window opens on a gateway, and the world starts none")
   if (Object.keys(options.agents ?? {}).length > 0 && !gateway)
@@ -175,15 +247,23 @@ export async function startWorld(
   options: WorldOptions,
   dependencies: WorldDependencies = systemWorldDependencies(),
 ): Promise<OwnedWorld> {
-  const present = detect(dependencies.capabilities)
   checkDeclaration(options)
   const needs = impliedNeeds(options)
+  const build = buildFor(needs)
+  const present = detect(builtAs(dependencies.capabilities, build))
+  const absent = missing(needs, present)
+  if (absent.length > 0) throw new NotReachedError(absent)
+  const clash = warpClash(needs)
+  if (clash !== undefined) throw new NotReachedError(clash.warps, clash.reason)
+  if (options.clock?.kind === "sim" && options.clock.reaches !== "gateway")
+    throw new NotReachedError(
+      [],
+      `a warp reaches the gateway only: agents and windows do not acknowledge it yet (reaches: ${options.clock.reaches})`,
+    )
   const engines = WINDOW_ENGINES.filter((engine) =>
     needs.includes(`world.window.${engine}`),
   )
   const specs = options.gateway ? defaultPeople(options.people) : (options.people ?? {})
-  const absent = missing(needs, present)
-  if (absent.length > 0) throw new NotReachedError(absent)
   const executables = new Map(
     engines.map((engine): [WindowEngine, string] => {
       const found = dependencies.capabilities.browserExecutable(engine)
@@ -202,9 +282,18 @@ export async function startWorld(
     graceMs: dependencies.graceMs,
     root,
   })
+  const control = createControl(controlDir, dependencies.timer)
+  if (options.clock?.kind === "sim" && options.clock.jitter) {
+    const jitter = options.clock.jitter
+    control.faults((current) => ({ ...current, jitter }))
+  }
   let prepared: PreparedHarness | undefined
+  let proxy: RunningProxy | undefined
+  let canary: Canary | undefined
   const release = async () => {
     try {
+      await proxy?.close()
+      await canary?.close()
       await prepared?.dispose()
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -225,14 +314,32 @@ export async function startWorld(
     prepared = await options.gateway?.prepare({
       worldId: id,
       controlDir,
+      build,
       ...(launches.length > 0 ? { agents: launches } : {}),
       ...(engines.length > 0 ? { webWindow: dependencies.capabilities.webWindow() } : {}),
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
     })
+    if (prepared && needs.includes("fault.proxy")) {
+      const target = new URL(prepared.gateway.url)
+      proxy = await startFaultProxy(
+        { host: target.hostname, port: Number(target.port) },
+        dependencies.timer,
+      )
+    }
+    if (needs.includes("effects.canary"))
+      canary = await startCanary(root, join(controlDir, "effects.jsonl"))
   } catch (error) {
     await release()
     throw error
   }
+  const gateway: ClientGateway | undefined = prepared && {
+    ...prepared.gateway,
+    clientUrl: proxy?.url ?? prepared.gateway.url,
+  }
+  const features = evalFeatures(needs)
+  const processes = (prepared?.processes ?? []).map((spec) =>
+    spec.acknowledges ? acknowledging(spec, control, features) : spec,
+  )
   let records = noRecords
   try {
     const harness = prepared
@@ -245,6 +352,7 @@ export async function startWorld(
     await release()
     throw error
   }
+  let flagsSet: readonly string[] = []
   const gatewayProcess = prepared?.command?.process
   const windowSpecs: ProcessSpec[] = engines.map((engine: WindowEngine) =>
     browserProcess({
@@ -260,7 +368,7 @@ export async function startWorld(
   const opened = openWindows(controlDir)
   const crowd = createPeople({
     worldId: id,
-    gateway: prepared?.gateway,
+    gateway: gateway && { ...gateway, url: gateway.clientUrl },
     specs,
     windows: opened,
     engines,
@@ -333,17 +441,48 @@ export async function startWorld(
     return name
   }
   const faults: Faults = {
-    proxy: {
-      delay: notReached("fault.proxy"),
-      stall: notReached("fault.proxy"),
-      drop: notReached("fault.proxy"),
-      heal: notReached("fault.proxy"),
+    proxy: proxy?.controls ?? {
+      delay: undeclared("fault.proxy"),
+      stall: undeclared("fault.proxy"),
+      drop: undeclared("fault.proxy"),
+      heal: undeclared("fault.proxy"),
     },
-    slowStore: {
-      set: notReached("fault.slowStore"),
-      clear: notReached("fault.slowStore"),
-    },
-    flags: { set: notReached("fault.flags"), clear: notReached("fault.flags") },
+    slowStore: needs.includes("fault.slowStore")
+      ? {
+          set: ({ seed, maxMs }) =>
+            changeFaults(control, (current) => ({
+              ...current,
+              slowStore: { seed, maxMs },
+            })),
+          clear: () => changeFaults(control, without("slowStore")),
+        }
+      : { set: undeclared("fault.slowStore"), clear: undeclared("fault.slowStore") },
+    jitter: needs.includes("clock.jitter")
+      ? {
+          set: (jitter) => changeFaults(control, (current) => ({ ...current, jitter })),
+          clear: () => changeFaults(control, without("jitter")),
+        }
+      : { set: undeclared("clock.jitter"), clear: undeclared("clock.jitter") },
+    flags: needs.includes("fault.flags")
+      ? {
+          set: async (flags) => {
+            try {
+              await changeFaults(control, (current) => ({
+                ...current,
+                flags: [...flags],
+              }))
+              flagsSet = [...flags]
+            } catch (error) {
+              await changeFaults(control, (current) => ({ ...current, flags: flagsSet }))
+              throw error
+            }
+          },
+          clear: async () => {
+            await changeFaults(control, without("flags"))
+            flagsSet = []
+          },
+        }
+      : { set: undeclared("fault.flags"), clear: undeclared("fault.flags") },
     processes: () =>
       supervisor
         .names()
@@ -357,15 +496,22 @@ export async function startWorld(
     controlDir,
     root,
     supervisor,
-    gateway: prepared?.gateway,
+    gateway,
     server,
     records: createRecordReader(records),
-    effects: present("effects.canary")
-      ? effectsFile(join(controlDir, "effects.jsonl"))
+    effects: canary
+      ? effectsFile(join(controlDir, "effects.jsonl"), {
+          endpoints: { mcpUrl: canary.mcpUrl, watched: canary.watched },
+          scan: canary.scan,
+        })
       : NO_EFFECTS,
-    metrics: { sample: notReached("metrics") },
+    metrics: { sample: undeclared("metrics") },
     faults,
-    clock: realClock(),
+    clock: needs.some(
+      (need) => need === "clock.warp.monotonic" || need === "clock.warp.wall",
+    )
+      ? gatedClock(simClock(control), needs)
+      : realClock(),
     chaos: options.chaos ?? chaos.quiet(),
     person(name) {
       if (!Object.hasOwn(people, name))
@@ -404,7 +550,7 @@ export async function startWorld(
   active.add(world)
   let started: boolean
   try {
-    started = await supervisor.start([...(prepared?.processes ?? []), ...windowSpecs])
+    started = await supervisor.start([...processes, ...windowSpecs])
   } catch (error) {
     await world.stop()
     throw error

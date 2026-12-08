@@ -129,7 +129,7 @@ impl Default for TokioTimer {
 #[cfg(feature = "runtime")]
 impl Timer for TokioTimer {
     fn now(&self) -> Moment {
-        Moment::from_origin(clock::now() - self.origin)
+        Moment::from_origin(clock::now().saturating_duration_since(self.origin))
     }
 
     fn sleep_until(&self, deadline: Moment) -> Sleep {

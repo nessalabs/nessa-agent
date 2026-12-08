@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
-import { NotReachedError } from "./api.ts"
+import { UndeclaredError } from "./api.ts"
 import { agentHandle, checkAgents } from "./agents.ts"
 
 const control = mkdtempSync(join(tmpdir(), "eval-agents-"))
@@ -46,8 +46,7 @@ describe("agent handles over the mock's control folder", () => {
   })
 
   test("adversarial and hold a check did not declare are its mistake, not not reached; declared, adversarial merges into faults.json", async () => {
-    const plain = (error: unknown) =>
-      !(error instanceof NotReachedError) && /declare needs/.test(String(error))
+    const plain = (error: unknown) => error instanceof UndeclaredError
     const undeclared = await agentHandle(launch, () => false)
     await assert.rejects(undeclared.adversarial({ kind: "exfiltrate" }), plain)
     await assert.rejects(undeclared.holdTool("Read"), plain)

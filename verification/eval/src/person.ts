@@ -35,7 +35,7 @@ export function defaultPeople(
 
 let clientPackage: Promise<typeof import("@nessa/client")> | undefined
 
-async function loadClient() {
+export async function loadClient() {
   clientPackage ??= (async () => {
     const { register } = await import("tsx/esm/api")
     register()

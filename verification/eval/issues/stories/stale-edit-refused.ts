@@ -31,6 +31,7 @@ export default story(
           }),
         )
         assert.equal(edit?.code, "issue_stale")
+        assert.equal(edit?.details, undefined, "a stale refusal carries details")
         const park = await refusal(
           second.issues.setStatus({
             issue: opened.issueId,

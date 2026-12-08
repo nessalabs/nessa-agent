@@ -61,13 +61,9 @@ export const TENANT_GLOBALS = {
     ),
   },
   "crates/nessa-conversation/src/infrastructure/permission_rules/cedar/evaluator.rs": {
-    BUNDLE: fixed(
-      "LazyLock<Result<Bundle, PermissionRuleUnavailable>>",
-      "the permission policy bundle, compiled in",
-    ),
-    RULE_SETS: cache(
-      "LazyLock<RuleSets>",
-      "the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
+    SHIPPED: cache(
+      "LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>>",
+      "the permission policy bundle, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
   "crates/nessa-conversation/src/infrastructure/store/grant_database.rs": {
@@ -94,6 +90,13 @@ export const TENANT_GLOBALS = {
       "OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
       "the tool server's skill text, compiled in",
     ),
+  },
+  "crates/nessa-eval-control/src/control.rs": {
+    LIVE: fixed(
+      "Mutex<Option<Arc<Live>>>",
+      "the faults the eval world set for this process, written only by its one control reader; empty in every build without active",
+    ),
+    STATEMENTS: numbers("AtomicU64", "draws each slowed store statement's delay apart"),
   },
   "crates/nessa-gateway/src/agents/infrastructure/agent_credentials.rs": {
     ITEMS: fixed(
@@ -267,6 +270,17 @@ export const TENANT_GLOBALS = {
       "Cell<Option<(TraceId, SpanId)>>",
       "per thread, the ids of the span being started; set and taken inside one call",
     ),
+  },
+  "crates/nessa-timer/src/clock/sim.rs": {
+    OFFSETS: fixed(
+      "LazyLock<watch::Sender<Offsets>>",
+      "the sim clock's warp offsets, one clock per process as the real clock is; only the eval control reader moves them, and only an eval build has them",
+    ),
+    JITTER: fixed(
+      "Mutex<Option<Jitter>>",
+      "the eval world's seeded sleep stretch for the whole process; eval builds only",
+    ),
+    DRAWS: numbers("AtomicU64", "draws each sim sleep's stretch apart"),
   },
 }
 

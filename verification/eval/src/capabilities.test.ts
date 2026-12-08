@@ -1,26 +1,31 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
 import type { Capability, HarnessVariant } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 import {
   absences,
   agentAbsence,
   capabilityNames,
   cargoMetadataRun,
+  CLOCK_BOUND,
+  EVERY_WORLD,
   detect,
+  isCapability,
   linkedWorkspaceCrates,
   missing,
   registry,
   WIRED_BY_WORLD,
   repoRoot,
+  warpClash,
   type CapabilityEnv,
   type Lookup,
 } from "./capabilities.ts"
 import type { ProcessPort } from "./process.ts"
 import { AGENT_HANDLES } from "./agents.ts"
-import { bridgePresent } from "./layout.ts"
+import { bridgePresent, CLOCK_CLEAN } from "./layout.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
 import { impliedNeeds, startWorld } from "./world.ts"
@@ -33,6 +38,7 @@ function fakeEnv(
   files: Files = {},
   options: {
     gateway?: boolean
+    evalGateway?: boolean
     mockAgents?: string
     metadata?: Lookup
     onMetadata?: () => void
@@ -44,10 +50,13 @@ function fakeEnv(
   return {
     repoRoot: root,
     platform: "linux",
-    gatewayBinary: () => ({
-      path: "/repo/target/debug/nessa",
-      found: options.gateway === true,
-    }),
+    gatewayBinary: (build = "stress") =>
+      build === "eval"
+        ? {
+            path: "/repo/target/eval-binary/debug/nessa",
+            found: options.evalGateway === true,
+          }
+        : { path: "/repo/target/debug/nessa", found: options.gateway === true },
     exists: (path: string) =>
       has(path) || Object.keys(files).some((file) => file.startsWith(`${path}/`)),
     readText: (path) => (has(path) ? files[path] : undefined),
@@ -231,6 +240,7 @@ describe("capability registry", () => {
   test("clock warps need a filled sim-clock feature and every crate the world's binary links marked", () => {
     const filled = {
       "/repo/crates/nessa-timer/Cargo.toml": '[features]\nsim-clock = ["dep:tokio"]\n',
+      "/repo/crates/nessa-timer/src/clock/sim.rs": "",
     }
     const graph = metadata([
       {
@@ -254,27 +264,60 @@ describe("capability registry", () => {
       absences(
         fakeEnv(
           { ...filled, ...marked(names), ...extra },
-          { metadata: found, onMetadata: () => (runs += 1) },
+          {
+            metadata: found,
+            onMetadata: () => (runs += 1),
+            gateway: true,
+            evalGateway: true,
+          },
         ),
       )
     assert.equal(why(["nessa-timer", "nessa-server"])("clock.warp.monotonic"), undefined)
+    assert.match(
+      absences(
+        fakeEnv(
+          { ...filled, ...marked(["nessa-timer", "nessa-server"]) },
+          { metadata: graph, gateway: true },
+        ),
+      )("clock.warp.monotonic") ?? "",
+      /^no eval binary at \/repo\/target\/eval-binary\/debug\/nessa/,
+    )
     assert.equal(
       why(["nessa-server"])("clock.warp.monotonic"),
-      "crates nessa-server links are not marked in verification/eval/clock-clean: nessa-timer",
+      "crates nessa-server links are neither marked in verification/eval/clock-clean nor bound in CLOCK_BOUND: nessa-timer",
+    )
+    const bound = metadata([
+      {
+        name: "nessa-server",
+        deps: [
+          { name: "nessa-timer", kind: null },
+          { name: "nessa-postgres", kind: null },
+        ],
+      },
+      { name: "nessa-timer" },
+      { name: "nessa-postgres" },
+    ])
+    assert.equal(
+      why(["nessa-timer", "nessa-server"], {}, bound)("clock.warp.monotonic"),
+      undefined,
     )
     assert.equal(
       why(["nessa-timer", "nessa-server"], {
-        "/repo/crates/nessa-timer/Cargo.toml": "[features]\nsim-clock = []\n",
+        "/repo/crates/nessa-timer/Cargo.toml": "[features]\nruntime = []\n",
       })("clock.warp.monotonic"),
-      "the sim-clock feature of nessa-timer is empty",
+      "nessa-timer has no sim clock (the sim-clock feature and src/clock/sim.rs)",
     )
     assert.equal(
       why(
         [],
         {},
         { error: "cargo metadata exited with 101: no Cargo.toml" },
-      )("clock.warp.wall"),
+      )("clock.warp.monotonic"),
       "cargo metadata exited with 101: no Cargo.toml",
+    )
+    assert.match(
+      why(["nessa-timer", "nessa-server"])("clock.warp.wall") ?? "",
+      /^a wall warp cannot move what nessa-model-egress reads .* in every world$/,
     )
     assert.deepEqual(linkedWorkspaceCrates("{}"), {
       error: "cargo metadata printed no package graph",
@@ -287,6 +330,59 @@ describe("capability registry", () => {
     once("clock.warp.monotonic")
     once("clock.warp.monotonic")
     assert.equal(runs, 1)
+  })
+
+  test("[EVALWORLD-015|test|warp-refused-where-a-bound-crate-runs] a warp is refused only beside a capability that runs a crate whose time it cannot move", () => {
+    assert.equal(
+      warpClash(["world.local", "agent.mock", "clock.warp.monotonic"]),
+      undefined,
+    )
+    assert.equal(warpClash(["world.sandbox.root", "clock.warp.monotonic"]), undefined)
+    assert.equal(warpClash(["world.postgres", "clock.real"]), undefined)
+    const sandbox = warpClash(["world.sandbox.root", "clock.warp.wall"])
+    assert.deepEqual(sandbox?.warps, ["clock.warp.wall"])
+    assert.match(
+      sandbox?.reason ?? "",
+      /^nessa-sandbox reads .*clock\.warp\.wall cannot move, and world\.sandbox\.root runs it$/,
+    )
+    const postgres = warpClash(["world.pair", "clock.warp.monotonic"])
+    assert.deepEqual(postgres?.warps, ["clock.warp.monotonic"])
+    assert.match(
+      postgres?.reason ?? "",
+      /^nessa-postgres reads .*clock\.warp\.monotonic cannot move, and world\.pair runs it$/,
+    )
+  })
+
+  test("every crate bound in CLOCK_BOUND is one the time scanner still finds a read in, and none is marked clean", () => {
+    const report = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [join(repoRoot, "verification/eval/census/time-sources.mjs"), "--json"],
+        {
+          encoding: "utf8",
+        },
+      ),
+    ) as {
+      readonly clean: readonly string[]
+      readonly crates: readonly {
+        readonly crate: string
+        readonly findings: readonly unknown[]
+      }[]
+    }
+    const dirty = new Set(
+      report.crates
+        .filter((entry) => entry.findings.length > 0)
+        .map((entry) => entry.crate),
+    )
+    const marked = new Set(readdirSync(join(repoRoot, CLOCK_CLEAN)))
+    const stale = Object.keys(CLOCK_BOUND).filter(
+      (crate) => !dirty.has(crate) || marked.has(crate),
+    )
+    assert.deepEqual(stale, [])
+    for (const bound of Object.values(CLOCK_BOUND))
+      if (bound.reachedBy !== EVERY_WORLD)
+        for (const capability of bound.reachedBy)
+          assert.ok(isCapability(capability), capability)
   })
 
   test("cargo metadata runs through the process adapter, and a failure keeps its stderr", () => {
@@ -413,7 +509,7 @@ describe("a world refuses what it cannot reach", () => {
       assert.deepEqual(await world.stop(), { verdict: "pass", problems: [] })
       await assert.rejects(
         world.clock.warp("monotonic", 1_000),
-        (error) => error instanceof NotReachedError,
+        (error) => error instanceof UndeclaredError,
       )
     },
   )

@@ -17,7 +17,7 @@ import type {
   AgentSpec,
   ModelCall,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 
 export const AGENT_HANDLES = true
 
@@ -112,9 +112,7 @@ export async function agentHandle(
   const { ControlFile } = await mockAgents()
   const at = (file: string) => join(launch.control, file)
   const undeclared = (capability: "agent.adversarial" | "agent.hold"): never => {
-    throw new Error(
-      `${launch.name}: declare needs: ["${capability}"] in the check to use it`,
-    )
+    throw new UndeclaredError(capability)
   }
   return {
     name: launch.name,

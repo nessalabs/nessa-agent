@@ -221,6 +221,7 @@ export function systemProcesses(): ProcessPort {
       const result = spawnSync(command, [...args], {
         env: { ...env, [WORLD_TAG]: tag },
         encoding: "utf8",
+        maxBuffer: 256 * 1024 * 1024,
       })
       if (result.error) return { status: null, stdout: "", stderr: result.error.message }
       return { status: result.status, stdout: result.stdout, stderr: result.stderr }

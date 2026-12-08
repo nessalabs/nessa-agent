@@ -100,7 +100,6 @@ export const cleanScripts = [
   "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
   "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs",
   "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
-  "verification/desktop/scripts/stress-steps/egressBudget.mjs",
   "verification/desktop/scripts/stress-steps/egressFailover.mjs",
   "verification/desktop/scripts/stress-steps/egressLedger.mjs",
   "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",

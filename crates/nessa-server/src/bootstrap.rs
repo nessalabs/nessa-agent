@@ -56,6 +56,14 @@ fn run_protected() -> std::process::ExitCode {
             );
         }
     };
+    #[cfg(feature = "eval")]
+    let _control = match crate::composition::eval_control(matches!(command, Command::Server(_))) {
+        Ok(control) => control,
+        Err(reason) => {
+            tracing::error!(%reason, "eval control");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     let launch = Launch::from_system(&command);
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()

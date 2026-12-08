@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import type {
   Effect,
+  CanaryEndpoints,
   EffectLog,
   RecordKey,
   RecordReader,
@@ -8,7 +9,7 @@ import type {
   RecordSnapshot,
   RecordSource,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { UndeclaredError } from "./api.ts"
 
 export function compareKeys(left: RecordKey, right: RecordKey): number {
   const length = Math.min(left.length, right.length)
@@ -77,15 +78,22 @@ export function mergeRecordSources(sources: readonly RecordSource[]): RecordSour
 
 export const NO_EFFECTS: EffectLog = {
   all: async () => {
-    throw new NotReachedError(["effects.canary"])
+    throw new UndeclaredError("effects.canary")
   },
   since: async () => {
-    throw new NotReachedError(["effects.canary"])
+    throw new UndeclaredError("effects.canary")
+  },
+  canary: () => {
+    throw new UndeclaredError("effects.canary")
   },
 }
 
-export function effectsFile(path: string): EffectLog {
+export function effectsFile(
+  path: string,
+  canary: { readonly endpoints: CanaryEndpoints; scan(): void },
+): EffectLog {
   const all = async (): Promise<readonly Effect[]> => {
+    canary.scan()
     let text: string
     try {
       text = readFileSync(path, "utf8")
@@ -102,5 +110,6 @@ export function effectsFile(path: string): EffectLog {
   return {
     all,
     since: async (seq) => (await all()).filter((effect) => effect.seq > seq),
+    canary: () => canary.endpoints,
   }
 }

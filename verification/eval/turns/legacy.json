@@ -59,7 +59,6 @@
     "scripts/agents/smoke-native-downloads.mjs",
     "scripts/e2e-agent.mjs",
     "scripts/mcp-test-server/live-check.mjs",
-    "scripts/smoke-connect.mjs",
     "scripts/smoke-conversation.mjs",
     "scripts/smoke-install-agent.mjs",
     "verification/agents/golden-capture.mjs",

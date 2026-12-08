@@ -145,3 +145,7 @@ fn server(name: &str) -> Result<Entity, ToolPolicyUnavailable> {
 #[cfg(test)]
 #[path = "../../../../tests/conversation/app_call_policy.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../../tests/conversation/app_call_table.rs"]
+mod table;

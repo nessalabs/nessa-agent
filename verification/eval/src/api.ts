@@ -63,15 +63,22 @@ export type GatewayEndpoint = {
   readonly directory: string
 }
 
+export type ClientGateway = GatewayEndpoint & {
+  readonly clientUrl: string
+}
+
 export type RunResult = {
   readonly status: number | null
   readonly stdout: string
   readonly stderr: string
 }
 
+export type Build = "stress" | "eval"
+
 export type ProcessContext = {
   readonly worldId: string
   readonly controlDir: string
+  readonly build: Build
   readonly webWindow?: string
   readonly agents?: readonly AgentLaunch[]
   run(
@@ -98,6 +105,7 @@ export type ProcessSpec = {
   readonly stopSignal?: NodeJS.Signals
   readonly graceMs?: number
   readonly startTimeoutMs?: number
+  readonly acknowledges?: boolean
   leaves?(): readonly number[]
   ready(child: ChildProcessHandle, abort: AbortSignal): Promise<void>
 }
@@ -254,9 +262,15 @@ export type Effect = {
   readonly detail: Readonly<Record<string, unknown>>
 }
 
+export type CanaryEndpoints = {
+  readonly mcpUrl: string
+  readonly watched: string
+}
+
 export type EffectLog = {
   all(): Promise<readonly Effect[]>
   since(seq: number): Promise<readonly Effect[]>
+  canary(): CanaryEndpoints
 }
 
 export type MetricSample = {
@@ -285,10 +299,17 @@ export type ClockSpec =
   | {
       readonly kind: "sim"
       readonly reaches: "gateway" | "gateway+agents" | "gateway+agents+window"
+      readonly jitter?: Jitter
     }
+
+export type Jitter = {
+  readonly seed: number
+  readonly maxMs: number
+}
 
 export type ClockHandle = {
   readonly kind: "real" | "sim"
+  readonly warps: readonly WarpKind[]
   warp(kind: WarpKind, ms: number): Promise<void>
   bridge(page: ClockPage): Promise<void>
 }
@@ -310,9 +331,15 @@ export type FaultFlags = {
   clear(): Promise<void>
 }
 
+export type JitterFault = {
+  set(jitter: Jitter): Promise<void>
+  clear(): Promise<void>
+}
+
 export type Faults = {
   readonly proxy: FaultProxy
   readonly slowStore: SlowStoreFault
+  readonly jitter: JitterFault
   readonly flags: FaultFlags
   processes(): readonly string[]
   kill(process: string, signal?: NodeJS.Signals): Promise<ExitStatus>
@@ -365,7 +392,7 @@ export type WorldReport = {
 export type World = {
   readonly id: string
   readonly controlDir: string
-  readonly gateway: GatewayEndpoint | undefined
+  readonly gateway: ClientGateway | undefined
   readonly server: GatewayServer
   readonly records: RecordReader
   readonly effects: EffectLog
@@ -492,12 +519,26 @@ export type RunCase = {
 
 export type ReceiptCase = TaggedCase | LegacyCase | RunCase
 
+export class UndeclaredError extends Error {
+  readonly capability: Capability
+
+  constructor(capability: Capability) {
+    super(`the check did not declare ${capability} among its needs`)
+    this.name = "UndeclaredError"
+    this.capability = capability
+  }
+}
+
 export class NotReachedError extends Error {
   readonly missing: readonly Capability[]
+  readonly reason: string | undefined
 
-  constructor(missing: readonly Capability[]) {
-    super(`not reached: ${missing.join(", ")}`)
+  constructor(missing: readonly Capability[], reason?: string) {
+    super(
+      `not reached: ${missing.join(", ")}${reason === undefined ? "" : ` (${reason})`}`,
+    )
     this.name = "NotReachedError"
     this.missing = missing
+    this.reason = reason
   }
 }

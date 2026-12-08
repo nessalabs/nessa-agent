@@ -1,0 +1,36 @@
+[package]
+name = "nessa-eval-control"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The one reader of an eval world's control folder in a Rust process: sim clock warps, jitter, slow store and runtime fault flags (docs/design/eval-suite.md, Eval binary). Without `active` every hook is a no-op."
+
+[package.metadata.nessa]
+adapter = true
+
+[features]
+active = ["nessa-timer/sim-clock", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+nessa-timer = { path = "../nessa-timer" }
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+serde_json = "1"
+
+[[bin]]
+name = "eval-clock-fixture"
+path = "src/bin/eval-clock-fixture.rs"
+required-features = ["active"]
+
+[[test]]
+name = "control"
+path = "tests/control.rs"
+required-features = ["active"]
+
+[lints]
+workspace = true

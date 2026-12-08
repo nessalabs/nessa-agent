@@ -136,7 +136,7 @@ describe("a live world", { skip: noGateway }, () => {
       assert.ok(frames.some((frame) => frame.direction === "received"))
       assert.ok(frames.some((frame) => frame.direction === "sent"))
       await agent.queueTurn({ steps: [{ do: "end" }] })
-      await assert.rejects(agent.holdTool("Read"), /declare needs: \["agent.hold"\]/)
+      await assert.rejects(agent.holdTool("Read"), /did not declare agent\.hold/)
     } finally {
       const report = await world.stop()
       assert.deepEqual(report.problems, [])

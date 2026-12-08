@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { createServer } from "node:net"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { RunResult } from "./api.ts"
+import type { Build, RunResult } from "./api.ts"
 
 export const MOCK_AGENT_COMMANDS = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -29,12 +29,19 @@ export function freePort(): Promise<number> {
   })
 }
 
+export const EVAL_BUILD_COMMAND =
+  "CARGO_TARGET_DIR=target/eval-binary cargo build -p nessa-server --features nessa-server/terminals,nessa-server/eval -p nessa-mcp -p nessa-eval-control"
+
 export function gatewayExecutable(
   explicit: string | undefined,
   variables: HostEnvironment,
   repoRoot: string,
+  build: Build = "stress",
 ): string {
-  return explicit ?? variables.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa")
+  if (explicit !== undefined) return explicit
+  return build === "eval"
+    ? (variables.NESSA_EVAL_BINARY ?? join(repoRoot, "target/eval-binary/debug/nessa"))
+    : (variables.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa"))
 }
 
 const KEPT_FROM_HOST = [
