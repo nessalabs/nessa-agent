@@ -4240,6 +4240,7 @@ dependencies = [
  "nessa-mcp-authorization",
  "nessa-model-egress",
  "nessa-peer-gateways",
+ "nessa-policy-table",
  "nessa-projection",
  "nessa-protocol",
  "nessa-sandbox",
