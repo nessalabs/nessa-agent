@@ -30,7 +30,14 @@ export default story(
       each.status === "rejected" ? [each.reason as unknown] : [],
     )
     assert.equal(saved.length, 1, "exactly one rename is saved")
-    assert.deepEqual(refused.map(groupRefusal), ["revision_conflict"])
+    assert.deepEqual(
+      refused.map((error) => {
+        const code = groupRefusal(error)
+        if (code === undefined) throw error
+        return code
+      }),
+      ["revision_conflict"],
+    )
     const [conflict] = refused
     assert.ok(conflict instanceof NessaRpcError)
     const named = (conflict.details as { revision?: number } | undefined)?.revision

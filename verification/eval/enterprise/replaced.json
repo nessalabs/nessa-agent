@@ -10,6 +10,11 @@
           "tier": "pr"
         },
         {
+          "rule": "BUDGET-001",
+          "scenario": "request-id-names-one-command",
+          "tier": "pr"
+        },
+        {
           "rule": "BUDGET-002",
           "scenario": "live-team-or-active-person",
           "tier": "pr"

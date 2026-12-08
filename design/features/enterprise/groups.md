@@ -52,9 +52,9 @@ Source: [Change an organization's groups](../../../docs/state/services/auth/auth
 
 ## Verification
 
-- `verification/eval/enterprise/stories/groups-two-admins.ts`
+- `verification/eval/enterprise/stories/groups-two-admins.ts` (not reached until `world.hosted`)
 - `verification/eval/enterprise/stories/groups-two-edits.ts`
 - `verification/eval/enterprise/stories/groups-delete.ts`
-- `verification/eval/enterprise/stories/groups-delete-empty.ts`
+- `verification/eval/enterprise/stories/groups-delete-empty.ts` (not reached until `agent.mock`)
 - `verification/eval/enterprise/stories/groups-members.ts`
 - Registry tests: `crates/nessa-auth/src/adapters/local/registry/groups_tests.rs`.

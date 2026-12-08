@@ -279,6 +279,8 @@ const world = await World.start({
   run and closes it when the gateway exits, so after a restart a check asks
   `client()` again; a connect that lands after the exit is closed, never handed
   out ([Eval person clients](../state/services/tooling/person-clients.md)).
+  `nessaClient()` loads the same `@nessa/client` module, for the readers it
+  exports beside the client (`groupRefusal`, `budgetRefusal`, `NessaRpcError`).
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
   its own browser context, signed in through the one-time link

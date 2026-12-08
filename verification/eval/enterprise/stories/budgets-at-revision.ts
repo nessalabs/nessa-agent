@@ -21,22 +21,13 @@ export default story(
     const read = await admin.budgets.list()
     const set = await admin.budgets.set("set", read.revision, scope, "day", 2_500_000)
     assert.equal(set.revision, read.revision + 1)
-    const retried = await admin.budgets.set("set", read.revision, scope, "day", 2_500_000)
-    assert.equal(retried.revision, set.revision, "a retry answers its first result")
-    assert.equal(
-      await refused(
-        admin.budgets.set("set", set.revision, scope, "day", 1),
-        budgetRefusal,
-      ),
-      "invalid_request",
-      "a request id reused for another change is refused",
-    )
     assert.equal(
       await refused(
         admin.budgets.set("stale", read.revision, scope, "month", 1),
         budgetRefusal,
       ),
       "revision_conflict",
+      "a change from a revision already passed is refused",
     )
     const listed = await admin.budgets.list()
     const mine = listed.limits.filter(
