@@ -30,7 +30,7 @@ import {
   UsageError,
   verdictOf,
 } from "./cli.mjs"
-import { argsForCheck, ownsPreview } from "./run-all-args.mjs"
+import { argsForCheck, ownsPreview, runAllRegistry } from "./run-all-args.mjs"
 
 const require = createRequire(import.meta.url)
 
@@ -378,17 +378,10 @@ describe("run-all's sum", () => {
     }
   })
 
-  it("recognizes the clock check by --only name and leaves it out of production previews", async () => {
-    const { register } = await import("tsx/esm/api")
-    register()
-    const { readLegacyLists, runAllChecks } = await import(
-      new URL("../../../eval/legacy/lists.ts", import.meta.url).href
-    )
-    const functional = runAllChecks(
-      readLegacyLists(fileURLToPath(new URL("../../../eval", import.meta.url))),
-    ).filter((check) => check !== "perf-budget")
+  it("recognizes the clock check by --only name and leaves it out of production previews", () => {
+    const { all, functional } = runAllRegistry()
     assert.deepEqual(
-      chosen("clock-snapshots", functional, (value) => value.split(",").filter(Boolean)),
+      chosen("clock-snapshots", all, (value) => value.split(",").filter(Boolean)),
       ["clock-snapshots"],
     )
 

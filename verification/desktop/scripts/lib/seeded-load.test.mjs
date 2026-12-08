@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { it } from "node:test"
-import { fileURLToPath } from "node:url"
+
+import { runAllRegistry } from "./run-all-args.mjs"
 
 import { seededLoadSpec, seededSearch } from "./seeded-load.mjs"
 
@@ -31,15 +32,8 @@ it("the page parser accepts that query", async () => {
   })
 })
 
-it("run-all does not run workspace-load", async () => {
-  const { register } = await import("tsx/esm/api")
-  register()
-  const { readLegacyLists, runAllChecks } = await import(
-    new URL("../../../eval/legacy/lists.ts", import.meta.url).href
-  )
-  const checks = runAllChecks(
-    readLegacyLists(fileURLToPath(new URL("../../../eval", import.meta.url))),
-  )
-  assert.ok(checks.includes("perf-budget"))
-  assert.equal(checks.includes("workspace-load"), false)
+it("run-all does not run workspace-load", () => {
+  const { all } = runAllRegistry()
+  assert.ok(all.includes("perf-budget"))
+  assert.equal(all.includes("workspace-load"), false)
 })
