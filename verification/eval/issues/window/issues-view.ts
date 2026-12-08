@@ -38,6 +38,29 @@ export async function openTasks(page: Page): Promise<void> {
   })
 }
 
+export async function openProjectTasks(page: Page): Promise<void> {
+  await chooseLayout(page, "Issues")
+  await page
+    .locator(".issues-side [aria-labelledby='issues-side-projects'] [data-row]")
+    .first()
+    .click({ timeout: 15_000 })
+  await page.locator(".project-page").waitFor({ timeout: 10_000 })
+  const tasks = page.locator(".project-page .issues-view[data-project]")
+  if ((await tasks.count()) === 0) {
+    await page.getByRole("button", { name: "New tab", exact: true }).click()
+    await page
+      .locator(".project-new-tab-tile", {
+        has: page.locator(".project-new-tab-tile-label", { hasText: /^Tasks$/ }),
+      })
+      .click()
+  }
+  const back = page.locator(".project-page [aria-label='Back to the tasks']")
+  if (await back.isVisible()) await back.click()
+  await page
+    .locator(".project-page .issues-view[data-project][data-phase='live']")
+    .waitFor({ timeout: 30_000 })
+}
+
 export async function showBoard(page: Page): Promise<void> {
   await page.getByRole("tab", { name: /^All/ }).click()
   await page.getByRole("button", { name: "Board", exact: true }).click()
@@ -64,7 +87,7 @@ export async function settledIn(
 ): Promise<void> {
   await page.waitForFunction(
     ({ title, status }) => {
-      const found = [...document.querySelectorAll(".issue-card")].find((each) =>
+      const found = Array.from(document.querySelectorAll(".issue-card")).find((each) =>
         each.textContent?.includes(title),
       )
       return (
