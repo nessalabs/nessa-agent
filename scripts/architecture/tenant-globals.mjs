@@ -105,12 +105,6 @@ export const TENANT_GLOBALS = {
       "the tool server's skill text, compiled in",
     ),
   },
-  "crates/nessa-gateway/src/agents/infrastructure/accounts/mod.rs": {
-    UPGRADES: fixed(
-      "[Upgrade; 1]",
-      "the agent accounts store's upgrade steps, compiled in",
-    ),
-  },
   "crates/nessa-gateway/src/agents/infrastructure/agent_credentials.rs": {
     ITEMS: fixed(
       "LazyLock<CredentialItems>",

@@ -49,6 +49,8 @@ pub enum AccountManagement {
     Choose,
     /// Sign it in: set its key, or get the command that signs it in.
     SignIn,
+    /// Remove it, folder or key and row.
+    Remove,
 }
 
 impl AccountManagement {
@@ -59,6 +61,7 @@ impl AccountManagement {
             Self::Rename => "rename",
             Self::Choose => "choose",
             Self::SignIn => "signIn",
+            Self::Remove => "remove",
         }
     }
 }

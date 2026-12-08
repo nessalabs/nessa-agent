@@ -60,6 +60,13 @@ export type AgentAccountsApi = {
    * gateway with no program for the agent refuses agent_not_installed.
    */
   signInCommand(agent: string, id: string): Promise<AgentAccountSignInCommandResult>
+  /**
+   * Remove the caller's own account at the revision they read. It is
+   * answered `removing` at once; chats on it are stopped, its sign-out runs,
+   * then its folder or key and its row go, and the next list no longer has
+   * it. A retry on an account being removed answers it as it is.
+   */
+  remove(agent: string, id: string, expectedRevision: number): Promise<AgentAccount>
 }
 
 export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
@@ -100,5 +107,11 @@ export function createAgentAccountsApi(port: RpcRequester): AgentAccountsApi {
         agent,
         id,
       })) as AgentAccountSignInCommandResult,
+    remove: async (agent, id, expectedRevision) =>
+      (await session.request(ProductMethod.AgentAccountRemove, {
+        agent,
+        id,
+        expectedRevision,
+      })) as AgentAccount,
   }
 }

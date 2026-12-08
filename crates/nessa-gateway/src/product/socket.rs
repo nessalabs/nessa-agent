@@ -2906,7 +2906,8 @@ async fn dispatch_authorized(
         | ProductMethod::AgentAccountRename
         | ProductMethod::AgentAccountSetDefault
         | ProductMethod::AgentAccountSetKey
-        | ProductMethod::AgentAccountSignInCommand => {
+        | ProductMethod::AgentAccountSignInCommand
+        | ProductMethod::AgentAccountRemove => {
             super::agent_accounts::dispatch(state, session, frame).await
         }
         ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
@@ -10125,6 +10126,68 @@ mod tests {
                     "{params}"
                 );
             }
+        }
+
+        #[tokio::test]
+        async fn a_member_removes_their_own_account_answered_removing_then_gone() {
+            let directory = tempfile::tempdir().unwrap();
+            let state = state_with(
+                directory.path(),
+                MembershipRole::Member,
+                &["server.read", "conversation.write"],
+                Arc::new(Keys::default()),
+            );
+            let made = call(
+                &state,
+                "agentAccount.add",
+                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
+            )
+            .await
+            .unwrap();
+            let id = made["id"].as_str().unwrap().to_owned();
+            let refused = [
+                (
+                    json!({ "agent": "codex", "id": id, "expectedRevision": 99 }),
+                    "revision_conflict",
+                ),
+                (
+                    json!({ "agent": "codex", "id": "default", "expectedRevision": 0 }),
+                    "forbidden",
+                ),
+                (
+                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz", "expectedRevision": 1 }),
+                    "account_not_found",
+                ),
+            ];
+            for (params, code) in refused {
+                assert_eq!(
+                    call(&state, "agentAccount.remove", params.clone()).await,
+                    Err(code.into()),
+                    "{params}"
+                );
+            }
+            let removing = call(
+                &state,
+                "agentAccount.remove",
+                json!({ "agent": "codex", "id": id, "expectedRevision": made["revision"] }),
+            )
+            .await
+            .unwrap();
+            assert_eq!(removing["state"], "removing");
+            assert_eq!(removing["revision"], made["revision"].as_u64().unwrap() + 1);
+            for _ in 0..200 {
+                let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
+                if listed["accounts"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|account| account["id"] != id.as_str())
+                {
+                    return;
+                }
+                nessa_timer::clock::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            panic!("the removed account is still listed");
         }
 
         #[tokio::test]

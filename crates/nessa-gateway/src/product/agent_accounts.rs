@@ -4,6 +4,8 @@
 //! ```text
 //! agentAccount.list | add | rename | setDefault ──▶ AgentAccounts ──▶ rows, folders
 //! agentAccount.setKey ──▶ AgentAccounts::set_key ──▶ keychain item, then row
+//! agentAccount.remove ──▶ AgentAccounts::remove ──▶ row removing, answered
+//!                     ──▶ AgentAccounts::finish_removal in the background ──▶ row gone
 //! agentAccount.signInCommand ──▶ AgentAccounts::sign_in_command ──▶ program, words, home
 //! ```
 
@@ -18,9 +20,9 @@ use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession}
 use nessa_auth::domain::MembershipRole;
 use nessa_protocol::product::generated::{
     AgentAccount as WireAccount, AgentAccountAddParams, AgentAccountKind, AgentAccountListResult,
-    AgentAccountRenameParams, AgentAccountSetDefaultParams, AgentAccountSetKeyParams,
-    AgentAccountSignIn, AgentAccountSignInCommandParams, AgentAccountSignInCommandResult,
-    AgentAccountState, AgentAccountVariable, EmptyResult,
+    AgentAccountRemoveParams, AgentAccountRenameParams, AgentAccountSetDefaultParams,
+    AgentAccountSetKeyParams, AgentAccountSignIn, AgentAccountSignInCommandParams,
+    AgentAccountSignInCommandResult, AgentAccountState, AgentAccountVariable, EmptyResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::accounts::AgentAccountId;
@@ -201,6 +203,32 @@ pub(super) async fn dispatch(
                     request_id: &params.request_id,
                 })?;
                 let view = accounts.view(&caller, keyed)?;
+                Ok(serde_json::to_value(wire(&view.account, view.is_default)))
+            })
+            .await
+        }
+        "agentAccount.remove" => {
+            let Ok(params) = serde_json::from_value::<AgentAccountRemoveParams>(frame.params)
+            else {
+                return failure(&id, "invalid_request");
+            };
+            let Some((agent, account)) = target(&params.agent, &params.id) else {
+                return failure(&id, "invalid_request");
+            };
+            tokio::task::spawn_blocking(move || {
+                let marked = accounts.remove(&caller, agent, &account, params.expected_revision)?;
+                let finishing = accounts.clone();
+                let removed = account.clone();
+                std::mem::drop(tokio::task::spawn_blocking(move || {
+                    if let Err(error) = finishing.finish_removal(agent, &removed) {
+                        tracing::warn!(
+                            agent = agent.name(),
+                            ?error,
+                            "an account's removal stopped; the next start carries it on"
+                        );
+                    }
+                }));
+                let view = accounts.view(&caller, marked)?;
                 Ok(serde_json::to_value(wire(&view.account, view.is_default)))
             })
             .await

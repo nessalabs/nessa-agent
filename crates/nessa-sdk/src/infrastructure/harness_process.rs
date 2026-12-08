@@ -17,6 +17,8 @@
 #![allow(clippy::disallowed_types)]
 #![deny(missing_docs)]
 
+#[cfg(unix)]
+pub use super::process::spawn_held_std;
 use super::process::{ProcessInput, ProcessOutput, ProcessScope};
 use crate::application::agent_execution::{
     agents::AgentError,

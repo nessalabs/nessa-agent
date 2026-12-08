@@ -293,6 +293,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "agentAccount.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
   "agentAccount.signInCommand": {
     "readOnly": true,
     "destructive": false

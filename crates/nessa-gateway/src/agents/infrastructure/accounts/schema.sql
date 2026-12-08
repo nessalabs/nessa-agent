@@ -62,7 +62,9 @@ END;
 -- asked; a retry with the same request id is checked against it.
 CREATE TABLE agent_account_changes (
     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-    change TEXT NOT NULL CHECK (change IN ('added', 'renamed', 'defaultChosen', 'keySet')),
+    change TEXT NOT NULL CHECK (
+        change IN ('added', 'renamed', 'defaultChosen', 'keySet', 'removing', 'removed')
+    ),
     agent TEXT NOT NULL,
     account TEXT NOT NULL,
     principal TEXT NOT NULL,
@@ -76,12 +78,14 @@ CREATE TABLE agent_account_changes (
     revision INTEGER,
     default_before TEXT,
     key_fingerprint TEXT CHECK (key_fingerprint IS NULL OR length(key_fingerprint) = 64),
+    logout TEXT CHECK (logout IN ('done', 'failed', 'skipped')),
     CHECK ((change IN ('added', 'keySet')) = (request_id IS NOT NULL)),
     CHECK ((change = 'added') = (kind IS NOT NULL)),
     CHECK ((change = 'renamed') = (label_before IS NOT NULL)),
-    CHECK ((change IN ('renamed', 'keySet')) = (revision IS NOT NULL)),
+    CHECK ((change IN ('renamed', 'keySet', 'removing')) = (revision IS NOT NULL)),
+    CHECK ((change = 'removed') = (logout IS NOT NULL)),
     CHECK ((change = 'keySet') = (key_fingerprint IS NOT NULL)),
-    CHECK ((change IN ('defaultChosen', 'keySet')) OR (label_after IS NOT NULL)),
+    CHECK ((change IN ('defaultChosen', 'keySet', 'removing', 'removed')) OR (label_after IS NOT NULL)),
     CHECK (change = 'defaultChosen' OR default_before IS NULL)
 ) STRICT;
 
@@ -114,4 +118,4 @@ CREATE TABLE agent_account_processes (
     CHECK ((process_group IS NULL) = (process_start IS NULL))
 ) STRICT;
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;

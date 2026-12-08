@@ -286,10 +286,14 @@ Logout(a) ==
 
 \* The folder is deleted, then the row. A crash between the two leaves a
 \* removing row with no folder, which nothing can open and the next start
-\* finishes, so the model takes both in one step.
+\* finishes, so the model takes both in one step. It waits, as the logout
+\* did, until nothing holds the account: a sign-out whose process group may
+\* outlive it keeps its record, and the folder stays until that group is gone.
 Delete(a) ==
   /\ Serving
   /\ rm[a] = "LoggedOut"
+  /\ WaitLeases => ~Leased(a)
+  /\ ~ReapOld => ~OldRunning(a)
   /\ folder' = [folder EXCEPT ![a] = FALSE]
   /\ row' = [row EXCEPT ![a] = "None"]
   /\ label' = [label EXCEPT ![a] = None]

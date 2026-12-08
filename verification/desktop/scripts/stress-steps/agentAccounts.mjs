@@ -15,7 +15,7 @@ import { INSTANCE, explain, prompt, settled } from "../lib/stress-shared.mjs"
 export const plan = {
   knob: "agentAccountRounds",
   default: 1,
-  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account, even after a rename, a reused add id with another label and a taken label are refused; a rename at a stale revision is refused; a default is set and listed; a Claude API key account takes its key at the revision read (or, on a gateway with no keychain, answers account_store_unavailable and is left unchanged), a retry answers the same account, the key is never answered back, and a folder account takes no key; a folder account's sign-in is the agent's own login program pointed at that account's folder (or agent_not_installed on a gateway with no installed program), and default and an API key account are refused one; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
+  what: "agentAccount.*: every agent lists its default; two Codex folder accounts are added, each with a private folder of its own; a retry of one add answers the same account, even after a rename, a reused add id with another label and a taken label are refused; a rename at a stale revision is refused; a default is set and listed; a Claude API key account takes its key at the revision read (or, on a gateway with no keychain, answers account_store_unavailable and is left unchanged), a retry answers the same account, the key is never answered back, and a folder account takes no key; a folder account's sign-in is the agent's own login program pointed at that account's folder (or agent_not_installed on a gateway with no installed program), and default and an API key account are refused one; after the restart a folder account and the API key account are removed: answered removing at the next revision (a retry answers the same, or account_not_found once it is gone), then no longer listed and their folders gone, while default and a stale revision are refused; a chat's harness is admitted with a process record naming its group; after the gateway is killed and started again the accounts and their folders are still there, a folder with no row is gone, and the harness the killed gateway left is ended and its record deleted",
   after: 904,
 }
 
@@ -308,4 +308,42 @@ export default async function agentAccountsStep(run, step, failures) {
   for (const made of [work, home])
     if (!existsSync(join(root, "codex", made.id)))
       say(`the start sweep deleted ${made.id}'s folder`)
+
+  const current = after.find((row) => row.id === home.id)
+  for (const [agent, id, revision, code] of [
+    ["codex", "default", 0, "forbidden"],
+    ["codex", home.id, (current?.revision ?? 0) + 7, "revision_conflict"],
+  ]) {
+    const answered = await refused(() => accounts().remove(agent, id, revision))
+    if (answered !== code) say(`removing ${agent} ${id} was answered ${answered}`)
+  }
+  const removed = []
+  for (const row of [current, after.find((one) => one.id === keyAccount.id)]) {
+    if (!row) continue
+    const removing = await accounts().remove(row.agent, row.id, row.revision)
+    if (removing.state !== "removing" || removing.revision !== row.revision + 1)
+      say(`a removal was answered ${removing.state} at revision ${removing.revision}`)
+    let again
+    try {
+      again = await accounts().remove(row.agent, row.id, row.revision)
+    } catch (error) {
+      if (error?.code !== "account_not_found")
+        say(`a retried removal was answered ${error?.code ?? error}`)
+    }
+    if (again && again.id !== row.id) say(`a retried removal answered another account`)
+    removed.push(row)
+  }
+  for (let look = 0; look < 100; look += 1) {
+    const listed = (await accounts().list()).accounts
+    if (!removed.some((row) => listed.some((one) => one.id === row.id))) break
+    await sleep(100)
+  }
+  const left = (await accounts().list()).accounts
+  for (const row of removed) {
+    if (left.some((one) => one.id === row.id))
+      say(`${row.id} is still listed after its removal`)
+    if (existsSync(join(root, row.agent, row.id)))
+      say(`${row.id}'s folder outlived its removal`)
+  }
+  if (!left.some((one) => one.id === work.id)) say(`removing one account removed another`)
 }

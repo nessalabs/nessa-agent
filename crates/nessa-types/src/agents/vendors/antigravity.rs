@@ -33,6 +33,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         terminal_program: None,
         account_home: None,
         login_variables: &[],
+        terminal_sign_out: None,
     },
     mark: named("antigravity"),
     figure: None,

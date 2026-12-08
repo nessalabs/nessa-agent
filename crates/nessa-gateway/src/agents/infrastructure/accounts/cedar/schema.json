@@ -58,6 +58,13 @@
           "resourceTypes": ["Account"],
           "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
         }
+      },
+      "remove": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Account"],
+          "context": { "type": "Record", "attributes": {}, "additionalAttributes": false }
+        }
       }
     }
   }

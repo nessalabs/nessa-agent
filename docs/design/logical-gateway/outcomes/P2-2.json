@@ -103,6 +103,18 @@
     "note": "Which processes hold an account now: each replica counts the harnesses it started itself; their durable process records are in S18n."
   },
   {
+    "id": "S18p",
+    "item": "Agent account removals running (in memory)",
+    "sites": ["crates/nessa-gateway/src/agents/application/accounts/removal.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Which accounts this replica is removing now, so one removal runs per account; the account's removing state is durable in S18n."
+  },
+  {
     "id": "S18f",
     "item": "`conversations/warm-up/`",
     "sites": ["crates/nessa-server/src/composition/local_auth.rs"],

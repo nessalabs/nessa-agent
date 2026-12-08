@@ -40,6 +40,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         }),
         account_home: Some(named("CODEX_HOME")),
         login_variables: &[named("CODEX_API_KEY"), named("OPENAI_API_KEY")],
+        terminal_sign_out: Some(named("codex logout")),
     },
     mark: named("codex"),
     figure: Some(named("codex")),

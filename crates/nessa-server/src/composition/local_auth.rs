@@ -2661,7 +2661,7 @@ fn agent_accounts(
     };
     use nessa_gateway::agents::infrastructure::accounts::{
         agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, KeychainAccountKeys,
-        RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
+        ProcessAccountSignOut, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
     };
     let unavailable = |_| RunError::Agent("the agent accounts store could not be opened".into());
     let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).map_err(unavailable)?;
@@ -2686,7 +2686,11 @@ fn agent_accounts(
             },
         },
     )
-    .with_keys(Arc::new(KeychainAccountKeys::new(credentials)));
+    .with_keys(Arc::new(KeychainAccountKeys::new(credentials)))
+    .with_removal(
+        Arc::new(nessa_gateway::agents::application::NoIdleHarnesses),
+        Arc::new(ProcessAccountSignOut),
+    );
     #[cfg(unix)]
     let accounts = accounts.with_programs(Arc::new(super::installed_launch::InstalledPrograms {
         host: nessa_agent_install::infrastructure::host_platform(),
@@ -2700,5 +2704,24 @@ fn agent_accounts(
     accounts
         .start()
         .map_err(|_| RunError::Agent("the agent accounts start could not run".into()))?;
-    Ok(Arc::new(accounts))
+    let accounts = Arc::new(accounts);
+    let owed = accounts
+        .removals_left()
+        .map_err(|_| RunError::Agent("the agent accounts store could not be read".into()))?;
+    for (agent, id) in owed {
+        let accounts = accounts.clone();
+        std::thread::Builder::new()
+            .name("account-removal".into())
+            .spawn(move || {
+                if let Err(error) = accounts.finish_removal(agent, &id) {
+                    tracing::warn!(
+                        agent = agent.name(),
+                        ?error,
+                        "an account's removal stopped; the next start carries it on"
+                    );
+                }
+            })
+            .map_err(|_| RunError::Agent("an account removal could not start".into()))?;
+    }
+    Ok(accounts)
 }
