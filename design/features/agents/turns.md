@@ -45,6 +45,12 @@ still works. The sources:
 - A review the agent withdraws ends its turn, and the next message is taken at
   once, not refused as closed
   ([cleanup proof](../../../docs/state/services/sdk/cleanup-proof.md), #1720).
+- A client signed in as the owner connects to the gateway over the product
+  profile and is answered `server.health` ready, and does so again after the
+  gateway restarts
+  ([local-auth gateway review](../../../docs/reviews/local-auth-gateway.md):
+  "authenticated product connection and health request";
+  [durable sessions and resume](../../../docs/design/durable-sessions-resume.md)).
 
 ## Observations and assumptions
 
@@ -96,7 +102,7 @@ still works. The sources:
 - **TURN-012**: Send again on a refused or failed message sends that message, the older one when there are several, with any image it carried put back and held until it has uploaded again.
   Required scenarios: send-again-sends-that-message, send-again-waits-for-its-image
   Tier: merge
-- **TURN-013**: A client signed in as the owner connects to the gateway and the gateway answers it.
+- **TURN-013**: A client signed in as the owner connects to the gateway and is answered ready, before and after the gateway restarts.
   Required scenarios: owner-client-connects
   Tier: pr
 

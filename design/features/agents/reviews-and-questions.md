@@ -66,7 +66,7 @@ the agent goes on with that answer. The sources:
   Required scenarios: native-question-answered-in-decisions, ask-owner-choice-sent-as-the-person
   Tier: pr
 - **REVIEW-007**: A remembered "Always allow in this project" answers the next review of the same kind with no card, and only the owner may make, list or revoke such a rule.
-  Required scenarios: remembered-rule-answers-next-review
+  Required scenarios: remembered-rule-answers-next-review, only-owner-changes-rules
   Tier: merge
 - **REVIEW-008**: A review shows the exact command in the order it runs, the same on the card, the list row and the peek, and no control character can reorder it.
   Required scenarios: command-shown-in-run-order

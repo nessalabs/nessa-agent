@@ -57,13 +57,16 @@ The source is [several accounts per agent](../../../docs/design/agent-accounts.m
 - **AACCT-006**: A person may run their chats on `default` and on their own accounts only; a group-owned chat runs only on `default`.
   Required scenarios: own-accounts-only, group-chat-on-default
   Tier: pr
+- **AACCT-007**: A person adds, sees, renames, makes default, signs in to and removes only their own accounts; everyone sees and may choose the shared `default`, only an admin renames it, and a caller who is no longer active is refused everything.
+  Required scenarios: manage-own-accounts-only
+  Tier: pr
 
 ## Divergence rows
 
 Rows of the agent account management policy (`policies.cedar` in the gateway's
 accounts) where the intent and the code may differ, for Saurav to sign. The
 table test over the policy string, with every `@id` policy mutated, is
-`spec_aacct_006_the_account_table_catches_every_mutant`.
+`spec_aacct_007_who_may_manage_accounts_and_every_mutant_is_caught` (AACCT-007).
 
 | Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
 |---|---|---|---|---|---|---|---|---|

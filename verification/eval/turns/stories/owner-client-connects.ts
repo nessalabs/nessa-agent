@@ -11,13 +11,9 @@ export default story(
   async ({ world, people }) => {
     const ready = async () => {
       const client = await people.owner.client()
-      try {
-        const health = await client.server.health()
-        assert.equal(health.ok, true, JSON.stringify(health))
-        assert.equal(health.runtimeStatus, "ready", JSON.stringify(health))
-      } finally {
-        client.close()
-      }
+      const health = await client.server.health()
+      assert.equal(health.ok, true, JSON.stringify(health))
+      assert.equal(health.runtimeStatus, "ready", JSON.stringify(health))
     }
     await ready()
     await world.server.restart()

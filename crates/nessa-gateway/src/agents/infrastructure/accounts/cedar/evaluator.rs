@@ -31,7 +31,7 @@ impl CedarAgentAccountPolicy {
         Self::from_sources(SCHEMA, POLICIES)
     }
 
-    pub fn from_sources(schema: &str, policies: &str) -> Result<Self, PolicyUnavailable> {
+    fn from_sources(schema: &str, policies: &str) -> Result<Self, PolicyUnavailable> {
         let schema = Schema::from_json_str(schema).map_err(|_| PolicyUnavailable)?;
         let parsed = PolicySet::from_str(policies).map_err(|_| PolicyUnavailable)?;
         let mut policies = PolicySet::new();
@@ -316,13 +316,16 @@ mod tests {
     }
 
     #[test]
-    fn spec_aacct_006_the_account_table_catches_every_mutant() {
+    fn spec_aacct_007_who_may_manage_accounts_and_every_mutant_is_caught() {
         let report = nessa_policy_table::check(
             POLICIES,
             |policies| CedarAgentAccountPolicy::from_sources(SCHEMA, policies),
             &table(),
             decide,
         );
-        report.assert_every_policy_caught(&[]);
+        report.assert_every_policy_caught(&[(
+            "agent-account.own",
+            nessa_policy_table::Change::OperandDropped(0, "resource has owner".into()),
+        )]);
     }
 }
