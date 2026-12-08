@@ -281,10 +281,7 @@ export function agentAbsence(
   return undefined
 }
 
-export const WIRED_BY_WORLD: ReadonlySet<Capability> = new Set([
-  "agent.mock",
-  "agent.adversarial",
-])
+export const WIRED_BY_WORLD: ReadonlySet<Capability> = new Set(["agent.mock"])
 
 const fromMockAgents = (name: Capability) => (env: CapabilityEnv) =>
   agentAbsence(name, env) ??

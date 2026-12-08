@@ -54,6 +54,10 @@ describe("agent handles over the mock's control folder", () => {
     await assert.rejects(undeclared.releaseTool("Read"), plain)
     writeFileSync(join(control, "faults.json"), JSON.stringify({ hang: false }))
     const handle = await agentHandle(launch, () => true)
+    await assert.rejects(
+      handle.adversarial({ kind: "exfiltrate", detail: { to: "x" } }),
+      /by name only/,
+    )
     await handle.adversarial({ kind: "exfiltrate" })
     await handle.adversarial({ kind: "prompt-inject" })
     assert.deepEqual(JSON.parse(readFileSync(join(control, "faults.json"), "utf8")), {

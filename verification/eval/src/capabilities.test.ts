@@ -216,9 +216,10 @@ describe("capability registry", () => {
       ),
     )
     assert.equal(AGENT_HANDLES, true)
+    assert.deepEqual([...WIRED_BY_WORLD], ["agent.mock"])
     assert.deepEqual(
       known.filter((name) => present(name)),
-      known.filter((name) => WIRED_BY_WORLD.has(name)),
+      ["agent.mock"],
     )
     assert.ok(known.includes("provider.fake") && !present("provider.fake"))
     assert.deepEqual(

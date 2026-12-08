@@ -322,8 +322,8 @@ const world = await World.start({
   need `agent.mock.<kind>`, and holding a tool needs `agent.hold`.
   A capability the mock-agents manifest lists is present only when the
   world also wires it (`WIRED_BY_WORLD` in `src/capabilities.ts`, today
-  `agent.mock` and `agent.adversarial`): `agent.modelClient`,
-  `agent.apiKeyTurn` and `provider.fake` stay absent until the world gives
+  only `agent.mock`): `agent.adversarial` (the pinned mock does not read it
+  yet), `agent.modelClient`, `agent.apiKeyTurn` and `provider.fake` stay absent until the world gives
   its agents a credential, an egress and a fake provider. A wrongly declared
   world (agents or a window with no gateway, two agents of one kind, people
   without one owner) fails the check as a mistake, in the runner too, before
