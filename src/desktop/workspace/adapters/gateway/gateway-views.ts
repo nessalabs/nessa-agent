@@ -203,7 +203,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
         }
       : {}),
   }
-  const runs = catalog ? { agents: agentStarts(catalog) } : {}
+  const runs = { agents: catalog ? agentStarts(catalog) : [] }
   if (wire.channelId === defaultChannelId)
     return startingOn(
       {

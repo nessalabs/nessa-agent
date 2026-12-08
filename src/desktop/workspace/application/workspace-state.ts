@@ -619,29 +619,35 @@ export function channelOf(state: WorkspaceState, channelId: string): Channel | u
 /**
  * The model a new session in `channelId` starts on when nobody picked one:
  * the channel's own default, which for a gateway's default channel is the
- * gateway's default agent, else the window's.
+ * gateway's default agent. The window's own default only for a channel whose
+ * source says nothing of the agents it runs; none for a channel a gateway
+ * describes without a default the catalogue lists.
  */
 export function channelStartsOn(
   state: WorkspaceState,
   channelId: string,
 ): ModelRef | undefined {
-  return channelOf(state, channelId)?.defaults?.model ?? defaultModel()
+  const channel = channelOf(state, channelId)
+  return channel?.defaults?.model ?? (channel?.agents ? undefined : defaultModel())
 }
 
 /**
  * The model a new channel on `gatewayId` starts on: its default channel's
  * (`channelStartsOn`). None while the window holds none of that gateway's
- * channels, as for a gateway whose index has not been read.
+ * channels, as for a gateway whose index has not been read, or holds its
+ * described channels but not its default one.
  */
 export function gatewayStartsOn(
   state: WorkspaceState,
   gatewayId: string,
 ): ModelRef | undefined {
-  const held = state.channels.some(
+  const held = state.channels.filter(
     (channel) => parseQualifiedId(channel.id).gatewayId === gatewayId,
   )
-  return held
-    ? channelStartsOn(state, qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID))
+  const home = qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID)
+  if (held.some((channel) => channel.id === home)) return channelStartsOn(state, home)
+  return held.length > 0 && !held.some((channel) => channel.agents)
+    ? defaultModel()
     : undefined
 }
 

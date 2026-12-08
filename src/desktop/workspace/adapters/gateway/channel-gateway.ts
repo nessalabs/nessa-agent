@@ -6,7 +6,8 @@
  * sentence nobody wrote. An answer that never came, a code this build does not
  * know, or an answer the client's own validation refused is `unavailable`, and
  * is logged. The channel it answers is the index's (`channelFrom`), read with
- * the gateway's `agents.list` as last read.
+ * the gateway's `agents.list` as last read; one it cannot read runs no agent
+ * the window knows until the next index.
  */
 import {
   ChannelErrorCode,
@@ -66,8 +67,9 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
 
 export function channelGateway(options: {
   readonly connected: () => Promise<ChannelClient>
-  readonly agents: () => AgentsListResult | undefined
+  readonly agents: () => Promise<AgentsListResult>
 }): ChannelSource {
+  const catalog = () => options.agents().catch(() => undefined)
   async function answered<T>(
     what: string,
     ask: (client: ChannelClient) => Promise<T>,
@@ -118,7 +120,7 @@ export function channelGateway(options: {
               }
             : {}),
         })
-        return channelFrom(channel, options.agents())
+        return channelFrom(channel, await catalog())
       } catch (error) {
         const code = channelRefusal(error)
         if (code !== undefined) throw new ChannelCreationError(failures[code])
@@ -140,7 +142,7 @@ export function channelGateway(options: {
               ? { box: home.box, channel: gatewayChannelRef(home.channel) }
               : null,
           }),
-          options.agents(),
+          await catalog(),
         )
       } catch (error) {
         if (error instanceof ChannelCreationError) throw error
@@ -218,7 +220,7 @@ export function channelGateway(options: {
         if (!channels.setCoordinator) throw new ChannelCreationError("unavailable")
         return channelFrom(
           await channels.setCoordinator({ requestId, channelId: id, on }),
-          options.agents(),
+          await catalog(),
         )
       } catch (error) {
         if (error instanceof ChannelCreationError) throw error

@@ -311,8 +311,8 @@ export interface GatewaySource<
    * connect it made or joined is refused that way.
    */
   connected(): Promise<C>
-  /** The gateway's `agents.list` as last read, none before the first answer. */
-  agents(): AgentsListResult | undefined
+  /** The gateway's `agents.list` as last read, read now when none has been. */
+  agents(): Promise<AgentsListResult>
   /** Reports each adopted client, including the one already held. */
   followClient(listener: (client: C) => void): () => void
   /**
@@ -2447,7 +2447,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     },
     // An app calls on its own schedule, not a person's: in the background.
     connected: () => within(() => client("app")),
-    agents: () => gatewayAgents,
+    agents: () =>
+      within((live) =>
+        gatewayAgents ? Promise.resolve(gatewayAgents) : readAgents(live),
+      ),
     followClient(listener) {
       if (disposed) return noop
       clientListeners.add(listener)

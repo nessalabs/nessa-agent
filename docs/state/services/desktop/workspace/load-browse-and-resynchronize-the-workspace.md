@@ -95,14 +95,18 @@ which agent first-run setup offers while the gateway's answer is known.
   channel, its default agent's default model) as the window's catalogue lists
   it for that agent, else on the first other model the gateway says that
   agent runs that the catalogue lists (`agentStartsOn`). A model id matched
-  under another agent never counts. The window's own default (`defaultModel`)
-  is the fallback only for a channel whose agent runs no model the catalogue
-  lists. A channel the gateway answers when it is made, placed or switched is
-  read with the same catalog.
+  under another agent never counts. A gateway channel with no such model has
+  no default, and no new session, project or cloud twin starts from it on a
+  guess: the window's own default (`defaultModel`) is only for a channel whose
+  source says nothing of the agents it runs. A channel the gateway answers
+  when it is made, placed or switched is read with the gateway's catalog,
+  read then if none was; one read without it runs no agent the window knows
+  until the next index.
 - Every gateway channel carries `agents`: each agent its gateway runs, on the
   model a new session on it starts on. A new project on a gateway starts on
   that gateway's default channel's model (`gatewayStartsOn`), and none opens
-  while the window holds none of that gateway's channels.
+  while the window holds none of that gateway's channels, or holds them but
+  not its default channel.
 - The issue lead choices (New task, Hand it to an agent) are the project's
   `agents`, the agent its channel starts on (`channelStartsOn`) first on that
   model; a source that says no `agents` offers the catalogue's. The New task

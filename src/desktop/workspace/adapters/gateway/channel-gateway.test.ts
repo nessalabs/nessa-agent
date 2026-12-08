@@ -1,3 +1,4 @@
+import type { AgentsListResult } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
 import {
   channelRules as publishedRules,
@@ -28,7 +29,7 @@ const made: WireChannel = {
   createdAtMs: 1,
 }
 
-const unread = () => undefined
+const unread = (): Promise<AgentsListResult> => Promise.reject(new Error("unread"))
 
 describe("making a channel on the gateway", () => {
   it("AGENTSEL-011: answers a channel on a model the catalogue lacks on another model its agent runs", async () => {
@@ -43,7 +44,7 @@ describe("making a channel on the gateway", () => {
     })
     const source = channelGateway({
       connected: async () => ({ channels: { create } }),
-      agents: () => ({
+      agents: async () => ({
         agents: [
           {
             agent: "codex",
@@ -94,6 +95,7 @@ describe("making a channel on the gateway", () => {
       name: "design-review",
       folder: made.folder,
       defaults: { model, access: "auto" },
+      agents: [],
     })
   })
 

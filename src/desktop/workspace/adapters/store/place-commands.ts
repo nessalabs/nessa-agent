@@ -212,10 +212,12 @@ function runStep(
       const identity = await cloudPlaces.identity()
       const model =
         root.defaults?.model ??
-        channelStartsOn(
-          getState().workspace,
-          qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID),
-        )
+        (root.agents
+          ? undefined
+          : channelStartsOn(
+              getState().workspace,
+              qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID),
+            ))
       if (!model) throw new ChannelCreationError("invalid")
       const twin = await channels.create(
         {
