@@ -451,7 +451,9 @@ fn leaving_together(messages: &[ConversationMessage], index: usize) -> Vec<usize
         .collect()
 }
 /// The oldest row the window may give up: not one that `stays`, nor one that
-/// joined a turn that stays, since the two leave together.
+/// joined a turn that stays, since the two leave together. The running turn
+/// stays: it is what a person stops by its id
+/// (`the_running_turn_stays_listed_past_the_recent_message_window`).
 fn oldest_leaving(
     messages: &[ConversationMessage],
     stays: impl Fn(&ConversationMessage) -> bool,
@@ -465,7 +467,8 @@ fn oldest_leaving(
             })
     })
 }
-/// Listed messages whose joined turn the window does not list, oldest first.
+/// Listed messages whose joined turn the window does not list, oldest first:
+/// after a fold, those that joined a turn older than the records folded in.
 fn strays(messages: &[ConversationMessage]) -> Vec<usize> {
     messages
         .iter()
@@ -1145,9 +1148,6 @@ impl Projection {
                     .contains(record.request.execution_id.as_str());
                 projection.record(record, restarted);
             }
-            // A message whose joined turn came before the window is left out
-            // with it: a gap, like the turns between a running turn and the
-            // window.
             let strays = strays(&projection.view.messages);
             projection.leave(&strays);
         }
@@ -1509,8 +1509,6 @@ impl Projection {
             return index;
         }
         if self.view.messages.len() == MAX_MESSAGES {
-            // The oldest, unless it is the turn running here, which stays,
-            // with what joined it.
             let oldest = oldest_leaving(&self.view.messages, |message| {
                 self.live_here.contains(&message.execution_id)
             })
@@ -2604,12 +2602,6 @@ pub fn bound_view_within(
             size = resized(size, before, encoded_len(&view.handoffs));
             continue;
         }
-        // The oldest gives way, with what joined it, unless it is the turn
-        // running: that one is what a person stops by its id, so it stays
-        // while any other can go
-        // (`the_running_turn_stays_listed_past_the_recent_message_window`).
-        // The last turn left is not given up whole: what joined it goes, and
-        // its start gives way below.
         let listed = view.messages.len();
         let leaving = oldest_leaving(&view.messages, |message| {
             message.status == ConversationMessageStatus::Running
