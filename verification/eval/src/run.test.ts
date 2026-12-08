@@ -240,11 +240,11 @@ describe("runner", () => {
   })
 
   test("a check whose world is declared wrong fails as a mistake, before any capability is asked and with no world started, and an unknown agent kind does not crash the run", async () => {
-    const wrong = (scenario: string, world: object) => ({
+    const wrong = (scenario: string, world: object, needs: Capability[] = []) => ({
       area: "turns" as const,
       path: join(root, `turns/stories/${scenario}.ts`),
       check: story(
-        { rule: "EVAL-002", scenario, needs: [], world: world as never },
+        { rule: "EVAL-002", scenario, needs, world: world as never },
         async () => {},
       ),
       profile: "quiet" as const,
@@ -260,6 +260,7 @@ describe("runner", () => {
             b: { kind: "codex", native: false },
           },
         }),
+        wrong("window-no-gateway", {}, ["world.window.chromium"]),
         wrong("unknown-kind", {
           gateway: {},
           agents: { a: { kind: "gemini", native: false } },
@@ -268,7 +269,7 @@ describe("runner", () => {
       parseRunArgs(["--seed", "1"]),
       {
         late: lateStops(),
-        absence: absentFrom(["agent.mock", "world.local"]),
+        absence: absentFrom(["agent.mock", "world.local", "world.window.chromium"]),
         start: (options) => {
           worlds += 1
           return start(options)
@@ -291,6 +292,10 @@ describe("runner", () => {
         [
           "failed",
           "the check's world is declared wrong: agents a and b are both codex: the gateway runs one runtime per agent kind",
+        ],
+        [
+          "failed",
+          "the check's world is declared wrong: a window opens on a gateway, and the world starts none",
         ],
         ["failed", 'the check\'s world is declared wrong: a has no agent kind "gemini"'],
       ],

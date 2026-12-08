@@ -9,7 +9,7 @@ import type {
   RecordSnapshot,
 } from "./api.ts"
 import { chaos } from "./chaos.ts"
-import { systemCapabilityEnv } from "./capabilities.ts"
+import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { applyFault, controlCaught, modelRun, runModel } from "./model-run.ts"
 import { NotReachedError } from "./api.ts"
 import { systemProcesses } from "./process.ts"
@@ -177,6 +177,19 @@ describe("model runs", () => {
         }),
       /7 action kinds, at most 6/,
     )
+  })
+
+  test("agent faults in the envelope need fault.agent, which is not shipped, never agent.mock", () => {
+    const crashing = modelRun({
+      name: "agent-faults",
+      rules: ["SWARM-004"],
+      needs: [],
+      actions: [{ name: "noop", run: async () => {} }],
+      invariants: [deliveredOnce],
+      envelope: { faults: ["agentCrash", "agentHang"] },
+    })
+    assert.deepEqual(crashing.needs, ["fault.agent"])
+    assert.equal(absences(systemCapabilityEnv())("fault.agent"), "not shipped yet")
   })
 
   test("an invariant names a rule of the run and holds only under faults of the envelope", () => {

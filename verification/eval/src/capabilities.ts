@@ -281,8 +281,16 @@ export function agentAbsence(
   return undefined
 }
 
+export const WIRED_BY_WORLD: ReadonlySet<Capability> = new Set([
+  "agent.mock",
+  "agent.adversarial",
+])
+
 const fromMockAgents = (name: Capability) => (env: CapabilityEnv) =>
-  agentAbsence(name, env)
+  agentAbsence(name, env) ??
+  (WIRED_BY_WORLD.has(name)
+    ? undefined
+    : `the world does not wire ${name} for its agents yet`)
 
 const NOT_SHIPPED = "not shipped yet"
 
@@ -385,7 +393,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "agent.mock": {
     phase: "E2a",
     means: "mock-agents over ACP, launched by the world's gateway",
-    absence: (env) => localWorld(env) ?? agentAbsence("agent.mock", env),
+    absence: (env) => localWorld(env) ?? fromMockAgents("agent.mock")(env),
   },
   "agent.mock.native": {
     phase: "E4",
@@ -416,16 +424,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "agent.modelClient": {
     phase: "E2b",
     means: "the mock calls a model with the launch's credential",
-    absence: (env) =>
-      agentAbsence("agent.modelClient", env) ??
-      "the world gives its agents no model credential yet",
+    absence: fromMockAgents("agent.modelClient"),
   },
   "agent.apiKeyTurn": {
     phase: "E2b",
     means: "team turns through the egress with an API key",
-    absence: (env) =>
-      agentAbsence("agent.apiKeyTurn", env) ??
-      "the world runs no team egress for its agents yet",
+    absence: fromMockAgents("agent.apiKeyTurn"),
   },
   "agent.adversarial": {
     phase: "E2b",

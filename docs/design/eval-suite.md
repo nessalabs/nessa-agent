@@ -320,8 +320,13 @@ const world = await World.start({
   when `agent.adversarial` is present. Codex runs today; the other kinds
   need `agent.mock.<kind>`, and holding a tool needs `agent.hold`.
   A capability the mock-agents manifest lists is present only when the
-  world also wires it: `agent.modelClient` and `agent.apiKeyTurn` stay
-  absent until the world gives its agents a credential and an egress.
+  world also wires it (`WIRED_BY_WORLD` in `src/capabilities.ts`, today
+  `agent.mock` and `agent.adversarial`): `agent.modelClient`,
+  `agent.apiKeyTurn` and `provider.fake` stay absent until the world gives
+  its agents a credential, an egress and a fake provider. A wrongly declared
+  world (agents or a window with no gateway, two agents of one kind, people
+  without one owner) fails the check as a mistake, in the runner too, before
+  any capability is asked.
 - **Records** are typed readers of the records listed in the census, ordered
   by the record's own key, never by timestamps from different clocks. They sit
   on a `RecordSource` port. In E0 the local gateway's source serves only

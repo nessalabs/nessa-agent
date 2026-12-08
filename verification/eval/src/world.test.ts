@@ -262,6 +262,7 @@ describe("eval world", { skip: worldless }, () => {
       },
     }
     for (const mistake of [
+      startWorld({ needs: ["world.window.chromium"] }, noMock),
       startWorld(
         {
           needs: [],

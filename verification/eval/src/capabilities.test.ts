@@ -13,6 +13,7 @@ import {
   linkedWorkspaceCrates,
   missing,
   registry,
+  WIRED_BY_WORLD,
   repoRoot,
   type CapabilityEnv,
   type Lookup,
@@ -203,23 +204,25 @@ describe("capability registry", () => {
     )
   })
 
-  test("with agent handles on, a local world and a manifest listing agent.mock make it present; native is not launched yet", () => {
+  test("a capability the mock-agents manifest lists is present only when the world wires it", async () => {
+    const { KNOWN_CAPABILITIES } = await import("@nessalabs/mock-agents")
+    const known = [...KNOWN_CAPABILITIES] as Capability[]
     const present = detect(
       fakeEnv(
         {
-          "/mock/capabilities/eval.json": JSON.stringify({
-            capabilities: ["agent.mock", "provider.fake"],
-          }),
+          "/mock/capabilities/eval.json": JSON.stringify({ capabilities: known }),
         },
         { mockAgents: "/mock", gateway: true },
       ),
     )
     assert.equal(AGENT_HANDLES, true)
     assert.deepEqual(
-      missing(
-        ["agent.mock", "provider.fake", "agent.mock.native", "agent.hold"],
-        present,
-      ),
+      known.filter((name) => present(name)),
+      known.filter((name) => WIRED_BY_WORLD.has(name)),
+    )
+    assert.ok(known.includes("provider.fake") && !present("provider.fake"))
+    assert.deepEqual(
+      missing(["agent.mock", "agent.mock.native", "agent.hold"], present),
       ["agent.mock.native", "agent.hold"],
     )
   })
