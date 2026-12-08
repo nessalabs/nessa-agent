@@ -3,7 +3,7 @@ id: tooling-eval-world
 title: Eval world
 kind: statechart
 status: proposed
-sourceRevision: "9383ae098b82a146ac59f79fec3a7a7293f6863e"
+sourceRevision: "3160b8108c1ad71acf983917bc05168a2133699d"
 summary: "An eval world starts its processes in dependency order, checks only a
   whole world, stops dependents first, kills a hung stop, sweeps processes that
   escaped, and fails the run on a start failure, an unplanned crash or a leak."
@@ -20,7 +20,7 @@ model:
   spec: tla/services/tooling/EvalWorld.tla
   config: tla/services/tooling/EvalWorld.cfg
 modelCheck:
-  sourceRevision: "9383ae098b82a146ac59f79fec3a7a7293f6863e"
+  sourceRevision: "3160b8108c1ad71acf983917bc05168a2133699d"
   checker: tlc-1.7.4
   date: 2026-12-08T05:11:10.694Z
   config: tla/services/tooling/EvalWorld.cfg
@@ -87,6 +87,14 @@ server's clean close or the sweep ends it; that is why faults never pick the
 window browser. A one-shot gateway command (`world.server.run`) carries the
 tag too, is killed with its group when its timeout fires or the world begins
 to stop, and is refused once the stop has begun.
+
+Some processes outlive their parent on purpose. The gateway keeps its
+terminal helper running across a server restart (a Shepherd kept process,
+[ADR 1671](../../../adr/done/1671-supervised-terminal-helper.md)), and records it under its own directory in a `kept` folder. A
+restart leaves it for the next server to adopt. When the world stops the
+gateway for good, it reads those records and ends the recorded processes
+that are still under the world's root, gracefully and then hard, before the
+sweep. Anything else that escaped is still a leak.
 
 **Assumption.** Every process the world starts, and every process those
 start, either inherits the tag or keeps a path under the world's root in its
