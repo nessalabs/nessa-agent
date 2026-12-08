@@ -284,6 +284,10 @@ mod table {
     const WRITE: &[DirectoryCapability] = &[DirectoryCapability::Write];
     const ALLOW_FIXTURE: &[(DirectoryRuleEffect, &[&str])] =
         &[(DirectoryRuleEffect::Allow, &["build"])];
+    const DENY_AFTER_ALLOW: &[(DirectoryRuleEffect, &[&str])] = &[
+        (DirectoryRuleEffect::Allow, &["build"]),
+        (DirectoryRuleEffect::Deny, &["build"]),
+    ];
 
     fn ask(grant: Grant, operation: fn() -> DirectoryOperation) -> Ask {
         Ask {
@@ -322,7 +326,7 @@ mod table {
                 Decision::Deny,
             ),
             Row::new(
-                "nothing-read-outside",
+                "write-not-allowed-by-owner",
                 ask(live(ALL), || DirectoryOperation::Write {
                     within: true,
                     approval: DirectoryApproval::not_asked(),
@@ -392,6 +396,38 @@ mod table {
                 Decision::Deny,
             ),
             Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: DENY_AFTER_ALLOW,
+                    operation: || exec(true, true, &["build"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || DirectoryOperation::Exec {
+                        within: true,
+                        enforced_boundary: true,
+                        approval: allowed_by(false),
+                        command: DirectoryCommand::new("fixture".into(), args(&["build"])).unwrap(),
+                    },
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(READ),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, true, &["build"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
                 "owner-lists",
                 ask(Grant::None, || manage("list", false, false, false)),
                 Decision::Allow,
@@ -432,7 +468,7 @@ mod table {
                 Decision::Deny,
             ),
             Row::new(
-                "paired-session-manages-nothing",
+                "unbounded-tool-refused",
                 ask(live(ALL), || DirectoryOperation::Tool),
                 Decision::Deny,
             ),
@@ -453,18 +489,14 @@ mod table {
         };
         match bundle.evaluate(constraint.as_ref(), &(ask.operation)()) {
             Ok(DirectoryPolicyAnswer::Permit { .. }) => Decision::Allow,
-            _ => Decision::Deny,
+            Ok(DirectoryPolicyAnswer::Deny(_)) => Decision::Deny,
+            Err(error) => panic!("{} was not evaluated: {error:?}", row.name),
         }
     }
 
     fn holds(scenario: &str) {
         let bundle = DirectoryBundle::from_sources(SCHEMA, POLICY).unwrap();
-        let mut seen = false;
-        for row in rows().iter().filter(|row| row.name == scenario) {
-            seen = true;
-            assert_eq!(decide(&bundle, row), row.expected, "{scenario}");
-        }
-        assert!(seen, "no row for {scenario}");
+        nessa_policy_table::assert_scenario(&bundle, &rows(), scenario, decide);
     }
 
     #[test]
@@ -520,6 +552,11 @@ mod table {
     #[test]
     fn spec_dirgrant_004_not_own_pairing_refused() {
         holds("not-own-pairing-refused");
+    }
+
+    #[test]
+    fn spec_dirgrant_005_unbounded_tool_refused() {
+        holds("unbounded-tool-refused");
     }
 
     #[test]

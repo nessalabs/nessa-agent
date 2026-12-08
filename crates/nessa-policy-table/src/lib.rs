@@ -201,6 +201,20 @@ impl Report {
     }
 }
 
+/// Asserts that `rows` hold at least one row named `scenario`, and that `evaluator` decides each as expected.
+pub fn assert_scenario<E, T>(
+    evaluator: &E,
+    rows: &[Row<T>],
+    scenario: &str,
+    decide: impl Fn(&E, &Row<T>) -> Decision,
+) {
+    let named: Vec<&Row<T>> = rows.iter().filter(|row| row.name == scenario).collect();
+    assert!(!named.is_empty(), "no row for {scenario}");
+    for row in named {
+        assert_eq!(decide(evaluator, row), row.expected, "{scenario}");
+    }
+}
+
 /// Runs `rows` on `src` and on each of its mutants, and reports which mutants the rows catch.
 pub fn check<E, Err: fmt::Debug, T>(
     src: &str,

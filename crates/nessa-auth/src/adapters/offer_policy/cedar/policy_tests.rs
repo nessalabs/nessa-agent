@@ -206,8 +206,16 @@ fn table() -> Vec<nessa_policy_table::Row<Ask>> {
         row(
             Ask {
                 scenario: "nobody-else-reached",
-                groups: &["kai"],
-                subject: Some(("person", "reader")),
+                groups: &["design"],
+                subject: Some(("person", "design")),
+                ..ASK
+            },
+            Expect::Deny,
+        ),
+        row(
+            Ask {
+                scenario: "nobody-else-reached",
+                subject: Some(("group", "kai")),
                 ..ASK
             },
             Expect::Deny,
@@ -250,20 +258,14 @@ fn decide(
     });
     match decision {
         Ok(Decision::Allow) => nessa_policy_table::Decision::Allow,
-        _ => nessa_policy_table::Decision::Deny,
+        Ok(Decision::Deny) => nessa_policy_table::Decision::Deny,
+        Err(error) => panic!("{} was not evaluated: {error:?}", row.name),
     }
 }
 
 fn holds(scenario: &str) {
     let policy = CedarOfferPolicyEvaluator::new().unwrap();
-    let rows: Vec<_> = table()
-        .into_iter()
-        .filter(|row| row.name == scenario)
-        .collect();
-    assert!(!rows.is_empty(), "no row for {scenario}");
-    for row in &rows {
-        assert_eq!(decide(&policy, row), row.expected, "{scenario}");
-    }
+    nessa_policy_table::assert_scenario(&policy, &table(), scenario, decide);
 }
 
 #[test]

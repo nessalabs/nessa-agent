@@ -36,18 +36,16 @@ fn decide(
         caller: &PrincipalId::new(caller).unwrap(),
         linked_by: &PrincipalId::new(linked_by).unwrap(),
     });
-    if matches!(admitted, Ok(true)) {
-        nessa_policy_table::Decision::Allow
-    } else {
-        nessa_policy_table::Decision::Deny
+    match admitted {
+        Ok(true) => nessa_policy_table::Decision::Allow,
+        Ok(false) => nessa_policy_table::Decision::Deny,
+        Err(error) => panic!("{} was not evaluated: {error:?}", row.name),
     }
 }
 
 fn holds(scenario: &str) {
     let policy = CedarLinkUsePolicy::new().unwrap();
-    for row in table().iter().filter(|row| row.name == scenario) {
-        assert_eq!(decide(&policy, row), row.expected, "{scenario}");
-    }
+    nessa_policy_table::assert_scenario(&policy, &table(), scenario, decide);
 }
 
 #[test]

@@ -114,13 +114,7 @@ fn decide(policy: &CedarConversationAccessPolicy, row: &Row<Ask>) -> Decision {
 }
 
 fn holds(scenario: &str) {
-    let policy = policy();
-    let mut seen = false;
-    for row in rows().iter().filter(|row| row.name == scenario) {
-        seen = true;
-        assert_eq!(decide(&policy, row), row.expected, "{scenario}");
-    }
-    assert!(seen, "no row for {scenario}");
+    nessa_policy_table::assert_scenario(&policy(), &rows(), scenario, decide);
 }
 
 #[test]

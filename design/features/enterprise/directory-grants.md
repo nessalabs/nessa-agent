@@ -49,6 +49,8 @@ Source: [Let a remote agent use one folder on this computer](../../../docs/state
   Required scenarios: exec-without-boundary-refused, exec-with-boundary-follows-rules
 - **DIRGRANT-004**: Folder grants are shared, revoked and listed only outside a paired session; a share only for the caller's own active pairing, a revoke for the caller's own pairing even after it ended.
   Required scenarios: owner-lists, owner-shares-own-active-pairing, owner-revokes-ended-pairing, paired-session-manages-nothing, not-own-pairing-refused
+- **DIRGRANT-005**: Any other tool a peer's turn asks for under a grant, a native file or search tool or a command this gate cannot read as one program with literal arguments, is refused.
+  Required scenarios: unbounded-tool-refused
 
 ## Expected outcomes
 
