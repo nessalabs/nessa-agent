@@ -181,6 +181,8 @@ describe("the real workspace and reach.json files fail closed", () => {
       "protocol/product/v1.json",
       "pnpm-lock.yaml",
       ".github/workflows/local-auth.yml",
+      "scripts/ci-plan.mjs",
+      "scripts/documentation-only.mjs",
     ])
       assert.deepEqual(
         [...selectAreas(real, [file], workspace).keys()].sort(),
