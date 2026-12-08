@@ -32,6 +32,16 @@ const RATES: Readonly<Record<ProfileName, number>> = {
   brutal: 0.3,
 }
 
+export function stepSeed(seed: number, step: number, salt: number): number {
+  return (
+    (Math.imul(seed >>> 0, 2246822519) ^ Math.imul(step + 1, 3266489917) ^ salt) >>> 0
+  )
+}
+
+const SCHEDULE_SALT = 0
+export const FAULT_SALT = 1
+export const ACTION_SALT = 2
+
 function profile(name: ProfileName): ChaosProfile {
   return {
     name,
@@ -40,7 +50,7 @@ function profile(name: ProfileName): ChaosProfile {
         seed,
         draw(step: number, allowed: readonly FaultKind[]) {
           if (allowed.length === 0 || RATES[name] === 0) return undefined
-          const random = seededRandom((Math.imul(seed >>> 0, 2654435761) ^ step) >>> 0)
+          const random = seededRandom(stepSeed(seed, step, SCHEDULE_SALT))
           if (random.next() >= RATES[name]) return undefined
           return random.pick(allowed)
         },

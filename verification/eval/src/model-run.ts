@@ -1,5 +1,6 @@
 import type {
   Action,
+  ActionOutcome,
   Capability,
   ChaosProfile,
   CheckContext,
@@ -11,12 +12,23 @@ import type {
   ModelRun,
   RecordSnapshot,
   RuleId,
+  Story,
+  TraceStep,
   WorldShape,
 } from "./api.ts"
-import { faultCapability, seededRandom } from "./chaos.ts"
+import {
+  ACTION_SALT,
+  FAULT_SALT,
+  faultCapability,
+  seededRandom,
+  stepSeed,
+} from "./chaos.ts"
 import { realTimer } from "./time.ts"
 import { checkRule, checkScenario } from "./junit.ts"
-import { type CheckRun, withWorld } from "./story.ts"
+import { basename, dirname, join, relative, sep } from "node:path"
+import { fileURLToPath } from "node:url"
+import { shrink } from "./shrink.ts"
+import { type CheckRun, story, withWorld } from "./story.ts"
 
 export const MAX_ACTION_KINDS = 6
 
@@ -107,6 +119,24 @@ export function controlCaught(
   return !invariant.check(invariant.control.plant(snapshot), effects).holds
 }
 
+export type ShrinkRun = {
+  readonly reruns: number
+  readonly tries: number
+  readonly source: string
+  write?(file: string, text: string): string
+}
+
+export type ModelFailure = {
+  readonly invariant: string
+  readonly recorded: readonly TraceStep[]
+  readonly result: CheckResult
+}
+
+export type Explored = {
+  readonly cases: readonly ModelRunCase[]
+  readonly failure?: ModelFailure
+}
+
 export type ModelRunCase = {
   readonly rule: RuleId
   readonly scenario: string
@@ -127,6 +157,7 @@ type Observed = {
 
 type Trace = {
   readonly steps: string[]
+  readonly recorded: TraceStep[]
   readonly reached: Map<string, { readonly rule: RuleId; readonly scenario: string }>
   readonly checked: Map<Invariant, Observed>
   violation: Violation | undefined
@@ -213,52 +244,126 @@ async function checkAll(
   return undefined
 }
 
-async function drive(
+type Plan = { readonly explore: ChaosProfile } | { readonly replay: readonly TraceStep[] }
+
+function noteReached(
   run: ModelRun,
-  context: CheckContext,
-  chaos: ChaosProfile,
-): Promise<Trace> {
-  const random = seededRandom(context.seed)
-  const schedule = chaos.schedule(context.seed)
+  trace: Trace,
+  action: Action,
+  reached: ActionOutcome | void,
+): void {
+  for (const each of reached?.reached ?? []) {
+    const rule = checkRule(each.rule)
+    if (!run.rules.includes(rule))
+      throw new Error(`${action.name} reached ${rule}, not one of the run's rules`)
+    const scenario = checkScenario(each.scenario)
+    trace.reached.set(`${rule}|${scenario}`, { rule, scenario })
+  }
+}
+
+async function drive(run: ModelRun, context: CheckContext, plan: Plan): Promise<Trace> {
   const trace: Trace = {
     steps: [],
+    recorded: [],
     reached: new Map(),
     checked: new Map(),
     violation: undefined,
     stoppedAt: 0,
   }
-  for (let step = 0; step < run.steps; step += 1) {
-    if (context.abort.aborted) return trace
-    const fault = schedule.draw(step, run.envelope.faults)
-    if (fault !== undefined)
-      trace.steps.push(`fault: ${await applyFault(fault, context, random.pick)}`)
-    if (context.abort.aborted) return trace
-    const enabled = run.actions.filter((action) => action.enabled?.(context) ?? true)
-    trace.stoppedAt = step
-    if (enabled.length === 0) break
-    const action = random.pick(enabled)
+  const fault = async (kind: FaultKind, seed: number) => {
+    trace.recorded.push({ fault: kind, seed })
+    trace.steps.push(`fault: ${await applyFault(kind, context, seededRandom(seed).pick)}`)
+  }
+  const act = async (action: Action, seed: number, step: number) => {
+    trace.recorded.push({ action: action.name, seed })
     trace.steps.push(action.name)
-    const outcome = await action.run(context, random)
-    for (const reached of outcome?.reached ?? []) {
-      const rule = checkRule(reached.rule)
-      if (!run.rules.includes(rule))
-        throw new Error(`${action.name} reached ${rule}, not one of the run's rules`)
-      const scenario = checkScenario(reached.scenario)
-      trace.reached.set(`${rule}|${scenario}`, { rule, scenario })
-    }
+    noteReached(run, trace, action, await action.run(context, seededRandom(seed)))
+    trace.stoppedAt = step
     trace.violation = await checkAll(run.invariants, context, step, trace)
-    if (trace.violation) return trace
-    trace.stoppedAt = step + 1
+    if (!trace.violation) trace.stoppedAt = step + 1
+  }
+  const enabled = () => run.actions.filter((action) => action.enabled?.(context) ?? true)
+  if ("explore" in plan) {
+    const chooser = seededRandom(context.seed)
+    const schedule = plan.explore.schedule(context.seed)
+    for (let step = 0; step < run.steps; step += 1) {
+      if (context.abort.aborted) return trace
+      const drawn = schedule.draw(step, run.envelope.faults)
+      if (drawn !== undefined)
+        await fault(drawn, stepSeed(context.seed, step, FAULT_SALT))
+      if (context.abort.aborted) return trace
+      const open = enabled()
+      trace.stoppedAt = step
+      if (open.length === 0) break
+      await act(chooser.pick(open), stepSeed(context.seed, step, ACTION_SALT), step)
+      if (trace.violation) return trace
+    }
+  } else {
+    let step = 0
+    for (const recorded of plan.replay) {
+      if (context.abort.aborted) return trace
+      if ("fault" in recorded) {
+        await fault(recorded.fault, recorded.seed)
+        continue
+      }
+      const action = enabled().find((each) => each.name === recorded.action)
+      if (action === undefined) {
+        trace.steps.push(`skipped ${recorded.action}: not enabled`)
+        continue
+      }
+      await act(action, recorded.seed, step)
+      step += 1
+      if (trace.violation) return trace
+    }
   }
   if (context.abort.aborted) return trace
   trace.violation = await checkAll(run.atEnd, context, run.steps, trace)
   return trace
 }
 
+function listed(steps: readonly string[]): string {
+  return steps.map((name, index) => `${index + 1}. ${name}`).join("\n")
+}
+
+export function replay(
+  run: ModelRun,
+  invariant: string,
+  steps: readonly TraceStep[],
+): Story {
+  const broken = [...run.invariants, ...run.atEnd].find((each) => each.name === invariant)
+  if (broken === undefined)
+    throw new Error(`${run.name} has no invariant named ${invariant}`)
+  return story(
+    {
+      rule: broken.rule,
+      scenario: `${invariant}-replayed`,
+      title: `${invariant} replayed from ${run.name}`,
+      needs: run.needs,
+      world: run.world,
+    },
+    async (context) => {
+      const trace = await drive(run, context, { replay: steps })
+      const violation = trace.violation
+      if (violation === undefined) return
+      const other =
+        violation.invariant.name === invariant
+          ? ""
+          : ` (${violation.invariant.rule}, not the replayed ${invariant})`
+      throw new Error(
+        `${violation.invariant.name}${other} broke at step ${violation.step}: ${violation.why}\ntrace:\n${listed(trace.steps)}`,
+      )
+    },
+  )
+}
+
 export async function runModel(
   run: ModelRun,
   options: CheckRun,
 ): Promise<readonly ModelRunCase[]> {
+  return (await exploreModel(run, options)).cases
+}
+
+export async function exploreModel(run: ModelRun, options: CheckRun): Promise<Explored> {
   const invariants = [...run.invariants, ...run.atEnd]
   const outcome = await withWorld({
     needs: run.needs,
@@ -268,17 +373,19 @@ export async function runModel(
     start: options.start,
     late: options.late,
     abort: options.abort,
-    body: (context) => drive(run, context, options.chaos),
+    body: (context) => drive(run, context, { explore: options.chaos }),
   })
   const suffix = `(model run ${run.name}, seed ${options.seed})`
   const trace = outcome.value
   if (outcome.result.status !== "passed" && trace === undefined) {
-    return invariants.map((invariant) => ({
-      rule: invariant.rule,
-      scenario: invariant.name,
-      title: `${invariant.name} ${suffix}`,
-      result: outcome.result,
-    }))
+    return {
+      cases: invariants.map((invariant) => ({
+        rule: invariant.rule,
+        scenario: invariant.name,
+        title: `${invariant.name} ${suffix}`,
+        result: outcome.result,
+      })),
+    }
   }
   const violation = trace?.violation
   const steps = trace?.steps ?? []
@@ -286,7 +393,7 @@ export async function runModel(
   const violated: CheckResult | undefined = violation && {
     status: "failed",
     message: `${violation.invariant.name} broke at step ${violation.step}: ${violation.why}`,
-    detail: `trace:\n${steps.map((name, index) => `${index + 1}. ${name}`).join("\n")}`,
+    detail: `trace:\n${listed(steps)}`,
   }
   const worldResult = outcome.result
   const resultFor = (rule: RuleId, invariant?: Invariant): CheckResult => {
@@ -299,7 +406,7 @@ export async function runModel(
       return {
         status: "failed",
         message: `never checked: the run stopped at step ${trace?.stoppedAt ?? 0}`,
-        detail: `trace:\n${steps.map((name, index) => `${index + 1}. ${name}`).join("\n")}`,
+        detail: `trace:\n${listed(steps)}`,
       }
     if (!controlCaught(invariant, last.snapshot, last.effects))
       return {
@@ -320,5 +427,127 @@ export async function runModel(
     title: `${invariant.name} ${suffix}`,
     result: resultFor(invariant.rule, invariant),
   }))
-  return [...reached, ...held]
+  const cases = [...reached, ...held]
+  if (
+    violation === undefined ||
+    violated === undefined ||
+    trace === undefined ||
+    worldResult.status !== "passed"
+  )
+    return { cases }
+  return {
+    cases,
+    failure: {
+      invariant: violation.invariant.name,
+      recorded: trace.recorded,
+      result: violated,
+    },
+  }
 }
+
+export async function shrinkFailure(
+  run: ModelRun,
+  options: CheckRun,
+  explored: Explored,
+  limits: ShrinkRun,
+): Promise<readonly ModelRunCase[]> {
+  const failure = explored.failure
+  if (failure === undefined || failure.result.status !== "failed") return explored.cases
+  const shrunk = await shrinkTrace(
+    run,
+    options,
+    failure.invariant,
+    failure.recorded,
+    limits,
+  )
+  const result: CheckResult = {
+    ...failure.result,
+    detail: [failure.result.detail ?? "", shrunk].join("\n"),
+  }
+  return explored.cases.map((each) =>
+    each.result === failure.result ? { ...each, result } : each,
+  )
+}
+
+async function shrinkTrace(
+  run: ModelRun,
+  options: CheckRun,
+  invariant: string,
+  recorded: readonly TraceStep[],
+  limits: ShrinkRun,
+): Promise<string> {
+  const rerun = async (candidate: readonly TraceStep[]) => {
+    const outcome = await withWorld({
+      needs: run.needs,
+      shape: run.world,
+      chaos: options.chaos,
+      seed: options.seed,
+      start: options.start,
+      late: options.late,
+      abort: options.abort,
+      body: (context) => drive(run, context, { replay: candidate }),
+    })
+    return outcome.value?.violation?.invariant.name === invariant
+      ? ("reproduced" as const)
+      : ("missed" as const)
+  }
+  const shrunk = await shrink(recorded, rerun, {
+    reruns: limits.reruns,
+    tries: limits.tries,
+    ...(options.abort ? { abort: options.abort } : {}),
+  })
+  if (!shrunk.reproduced && shrunk.stopped)
+    return `not shrunk: stopped after ${shrunk.reruns} replays of the recorded trace, so no story was written`
+  if (!shrunk.reproduced)
+    return `not shrunk: the recorded trace did not break ${invariant} again in ${shrunk.reruns} replays, so no story was written`
+  const how = shrunk.settled
+    ? "no single step can go"
+    : `stopped after ${shrunk.reruns} reruns, not settled`
+  const shown = shrunk.steps.map((step) =>
+    "fault" in step ? `fault: ${step.fault}` : step.action,
+  )
+  const lines = [
+    `shrunk to ${shrunk.steps.length} of ${recorded.length} steps (${how}):`,
+    listed(shown),
+  ]
+  if (limits.write !== undefined) {
+    const name = `${run.name}-${invariant}-${options.seed}.ts`
+    try {
+      const file = limits.write(name, storyFile(limits.source, invariant, shrunk.steps))
+      lines.push(`story: ${file} (save it beside ${limits.source} to keep it as a check)`)
+    } catch (error) {
+      lines.push(`story ${name} not written: ${String(error)}`)
+    }
+  }
+  return lines.join("\n")
+}
+
+export function storyFile(
+  source: string,
+  invariant: string,
+  steps: readonly TraceStep[],
+): string {
+  const from = dirname(source)
+  const index = relative(from, join(EVAL_SRC, "index.ts")).replaceAll(sep, "/")
+  const own = `./${basename(source)}`
+  const listedSteps = steps.map((step) =>
+    "fault" in step
+      ? `  { fault: ${JSON.stringify(step.fault)}, seed: ${step.seed} },`
+      : `  { action: ${JSON.stringify(step.action)}, seed: ${step.seed} },`,
+  )
+  return [
+    `import { replay, type TraceStep } from "${index.startsWith(".") ? index : `./${index}`}"`,
+    `import run from "${own}"`,
+    "",
+    `const invariant = ${JSON.stringify(invariant)}`,
+    "",
+    ...(listedSteps.length === 0
+      ? ["const steps: readonly TraceStep[] = []"]
+      : ["const steps: readonly TraceStep[] = [", ...listedSteps, "]"]),
+    "",
+    "export default replay(run, invariant, steps)",
+    "",
+  ].join("\n")
+}
+
+const EVAL_SRC = dirname(fileURLToPath(import.meta.url))
