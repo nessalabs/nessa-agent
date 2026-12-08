@@ -447,7 +447,7 @@ impl SandboxRuns {
             if side.state().table.adopted_key() == Some(key) {
                 return true;
             }
-            match tokio::time::timeout_at(deadline, linked.changed()).await {
+            match nessa_timer::clock::timeout_at(deadline, linked.changed()).await {
                 Ok(Ok(())) => {}
                 Ok(Err(_)) | Err(_) => return false,
             }
@@ -487,10 +487,12 @@ impl SandboxRuns {
                 Err(refused) => return Err(refused),
             };
             let changed = match wait {
-                Some(deadline) => match tokio::time::timeout_at(deadline, linked.changed()).await {
-                    Ok(changed) => changed,
-                    Err(_) => return Err(Refused::Busy),
-                },
+                Some(deadline) => {
+                    match nessa_timer::clock::timeout_at(deadline, linked.changed()).await {
+                        Ok(changed) => changed,
+                        Err(_) => return Err(Refused::Busy),
+                    }
+                }
                 None => linked.changed().await,
             };
             if changed.is_err() {
@@ -627,7 +629,10 @@ impl SandboxRuns {
                 .and_then(|ended| ended.clone())
         };
         match within {
-            Some(within) => tokio::time::timeout(within, waited).await.ok().flatten(),
+            Some(within) => nessa_timer::clock::timeout(within, waited)
+                .await
+                .ok()
+                .flatten(),
             None => waited.await,
         }
     }
@@ -786,7 +791,7 @@ impl SandboxRuns {
     }
 
     pub async fn maintain(self: Arc<Self>) {
-        let mut tick = tokio::time::interval(self.timing.tick);
+        let mut tick = nessa_timer::clock::interval(self.timing.tick);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;

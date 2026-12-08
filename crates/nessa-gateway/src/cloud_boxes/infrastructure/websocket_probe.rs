@@ -50,7 +50,7 @@ impl GatewayProbe for WebSocketGatewayProbe {
                     None => Err("it closed before saying anything".into()),
                 }
             };
-            match tokio::time::timeout(PROBE_BUDGET, challenged).await {
+            match nessa_timer::clock::timeout(PROBE_BUDGET, challenged).await {
                 Ok(Ok(())) => true,
                 Ok(Err(error)) => {
                     tracing::debug!(%url, %error, "the box's gateway did not open");

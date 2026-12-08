@@ -18,12 +18,10 @@ use nessa_protocol::product::generated::{
     MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
+use nessa_timer::clock::Instant;
 use serde_json::Value;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use tokio::{
-    sync::{oneshot, Notify, OwnedSemaphorePermit},
-    time::Instant,
-};
+use tokio::sync::{oneshot, Notify, OwnedSemaphorePermit};
 
 /// The deadline the writer keeps for a frame, and whether it is the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -38,8 +38,9 @@ use nessa_auth::application::session::{
 use nessa_protocol::product::generated::{ApprovalMode, ConversationCreateParams};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
+use nessa_timer::clock::{interval, timeout};
 use serde_json::Value;
-use tokio::time::{interval, timeout, MissedTickBehavior};
+use tokio::time::MissedTickBehavior;
 
 use super::socket::{bounded_success, close_reason, close_session, failure, send};
 use super::state::ProductRouteState;
