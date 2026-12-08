@@ -107,7 +107,7 @@ pub const KEPT_LISTING_IDLE: std::time::Duration = std::time::Duration::from_sec
 /// unused for [`KEPT_LISTING_IDLE`]. A listing is used when it is made and
 /// each time it serves a page or a file.
 #[derive(Default)]
-struct Kept(Mutex<Vec<(Arc<ReadyChange>, tokio::time::Instant)>>);
+struct Kept(Mutex<Vec<(Arc<ReadyChange>, nessa_timer::clock::Instant)>>);
 
 impl Kept {
     fn keep(&self, ready: Arc<ReadyChange>) {
@@ -141,7 +141,10 @@ impl Kept {
         Some(ready)
     }
 
-    fn sweep(kept: &mut Vec<(Arc<ReadyChange>, tokio::time::Instant)>, now: tokio::time::Instant) {
+    fn sweep(
+        kept: &mut Vec<(Arc<ReadyChange>, nessa_timer::clock::Instant)>,
+        now: nessa_timer::clock::Instant,
+    ) {
         kept.retain(|(_, used)| now.saturating_duration_since(*used) < KEPT_LISTING_IDLE);
     }
 }
