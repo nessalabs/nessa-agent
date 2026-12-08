@@ -3,7 +3,7 @@ id: tooling-eval-world
 title: Eval world
 kind: statechart
 status: proposed
-sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+sourceRevision: "9383ae098b82a146ac59f79fec3a7a7293f6863e"
 summary: "An eval world starts its processes in dependency order, checks only a
   whole world, stops dependents first, kills a hung stop, sweeps processes that
   escaped, and fails the run on a start failure, an unplanned crash or a leak."
@@ -20,9 +20,9 @@ model:
   spec: tla/services/tooling/EvalWorld.tla
   config: tla/services/tooling/EvalWorld.cfg
 modelCheck:
-  sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+  sourceRevision: "9383ae098b82a146ac59f79fec3a7a7293f6863e"
   checker: tlc-1.7.4
-  date: 2026-12-08T01:02:53.509Z
+  date: 2026-12-08T05:11:10.694Z
   config: tla/services/tooling/EvalWorld.cfg
   modelDigest: 7ad28e3bd93e3018ee2a3a7b66e0e6fb928e8fd3c4b1f7905fcbafde468b73b7
   states: 453
