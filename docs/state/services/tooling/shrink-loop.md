@@ -85,7 +85,9 @@ first, then smaller chunks down to single steps; after a kept candidate the
 pass goes on from the same place. A rerun reproduces only when
 the same invariant breaks; another invariant breaking, or none, is a miss. When
 the check's deadline passes, or the shrink's own five minutes run out, the
-shrink ends before its next rerun, unsettled, and keeps what it has. A step the replay cannot take (its action is not enabled any more) is
+shrink ends before its next rerun, unsettled, and keeps what it has. A
+rerun the deadline cut short is not a miss: it neither drops a candidate nor
+says the trace did not come back, as the model's `Abort` never counts a miss. A step the replay cannot take (its action is not enabled any more) is
 skipped and listed, so replay is best effort. When the shrink ends, the runner
 writes the smallest trace reproduced as a story file in `<out>/shrunk/`, which
 replays those steps under the runner's story profile and fails while the bug is

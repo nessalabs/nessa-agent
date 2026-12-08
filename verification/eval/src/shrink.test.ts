@@ -47,7 +47,13 @@ describe("shrinking a failing trace", () => {
       { reruns: 200, tries: 3 },
     )
     assert.deepEqual(seen, [steps, steps, steps])
-    assert.deepEqual(shrunk, { steps, reruns: 3, settled: false, reproduced: false })
+    assert.deepEqual(shrunk, {
+      steps,
+      reruns: 3,
+      settled: false,
+      reproduced: false,
+      stopped: false,
+    })
   })
 
   test("a candidate that misses is tried every time before it is dropped", async () => {
@@ -102,5 +108,40 @@ describe("shrinking a failing trace", () => {
       assert.deepEqual(shrunk.steps, needed)
       assert.equal(shrunk.settled, true)
     }
+  })
+  test("a rerun the abort cut short is no evidence: the original is not called unreproduced, and a last candidate does not settle", async () => {
+    const cutOriginal = new AbortController()
+    const original = await shrink(
+      ["a", "b"],
+      async () => {
+        cutOriginal.abort()
+        return "missed"
+      },
+      { reruns: 200, tries: 1, abort: cutOriginal.signal },
+    )
+    assert.deepEqual(original, {
+      steps: ["a", "b"],
+      reruns: 1,
+      settled: false,
+      reproduced: false,
+      stopped: true,
+    })
+    const cutLast = new AbortController()
+    let calls = 0
+    const last = await shrink(
+      ["a", "b"],
+      async (candidate) => {
+        calls += 1
+        if (candidate.length === 1 && candidate[0] === "b") {
+          cutLast.abort()
+          return "missed"
+        }
+        return candidate.includes("a") ? "reproduced" : "missed"
+      },
+      { reruns: 200, tries: 2, abort: cutLast.signal },
+    )
+    assert.equal(last.settled, false)
+    assert.equal(last.stopped, true)
+    assert.deepEqual(last.steps, ["a", "b"])
   })
 })

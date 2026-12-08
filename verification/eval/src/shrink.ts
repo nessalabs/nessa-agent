@@ -11,6 +11,7 @@ export type Shrunk<S> = {
   readonly reruns: number
   readonly settled: boolean
   readonly reproduced: boolean
+  readonly stopped: boolean
 }
 
 function without<S>(steps: readonly S[], from: number, size: number): readonly S[] {
@@ -26,17 +27,26 @@ export async function shrink<S>(
   let spent = 0
   const out = () => spent >= limits.reruns || limits.abort?.aborted === true
   let reproduced = false
+  let stopped = false
   const done = (settled: boolean): Shrunk<S> => ({
     steps: best,
     reruns: spent,
     settled,
     reproduced,
+    stopped,
   })
   const tryAll = async (candidate: readonly S[]): Promise<boolean | undefined> => {
     for (let tried = 0; tried < limits.tries; tried += 1) {
-      if (out()) return undefined
+      if (out()) {
+        stopped = limits.abort?.aborted === true || stopped
+        return undefined
+      }
       spent += 1
       if ((await rerun(candidate)) === "reproduced") return true
+      if (limits.abort?.aborted === true) {
+        stopped = true
+        return undefined
+      }
     }
     return false
   }

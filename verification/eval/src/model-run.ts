@@ -496,7 +496,7 @@ async function shrinkTrace(
     tries: limits.tries,
     ...(options.abort ? { abort: options.abort } : {}),
   })
-  if (!shrunk.reproduced && shrunk.reruns < limits.tries)
+  if (!shrunk.reproduced && shrunk.stopped)
     return `not shrunk: stopped after ${shrunk.reruns} replays of the recorded trace, so no story was written`
   if (!shrunk.reproduced)
     return `not shrunk: the recorded trace did not break ${invariant} again in ${shrunk.reruns} replays, so no story was written`
