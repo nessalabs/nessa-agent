@@ -33,7 +33,7 @@ concurrency:
 
 env:
   # The spec-test the rule evidence step and the rule coverage page both run.
-  SPEC_TEST_REF: 11353a679285f891ff6844ca4e9580279846914e
+  SPEC_TEST_REF: 58adaf909a5573b5df0b03c89940677e7c9efd4f
 
 jobs:
   # A workflow that will not start reports a failure with no jobs in it: nothing
