@@ -196,3 +196,7 @@ mod tests {
         assert!(CedarAppDesktopPolicy::from_sources(SCHEMA, unnamed).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "table.rs"]
+mod table;

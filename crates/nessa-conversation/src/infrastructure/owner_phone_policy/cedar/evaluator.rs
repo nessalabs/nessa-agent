@@ -155,3 +155,7 @@ impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
 #[cfg(test)]
 #[path = "../../../../tests/conversation/owner_phone_policy.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../../tests/conversation/owner_phone_table.rs"]
+mod table;
