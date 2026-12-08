@@ -4,7 +4,6 @@
     "accessRequest",
     "accountLaunch",
     "agentPlan",
-    "agentsDescribe",
     "ask",
     "await",
     "background",

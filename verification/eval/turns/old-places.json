@@ -275,13 +275,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/ask.mjs",
     "kind": "step",
     "area": "turns",

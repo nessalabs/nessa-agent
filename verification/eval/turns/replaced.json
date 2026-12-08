@@ -50,6 +50,16 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/agentsDescribe.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-001",
+          "scenario": "picker-names-described-agents",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
