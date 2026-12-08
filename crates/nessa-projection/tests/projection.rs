@@ -4636,3 +4636,125 @@ fn a_steering_message_shows_its_target_and_offset_only_while_injected() {
         }
     }
 }
+
+/// Every listed message that joined a turn has that turn listed beside it.
+fn joined_turns_listed(view: &ConversationView) -> bool {
+    view.messages.iter().all(|message| {
+        message.steering_target.as_deref().is_none_or(|target| {
+            view.messages
+                .iter()
+                .any(|listed| listed.execution_id == target)
+        })
+    })
+}
+
+/// A message steered into a turn and that turn leave the recent-message
+/// window together (MIDTURN-008). The window kept the newest turns one by one,
+/// so it let go of a turn a later message had joined and kept the message: the
+/// message read as never ending, since its ending is its turn's (found by the
+/// conversation chaos check, seed 2). Every place of the turn and the message
+/// in a history longer than the window is tried, the view bounded by size
+/// down to one turn, and a page of earlier turns read over both.
+#[test]
+fn a_joined_message_and_its_turn_leave_the_window_together() {
+    for host in 0..8 {
+        for gap in 1..30 - host {
+            let mut history = empty_history();
+            for index in 0..30 {
+                let id = format!("turn-{index}");
+                let record = if index == host + gap {
+                    scheduled(
+                        &id,
+                        InvocationStage::Injected,
+                        Some(&format!("turn-{host}")),
+                    )
+                } else {
+                    scheduled(&id, InvocationStage::Settled, None)
+                };
+                history.invocations.push(record);
+            }
+            let view = opened_on(&history).read();
+            let listed = |id: &str| {
+                view.messages
+                    .iter()
+                    .any(|message| message.execution_id == id)
+            };
+            let case = format!("host {host} gap {gap}");
+            assert!(joined_turns_listed(&view), "{case}");
+            assert_eq!(
+                listed(&format!("turn-{host}")),
+                listed(&format!("turn-{}", host + gap)),
+                "{case}"
+            );
+            assert!(view.earlier, "{case}: older turns are read again");
+            let whole = serde_json::to_vec(&view).unwrap().len();
+            for limit in [whole / 3, 1] {
+                let bounded = bound_view_within(view.clone(), limit, true);
+                assert!(joined_turns_listed(&bounded), "{case}: bounded to {limit}");
+                assert!(!bounded.messages.is_empty(), "{case}: one turn stays");
+            }
+            let page = crate::projection::earlier_turns(
+                "conversation",
+                &history,
+                std::sync::Arc::new(crate::tool_uis::NoMcpToolUis),
+                &nessa_protocol::conversation::view::ConversationBound::Turn(29),
+                None,
+                &Default::default(),
+            )
+            .expect("a page holding a joined message reads");
+            assert!(!page.messages.is_empty(), "{case}: page");
+        }
+    }
+}
+
+/// A turn and the message that joined it, at the start of the window, leave
+/// as earlier turns with no gap; the messages that joined the running turn
+/// stay listed with it however small the view is bounded.
+#[test]
+fn the_window_leaves_no_gap_and_keeps_what_joined_the_running_turn() {
+    let mut history = empty_history();
+    history
+        .invocations
+        .push(scheduled("turn-0", InvocationStage::Settled, None));
+    history.invocations.push(scheduled(
+        "turn-1",
+        InvocationStage::Injected,
+        Some("turn-0"),
+    ));
+    for index in 2..24 {
+        history.invocations.push(scheduled(
+            &format!("turn-{index}"),
+            InvocationStage::Settled,
+            None,
+        ));
+    }
+    let view = opened_on(&history).read();
+    assert!(!view.earlier && !view.truncated);
+    let whole = serde_json::to_vec(&view).unwrap().len();
+    let bounded = bound_view_within(view.clone(), whole - 8, true);
+    assert_eq!(bounded.messages[0].execution_id, "turn-2");
+    assert!(bounded.earlier);
+    assert!(!bounded.truncated, "the pair left from the start: no gap");
+
+    let mut view = view;
+    view.messages[0].status = ConversationMessageStatus::Running;
+    view.messages[1].status = ConversationMessageStatus::Injected;
+    view.messages[1].steering_target = Some(view.messages[0].execution_id.clone());
+    view.messages[1].steering_offset = Some(0);
+    let host = view.messages[0].execution_id.clone();
+    let joined = view.messages[1].execution_id.clone();
+    let mut pair = view.clone();
+    pair.messages.truncate(2);
+    pair.earlier = true;
+    pair.truncated = true;
+    let room = serde_json::to_vec(&pair).unwrap().len() + 64;
+    let bounded = bound_view_within(view, room, true);
+    assert_eq!(bounded.messages.len(), 2);
+    let listed = |id: &str| {
+        bounded
+            .messages
+            .iter()
+            .any(|message| message.execution_id == id)
+    };
+    assert!(listed(&host) && listed(&joined));
+}

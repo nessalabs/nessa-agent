@@ -1,5 +1,6 @@
 const claude = "sdk-mid-turn-input"
 const codex = "sdk-mid-turn-input-codex"
+const window = "sdk-mid-turn-input-window"
 
 const dispatchGuard = `  /\\ turn = "Idle" /\\ steer = 0 /\\ ~owed /\\ st[m] = "Queued"`
 
@@ -9,6 +10,36 @@ const both = (probe) => [
 ]
 
 export const probes = [
+  {
+    document: window,
+    name: "Let a turn leave the window without the messages that joined it",
+    expectedRules: ["JoinedWithTurn"],
+    mutate: (spec) =>
+      spec.replace(
+        'Together(s, i) == {i} \\cup {j \\in Range(s) : kind[j] = "joined" /\\ host[j] = i}',
+          "Together(s, i) == {i}",
+      ),
+  },
+  {
+    document: window,
+    name: "List a message whose turn was not folded into the window",
+    expectedRules: ["JoinedWithTurn"],
+    mutate: (spec) =>
+      spec.replace(
+        "Fold == SelectSeq(Newest, LAMBDA x : x \\notin Strays(Newest))",
+        "Fold == Newest",
+      ),
+  },
+  {
+    document: window,
+    name: "Give up the running turn to make room",
+    expectedRules: ["RunningListed"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ listed' = Leave(listed, Oldest(listed, Running))",
+        "/\\ listed' = Leave(listed, Oldest(listed, {}))",
+      ),
+  },
   {
     document: claude,
     name: "Send the next prompt while a steer waits for its reply",

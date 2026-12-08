@@ -662,7 +662,15 @@ async function check(run, { views, quiet }) {
         run.fail(
           `${id} is not at rest after ${SETTLE_MS / 1000} s: ${JSON.stringify({
             transcript: view.transcriptState,
-            running: running.map((each) => [each.status, each.userText.slice(0, 50)]),
+            running: running.map((each) => [
+              each.status,
+              each.userText.slice(0, 50),
+              each.executionId,
+              ...(each.status === "injected"
+                ? [each.steeringTarget, answeringTurn(view, each)?.status ?? "not listed"]
+                : []),
+            ]),
+            turns: view.messages.map((each) => [each.executionId, each.status, each.userText.slice(0, 30)]),
             pending: view.pending.map((each) => [each.mode, each.text.slice(0, 50)]),
             reviews: view.permissions.length,
             questions: view.questions.length,

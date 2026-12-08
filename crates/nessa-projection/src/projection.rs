@@ -435,6 +435,70 @@ fn injected_place(record: &InvocationRecord, restarted: bool) -> Option<(&str, u
     let target = record.ending()?.target.as_ref()?;
     Some((target.as_str(), record.target_event_offset.unwrap_or(0)))
 }
+/// The rows that leave the window when the message at `index` does, oldest
+/// first: the message, and every listed message that joined its turn. A
+/// joined message's ending is the turn it joined (MIDTURN-003), and its reply
+/// is placed inside that turn, so the window lists the two together or
+/// neither: a joined message kept without its turn reads as never ending
+/// (MIDTURN-008).
+fn leaving_together(messages: &[ConversationMessage], index: usize) -> Vec<usize> {
+    let host = messages[index].execution_id.as_str();
+    messages
+        .iter()
+        .enumerate()
+        .filter(|(at, message)| *at == index || message.steering_target.as_deref() == Some(host))
+        .map(|(at, _)| at)
+        .collect()
+}
+/// The oldest row the window may give up: not one that `stays`, nor one that
+/// joined a turn that stays, since the two leave together.
+fn oldest_leaving(
+    messages: &[ConversationMessage],
+    stays: impl Fn(&ConversationMessage) -> bool,
+) -> Option<usize> {
+    messages.iter().position(|message| {
+        !stays(message)
+            && !message.steering_target.as_deref().is_some_and(|target| {
+                messages
+                    .iter()
+                    .any(|listed| listed.execution_id == target && stays(listed))
+            })
+    })
+}
+/// Listed messages whose joined turn the window does not list, oldest first.
+fn strays(messages: &[ConversationMessage]) -> Vec<usize> {
+    messages
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| {
+            message
+                .steering_target
+                .as_deref()
+                .is_some_and(|target| !messages.iter().any(|listed| listed.execution_id == target))
+        })
+        .map(|(at, _)| at)
+        .collect()
+}
+/// Removes `rows` (oldest first) from `view`, calling `gone` with each row as
+/// it leaves. Rows that start the list are read again as earlier turns; any
+/// other leaves a gap.
+fn cut_rows(
+    view: &mut ConversationView,
+    rows: &[usize],
+    mut gone: impl FnMut(&mut ConversationView, ConversationMessage),
+) {
+    for (n, at) in rows.iter().enumerate() {
+        if *at == n {
+            view.earlier = true;
+        } else {
+            view.truncated = true;
+        }
+    }
+    for at in rows.iter().rev() {
+        let message = view.messages.remove(*at);
+        gone(view, message);
+    }
+}
 /// Every steering point in `records`, by target execution.
 fn steering_points(records: &[InvocationRecord]) -> HashMap<String, Vec<usize>> {
     let mut points: HashMap<String, Vec<usize>> = HashMap::new();
@@ -1081,6 +1145,11 @@ impl Projection {
                     .contains(record.request.execution_id.as_str());
                 projection.record(record, restarted);
             }
+            // A message whose joined turn came before the window is left out
+            // with it: a gap, like the turns between a running turn and the
+            // window.
+            let strays = strays(&projection.view.messages);
+            projection.leave(&strays);
         }
         if let Some(snapshot) = snapshot {
             projection.mark_owed_retries(snapshot);
@@ -1440,34 +1509,13 @@ impl Projection {
             return index;
         }
         if self.view.messages.len() == MAX_MESSAGES {
-            // The oldest, unless it is the turn running here, which stays.
-            let oldest = self
-                .view
-                .messages
-                .iter()
-                .position(|message| !self.live_here.contains(&message.execution_id))
-                .unwrap_or(0);
-            self.note_leaving(oldest);
-            let evicted = self.view.messages.remove(oldest);
-            self.tool_parts.remove(&evicted.execution_id);
-            self.execution_hooks.remove(&evicted.execution_id);
-            self.view
-                .tools
-                .retain(|tool| tool.execution_id != evicted.execution_id);
-            self.tool_rows = self
-                .view
-                .tools
-                .iter()
-                .enumerate()
-                .map(|(row, tool)| ((tool.execution_id.clone(), tool.tool_id.clone()), row))
-                .collect();
-            // The oldest is read again as an earlier turn; one from between
-            // others leaves a gap.
-            if oldest == 0 {
-                self.view.earlier = true;
-            } else {
-                self.view.truncated = true;
-            }
+            // The oldest, unless it is the turn running here, which stays,
+            // with what joined it.
+            let oldest = oldest_leaving(&self.view.messages, |message| {
+                self.live_here.contains(&message.execution_id)
+            })
+            .unwrap_or(0);
+            self.leave(&leaving_together(&self.view.messages, oldest));
         }
         let next = u32::try_from(self.turns.len()).unwrap_or(u32::MAX);
         let turn = *self.turns.entry(id.to_owned()).or_insert(next);
@@ -2103,6 +2151,30 @@ impl Projection {
         }
         self.bump();
     }
+    /// Takes `rows` (oldest first) out of the window.
+    fn leave(&mut self, rows: &[usize]) {
+        for at in rows.iter().rev() {
+            self.note_leaving(*at);
+        }
+        let mut gone = Vec::new();
+        cut_rows(&mut self.view, rows, |view, message| {
+            view.tools
+                .retain(|tool| tool.execution_id != message.execution_id);
+            gone.push(message.execution_id);
+        });
+        for id in gone {
+            self.tool_parts.remove(&id);
+            self.execution_hooks.remove(&id);
+        }
+        self.tool_rows = self
+            .view
+            .tools
+            .iter()
+            .enumerate()
+            .map(|(row, tool)| ((tool.execution_id.clone(), tool.tool_id.clone()), row))
+            .collect();
+    }
+
     /// The listed message at `leaving` is let go: if it started a turn after
     /// the plan's, the plan keeps that it was superseded.
     fn note_leaving(&mut self, leaving: usize) {
@@ -2532,31 +2604,37 @@ pub fn bound_view_within(
             size = resized(size, before, encoded_len(&view.handoffs));
             continue;
         }
-        if view.messages.len() > 1 {
-            // The oldest gives way, unless it is the turn running: that one is
-            // what a person stops by its id, so it stays while any other can
-            // go (`the_running_turn_stays_listed_past_the_recent_message_window`).
-            // The oldest is read again as an earlier turn; one from between
-            // others leaves a gap.
-            let oldest = view
-                .messages
-                .iter()
-                .position(|message| message.status != ConversationMessageStatus::Running)
-                .unwrap_or(0);
-            let message = view.messages.remove(oldest);
-            size = removed(size, &message);
-            view.tools.retain(|tool| {
-                let kept = tool.execution_id != message.execution_id;
-                if !kept {
-                    size = removed(size, tool);
-                }
-                kept
-            });
-            if oldest == 0 {
-                view.earlier = true;
+        // The oldest gives way, with what joined it, unless it is the turn
+        // running: that one is what a person stops by its id, so it stays
+        // while any other can go
+        // (`the_running_turn_stays_listed_past_the_recent_message_window`).
+        // The last turn left is not given up whole: what joined it goes, and
+        // its start gives way below.
+        let listed = view.messages.len();
+        let leaving = oldest_leaving(&view.messages, |message| {
+            message.status == ConversationMessageStatus::Running
+        })
+        .or((listed > 1).then_some(0))
+        .map(|oldest| {
+            let rows = leaving_together(&view.messages, oldest);
+            if rows.len() < listed {
+                rows
             } else {
-                view.truncated = true;
+                rows.into_iter().filter(|at| *at != oldest).collect()
             }
+        })
+        .filter(|rows| !rows.is_empty());
+        if let Some(rows) = leaving {
+            cut_rows(&mut view, &rows, |view, message| {
+                size = removed(size, &message);
+                view.tools.retain(|tool| {
+                    let kept = tool.execution_id != message.execution_id;
+                    if !kept {
+                        size = removed(size, tool);
+                    }
+                    kept
+                });
+            });
             continue;
         }
         if let Some(message) = view.messages.first_mut().filter(|message| {
