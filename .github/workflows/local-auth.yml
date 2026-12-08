@@ -1421,10 +1421,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Advisory and not required: which written rules today's stress runs and the
-  # rule evidence back, as one page in the run summary. It waits for every
-  # stress shard, so it cannot live in a job that already exists; it builds
-  # nothing (verification/eval/rule-coverage/README.md).
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a
   # documentation-only change may skip the compile jobs and nothing else.
