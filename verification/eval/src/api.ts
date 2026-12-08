@@ -62,6 +62,7 @@ export type GatewayEndpoint = {
   readonly ownerTokenFile: string
   readonly directory: string
   readonly namespace: string
+  readonly appTokenFile: string
 }
 
 export type ClientGateway = GatewayEndpoint & {
@@ -166,6 +167,7 @@ export type Person = {
   request(path: string, init?: RequestInit): Promise<Response>
   client(): Promise<PersonClient>
   connect(): Promise<PersonClient>
+  app(): Promise<PersonClient>
   window(engine?: WindowEngine): Promise<Window>
 }
 

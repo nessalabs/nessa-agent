@@ -48,18 +48,21 @@ export async function connectPerson(
   gateway: GatewayEndpoint,
   instance: string,
   credential: string,
+  surface: "panel" | "desktop" = "panel",
 ): Promise<PersonClient> {
   const { NessaClient } = await loadClient()
   return NessaClient.connect({
     stage: "ci",
     url: gateway.url.replace(/^http/, "ws"),
     role: "surface",
-    surface: { kind: "panel", instance },
+    surface: { kind: surface, instance },
     client: { id: instance, version: "0.1.0", platform: "node" },
     profile: "product",
     auth: { credential },
   })
 }
+
+const APP = "app:"
 
 export const displayNameOf = (name: string) =>
   `${name.charAt(0).toUpperCase()}${name.slice(1)}`
@@ -165,13 +168,17 @@ export function createPeople(options: PeopleOptions): People {
     if (held === undefined) throw new Error(`${name} has no credential yet`)
     return held.secret
   }
-  const clients: PersonClients<PersonClient> = personClients((name, connection) => {
+  const clients: PersonClients<PersonClient> = personClients((key, connection) => {
     if (gateway === undefined) throw new NotReachedError(["world.local"])
-    return connectPerson(
-      gateway,
-      `${options.worldId}-${name}-${connection}`,
-      secretOf(name),
-    )
+    const instance = `${options.worldId}-${key.replace(":", "-")}-${connection}`
+    if (key.startsWith(APP))
+      return connectPerson(
+        gateway,
+        instance,
+        readFileSync(gateway.appTokenFile, "utf8").trim(),
+        "desktop",
+      )
+    return connectPerson(gateway, instance, secretOf(key))
   })
   const engineFor = (engine: WindowEngine | undefined): WindowEngine => {
     if (engine !== undefined) {
@@ -218,6 +225,11 @@ export function createPeople(options: PeopleOptions): People {
           },
           client,
           connect: () => clients.another(name),
+          async app() {
+            if (gateway === undefined) throw new NotReachedError(["world.local"])
+            if (name !== owner) throw new NotReachedError(["people.window"])
+            return clients.client(`${APP}${name}`)
+          },
           async window(engine): Promise<Window> {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
             const chosen = engineFor(engine)

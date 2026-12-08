@@ -282,7 +282,14 @@ const world = await World.start({
   `connect()` opens one more client for that person, a separate connection
   the check owns (two windows of one person, say); the world closes it when
   the gateway exits, as it does `client()`'s, and when the world stops, and
-  refuses one asked after the stop began. `adversarial()` takes a behaviour
+  refuses one asked after the stop began. The owner's `client()` holds the
+  owner credential (`owner.token`, what `nessa call` uses), which is its own
+  principal; the app is another one (`surface:nessa-panel`, the principal the
+  window signs in as), and each sees only the chats it owns. `app()` is the
+  owner's client signed in as the app, cached and closed like `client()`: a
+  check that starts a chat by client and reads it in the window uses `app()`.
+  Another person's app is their window, so it needs `people.window`.
+  `adversarial()` takes a behaviour
   by name; a `detail` is refused until mock-agents reads one.
   `nessaClient()` loads the same `@nessa/client` module, for the readers it
   exports beside the client (`groupRefusal`, `budgetRefusal`, `NessaRpcError`).

@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs"
+import { existsSync, mkdirSync } from "node:fs"
 import { createServer } from "node:net"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -111,3 +111,27 @@ export function provisionOwner(
   if (init.status !== 0) throw new Error(`provisioning failed: ${init.stderr}`)
   return token
 }
+
+export function provisionApp(
+  executable: string,
+  env: Readonly<Record<string, string>>,
+  namespace: string,
+  run: (
+    command: string,
+    args: readonly string[],
+    env: Readonly<Record<string, string>>,
+  ) => RunResult,
+): string {
+  const made = run(
+    executable,
+    ["auth", "provision-surface", "--local", "--surface-id", APP_SURFACE],
+    env,
+  )
+  if (made.status !== 0) throw new Error(`provisioning the app failed: ${made.stderr}`)
+  const token = join(namespace, "auth", "surfaces", `${APP_SURFACE}.token`)
+  if (!existsSync(token))
+    throw new Error(`provisioning the app wrote no credential at ${token}`)
+  return token
+}
+
+const APP_SURFACE = "nessa-panel"

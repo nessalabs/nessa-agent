@@ -16,6 +16,7 @@ import {
   gatewayEnvironment,
   gatewayExecutable,
   type HostEnvironment,
+  provisionApp,
   provisionOwner,
   STOP_GRACE_MS,
 } from "./gateway-env.ts"
@@ -111,6 +112,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           "instances",
           env.NESSA_INSTANCE,
         )
+        const appTokenFile = provisionApp(executable, env, namespace, context.run)
         if (context.agents !== undefined && context.agents.length > 0)
           writeAgents(
             join(namespace, "config.json"),
@@ -119,7 +121,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           )
         const url = `http://127.0.0.1:${port}`
         return {
-          gateway: { url, ownerTokenFile, directory, namespace },
+          gateway: { url, ownerTokenFile, appTokenFile, directory, namespace },
           records: healthRecords(url),
           command: { process: "gateway", executable, env },
           dispose,

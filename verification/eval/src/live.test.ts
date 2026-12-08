@@ -103,6 +103,44 @@ describe("a live world", { skip: noGateway }, () => {
       }
     },
   )
+  test(
+    "a chat the owner starts through the app shows in the owner's window; one started with the owner credential does not",
+    { skip: noWindow },
+    async () => {
+      const world = await startWorld(
+        {
+          needs: ["world.local", "agent.mock", "world.window.chromium"],
+          gateway: gateway.local(),
+          agents: { codex: { kind: "codex", native: false } },
+        },
+        systemWorldDependencies(),
+      )
+      try {
+        const owner = world.person("owner")
+        const app = await owner.app()
+        assert.equal(await owner.app(), app)
+        const admin = await owner.client()
+        assert.notEqual(
+          (await app.auth.session()).principalId,
+          (await admin.auth.session()).principalId,
+        )
+        const shown = await app.conversation.create({ agent: "codex" })
+        await app.conversation.submit(
+          app.conversation.prepare(shown.conversationId, "from the app"),
+        )
+        const hidden = await admin.conversation.create({ agent: "codex" })
+        await admin.conversation.submit(
+          admin.conversation.prepare(hidden.conversationId, "from the credential"),
+        )
+        const window = await owner.window()
+        await window.page.getByText("from the app").first().waitFor({ timeout: 30_000 })
+        assert.equal(await window.page.getByText("from the credential").count(), 0)
+      } finally {
+        const report = await world.stop()
+        assert.deepEqual(report.problems, [])
+      }
+    },
+  )
   test("a world's mock agent plays the turn a check queued, records its frames, and a second connection of the owner is its own", async () => {
     const world = await startWorld(
       {

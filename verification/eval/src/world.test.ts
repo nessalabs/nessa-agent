@@ -52,6 +52,7 @@ function variant(
         gateway: {
           url,
           ownerTokenFile: tokenFile,
+          appTokenFile: tokenFile,
           directory: scratch,
           namespace: scratch,
         },

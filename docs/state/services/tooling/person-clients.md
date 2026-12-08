@@ -4,7 +4,7 @@ title: Eval person clients
 kind: statechart
 status: proposed
 sourceRevision: "8294d09ba8b7fbadfaa202caa24c9a7ed3e6ffd4"
-summary: "Each person in an eval world holds at most one cached gateway client
+summary: "Each person in an eval world holds at most one cached gateway client per credential (its own, and the owner's app)
   per gateway run (connections the check opens itself are its own); a gateway exit closes every client, a connect that lands after an
   exit or after the stop is closed and never handed out, and a stopped world
   leaves no client open."
