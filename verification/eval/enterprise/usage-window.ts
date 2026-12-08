@@ -7,16 +7,11 @@ export const usage = {
   teamsList: ".settings-teams .teams-list",
   cap: "[data-usage-cap]",
   period: "[data-usage-window]",
-  total: "[data-usage-total]",
   editor: "[data-usage-editor]",
   teamLimit: "[data-usage-cost-limit]",
 }
 
-export const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 2,
-})
+export const METER = ':is([role="meter"], [role="progressbar"], meter, progress)'
 
 const STEP_MS = 100
 const SETTLE_MS = 15_000
@@ -37,7 +32,7 @@ export async function until<T>(
     } catch (error) {
       last = error
     }
-    if (!limit.aborted) await page.waitForTimeout(STEP_MS)
+    if (!limit.aborted) await page.waitForTimeout(STEP_MS).catch(() => {})
   }
   if (abort.aborted)
     throw new Error(`stopped waiting for ${what}: ${String(abort.reason)}`)

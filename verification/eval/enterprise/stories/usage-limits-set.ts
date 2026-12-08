@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, story } from "../../src/index.ts"
-import { advanced, openTeams, openUsage, until, usage } from "../usage-window.ts"
+import { advanced, METER, openTeams, openUsage, until, usage } from "../usage-window.ts"
 
 type Scope = { readonly kind: string; readonly id?: string }
 type Limit = {
@@ -49,7 +49,7 @@ export default story(
     await until(
       page,
       abort,
-      async () => ((await cap.isDisabled()) ? undefined : true),
+      async () => ((await cap.isDisabled({ timeout: 1_000 })) ? undefined : true),
       "the limit cell to take a click",
     )
     await cap.click()
@@ -75,6 +75,11 @@ export default story(
       "the limit cell is its share in words, with no meter drawn inside it",
     )
     assert.match(((await cap.textContent()) ?? "").trim(), /^\d+% of \$5,000$/)
+    assert.equal(
+      await page.locator(`[data-usage] ${METER}`).count(),
+      0,
+      "the tab draws no meter",
+    )
     await cap.click()
     await editor.getByRole("button", { name: "Remove limit" }).click({ timeout: 10_000 })
     await until(
@@ -112,5 +117,11 @@ export default story(
         ((await section.textContent()) ?? "").includes("$5 a day") ? true : undefined,
       "the team page to name the limit as $5 a day",
     )
+    assert.match(
+      (await section.textContent()) ?? "",
+      /\d+%/,
+      "the team page shows the limit's share",
+    )
+    assert.equal(await section.locator(METER).count(), 0, "the team page draws no meter")
   },
 )
