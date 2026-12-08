@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::{EgressAsk, SandboxEgressPolicyEvaluator};
+use crate::application::{AccessDenial, EgressAsk, SandboxEgressPolicyEvaluator};
 use nessa_auth::domain::{AppNamespace, Owner};
 use nessa_policy_table::{Decision, Row};
 
@@ -106,10 +106,12 @@ fn decide(policy: &CedarConversationAccessPolicy, row: &Row<Ask>) -> Decision {
             origin: ask.origin,
         }),
     };
-    if allowed(&decision) {
-        Decision::Allow
-    } else {
-        Decision::Deny
+    match decision {
+        AccessDecision::Allow { .. } => Decision::Allow,
+        AccessDecision::Deny(AccessDenial::Unavailable) => {
+            panic!("{} was not evaluated", row.name)
+        }
+        AccessDecision::Deny(_) => Decision::Deny,
     }
 }
 
