@@ -2051,16 +2051,21 @@ struct SignOuts(Arc<Mutex<SignOutWorld>>);
 struct SignOutWorld {
     ran: Vec<SignOutCommand>,
     fail: bool,
+    /// The process group the sign-out names on its lease, if any.
+    group: Option<u32>,
 }
 
 impl AccountSignOut for SignOuts {
     fn sign_out(
         &self,
         command: &SignOutCommand,
-        _: &mut dyn OpeningLease,
+        lease: &mut dyn OpeningLease,
     ) -> Result<(), SignOutFailed> {
         let mut world = self.0.lock().expect("sign-outs");
         world.ran.push(command.clone());
+        if let Some(group) = world.group {
+            lease.spawned(group).map_err(|_| SignOutFailed)?;
+        }
         if world.fail {
             Err(SignOutFailed)
         } else {
@@ -2204,6 +2209,62 @@ fn a_finished_removal_signs_the_folder_out_then_deletes_folder_and_row() {
         "a removal finished already only sweeps its own path"
     );
     assert_eq!(accounts.removals_left(), Ok(Vec::new()));
+}
+
+/// `Delete` after `Logout`: a sign-out whose group may still run keeps its
+/// record, and the folder and row stay until that group is gone.
+#[test]
+fn a_removal_keeps_the_folder_while_the_sign_outs_group_may_run() {
+    let shared = Shared::default();
+    let groups = Groups::default();
+    let sign_outs = SignOuts::default();
+    sign_outs.0.lock().expect("sign-outs").group = Some(400);
+    {
+        let mut world = groups.world();
+        world.leaders.insert(400, 9);
+        world.stuck.insert(400);
+    }
+    let accounts = Arc::new(
+        registry_in_run(&shared, &groups, "7/run-1")
+            .with_programs(Arc::new(Programs(Ok(Some(
+                "/nessa/agents/codex/bin/codex".into(),
+            )))))
+            .with_removal(Arc::new(NoIdleHarnesses), Arc::new(sign_outs.clone())),
+    );
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    accounts
+        .remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision())
+        .expect("marked");
+    let finishing = {
+        let accounts = accounts.clone();
+        let id = made.id().clone();
+        std::thread::spawn(move || accounts.finish_removal(AgentId::CODEX, &id))
+    };
+    nessa_timer::clock::os::sleep(REMOVAL_RECHECK * 3);
+    {
+        let world = shared.world();
+        assert_eq!(world.processes.len(), 1, "the sign-out's record stays");
+        assert!(
+            world.folders.contains(&(AgentId::CODEX, made.id().clone())),
+            "the folder stays while the group may use it"
+        );
+        assert!(world.rows.iter().any(|(row, _)| row.id() == made.id()));
+    }
+    {
+        let mut world = groups.world();
+        world.stuck.remove(&400);
+        world.leaders.remove(&400);
+    }
+    assert_eq!(
+        finishing.join().expect("joined"),
+        Ok(Some(LogoutOutcome::Done))
+    );
+    let world = shared.world();
+    assert!(world.processes.is_empty());
+    assert!(!world.folders.contains(&(AgentId::CODEX, made.id().clone())));
+    assert!(world.rows.iter().all(|(row, _)| row.id() != made.id()));
 }
 
 /// `WaitLeases`: the logout waits for a running turn's lease.

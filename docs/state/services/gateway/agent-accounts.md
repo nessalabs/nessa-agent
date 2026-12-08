@@ -191,9 +191,9 @@ model:
 modelCheck:
   sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T19:42:28.385Z
+  date: 2026-12-08T01:33:21.627Z
   config: tla/services/gateway/AgentAccounts.cfg
-  modelDigest: ce23266fd0e47b9eda02a2f7d9c1e85b2b7e73479645b6d4706b25c720dbb895
+  modelDigest: 6f819667f664b1ab53df93d14dbaa20734ae85b0ad2a16e1e84fb379914f0f29
   states: 1976
   held:
     - TypeOK

@@ -23,7 +23,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use super::{AccountCommandError, AgentAccounts, ChangedBy, MarkedRemoving, ProgramUnknown};
+use super::{
+    AccountCommandError, AccountLease, AgentAccounts, ChangedBy, MarkedRemoving, ProgramUnknown,
+};
 use crate::agents::application::account_policy::{AccountCaller, AccountManagement};
 use crate::agents::domain::accounts::{AccountState, AgentAccount};
 use nessa_types::agents::accounts::AgentAccountId;
@@ -223,18 +225,9 @@ impl AgentAccounts {
             return Err(AccountCommandError::NotActive);
         }
         self.removal.idle.suspend_idle(agent, id);
-        let mut lease = loop {
-            match self.admit(agent, id, OpeningPurpose::Logout) {
-                Ok(lease) => break lease,
-                Err(refusal) if refusal.code == super::ACCOUNT_UNAVAILABLE => {
-                    if self.store.found(agent, id)?.is_none() {
-                        self.folders.delete(agent, id)?;
-                        return Ok(Some(LogoutOutcome::Skipped));
-                    }
-                    nessa_timer::clock::os::sleep(REMOVAL_RECHECK);
-                }
-                Err(_) => return Err(AccountCommandError::Unavailable),
-            }
+        let Some(mut lease) = self.sole_lease(agent, id)? else {
+            self.folders.delete(agent, id)?;
+            return Ok(Some(LogoutOutcome::Skipped));
         };
         let logout = match self.sign_out_command(&row)? {
             Some(command) => match self.removal.sign_out.sign_out(&command, &mut lease) {
@@ -251,6 +244,11 @@ impl AgentAccounts {
             None => LogoutOutcome::Skipped,
         };
         drop(lease);
+        let Some(settled) = self.sole_lease(agent, id)? else {
+            self.folders.delete(agent, id)?;
+            return Ok(Some(logout));
+        };
+        drop(settled);
         {
             let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
             self.folders.delete(agent, id)?;
@@ -264,6 +262,30 @@ impl AgentAccounts {
         }
         self.folders.delete(agent, id)?;
         Ok(Some(logout))
+    }
+
+    /// A logout lease once nothing else holds the account: every chat and
+    /// every process group still recorded on it has ended. `None` once the
+    /// row is gone. Asked again after the sign-out, so a sign-out whose
+    /// group may outlive it (its record kept) holds the folder until that
+    /// group is confirmed gone.
+    fn sole_lease(
+        self: &Arc<Self>,
+        agent: AgentId,
+        id: &AgentAccountId,
+    ) -> Result<Option<AccountLease>, AccountCommandError> {
+        loop {
+            match self.admit(agent, id, OpeningPurpose::Logout) {
+                Ok(lease) => return Ok(Some(lease)),
+                Err(refusal) if refusal.code == super::ACCOUNT_UNAVAILABLE => {
+                    if self.store.found(agent, id)?.is_none() {
+                        return Ok(None);
+                    }
+                    nessa_timer::clock::os::sleep(REMOVAL_RECHECK);
+                }
+                Err(_) => return Err(AccountCommandError::Unavailable),
+            }
+        }
     }
 
     /// The agent's own sign-out for a folder account; none for an API key
