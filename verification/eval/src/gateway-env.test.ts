@@ -12,6 +12,18 @@ test("the world gateway finds the pinned mock agents by command name before the 
       PATH: "/usr/bin",
     })
     assert.deepEqual(env.PATH?.split(delimiter), [MOCK_AGENT_COMMANDS, "/usr/bin"])
+    const chosen = gatewayEnvironment(
+      { port: 1, instance: "eval", environment: { PATH: "/opt/tools" } },
+      mkdtempSync(join(directory, "chosen-")),
+      { PATH: "/usr/bin" },
+    )
+    assert.deepEqual(chosen.PATH?.split(delimiter), [MOCK_AGENT_COMMANDS, "/opt/tools"])
+    const bare = gatewayEnvironment(
+      { port: 1, instance: "eval" },
+      mkdtempSync(join(directory, "bare-")),
+      {},
+    )
+    assert.deepEqual(bare.PATH?.split(delimiter), [MOCK_AGENT_COMMANDS])
     for (const command of ["mock-claude", "mock-codex", "mock-opencode"])
       assert.ok(existsSync(join(MOCK_AGENT_COMMANDS, command)), `${command} is installed`)
   } finally {

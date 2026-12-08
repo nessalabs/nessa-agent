@@ -394,8 +394,9 @@ once it does, the lint is the one authority and the scanner goes.
 - Nessa pins mock-agents by commit in `verification/eval/package.json`, a
   pnpm workspace member. pnpm builds a git dependency only when
   `pnpm-workspace.yaml`'s `allowBuilds` names its exact tarball, so that key
-  repeats the commit; a key that does not match makes `pnpm install` fail, so
-  the two cannot drift silently. The world gateway finds the mocks by command
+  repeats the commit. A key that does not match fails `pnpm install` wherever
+  that commit has not been built yet, as in CI after a bump; a machine whose
+  store already built it installs anyway, so CI is where drift shows. The world gateway finds the mocks by command
   name (`mock-claude`, `mock-codex`): `gatewayEnvironment` puts the package's
   commands (`verification/eval/node_modules/.bin`) first on its `PATH`.
   The release that ships a capability bumps the commit in both places and the
