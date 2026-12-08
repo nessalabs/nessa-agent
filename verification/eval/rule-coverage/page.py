@@ -10,8 +10,6 @@ from spec_test.verifier import SpecVerifier
 
 STEP = re.compile(r"^\d{3} ([A-Za-z][A-Za-z0-9-]*)\b")
 SHOWN = {"passed": "passing", "failed": "failing", "unknown": "unknown", "skipped": "not reached"}
-MIXED = "a [model] requirement names model rules, not scenarios"
-MIXED_TOO = "model rules belong to a [model] requirement"
 
 
 def scenario_state(checks, tagged):
@@ -57,8 +55,6 @@ def render(report, parse_errors, tags, steps, revision, refused):
             step = tagged.get((result.spec.id, scenario))
             rows.append((result.spec.id, scenario, state, f"`{step}`" if step else ""))
     whole = sum(1 for r in code if r.status.value == "passing")
-    mixed = sorted({e.split(":")[0] for e in parse_errors if MIXED in e or MIXED_TOO in e})
-    broken = [e for e in parse_errors if MIXED not in e and MIXED_TOO not in e]
     untagged = sorted(kind for kind in steps if kind not in tags)
     ran = [kind for kind in steps if steps[kind] - {"not reached"}]
     out = [
@@ -80,7 +76,7 @@ def render(report, parse_errors, tags, steps, revision, refused):
         f"- Their required scenarios: {sum(counts.values())}: "
         + ", ".join(f"{n} {state}" for state, n in sorted(counts.items())) + ".",
         f"- Model and property rules, which stress cannot credit: {len(outside)}.",
-        f"- Feature files not read: {len(mixed) + len(broken)}.",
+        f"- Feature files not read: {len(parse_errors)}.",
         f"- Stress steps that back no rule: {len(untagged)} of the {len(steps)} planned ({len(ran)} ran).",
         "",
         "## Rules checked by code",
@@ -97,12 +93,7 @@ def render(report, parse_errors, tags, steps, revision, refused):
         "",
         "## Feature files not read",
         "",
-        "Not read: a rule that carries both model rules and required scenarios, which spec-test "
-        "refuses today. These hold most of the turn rules, which is why turn coverage looks thin. "
-        "Pending E4s, which teaches spec-test to count both parts of one rule.",
-        "",
-        *[f"- `{name}`" for name in mixed],
-        *[f"- {error}" for error in broken],
+        *[f"- {error}" for error in parse_errors],
         "",
         "## Stress steps that back no rule",
         "",
