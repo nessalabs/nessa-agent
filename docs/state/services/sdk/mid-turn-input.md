@@ -125,7 +125,9 @@ question, "has the turn that answers this message ended?", and never waits
 for an ending of the message's own. The verification scripts ask it through
 one function, `answeringTurn` / `messageEnded` in
 `scripts/mcp-test-server/evidence.mjs`; a message that joined a turn still
-running, or one the view no longer lists, has not ended. A message sent while
+running has not ended. The view lists only its newest turns, so it lists a
+joined message only beside the turn it joined: the two leave the window
+together ([window page](mid-turn-input-window.md), MIDTURN-008). A message sent while
 the agent waits on a review is not steered (rule 2): the gateway answers it
 `queued`, and it runs as its own turn after the review.
 
