@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { story } from "../../src/index.ts"
+import { story, waitFor } from "../../src/index.ts"
 import { madeSince, sessions } from "../agent-sessions.ts"
 import { asApp, everyIssue } from "../client.ts"
 import { LEAD_AGENT, agentWorld } from "../world.ts"
@@ -25,7 +25,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people, agents }) => {
+  async ({ people, agents, abort }) => {
     const agent = agents[LEAD_AGENT]
     const window = await ownerWindow(people)
     const page = window.page
@@ -61,7 +61,13 @@ export default story(
     )
     assert.equal(listed.status, "working")
     assert.ok(listed.lead?.threadId, "the task has no lead thread")
-    const started = madeSince(before, await sessions(agent))
+    const after = await waitFor(
+      () => sessions(agent),
+      (now) => madeSince(before, now).length > 0,
+      abort,
+      "the lead's session in the agent's frames",
+    )
+    const started = madeSince(before, after)
     assert.equal(started.length, 1, `the default agent started ${started.length} threads`)
     assert.deepEqual(window.errors(), [])
   },
