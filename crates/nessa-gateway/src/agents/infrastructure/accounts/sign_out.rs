@@ -13,12 +13,16 @@
 
 use crate::agents::application::{AccountSignOut, SignOutCommand, SignOutFailed};
 use nessa_types::agents::launch::OpeningLease;
+#[cfg(unix)]
 use std::process::{Command, Stdio};
+#[cfg(unix)]
 use std::time::Duration;
 
 /// How often a running sign-out is looked at.
+#[cfg(unix)]
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// How many looks a sign-out gets before it is ended: one minute.
+#[cfg(unix)]
 const LOOKS: u32 = 600;
 
 /// The sign-out runner on this machine. Only where an account lease names
@@ -33,13 +37,25 @@ impl AccountSignOut for ProcessAccountSignOut {
         command: &SignOutCommand,
         lease: &mut dyn OpeningLease,
     ) -> Result<(), SignOutFailed> {
-        if cfg!(not(unix)) {
+        #[cfg(not(unix))]
+        {
+            let _ = (command, lease);
             tracing::warn!(
                 "an account's sign-out is not run on this platform: the gateway cannot \
                  keep the folder until every process the sign-out starts has ended"
             );
-            return Err(SignOutFailed);
+            Err(SignOutFailed)
         }
+        #[cfg(unix)]
+        {
+            run(command, lease)
+        }
+    }
+}
+
+#[cfg(unix)]
+fn run(command: &SignOutCommand, lease: &mut dyn OpeningLease) -> Result<(), SignOutFailed> {
+    {
         let mut process = Command::new(&command.program);
         process
             .args(&command.args)
@@ -50,14 +66,8 @@ impl AccountSignOut for ProcessAccountSignOut {
         for name in &command.removed {
             process.env_remove(name);
         }
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut process, 0);
-        let mut child = process.spawn().map_err(|_| SignOutFailed)?;
-        if lease.spawned(child.id()).is_err() {
-            let _ended = child.kill();
-            let _reaped = child.wait();
-            return Err(SignOutFailed);
-        }
+        let mut child = nessa_sdk::infrastructure::harness_process::spawn_held_std(process, lease)
+            .map_err(|_| SignOutFailed)?;
         for _ in 0..LOOKS {
             match child.try_wait() {
                 Ok(Some(status)) => {
@@ -84,10 +94,17 @@ mod tests {
     use std::path::PathBuf;
 
     #[derive(Default)]
-    struct Lease(Option<u32>);
+    struct Lease(Option<u32>, Option<PathBuf>);
 
     impl OpeningLease for Lease {
         fn spawned(&mut self, group: u32) -> Result<(), OpeningRefusal> {
+            if let Some(marker) = &self.1 {
+                nessa_timer::clock::os::sleep(Duration::from_millis(200));
+                assert!(
+                    !marker.exists(),
+                    "the child waits until its group is recorded"
+                );
+            }
             self.0 = Some(group);
             Ok(())
         }
@@ -105,7 +122,7 @@ mod tests {
     #[test]
     fn a_sign_out_runs_on_the_accounts_folder_and_names_its_group() {
         let folder = tempfile::tempdir().unwrap();
-        let mut lease = Lease::default();
+        let mut lease = Lease(None, Some(folder.path().join("signed-out")));
         let script = "[ -z \"$ACCOUNT_TOKEN\" ] && echo out > \"$ACCOUNT_HOME/signed-out\"";
         let ran = ProcessAccountSignOut.sign_out(&shell(script, folder.path()), &mut lease);
         assert_eq!(ran, Ok(()));

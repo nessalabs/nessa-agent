@@ -641,87 +641,166 @@ fn spawn_held(
     mut command: Command,
     mut lease: Box<dyn OpeningLease>,
 ) -> Result<(Child, Box<dyn OpeningLease>), AgentError> {
-    use std::os::fd::AsRawFd;
-    let transport = |error: io::Error| AgentError::Transport(error.to_string());
-    let (report_read, report_write) = cloexec_pipe().map_err(transport)?;
-    let (release_read, release_write) = cloexec_pipe().map_err(transport)?;
-    let ends = (
-        report_read.as_raw_fd(),
-        report_write.as_raw_fd(),
-        release_read.as_raw_fd(),
-        release_write.as_raw_fd(),
-    );
-    // SAFETY: the forked child's hook calls only async-signal-safe getpid, close, poll, read and write.
+    let hold = Hold::new()?;
+    // SAFETY: the hook calls only async-signal-safe getpid, close, poll, read and write.
     unsafe {
-        command.pre_exec(move || {
-            let (report_read, report_write, release_read, release_write) = ends;
-            libc::close(report_read);
-            libc::close(release_write);
-            let pid = libc::getpid().to_ne_bytes();
-            if !write_all(report_write, &pid) {
-                return Err(io::Error::from(io::ErrorKind::BrokenPipe));
-            }
-            libc::close(report_write);
-            let mut waiting = libc::pollfd {
-                fd: release_read,
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            loop {
-                let ready = libc::poll(&mut waiting, 1, HOLD_LIMIT_MS);
-                if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
-                    continue;
-                }
-                if ready != 1 {
-                    return Err(io::Error::from(io::ErrorKind::TimedOut));
-                }
-                let mut byte = 0u8;
-                let read = libc::read(release_read, (&mut byte as *mut u8).cast(), 1);
-                if read == 1 {
-                    return Ok(());
-                }
-                if read < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
-                    continue;
-                }
-                return Err(io::Error::from(io::ErrorKind::BrokenPipe));
-            }
-        });
+        command.pre_exec(hold.hook());
     }
-    let _one_at_a_time = HELD_SPAWNS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let runtime = tokio::runtime::Handle::try_current().ok();
-    std::thread::scope(|scope| {
-        let spawner = scope.spawn(move || {
+    let child = hold.spawn(
+        move || {
             let _entered = runtime.as_ref().map(tokio::runtime::Handle::enter);
-            let spawned = command.spawn();
-            drop((report_write, release_read));
-            spawned
-        });
-        let mut pid = [0u8; 4];
-        let reported = readable_within(report_read.as_raw_fd(), HOLD_LIMIT_MS)
-            && read_exact(report_read.as_raw_fd(), &mut pid);
-        drop(report_read);
-        let recorded = reported.then(|| lease.spawned(u32::from_ne_bytes(pid)));
-        if matches!(recorded, Some(Ok(()))) {
-            write_all(release_write.as_raw_fd(), &[1]);
+            command.spawn()
+        },
+        lease.as_mut(),
+    )?;
+    Ok((child, lease))
+}
+
+/// Start a plain `command` held, as a binding's own child is
+/// ([`spawn_held`]): in a process group of its own, which `lease` records
+/// before the child runs, so a process that forks and exits at once is still
+/// named to the lease by a start time that can be read.
+///
+/// # Errors
+/// `Configuration` when the lease refuses the group, `Transport` when the
+/// child cannot start or never reports itself.
+#[cfg(unix)]
+pub fn spawn_held_std(
+    mut command: std::process::Command,
+    lease: &mut dyn OpeningLease,
+) -> Result<std::process::Child, AgentError> {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
+    let hold = Hold::new()?;
+    // SAFETY: the hook calls only async-signal-safe getpid, close, poll, read and write.
+    unsafe {
+        command.pre_exec(hold.hook());
+    }
+    hold.spawn(move || command.spawn(), lease)
+}
+
+/// The two pipes of one held spawn: the child reports its pid on one and
+/// waits on the other until the parent has the lease record it.
+#[cfg(unix)]
+struct Hold {
+    report_read: std::os::fd::OwnedFd,
+    report_write: std::os::fd::OwnedFd,
+    release_read: std::os::fd::OwnedFd,
+    release_write: std::os::fd::OwnedFd,
+}
+
+#[cfg(unix)]
+impl Hold {
+    fn new() -> Result<Self, AgentError> {
+        let transport = |error: io::Error| AgentError::Transport(error.to_string());
+        let (report_read, report_write) = cloexec_pipe().map_err(transport)?;
+        let (release_read, release_write) = cloexec_pipe().map_err(transport)?;
+        Ok(Self {
+            report_read,
+            report_write,
+            release_read,
+            release_write,
+        })
+    }
+
+    /// The child's side, run after fork and before exec.
+    fn hook(&self) -> impl FnMut() -> io::Result<()> + Send + Sync + 'static {
+        use std::os::fd::AsRawFd;
+        let (report_read, report_write, release_read, release_write) = (
+            self.report_read.as_raw_fd(),
+            self.report_write.as_raw_fd(),
+            self.release_read.as_raw_fd(),
+            self.release_write.as_raw_fd(),
+        );
+        move || {
+            // SAFETY: async-signal-safe calls on descriptors this fork inherited.
+            unsafe {
+                libc::close(report_read);
+                libc::close(release_write);
+                let pid = libc::getpid().to_ne_bytes();
+                if !write_all(report_write, &pid) {
+                    return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+                }
+                libc::close(report_write);
+                let mut waiting = libc::pollfd {
+                    fd: release_read,
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                loop {
+                    let ready = libc::poll(&mut waiting, 1, HOLD_LIMIT_MS);
+                    if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
+                    {
+                        continue;
+                    }
+                    if ready != 1 {
+                        return Err(io::Error::from(io::ErrorKind::TimedOut));
+                    }
+                    let mut byte = 0u8;
+                    let read = libc::read(release_read, (&mut byte as *mut u8).cast(), 1);
+                    if read == 1 {
+                        return Ok(());
+                    }
+                    if read < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+                }
+            }
         }
-        drop(release_write);
-        let spawned = spawner
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        match (recorded, spawned) {
-            (Some(Ok(())), Ok(child)) => Ok((child, lease)),
-            (Some(Err(refusal)), _) => Err(AgentError::Configuration(format!(
-                "opening refused: {}",
-                refusal.code
-            ))),
-            (_, Err(error)) => Err(transport(error)),
-            (None, Ok(_)) => Err(AgentError::Transport(
-                "the held child did not report its process".to_owned(),
-            )),
-        }
-    })
+    }
+
+    /// The parent's side: `spawn` runs on a thread of its own while this one
+    /// reads the pid, has `lease` record it, and releases the child only if
+    /// the lease took it.
+    fn spawn<T: Send>(
+        self,
+        spawn: impl FnOnce() -> io::Result<T> + Send,
+        lease: &mut dyn OpeningLease,
+    ) -> Result<T, AgentError> {
+        use std::os::fd::AsRawFd;
+        let transport = |error: io::Error| AgentError::Transport(error.to_string());
+        let Self {
+            report_read,
+            report_write,
+            release_read,
+            release_write,
+        } = self;
+        let _one_at_a_time = HELD_SPAWNS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::thread::scope(|scope| {
+            let spawner = scope.spawn(move || {
+                let spawned = spawn();
+                drop((report_write, release_read));
+                spawned
+            });
+            let mut pid = [0u8; 4];
+            let reported = readable_within(report_read.as_raw_fd(), HOLD_LIMIT_MS)
+                && read_exact(report_read.as_raw_fd(), &mut pid);
+            drop(report_read);
+            let recorded = reported.then(|| lease.spawned(u32::from_ne_bytes(pid)));
+            if matches!(recorded, Some(Ok(()))) {
+                write_all(release_write.as_raw_fd(), &[1]);
+            }
+            drop(release_write);
+            let spawned = spawner
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            match (recorded, spawned) {
+                (Some(Ok(())), Ok(child)) => Ok(child),
+                (Some(Err(refusal)), _) => Err(AgentError::Configuration(format!(
+                    "opening refused: {}",
+                    refusal.code
+                ))),
+                (_, Err(error)) => Err(transport(error)),
+                (None, Ok(_)) => Err(AgentError::Transport(
+                    "the held child did not report its process".to_owned(),
+                )),
+            }
+        })
+    }
 }
 
 #[cfg(unix)]
