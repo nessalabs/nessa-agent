@@ -3,7 +3,7 @@ id: tooling-shrink-loop
 title: Eval shrink loop
 kind: statechart
 status: proposed
-sourceRevision: "f65b44f467395979cd15dff9683ce03b66e5750d"
+sourceRevision: "6fcec86b38803f7f089bbbaa1a1cdc7cc0bde161"
 summary: "A failing model run's trace is replayed whole, then shrunk by
   rerunning smaller candidates in fresh worlds: no story unless a replay broke
   the invariant again, a candidate is kept only when a rerun reproduces the same
@@ -21,15 +21,16 @@ model:
   spec: tla/services/tooling/ShrinkLoop.tla
   config: tla/services/tooling/ShrinkLoop.cfg
 modelCheck:
-  sourceRevision: "f65b44f467395979cd15dff9683ce03b66e5750d"
+  sourceRevision: "6fcec86b38803f7f089bbbaa1a1cdc7cc0bde161"
   checker: tlc-1.7.4
-  date: 2026-12-08T16:07:41.545Z
+  date: 2026-12-08T16:24:41.177Z
   config: tla/services/tooling/ShrinkLoop.cfg
-  modelDigest: e18f3e87b3d999c39a52befa5437116b24c62cd5a001d413ce980d93ea5627c1
-  states: 1067
+  modelDigest: 2ea9d38b4efc4ffc7fb97b10db323755808c6498dd71fa2990bbc6a6e381377f
+  states: 1108
   held:
     - TypeOK
     - BestFails
+    - StoryOnlyWhenReproduced
     - BestShrinks
     - TriesBounded
     - WithinBudget
