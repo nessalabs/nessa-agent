@@ -159,6 +159,7 @@ pub(super) fn catalog_for(model: &str) -> AgentsListResult {
                 }]
             }]
         }],
+        "defaultAgent": "claude",
         "nativeHooks": {"claude": "off", "codex": "off"},
         "launchSources": []
     }))

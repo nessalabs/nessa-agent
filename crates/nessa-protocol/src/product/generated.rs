@@ -3377,6 +3377,7 @@ pub struct AgentsSetNativeHooksResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsListResult {
     pub agents: Vec<AgentOption>,
+    pub default_agent: String,
     pub native_hooks: AgentsNativeHooks,
     pub launch_sources: Vec<AgentLaunchSourceChoice>,
 }

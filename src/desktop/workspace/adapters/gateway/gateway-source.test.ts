@@ -17,6 +17,7 @@ import {
   NessaRpcError,
   questionTargetConversation,
   type ConversationPermission,
+  type AgentsListResult,
 } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
 import { conversationView } from "../../../../../packages/nessa-client/src/protocol/conversation-validate"
@@ -204,6 +205,7 @@ describe("the index and the list subscription", () => {
       }),
     ])
     expect(gateway.calls.map((call) => call.method).sort()).toEqual([
+      "listAgents",
       "listChannels",
       "subscribeList",
     ])
@@ -326,6 +328,82 @@ describe("the index and the list subscription", () => {
       index.sessions.find((session) => session.id === id)?.channelId
     expect(channelOf(conversationA)).toBe(channelId)
     expect(channelOf(conversationB)).toBe("gateway-conversations")
+  })
+
+  const codexOnly = (defaultModel: string): AgentsListResult => ({
+    agents: [{ agent: "codex", defaultModel, models: [], launchSource: "default" }],
+    defaultAgent: "codex",
+    nativeHooks: { claude: "off", codex: "off" },
+    launchSources: [],
+  })
+
+  it("AGENTSEL-011: the default channel starts new sessions on the gateway's default agent", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
+    const index = await source.index()
+    expect(index.channels[0]).toEqual(
+      expect.objectContaining({
+        id: "gateway-conversations",
+        defaults: {
+          model: { provider: "openai", modelId: "gpt-5.6-terra" },
+          access: "ask",
+        },
+      }),
+    )
+  })
+
+  it("AGENTSEL-011: an unread default agent leaves the channels listed and keeps the last one read", async () => {
+    const warned = quiet()
+    const { gateway, source } = started()
+    gateway.once("listAgents", () => Promise.reject(new Error("lost")))
+    const first = await source.index()
+    expect(first.channels[0].id).toBe("gateway-conversations")
+    expect(first.channels[0].defaults).toBeUndefined()
+    gateway.agentsCatalog = codexOnly("gpt-5.6-sol")
+    expect((await source.index()).channels[0].defaults?.model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-sol",
+    })
+    gateway.once("listAgents", () => Promise.reject(new Error("lost again")))
+    expect((await source.index()).channels[0].defaults?.model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-sol",
+    })
+    expect(warned).toHaveBeenCalledTimes(2)
+  })
+
+  it("AGENTSEL-011: over every order of answers, the default channel holds the newest default read", async () => {
+    type Answer = "terra" | "sol" | "lost" | "unlisted"
+    const answers: readonly Answer[] = ["terra", "sol", "lost", "unlisted"]
+    const sequences = answers.flatMap((a) =>
+      answers.flatMap((b) => answers.map((c) => [a, b, c] as const)),
+    )
+    const modelOf: Record<Exclude<Answer, "lost">, string> = {
+      terra: "gpt-5.6-terra",
+      sol: "gpt-5.6-sol",
+      unlisted: "not-in-the-catalogue",
+    }
+    quiet()
+    for (const sequence of sequences) {
+      const { gateway, source } = started()
+      let expected: string | undefined
+      for (const answer of sequence) {
+        if (answer === "lost")
+          gateway.once("listAgents", () => Promise.reject(new Error("lost")))
+        else {
+          gateway.agentsCatalog = codexOnly(modelOf[answer])
+          expected = answer === "unlisted" ? undefined : modelOf[answer]
+        }
+        const shown = (await source.index()).channels[0].defaults?.model.modelId
+        expect(shown, sequence.join(" ")).toBe(expected)
+      }
+    }
+  })
+
+  it("AGENTSEL-011: a default model the catalogue does not list gives the default channel no defaults", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = codexOnly("not-in-the-catalogue")
+    expect((await source.index()).channels[0].defaults).toBeUndefined()
   })
 
   it("C1: a session in a channel made since the index was read resyncs, once per channel", async () => {

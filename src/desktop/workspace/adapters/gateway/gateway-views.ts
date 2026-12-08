@@ -21,6 +21,7 @@
  */
 import {
   clientDueAtMs,
+  type AgentsListResult,
   type ConversationAgentSource,
   type ConversationMessageApp,
   type ImageAttachment,
@@ -122,13 +123,23 @@ function catalogueModel(agent: string, modelId: string): ModelRef | undefined {
 }
 
 /**
- * A channel the gateway lists, as the index holds it. The default channel is
- * `gatewayChannel`, with the folder the gateway says it works in and the
- * person's own coordinator there, as a made channel has one. A channel whose
- * model the catalogue does not list has no defaults: its new sessions start
- * as any other.
+ * The model the gateway starts a conversation on when nothing names one: its
+ * default agent's default model, as the catalogue lists it.
  */
-export function channelFrom(wire: WireChannel): Channel {
+export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undefined {
+  const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
+  return agent && catalogueModel(agent.agent, agent.defaultModel)
+}
+
+/**
+ * A channel the gateway lists, as the index holds it. The default channel is
+ * `gatewayChannel`, with the folder the gateway says it works in, the
+ * person's own coordinator there, as a made channel has one, and the
+ * gateway's own default model (`gatewayDefaultModel`) when it is known. A
+ * channel whose model the catalogue does not list has no defaults: its new
+ * sessions start as any other.
+ */
+export function channelFrom(wire: WireChannel, gatewayDefault?: ModelRef): Channel {
   const coordinator = {
     ...(wire.coordinatorConversationId
       ? { coordinatorConversationId: wire.coordinatorConversationId }
@@ -160,6 +171,9 @@ export function channelFrom(wire: WireChannel): Channel {
       owner: wire.owner,
       folder: wire.folder,
       access: wire.approvalMode,
+      ...(gatewayDefault
+        ? { defaults: { model: gatewayDefault, access: wire.approvalMode } }
+        : {}),
       ...(wire.coordinatorConversationId ? coordinator : {}),
       ...place,
     }

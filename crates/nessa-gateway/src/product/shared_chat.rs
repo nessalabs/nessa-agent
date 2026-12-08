@@ -1518,6 +1518,7 @@ mod tests {
                     }]
                 }]
             }],
+            "defaultAgent": "claude",
             "nativeHooks": {"claude": "off", "codex": "off"},
             "launchSources": []
         }))
@@ -1699,6 +1700,7 @@ mod tests {
 
         let bare = serde_json::from_value(json!({
             "agents": [],
+            "defaultAgent": "claude",
             "nativeHooks": {"claude": "off", "codex": "off"},
             "launchSources": []
         }))

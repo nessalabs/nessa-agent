@@ -423,6 +423,7 @@ fn composed_catalog() -> AgentsListResult {
                 }]
             }]
         }],
+        "defaultAgent": "claude",
         "nativeHooks": {"claude": "off", "codex": "off"},
         "launchSources": []
     }))

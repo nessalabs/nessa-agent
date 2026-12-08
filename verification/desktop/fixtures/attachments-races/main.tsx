@@ -602,6 +602,7 @@ function showScope(
               show({
                 catalog: {
                   agents: [],
+                  defaultAgent: "claude",
                   nativeHooks: { claude: "off", codex: "off" },
                   launchSources: [],
                 },

@@ -65,6 +65,29 @@ describe("the index arriving", () => {
     expect(state.drafts.first.channelId).toBe("desktop")
   })
 
+  it("AGENTSEL-011: starts the first new session on its channel's model, not the window's", () => {
+    const index = testIndex()
+    const terra = { provider: "openai", modelId: "gpt-5.6-terra" }
+    const state = indexLoaded(initialWorkspace, {
+      index: {
+        ...index,
+        channels: index.channels.map((channel) =>
+          channel.id === "desktop"
+            ? { ...channel, defaults: { model: terra, access: "ask" as const } }
+            : channel,
+        ),
+        sessions: [],
+      },
+      draftId: "first",
+      read: "r",
+    })
+    expect(state.drafts.first).toEqual({
+      id: "first",
+      channelId: "desktop",
+      model: terra,
+    })
+  })
+
   it("shows nothing at all with no channels to start in", () => {
     const state = indexLoaded(initialWorkspace, {
       index: { sections: [], channels: [], sessions: [] },

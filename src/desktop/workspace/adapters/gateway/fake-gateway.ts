@@ -18,6 +18,7 @@ import {
   createSubscriptionGate,
   subscriptionLimits,
   viewEntryBounds,
+  type AgentsListResult,
   type Channel as WireChannel,
   type ChannelCreateParams,
   type ConnectionState,
@@ -139,6 +140,7 @@ type Method =
   | "setDecisionSettings"
   | "listChannels"
   | "createChannel"
+  | "listAgents"
   | "profilesFor"
   | "setProfile"
 
@@ -182,6 +184,7 @@ export const fakeCallMethods = {
   setDecisionSettings: "conversation.setDecisionSettings",
   listChannels: "channel.list",
   createChannel: "channel.create",
+  listAgents: "agents.list",
   profilesFor: "profile.list",
   setProfile: "conversation.setProfile",
 } as const satisfies Record<
@@ -490,6 +493,8 @@ export interface FakeGateway {
   sharedConversationIds: string[] | null
   firstListParts: number | null
   firstListRest: Promise<void> | null
+  /** What `agents.list` answers: by default no agent the catalogue lists, so no default model. */
+  agentsCatalog: AgentsListResult
   /** The next call of `method` is answered by `behaviour` instead. */
   once(method: Exclude<Method, "answer">, behaviour: Behaviour): void
   /** Answer the next review with its captured SDK arguments, rather than a global last call. */
@@ -582,6 +587,12 @@ export function fakeGateway(
     sharedConversationIds: null as string[] | null,
     firstListParts: null as number | null,
     firstListRest: null as Promise<void> | null,
+    agentsCatalog: {
+      agents: [],
+      defaultAgent: "claude",
+      nativeHooks: { claude: "off", codex: "off" },
+      launchSources: [],
+    } as AgentsListResult,
   }
   const listed = (): ConversationListResult => ({
     conversations: [...rows.values()],
@@ -1029,6 +1040,9 @@ export function fakeGateway(
           decisionSettings = { ...args[0] }
           return { ...decisionSettings }
         }) as never,
+    },
+    agents: {
+      list: () => answer("listAgents", [], () => fake.agentsCatalog) as never,
     },
     channels: {
       list: () =>

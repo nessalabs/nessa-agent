@@ -9603,6 +9603,7 @@ mod tests {
                     "agent": "codex", "defaultModel": "m", "models": [],
                     "launchSource": "default"
                 }],
+                "defaultAgent": "codex",
                 "nativeHooks": { "claude": "off", "codex": "off" },
                 "launchSources": [{ "agent": "codex", "source": "default" }]
             }))

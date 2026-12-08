@@ -125,6 +125,7 @@ function appElement(targetStore: AppStore, targetResources: typeof resources) {
             show({
               catalog: {
                 agents: [],
+                defaultAgent: "claude",
                 nativeHooks: { claude: "off", codex: "off" },
                 launchSources: [],
               },

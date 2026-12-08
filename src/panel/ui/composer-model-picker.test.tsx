@@ -33,6 +33,7 @@ const model = (modelId: string, displayName: string, tokens: number) => ({
 })
 
 const catalog: AgentsListResult = {
+  defaultAgent: "claude",
   nativeHooks: { claude: "off", codex: "off" },
   launchSources: [],
   agents: [

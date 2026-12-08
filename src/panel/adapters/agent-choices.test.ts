@@ -38,6 +38,7 @@ function retries() {
 /** Two catalogs told apart by Claude's hooks switch. */
 const catalog = (claude: "on" | "off"): AgentsListResult => ({
   agents: [],
+  defaultAgent: "claude",
   nativeHooks: { claude, codex: "off" },
   launchSources: [],
 })

@@ -18,6 +18,7 @@ describe("nativeHooksGateway", () => {
           client({
             list: () =>
               listed({
+                defaultAgent: "claude",
                 nativeHooks: { claude: "on", codex: "off" },
                 launchSources: [],
                 agents: [],
