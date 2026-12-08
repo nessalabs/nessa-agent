@@ -538,8 +538,8 @@ sandboxes, and the leader and cell stores. The conversation store uses
 binary is built with `active` and the world set the flag. A guard reads it
 right where it decides. Each flag is one variant with its name; a name in
 `faults.json` that no variant has is listed in `refused`, and the world's
-`flags.set` fails with it. A `faults.json` that names an unknown flag applies
-no flag at all, and `flags.set` puts the previous flags back and waits for that
+`flags.set` fails with it. A `faults.json` that names an unknown flag is not
+applied at all (the flags, slow store and jitter already applied stay), and `flags.set` puts the previous flags back and waits for that
 before it fails. The first flag is `store-fence-off`: a `nessa_sql` write at a
 deposed epoch goes through; both engines ask one `nessa_sql` helper.
 

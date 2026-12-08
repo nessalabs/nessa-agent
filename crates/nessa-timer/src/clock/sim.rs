@@ -132,6 +132,10 @@ impl Armed {
         }
     }
 
+    pub(crate) fn stretch(&self) -> Duration {
+        self.stretch
+    }
+
     pub(crate) fn real_deadline(&self, deadline: Instant) -> Instant {
         (deadline + self.stretch)
             .checked_sub(self.used)

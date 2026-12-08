@@ -65,3 +65,11 @@ test("the repository keeps every rule", () => {
     )
   assert.deepEqual(evalBuildFailures(files, (path) => readFileSync(path, "utf8")), [])
 })
+
+test("the action, the contract and the world name one eval build command", async () => {
+  const { EVAL_BUILD_COMMAND } = await import("../../verification/eval/src/gateway-env.ts")
+  const action = readFileSync(EVAL_ACTION, "utf8")
+  assert.ok(action.includes(EVAL_BUILD_COMMAND), `${EVAL_ACTION} does not run ${EVAL_BUILD_COMMAND}`)
+  const contract = readFileSync("docs/design/eval-suite.md", "utf8").replace(/\s+/g, " ")
+  assert.ok(contract.includes(`\`${EVAL_BUILD_COMMAND}\``), "docs/design/eval-suite.md names another build command")
+})

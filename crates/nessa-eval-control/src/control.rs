@@ -111,9 +111,6 @@ pub fn read_faults(text: &str) -> Result<Faults, String> {
             None => refused.push(format!("flag {name}")),
         }
     }
-    if !refused.is_empty() {
-        flags.clear();
-    }
     Ok(Faults {
         seq: file.seq,
         jitter: file.jitter.map(Spread::jitter),
@@ -256,6 +253,13 @@ impl Reader {
             read_faults(&text)
         };
         match faults {
+            Ok(faults)
+                if self.faults.is_none_or(|applied| faults.seq > applied)
+                    && !faults.refused.is_empty() =>
+            {
+                self.faults = Some(faults.seq);
+                self.unknown_flags = faults.refused;
+            }
             Ok(faults) if self.faults.is_none_or(|applied| faults.seq > applied) => {
                 sim::set_jitter(faults.jitter);
                 *self

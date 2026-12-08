@@ -83,7 +83,12 @@ impl Sleep {
 
     /// Whether the deadline has been reached.
     pub fn is_elapsed(&self) -> bool {
-        self.inner.is_elapsed() || (cfg!(feature = "sim-clock") && now() >= self.deadline)
+        #[cfg(feature = "sim-clock")]
+        {
+            self.inner.is_elapsed() || now() >= self.deadline + self.armed.stretch()
+        }
+        #[cfg(not(feature = "sim-clock"))]
+        self.inner.is_elapsed()
     }
 
     /// Ends this sleep at `deadline` instead.

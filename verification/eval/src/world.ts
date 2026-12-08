@@ -337,7 +337,9 @@ export async function startWorld(
       : NO_EFFECTS,
     metrics: { sample: notReached("metrics") },
     faults,
-    clock: options.clock?.kind === "sim" ? gatedClock(simClock(control), present) : realClock(),
+    clock: needs.some((need) => need === "clock.warp.monotonic" || need === "clock.warp.wall")
+      ? gatedClock(simClock(control), present)
+      : realClock(),
     chaos: options.chaos ?? chaos.quiet(),
     person(name) {
       if (!Object.hasOwn(people, name))

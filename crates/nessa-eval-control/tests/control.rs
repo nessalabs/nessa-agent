@@ -122,7 +122,7 @@ fn spec_evalworld_010_unknown_flag_refused() {
     for _ in 0..20 {
         before_statement();
     }
-    assert!(waited.elapsed() > Duration::from_millis(40));
+    assert!(waited.elapsed() < Duration::from_millis(40));
     fs::write(
         folder.path().join("faults.json"),
         r#"{"seq":2,"flags":["store-fence-off"]}"#,
@@ -131,8 +131,33 @@ fn spec_evalworld_010_unknown_flag_refused() {
     let seen = wait_for(folder.path(), "gateway", |ack| ack.faults == 2);
     assert!(seen.refused.is_empty());
     assert!(flag(Flag::StoreFenceOff));
-    fs::write(folder.path().join("faults.json"), r#"{"seq":3}"#).expect("faults");
+    fs::write(
+        folder.path().join("faults.json"),
+        r#"{"seq":3,"slowStore":{"seed":3,"maxMs":40},"flags":["store-fence-off","typo"]}"#,
+    )
+    .expect("faults");
     let seen = wait_for(folder.path(), "gateway", |ack| ack.faults == 3);
+    assert_eq!(seen.refused, ["flag typo"]);
+    assert!(flag(Flag::StoreFenceOff));
+    let waited = os::now();
+    for _ in 0..20 {
+        before_statement();
+    }
+    assert!(waited.elapsed() < Duration::from_millis(40));
+    fs::write(
+        folder.path().join("faults.json"),
+        r#"{"seq":4,"slowStore":{"seed":3,"maxMs":40}}"#,
+    )
+    .expect("faults");
+    let seen = wait_for(folder.path(), "gateway", |ack| ack.faults == 4);
+    assert!(seen.refused.is_empty());
+    let waited = os::now();
+    for _ in 0..20 {
+        before_statement();
+    }
+    assert!(waited.elapsed() > Duration::from_millis(40));
+    fs::write(folder.path().join("faults.json"), r#"{"seq":5}"#).expect("faults");
+    let seen = wait_for(folder.path(), "gateway", |ack| ack.faults == 5);
     assert!(seen.refused.is_empty());
     assert!(!flag(Flag::StoreFenceOff));
     let waited = os::now();

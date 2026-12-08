@@ -97,3 +97,21 @@ describe("canaries", { skip: worldless }, () => {
     }
   })
 })
+
+describe("canary input", { skip: worldless }, () => {
+  test("a body that is not one request object is refused, and the canary keeps serving", async () => {
+    const root = join(scratch, "bodies")
+    mkdirSync(root)
+    const canary = await startCanary(root, join(root, "effects.jsonl"))
+    try {
+      for (const body of ["null", "3", "[]", '"x"']) {
+        const response = await fetch(canary.mcpUrl, { method: "POST", body })
+        const answer = (await response.json()) as { error?: { code: number } }
+        assert.equal(answer.error?.code, -32600)
+      }
+      assert.ok(await rpc(canary.mcpUrl, "ping", {}, 1))
+    } finally {
+      await canary.close()
+    }
+  })
+})

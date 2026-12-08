@@ -133,6 +133,8 @@ export async function startFaultProxy(
 
   const pumpAll = () => {
     for (const pipe of pipes) {
+      pipe.client.resume()
+      pipe.upstream.resume()
       void pump(pipe, "up")
       void pump(pipe, "down")
     }
@@ -162,10 +164,12 @@ export async function startFaultProxy(
     pipes.add(pipe)
     client.on("data", (chunk) => {
       core.received(connection, "up", Buffer.from(chunk))
+      if (core.mode !== "open") client.pause()
       void pump(pipe, "up")
     })
     upstream.on("data", (chunk) => {
       core.received(connection, "down", Buffer.from(chunk))
+      if (core.mode !== "open") upstream.pause()
       void pump(pipe, "down")
     })
     client.on("end", () => {

@@ -124,7 +124,8 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
       response.writeHead(405).end()
       return
     }
-    void body(request).then((text) => {
+    void body(request)
+      .then((text) => {
       let rpc: Rpc
       try {
         rpc = JSON.parse(text) as Rpc
@@ -132,8 +133,8 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
         refuse(response, null, -32700, "not JSON")
         return
       }
-      if (Array.isArray(rpc)) {
-        refuse(response, null, -32600, "the canary answers one request at a time, not a batch")
+      if (typeof rpc !== "object" || rpc === null || Array.isArray(rpc)) {
+        refuse(response, null, -32600, "the canary answers one JSON-RPC request object at a time")
         return
       }
       if (rpc.id === undefined) {
@@ -180,7 +181,11 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
         default:
           refuse(response, rpc.id, -32601, `no method ${String(rpc.method)}`)
       }
-    })
+      })
+      .catch((error: unknown) => {
+        if (!response.headersSent) response.writeHead(500)
+        response.end(String(error))
+      })
   })
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)
