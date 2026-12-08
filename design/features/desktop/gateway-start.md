@@ -42,13 +42,13 @@ Sources, each quoted where a rule below rests on it:
   channel before the reset, leaves an extra file in the folder, and then
   reads that the file and the channel are gone, that nothing is left moved
   aside as `conversations.reset`, and that a chat and a channel made after
-  the reset land in the new metadata and channels files.
+  the reset land in the new metadata and channels files, and an issue in the
+  new issues file.
 - The old stress step also read the gateway's open files in `/proc`, to see
   that no service kept a file from the old folder open. That needs root once
   the gateway is non-dumpable, and the story does not do it: a service still
-  writing to a removed file is seen only for the two stores above, whose new
-  rows are read back. The other stores in the folder (issues, grants) are not
-  read after a reset.
+  writing to a removed file is seen only for the three stores above, whose
+  new rows are read back. The access grants store is not read after a reset.
 - The refused start needs a world with an agent although the story sends no
   turn: without one the gateway runs no conversation service and never opens
   `metadata.sqlite3`, so there would be nothing to refuse.

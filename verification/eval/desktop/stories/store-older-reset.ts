@@ -9,6 +9,8 @@ import {
   channelRows,
   channelsFile,
   conversationRows,
+  issueRows,
+  issuesFile,
   leftInFolder,
   makeChannel,
   schemaVersion,
@@ -74,6 +76,13 @@ export default story(
       (await owner.conversation.read(conversationId)).conversationId,
       conversationId,
       "a chat made after the reset reads back",
+    )
+    const title = `after the reset ${randomUUID()}`
+    await owner.issues.create({ projectId: "default", title })
+    assert.equal(
+      issueRows(issuesFile(directory), title),
+      1,
+      "an issue made after the reset is written in the new folder",
     )
     const after = randomUUID()
     await makeChannel(owner, after)

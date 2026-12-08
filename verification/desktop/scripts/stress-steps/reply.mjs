@@ -12,17 +12,9 @@ import {
 /**
  * reply: a plain turn; the window shows its echo
  */
-export default async function replyStep(run, step, failures, sendBy) {
+export default async function replyStep(run, step, failures) {
   const text = prompt(run, STRESS.reply, step, step.extra ?? "")
-  const seen = await send(
-    run,
-    run.main.id,
-    text,
-    failures,
-    undefined,
-    dock(run.page),
-    sendBy,
-  )
+  const seen = await send(run, run.main.id, text, failures, undefined, dock(run.page))
   const { turn } = await settled(run, run.main.id, seen, text, "completed", failures)
   // A reply carried on behind a failure echoes the notice the agent was
   // given first; the person's own message is the text they sent.

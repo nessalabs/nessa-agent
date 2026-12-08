@@ -1501,7 +1501,7 @@ fn a_stress_restore_names_one_loaded_conversation_and_one_whose_source_can_move(
     assert_eq!(
         catalogues,
         vec![namespace.join("conversations/metadata.sqlite3")],
-        "the upgrade step counts every conversations/metadata.sqlite3"
+        "the stress helper metadataFile counts every conversations/metadata.sqlite3"
     );
 }
 

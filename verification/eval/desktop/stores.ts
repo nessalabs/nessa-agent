@@ -143,3 +143,19 @@ export async function makeChannel(
   })
   return made.channelId
 }
+
+export function issuesFile(directory: string): string {
+  return join(metadataFile(directory), "..", "issues.sqlite3")
+}
+
+export function issueRows(path: string, title: string): number {
+  const database = new DatabaseSync(path, { readOnly: true })
+  try {
+    const row = database
+      .prepare("SELECT count(*) AS n FROM issues WHERE title = ?")
+      .get(title) as { n: number }
+    return row.n
+  } finally {
+    database.close()
+  }
+}

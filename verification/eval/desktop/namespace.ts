@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { request } from "node:http"
 import { join } from "node:path"
 
@@ -93,7 +92,7 @@ export async function assertNamesGateway(
 }
 
 export function socketDirectory(name: string): string {
-  const path = join(tmpdir(), `nessa-eval-${name}-${process.pid}`)
+  const path = join("/tmp", `nessa-sock-${process.pid}-${name}`)
   process.once("exit", () => rmSync(path, { recursive: true, force: true }))
   return path
 }

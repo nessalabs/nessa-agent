@@ -3,7 +3,7 @@ import { freePort } from "../../src/gateway-env.ts"
 import { gateway, story } from "../../src/index.ts"
 import { assertNamesGateway, listenRecord, socketDirectory } from "../namespace.ts"
 
-const SOCKETS = socketDirectory("running-gateway-kept")
+const SOCKETS = socketDirectory("kept")
 
 export default story(
   {

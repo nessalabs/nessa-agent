@@ -3,7 +3,7 @@ import { freePort } from "../../src/gateway-env.ts"
 import { gateway, story } from "../../src/index.ts"
 import { assertNamesGateway, listenRecord, socketDirectory } from "../namespace.ts"
 
-const SOCKETS = socketDirectory("second-gateway-refused")
+const SOCKETS = socketDirectory("second")
 
 export default story(
   {
