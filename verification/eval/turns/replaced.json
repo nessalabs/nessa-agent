@@ -1,1 +1,15 @@
-{ "area": "turns", "replaced": [] }
+{
+  "area": "turns",
+  "replaced": [
+    {
+      "path": "scripts/smoke-connect.mjs",
+      "cases": [
+        {
+          "rule": "TURN-013",
+          "scenario": "owner-client-connects",
+          "tier": "pr"
+        }
+      ]
+    }
+  ]
+}

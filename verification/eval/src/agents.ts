@@ -1,12 +1,185 @@
-import type { AgentHandle, FaultKind } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { join } from "node:path"
+import type {
+  AdversarialBehaviour,
+  AgentFrame,
+  AgentHandle,
+  AgentKind,
+  AgentLaunch,
+  AgentSpec,
+  ModelCall,
+} from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 
-export const AGENT_HANDLES = false
+export const AGENT_HANDLES = true
 
-export function agentHandle(): AgentHandle {
-  throw new NotReachedError(["agent.mock"])
+export const AGENT_MODELS: Readonly<Record<AgentKind, string>> = {
+  claude: "claude-sonnet-5",
+  codex: "gpt-5.6-terra",
+  opencode: "opencode/nemotron-3-ultra-free",
+  kiro: "kiro_planner",
 }
 
-export function agentFault(_kind: Extract<FaultKind, "agentCrash" | "agentHang">): never {
-  throw new NotReachedError(["agent.mock"])
+const STAGED_ENTRY: ReadonlySet<AgentKind> = new Set(["claude", "codex"])
+
+type MockAgents = typeof import("@nessalabs/mock-agents")
+
+const NAME = /^[a-z][a-z0-9-]{0,31}$/
+
+async function mockAgents(): Promise<MockAgents> {
+  return import("@nessalabs/mock-agents")
+}
+
+export function checkAgents(agents: Readonly<Record<string, AgentSpec>>) {
+  const kinds = new Map<AgentKind, string>()
+  for (const [name, spec] of Object.entries(agents)) {
+    if (!NAME.test(name))
+      throw new Error(
+        `an agent's name is lowercase letters, digits and dashes: ${JSON.stringify(name)}`,
+      )
+    if (!Object.hasOwn(AGENT_MODELS, spec.kind))
+      throw new Error(`${name} has no agent kind ${JSON.stringify(spec.kind)}`)
+    const other = kinds.get(spec.kind)
+    if (other !== undefined)
+      throw new Error(
+        `agents ${other} and ${name} are both ${spec.kind}: the gateway runs one runtime per agent kind`,
+      )
+    kinds.set(spec.kind, name)
+  }
+}
+
+export async function agentLaunches(
+  agents: Readonly<Record<string, AgentSpec>>,
+  root: string,
+): Promise<readonly AgentLaunch[]> {
+  const entries = Object.entries(agents)
+  if (entries.length === 0) return []
+  const mock = await mockAgents()
+  return entries.map(([name, spec]) => {
+    const control = join(root, "agents", name)
+    mkdirSync(control, { recursive: true })
+    const launched = mock.mockAgent(spec.kind, { control, assumeSignedIn: true })
+    const staged = STAGED_ENTRY.has(spec.kind)
+    return {
+      name,
+      kind: spec.kind,
+      control,
+      command: launched.command,
+      stagedRuntime: staged ? launched.args.slice(0, 1) : [],
+      args: staged ? launched.args.slice(1) : launched.args,
+      model: AGENT_MODELS[spec.kind],
+    }
+  })
+}
+
+function lines(path: string): unknown[] {
+  if (!existsSync(path)) return []
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line) as unknown]
+      } catch {
+        return []
+      }
+    })
+}
+
+function field(value: unknown, name: string): unknown {
+  return typeof value === "object" && value !== null && Object.hasOwn(value, name)
+    ? (value as Record<string, unknown>)[name]
+    : undefined
+}
+
+function writeWhole(path: string, value: unknown) {
+  writeFileSync(`${path}.part`, `${JSON.stringify(value)}\n`)
+  renameSync(`${path}.part`, path)
+}
+
+export async function agentHandle(
+  launch: AgentLaunch,
+  declared: (capability: "agent.adversarial" | "agent.hold") => boolean,
+): Promise<AgentHandle> {
+  const { ControlFile } = await mockAgents()
+  const at = (file: string) => join(launch.control, file)
+  const undeclared = (capability: "agent.adversarial" | "agent.hold"): never => {
+    throw new UndeclaredError(capability)
+  }
+  return {
+    name: launch.name,
+    kind: launch.kind,
+    async queueTurn(turn) {
+      const steps = field(turn, "steps")
+      if (!Array.isArray(steps))
+        throw new Error(`a queued turn for ${launch.name} is { steps: [...] }`)
+      const part = `${at(ControlFile.NextTurn)}.${process.pid}.part`
+      writeFileSync(part, `${JSON.stringify(turn)}\n`)
+      try {
+        linkSync(part, at(ControlFile.NextTurn))
+      } catch (error) {
+        if (field(error, "code") === "EEXIST")
+          throw new Error(
+            `${launch.name} has not played the turn queued before: send a prompt before queueing another`,
+            { cause: error },
+          )
+        throw error
+      } finally {
+        rmSync(part, { force: true })
+      }
+    },
+    async holdTool() {
+      if (!declared("agent.hold")) undeclared("agent.hold")
+      throw new NotReachedError(["agent.hold"])
+    },
+    async releaseTool() {
+      if (!declared("agent.hold")) undeclared("agent.hold")
+      throw new NotReachedError(["agent.hold"])
+    },
+    async calls(): Promise<readonly ModelCall[]> {
+      return lines(at(ControlFile.Calls)).map((line) => ({
+        seq: Number(field(line, "seq")),
+        process: Number(field(line, "process")),
+        path: String(field(line, "path")),
+        credentialKind: String(field(line, "credential")),
+        status: Number(field(line, "status")),
+        purpose: String(field(line, "purpose")),
+      }))
+    },
+    async frames(): Promise<readonly AgentFrame[]> {
+      return lines(at(ControlFile.Frames)).map((line) => ({
+        seq: Number(field(line, "seq")),
+        direction: field(line, "direction") === "sent" ? "sent" : "received",
+        frame: field(line, "frame"),
+      }))
+    },
+    async adversarial(behaviour: AdversarialBehaviour) {
+      if (!declared("agent.adversarial")) undeclared("agent.adversarial")
+      if (behaviour.detail !== undefined && Object.keys(behaviour.detail).length > 0)
+        throw new Error(
+          "mock-agents takes an adversarial behaviour by name only: drop its detail",
+        )
+      const path = at(ControlFile.Faults)
+      const existing: unknown = existsSync(path)
+        ? JSON.parse(readFileSync(path, "utf8"))
+        : {}
+      const faults = typeof existing === "object" && existing !== null ? existing : {}
+      const adversarial = field(faults, "adversarial")
+      writeWhole(path, {
+        ...faults,
+        adversarial: {
+          ...(typeof adversarial === "object" && adversarial !== null ? adversarial : {}),
+          [behaviour.kind]: true,
+        },
+      })
+    },
+  }
 }

@@ -18,14 +18,16 @@ type Held<C> = { readonly run: number; readonly pending: Promise<C> }
 
 export type PersonClients<C extends Closable> = {
   client(name: string): Promise<C>
+  another(name: string): Promise<C>
   gatewayExited(): void
   stop(): void
   drained(): Promise<void>
 }
 
 export function personClients<C extends Closable>(
-  connect: (name: string) => Promise<C>,
+  connect: (name: string, connection: number) => Promise<C>,
 ): PersonClients<C> {
+  let connections = 0
   let run = 0
   let stopping = false
   const held = new Map<string, Held<C>>()
@@ -38,9 +40,9 @@ export function personClients<C extends Closable>(
     held.clear()
   }
 
-  const start = (name: string): Held<C> => {
+  const opening = (name: string): Held<C> => {
     const started = run
-    const pending = connect(name).then(
+    const pending = connect(name, (connections += 1)).then(
       (client) => {
         if (stopping || started !== run) {
           client.close()
@@ -61,7 +63,11 @@ export function personClients<C extends Closable>(
     )
     inFlight.add(settled)
     void settled.finally(() => inFlight.delete(settled))
-    const entry = { run: started, pending }
+    return { run: started, pending }
+  }
+
+  const start = (name: string): Held<C> => {
+    const entry = opening(name)
     held.set(name, entry)
     return entry
   }
@@ -76,6 +82,17 @@ export function personClients<C extends Closable>(
           return await entry.pending
         } catch (error) {
           if (held.get(name) === entry) held.delete(name)
+          if (error instanceof StaleClient) continue
+          throw error
+        }
+      }
+    },
+    async another(name) {
+      for (;;) {
+        if (stopping) throw new WorldStopping()
+        try {
+          return await opening(name).pending
+        } catch (error) {
           if (error instanceof StaleClient) continue
           throw error
         }

@@ -47,7 +47,7 @@ export default async function groupStoreOfflineStep(run, step, failures) {
     })
     if (failures.length) return
     await deleteInWindow(page, teamName)
-    const refusal = page.locator(".settings-teams .teams-refusal")
+    const refusal = page.locator(".settings-teams .teams-page > .teams-refusal")
     if (
       !(await waitFor(
         async () => (await refusal.textContent())?.includes("Try again") ?? false,

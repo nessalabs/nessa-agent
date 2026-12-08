@@ -3,22 +3,23 @@ id: tooling-person-clients
 title: Eval person clients
 kind: statechart
 status: proposed
-sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
-summary: "Each person in an eval world holds at most one gateway client per
-  gateway run; a gateway exit closes every client, a connect that lands after an
+sourceRevision: "b6f7b30e499ee0a5402c8647754136e7a31048c6"
+summary: "Each person in an eval world holds at most one cached gateway client per credential (its own, and the owner's app)
+  per gateway run (connections the check opens itself are its own); a gateway exit closes every client, a connect that lands after an
   exit or after the stop is closed and never handed out, and a stopped world
   leaves no client open."
 parent: tooling
 sources:
   - docs/design/eval-suite.md
   - verification/eval/src/people.ts
+  - verification/eval/src/person.ts
   - verification/eval/src/world.ts
 diagramLinks: {}
 model:
   spec: tla/services/tooling/PersonClients.tla
   config: tla/services/tooling/PersonClients.cfg
 modelCheck:
-  sourceRevision: "9ca5a3d19d74c08a641a82867a59b9b4f233f258"
+  sourceRevision: "b6f7b30e499ee0a5402c8647754136e7a31048c6"
   checker: tlc-1.7.4
   date: 2026-12-08T05:11:11.582Z
   config: tla/services/tooling/PersonClients.cfg
@@ -39,7 +40,10 @@ modelCheck:
 
 A check reaches the gateway as a person: `person.client()` gives it a product
 client signed in as that person. The world keeps one client per person and
-hands the same one to every caller until the gateway exits. A gateway exits
+hands the same one to every caller until the gateway exits. The owner's
+`app()` is a second cached client, signed in as the app rather than with the
+owner credential; it is kept by a holder of its own that follows the same
+machine below, so the model of one person's client covers each. A gateway exits
 when a check restarts it, when a fault kills it, or when it crashes; the world
 learns of each exit from the supervisor. The contract is in the
 [evaluation suite design](../../../design/eval-suite.md).
@@ -69,6 +73,13 @@ caller asks again rather than seeing the error. The world finishes its stop
 only once no connect is in flight and no client is open; it closes the open
 clients first and waits for connects in flight after the gateway has stopped,
 so they end quickly.
+
+The model covers the cached client, `person.client()`. A second connection
+a check asks for with `person.connect()` (`another` in `people.ts`) is not in
+the model: it shares the cached client's open set, in-flight count, run
+check and stop, so a gateway exit or the stop closes it and a connect that
+lands after either is closed, but it is never cached, so `OneClientPerPerson`
+does not count it. Its evidence is the `another` test in `people.test.ts`.
 
 ## Rules the model checks
 

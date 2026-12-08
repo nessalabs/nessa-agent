@@ -239,6 +239,69 @@ describe("runner", () => {
     )
   })
 
+  test("a check whose world is declared wrong fails as a mistake, before any capability is asked and with no world started, and an unknown agent kind does not crash the run", async () => {
+    const wrong = (scenario: string, world: object, needs: Capability[] = []) => ({
+      area: "turns" as const,
+      path: join(root, `turns/stories/${scenario}.ts`),
+      check: story(
+        { rule: "EVAL-002", scenario, needs, world: world as never },
+        async () => {},
+      ),
+      profile: "quiet" as const,
+    })
+    let worlds = 0
+    const cases = await runChecks(
+      [
+        wrong("no-gateway", { agents: { a: { kind: "codex", native: false } } }),
+        wrong("two-codex", {
+          gateway: {},
+          agents: {
+            a: { kind: "codex", native: false },
+            b: { kind: "codex", native: false },
+          },
+        }),
+        wrong("window-no-gateway", {}, ["world.window.chromium"]),
+        wrong("unknown-kind", {
+          gateway: {},
+          agents: { a: { kind: "gemini", native: false } },
+        }),
+      ],
+      parseRunArgs(["--seed", "1"]),
+      {
+        late: lateStops(),
+        absence: absentFrom(["agent.mock", "world.local", "world.window.chromium"]),
+        start: (options) => {
+          worlds += 1
+          return start(options)
+        },
+        seconds: () => 0,
+        sleep,
+      },
+    )
+    assert.equal(worlds, 0)
+    assert.deepEqual(
+      cases.map((entry) => [
+        entry.result.status,
+        entry.result.status === "failed" && entry.result.message,
+      ]),
+      [
+        [
+          "failed",
+          "the check's world is declared wrong: agents run on a gateway, and the world starts none",
+        ],
+        [
+          "failed",
+          "the check's world is declared wrong: agents a and b are both codex: the gateway runs one runtime per agent kind",
+        ],
+        [
+          "failed",
+          "the check's world is declared wrong: a window opens on a gateway, and the world starts none",
+        ],
+        ["failed", 'the check\'s world is declared wrong: a has no agent kind "gemini"'],
+      ],
+    )
+  })
+
   test("past its budget an area starts no more checks, and the rest fail over budget", async () => {
     const clock = [0, 0, 7 * 60, 7 * 60, 9 * 60, 9 * 60]
     const budgeted: Planned[] = ["x", "y", "z"].map((name) => ({
@@ -802,6 +865,40 @@ describe("what a tier requires, what an area replaced, and worlds that started l
       ),
       [],
     )
+  })
+
+  test("a story's context.agents is the world's handle for each agent the story declared", async () => {
+    const handle = { name: "codex", kind: "codex" }
+    let seen: unknown
+    const result = await runStory(
+      story(
+        {
+          rule: "EVAL-010",
+          scenario: "agents-in-context",
+          needs: [],
+          world: { agents: { codex: { kind: "codex", native: false } } },
+        },
+        async (context) => {
+          seen = context.agents
+        },
+      ),
+      {
+        chaos: chaos.quiet(),
+        seed: 1,
+        start: async () =>
+          ({
+            gateway: undefined,
+            agent: (name: string) => {
+              assert.equal(name, "codex")
+              return handle
+            },
+            stop: async () => ({ verdict: "pass", problems: [] }),
+          }) as unknown as OwnedWorld,
+        late: lateStops(),
+      },
+    )
+    assert.equal(result.status, "passed")
+    assert.deepEqual(seen, { codex: handle })
   })
 
   test("a world that starts after its check's deadline is stopped, awaited, and its leak fails the run", async () => {

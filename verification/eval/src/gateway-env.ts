@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs"
+import { existsSync, mkdirSync } from "node:fs"
 import { createServer } from "node:net"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -109,5 +109,11 @@ export function provisionOwner(
     env,
   )
   if (init.status !== 0) throw new Error(`provisioning failed: ${init.stderr}`)
+  return token
+}
+
+export function appTokenOf(namespace: string): string {
+  const token = join(namespace, "auth", "surfaces", "nessa-panel.token")
+  if (!existsSync(token)) throw new Error(`auth init wrote no app credential at ${token}`)
   return token
 }

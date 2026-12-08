@@ -17,6 +17,7 @@ import {
   linkedWorkspaceCrates,
   missing,
   registry,
+  WIRED_BY_WORLD,
   repoRoot,
   warpClash,
   type CapabilityEnv,
@@ -27,7 +28,7 @@ import { AGENT_HANDLES } from "./agents.ts"
 import { bridgePresent, CLOCK_CLEAN } from "./layout.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
-import { startWorld } from "./world.ts"
+import { impliedNeeds, startWorld } from "./world.ts"
 
 const worldless = process.platform === "win32" && "the world runs on Linux and macOS"
 
@@ -212,22 +213,28 @@ describe("capability registry", () => {
     )
   })
 
-  test("while the world cannot drive agents, a manifest alone leaves every agent capability absent", () => {
+  test("a capability the mock-agents manifest lists is present only when the world wires it", async () => {
+    const { KNOWN_CAPABILITIES } = await import("@nessalabs/mock-agents")
+    const known = [...KNOWN_CAPABILITIES] as Capability[]
     const present = detect(
       fakeEnv(
         {
-          "/mock/capabilities/eval.json": JSON.stringify({
-            capabilities: ["agent.mock", "provider.fake"],
-          }),
+          "/mock/capabilities/eval.json": JSON.stringify({ capabilities: known }),
         },
-        { mockAgents: "/mock" },
+        { mockAgents: "/mock", gateway: true },
       ),
     )
-    assert.equal(AGENT_HANDLES, false)
-    assert.deepEqual(missing(["agent.mock", "provider.fake"], present), [
-      "agent.mock",
-      "provider.fake",
-    ])
+    assert.equal(AGENT_HANDLES, true)
+    assert.deepEqual([...WIRED_BY_WORLD], ["agent.mock"])
+    assert.deepEqual(
+      known.filter((name) => present(name)),
+      ["agent.mock"],
+    )
+    assert.ok(known.includes("provider.fake") && !present("provider.fake"))
+    assert.deepEqual(
+      missing(["agent.mock", "agent.mock.native", "agent.hold"], present),
+      ["agent.mock.native", "agent.hold"],
+    )
   })
 
   test("clock warps need a filled sim-clock feature and every crate the world's binary links marked", () => {
@@ -464,13 +471,14 @@ describe("a world refuses what it cannot reach", () => {
     )
   })
 
-  test("agents in the world imply agent.mock", async () => {
-    await assert.rejects(
-      startWorld(
-        { needs: [], agents: { claude: { kind: "claude", native: false } } },
-        dependencies,
-      ),
-      (error) => error instanceof NotReachedError && error.missing.includes("agent.mock"),
+  test("agents in the world imply agent.mock, and a kind whose mock is not launched yet implies its own capability", () => {
+    assert.deepEqual(
+      impliedNeeds({ needs: [], agents: { codex: { kind: "codex", native: false } } }),
+      ["agent.mock"],
+    )
+    assert.deepEqual(
+      impliedNeeds({ needs: [], agents: { claude: { kind: "claude", native: true } } }),
+      ["agent.mock", "agent.mock.native", "agent.mock.claude"],
     )
   })
 

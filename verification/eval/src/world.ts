@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
   AgentHandle,
+  AgentLaunch,
   Build,
   Capability,
   ClientGateway,
@@ -19,7 +20,7 @@ import type {
   WorldReport,
 } from "./api.ts"
 import { NotReachedError, UndeclaredError } from "./api.ts"
-import { agentHandle } from "./agents.ts"
+import { AGENT_MODELS, agentHandle, agentLaunches, checkAgents } from "./agents.ts"
 import { startCanary, type Canary } from "./canary.ts"
 import { acknowledging, simClock } from "./clock.ts"
 import { createControl, type Control } from "./control.ts"
@@ -113,6 +114,9 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   if (options.agents && Object.keys(options.agents).length > 0) needs.push("agent.mock")
   if (options.agents && Object.values(options.agents).some((agent) => agent.native))
     needs.push("agent.mock.native")
+  for (const agent of Object.values(options.agents ?? {}))
+    if (agent.kind !== "codex" && Object.hasOwn(AGENT_MODELS, agent.kind))
+      needs.push(`agent.mock.${agent.kind}`)
   if (options.people && Object.keys(options.people).length > 1) needs.push("people.many")
   if (
     options.people &&
@@ -223,15 +227,31 @@ function describeError(error: unknown): string {
   return typeof code === "string" ? `${error.message} (${code})` : error.message
 }
 
+export function checkDeclaration(options: WorldOptions): void {
+  const gateway = options.gateway !== undefined
+  if (options.records && options.records.length > 0 && !gateway)
+    throw new Error("record sources read a gateway, and the world starts none")
+  if (options.needs.includes("fault.proxy") && !gateway)
+    throw new Error(
+      "the fault proxy stands in front of a gateway, and the world starts none",
+    )
+  if (!gateway && impliedNeeds(options).some((need) => need.startsWith("world.window.")))
+    throw new Error("a window opens on a gateway, and the world starts none")
+  if (Object.keys(options.agents ?? {}).length > 0 && !gateway)
+    throw new Error("agents run on a gateway, and the world starts none")
+  checkAgents(options.agents ?? {})
+  if (gateway) ownerOf(defaultPeople(options.people))
+}
+
 export async function startWorld(
   options: WorldOptions,
   dependencies: WorldDependencies = systemWorldDependencies(),
 ): Promise<OwnedWorld> {
-  if (options.records && options.records.length > 0 && !options.gateway)
-    throw new Error("record sources read a gateway, and the world starts none")
-  if (options.needs.includes("fault.proxy") && !options.gateway)
-    throw new Error(
-      "the fault proxy stands in front of a gateway, and the world starts none",
+  checkDeclaration(options)
+  if (options.clock?.kind === "sim" && options.clock.reaches !== "gateway")
+    throw new NotReachedError(
+      [],
+      `a warp reaches the gateway only: agents and windows do not acknowledge it yet (reaches: ${options.clock.reaches})`,
     )
   const needs = impliedNeeds(options)
   const build = buildFor(needs)
@@ -240,18 +260,10 @@ export async function startWorld(
   if (absent.length > 0) throw new NotReachedError(absent)
   const clash = warpClash(needs)
   if (clash !== undefined) throw new NotReachedError(clash.warps, clash.reason)
-  if (options.clock?.kind === "sim" && options.clock.reaches !== "gateway")
-    throw new NotReachedError(
-      [],
-      `a warp reaches the gateway only: agents and windows do not acknowledge it yet (reaches: ${options.clock.reaches})`,
-    )
   const engines = WINDOW_ENGINES.filter((engine) =>
     needs.includes(`world.window.${engine}`),
   )
-  if (engines.length > 0 && !options.gateway)
-    throw new Error("a window opens on a gateway, and the world starts none")
   const specs = options.gateway ? defaultPeople(options.people) : (options.people ?? {})
-  if (options.gateway) ownerOf(specs)
   const executables = new Map(
     engines.map((engine): [WindowEngine, string] => {
       const found = dependencies.capabilities.browserExecutable(engine)
@@ -287,11 +299,23 @@ export async function startWorld(
       rmSync(root, { recursive: true, force: true })
     }
   }
+  let launches: readonly AgentLaunch[]
+  let handles: ReadonlyMap<string, AgentHandle>
   try {
+    launches = await agentLaunches(options.agents ?? {}, root)
+    handles = new Map(
+      await Promise.all(
+        launches.map(async (launch): Promise<[string, AgentHandle]> => [
+          launch.name,
+          await agentHandle(launch, (capability) => needs.includes(capability)),
+        ]),
+      ),
+    )
     prepared = await options.gateway?.prepare({
       worldId: id,
       controlDir,
       build,
+      ...(launches.length > 0 ? { agents: launches } : {}),
       ...(engines.length > 0 ? { webWindow: dependencies.capabilities.webWindow() } : {}),
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
     })
@@ -495,9 +519,9 @@ export async function startWorld(
       return people[name]
     },
     agent(name): AgentHandle {
-      if (!options.agents || !Object.hasOwn(options.agents, name))
-        throw new Error(`the world has no agent named ${name}`)
-      return agentHandle()
+      const handle = handles.get(name)
+      if (handle === undefined) throw new Error(`the world has no agent named ${name}`)
+      return handle
     },
     stop() {
       stopping ??= (async () => {

@@ -154,7 +154,9 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   const context: CheckContext = {
     world,
     people,
-    agents: {},
+    agents: Object.fromEntries(
+      Object.keys(run.shape.agents ?? {}).map((name) => [name, world.agent(name)]),
+    ),
     seed: run.seed,
     abort: run.abort ?? new AbortController().signal,
   }
