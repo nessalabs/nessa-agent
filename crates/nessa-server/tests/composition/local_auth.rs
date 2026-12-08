@@ -103,12 +103,14 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
     let offered = agent_catalog(
         &config,
         &HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
+        AgentId::CODEX,
         &[],
         true,
         &Default::default(),
     )
     .unwrap();
     assert_eq!(offered.agents.len(), 2);
+    assert_eq!(offered.default_agent, "codex");
     for agent in &offered.agents {
         let selected = agent
             .models
@@ -860,6 +862,7 @@ fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
         let offered = agent_catalog(
             &config,
             &HashSet::from([AgentId::CODEX]),
+            AgentId::CODEX,
             &[],
             normalizer.offers_images(),
             &Default::default(),

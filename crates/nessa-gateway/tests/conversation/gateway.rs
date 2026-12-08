@@ -153,6 +153,7 @@ mod gateway {
                         }]
                     }]
                 }],
+                "defaultAgent": "claude",
                 "nativeHooks": {"claude": "off", "codex": "off"},
                 "launchSources": []
             }))

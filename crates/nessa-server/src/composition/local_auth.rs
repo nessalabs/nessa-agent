@@ -25,7 +25,7 @@ use crate::{
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
 #[cfg(unix)]
-use super::keyed_profile::{is_keyed, keyed, EffectiveKeyedProfile, KeyedProfile};
+use super::keyed_profile::{is_keyed, keyed, EffectiveKeyedProfile};
 #[cfg(unix)]
 use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
@@ -1957,16 +1957,11 @@ async fn conversations(
             .started_sources
             .mock_missing(agents.agents().into_iter().map(|(agent, _)| agent)),
     );
-    let agents_catalog = agent_catalog(
-        agents,
-        &configured,
-        &keyed_profiles
-            .iter()
-            .filter_map(|(_, profile)| profile.configured())
-            .collect::<Vec<_>>(),
-        attachments.service.offers_images(),
-        &built.started_sources,
-    )?;
+    let keyed_models = keyed_profiles
+        .iter()
+        .filter_map(|(_, profile)| profile.configured())
+        .map(|profile| (profile.spec().agent, profile.model_id().to_owned()))
+        .collect::<Vec<_>>();
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
         fixed: built.providers,
         managed_adapters,
@@ -1997,6 +1992,14 @@ async fn conversations(
         launches,
     }));
     let selected = resolver.default_agent()?;
+    let agents_catalog = agent_catalog(
+        agents,
+        &configured,
+        selected,
+        &keyed_models,
+        attachments.service.offers_images(),
+        &built.started_sources,
+    )?;
     // The one registry of how each agent deletes its own record of a session:
     // the fixed agents' bindings, built above, and OpenCode's, whose binding
     // is built from the current generation each time it is asked, as a cold
@@ -2347,7 +2350,8 @@ fn environments(root: &Path) -> Environments {
 fn agent_catalog(
     config: &AgentsConfig,
     configured: &HashSet<AgentId>,
-    keyed_profiles: &[&KeyedProfile],
+    selected: AgentId,
+    keyed_models: &[(AgentId, String)],
     uploads_offer_images: bool,
     started_sources: &super::agent::StartedSources,
 ) -> Result<AgentsListResult, RunError> {
@@ -2362,12 +2366,12 @@ fn agent_catalog(
         .copied()
         .filter(|agent| configured.contains(agent))
         .map(|agent| {
-            let keyed_profile = keyed_profiles
+            let keyed_model = keyed_models
                 .iter()
-                .find(|profile| profile.spec().agent == agent);
+                .find(|(keyed_agent, _)| *keyed_agent == agent);
             let default_model = match keyed(agent) {
-                Some(spec) => keyed_profile
-                    .map(|profile| profile.model_id())
+                Some(spec) => keyed_model
+                    .map(|(_, model)| model.as_str())
                     .ok_or_else(|| {
                         RunError::Agent(format!(
                             "{} profile missing",
@@ -2419,6 +2423,7 @@ fn agent_catalog(
         .collect::<Result<Vec<_>, RunError>>()?;
     Ok(AgentsListResult {
         agents,
+        default_agent: selected.name().into(),
         native_hooks: serde_json::from_value(
             crate::agents::application::NativeHooksAgent::all()
                 .map(|agent| {

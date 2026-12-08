@@ -594,7 +594,24 @@ describe("subscription API", () => {
       { atLeastMs: passiveReadTiming.minRequestTimeoutMs },
     )
     const catalog = {
-      agents: [],
+      agents: [
+        {
+          agent: "claude",
+          launchSource: "default",
+          defaultModel: "claude-sonnet-5",
+          models: [
+            {
+              modelId: "claude-sonnet-5",
+              displayName: "Claude Sonnet 5",
+              maxContextWindowTokens: 200000,
+              reasoning: true,
+              imageInput: true,
+              approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
+            },
+          ],
+        },
+      ],
+      defaultAgent: "claude",
       nativeHooks: { claude: "off", codex: "on" },
       launchSources: [],
     }

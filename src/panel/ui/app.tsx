@@ -156,7 +156,9 @@ export function App({
     ) ??
     (!chat.active.selection && !chat.active.serverConversationId
       ? (choices?.catalog.agents.find((agent) => agent.agent === choices.chosenAgent) ??
-        choices?.catalog.agents[0])
+        choices?.catalog.agents.find(
+          (agent) => agent.agent === choices.catalog.defaultAgent,
+        ))
       : undefined)
   const selectedModel =
     selectedAgent?.models.find(

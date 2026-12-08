@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { describe, test } from "node:test"
+import { fileURLToPath } from "node:url"
 import type {
   Action,
   FaultKind,
@@ -7,13 +10,24 @@ import type {
   Invariant,
   RecordRow,
   RecordSnapshot,
+  Story,
 } from "./api.ts"
-import { chaos } from "./chaos.ts"
+import { chaos, seededRandom } from "./chaos.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
-import { applyFault, controlCaught, modelRun, runModel } from "./model-run.ts"
+import {
+  applyFault,
+  controlCaught,
+  modelRun,
+  exploreModel,
+  replay,
+  runModel,
+  shrinkFailure,
+  storyFile,
+} from "./model-run.ts"
+import { load } from "./run.ts"
 import { NotReachedError } from "./api.ts"
 import { systemProcesses } from "./process.ts"
-import { lateStops, type StartWorld } from "./story.ts"
+import { lateStops, runStory, type StartWorld } from "./story.ts"
 import { realTimer } from "./time.ts"
 import { startWorld } from "./world.ts"
 
@@ -642,5 +656,324 @@ describe("model runs", () => {
         chaos.brutal().schedule(3).draw(step, allowed),
       ),
     )
+  })
+})
+
+function freshHarness(store: Store, reset: () => void): HarnessVariant {
+  const base = harness(store)
+  return {
+    ...base,
+    prepare: async (context) => {
+      reset()
+      return base.prepare(context)
+    },
+  }
+}
+
+function armed(
+  store: Store,
+  drawn: number[],
+  guardNoise = false,
+  doubles: () => boolean = () => true,
+) {
+  let armed = false
+  let noised = false
+  const reset = () => {
+    armed = false
+    noised = false
+    store.sent.length = 0
+    store.delivered.length = 0
+  }
+  const firedAfterNoise: Invariant = {
+    name: "fired-after-noise",
+    rule: "SWARM-004",
+    records: ["messages"],
+    faults: [],
+    control: { name: "unchanged", plant: (snapshot) => snapshot },
+    check: () =>
+      store.sent.length > 0 && !noised
+        ? { holds: false, why: "fired before any noise" }
+        : { holds: true },
+  }
+  const steps: Action[] = [
+    {
+      name: "arm",
+      run: async (_, random) => {
+        drawn.push(random.next())
+        armed = true
+      },
+    },
+    {
+      name: "noise",
+      run: async (_, random) => {
+        drawn.push(random.next())
+        noised = true
+      },
+    },
+    {
+      name: "fire",
+      enabled: () => armed,
+      run: async () => {
+        store.sent.push(1)
+        store.delivered.push(...(doubles() ? [1, 1] : [1]))
+      },
+    },
+  ]
+  return {
+    reset,
+    run: modelRun({
+      name: "armed",
+      rules: ["SWARM-004"],
+      needs: [],
+      world: { gateway: freshHarness(store, reset) },
+      actions: steps,
+      invariants: guardNoise ? [firedAfterNoise, deliveredOnce] : [deliveredOnce],
+      envelope: { faults: [] },
+      steps: 20,
+    }),
+  }
+}
+
+const armedSource = fileURLToPath(new URL("../swarm/stories/armed.ts", import.meta.url))
+
+describe("shrinking and replaying a model run", { skip: worldless }, () => {
+  const shrinking = (
+    written: { file: string; text: string }[],
+    source = armedSource,
+  ) => ({
+    reruns: 80,
+    tries: 2,
+    source,
+    write: (file: string, text: string) => {
+      written.push({ file, text })
+      return `/out/shrunk/${file}`
+    },
+  })
+
+  test("each live step draws from its own recorded seed, and the failure shrinks to the steps it needs, written as a story", async () => {
+    const store: Store = { sent: [], delivered: [] }
+    const drawn: number[] = []
+    const { run: armedRun } = armed(store, drawn)
+    const options = { chaos: chaos.quiet(), seed: 11, start, late }
+    const explored = await exploreModel(armedRun, options)
+    const recorded = explored.failure?.recorded ?? []
+    const live = [...drawn]
+    assert.deepEqual(
+      live,
+      recorded
+        .filter((step) => "action" in step && step.action !== "fire")
+        .map((step) => seededRandom(step.seed).next()),
+    )
+    assert.ok(new Set(recorded.map((step) => step.seed)).size === recorded.length)
+    const written: { file: string; text: string }[] = []
+    const cases = await shrinkFailure(armedRun, options, explored, shrinking(written))
+    const failed = cases.find((entry) => entry.scenario === "delivered-at-most-once")
+    assert.equal(failed?.result.status, "failed")
+    const detail = failed?.result.status === "failed" ? (failed.result.detail ?? "") : ""
+    assert.match(detail, /^trace:\n1\. /)
+    assert.match(
+      detail,
+      /shrunk to 2 of \d+ steps \(no single step can go\):\n1\. arm\n2\. fire/,
+    )
+    assert.match(detail, /story: \/out\/shrunk\/armed-delivered-at-most-once-11\.ts/)
+    assert.equal(written.length, 1)
+    const lines = written[0].text.split("\n")
+    assert.deepEqual(lines.slice(0, 6), [
+      'import { replay, type TraceStep } from "../../src/index.ts"',
+      'import run from "./armed.ts"',
+      "",
+      'const invariant = "delivered-at-most-once"',
+      "",
+      "const steps: readonly TraceStep[] = [",
+    ])
+    assert.deepEqual(lines.slice(8), [
+      "]",
+      "",
+      "export default replay(run, invariant, steps)",
+      "",
+    ])
+    const seeds = new Map(recorded.map((step) => [step.seed, step]))
+    for (const [line, name] of [
+      [lines[6], "arm"],
+      [lines[7], "fire"],
+    ] as const) {
+      const match = /^ {2}\{ action: "(\w+)", seed: (\d+) \},$/.exec(line)
+      assert.equal(match?.[1], name)
+      assert.deepEqual(seeds.get(Number(match?.[2])), {
+        action: name,
+        seed: Number(match?.[2]),
+      })
+    }
+  })
+
+  test("no shrink runs when the failing world did not stop clean, or when replay does not reproduce the failure", async () => {
+    const store: Store = { sent: [], delivered: [] }
+    const { run: armedRun } = armed(store, [])
+    let starts = 0
+    const leaky: StartWorld = async (world) => {
+      starts += 1
+      const owned = await start(world)
+      return {
+        ...owned,
+        stop: async () => ({
+          ...(await owned.stop()),
+          verdict: "fail" as const,
+          problems: ["a leaked process"],
+        }),
+      }
+    }
+    const options = { chaos: chaos.quiet(), seed: 11, start: leaky, late }
+    const explored = await exploreModel(armedRun, options)
+    assert.equal(explored.failure, undefined)
+    const written: { file: string; text: string }[] = []
+    await shrinkFailure(armedRun, options, explored, shrinking(written))
+    assert.equal(starts, 1)
+    assert.equal(written.length, 0)
+
+    let worlds = 0
+    let doubled = true
+    const { run: once } = armed(store, [], false, () => doubled)
+    const firstWorldOnly: StartWorld = async (world) => {
+      worlds += 1
+      doubled = worlds === 1
+      return start(world)
+    }
+    const flaky = { chaos: chaos.quiet(), seed: 11, start: firstWorldOnly, late }
+    const failing = await exploreModel(once, flaky)
+    assert.equal(failing.failure?.invariant, "delivered-at-most-once")
+    const cases = await shrinkFailure(once, flaky, failing, shrinking(written))
+    const failed = cases.find((entry) => entry.scenario === "delivered-at-most-once")
+    const detail = failed?.result.status === "failed" ? (failed.result.detail ?? "") : ""
+    assert.match(
+      detail,
+      /not shrunk: the recorded trace did not break delivered-at-most-once again in 2 replays, so no story was written/,
+    )
+    assert.equal(written.length, 0)
+    assert.equal(worlds, 3)
+  })
+
+  test("a shrink keeps only candidates that break the same invariant, and an abort leaves it unsettled with the best so far", async () => {
+    const store: Store = { sent: [], delivered: [] }
+    const { run: guarded } = armed(store, [], true)
+    const options = { chaos: chaos.quiet(), seed: 11, start, late }
+    const explored = await exploreModel(guarded, options)
+    assert.equal(explored.failure?.invariant, "delivered-at-most-once")
+    const cases = await shrinkFailure(guarded, options, explored, shrinking([]))
+    const failed = cases.find((entry) => entry.scenario === "delivered-at-most-once")
+    const detail = failed?.result.status === "failed" ? (failed.result.detail ?? "") : ""
+    assert.match(detail, /shrunk to 3 of \d+ steps \(no single step can go\)/)
+    assert.match(detail, /\d\. noise/)
+    const abort = new AbortController()
+    let reruns = 0
+    const stopping: StartWorld = async (world) => {
+      reruns += 1
+      if (reruns === 3) abort.abort()
+      return start(world)
+    }
+    const stopped = await shrinkFailure(
+      guarded,
+      { ...options, start: stopping, abort: abort.signal },
+      explored,
+      shrinking([]),
+    )
+    const unsettled = stopped.find((entry) => entry.scenario === "delivered-at-most-once")
+    const said =
+      unsettled?.result.status === "failed" ? (unsettled.result.detail ?? "") : ""
+    assert.match(said, /\(stopped after 3 reruns, not settled\)/)
+    assert.equal(reruns, 3)
+  })
+
+  test("a replayed trace runs each action with its recorded seed, skips one not enabled, and fails while the failure reproduces", async () => {
+    const store: Store = { sent: [], delivered: [] }
+    const draws: number[] = []
+    const { run: armedRun } = armed(store, draws)
+    const steps = [
+      { action: "fire", seed: 1 },
+      { action: "arm", seed: 41 },
+      { action: "noise", seed: 42 },
+    ]
+    const quiet = replay(armedRun, "delivered-at-most-once", steps)
+    assert.equal(quiet.scenario, "delivered-at-most-once-replayed")
+    assert.equal(quiet.rule, "SWARM-004")
+    assert.deepEqual(
+      await runStory(quiet, { chaos: chaos.quiet(), seed: 1, start, late }),
+      {
+        status: "passed",
+      },
+    )
+    assert.deepEqual(draws, [seededRandom(41).next(), seededRandom(42).next()])
+    const failing = replay(armedRun, "delivered-at-most-once", [
+      { action: "arm", seed: 41 },
+      { action: "fire", seed: 2 },
+    ])
+    const result = await runStory(failing, { chaos: chaos.quiet(), seed: 1, start, late })
+    assert.equal(result.status, "failed")
+    assert.match(
+      result.status === "failed" ? result.message : "",
+      /delivered-at-most-once broke at step 1/,
+    )
+    assert.throws(() => replay(armedRun, "no-such", steps), /no invariant named no-such/)
+    const { run: guarded } = armed(store, [], true)
+    const elsewhere = await runStory(
+      replay(guarded, "delivered-at-most-once", [
+        { action: "arm", seed: 41 },
+        { action: "fire", seed: 2 },
+      ]),
+      { chaos: chaos.quiet(), seed: 1, start, late },
+    )
+    assert.match(
+      elsewhere.status === "failed" ? elsewhere.message : "",
+      /fired-after-noise \(SWARM-004, not the replayed delivered-at-most-once\) broke at step 1/,
+    )
+  })
+
+  test("the story file loads beside its model run and is a check the runner can run", async () => {
+    const folder = mkdtempSync(join(dirname(fileURLToPath(import.meta.url)), ".shrunk-"))
+    try {
+      const source = join(folder, "loaded.ts")
+      writeFileSync(
+        source,
+        [
+          'import { modelRun } from "../index.ts"',
+          "export default modelRun({",
+          '  name: "loaded",',
+          '  rules: ["SWARM-004"],',
+          "  needs: [],",
+          '  actions: [{ name: "arm", run: async () => {} }],',
+          "  invariants: [",
+          "    {",
+          '      name: "never-broken",',
+          '      rule: "SWARM-004",',
+          "      records: [],",
+          "      faults: [],",
+          '      control: { name: "c", plant: (snapshot) => snapshot },',
+          "      check: () => ({ holds: true }),",
+          "    },",
+          "  ],",
+          "  envelope: { faults: [] },",
+          "})",
+          "",
+        ].join("\n"),
+      )
+      const story = join(folder, "loaded-never-broken-3.ts")
+      writeFileSync(
+        story,
+        storyFile(source, "never-broken", [{ action: "arm", seed: 9 }]),
+      )
+      const loaded = await load({ path: story, area: "turns" })
+      assert.equal(loaded.check.kind, "story")
+      assert.equal((loaded.check as Story).scenario, "never-broken-replayed")
+      assert.deepEqual(
+        await runStory(loaded.check as Story, {
+          chaos: chaos.quiet(),
+          seed: 3,
+          start,
+          late,
+        }),
+        { status: "passed" },
+      )
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })

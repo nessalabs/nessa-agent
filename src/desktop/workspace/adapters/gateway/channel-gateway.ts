@@ -5,9 +5,16 @@
  * table, so a code the protocol adds is a type error here rather than a
  * sentence nobody wrote. An answer that never came, a code this build does not
  * know, or an answer the client's own validation refused is `unavailable`, and
- * is logged. The channel it answers is the index's (`channelFrom`).
+ * is logged. The channel it answers is the index's (`channelFrom`), read with
+ * the gateway's `agents.list` as last read; one it cannot read runs no agent
+ * the window knows until the next index.
  */
-import { ChannelErrorCode, channelRefusal, type ChannelApi } from "@nessa/client"
+import {
+  ChannelErrorCode,
+  channelRefusal,
+  type AgentsListResult,
+  type ChannelApi,
+} from "@nessa/client"
 import { agentForProvider } from "../../../model/composer-options"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelName, type ChannelFailure } from "../../model/channel-draft"
@@ -60,7 +67,9 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
 
 export function channelGateway(options: {
   readonly connected: () => Promise<ChannelClient>
+  readonly agents: () => Promise<AgentsListResult>
 }): ChannelSource {
+  const catalog = () => options.agents().catch(() => undefined)
   async function answered<T>(
     what: string,
     ask: (client: ChannelClient) => Promise<T>,
@@ -111,7 +120,7 @@ export function channelGateway(options: {
               }
             : {}),
         })
-        return channelFrom(channel)
+        return channelFrom(channel, await catalog())
       } catch (error) {
         const code = channelRefusal(error)
         if (code !== undefined) throw new ChannelCreationError(failures[code])
@@ -133,6 +142,7 @@ export function channelGateway(options: {
               ? { box: home.box, channel: gatewayChannelRef(home.channel) }
               : null,
           }),
+          await catalog(),
         )
       } catch (error) {
         if (error instanceof ChannelCreationError) throw error
@@ -210,6 +220,7 @@ export function channelGateway(options: {
         if (!channels.setCoordinator) throw new ChannelCreationError("unavailable")
         return channelFrom(
           await channels.setCoordinator({ requestId, channelId: id, on }),
+          await catalog(),
         )
       } catch (error) {
         if (error instanceof ChannelCreationError) throw error

@@ -78,7 +78,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
+        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));
@@ -126,7 +126,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
+        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));
@@ -504,7 +504,7 @@ fn reading_state() -> ProductRouteState {
             "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
+        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));

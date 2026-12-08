@@ -1,4 +1,10 @@
 import type { PlaceSwitch } from "../model/project-place"
+import { agentForProvider } from "../../model/composer-options"
+import {
+  DEFAULT_CHANNEL_ID,
+  parseQualifiedId,
+  qualifyEntityId,
+} from "../model/gateway-id"
 import type { ModelChoice } from "../model/model-choice"
 import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profile"
 /**
@@ -13,7 +19,13 @@ import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profi
  */
 import type { StageMismatch, WorkspaceFailureReason } from "../model/failure"
 import { knownToSource } from "../model/revision"
-import type { Channel, ModelRef, Section, SessionSummary } from "../model/workspace-index"
+import {
+  defaultModel,
+  type Channel,
+  type ModelRef,
+  type Section,
+  type SessionSummary,
+} from "../model/workspace-index"
 import type {
   ChannelDraft,
   ChannelFailure,
@@ -605,6 +617,64 @@ export function channelOf(state: WorkspaceState, channelId: string): Channel | u
   return state.channels.find((channel) => channel.id === channelId)
 }
 
+/**
+ * The model a new session in `channelId` starts on when nobody picked one:
+ * the channel's own default, which for a gateway's default channel is the
+ * gateway's default agent. The window's own default only for a channel whose
+ * source says nothing of the agents it runs; none for a channel a gateway
+ * describes without a default the catalogue lists, or whose default's agent
+ * its gateway does not run (`channelRuns`).
+ */
+export function channelStartsOn(
+  state: WorkspaceState,
+  channelId: string,
+): ModelRef | undefined {
+  const channel = channelOf(state, channelId)
+  if (!channel?.agents) return channel?.defaults?.model ?? defaultModel()
+  const model = channel.defaults?.model
+  return model && channelRuns(state, channelId, model) ? model : undefined
+}
+
+/**
+ * Whether a new session in `channelId` may run on `model`: any model where
+ * the channel's source says nothing of the agents it runs, else only one of
+ * an agent its gateway runs.
+ */
+export function channelRuns(
+  state: WorkspaceState,
+  channelId: string,
+  model: ModelRef,
+): boolean {
+  const agents = channelOf(state, channelId)?.agents
+  const agent = agentForProvider(model.provider)
+  return !agents || agents.some((run) => run.agent === agent)
+}
+
+/**
+ * The model a new channel on `gatewayId` starts on: its default channel's
+ * (`channelStartsOn`). None while the window holds none of that gateway's
+ * channels, as for a gateway whose index has not been read, or holds its
+ * described channels but not its default one.
+ */
+export function gatewayStartsOn(
+  state: WorkspaceState,
+  gatewayId: string,
+): ModelRef | undefined {
+  const held = state.channels.filter(
+    (channel) => parseQualifiedId(channel.id).gatewayId === gatewayId,
+  )
+  const home = qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID)
+  if (held.some((channel) => channel.id === home)) return channelStartsOn(state, home)
+  return held.length > 0 && !held.some((channel) => channel.agents)
+    ? defaultModel()
+    : undefined
+}
+
+/** The model a draft starts on: the one picked for it, else its channel's as it is now. */
+export function draftModel(state: WorkspaceState, draft: Draft): ModelRef | undefined {
+  return draft.model ?? channelStartsOn(state, draft.channelId)
+}
+
 /** Every session the source listed, drafts never among them. */
 export function listedSessions(state: WorkspaceState): SessionSummary[] {
   return Object.values(state.sessions)
@@ -913,8 +983,9 @@ export function modelForNextTurn(
   const session = sessionOf(state, sessionId)
   if (session && knownToSource(session))
     return entry(state.stagedModels, sessionId) ?? session.model
+  const draft = draftOf(state, sessionId)
   return (
-    draftOf(state, sessionId)?.model ??
+    (draft && draftModel(state, draft)) ??
     entry(state.chosenModels, sessionId) ??
     sessionOf(state, sessionId)?.model
   )

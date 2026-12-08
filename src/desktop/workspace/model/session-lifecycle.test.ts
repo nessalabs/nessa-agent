@@ -14,7 +14,7 @@ describe("a draft's life", () => {
   })
 
   it("starts as a running session titled by its first message, keeping its identity", () => {
-    expect(startSession(draft("a"), "fix the rain. Then the steam.", 42)).toEqual({
+    expect(startSession(draft("a"), opus, "fix the rain. Then the steam.", 42)).toEqual({
       id: "a",
       channelId: "desktop-app",
       title: "Fix the rain",

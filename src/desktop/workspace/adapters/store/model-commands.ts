@@ -1,5 +1,5 @@
 import { knownToSource } from "../../model/revision"
-/** Deliberate model choices; drafts keep their original creation snapshot. */
+/** Deliberate model choices; a draft nobody picked for follows its channel's default. */
 import {
   WorkspaceSourceError,
   WorkspaceModelError,

@@ -3,6 +3,7 @@
  * order, what a Create sends, and what a made or refused channel leaves.
  */
 import { describe, expect, it } from "vitest"
+import { modelForNextTurn } from "../../application/workspace-state"
 import { makeDesktopStore } from "../../../store"
 import {
   ChannelCreationError,
@@ -103,6 +104,12 @@ describe("opening", () => {
     expect(flow?.asking).toBe("name")
     expect(flow?.draft.model).toEqual(defaultModel())
     expect(store.getState().workspace.content).toBe("panes")
+  })
+
+  it("AGENTSEL-011: opens nothing on a gateway none of whose channels the window holds yet", async () => {
+    const { store } = await storeWith({ channels: channels() })
+    store.dispatch(openChannelCreation("box-1"))
+    expect(flowOf(store)).toBeNull()
   })
 
   it("opens nothing where the window cannot make channels", async () => {
@@ -483,7 +490,7 @@ describe("creating", () => {
       (each) => each.channelId === "sample-channel-1",
     )
     // A new session in it starts on the channel's model.
-    expect(draft?.model).toEqual(defaultModel())
+    expect(draft && modelForNextTurn(state, draft.id)).toEqual(defaultModel())
   })
 
   it("asks nothing without a name", async () => {

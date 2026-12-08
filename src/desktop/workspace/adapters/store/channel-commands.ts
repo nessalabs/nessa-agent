@@ -24,7 +24,8 @@ import {
   type OwnerOption,
 } from "../../model/channel-draft"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
-import { defaultModel, type ChannelOwner } from "../../model/workspace-index"
+import type { ChannelOwner } from "../../model/workspace-index"
+import { gatewayStartsOn } from "../../application/workspace-state"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -52,13 +53,14 @@ const openingOf = (state: {
 }) => state.workspace.channelCreation?.opening
 
 /**
- * Opens the flow, starting on the window's default model; nothing opens with
- * no model to start on. Where the window has pickers, the person's home
+ * Opens the flow, starting on the model a new channel on the gateway
+ * starts on (`gatewayStartsOn`); nothing opens with no model to start on,
+ * as while the window holds none of that gateway's channels. Where the window has pickers, the person's home
  * folder is asked for once, so the paths they pick read from `~`.
  */
 export function openChannelCreation(gatewayId?: string): WorkspaceCommand {
   return (dispatch, getState, { newId, paths }) => {
-    const model = defaultModel()
+    const model = gatewayStartsOn(getState().workspace, gatewayId ?? LOCAL_GATEWAY_ID)
     if (!model) return
     dispatch(channelCreationOpened({ opening: newId(), model, gatewayId }))
     if (!paths || getState().workspace.channelMaking.home !== null) return

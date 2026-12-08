@@ -3213,6 +3213,8 @@ export interface AgentsSetNativeHooksResult {
 export interface AgentsListResult {
   /** Configured agents. */
   agents: AgentOption[]
+  /** The agent a conversation runs on when nothing names one: the gateway's agents.selected, or its one configured agent. Always one of agents. A surface starts a new conversation in the default channel on this agent's defaultModel. */
+  defaultAgent: string
   /** The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.subscribe reads the catalog again each time this choice changes. */
   nativeHooks: AgentsNativeHooks
   /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
