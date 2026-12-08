@@ -29,7 +29,7 @@ import {
   type IssueTab,
 } from "../model/issue-list"
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
-import { channelStartsOn } from "../../workspace/application/workspace-state"
+import { channelOf, channelStartsOn } from "../../workspace/application/workspace-state"
 import { choiceOrDefault, leadChoices, nobody } from "./lead-choice"
 import {
   issuesActions,
@@ -474,7 +474,13 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   const startsOn = useWorkspaceSelector((state) =>
     channelStartsOn(state.workspace, target),
   )
-  const choices = useMemo(() => leadChoices(composerModels, startsOn), [startsOn])
+  const agents = useWorkspaceSelector(
+    (state) => channelOf(state.workspace, target)?.agents,
+  )
+  const choices = useMemo(
+    () => leadChoices(composerModels, startsOn, agents),
+    [startsOn, agents],
+  )
   const [picked, setLead] = useState<string | null>(null)
   const lead = choiceOrDefault(choices, picked)
   const [prompt, setPrompt] = useState("")

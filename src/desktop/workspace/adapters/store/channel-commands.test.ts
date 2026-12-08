@@ -106,6 +106,12 @@ describe("opening", () => {
     expect(store.getState().workspace.content).toBe("panes")
   })
 
+  it("AGENTSEL-011: opens nothing on a gateway none of whose channels the window holds yet", async () => {
+    const { store } = await storeWith({ channels: channels() })
+    store.dispatch(openChannelCreation("box-1"))
+    expect(flowOf(store)).toBeNull()
+  })
+
   it("opens nothing where the window cannot make channels", async () => {
     const { store } = await storeWith()
     store.dispatch(openChannelCreation())

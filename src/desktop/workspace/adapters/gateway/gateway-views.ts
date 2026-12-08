@@ -70,6 +70,7 @@ import type {
 } from "../../model/transcript"
 import {
   defaultModel,
+  type AgentStart,
   type Channel,
   type ModelRef,
   type OwnerAsk,
@@ -147,6 +148,19 @@ export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undef
   return agent && agentStartsOn(catalog, agent.agent, agent.defaultModel)
 }
 
+/** Every agent the gateway runs on a model the catalogue lists, in the gateway's order (`agentStartsOn`). */
+export function agentStarts(catalog: AgentsListResult): AgentStart[] {
+  return catalog.agents.flatMap((option) => {
+    const model = agentStartsOn(catalog, option.agent, option.defaultModel)
+    return model ? [{ agent: option.agent, model }] : []
+  })
+}
+
+/** `channel` with the agents its gateway runs, as `catalog` says. */
+export function runningAgents(channel: Channel, catalog: AgentsListResult): Channel {
+  return { ...channel, agents: agentStarts(catalog) }
+}
+
 /** The gateway's default channel starting on `startsOn`, or on nothing of its own when it is unknown. */
 export function startingOn(channel: Channel, startsOn: ModelRef | undefined): Channel {
   const { defaults: _held, ...rest } = channel
@@ -189,6 +203,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
         }
       : {}),
   }
+  const runs = catalog ? { agents: agentStarts(catalog) } : {}
   if (wire.channelId === defaultChannelId)
     return startingOn(
       {
@@ -198,6 +213,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
         access: wire.approvalMode,
         ...(wire.coordinatorConversationId ? coordinator : {}),
         ...place,
+        ...runs,
       },
       catalog && gatewayDefaultModel(catalog),
     )
@@ -216,6 +232,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
     ...(model ? { defaults: { model, access: wire.approvalMode } } : {}),
     ...(wire.notes === "" ? {} : { notes: wire.notes }),
     ...place,
+    ...runs,
   }
 }
 

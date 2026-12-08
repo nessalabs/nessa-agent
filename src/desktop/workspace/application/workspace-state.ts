@@ -1,4 +1,9 @@
 import type { PlaceSwitch } from "../model/project-place"
+import {
+  DEFAULT_CHANNEL_ID,
+  parseQualifiedId,
+  qualifyEntityId,
+} from "../model/gateway-id"
 import type { ModelChoice } from "../model/model-choice"
 import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profile"
 /**
@@ -621,6 +626,23 @@ export function channelStartsOn(
   channelId: string,
 ): ModelRef | undefined {
   return channelOf(state, channelId)?.defaults?.model ?? defaultModel()
+}
+
+/**
+ * The model a new channel on `gatewayId` starts on: its default channel's
+ * (`channelStartsOn`). None while the window holds none of that gateway's
+ * channels, as for a gateway whose index has not been read.
+ */
+export function gatewayStartsOn(
+  state: WorkspaceState,
+  gatewayId: string,
+): ModelRef | undefined {
+  const held = state.channels.some(
+    (channel) => parseQualifiedId(channel.id).gatewayId === gatewayId,
+  )
+  return held
+    ? channelStartsOn(state, qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID))
+    : undefined
 }
 
 /** The model a draft starts on: the one picked for it, else its channel's as it is now. */

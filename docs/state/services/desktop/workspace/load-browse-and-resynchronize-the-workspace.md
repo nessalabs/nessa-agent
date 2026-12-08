@@ -85,21 +85,28 @@ which agent first-run setup offers while the gateway's answer is known.
   gateway it is made on.
 - An `agents.list` answer that arrives after its read was let go is dropped.
 - The window has no index from a gateway until it has read that gateway's
-  `agents.list` once: a first read that fails fails the index read and marks
-  a gap, and the retry clock says resync, so the window reads the index again
-  with no one asking. No draft starts there before the gateway's default is
-  known. A later `agents.list` that fails keeps the catalog last read; the
-  channels are still listed.
+  `agents.list` once: a first read that fails fails the index read, and the
+  source owes an index (`indexOwed`, kept apart from the stream's `gap`), so
+  its retry clock says resync and the window reads the index again with no
+  one asking. A later `agents.list` that fails keeps the catalog last read;
+  the channels are still listed. Rows said before the first answer are said
+  again once the default model is known.
 - A channel starts on the model the gateway names for it (for the default
   channel, its default agent's default model) as the window's catalogue lists
   it for that agent, else on the first other model the gateway says that
   agent runs that the catalogue lists (`agentStartsOn`). A model id matched
   under another agent never counts. The window's own default (`defaultModel`)
   is the fallback only for a channel whose agent runs no model the catalogue
-  lists.
-- The issue lead choices (New issue, Hand it to an agent) list first the
-  agent the project's channel starts on (`channelStartsOn`), on that model.
-  The New issue choice follows it until the person picks an agent or
+  lists. A channel the gateway answers when it is made, placed or switched is
+  read with the same catalog.
+- Every gateway channel carries `agents`: each agent its gateway runs, on the
+  model a new session on it starts on. A new project on a gateway starts on
+  that gateway's default channel's model (`gatewayStartsOn`), and none opens
+  while the window holds none of that gateway's channels.
+- The issue lead choices (New task, Hand it to an agent) are the project's
+  `agents`, the agent its channel starts on (`channelStartsOn`) first on that
+  model; a source that says no `agents` offers the catalogue's. The New task
+  choice follows the project until the person picks an agent or
   "Nobody yet".
 - New projects start on the model the gateway's default channel starts on,
   and a row the window has not read yet is labelled with it.

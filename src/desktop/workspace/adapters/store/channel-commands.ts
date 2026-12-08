@@ -23,13 +23,9 @@ import {
   type ChannelStep,
   type OwnerOption,
 } from "../../model/channel-draft"
-import {
-  DEFAULT_CHANNEL_ID,
-  LOCAL_GATEWAY_ID,
-  qualifyEntityId,
-} from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import type { ChannelOwner } from "../../model/workspace-index"
-import { channelStartsOn } from "../../application/workspace-state"
+import { gatewayStartsOn } from "../../application/workspace-state"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -64,10 +60,7 @@ const openingOf = (state: {
  */
 export function openChannelCreation(gatewayId?: string): WorkspaceCommand {
   return (dispatch, getState, { newId, paths }) => {
-    const model = channelStartsOn(
-      getState().workspace,
-      qualifyEntityId(gatewayId ?? LOCAL_GATEWAY_ID, DEFAULT_CHANNEL_ID),
-    )
+    const model = gatewayStartsOn(getState().workspace, gatewayId ?? LOCAL_GATEWAY_ID)
     if (!model) return
     dispatch(channelCreationOpened({ opening: newId(), model, gatewayId }))
     if (!paths || getState().workspace.channelMaking.home !== null) return

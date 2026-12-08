@@ -31,7 +31,8 @@ when the agent cannot work (not signed in, out of usage). The sources:
   window starts the default channel's new sessions on that agent's default
   model rather than on the agent first-run setup offers (eval E4 found
   Claude chosen on a Codex-only gateway, 2026-12-08). Handing an issue to an
-  agent offers first the agent its project starts on.
+  agent offers the agents the project's gateway runs, the one its project
+  starts on first.
 - A sign-in failure is final: the turn fails once and is not retried, the chat
   shows one card that signs this computer's agent in and sends the message
   again; Try again or any new message takes the card away

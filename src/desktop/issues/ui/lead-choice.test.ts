@@ -15,13 +15,15 @@ describe("leadChoices", () => {
       model("openai", "gpt-6-mini"),
       model("elsewhere", "unrun"),
     ]
-    expect(leadChoices(models, { provider: "openai", modelId: "gpt-6-mini" })).toEqual([
+    expect(
+      leadChoices(models, { provider: "openai", modelId: "gpt-6-mini" }, undefined),
+    ).toEqual([
       { agent: "codex", start: { agent: "codex", model: "gpt-6-mini" } },
       { agent: "claude", start: { agent: "claude", model: "claude-sonnet-5" } },
       { agent: "opencode", start: { agent: "opencode", model: "big-pickle" } },
     ])
     expect(
-      leadChoices(models, { provider: "anthropic", modelId: "claude-opus-5" }),
+      leadChoices(models, { provider: "anthropic", modelId: "claude-opus-5" }, undefined),
     ).toEqual([
       { agent: "claude", start: { agent: "claude", model: "claude-opus-5" } },
       { agent: "codex", start: { agent: "codex", model: "gpt-6" } },
@@ -35,14 +37,17 @@ describe("leadChoices", () => {
       { agent: "codex", start: { agent: "codex", model: "gpt-6" } },
       { agent: "claude", start: { agent: "claude", model: "claude-opus-5" } },
     ]
-    expect(leadChoices(models, undefined)).toEqual(inOrder)
-    expect(leadChoices(models, { provider: "openai", modelId: "gone" })).toEqual(inOrder)
+    expect(leadChoices(models, undefined, undefined)).toEqual(inOrder)
+    expect(
+      leadChoices(models, { provider: "openai", modelId: "gone" }, undefined),
+    ).toEqual(inOrder)
   })
 
   it("follows the first choice until the person picks one that is still offered", () => {
     const choices = leadChoices(
       [model("openai", "gpt-6"), model("anthropic", "claude-opus-5")],
       { provider: "openai", modelId: "gpt-6" },
+      undefined,
     )
     expect(choiceOrDefault(choices, null)).toBe("codex")
     expect(choiceOrDefault(choices, "claude")).toBe("claude")
@@ -51,8 +56,29 @@ describe("leadChoices", () => {
     expect(choiceOrDefault(choices, nobody)).toBe(nobody)
   })
 
+  it("AGENTSEL-011: offers only the agents the project's gateway runs, each on its own starting model, the project's agent first", () => {
+    const models = [model("openai", "gpt-6"), model("opencode", "big-pickle")]
+    const agents = [
+      { agent: "claude", model: { provider: "anthropic", modelId: "claude-sonnet-5" } },
+      { agent: "codex", model: { provider: "openai", modelId: "gpt-6" } },
+    ]
+    expect(
+      leadChoices(models, { provider: "openai", modelId: "gpt-6-mini" }, agents),
+    ).toEqual([
+      { agent: "codex", start: { agent: "codex", model: "gpt-6-mini" } },
+      { agent: "claude", start: { agent: "claude", model: "claude-sonnet-5" } },
+    ])
+    expect(
+      leadChoices(models, { provider: "opencode", modelId: "big-pickle" }, agents),
+    ).toEqual([
+      { agent: "claude", start: { agent: "claude", model: "claude-sonnet-5" } },
+      { agent: "codex", start: { agent: "codex", model: "gpt-6" } },
+    ])
+    expect(leadChoices(models, undefined, [])).toEqual([])
+  })
+
   it("offers nothing when the catalogue runs no agent", () => {
-    expect(leadChoices([model("elsewhere", "unrun")], undefined)).toEqual([])
-    expect(leadChoices([], undefined)).toEqual([])
+    expect(leadChoices([model("elsewhere", "unrun")], undefined, undefined)).toEqual([])
+    expect(leadChoices([], undefined, undefined)).toEqual([])
   })
 })

@@ -374,7 +374,10 @@ export function createDesktopDependencies(
       : undefined
   if (source) learnAgentsFrom((listener) => source.followClient(listener))
   const localChannels = source
-    ? channelGateway({ connected: () => source.connected() })
+    ? channelGateway({
+        connected: () => source.connected(),
+        agents: () => source.agents(),
+      })
     : undefined
   const localTerminals = source
     ? terminalGateway({

@@ -459,6 +459,56 @@ describe("the index and the list subscription", () => {
     })
   })
 
+  it("AGENTSEL-011: rows listed before the default agent is read are said again on its model once it is", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
+    gateway.rows.set(conversationA, row(conversationA))
+    const held = deferred<void>()
+    const catalog = gateway.agentsCatalog
+    gateway.once("listAgents", () => held.promise.then(() => catalog))
+    follow()
+    const index = source.index()
+    await flush()
+    held.resolve()
+    expect((await index).sessions[0].model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-terra",
+    })
+    const said = updates.flatMap((update) =>
+      update.kind === "session" && update.session.id === conversationA
+        ? [update.session.model]
+        : [],
+    )
+    expect(said.at(-1)).toEqual({ provider: "openai", modelId: "gpt-5.6-terra" })
+  })
+
+  it("AGENTSEL-011: every channel says which agents its gateway runs, each on its listed starting model", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = {
+      ...codexOnly("gpt-5.6-terra"),
+      agents: [
+        {
+          agent: "codex",
+          defaultModel: "gpt-5.6-terra",
+          models: [],
+          launchSource: "default",
+        },
+        { agent: "kiro", defaultModel: "unlisted", models: [], launchSource: "default" },
+      ],
+    }
+    await gateway.client.channels.create({
+      requestId: "made",
+      name: "made",
+      agent: "codex",
+      model: "gpt-5.6-sol",
+    })
+    const starts = [
+      { agent: "codex", model: { provider: "openai", modelId: "gpt-5.6-terra" } },
+    ]
+    for (const channel of (await source.index()).channels)
+      expect(channel.agents, channel.id).toEqual(starts)
+  })
+
   it("AGENTSEL-011: a model id another agent's catalogue entry uses is not the default agent's", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = {
@@ -1396,6 +1446,8 @@ describe("conversations", () => {
     expect(transcriptsOf(updates, conversationA)).toEqual([
       expect.objectContaining({ sessionId: conversationA, revision: 1 }),
     ])
+    await advance(timing.retryMs * 3)
+    expect(kinds(updates)).not.toContain("resync")
     gateway.publishList()
     await flush()
     expect(kinds(updates)).toContain("resync")
