@@ -15,6 +15,15 @@ export default story(
     const root = listed.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
     const team = await owner.groups.create(listed.revision, root.id, "team")
+    const offeredFor = async () =>
+      (await owner.channels.ownerChoices()).owners.some(
+        (choice) => choice.owner.id === team.groupId,
+      )
+    assert.equal(
+      await offeredFor(),
+      false,
+      "a group the admin is not in is not offered to them",
+    )
     const joined = await owner.groups.addMember(
       team.revision,
       team.groupId,
@@ -26,12 +35,13 @@ export default story(
       [[session.membershipId, session.principalId]],
       "the group holds the admin's own person",
     )
-    const offered = await owner.channels.ownerChoices()
-    assert.ok(
-      offered.owners.some((choice) => choice.owner.id === team.groupId),
-      "the admin is offered the group they joined",
-    )
+    assert.equal(await offeredFor(), true, "the admin is offered the group they joined")
     await owner.groups.removeMember(joined.revision, team.groupId, session.membershipId)
     assert.deepEqual((await owner.groups.members(team.groupId)).members, [])
+    assert.equal(
+      await offeredFor(),
+      false,
+      "the admin is no longer offered the group they left",
+    )
   },
 )

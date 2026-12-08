@@ -45,7 +45,8 @@
     "teams",
     "telemetry",
     "usageReconcile",
-    "usageSummary"
+    "usageSummary",
+    "usageTab"
   ],
   "stressArgs": {
     "sandboxEgress": ["--sandboxEgresses", "1"]

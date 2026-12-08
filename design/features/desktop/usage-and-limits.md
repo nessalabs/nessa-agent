@@ -30,6 +30,7 @@ window's own chart is
   Required scenarios: one-button-filters, older-read-dropped
 - **USAGE-005**: Rows are the gateway's: the cost and the limit of each team or person, sorted by cost, with no counts of chats or tasks, a team row opening its people; the days of the period are drawn as bars from one organization total per UTC day.
   Required scenarios: rows-as-answered, team-opens-people, bars-per-day
+  Tier: pr
 - **USAGE-006** [property]: The gateway decides who sees usage and limits, and the window keeps no copy of who is an admin. Settings shows the Usage & limits tab, and finds it in search, only once the gateway has answered a limits read with anything but forbidden. The window asks when it connects and again each time Settings opens, and keeps showing the last answer while it asks, so the tab strip does not move under an admin. It is the same limits read the pages show, so the tab and its page never disagree; a read that fails for another reason still shows the tab, which offers Try again. When the gateway refuses the reads as forbidden the tab is not shown, an open tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
   Required scenarios: tab-follows-refusal, member-sees-no-tab, admin-sees-tab, asked-again-on-open, one-limits-read, member-sees-no-amounts
   Tier: pr
@@ -46,10 +47,11 @@ window's own chart is
 - [x] `team-page` Cost limit section and the person menu item.
 - [x] `chat-line` `costLimitWords`, the words a chat shows.
 - [x] `chat-wire` A turn with `ConversationMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage & limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and stress step `budgetExhausted`.
-- [x] `eval` Stories `usage-tab-admin.ts` and `usage-limits-set.ts` in `verification/eval/enterprise/stories/`.
+- [ ] `eval` Stories `usage-tab-admin.ts`, `usage-limits-set.ts` and `usage-tab-total.ts` in `verification/eval/enterprise/stories/` replace stress step `usageTab`; it is deleted once `usage-tab-total.ts` runs, which needs a world with an agent (`agent.mock`): a gateway answers `usage.summary` only once it sets up agents.
 
 ## Verification
 
 - `src/desktop/usage/model/*.test.ts`, `src/desktop/usage/ui/usage-ui.test.tsx`, `src/desktop/settings/ui/usage-tab.test.tsx`, `src/desktop/settings/adapters/usage-gateway.test.ts`.
-- Eval stories in `verification/eval/enterprise/stories/`, an owner's window on a running gateway: `usage-tab-admin.ts` (USAGE-006 `admin-sees-tab`: the tab opens, the period is one button, and the total is the gateway's `usage.summary`, or Try again where the gateway answers `budget_store_unavailable`, as a local gateway does until the egress runs in process) and `usage-limits-set.ts` (USAGE-003 `quiet-limit-cell`: the organization's monthly limit set and removed from the tab, a team's daily limit set from its page, each checked on the gateway's `budget.list`).
+- Eval stories in `verification/eval/enterprise/stories/`, an owner's window on a running gateway: `usage-tab-admin.ts` (USAGE-006 `admin-sees-tab`: the tab opens and the period is one button), `usage-limits-set.ts` (USAGE-003 `quiet-limit-cell`: the organization's monthly limit set and removed from the tab, a team's daily limit set from its page, each checked on the gateway's `budget.list`, and no meter) and `usage-tab-total.ts` (USAGE-005 `rows-as-answered`: the tab's total is the gateway's `usage.summary`; not reached until `agent.mock`).
+- Stress step `usageTab` (`verification/desktop/scripts/stress-steps/usageTab.mjs`) until `usage-tab-total.ts` runs.
 - The window over a fake gateway for screenshots: `verification/desktop/fixtures/cost-limits/`.

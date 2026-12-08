@@ -139,8 +139,11 @@ is sent; a change in flight is moved only by its own answer; a refusal keeps
 the scope, the period and the draft; a sent amount is the draft in cents.
 The page tests in `src/desktop/usage/ui/usage-ui.test.tsx` and
 `src/desktop/settings/ui/usage-tab.test.tsx` cover the dropped older read,
-the reread after a refusal and the member's view. Stress step `usageTab`
-sets and removes limits from the window against a real gateway.
+the reread after a refusal and the member's view. The eval stories
+`usage-limits-set.ts` and `usage-tab-admin.ts` in
+`verification/eval/enterprise/stories/` set and remove limits from the window
+against a real gateway; stress step `usageTab` stays until `usage-tab-total.ts`
+checks the tab's total with an agent in the world.
 
 A turn the gateway ended as `budgetExhausted` ends on one line in the chat
 ("This team reached its cost limit.") in place of its Failed mark and its

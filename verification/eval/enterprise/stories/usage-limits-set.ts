@@ -28,7 +28,7 @@ export default story(
     needs: ["world.local", "world.window.chromium"],
     world: { gateway: gateway.local() },
   },
-  async ({ people, seed }) => {
+  async ({ people, seed, abort }) => {
     const admin = await people.owner.client()
     const listed = await admin.groups.list()
     const root = listed.groups.find((group) => group.parentId === null)
@@ -41,13 +41,14 @@ export default story(
       held((await admin.budgets.list()).limits, scope, period)
 
     const { page } = await people.owner.window("chromium")
-    await advanced(page)
-    await openUsage(page)
+    await advanced(page, abort)
+    await openUsage(page, abort)
     const cap = page.locator(usage.cap)
     const editor = page.locator(usage.editor)
     const amount = editor.getByRole("textbox", { name: "Limit in dollars" })
     await until(
       page,
+      abort,
       async () => ((await cap.isDisabled()) ? undefined : true),
       "the limit cell to take a click",
     )
@@ -56,26 +57,37 @@ export default story(
     await editor.getByRole("button", { name: "Save" }).click()
     const set = await until(
       page,
+      abort,
       limitOf(organization, "month"),
       "the gateway to list the organization's limit",
     )
     assert.equal(set.limitMicros, micros(ORG_DOLLARS))
     await until(
       page,
+      abort,
       async () =>
         /% of \$5,000$/.test(((await cap.textContent()) ?? "").trim()) ? true : undefined,
       "the limit cell to show only its share of $5,000",
+    )
+    assert.equal(
+      await page
+        .locator(`${usage.cap}, .usage-cap`)
+        .locator('[role="meter"], [role="progressbar"], meter, progress')
+        .count(),
+      0,
+      "the limit shows as a share with no meter",
     )
     await cap.click()
     await editor.getByRole("button", { name: "Remove limit" }).click({ timeout: 10_000 })
     await until(
       page,
+      abort,
       async () =>
         (await limitOf(organization, "month")()) === undefined ? true : undefined,
       "Remove limit to take the organization's limit off the gateway",
     )
 
-    await openTeams(page)
+    await openTeams(page, abort)
     await page.locator(usage.tab, { hasText: "All teams" }).click({ timeout: 10_000 })
     await page
       .locator(usage.teamsList)
@@ -90,12 +102,14 @@ export default story(
     await editor.getByRole("button", { name: "Save" }).click()
     const teamSet = await until(
       page,
+      abort,
       limitOf(team, "day"),
       "the gateway to list the team's daily limit",
     )
     assert.equal(teamSet.limitMicros, micros(TEAM_DOLLARS))
     await until(
       page,
+      abort,
       async () =>
         ((await section.textContent()) ?? "").includes("$5 a day") ? true : undefined,
       "the team page to name the limit as $5 a day",

@@ -20,13 +20,6 @@
           "tier": "pr"
         }
       ]
-    },
-    {
-      "path": "verification/desktop/scripts/stress-steps/usageTab.mjs",
-      "cases": [
-        { "rule": "USAGE-006", "scenario": "admin-sees-tab", "tier": "pr" },
-        { "rule": "USAGE-003", "scenario": "quiet-limit-cell", "tier": "pr" }
-      ]
     }
   ]
 }

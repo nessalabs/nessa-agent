@@ -917,6 +917,13 @@
     "replacement": "story in eval/enterprise"
   },
   {
+    "path": "verification/desktop/scripts/stress-steps/usageTab.mjs",
+    "kind": "step",
+    "area": "enterprise",
+    "phase": "A2",
+    "replacement": "story in eval/enterprise"
+  },
+  {
     "path": "verification/desktop/scripts/teams.mjs",
     "kind": "check",
     "area": "enterprise",
