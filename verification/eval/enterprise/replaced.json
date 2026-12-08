@@ -1,1 +1,20 @@
-{ "area": "enterprise", "replaced": [] }
+{
+  "area": "enterprise",
+  "replaced": [
+    {
+      "path": "verification/desktop/scripts/stress-steps/egressBudget.mjs",
+      "cases": [
+        {
+          "rule": "BUDGET-001",
+          "scenario": "set-list-remove-at-the-revision-read",
+          "tier": "pr"
+        },
+        {
+          "rule": "BUDGET-002",
+          "scenario": "live-team-or-active-person",
+          "tier": "pr"
+        }
+      ]
+    }
+  ]
+}

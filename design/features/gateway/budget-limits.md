@@ -19,8 +19,10 @@ and §15.
 - **BUDGET-001** [model]: A limit change applies only at the revision the admin read, and every admission after it is held to it. A `requestId` names one command: its retry answers its first result, the same id with another command is refused, and removing no limit moves no revision.
   Model rules: gateway-cost-limits#HardCapAtEveryAdmission
   Required scenarios: set-list-remove-at-the-revision-read, request-id-names-one-command
+  Tier: pr
 - **BUDGET-002**: A limit names the organization, a live team that is not the root group, or a person with an active membership; anything else is refused `budget_subject_not_found` or `invalid_request`.
   Required scenarios: live-team-or-active-person
+  Tier: pr
 - **BUDGET-003**: `modelUsage.list` pages the organization's rows in admission order, never past a request still open, filtered by time, conversation and direct owner (the root group is every row), and every row it answers matches `ModelUsageRow` in `v1.json`, including a request that named no model and a provider request id it could not carry.
   Required scenarios: usage-rows-on-the-wire
 - **BUDGET-004**: Only an active admin who manages the gateway's credentials reads usage or changes limits (Cedar `usage.read`, `budget.manage`).
@@ -48,4 +50,4 @@ one owner.
 - `spec_budget_001_set_list_remove_at_the_revision_read`, `spec_budget_001_request_id_names_one_command`, `spec_budget_002_live_team_or_active_person`, `spec_budget_003_usage_rows_on_the_wire`, `spec_budget_004_member_refused` in `crates/nessa-gateway/tests/product/budgets.rs`.
 - Ledger contract suite on SQLite and Postgres (`crates/nessa-model-egress/src/application/contract_tests/ledger.rs`): `a_request_id_names_one_command`, `removing_no_limit_changes_nothing`, `a_limit_carries_the_revision_that_set_it`, `spend_reads_only_the_current_periods`, `rows_filter_by_owning_group`.
 - Cedar evaluator tests for `usage.read` and `budget.manage` in `crates/nessa-auth/src/adapters/cedar/evaluator_tests.rs`.
-- Stress step `egressBudget` (wire half).
+- Eval stories `verification/eval/enterprise/stories/budgets-at-revision.ts` and `budgets-subjects.ts` (the wire through a running gateway).
