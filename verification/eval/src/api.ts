@@ -61,6 +61,7 @@ export type GatewayEndpoint = {
   readonly url: string
   readonly ownerTokenFile: string
   readonly directory: string
+  readonly namespace: string
 }
 
 export type ClientGateway = GatewayEndpoint & {

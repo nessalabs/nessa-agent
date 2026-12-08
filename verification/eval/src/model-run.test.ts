@@ -36,6 +36,7 @@ function harness(store: Store): HarnessVariant {
         url: "http://127.0.0.1:1",
         ownerTokenFile: "/dev/null",
         directory: "/tmp",
+        namespace: "/tmp",
       },
       dispose: async () => {},
       processes: [],

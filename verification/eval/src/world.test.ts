@@ -49,7 +49,7 @@ function variant(
     prepare: async (context) => {
       disposed.contexts?.push(context)
       return {
-        gateway: { url, ownerTokenFile: tokenFile, directory: scratch },
+        gateway: { url, ownerTokenFile: tokenFile, directory: scratch, namespace: scratch },
         records: { records: [], rows: async () => [] },
         dispose: async () => {
           disposed.count += 1

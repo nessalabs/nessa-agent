@@ -105,21 +105,16 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           host,
         )
         const ownerTokenFile = provisionOwner(executable, env, directory, context.run)
+        const namespace = join(directory, env.NESSA_STAGE, "instances", env.NESSA_INSTANCE)
         if (context.agents !== undefined && context.agents.length > 0)
           writeAgents(
-            join(
-              directory,
-              env.NESSA_STAGE,
-              "instances",
-              env.NESSA_INSTANCE,
-              "config.json",
-            ),
+            join(namespace, "config.json"),
             join(directory, "workspace"),
             context.agents,
           )
         const url = `http://127.0.0.1:${port}`
         return {
-          gateway: { url, ownerTokenFile, directory },
+          gateway: { url, ownerTokenFile, directory, namespace },
           records: healthRecords(url),
           command: { process: "gateway", executable, env },
           dispose,

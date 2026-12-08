@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, test } from "node:test"
 import { NotReachedError } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
@@ -132,6 +134,10 @@ describe("a live world", { skip: noGateway }, () => {
         await new Promise((resolve) => setTimeout(resolve, 200))
       }
       assert.match(said, /queued reply/)
+      const config = JSON.parse(
+        readFileSync(join(world.gateway?.namespace ?? "", "config.json"), "utf8"),
+      )
+      assert.ok(Object.hasOwn(config.agents.runtimes, "codex"))
       const frames = await agent.frames()
       assert.ok(frames.some((frame) => frame.direction === "received"))
       assert.ok(frames.some((frame) => frame.direction === "sent"))
