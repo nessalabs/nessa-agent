@@ -17,7 +17,11 @@ export const probes = [
     name: "A candidate is dropped after its first miss",
     expectedRules: ["RejectsAfterEveryTry"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "IF tries + 1 = Tries", "IF tries + 1 = Tries \\/ cand = {}"),
+      replaceExactlyOnce(
+        spec,
+        "IF tries + 1 = Tries",
+        "IF tries + 1 = Tries \\/ cand = {}",
+      ),
   },
   {
     document: "tooling-shrink-loop",
@@ -34,7 +38,8 @@ export const probes = [
     document: "tooling-shrink-loop",
     name: "The story file is written from the original trace",
     expectedRules: ["WrittenIsBest"],
-    mutate: (spec) => replaceExactlyOnce(spec, "  /\\ written' = best\n", "  /\\ written' = Steps\n"),
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "  /\\ written' = best\n", "  /\\ written' = Steps\n"),
   },
   {
     document: "tooling-shrink-loop",
