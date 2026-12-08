@@ -186,3 +186,27 @@ pub(super) fn installed_arguments(agent: AgentId) -> Vec<String> {
 #[cfg(test)]
 #[path = "../../tests/composition/installed_launch.rs"]
 mod tests;
+
+/// Each agent's own program as this gateway installed it, for the command
+/// that signs a folder account in: only the executable the store verified
+/// for the current pin, never a program found on `PATH`.
+pub(super) struct InstalledPrograms {
+    pub(super) host: HostPlatform,
+    pub(super) store: Arc<dyn RuntimeStore>,
+}
+
+impl nessa_gateway::agents::application::AgentPrograms for InstalledPrograms {
+    fn program(
+        &self,
+        agent: AgentId,
+    ) -> Result<Option<std::path::PathBuf>, nessa_gateway::agents::application::ProgramUnknown>
+    {
+        match installed_launch(agent, &self.host, self.store.as_ref()) {
+            Ok(InstalledLaunch::Ready(native)) => Ok(Some(native.executable().to_path_buf())),
+            Ok(InstalledLaunch::Missing | InstalledLaunch::UnsupportedHost) => Ok(None),
+            Ok(InstalledLaunch::Unknown(_)) | Err(_) => {
+                Err(nessa_gateway::agents::application::ProgramUnknown)
+            }
+        }
+    }
+}

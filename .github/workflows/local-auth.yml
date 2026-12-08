@@ -31,6 +31,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # The spec-test the rule evidence step and the rule coverage page both run.
+  SPEC_TEST_REF: 11353a679285f891ff6844ca4e9580279846914e
+
 jobs:
   # A workflow that will not start reports a failure with no jobs in it: nothing
   # to open, no log, no annotation. That is how a `secrets` reference in a step's
@@ -431,10 +435,12 @@ jobs:
       # Nessa's own shell tool.
       # Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh),
       # kept between runs by the pty-runtime rev it is built for.
+      - id: ghostty-pin
+        run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .vendor/pty-runtime
-          key: ghostty-${{ runner.os }}-${{ hashFiles('crates/nessa-gateway/Cargo.toml', 'scripts/terminal/ghostty.sh') }}
+          key: ghostty-${{ runner.os }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
       - id: gateway-build
         run: |
           ghostty="$(scripts/terminal/ghostty.sh)"
@@ -524,6 +530,15 @@ jobs:
           sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --teammatePlants 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
           sudo chown -R "$(id -u):$(id -g)" "$STRESS_EVIDENCE" "$HOME"
         timeout-minutes: 15
+      - name: Keep each run's results for the rule coverage page
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-results-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: ${{ env.STRESS_EVIDENCE }}/**/result.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -583,10 +598,12 @@ jobs:
       # Nessa's own shell tool.
       # Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh),
       # kept between runs by the pty-runtime rev it is built for.
+      - id: ghostty-pin
+        run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .vendor/pty-runtime
-          key: ghostty-${{ runner.os }}-${{ hashFiles('crates/nessa-gateway/Cargo.toml', 'scripts/terminal/ghostty.sh') }}
+          key: ghostty-${{ runner.os }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
       - id: gateway-build
         run: |
           ghostty="$(scripts/terminal/ghostty.sh)"
@@ -1421,11 +1438,24 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         env:
-          SPEC_TEST_REF: 83f742e073ab89790447842e18c6a984d7097c0d
           REVISION: ${{ github.sha }}
           PROBES: probes.json
+          EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
         run: scripts/spec-evidence.sh
+      - name: Keep the rule evidence for the rule coverage page
+        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rule-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rule-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 7
 
+  # Advisory and not required: which written rules today's stress runs and the
+  # rule evidence back, as one page in the run summary. It waits for every
+  # stress shard, so it cannot live in a job that already exists; it builds
+  # nothing (verification/eval/rule-coverage/README.md).
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a
   # documentation-only change may skip the compile jobs and nothing else.
@@ -1445,15 +1475,54 @@ jobs:
       - state-models
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
-    # At most 0.2 minutes in that sample. Ten minutes bounds a hung checkout.
-    timeout-minutes: 10
+    # The verdict took at most 0.2 minutes in that sample; the rule coverage
+    # page adds a pipx install of spec-test, about two minutes.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/ci-result.mjs
-          sparse-checkout-cone-mode: false
           fetch-depth: 1
       - name: Fail unless every owned check ran and passed
         env:
           NEEDS: ${{ toJson(needs) }}
         run: node scripts/ci-result.mjs
+      # The rule coverage page waits for every stress shard, so it rides here
+      # after the verdict; it is advisory and cannot change it.
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          pattern: stress-results-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/stress-results
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          name: rule-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rule-evidence
+      - name: Write the rule coverage page
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        env:
+          REVISION: ${{ github.sha }}
+          STRESS_RESULTS: ${{ runner.temp }}/stress-results
+          RULE_EVIDENCE: ${{ runner.temp }}/rule-evidence
+          PAGE: ${{ runner.temp }}/rule-coverage.md
+        run: |
+          status=0
+          verification/eval/rule-coverage/run.sh || status=$?
+          if [ -f "$PAGE" ]; then cat "$PAGE" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && needs.conversation-stress.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          name: rule-coverage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rule-coverage.md
+          if-no-files-found: ignore
+          retention-days: 30

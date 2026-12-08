@@ -1663,8 +1663,16 @@ pub(super) mod build {
                 state_directory,
                 admission: None,
             },
-            (started == StartedSource::Default && account.is_none())
-                .then(|| dependencies.credentials.clone()),
+            match account {
+                _ if started != StartedSource::Default => None,
+                None => Some(dependencies.credentials.clone()),
+                Some(account) => Some(dependencies.credentials.recording(
+                    match account.key.clone() {
+                        Some(key) => Arc::new(key),
+                        None => Arc::new(crate::agents::application::NoCredential),
+                    },
+                )),
+            },
         )
         .map_err(failed)?;
         let provider: Arc<dyn AgentProvider> = launched.clone();

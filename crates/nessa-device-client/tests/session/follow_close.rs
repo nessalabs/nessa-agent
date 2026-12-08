@@ -61,11 +61,19 @@ impl PeerSocket {
         }
     }
     fn client_shut(&mut self) -> bool {
-        let buffer = self.frames.unfilled().expect("frame buffer");
-        match self.transport.read(buffer) {
-            Ok(0) => true,
-            Err(error) => !matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock),
-            Ok(_) => false,
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let buffer = self.frames.unfilled().expect("frame buffer");
+            match self.transport.read(buffer) {
+                Ok(0) => return true,
+                Err(error)
+                    if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock)
+                        && Instant::now() < deadline => {}
+                Err(error) => {
+                    return !matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock)
+                }
+                Ok(_) => return false,
+            }
         }
     }
 }

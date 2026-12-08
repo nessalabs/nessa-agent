@@ -1243,3 +1243,20 @@ async function linkingRestart(run, enabled) {
   if (!held)
     throw new Error(`the window did not come back with linking ${enabled ? "on" : "off"}`)
 }
+
+export async function openDialog(page) {
+  const open = page.locator('[data-slot="dialog-overlay"][data-state="open"]')
+  if (await waitFor(async () => (await open.count()) === 0, 3_000)) return null
+  return page
+    .locator(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    )
+    .first()
+    .evaluate(
+      (dialog) =>
+        dialog.getAttribute("aria-label") ??
+        dialog.querySelector('[data-slot="dialog-title"], h1, h2')?.textContent ??
+        dialog.className,
+    )
+    .catch(() => "unnamed")
+}

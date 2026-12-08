@@ -630,7 +630,8 @@ mod tests {
     #[tokio::test]
     async fn spec_ttoken_009_a_local_team_turn_gets_a_token_for_its_own_turn_only() {
         let directory = tempfile::tempdir().unwrap();
-        let sockets = directory.path().join("sockets");
+        let short = tempfile::tempdir_in("/tmp").unwrap();
+        let sockets = short.path().join("sockets");
         let revoked = Arc::new(Revoked::default());
         let hosts = LocalTeamHosts::new(LocalTeamParts {
             conversations: Arc::new(TeamChat),

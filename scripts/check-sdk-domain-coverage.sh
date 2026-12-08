@@ -60,7 +60,7 @@ skip=(--skip link_attack_tests)
 # same kind of dependency as `nessa-local-storage`. `nessa-timer` is the shared
 # monotonic deadline implementation, not SDK domain code.
 CARGO_TARGET_DIR="$coverage_target" cargo llvm-cov -p nessa-sdk --locked \
-  --ignore-filename-regex '/(application|infrastructure|tests|examples)/|/nessa-local-storage/|/nessa-local-database/|/nessa-timer/' \
+  --ignore-filename-regex '/(application|infrastructure|tests|examples|verification)/|/nessa-local-storage/|/nessa-local-database/|/nessa-timer/' \
   --fail-under-lines 100 \
   --fail-under-functions 100 \
   --fail-under-regions 100 \

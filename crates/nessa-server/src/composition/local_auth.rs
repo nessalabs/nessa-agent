@@ -518,7 +518,7 @@ pub(super) async fn product_state(
     // what each running agent started with: a share's use is asked about that.
     let launched_credentials = Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(Arc::new(
-            LocalAgentCredentials::from_environment(credential_namespace),
+            LocalAgentCredentials::from_environment(credential_namespace.clone()),
         )),
     );
     let agent_credentials: Arc<dyn AgentCredentialSource> = launched_credentials.clone();
@@ -620,7 +620,7 @@ pub(super) async fn product_state(
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
     > = None;
     let agent_accounts = match (&settings.agents, &receivers) {
-        (Some(_), Some(_)) => Some(agent_accounts(directory)?),
+        (Some(_), Some(_)) => Some(agent_accounts(directory, credential_namespace.clone())?),
         _ => None,
     };
     let (conversations, agent_probe, warm_ups, mcp, (conversation_work, channel_work)) =
@@ -2654,13 +2654,14 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 /// sweep done before the gateway serves.
 fn agent_accounts(
     directory: &std::path::Path,
+    credentials: CredentialNamespace,
 ) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
     use nessa_gateway::agents::application::{
         gateway_run, AdmissionParts, AgentAccounts, ProcessGroups,
     };
     use nessa_gateway::agents::infrastructure::accounts::{
-        agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, RandomAccountIds,
-        SqliteAgentAccounts, SystemProcessGroups,
+        agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, KeychainAccountKeys,
+        RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,
     };
     let unavailable = |_| RunError::Agent("the agent accounts store could not be opened".into());
     let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).map_err(unavailable)?;
@@ -2684,7 +2685,18 @@ fn agent_accounts(
                     })
             },
         },
-    );
+    )
+    .with_keys(Arc::new(KeychainAccountKeys::new(credentials)));
+    #[cfg(unix)]
+    let accounts = accounts.with_programs(Arc::new(super::installed_launch::InstalledPrograms {
+        host: nessa_agent_install::infrastructure::host_platform(),
+        store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
+            directory
+                .parent()
+                .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
+                .join("agents"),
+        )),
+    }));
     accounts
         .start()
         .map_err(|_| RunError::Agent("the agent accounts start could not run".into()))?;

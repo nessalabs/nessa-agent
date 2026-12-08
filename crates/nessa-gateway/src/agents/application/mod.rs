@@ -19,12 +19,13 @@ pub use account_policy::{
 };
 pub use accounts::{
     account_environment, gateway_run, purpose_name, AccountChange, AccountCommandError,
-    AccountEvidence, AccountFolders, AccountGate, AccountIds, AccountLaunch, AccountLaunches,
-    AccountLease, AccountProcessRecords, AccountStoreFailed, AccountView, AddAccount, AddedRequest,
-    AdmissionParts, AgentAccountStore, AgentAccounts, ChangedBy, DefaultSet, FolderEntry,
-    FolderFailed, GroupEnd, Inserted, NewProcessRecord, NoAccountLaunches, ProcessGroups,
-    ProcessRecord, Renamed, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL,
-    MAX_OWN_ACCOUNTS,
+    AccountEvidence, AccountFolders, AccountGate, AccountIds, AccountKey, AccountKeys,
+    AccountLaunch, AccountLaunches, AccountLease, AccountProcessRecords, AccountStoreFailed,
+    AccountView, AddAccount, AddedRequest, AdmissionParts, AgentAccountStore, AgentAccounts,
+    AgentPrograms, ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd, Inserted, KeyFailed,
+    KeyRequest, KeySet, NewProcessRecord, NoAccountKeys, NoAccountLaunches, NoAgentPrograms,
+    ProcessGroups, ProcessRecord, ProgramUnknown, Renamed, SetKey, SignInCommand,
+    ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_KEY_BYTES, MAX_OWN_ACCOUNTS,
 };
 mod launch_sources;
 pub use launch_sources::{
@@ -40,7 +41,7 @@ pub use native_hooks::{
 };
 pub use ports::{
     AgentCredential, AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource,
-    AgentProbe, AgentProbeEvidence, LaunchLease, ProbeFailure,
+    AgentProbe, AgentProbeEvidence, LaunchLease, NoCredential, ProbeFailure,
 };
 mod readiness;
 pub use readiness::ReadAgentReadiness;

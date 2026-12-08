@@ -3,7 +3,7 @@
 //! registry is its only writer (docs/design/agent-accounts.md).
 
 use nessa_local_database::rusqlite::Connection;
-use nessa_local_database::{OpenError, Schema};
+use nessa_local_database::{OpenError, Schema, Upgrade};
 use std::path::{Path, PathBuf};
 
 /// Beside the gateway's other local stores.
@@ -13,14 +13,24 @@ pub fn agent_accounts_path(namespace: &Path) -> PathBuf {
         .join("agent-accounts.sqlite3")
 }
 
-/// Open or create the store. A file at another version is refused and left
-/// as it was.
+/// The steps that bring an older store to the current version. Version 1 has
+/// no account keys: its step adds `key_set` as 0 to every row and lets the
+/// change log take key changes, keeping every row.
+static UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("accounts_from_1.sql"))];
+
+/// Open or create the store. An older store is upgraded in one transaction; a
+/// file at any other version is refused and left as it was.
 pub fn open(path: &Path) -> Result<Connection, OpenError> {
-    nessa_local_database::open(path, &Schema::new(include_str!("schema.sql"))?)
+    nessa_local_database::open(
+        path,
+        &Schema::new(include_str!("schema.sql"))?.with_upgrades(&UPGRADES)?,
+    )
 }
 
 mod cedar;
 pub use cedar::CedarAgentAccountPolicy;
+mod keys;
+pub use keys::KeychainAccountKeys;
 mod registry;
 pub use registry::{
     DiskAccountFolders, RandomAccountIds, SqliteAgentAccounts, SystemProcessGroups,

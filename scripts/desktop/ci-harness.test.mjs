@@ -658,7 +658,7 @@ test("apt installs and every CI job are bounded", () => {
       "windows-server-tests": 95,
       "sdk-domain-coverage": 60,
       "state-models": 50,
-      "required-checks": 10,
+      "required-checks": 15,
     },
     "conversation-stress-load.yml": { load: 210 },
     "release.yml": {

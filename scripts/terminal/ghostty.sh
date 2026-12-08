@@ -17,6 +17,10 @@ if [[ -z "$rev" ]]; then
   echo "could not read the pty-runtime pin from crates/nessa-gateway/Cargo.toml" >&2
   exit 1
 fi
+if [[ "${1:-}" == --pin ]]; then
+  echo "$rev"
+  exit 0
+fi
 checkout="$root/.vendor/pty-runtime/$rev"
 if [[ ! -d "$checkout/.git" ]]; then
   rm -rf "$checkout"

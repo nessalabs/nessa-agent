@@ -1079,21 +1079,19 @@ mod tests {
         ] {
             assert!(Environment::load(&refused).is_err());
         }
+        let stand_in = std::env::temp_dir().join("nessa-mcp-stand-in");
         let faked = Environment::load(
             &cell()
                 .set(STAGE, "ci")
                 .set(key::BOAT_ENDPOINT, "http://127.0.0.1:1")
                 .set(key::BLOB_ENDPOINT, "http://127.0.0.1:1")
-                .set(key::SANDBOX_MCP_STAND_IN, "/build/nessa-mcp-stand-in"),
+                .set(key::SANDBOX_MCP_STAND_IN, stand_in.to_string_lossy()),
         )
         .unwrap();
         let Some(SandboxProviderConfig::Hosted(hosted)) = faked.sandbox_provider() else {
             panic!("a faked Boat cell is hosted");
         };
-        assert_eq!(
-            hosted.mcp_stand_in,
-            PathBuf::from("/build/nessa-mcp-stand-in")
-        );
+        assert_eq!(hosted.mcp_stand_in, stand_in);
     }
 
     #[test]

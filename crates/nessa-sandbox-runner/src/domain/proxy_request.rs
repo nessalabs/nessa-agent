@@ -117,7 +117,7 @@ fn parse_v4(hex: &str) -> Option<Ipv4Addr> {
 }
 
 fn parse_v6(hex: &str) -> Option<Ipv6Addr> {
-    if hex.len() != 32 {
+    if hex.len() != 32 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let mut octets = [0u8; 16];
@@ -212,5 +212,14 @@ mod tests {
         assert_eq!(socket_owner(table, listener, client), Some(0));
         let v6 = "header\n 0: 0000000000000000FFFF00000100007F:D431 0000000000000000FFFF00000100007F:1D41 01 0:0 0:0 0 1234 0 3\n";
         assert_eq!(socket_owner(v6, client, listener), Some(1234));
+    }
+
+    #[test]
+    fn a_multibyte_character_in_an_ipv6_word_is_not_an_owner() {
+        let word = format!("{}€{}", "a".repeat(7), "b".repeat(22));
+        assert_eq!(word.len(), 32);
+        let table = format!("header\n 0: {word}:0001 {word}:0001 01 0:0 0:0 0 1 0 1\n");
+        let client: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        assert_eq!(socket_owner(&table, client, client), None);
     }
 }

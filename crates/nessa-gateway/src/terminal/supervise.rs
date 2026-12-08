@@ -1130,10 +1130,19 @@ impl Supervisor {
                 clock::os::sleep(EARLY_BACKOFF);
             }
         }
-        let mut state = self.lock();
-        state.phase = Phase::Stopped;
-        state.writer = None;
-        state.child = None;
+        self.finish_stopped();
+    }
+
+    fn finish_stopped(&self) {
+        let writer = {
+            let mut state = self.lock();
+            state.child = None;
+            state.writer.take()
+        };
+        if let Some(writer) = writer {
+            writer.close();
+        }
+        self.lock().phase = Phase::Stopped;
         self.changed.notify_all();
     }
 
@@ -2196,6 +2205,79 @@ mod delivery {
         assert!(engine.supervisor.lock().sessions.contains_key("t"));
         engine.apply_frame(2, HelperMessage::ThreadEnded { id: "t".into() });
         assert!(!engine.supervisor.lock().sessions.contains_key("t"));
+    }
+
+    #[test]
+    fn a_link_opened_after_shutdown_looked_is_closed_when_the_steward_ends() {
+        struct IdleChild;
+        impl crate::terminal::HelperChild for IdleChild {
+            fn id(&self) -> u32 {
+                7
+            }
+            fn try_wait(&mut self) -> bool {
+                false
+            }
+            fn kill(&mut self) {}
+            fn wait(&mut self) {}
+        }
+        struct GatedSpawner {
+            entered: std::sync::mpsc::SyncSender<()>,
+            gate: Arc<(Mutex<bool>, Condvar)>,
+        }
+        impl crate::terminal::HelperSpawner for GatedSpawner {
+            fn spawn(
+                &self,
+                _spec: &crate::terminal::HelperSpawn,
+            ) -> std::io::Result<Box<dyn crate::terminal::HelperChild>> {
+                let _ = self.entered.send(());
+                let (lock, wake) = &*self.gate;
+                let mut open = lock.lock().unwrap();
+                while !*open {
+                    open = wake.wait(open).unwrap();
+                }
+                Ok(Box::new(IdleChild))
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("helper.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let (entered, launching) = std::sync::mpsc::sync_channel(1);
+        let engine = SupervisedEngine::start_supervisor(
+            path,
+            PathBuf::from("/tmp/nessa-terminal-helper"),
+            Arc::new(GatedSpawner {
+                entered,
+                gate: Arc::clone(&gate),
+            }),
+            true,
+            Arc::new(AtomicU32::new(0)),
+        );
+        engine.ensure_started();
+        launching.recv_timeout(Duration::from_secs(5)).unwrap();
+        let supervisor = Arc::clone(&engine.supervisor);
+        let leaving = std::thread::spawn(move || drop(engine));
+        let deadline = clock::os::now() + Duration::from_secs(5);
+        while supervisor.lock().phase != Phase::Stopping && clock::os::now() < deadline {
+            clock::os::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(supervisor.lock().phase, Phase::Stopping);
+        *gate.0.lock().unwrap() = true;
+        gate.1.notify_all();
+
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut rest = Vec::new();
+        let read = std::io::Read::read_to_end(&mut stream, &mut rest);
+        assert!(
+            read.is_ok(),
+            "the link stayed open after the steward ended: {read:?}"
+        );
+        leaving.join().unwrap();
+        assert_eq!(supervisor.lock().phase, Phase::Stopped);
     }
 
     #[test]
