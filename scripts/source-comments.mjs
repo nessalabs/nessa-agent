@@ -245,6 +245,70 @@ function hclComments(text) {
   return found
 }
 
+function shellHeredocEnd(text, i) {
+  if (text[i] !== "<" || text[i + 1] !== "<") return null
+  let j = i + 2
+  let dashed = false
+  if (text[j] === "-") {
+    dashed = true
+    j += 1
+  }
+  while (text[j] === " " || text[j] === "\t") j += 1
+  if (j >= text.length || text[j] === "\n") return null
+  let marker = ""
+  let quoted = false
+  while (j < text.length) {
+    const c = text[j]
+    if (c === "'") {
+      quoted = true
+      j += 1
+      while (j < text.length && text[j] !== "'") {
+        marker += text[j]
+        j += 1
+      }
+      j += 1
+      continue
+    }
+    if (c === '"') {
+      quoted = true
+      j += 1
+      while (j < text.length && text[j] !== '"') {
+        if (text[j] === "\\" && j + 1 < text.length) {
+          marker += text[j + 1]
+          j += 2
+        } else {
+          marker += text[j]
+          j += 1
+        }
+      }
+      j += 1
+      continue
+    }
+    if (c === "\\" && j + 1 < text.length && text[j + 1] !== "\n") {
+      quoted = true
+      marker += text[j + 1]
+      j += 2
+      continue
+    }
+    if (/[\s;&|()<>`]/u.test(c)) break
+    marker += c
+    j += 1
+  }
+  if (marker === "" || (!quoted && !/[A-Za-z_]/u.test(marker))) return null
+  let line = text.indexOf("\n", i)
+  if (line === -1) return text.length
+  line += 1
+  while (line < text.length) {
+    const end = text.indexOf("\n", line)
+    const stop = end === -1 ? text.length : end
+    const content = text.slice(line, stop)
+    if ((dashed ? content.trim() : content) === marker) return end === -1 ? stop : end + 1
+    if (end === -1) return text.length
+    line = end + 1
+  }
+  return text.length
+}
+
 function shellComments(text) {
   const found = []
   let i = 0
@@ -253,7 +317,7 @@ function shellComments(text) {
     const c = text[i]
     const next = text[i + 1]
     if (c === "'" || c === '"') i = quotedEnd(text, i, c)
-    else if (c === "<" && next === "<") i = heredocEnd(text, i, false) ?? i + 1
+    else if (c === "<" && next === "<") i = shellHeredocEnd(text, i) ?? i + 1
     else if (c === "#" && (i === 0 || /[\s;|&()<>`]/u.test(text[i - 1])))
       i = lineComment(text, i, found, (line) => shellDirective.test(line))
     else i += 1
@@ -462,6 +526,116 @@ function attributeDeniesMissingDocs(body) {
   return false
 }
 
+const identChar = (c) => c !== undefined && /[A-Za-z0-9_]/u.test(c)
+
+function skipVisibility(text, i) {
+  let j = i + 3
+  while (/\s/u.test(text[j])) j += 1
+  if (text[j] !== "(") return j
+  let depth = 1
+  j += 1
+  while (j < text.length && depth > 0) {
+    const skipped = skipRustCommentOrLiteral(text, j)
+    if (skipped !== j) {
+      j = skipped
+      continue
+    }
+    if (text[j] === "(") depth += 1
+    else if (text[j] === ")") depth -= 1
+    j += 1
+  }
+  return j
+}
+
+function outerMissingDocs(text) {
+  const modules = new Set()
+  const docs = new Set()
+  let i = 0
+  let depth = 0
+  let pending = false
+  let group = []
+  const n = text.length
+  const takeGroup = (name) => {
+    if (pending) for (const at of group) docs.add(at)
+    if (pending && name) modules.add(name)
+    group = []
+    pending = false
+  }
+  while (i < n) {
+    const skipped = skipRustCommentOrLiteral(text, i)
+    if (skipped !== i) {
+      if (
+        depth === 0 &&
+        ((text[i] === "/" && text[i + 1] === "/" && text[i + 2] === "/") ||
+          (text[i] === "/" && text[i + 1] === "*" && text[i + 2] === "*"))
+      )
+        group.push(i)
+      i = skipped
+      continue
+    }
+    if (depth === 0 && text[i] === "#" && text[i + 1] === "[") {
+      const read = readBracket(text, i + 2)
+      if (!read) break
+      if (attributeDeniesMissingDocs(read.body)) pending = true
+      i = read.end
+      continue
+    }
+    if (depth === 0 && text[i] === "#" && text[i + 1] === "!" && text[i + 2] === "[") {
+      const read = readBracket(text, i + 3)
+      if (!read) break
+      i = read.end
+      continue
+    }
+    if (text[i] === "{") {
+      depth += 1
+      takeGroup()
+      i += 1
+      continue
+    }
+    if (text[i] === "}") {
+      if (depth > 0) depth -= 1
+      takeGroup()
+      i += 1
+      continue
+    }
+    if (
+      depth === 0 &&
+      text.startsWith("pub", i) &&
+      !identChar(text[i - 1]) &&
+      !identChar(text[i + 3])
+    ) {
+      i = skipVisibility(text, i)
+      continue
+    }
+    if (
+      depth === 0 &&
+      text.startsWith("unsafe", i) &&
+      !identChar(text[i - 1]) &&
+      !identChar(text[i + 6])
+    ) {
+      i += 6
+      continue
+    }
+    if (depth === 0 && identChar(text[i]) && !identChar(text[i - 1])) {
+      const start = i
+      while (identChar(text[i])) i += 1
+      const word = text.slice(start, i)
+      let name = ""
+      if (word === "mod") {
+        while (i < n && /\s/u.test(text[i])) i += 1
+        const nameAt = i
+        while (identChar(text[i])) i += 1
+        name = text.slice(nameAt, i)
+      }
+      takeGroup(name)
+      continue
+    }
+    if (depth === 0 && !/\s/u.test(text[i])) takeGroup()
+    i += 1
+  }
+  return { modules, docs }
+}
+
 export function moduleDeniesMissingDocs(text) {
   let i = 0
   let depth = 0
@@ -486,33 +660,50 @@ export function moduleDeniesMissingDocs(text) {
   return false
 }
 
-const deniesMissingDocs = (path) => moduleDeniesMissingDocs(readCached(path))
+function rustModuleChain(normalized) {
+  const crate = /^(crates\/[^/]+|src-tauri)\//.exec(normalized)
+  if (!crate) return []
+  const root = `${crate[1]}/src`
+  if (!normalized.startsWith(`${root}/`)) return []
+  const parts = normalized.slice(root.length + 1).split("/")
+  const file = parts.pop()
+  const stem = file.slice(0, -3)
+  const dirs = stem === "mod" ? parts.slice(0, -1) : parts
+  const names =
+    stem === "mod" || stem === "lib" || stem === "main" ? [...dirs] : [...dirs, stem]
+  return names.map((name, index) => {
+    const parentDirs = names.slice(0, index)
+    const files =
+      parentDirs.length === 0
+        ? [`${root}/lib.rs`, `${root}/main.rs`]
+        : [`${root}/${parentDirs.join("/")}.rs`, `${root}/${parentDirs.join("/")}/mod.rs`]
+    return { name, files }
+  })
+}
 
-export function keepsDocumentation(path, text) {
+export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
   if (normalized.startsWith("crates/nessa-sdk/")) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true
-  const crate = /^(crates\/[^/]+|src-tauri)\//.exec(normalized)
-  if (!crate) return false
-  const root = crate[1]
-  if (deniesMissingDocs(`${root}/src/lib.rs`) || deniesMissingDocs(`${root}/src/main.rs`))
-    return true
-  const stop = `${root}/src`
-  let dir = normalized.slice(0, normalized.lastIndexOf("/"))
-  while (dir.length > stop.length) {
-    if (deniesMissingDocs(`${dir}/mod.rs`) || deniesMissingDocs(`${dir}.rs`)) return true
-    dir = dir.slice(0, dir.lastIndexOf("/"))
+  if (!/^(crates\/[^/]+|src-tauri)\//.exec(normalized)) return false
+  for (const { name, files } of rustModuleChain(normalized)) {
+    for (const file of files) {
+      const source = read(file)
+      if (moduleDeniesMissingDocs(source) || outerMissingDocs(source).modules.has(name))
+        return true
+    }
   }
   return false
 }
 
 export function addedProse(text, path, added) {
   const keepDoc = keepsDocumentation(path, text)
+  const required = keepDoc || !path.endsWith(".rs") ? null : outerMissingDocs(text).docs
   const lines = []
   const seen = new Set()
   for (const range of commentRanges(text, path)) {
-    if (keepDoc && isDoc(text, range)) continue
+    if (isDoc(text, range) && (keepDoc || required?.has(range[0]))) continue
     const last = range[1] > range[0] ? range[1] - 1 : range[0]
     for (let line = lineOf(text, range[0]); line <= lineOf(text, last); line += 1) {
       if (added.has(line) && !seen.has(line)) {

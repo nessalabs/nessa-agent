@@ -187,6 +187,22 @@ test("a shell, Packer, or Cedar comment on an added line is found, and a directi
     addedProse(packerHeredoc, "deploy/aws/ami/sandbox.pkr.hcl", new Set([2, 3, 5])),
     [5],
   )
+  const shellWord = [
+    "cat <<'END-SCRIPT'",
+    "# payload",
+    "END-SCRIPT",
+    "echo $((1<<2))",
+    "# The server resolve must not enable pty-runtime's ghostty feature.",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(
+      shellWord,
+      "scripts/terminal/assert-server-omits-ghostty.sh",
+      new Set([2, 5]),
+    ),
+    [5],
+  )
 })
 
 test("only a real missing_docs deny keeps a doc comment, including one on a parent foo.rs", () => {
@@ -215,5 +231,27 @@ test("only a real missing_docs deny keeps a doc comment, including one on a pare
       "/// child\n",
     ),
     true,
+  )
+  const child = "crates/not-a-real-crate/src/child.rs"
+  const declared = () => "#[deny(missing_docs)]\n// note\npub(crate) mod child;\n"
+  assert.equal(
+    keepsDocumentation(child, "/// child\n", (file) =>
+      file.endsWith("/lib.rs") ? declared() : "",
+    ),
+    true,
+  )
+  assert.equal(
+    keepsDocumentation(child, "/// child\n", (file) =>
+      file.endsWith("/lib.rs")
+        ? "#[deny(missing_docs)]\nfn other() {}\nmod child;\n"
+        : "",
+    ),
+    false,
+  )
+  const owned =
+    "#[deny(missing_docs)]\n/// The row of an account.\nfn row() {}\n/// other\nfn other() {}\n"
+  assert.deepEqual(
+    addedProse(owned, "crates/not-a-real-crate/src/lib.rs", new Set([2, 4])),
+    [4],
   )
 })
