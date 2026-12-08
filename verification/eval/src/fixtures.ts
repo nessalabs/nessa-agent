@@ -1,7 +1,7 @@
-import type { AgentKind, AgentSpec, ClockSpec, PersonSpec } from "./api.ts"
+import type { AgentKind, AgentSpec, ClockSpec, PersonRole, PersonSpec } from "./api.ts"
 
-export function person(options: { readonly admin?: boolean } = {}): PersonSpec {
-  return { admin: options.admin ?? false }
+export function person(options: { readonly role?: PersonRole } = {}): PersonSpec {
+  return { role: options.role ?? "member" }
 }
 
 const agent =

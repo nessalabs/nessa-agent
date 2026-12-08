@@ -261,8 +261,38 @@ const world = await World.start({
   world sent, or with status 0, is planned. Any other exit fails the run,
   including a non-zero exit after SIGTERM. Processes start only through
   `src/process.ts`, and the core reads time only through `src/time.ts`.
-- **People** are typed clients signed in as one person each; a window adds
-  page helpers.
+- **People.** `person({ role })` names a person: `owner`, `admin` or
+  `member`. A world has exactly one owner, signed in with the gateway's owner
+  token; an admin other than the owner exists only on a hosted gateway, so a
+  check that names one needs `world.hosted`; a world that names no people has `{ owner }`. When a check names its
+  people, the world signs them in at start: the owner's client issues each
+  other person a credential with a membership in the owner's organization
+  (`credentials.issue`), and a person who cannot be signed in means "could not
+  start". More than one person needs `people.many`. A person has
+  `principalId` and `membershipId` (for people the check named), `request(path)`
+  with their own credential, and `client()`, the `@nessa/client` product
+  client signed in as them. The world keeps one client per person per gateway
+  run and closes it when the gateway exits, so after a restart a check asks
+  `client()` again; a connect that lands after the exit is closed, never handed
+  out ([Eval person clients](../state/services/tooling/person-clients.md)).
+- **Windows.** `person.window(engine?)` opens the desktop window the gateway
+  serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
+  its own browser context, signed in as that person through a one-time login
+  code their client mints. Only the owner may mint one, so a window for any
+  other person is not reached (`people.window`). It needs `world.window.chromium` or
+  `world.window.webkit`; the world starts one Playwright browser server per
+  engine as a process it owns, stopped before the gateway. A window gives
+  `page`, `errors()` (page errors and console errors) and `close()`. Picking a
+  layout or a place is app state, so an area does it through the page or the
+  client. Behaviour that only the native host has (the vault, the tray, the
+  window's own controls) is outside the served window.
+- **Gateway control.** `world.server` holds the gateway's `directory` (to
+  prepare a store), `restart({ args, env })` (a planned stop, then a start
+  with the extra server arguments and environment on top of the first ones),
+  and `run(args, { env, timeoutMs })`, a one-shot run of the world's gateway
+  binary with the world's gateway environment, tagged and swept like every
+  other process and killed at its timeout (30 s by default). A second
+  `server` on the world's namespace is `run(["server"])`.
 - **Agents** are mock-agents handles (queue turns, hold tools, read model
   calls, switch to adversarial behaviour).
 - **Records** are typed readers of the records listed in the census, ordered
@@ -332,6 +362,7 @@ alone leaves them absent.
 | `world.cells` | E4 | cells |
 | `world.sandbox.root` | E4 | root sandboxes with network namespaces |
 | `people.many` | E4 | several people signed in at once |
+| `people.window` | E4 | a window signed in as a person who is not the owner |
 | `records.read` | E0 | typed record readers |
 | `agent.mock` | E2a | mock-agents over ACP |
 | `agent.mock.native` | E2a | mock-agents under the real adapters |

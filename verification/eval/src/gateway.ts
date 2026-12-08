@@ -93,13 +93,18 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
         return {
           gateway: { url, ownerTokenFile, directory },
           records: healthRecords(url),
+          command: { process: "gateway", executable, env },
           dispose,
           processes: [
             {
               name: "gateway",
               needs: [],
               command: executable,
-              args: ["server", ...(options.serverArgs ?? [])],
+              args: [
+                "server",
+                ...(context.webWindow === undefined ? [] : ["--web", context.webWindow]),
+                ...(options.serverArgs ?? []),
+              ],
               env,
               startTimeoutMs: 60_000,
               graceMs: STOP_GRACE_MS,

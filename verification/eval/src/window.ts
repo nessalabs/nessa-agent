@@ -1,0 +1,136 @@
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import type { Browser, BrowserContext, Page } from "playwright"
+import type { ProcessSpec, Window, WindowEngine } from "./api.ts"
+import { evalRoot } from "./capabilities.ts"
+import { STOP_GRACE_MS } from "./gateway-env.ts"
+import { WorldStopping } from "./people.ts"
+import type { Timer } from "./time.ts"
+
+export const WINDOW_ENGINES: readonly WindowEngine[] = ["chromium", "webkit"]
+
+export const windowProcess = (engine: WindowEngine) => `window.${engine}`
+
+const KEPT_FROM_HOST = ["PATH", "PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "XDG_RUNTIME_DIR"]
+
+export function browserProcess(options: {
+  readonly engine: WindowEngine
+  readonly root: string
+  readonly controlDir: string
+  readonly needs: readonly string[]
+  readonly host: Readonly<Record<string, string | undefined>>
+  readonly timer: Timer
+}): ProcessSpec {
+  const endpoint = join(options.controlDir, `${windowProcess(options.engine)}.endpoint`)
+  const env: Record<string, string> = {}
+  for (const name of KEPT_FROM_HOST) {
+    const value = options.host[name]
+    if (value !== undefined) env[name] = value
+  }
+  return {
+    name: windowProcess(options.engine),
+    needs: options.needs,
+    command: process.execPath,
+    args: [join(evalRoot, "src/window-browser.ts"), options.engine, endpoint],
+    env: { ...env, HOME: options.root, TMPDIR: options.root },
+    graceMs: STOP_GRACE_MS,
+    startTimeoutMs: 60_000,
+    ready: async (child, abort) => {
+      while (!abort.aborted && endpointPid(endpoint) !== child.pid)
+        await options.timer.sleep(50, abort)
+    },
+  }
+}
+
+function endpointPid(path: string): number | undefined {
+  if (!existsSync(path)) return undefined
+  return Number(readFileSync(path, "utf8").split("\n")[0])
+}
+
+export function browserEndpoint(controlDir: string, engine: WindowEngine): string {
+  const lines = readFileSync(
+    join(controlDir, `${windowProcess(engine)}.endpoint`),
+    "utf8",
+  ).split("\n")
+  return lines[1].trim()
+}
+
+export type SignIn = (page: Page) => Promise<void>
+
+export type Windows = {
+  open(engine: WindowEngine, signIn: SignIn): Promise<Window>
+  close(): Promise<void>
+}
+
+async function load() {
+  return import("playwright")
+}
+
+export function windows(controlDir: string): Windows {
+  const browsers = new Map<WindowEngine, Promise<Browser>>()
+  const contexts = new Set<BrowserContext>()
+  let closed = false
+  const browser = (engine: WindowEngine) => {
+    let held = browsers.get(engine)
+    if (held === undefined) {
+      const connecting = load().then(async (playwright) => {
+        const connected = await playwright[engine].connect(
+          browserEndpoint(controlDir, engine),
+        )
+        connected.on("disconnected", () => {
+          if (browsers.get(engine) === connecting) browsers.delete(engine)
+        })
+        return connected
+      })
+      connecting.catch(() => {
+        if (browsers.get(engine) === connecting) browsers.delete(engine)
+      })
+      held = connecting
+      browsers.set(engine, held)
+    }
+    return held
+  }
+  return {
+    async open(engine, signIn) {
+      if (closed) throw new WorldStopping()
+      const context = await (
+        await browser(engine)
+      ).newContext({
+        viewport: { width: 1280, height: 800 },
+      })
+      contexts.add(context)
+      const errors: string[] = []
+      try {
+        const page = await context.newPage()
+        page.on("pageerror", (error) => errors.push(error.message))
+        page.on("console", (message) => {
+          if (message.type() === "error") errors.push(message.text())
+        })
+        await signIn(page)
+        return {
+          engine,
+          page,
+          errors: () => [...errors],
+          close: async () => {
+            contexts.delete(context)
+            await context.close()
+          },
+        }
+      } catch (error) {
+        contexts.delete(context)
+        await context.close().catch(() => {})
+        throw error
+      }
+    },
+    async close() {
+      closed = true
+      await Promise.allSettled([...contexts].map((context) => context.close()))
+      contexts.clear()
+      const held = [...browsers.values()]
+      browsers.clear()
+      await Promise.allSettled(
+        held.map(async (pending) => (await pending).close().catch(() => {})),
+      )
+    },
+  }
+}

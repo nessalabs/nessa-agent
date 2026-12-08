@@ -52,6 +52,7 @@ import { probes as sharedReach } from "./probes/shared-reach.mjs"
 import { probes as demoRun } from "./probes/demo-run.mjs"
 import { probes as evalWorld } from "./probes/eval-world.mjs"
 import { probes as simClock } from "./probes/sim-clock.mjs"
+import { probes as personClients } from "./probes/person-clients.mjs"
 import { probes as swarmAccess } from "./probes/swarm-access.mjs"
 import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
@@ -155,6 +156,7 @@ const probes = [
   ...demoRun,
   ...evalWorld,
   ...simClock,
+  ...personClients,
   ...swarmAccess,
   ...swarmDelivery,
   ...teamOwners,
