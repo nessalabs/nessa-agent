@@ -263,7 +263,8 @@ pub async fn preview_pane(
     match (&mut page, pending) {
         (Some(page), Some(Pending::Probe(mut probe))) => {
             if let Ok(Some(json)) =
-                tokio::time::timeout(std::time::Duration::from_millis(350), probe.recv()).await
+                nessa_timer::clock::timeout(std::time::Duration::from_millis(350), probe.recv())
+                    .await
             {
                 // A navigation can finish between reading the URL and querying
                 // the document. Never label the new page with the old site's icon.
@@ -285,7 +286,8 @@ pub async fn preview_pane(
         }
         (Some(page), Some(Pending::Picture(mut picture))) => {
             if let Ok(Some(image)) =
-                tokio::time::timeout(std::time::Duration::from_millis(2_000), picture.recv()).await
+                nessa_timer::clock::timeout(std::time::Duration::from_millis(2_000), picture.recv())
+                    .await
             {
                 if image.len() <= PICTURE_LIMIT
                     && PICTURE_PREFIXES
