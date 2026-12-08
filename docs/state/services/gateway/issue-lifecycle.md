@@ -61,8 +61,8 @@ stateDiagram-v2
 Each accepted change moves the issue's version on by one. A thread reads the
 issue and writes based on the version it read. The store takes the write only
 when that version is still current **and** the thread still holds an open
-assignment. Otherwise it answers `issue_stale` with the issue as it stands,
-and the thread reads again before deciding anything.
+assignment. Otherwise it answers `issue_stale`, a code with nothing else on
+it, and the thread reads the issue again before deciding anything.
 
 That covers the late write: a lead that read the issue, was replaced, and
 then submits; a helper whose issue was closed under it; a lead whose issue
