@@ -45,9 +45,10 @@ pub async fn record(audit: &dyn Audit, request: &RunRequest, evidence: Evidence)
         Evidence::Started { .. } => "started",
         Evidence::Finished(_) => "finished",
     };
-    let result = tokio::time::timeout(Duration::from_secs(2), audit.record(request, evidence))
-        .await
-        .unwrap_or(Err(()));
+    let result =
+        nessa_timer::clock::timeout(Duration::from_secs(2), audit.record(request, evidence))
+            .await
+            .unwrap_or(Err(()));
     if result.is_err() {
         tracing::error!(command_id = %request.id, phase, "shell audit acknowledgement failed");
     }
