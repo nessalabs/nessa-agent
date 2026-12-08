@@ -63,6 +63,35 @@ describe("one project wherever its sessions run", () => {
     expect(rooted(session("c", twinId, BOX_GW), joined.roots).channelId).toBe("proj")
   })
 
+  it("AGENTSEL-011: says the agents of the gateway its new sessions start on", () => {
+    const mac = [
+      { agent: "claude", model: { provider: "anthropic", modelId: "claude-sonnet-5" } },
+    ]
+    const box = [
+      { agent: "codex", model: { provider: "openai", modelId: "gpt-5.6-terra" } },
+    ]
+    const onBox = joinProjects(
+      [
+        { ...root(BOX), agents: mac },
+        { ...twin, agents: box },
+      ],
+      [],
+      context,
+    )
+    expect(onBox.channels[0]?.agents).toEqual(box)
+    const onMac = joinProjects(
+      [
+        { ...root(null), agents: mac },
+        { ...twin, agents: box },
+      ],
+      [],
+      context,
+    )
+    expect(onMac.channels[0]?.agents).toEqual(mac)
+    const boxUnread = joinProjects([{ ...root(BOX), agents: mac }], [], context)
+    expect(boxUnread.channels[0]?.agents).toEqual(mac)
+  })
+
   it("starts on the Mac once the home is back, though the twin is kept", () => {
     const joined = joinProjects([root(null), twin], [], context)
     const project = joined.channels[0]!

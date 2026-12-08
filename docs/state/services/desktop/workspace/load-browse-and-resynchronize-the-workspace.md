@@ -19,6 +19,11 @@ sources:
   - "src/desktop/workspace/adapters/gateway/gateway-views.ts"
   - "src/desktop/workspace/application/workspace-state.ts"
   - "src/desktop/issues/ui/lead-choice.ts"
+  - "src/desktop/workspace/application/usecases/panes.ts"
+  - "src/desktop/workspace/adapters/store/place-commands.ts"
+  - "src/desktop/workspace/adapters/store/channel-commands.ts"
+  - "src/desktop/workspace/adapters/gateway/channel-gateway.ts"
+  - "src/desktop/workspace/model/project-join.ts"
   - "src/desktop/workspace/model/retention.ts"
   - "src/desktop/workspace/application/usecases/updates.test.ts"
   - "src/desktop/workspace/adapters/store/commands.test.ts"
@@ -87,7 +92,10 @@ which agent first-run setup offers while the gateway's answer is known.
   it once the box's index has been read.
 - A draft opened in place of a session (its pane closed, or it was taken
   out) keeps that session's model only when the channel's gateway runs that
-  model's agent (`channelRuns`); else it follows the channel's default.
+  model's agent (`channelRuns`); else it follows the channel's default. A
+  project whose home is a cloud twin the window holds says that twin's
+  `agents` (`joinProjects`), so drafts and lead choices read the gateway its
+  new sessions start on.
 - An `agents.list` answer that arrives after its read was let go is dropped.
 - The window has no index from a gateway until it has read that gateway's
   `agents.list` once: a first read that fails fails the index read, and the

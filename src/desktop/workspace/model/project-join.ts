@@ -69,8 +69,10 @@ export function joinProjects(
         ? undefined
         : context.boxGateways.get(channel.place.homeBox)
     const home = (homeGateway !== undefined && on[homeGateway]) || channel.id
+    const runs = (twinsOf.get(channel.id) ?? []).find((twin) => twin.id === home)?.agents
     return {
       ...channel,
+      ...(runs ? { agents: runs } : {}),
       places: { home, on },
       ...projectCoordinator(channel, twinsOf.get(channel.id) ?? [], home, begun),
     }
