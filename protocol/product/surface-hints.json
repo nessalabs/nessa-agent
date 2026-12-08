@@ -289,6 +289,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "agentAccount.setKey": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentAccount.signInCommand": {
+    "readOnly": true,
+    "destructive": false
+  },
   "agents.list": {
     "readOnly": true,
     "destructive": false

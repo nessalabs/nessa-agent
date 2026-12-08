@@ -1,6 +1,7 @@
 -- Agent accounts (docs/design/agent-accounts.md). The account registry is the
--- only writer. No secret is kept here: an apiKey account's key is a keychain
--- item the registry names by the account id.
+-- only writer. No secret is kept here: an apiKey account's key is a Nessa
+-- keychain item the registry names by the account id; `key_set` only says
+-- whether the last answered key change left one.
 CREATE TABLE agent_accounts (
     agent TEXT NOT NULL,
     id TEXT NOT NULL CHECK (
@@ -13,6 +14,8 @@ CREATE TABLE agent_accounts (
     kind TEXT NOT NULL CHECK (kind IN ('default', 'folder', 'apiKey')),
     state TEXT NOT NULL CHECK (state IN ('active', 'removing')),
     revision INTEGER NOT NULL CHECK (revision >= 0),
+    key_set INTEGER NOT NULL DEFAULT 0
+        CHECK (key_set IN (0, 1) AND (key_set = 0 OR kind = 'apiKey')),
     PRIMARY KEY (agent, id),
     CHECK ((id = 'default') = (kind = 'default')),
     CHECK ((id = 'default') = (owner IS NULL)),
@@ -59,7 +62,7 @@ END;
 -- asked; a retry with the same request id is checked against it.
 CREATE TABLE agent_account_changes (
     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-    change TEXT NOT NULL CHECK (change IN ('added', 'renamed', 'defaultChosen')),
+    change TEXT NOT NULL CHECK (change IN ('added', 'renamed', 'defaultChosen', 'keySet')),
     agent TEXT NOT NULL,
     account TEXT NOT NULL,
     principal TEXT NOT NULL,
@@ -72,17 +75,24 @@ CREATE TABLE agent_account_changes (
     label_after TEXT,
     revision INTEGER,
     default_before TEXT,
-    CHECK ((change = 'added') = (request_id IS NOT NULL)),
+    key_fingerprint TEXT CHECK (key_fingerprint IS NULL OR length(key_fingerprint) = 64),
+    CHECK ((change IN ('added', 'keySet')) = (request_id IS NOT NULL)),
     CHECK ((change = 'added') = (kind IS NOT NULL)),
     CHECK ((change = 'renamed') = (label_before IS NOT NULL)),
-    CHECK ((change = 'renamed') = (revision IS NOT NULL)),
-    CHECK ((change = 'defaultChosen') OR (label_after IS NOT NULL)),
+    CHECK ((change IN ('renamed', 'keySet')) = (revision IS NOT NULL)),
+    CHECK ((change = 'keySet') = (key_fingerprint IS NOT NULL)),
+    CHECK ((change IN ('defaultChosen', 'keySet')) OR (label_after IS NOT NULL)),
     CHECK (change = 'defaultChosen' OR default_before IS NULL)
 ) STRICT;
 
 -- An add names itself with a request id; a retry finds what it asked.
 CREATE UNIQUE INDEX agent_account_changes_request
     ON agent_account_changes (principal, request_id) WHERE change = 'added';
+
+-- A key change names itself with a request id too; a retry finds the
+-- account and the key fingerprint it was asked with.
+CREATE UNIQUE INDEX agent_account_changes_key_request
+    ON agent_account_changes (principal, request_id) WHERE change = 'keySet';
 
 -- One row per process admitted on an account, written at admission before
 -- the process starts and deleted when it ends. `process_group` and
@@ -104,4 +114,4 @@ CREATE TABLE agent_account_processes (
     CHECK ((process_group IS NULL) = (process_start IS NULL))
 ) STRICT;
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

@@ -68,7 +68,9 @@
  * ACP session ID and its opening method, `session/new` or `session/resume`;
  * `${session.accountFolder}` the account folder the harness was launched with
  * (`default` when the launch left it to the agent), and `${session.signIns}`
- * the variables it was handed that look like a sign-in (`none` when none).
+ * the variables it was handed that look like a sign-in (`none` when none);
+ * `${session.signInTails}` names the same variables each with the last four
+ * characters of its value, `NAME:abcd`.
  * With `times`, the same
  * call is made that many times at once, as a model's parallel calls are;
  * `save` then keeps every result in order, an error's `structuredContent`

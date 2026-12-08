@@ -1,6 +1,7 @@
 use crate::agents::domain::SignInVersion;
 pub use nessa_agent_credentials::{AgentCredential, AgentCredentialKind};
 use nessa_protocol::agents::AgentId;
+use std::sync::Arc;
 
 /// Why a configured credential could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +27,22 @@ pub trait AgentCredentialSource: Send + Sync {
     /// launcher holds it as long as the process runs. The rest return none.
     fn launched(&self, _session: &str, _kind: Option<AgentCredentialKind>) -> Option<LaunchLease> {
         None
+    }
+    /// `source` as a launch reads it, with every launch on it recorded where
+    /// this source records its own, so what a running agent started with
+    /// has one record whichever credential it read (an account's own key or
+    /// sign-in included). A source that keeps no records answers `source`.
+    fn recording(&self, source: Arc<dyn AgentCredentialSource>) -> Arc<dyn AgentCredentialSource> {
+        source
+    }
+}
+
+/// Holds no credential: a launch on it starts with the agent's own sign-in.
+pub struct NoCredential;
+
+impl AgentCredentialSource for NoCredential {
+    fn read(&self, _agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
+        Ok(None)
     }
 }
 

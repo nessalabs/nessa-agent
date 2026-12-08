@@ -7,7 +7,7 @@
 //!   default ──▶ unchanged
 //!   folder  ──▶ every login variable removed ──▶ home variable = the account's folder
 //!   apiKey  ──▶ every login variable removed ──▶ home variable = the account's folder
-//!                                              (its key is read at each start)
+//!                                              ──▶ its key, read at each start
 //! ```
 //!
 //! The agent ranks a login variable above the login in its home, so a launch
@@ -16,7 +16,7 @@
 
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
-use super::{AccountCommandError, AgentAccounts};
+use super::{AccountCommandError, AccountKey, AgentAccounts};
 use nessa_types::agents::accounts::{AccountPresence, AgentAccountId};
 use nessa_types::agents::{AccountKind, AgentId};
 
@@ -29,6 +29,8 @@ pub struct AccountLaunch {
     /// The account's folder; none for `default`, which runs on the agent's
     /// own home.
     pub home: Option<PathBuf>,
+    /// An `apiKey` account's key, the one credential the launch is handed.
+    pub key: Option<AccountKey>,
 }
 
 impl AgentAccounts {
@@ -52,11 +54,13 @@ impl AgentAccounts {
             return Err(AccountCommandError::NotActive);
         }
         let home = (row.kind() != AccountKind::Default).then(|| self.folders.path(agent, id));
+        let key = (row.kind() == AccountKind::ApiKey).then(|| self.key_of(agent, id));
         Ok(AccountLaunch {
             agent,
             id: id.clone(),
             kind: row.kind(),
             home,
+            key,
         })
     }
 }
@@ -99,6 +103,7 @@ impl AccountLaunches for NoAccountLaunches {
                 id: id.clone(),
                 kind: AccountKind::Default,
                 home: None,
+                key: None,
             });
         }
         Err(AccountCommandError::NotFound)
@@ -145,6 +150,7 @@ mod tests {
             home: (kind != AccountKind::Default).then(|| PathBuf::from("/accounts/a b/acct")),
             id,
             kind,
+            key: None,
         }
     }
 

@@ -24,8 +24,54 @@ use nessa_protocol::agents::AgentId;
 /// credential its agent's latest process started with.
 pub struct LaunchedAgentCredentials {
     source: Arc<dyn AgentCredentialSource>,
+    records: Arc<Records>,
+}
+
+/// The one record of what each session's latest process started with,
+/// shared by every source a launch reads through.
+#[derive(Default)]
+struct Records {
     launches: Arc<Launches>,
     starts: AtomicU64,
+}
+
+impl Records {
+    fn launched(&self, session: &str, kind: Option<AgentCredentialKind>) -> LaunchLease {
+        let start = self.starts.fetch_add(1, Ordering::Relaxed);
+        self.launches
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(session.to_owned(), (start, kind));
+        LaunchLease::new(Retire {
+            launches: Arc::downgrade(&self.launches),
+            session: session.to_owned(),
+            start,
+        })
+    }
+}
+
+/// Another credential, such as an account's own key, read as it is and
+/// recorded in the same records.
+struct Recorded {
+    source: Arc<dyn AgentCredentialSource>,
+    records: Arc<Records>,
+}
+
+impl AgentCredentialSource for Recorded {
+    fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
+        self.source.read(agent)
+    }
+
+    fn launched(&self, session: &str, kind: Option<AgentCredentialKind>) -> Option<LaunchLease> {
+        Some(self.records.launched(session, kind))
+    }
+
+    fn recording(&self, source: Arc<dyn AgentCredentialSource>) -> Arc<dyn AgentCredentialSource> {
+        Arc::new(Recorded {
+            source,
+            records: self.records.clone(),
+        })
+    }
 }
 
 /// Retires one launch's record when dropped, unless a later start of the
@@ -55,15 +101,15 @@ impl LaunchedAgentCredentials {
     pub fn new(source: Arc<dyn AgentCredentialSource>) -> Self {
         Self {
             source,
-            launches: Arc::new(Mutex::new(HashMap::new())),
-            starts: AtomicU64::new(0),
+            records: Arc::default(),
         }
     }
 
     /// What `session`'s running process started with: `Some(None)` for none
     /// of Nessa's credentials, `None` when no process runs for it here.
     pub fn started_with(&self, session: &str) -> Option<Option<AgentCredentialKind>> {
-        self.launches
+        self.records
+            .launches
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(session)
@@ -77,16 +123,14 @@ impl AgentCredentialSource for LaunchedAgentCredentials {
     }
 
     fn launched(&self, session: &str, kind: Option<AgentCredentialKind>) -> Option<LaunchLease> {
-        let start = self.starts.fetch_add(1, Ordering::Relaxed);
-        self.launches
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(session.to_owned(), (start, kind));
-        Some(LaunchLease::new(Retire {
-            launches: Arc::downgrade(&self.launches),
-            session: session.to_owned(),
-            start,
-        }))
+        Some(self.records.launched(session, kind))
+    }
+
+    fn recording(&self, source: Arc<dyn AgentCredentialSource>) -> Arc<dyn AgentCredentialSource> {
+        Arc::new(Recorded {
+            source,
+            records: self.records.clone(),
+        })
     }
 }
 
