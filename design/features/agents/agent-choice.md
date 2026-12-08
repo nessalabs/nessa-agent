@@ -55,11 +55,11 @@ when the agent cannot work (not signed in, out of usage). The sources:
 
 ## Observations and assumptions
 
-- AGENTSEL-011 holds once the window has read the gateway's `agents.list`
-  and its catalogue lists the default agent's default model. Before that
-  answer, or for a model this build of the window does not list, a new chat
-  starts on the window's own default; the next channels read moves an
-  untouched draft onto the gateway's.
+- AGENTSEL-011 holds when the window's catalogue lists at least one model
+  the gateway's default agent runs. The window shows no gateway index before
+  it has read that gateway's `agents.list` once. When the catalogue lists no
+  model the default agent runs, a new chat starts on the window's own
+  default.
 
 - The real CLIs' sign-in and usage-limit frames are recorded fixtures; the
   mocks replay them. A pin change re-records them (AGENT-008).
@@ -96,7 +96,7 @@ when the agent cannot work (not signed in, out of usage). The sources:
 - **AGENTSEL-010**: An agent missing from this computer is downloaded on demand at the pinned version and then answers a turn; `nessa install-agent` puts its report, and only its report, on stdout.
   Required scenarios: download-then-answer, install-report-on-stdout
   Tier: full
-- **AGENTSEL-011**: A chat typed into the default channel with no model picked runs on the gateway's default agent (`agents.list` `defaultAgent`) and that agent's default model.
+- **AGENTSEL-011**: A chat typed into the default channel with no model picked runs on the gateway's default agent (`agents.list` `defaultAgent`) and that agent's default model, and an issue's lead choices list the agent its project starts on first.
   Required scenarios: home-composer-runs-on-gateway-default
   Tier: pr
 

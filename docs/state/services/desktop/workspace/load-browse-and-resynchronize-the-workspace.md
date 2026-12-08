@@ -82,16 +82,24 @@ which agent first-run setup offers while the gateway's answer is known.
 - A cloud twin starts on its root's defaults, else on the default of the
   gateway it is made on.
 - An `agents.list` answer that arrives after its read was let go is dropped.
-- An `agents.list` that fails keeps the default last read; the channels are
-  still listed.
-- The window's own default (`defaultModel`) is the fallback only while the
-  gateway has not answered, or names a model the window's catalogue lacks.
+- The window has no index from a gateway until it has read that gateway's
+  `agents.list` once: a first read that fails fails the index read, which the
+  window shows and retries as any other, so no draft starts before the
+  gateway's default is known. A later `agents.list` that fails keeps the
+  default last read; the channels are still listed.
+- When the window's catalogue lacks the default agent's default model, the
+  default channel starts on the first other model that agent runs which the
+  catalogue lists. The window's own default (`defaultModel`) is the fallback
+  only when the catalogue lists no model the default agent runs.
+- The issue lead choices (New issue, Hand it to an agent) list first the
+  agent the project's channel starts on (`channelStartsOn`), on that model,
+  and the New issue choice follows it until the person picks another.
 - New projects start on the model the gateway's default channel starts on,
   and a row the window has not read yet is labelled with it.
 
 Checked by AGENTSEL-011: the gateway source's tests (every sequence of three
-reads, each answered, lost or unlisted), the first-index test, and the eval
-story `agentsel-home-composer-runs-on-gateway-default`.
+reads, each answered, lost or unlisted), the first-index test, the lead
+choice tests, and the eval story `agentsel-home-composer-runs-on-gateway-default`.
 
 ## Further reading
 

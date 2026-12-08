@@ -534,6 +534,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // for a read that did not answer.
   let channels: readonly Channel[] = [gatewayChannel]
   let gatewayDefault: ModelRef | undefined
+  let defaultRead = false
   // Each conversation's counter, and its latest frame.
   const transcriptCounts = new Map<string, number>()
   const reads = new Map<string, Read>()
@@ -1285,12 +1286,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (!live()) throw new WorkspaceSourceError("unavailable")
       gatewayDefault = gatewayDefaultModel(catalog)
     } catch (error) {
-      if (!live()) throw error
+      if (!live() || !defaultRead) throw error
       console.warn(
         "The gateway's default agent was not read; the last one is kept",
         error,
       )
     }
+    defaultRead = true
     return gatewayDefault
   }
 

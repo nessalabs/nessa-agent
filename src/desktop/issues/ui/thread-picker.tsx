@@ -7,6 +7,7 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
 import type { LeadPick } from "../application/ports"
+import { channelStartsOn } from "../../workspace/application/workspace-state"
 import { leadChoices } from "./lead-choice"
 import { ThreadAvatar } from "./thread-avatar"
 
@@ -31,7 +32,10 @@ export function ThreadPicker({
   onPick: (lead: LeadPick) => void
 }) {
   const sessions = useProjectThreads(project)
-  const choices = useMemo(() => leadChoices(composerModels), [])
+  const startsOn = useWorkspaceSelector((state) =>
+    channelStartsOn(state.workspace, project),
+  )
+  const choices = useMemo(() => leadChoices(composerModels, startsOn), [startsOn])
   return (
     <Dialog
       open

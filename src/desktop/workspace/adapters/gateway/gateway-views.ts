@@ -125,17 +125,23 @@ function catalogueModel(agent: string, modelId: string): ModelRef | undefined {
 }
 
 /**
- * The model the gateway starts a conversation on when nothing names one: its
- * default agent's default model, as the catalogue lists it.
+ * The model a new conversation in the gateway's default channel starts on:
+ * its default agent's default model, as the catalogue lists it, else the
+ * first other model that agent runs which the catalogue lists. None when the
+ * catalogue lists no model the default agent runs.
  */
 export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undefined {
   const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
   if (!agent) return undefined
   const named = composerModels.filter((model) => model.modelId === agent.defaultModel)
-  const listed =
-    catalogueModel(agent.agent, agent.defaultModel) ??
-    (named.length === 1 ? named[0] : undefined)
-  return listed && { provider: listed.provider, modelId: listed.modelId }
+  const runs = (modelId: string) => catalogueModel(agent.agent, modelId)
+  return (
+    runs(agent.defaultModel) ??
+    (named.length === 1
+      ? { provider: named[0].provider, modelId: named[0].modelId }
+      : undefined) ??
+    agent.models.map((option) => runs(option.modelId)).find((model) => model)
+  )
 }
 
 /** The gateway's default channel starting on `startsOn`, or on nothing of its own when it is unknown. */
