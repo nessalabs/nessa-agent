@@ -234,17 +234,17 @@ export async function startWorld(
       "the fault proxy stands in front of a gateway, and the world starts none",
     )
   const needs = impliedNeeds(options)
-  const build = buildFor(needs)
-  const present = detect(builtAs(dependencies.capabilities, build))
-  const absent = missing(needs, present)
-  if (absent.length > 0) throw new NotReachedError(absent)
-  const clash = warpClash(needs)
-  if (clash !== undefined) throw new NotReachedError(clash.warps, clash.reason)
   if (options.clock?.kind === "sim" && options.clock.reaches !== "gateway")
     throw new NotReachedError(
       [],
       `a warp reaches the gateway only: agents and windows do not acknowledge it yet (reaches: ${options.clock.reaches})`,
     )
+  const clash = warpClash(needs)
+  if (clash !== undefined) throw new NotReachedError(clash.warps, clash.reason)
+  const build = buildFor(needs)
+  const present = detect(builtAs(dependencies.capabilities, build))
+  const absent = missing(needs, present)
+  if (absent.length > 0) throw new NotReachedError(absent)
   const engines = WINDOW_ENGINES.filter((engine) =>
     needs.includes(`world.window.${engine}`),
   )

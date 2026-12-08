@@ -354,11 +354,18 @@ describe("eval build selection", () => {
 })
 
 describe("the world's clock", () => {
-  test("a warp asked to reach agents or windows is not reached, since only the gateway acknowledges", async () => {
+  test("a warp asked to reach agents or windows is not reached for that reason, whether or not the eval binary is built", async () => {
+    const unbuilt = {
+      ...dependencies,
+      capabilities: {
+        ...dependencies.capabilities,
+        gatewayBinary: () => ({ path: "/nonexistent/nessa", found: false }),
+      },
+    }
     await assert.rejects(
       startWorld(
         { needs: [], clock: { kind: "sim", reaches: "gateway+agents" } },
-        dependencies,
+        unbuilt,
       ),
       (error: unknown) =>
         error instanceof NotReachedError &&
