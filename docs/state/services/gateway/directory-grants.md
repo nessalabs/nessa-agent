@@ -7,7 +7,7 @@ summary: "The owner grants a paired peer one folder. This computer checks and
   records calls the harness submits before they run. Writes require the owner’s
   approval. Commands require an enforced sandbox."
 parent: "gateway"
-sourceRevision: "d8470f63d779cbff9fe5ce3768b56b5a8ba030cb"
+sourceRevision: "d08355c4134a0ca6699330f4c6f3c519e6d651e1"
 sources:
   - "crates/nessa-conversation/src/domain/directory_grants.rs"
   - "crates/nessa-conversation/src/application/directory_grants.rs"
