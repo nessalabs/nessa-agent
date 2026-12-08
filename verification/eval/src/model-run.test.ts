@@ -206,13 +206,29 @@ describe("model runs", () => {
     )
   })
 
+  test("a run with no invariant is refused", () => {
+    assert.throws(
+      () =>
+        modelRun({
+          name: "x",
+          rules: ["SWARM-004"],
+          needs: [],
+          actions: actions({ sent: [], delivered: [] }),
+          invariants: [],
+          atEnd: [],
+          envelope: { faults: [] },
+        }),
+      /at least one invariant/,
+    )
+  })
+
   test("envelope faults add the capabilities that drive them", () => {
     const check = modelRun({
       name: "x",
       rules: ["SWARM-004"],
       needs: [],
       actions: actions({ sent: [], delivered: [] }),
-      invariants: [],
+      invariants: [{ ...deliveredOnce, faults: ["proxyDelay", "restart"] }],
       envelope: { faults: ["proxyDelay", "restart"] },
     })
     assert.deepEqual(check.needs, ["fault.proxy", "fault.kill"])
@@ -361,11 +377,11 @@ describe("model runs", () => {
         }
         const check = modelRun({
           name: "counted",
-          rules: ["SWARM-001"],
+          rules: ["SWARM-001", "SWARM-004"],
           needs: [],
           world: { gateway: harness({ sent: [], delivered: [] }) },
           actions: [step],
-          invariants: [],
+          invariants: [deliveredOnce],
           envelope: { faults: [] },
           steps: 10,
         })

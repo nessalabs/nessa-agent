@@ -64,7 +64,25 @@ const model = modelRun({
   rules: ["EVAL-003"],
   needs: [],
   actions: [{ name: "noop", run: async () => {} }],
-  invariants: [],
+  invariants: [
+    {
+      name: "nothing-planted",
+      rule: "EVAL-003",
+      records: [],
+      faults: [],
+      control: {
+        name: "planted-row",
+        plant: (snapshot) => ({
+          ...snapshot,
+          planted: [{ record: "planted", key: ["x"], value: 1 }],
+        }),
+      },
+      check: (snapshot) =>
+        Object.hasOwn(snapshot, "planted")
+          ? { holds: false, why: "planted row" }
+          : { holds: true },
+    },
+  ],
   envelope: { faults: [] },
   steps: 1,
 })
@@ -214,7 +232,10 @@ describe("runner", () => {
     assert.equal(worlds, 0)
     assert.deepEqual(
       cases.map((entry) => entry.result),
-      [{ status: "notReached", missing: [], reason: "area not changed" }],
+      [
+        { status: "notReached", missing: [], reason: "area not changed" },
+        { status: "notReached", missing: [], reason: "area not changed" },
+      ],
     )
   })
 
@@ -347,6 +368,7 @@ describe("runner", () => {
         [
           ["EVAL-001", "test", "passed"],
           ["EVAL-002", "test", "notReached"],
+          ["EVAL-003", "property", "passed"],
         ],
       )
       assert.deepEqual(cases[1].result, {

@@ -45,6 +45,10 @@ export function modelRun(spec: ModelRunSpec): ModelRun {
       `${spec.name}: ${kinds.size} action kinds, at most ${MAX_ACTION_KINDS}`,
     )
   const invariants = [...spec.invariants, ...(spec.atEnd ?? [])]
+  if (invariants.length === 0)
+    throw new Error(
+      `${spec.name}: a model run needs at least one invariant, or it checks nothing`,
+    )
   const names = new Set<string>()
   for (const invariant of invariants) {
     checkScenario(invariant.name)
