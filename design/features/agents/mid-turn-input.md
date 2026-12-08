@@ -56,6 +56,9 @@ own that no prompt answer ever ends. The statechart and model are
 - **MIDTURN-007** [model]: A failed message is never given to the agent again, since the agent may already hold it in its saved history.
   Model rules: sdk-mid-turn-input#NoRegive, sdk-mid-turn-input-codex#NoRegive
   Required scenarios: failed-steer-is-not-resent
+- **MIDTURN-008** [model]: The conversation view lists a message that joined a turn only beside that turn. When the window or its size bound lets a turn go, every message that joined it goes too; the running turn and what joined it stay; and a message whose turn falls before the newest records the view is folded from is left out. So a reader can always tell whether a listed joined message has ended.
+  Model rules: sdk-mid-turn-input-window#JoinedWithTurn, sdk-mid-turn-input-window#RestReadsEnded, sdk-mid-turn-input-window#RunningListed
+  Required scenarios: joined-message-leaves-with-its-turn, joined-message-of-a-turn-not-folded-in-is-left-out, joined-to-the-running-turn-stays
 
 ## Review decisions
 
@@ -148,3 +151,18 @@ own that no prompt answer ever ends. The statechart and model are
   scripts/mcp-test-server/evidence.mjs), used by chaos and stress, with
   probes that fail if a stuck joined message reads as ended or a finished
   one reads as stuck. The smoke asserts `queued` and the later own turn.
+- Round 4 (main chaos seed 2 after #1959, 2026-12-08): joined messages still
+  never came to rest. Reproduced locally (4 of 5 runs) and read from the view:
+  each stuck message named a turn the view no longer listed. The view kept its
+  newest 24 rows by letting the oldest go one at a time, so a turn left while
+  a message that joined it stayed; restarts made it likely, since each resumed
+  turn takes a row. Structural cause: the window had no rule for rows that
+  belong together. MIDTURN-008 adds one (`leaving_together`, used by both the
+  count and the size bound), modelled in MidTurnInputWindow.tla with three
+  probes, and tested over every place of a turn and its message in a history
+  longer than the window. An independent review of the first cut found that
+  dropping strays inside `Projection::record` also ran for each record of an
+  earlier-turns page and broke those reads, that the gap flags marked a pair
+  leaving from the start as a gap, and that the size bound could empty the
+  view: the stray check moved to the fold, flags follow whether the rows left
+  from the start, and the last turn stays.
