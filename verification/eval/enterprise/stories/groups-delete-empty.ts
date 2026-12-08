@@ -6,7 +6,7 @@ export default story(
     rule: "GROUP-002",
     scenario: "empty-groups-deleted",
     needs: ["world.local"],
-    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people }) => {
     const owner = await people.owner.client()

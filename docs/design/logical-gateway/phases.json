@@ -226,8 +226,6 @@
         "namespaceLock",
         "restart",
         "resume",
-        "groups",
-        "groupDelete",
         "groupRemoval"
       ],
       "done": true

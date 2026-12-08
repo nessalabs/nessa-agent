@@ -20,6 +20,56 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/groups.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-001",
+          "scenario": "two-edits-one-revision",
+          "tier": "pr"
+        },
+        {
+          "rule": "GROUP-002",
+          "scenario": "root-and-parent-kept",
+          "tier": "pr"
+        },
+        {
+          "rule": "GROUP-002",
+          "scenario": "empty-groups-deleted",
+          "tier": "pr"
+        },
+        {
+          "rule": "GROUP-003",
+          "scenario": "people-in-and-out",
+          "tier": "pr"
+        },
+        {
+          "rule": "GROUP-003",
+          "scenario": "admin-puts-self-in",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/groupDelete.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-004",
+          "scenario": "owns-work-kept",
+          "tier": "pr"
+        },
+        {
+          "rule": "GROUP-005",
+          "scenario": "given-only-within",
+          "tier": "pr"
+        },
+        {
+          "rule": "GROUP-005",
+          "scenario": "own-coordinator-kept",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
