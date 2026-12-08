@@ -348,6 +348,12 @@ const world = await World.start({
   (`src/wait.ts`): it reads until `holds` is true, bounded only by the
   check's `abort`, and a stop names `what` and the last value read. A check
   has no sleeps and no counted retries of its own.
+- **Window Settings.** `openSettings(page, abort, category)`,
+  `openSettingsTab(page, abort, category, tab)` and `advancedMode(page, abort)`
+  (`src/window-settings.ts`) open the window's Settings and wait on
+  `waitFor` until the category, the tab or the switch says it is shown;
+  `settingsPanel` is the shown page's selector. Categories and tabs match
+  their whole label. An area keeps only the selectors of its own pages.
 - **Process groups.** `world.groupRuns(group)` says whether any process of a
   process group still runs; one that has exited but is not yet reaped does not
   count (`ProcessPort.groupMembers` in `src/process.ts`, Linux and macOS). A
@@ -388,6 +394,21 @@ The runner: `pnpm eval [--only rule|area|file] [--tier] [--profile] [--seed]
 A world that finishes starting after its check's deadline is stopped in the
 background; the runner awaits those stops before exiting and fails one that
 does not stop clean.
+A model run picks its actions from its seed and gives each step a seed of its
+own (`stepSeed` in `src/chaos.ts`, which also seeds the fault schedule); an
+action's `random` is seeded with it, so a replay of a step draws what the step
+drew. When an invariant breaks on the last attempt (retries do not shrink), the
+runner shrinks the trace (`src/shrink.ts`): it takes chunks out, halves first,
+and reruns each candidate in a fresh world up to twice, keeping it when the
+same invariant breaks. It first replays the whole trace; a failure that does
+not come back on replay, or one whose world did not stop clean, is not shrunk.
+Reruns stop after 80, after five minutes, or at the check's deadline; the time
+counts against the area's budget.
+The case's detail lists the shrunk trace, and the runner writes it to
+`<out>/shrunk/<run>-<invariant>-<seed>.ts`: a story that replays those steps
+(`replay(run, invariant, steps)`) and fails while the bug is there. Saved
+beside its model run, it is a check like any other
+([Eval shrink loop](../state/services/tooling/shrink-loop.md)).
 An `--only` value that names no area, rule or check file exits with status 2,
 so a mistyped filter does not pass by running nothing; an area name is accepted
 while the area has no checks yet.

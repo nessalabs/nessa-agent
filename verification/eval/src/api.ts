@@ -482,6 +482,10 @@ export type ModelRun = {
   readonly steps: number
 }
 
+export type TraceStep =
+  | { readonly action: string; readonly seed: number }
+  | { readonly fault: FaultKind; readonly seed: number }
+
 export type Check = Story | ModelRun
 
 export type CheckResult =

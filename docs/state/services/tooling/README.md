@@ -18,6 +18,7 @@ diagramLinks:
   SimClockControl: "tooling-sim-clock-control"
   FaultProxy: "tooling-fault-proxy"
   PersonClients: "tooling-person-clients"
+  ShrinkLoop: "tooling-shrink-loop"
 ---
 
 # Build and release tooling
@@ -41,6 +42,7 @@ flowchart TB
     SimClockControl["Sim clock control"]
     FaultProxy["Fault proxy"]
     PersonClients["Eval person clients"]
+    ShrinkLoop["Eval shrink loop"]
 ```
 
 ## Browse this area
@@ -54,6 +56,7 @@ flowchart TB
 - [Sim clock control](sim-clock-control.md)
 - [Fault proxy](fault-proxy.md)
 - [Eval person clients](person-clients.md)
+- [Eval shrink loop](shrink-loop.md)
 
 ## Model coverage
 

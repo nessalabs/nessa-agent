@@ -27,7 +27,7 @@ import {
 } from "./capabilities.ts"
 import { caseName, junit, passedOnRetry } from "./junit.ts"
 import { AREAS, isArea, TIERS } from "./layout.ts"
-import { runModel, type ModelRunCase } from "./model-run.ts"
+import { exploreModel, shrinkFailure, type ModelRunCase } from "./model-run.ts"
 import { systemProcesses } from "./process.ts"
 import { changedFiles, NOT_CHANGED, readReaches, selectAreas } from "./reach.ts"
 import { readReplaced, type Replacement, replacementFailures } from "./replaced.ts"
@@ -352,6 +352,10 @@ function deadline(
   return { signal: reached.signal, clear: () => cleared.abort() }
 }
 
+export const SHRINK_RERUNS = 80
+export const SHRINK_TRIES = 2
+export const SHRINK_MINUTES = 5
+
 async function runOne(
   entry: Planned,
   options: RunOptions,
@@ -400,6 +404,17 @@ async function runOne(
     late: dependencies.late,
     abort: limit.signal,
   }
+  const shrinking = {
+    reruns: SHRINK_RERUNS,
+    tries: SHRINK_TRIES,
+    source: entry.path,
+    write: (file: string, text: string) => {
+      const folder = join(options.out, "shrunk")
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(join(folder, file), text)
+      return join(folder, file)
+    },
+  }
   const retryable = () => limit.signal?.aborted !== true
   try {
     if (check.kind === "story") {
@@ -423,10 +438,31 @@ async function runOne(
     }
     const { value, earlier } = await withRetries(
       options.retries,
-      () => runModel(check, run),
-      (results) => results.some((each) => each.result.status === "failed") && retryable(),
+      () => exploreModel(check, run),
+      (explored) =>
+        explored.cases.some((each) => each.result.status === "failed") && retryable(),
     )
-    const outcomes = finalCases(value, earlier)
+    const capped = new AbortController()
+    const capOver = new AbortController()
+    void dependencies.sleep(SHRINK_MINUTES * 60 * 1000, capOver.signal).then(() => {
+      if (!capOver.signal.aborted)
+        capped.abort(`shrink ran out of its ${SHRINK_MINUTES} minutes`)
+    })
+    const last = await shrinkFailure(
+      check,
+      {
+        ...run,
+        abort: limit.signal
+          ? AbortSignal.any([limit.signal, capped.signal])
+          : capped.signal,
+      },
+      value,
+      shrinking,
+    ).finally(() => capOver.abort())
+    const outcomes = finalCases(
+      last,
+      earlier.map((each) => each.cases),
+    )
     const seconds = (dependencies.seconds() - started) / Math.max(1, outcomes.length)
     return outcomes.map((outcome) => ({
       suite,
