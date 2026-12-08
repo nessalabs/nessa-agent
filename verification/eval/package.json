@@ -16,6 +16,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@nessalabs/mock-agents": "github:nessalabs/mock-agents#8208215c0791de2e3a5675a70f86ea75b60e88a4"
+    "@nessalabs/mock-agents": "github:nessalabs/mock-agents#363e63a20db86d7f33f192703585d49bde300d0f"
   }
 }
