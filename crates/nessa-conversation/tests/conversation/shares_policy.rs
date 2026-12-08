@@ -779,12 +779,14 @@ fn disagreements(shares: &str) -> Result<Vec<&'static str>, String> {
 }
 
 fn holds(scenario: &str) {
-    let rows: Vec<_> = ROWS.iter().filter(|row| row.scenario == scenario).collect();
-    assert!(!rows.is_empty(), "{scenario} has no rows");
+    let rows: Vec<nessa_policy_table::Row<&Row, bool>> = ROWS
+        .iter()
+        .map(|row| nessa_policy_table::Row::new(row.scenario, row, row.today))
+        .collect();
     let checked_in = bundle(POLICIES[1]).unwrap();
-    for (at, row) in rows.into_iter().enumerate() {
-        assert_eq!(answer(&checked_in, row), row.today, "{scenario} row {at}");
-    }
+    nessa_policy_table::assert_scenario(&checked_in, &rows, scenario, |bundle, row| {
+        answer(bundle, row.request)
+    });
 }
 
 #[test]

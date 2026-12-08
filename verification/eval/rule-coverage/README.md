@@ -25,10 +25,12 @@ line of the step file, inside a failure push.
 
 ## What the page shows
 
-- Each rule checked by code and each of its required scenarios: passing,
+- Every required scenario of every rule, whatever the rule's kind: passing,
   failing, unknown, not reached (a tagged step that did not run), or missing
-  (nothing read here names it).
-- Model and property rules, which stress cannot credit.
+  (nothing read here names it). A `[model]` rule's scenarios take test or
+  property evidence, as spec-test counts them.
+- Rules with no required scenarios that only models, proofs or properties
+  check, which stress cannot credit.
 - Feature files spec-test could not read, and why.
 - Stress steps that back no rule.
 

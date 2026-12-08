@@ -1,3 +1,5 @@
+import type { NessaClient } from "@nessa/client"
+import type { Page } from "playwright"
 import type { LegacyKind, LegacySuite } from "./layout.ts"
 
 export type Capability =
@@ -10,6 +12,7 @@ export type Capability =
   | "world.cells"
   | "world.sandbox.root"
   | "people.many"
+  | "people.window"
   | "records.read"
   | "agent.mock"
   | "agent.mock.native"
@@ -64,6 +67,7 @@ export type RunResult = {
 export type ProcessContext = {
   readonly worldId: string
   readonly controlDir: string
+  readonly webWindow?: string
   run(
     command: string,
     args: readonly string[],
@@ -88,6 +92,7 @@ export type ProcessSpec = {
   readonly stopSignal?: NodeJS.Signals
   readonly graceMs?: number
   readonly startTimeoutMs?: number
+  leaves?(): readonly number[]
   ready(child: ChildProcessHandle, abort: AbortSignal): Promise<void>
 }
 
@@ -100,10 +105,17 @@ export type HarnessCapabilities = {
 
 export type RecordSourceFactory = (gateway: GatewayEndpoint) => RecordSource
 
+export type GatewayCommand = {
+  readonly process: string
+  readonly executable: string
+  readonly env: Readonly<Record<string, string>>
+}
+
 export type PreparedHarness = {
   readonly processes: readonly ProcessSpec[]
   readonly gateway: GatewayEndpoint
   readonly records: RecordSource
+  readonly command?: GatewayCommand
   dispose(): Promise<void>
 }
 
@@ -114,14 +126,47 @@ export type HarnessVariant = {
   prepare(context: ProcessContext): Promise<PreparedHarness>
 }
 
+export type PersonRole = "owner" | "admin" | "member"
+
 export type PersonSpec = {
-  readonly admin: boolean
+  readonly role: PersonRole
+}
+
+export type PersonClient = NessaClient
+
+export type WindowEngine = "chromium" | "webkit"
+
+export type Window = {
+  readonly engine: WindowEngine
+  readonly page: Page
+  errors(): readonly string[]
+  close(): Promise<void>
 }
 
 export type Person = {
   readonly name: string
-  readonly admin: boolean
+  readonly role: PersonRole
+  readonly principalId: string
+  readonly membershipId: string | undefined
   request(path: string, init?: RequestInit): Promise<Response>
+  client(): Promise<PersonClient>
+  window(engine?: WindowEngine): Promise<Window>
+}
+
+export type GatewayRestart = {
+  readonly args?: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+}
+
+export type GatewayRun = {
+  readonly env?: Readonly<Record<string, string>>
+  readonly timeoutMs?: number
+}
+
+export type GatewayServer = {
+  readonly directory: string
+  restart(options?: GatewayRestart): Promise<void>
+  run(args: readonly string[], options?: GatewayRun): Promise<RunResult>
 }
 
 export type AgentKind = "claude" | "codex" | "opencode" | "kiro"
@@ -302,6 +347,7 @@ export type World = {
   readonly id: string
   readonly controlDir: string
   readonly gateway: GatewayEndpoint | undefined
+  readonly server: GatewayServer
   readonly records: RecordReader
   readonly effects: EffectLog
   readonly metrics: Metrics

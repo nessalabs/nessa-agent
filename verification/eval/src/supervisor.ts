@@ -26,12 +26,18 @@ export type SupervisorEvent =
     }
   | { readonly kind: "leaked"; readonly pid: number; readonly command: string }
 
+export type SpecChange = {
+  readonly args?: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+}
+
 type Request = {
   readonly signals: Set<NodeJS.Signals>
 }
 
 type Resource = {
-  readonly spec: ProcessSpec
+  readonly base: ProcessSpec
+  spec: ProcessSpec
   state: "none" | "up" | "dead" | "stopped"
   child: ChildProcessHandle | undefined
   request: Request | undefined
@@ -58,7 +64,8 @@ export type Supervisor = {
   child(name: string): ChildProcessHandle | undefined
   names(): readonly string[]
   kill(name: string, signal?: NodeJS.Signals): Promise<ExitStatus>
-  restart(name: string): Promise<void>
+  restart(name: string, change?: SpecChange): Promise<void>
+  watch(listener: (event: SupervisorEvent) => void): () => void
   fail(problem: string): void
   stop(): Promise<WorldReport>
 }
@@ -127,6 +134,11 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   const startTimeoutMs = options.startTimeoutMs ?? 60_000
   const resources = new Map<string, Resource>()
   const log: SupervisorEvent[] = []
+  const listeners = new Set<(event: SupervisorEvent) => void>()
+  const record = (event: SupervisorEvent) => {
+    log.push(event)
+    for (const listener of listeners) listener(event)
+  }
   const found: string[] = []
   let current: SupervisorPhase = "starting"
   let startBroken: (() => void) | undefined
@@ -161,7 +173,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
         status.code === 0)
     owner.request = undefined
     if (owner.state === "up") owner.state = "dead"
-    log.push({ kind: "exited", name: owner.spec.name, status, planned })
+    record({ kind: "exited", name: owner.spec.name, status, planned })
     if (planned) return
     const tail = child.output().slice(-2_000)
     if (current === "starting") {
@@ -200,7 +212,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     owner.child = child
     owner.state = "up"
     owner.request = undefined
-    log.push({ kind: "started", name: spec.name, pid: child.pid })
+    record({ kind: "started", name: spec.name, pid: child.pid })
     void child.exited.then((status) => onExit(owner, child, status))
     const abort = new AbortController()
     const broken = new Promise<null>((resolve) => {
@@ -238,10 +250,10 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     if (owner.state === "up" && child.exitStatus() === undefined) {
       const signal = owner.spec.stopSignal ?? "SIGTERM"
       const request = ask(owner, signal)
-      log.push({ kind: "stopRequested", name: owner.spec.name, signal })
+      record({ kind: "stopRequested", name: owner.spec.name, signal })
       processes.signalGroup(child.pid, signal)
       if (!(await waitExit(child, owner.spec.graceMs ?? graceMs))) {
-        log.push({ kind: "escalated", name: owner.spec.name })
+        record({ kind: "escalated", name: owner.spec.name })
         request.signals.add("SIGKILL")
         processes.signalGroup(child.pid, "SIGKILL")
         if (!(await waitExit(child, killWaitMs)))
@@ -251,7 +263,20 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       }
     }
     processes.signalGroup(child.pid, "SIGKILL")
+    await endLeft(owner)
     owner.state = "stopped"
+  }
+
+  const endLeft = async (owner: Resource) => {
+    const kept = new Set(owner.spec.leaves?.() ?? [])
+    const ours = () => left().filter((entry) => kept.has(entry.pid))
+    if (ours().length === 0) return
+    for (const entry of ours()) processes.signal(entry.pid, "SIGTERM")
+    const deadline = timer.now() + (owner.spec.graceMs ?? graceMs)
+    while (ours().length > 0 && timer.now() < deadline) await timer.sleep(25)
+    for (const entry of ours()) processes.signal(entry.pid, "SIGKILL")
+    const killDeadline = timer.now() + killWaitMs
+    while (ours().length > 0 && timer.now() < killDeadline) await timer.sleep(25)
   }
 
   const sweep = async () => {
@@ -263,7 +288,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     }
     if (running.length === 0) return
     for (const escaped of running) {
-      log.push({ kind: "leaked", pid: escaped.pid, command: escaped.command })
+      record({ kind: "leaked", pid: escaped.pid, command: escaped.command })
       found.push(
         `process left running after the world stopped: pid ${escaped.pid} ${escaped.command}`,
       )
@@ -313,7 +338,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     )
     for (const owner of running) {
       ask(owner, "SIGKILL")
-      log.push({ kind: "escalated", name: owner.spec.name })
+      record({ kind: "escalated", name: owner.spec.name })
       processes.signalGroup((owner.child as ChildProcessHandle).pid, "SIGKILL")
     }
     await Promise.all(
@@ -360,6 +385,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       const ordered = dependencyOrder(specs)
       for (const spec of ordered)
         resources.set(spec.name, {
+          base: spec,
           spec,
           state: "none",
           child: undefined,
@@ -381,10 +407,10 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       if (current !== "checking" || owner.state !== "up" || !child)
         throw new Error(`${name} is not running in a checking world`)
       const request = ask(owner, signal)
-      log.push({ kind: "killRequested", name, signal })
+      record({ kind: "killRequested", name, signal })
       processes.signalGroup(child.pid, signal)
       if (!(await waitExit(child, owner.spec.graceMs ?? graceMs))) {
-        log.push({ kind: "escalated", name })
+        record({ kind: "escalated", name })
         request.signals.add("SIGKILL")
         processes.signalGroup(child.pid, "SIGKILL")
         if (!(await waitExit(child, killWaitMs)))
@@ -393,7 +419,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       processes.signalGroup(child.pid, "SIGKILL")
       return child.exited
     },
-    async restart(name) {
+    async restart(name, change) {
       const owner = resource(name)
       if (current !== "checking" || owner.state !== "dead")
         throw new Error(
@@ -402,9 +428,19 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       const missing = owner.spec.needs.filter((need) => resource(need).state !== "up")
       if (missing.length > 0)
         throw new Error(`${name} needs ${missing.join(", ")} running to restart`)
+      if (change !== undefined)
+        owner.spec = {
+          ...owner.base,
+          args: [...owner.base.args, ...(change.args ?? [])],
+          env: { ...owner.base.env, ...change.env },
+        }
       const before = found.length
       await launch(owner)
       if (found.length > before) throw new Error(found.slice(before).join("\n"))
+    },
+    watch(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
     },
     fail(problem) {
       found.push(problem)

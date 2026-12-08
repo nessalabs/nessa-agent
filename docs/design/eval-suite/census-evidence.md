@@ -1,6 +1,6 @@
 # Eval suite census: evidence paths
 
-Read at nessa-agent ea562d80 and spec-test as pinned by `local-auth.yml` (2026-12-07). Part of the [evaluation suite](../eval-suite.md) contract.
+Read at nessa-agent ea562d80 and spec-test 11353a6, the pin `local-auth.yml` held on 2026-12-07; line numbers below are at that revision. The pin is now 58adaf9 (spec-test 0.6.0, E4s), whose changes are noted where they apply. Part of the [evaluation suite](../eval-suite.md) contract.
 
 ## How a result becomes a receipt today
 
@@ -17,7 +17,8 @@ Read at nessa-agent ea562d80 and spec-test as pinned by `local-auth.yml` (2026-1
 
 - One tag per case, `[ID|test|property|scenario?]`, ID `[A-Z][A-Z0-9]*-\d+`, scenario kebab case; more than one tag is an error (spec-test `src/spec_test/junit.py:9-27`).
 - Results for rules no feature file declares are dropped (`verifier.py:60-75`).
-- Imported evidence counts only when it carries the current clean revision; otherwise a required scenario reads "no evidence for the current clean revision" (`verifier.py:91-101`). So nightly-only evidence is UNKNOWN on a pull request until E4s adds an evidence-age policy.
+- Imported evidence counts only when it carries the current clean revision; otherwise a required scenario reads "no evidence for the current clean revision" (`verifier.py:91-101`). So nightly-only evidence is UNKNOWN on a pull request. spec-test 0.6.0 (E4s) adds `verify --ancestor-evidence-hours HOURS`, which also counts scenario evidence pinned to an ancestor committed at most HOURS before the verified commit; the evidence step does not pass it yet.
+- From 0.6.0 a rule may name model rules and required scenarios together; it passes only when both parts pass, `model-proof` evidence counts only toward the model rules, and a `[model]` rule's scenarios take `test` or `property` evidence.
 - Statuses rank passed < unknown < skipped < failed (`junit.py:30`). The eval suite writes not reached and pass-on-retry as `skipped` with a reason.
 
 ## What the PR tier can select on
