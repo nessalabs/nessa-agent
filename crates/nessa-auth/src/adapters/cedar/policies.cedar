@@ -166,15 +166,18 @@ when {
 };
 
 // An app marker records identity, not a callable request or a grant to a
-// Product handler. Generic issuance cannot mint it; app issuance holds only it:
-// this permits the app path, and hold.app_only refuses all on it but the marker.
+// Product handler. Generic issuance cannot mint it; app issuance holds only it.
 @id("hold.app_identity")
 permit (
     principal is Nessa::Holder,
     action == Nessa::Action::"credential.hold",
     resource is Nessa::Resource
 )
-when { context.path == "app" };
+when {
+    context.path == "app" &&
+    principal.kind == "integration" &&
+    context.action == "app.identity"
+};
 
 @id("hold.app_only")
 forbid (

@@ -109,6 +109,22 @@ fn a_survivor_is_reported() {
     assert!(result.is_err());
 }
 
+#[test]
+fn a_declared_equivalent_passes_only_while_it_survives() {
+    let report = check(TOY, build, &rows(), decide);
+    let unless = (
+        "alice.reads",
+        Change::ConditionDropped(1),
+        "no principal is named mallory;",
+    );
+    report.assert_caught_but_equivalent(&INVALID, &[unless.clone()]);
+    let caught = ("alice.reads", Change::Dropped, "claimed but caught");
+    let result = std::panic::catch_unwind(|| {
+        report.assert_caught_but_equivalent(&INVALID, &[unless.clone(), caught.clone()])
+    });
+    assert!(result.is_err());
+}
+
 const INVALID: [(&str, Change); 2] = [
     ("bob.refused", Change::Dropped),
     ("bob.refused", Change::Flipped),

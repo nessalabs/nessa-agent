@@ -199,13 +199,44 @@ impl Report {
     /// survives, and the mutants that did not build are exactly `invalid`,
     /// each given by its policy's `@id` and its change.
     pub fn assert_every_policy_caught(&self, invalid: &[(&str, Change)]) {
+        self.assert_caught_but_equivalent(invalid, &[]);
+    }
+
+    /// As [`Report::assert_every_policy_caught`], except that the mutants
+    /// that survive are exactly `equivalent`: changes no request the product
+    /// can make tells apart from the original, each given by its policy's
+    /// `@id`, its change and why no request can tell them apart.
+    pub fn assert_caught_but_equivalent(
+        &self,
+        invalid: &[(&str, Change)],
+        equivalent: &[(&str, Change, &str)],
+    ) {
         let mut problems = Vec::new();
         problems.extend(self.unnamed.iter().map(|first| format!("no @id: {first}")));
         problems.extend(self.original_failures.iter().cloned());
+        let declared = |mutant: &Mutant| {
+            equivalent
+                .iter()
+                .any(|(policy, change, _)| *policy == mutant.policy && *change == mutant.change)
+        };
         problems.extend(
             self.survivors()
                 .iter()
+                .filter(|mutant| !declared(mutant))
                 .map(|mutant| format!("survived: {mutant}")),
+        );
+        problems.extend(
+            equivalent
+                .iter()
+                .filter(|(policy, change, _)| {
+                    !self
+                        .survivors()
+                        .iter()
+                        .any(|mutant| mutant.policy == *policy && mutant.change == *change)
+                })
+                .map(|(policy, change, _)| {
+                    format!("declared equivalent, but caught or no mutant: {policy} {change:?}")
+                }),
         );
         let expected = |mutant: &Mutant| {
             invalid

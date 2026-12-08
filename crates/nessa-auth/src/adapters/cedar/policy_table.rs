@@ -1,180 +1,212 @@
 use super::*;
+use crate::application::{
+    dto::CredentialTransitionDto, origin::CredentialOrigin, ports::IssuePath,
+};
+use crate::domain::{
+    AppCall, AppCallUsage, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause,
+    Membership, MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId,
+    PrincipalKind, ResourceId,
+};
 use nessa_policy_table::{Change, Decision as Table, Row};
-use serde_json::{json, Value};
 
-const ORG: &str = "org-1";
+const ORG: &str = "organization-1";
 const GATEWAY: &str = "gateway-1";
 const MEMBERSHIP: &str = "membership-1";
 
 #[derive(Clone, Debug)]
 struct Actor {
-    organization: &'static str,
-    role: &'static str,
+    role: MembershipRole,
     active: bool,
-    grants: Vec<(&'static str, &'static str, &'static str)>,
-    issuance: &'static str,
+    grants: Vec<(&'static str, &'static str)>,
+    issuance: IssuanceCause,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 struct Target {
     organization: &'static str,
     owner: Option<&'static str>,
     panel: Option<&'static str>,
-    method: Option<&'static str>,
-    capabilities: Option<Vec<&'static str>>,
-    asks: Option<Vec<&'static str>>,
-    conversations: Option<i64>,
-    running: Option<i64>,
-    starts_run: Option<bool>,
+    call: Option<AppCall>,
 }
 
 #[derive(Clone, Debug)]
 enum Ask {
     Actor(Actor, &'static str, Target),
-    Hold(&'static str, &'static str, &'static str),
-    Issue(&'static str, &'static str, &'static str),
+    Hold(PrincipalKind, &'static str, IssuePath),
+    Issue(PrincipalKind, MembershipRole, IssuePath),
 }
 
-fn actor(role: &'static str, grants: &[&'static str]) -> Actor {
+use IssuePath::{
+    AppIssue, Bootstrap, ExternalSignIn, OwnerRecovery, ProductIssue, StoredOnLoad,
+    SurfaceProvision, WebhookIssue, Window,
+};
+use MembershipRole::{Admin, Member};
+use PrincipalKind::{Agent, Gateway, Human, Integration};
+
+fn actor(role: MembershipRole, grants: &[&'static str]) -> Actor {
     Actor {
-        organization: ORG,
         role,
         active: true,
-        grants: grants
-            .iter()
-            .map(|action| (*action, GATEWAY, ORG))
-            .collect(),
-        issuance: "admin_issue",
+        grants: grants.iter().map(|action| (*action, GATEWAY)).collect(),
+        issuance: IssuanceCause::AdminIssue,
     }
 }
 
 fn gateway() -> Target {
     Target {
         organization: ORG,
-        ..Target::default()
+        owner: None,
+        panel: None,
+        call: None,
     }
 }
 
 fn app_actor() -> Actor {
     Actor {
-        issuance: "app_issue",
-        ..actor("member", &["app.identity"])
+        issuance: IssuanceCause::AppIssue,
+        ..actor(Member, &["app.identity"])
     }
 }
 
-fn app_target(method: &'static str, capabilities: &[&'static str]) -> Target {
+fn app_call(method: &str, capabilities: &[&str], asks: &[&str]) -> Target {
     Target {
-        method: Some(method),
-        capabilities: Some(capabilities.to_vec()),
-        asks: Some(vec![]),
+        call: Some(AppCall {
+            method: method.to_owned(),
+            capabilities: capabilities.iter().map(|each| (*each).to_owned()).collect(),
+            asks: asks.iter().map(|each| (*each).to_owned()).collect(),
+            usage: None,
+        }),
         ..gateway()
     }
 }
 
-fn app_use(method: &'static str, conversations: i64, running: i64, starts_run: bool) -> Target {
+fn app_use(method: &str, conversations: u64, running: u64, starts_run: bool) -> Target {
     Target {
-        method: Some(method),
-        conversations: Some(conversations),
-        running: Some(running),
-        starts_run: Some(starts_run),
+        call: Some(AppCall {
+            method: method.to_owned(),
+            capabilities: vec![],
+            asks: vec![],
+            usage: Some(AppCallUsage {
+                conversations,
+                running,
+                starts_run,
+            }),
+        }),
         ..gateway()
     }
 }
 
-fn target_json(target: &Target) -> Value {
-    let mut attributes = json!({ "organizationId": target.organization, "id": GATEWAY });
-    let set = |values: &[&str]| json!(values);
-    let fields = attributes.as_object_mut().unwrap();
+fn organization(id: &str) -> OrganizationId {
+    OrganizationId::new(id).unwrap()
+}
+
+fn resource(target: &Target) -> Resource {
+    let mut resource = Resource::new(
+        organization(target.organization),
+        ResourceId::new(GATEWAY).unwrap(),
+    );
     if let Some(owner) = target.owner {
-        fields.insert("ownerMembershipId".into(), json!(owner));
+        resource = resource.with_owner_membership(MembershipId::new(owner).unwrap());
     }
     if let Some(panel) = target.panel {
-        fields.insert("panelMembershipId".into(), json!(panel));
+        resource = resource.with_panel_membership(MembershipId::new(panel).unwrap());
     }
-    if let Some(method) = target.method {
-        fields.insert("appMethod".into(), json!(method));
+    if let Some(call) = &target.call {
+        resource = resource.with_app_call(call.clone());
     }
-    if let Some(capabilities) = &target.capabilities {
-        fields.insert("appCapabilities".into(), set(capabilities));
-    }
-    if let Some(asks) = &target.asks {
-        fields.insert("appAsks".into(), set(asks));
-    }
-    if let Some(conversations) = target.conversations {
-        fields.insert("appConversations".into(), json!(conversations));
-    }
-    if let Some(running) = target.running {
-        fields.insert("appRunning".into(), json!(running));
-    }
-    if let Some(starts_run) = target.starts_run {
-        fields.insert("appStartsRun".into(), json!(starts_run));
-    }
-    json!({ "uid": { "type": "Nessa::Resource", "id": GATEWAY }, "attrs": attributes, "parents": [] })
+    resource
+}
+
+fn evaluate(
+    evaluator: &CedarPolicyEvaluator,
+    actor: &Actor,
+    action: &str,
+    target: &Target,
+) -> Result<Decision, AccessError> {
+    let principal = PrincipalId::new("principal-1").unwrap();
+    let membership_id = MembershipId::new(MEMBERSHIP).unwrap();
+    let credential_id = CredentialId::new("credential-1").unwrap();
+    let audience = AudienceId::new(GATEWAY).unwrap();
+    let grants = actor
+        .grants
+        .iter()
+        .map(|(action, id)| {
+            Grant::new(
+                Action::new(*action).unwrap(),
+                Resource::new(organization(ORG), ResourceId::new(*id).unwrap()),
+            )
+        })
+        .collect();
+    let credential = Credential::new(
+        credential_id.clone(),
+        principal.clone(),
+        organization(ORG),
+        audience.clone(),
+        100,
+        200,
+        grants,
+    )
+    .unwrap();
+    let issued = credential
+        .issued(
+            actor.issuance,
+            Initiator::Principal(PrincipalId::new("owner").unwrap()),
+        )
+        .unwrap();
+    let origin = CredentialOrigin::restore(
+        CredentialTransitionDto::record(&issued, 1, 1, Some("request".into())),
+        &credential,
+    )
+    .unwrap();
+    let status = if actor.active {
+        MembershipStatus::Active
+    } else {
+        MembershipStatus::Disabled
+    };
+    let snapshot = AccessSnapshot {
+        revocation: None,
+        membership: Membership::new(
+            membership_id.clone(),
+            principal.clone(),
+            organization(ORG),
+            actor.role,
+            status,
+        ),
+        credential,
+        revision: 1,
+        origin,
+    };
+    let context = AuthContext::new(
+        principal,
+        organization(ORG),
+        membership_id,
+        credential_id,
+        audience,
+    );
+    evaluator.evaluate(
+        &context,
+        &Action::new(action).unwrap(),
+        &resource(target),
+        &snapshot,
+    )
 }
 
 fn decide(evaluator: &CedarPolicyEvaluator, row: &Row<Ask>) -> Table {
-    let (principal, action, target, context) = match &row.request {
-        Ask::Actor(actor, action, target) => {
-            let grants: Vec<Value> = actor
-                .grants
-                .iter()
-                .map(|(action, id, organization)| {
-                    json!({ "action": action, "resourceId": id, "organizationId": organization })
-                })
-                .collect();
-            let principal = json!({
-                "uid": { "type": "Nessa::Actor", "id": "principal-1" },
-                "attrs": {
-                    "organizationId": actor.organization,
-                    "role": actor.role,
-                    "active": actor.active,
-                    "grants": grants,
-                    "issuance": actor.issuance,
-                    "membershipId": MEMBERSHIP,
-                },
-                "parents": [],
-            });
-            (principal, *action, target.clone(), json!({}))
+    let decided = match &row.request {
+        Ask::Actor(actor, action, target) => evaluate(evaluator, actor, action, target),
+        Ask::Hold(kind, action, path) => evaluator.may_hold(
+            *kind,
+            &Grant::new(Action::new(*action).unwrap(), resource(&gateway())),
+            *path,
+        ),
+        Ask::Issue(kind, role, path) => {
+            evaluator.may_issue(*kind, *role, &resource(&gateway()), *path)
         }
-        Ask::Hold(kind, action, path) => (
-            json!({ "uid": { "type": "Nessa::Holder", "id": kind }, "attrs": { "kind": kind }, "parents": [] }),
-            "credential.hold",
-            gateway(),
-            json!({ "action": action, "path": path }),
-        ),
-        Ask::Issue(kind, role, path) => (
-            json!({ "uid": { "type": "Nessa::Recipient", "id": format!("{kind}:{role}") }, "attrs": { "kind": kind, "role": role }, "parents": [] }),
-            "credential.issue",
-            gateway(),
-            json!({ "path": path }),
-        ),
     };
-    let uid = |value: &Value| {
-        cedar_uid(
-            value["uid"]["type"].as_str().unwrap(),
-            value["uid"]["id"].as_str().unwrap(),
-        )
-        .unwrap()
-    };
-    let resource = target_json(&target);
-    let entities = Entities::from_json_value(
-        json!([principal.clone(), resource.clone()]),
-        Some(&evaluator.schema),
-    )
-    .unwrap_or_else(|error| panic!("{}: entities do not match the schema: {error}", row.name));
-    let action = cedar_uid("Nessa::Action", action).unwrap();
-    let context = Context::from_json_value(context, Some((&evaluator.schema, &action))).unwrap();
-    let request = Request::new(
-        uid(&principal),
-        action,
-        uid(&resource),
-        context,
-        Some(&evaluator.schema),
-    )
-    .unwrap_or_else(|error| panic!("{}: request does not match the schema: {error}", row.name));
-    match evaluator.decide(&request, &entities, &row.name) {
-        Decision::Allow => Table::Allow,
-        Decision::Deny => Table::Deny,
+    match decided {
+        Ok(Decision::Allow) => Table::Allow,
+        Ok(Decision::Deny) => Table::Deny,
+        Err(error) => panic!("{} was not evaluated: {error:?}", row.name),
     }
 }
 
@@ -186,29 +218,30 @@ fn deny(name: &str, ask: Ask) -> Row<Ask> {
     Row::new(name, ask, Table::Deny)
 }
 
-const GRANTED: [(&str, &[&str], &str); 8] = [
-    ("server.read", &["member", "admin"], "server.read"),
-    (
-        "conversation.read",
-        &["member", "admin"],
-        "conversation.read",
-    ),
-    (
-        "conversation.write",
-        &["member", "admin"],
-        "conversation.write",
-    ),
-    ("environment.serve", &["member"], "environment.serve"),
-    ("credential.manage", &["admin"], "credential.manage"),
-    ("group.manage", &["admin"], "credential.manage"),
-    ("person.manage", &["admin"], "credential.manage"),
-    ("usage.read", &["admin"], "credential.manage"),
+const GRANTED: [(&str, &[MembershipRole], &str); 9] = [
+    ("server.read", &[Member, Admin], "server.read"),
+    ("conversation.read", &[Member, Admin], "conversation.read"),
+    ("conversation.write", &[Member, Admin], "conversation.write"),
+    ("environment.serve", &[Member], "environment.serve"),
+    ("credential.manage", &[Admin], "credential.manage"),
+    ("group.manage", &[Admin], "credential.manage"),
+    ("person.manage", &[Admin], "credential.manage"),
+    ("usage.read", &[Admin], "credential.manage"),
+    ("budget.manage", &[Admin], "credential.manage"),
+];
+
+const GRANTS: [&str; 6] = [
+    "server.read",
+    "conversation.read",
+    "conversation.write",
+    "environment.serve",
+    "credential.manage",
+    "app.identity",
 ];
 
 fn granted_rows(rows: &mut Vec<Row<Ask>>) {
-    let budget = ("budget.manage", &["admin"][..], "credential.manage");
-    for (action, roles, grant) in GRANTED.iter().copied().chain([budget]) {
-        for role in ["member", "admin"] {
+    for (action, roles, grant) in GRANTED {
+        for role in [Member, Admin] {
             let ask = Ask::Actor(actor(role, &[grant]), action, gateway());
             rows.push(if roles.contains(&role) {
                 allow("granted-role-allowed", ask)
@@ -225,220 +258,174 @@ fn granted_rows(rows: &mut Vec<Row<Ask>>) {
             "inactive-refused",
             Ask::Actor(inactive, action, gateway()),
         ));
-        let others: Vec<&'static str> = [
-            "server.read",
-            "conversation.read",
-            "conversation.write",
-            "environment.serve",
-            "credential.manage",
-            "app.identity",
-        ]
-        .into_iter()
-        .filter(|other| *other != grant)
-        .collect();
+        let others: Vec<&'static str> =
+            GRANTS.into_iter().filter(|other| *other != grant).collect();
         rows.push(deny(
             "ungranted-refused",
             Ask::Actor(actor(role, &others), action, gateway()),
         ));
         let elsewhere = Actor {
-            grants: vec![(grant, "gateway-2", ORG)],
+            grants: vec![(grant, "gateway-2")],
             ..actor(role, &[])
         };
         rows.push(deny(
             "ungranted-refused",
             Ask::Actor(elsewhere, action, gateway()),
         ));
-        let other_organization = Actor {
-            organization: "org-2",
-            grants: vec![(grant, GATEWAY, ORG)],
-            ..actor(role, &[])
+        let foreign = Target {
+            organization: "organization-2",
+            ..gateway()
         };
         rows.push(deny(
             "other-organization-refused",
-            Ask::Actor(other_organization, action, gateway()),
-        ));
-        let grant_names_other = Actor {
-            grants: vec![(grant, GATEWAY, "org-2")],
-            ..actor(role, &[])
-        };
-        rows.push(deny(
-            "ungranted-refused",
-            Ask::Actor(grant_names_other, action, gateway()),
+            Ask::Actor(actor(role, &[grant]), action, foreign),
         ));
     }
-    for action in ["server.read", "conversation.read", "conversation.write"] {
-        rows.push(deny(
-            "unknown-role-refused",
-            Ask::Actor(actor("viewer", &[action]), action, gateway()),
-        ));
-    }
-    let foreign = Actor {
-        organization: "org-2",
-        grants: vec![("server.read", GATEWAY, ORG)],
-        ..actor("member", &[])
-    };
-    rows.push(deny(
-        "other-organization-refused",
-        Ask::Actor(foreign, "server.read", gateway()),
-    ));
 }
 
 fn app_issue_rows(rows: &mut Vec<Row<Ask>>) {
-    let admin = || actor("admin", &["credential.manage"]);
+    let admin = || actor(Admin, &["credential.manage"]);
     let with = |owner: Option<&'static str>, panel: Option<&'static str>| Target {
         owner,
         panel,
         ..gateway()
     };
+    let issue = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.issue", target);
     rows.push(allow(
         "app-owner-issues",
-        Ask::Actor(admin(), "appCredential.issue", with(Some(MEMBERSHIP), None)),
+        issue(admin(), with(Some(MEMBERSHIP), None)),
     ));
     rows.push(allow(
         "app-owner-issues",
-        Ask::Actor(
-            admin(),
-            "appCredential.issue",
-            with(Some("membership-2"), Some(MEMBERSHIP)),
-        ),
+        issue(admin(), with(Some("membership-2"), Some(MEMBERSHIP))),
     ));
+    for (owner, panel) in [
+        (Some("membership-2"), None),
+        (Some("membership-2"), Some("membership-3")),
+        (None, None),
+        (None, Some(MEMBERSHIP)),
+    ] {
+        rows.push(deny(
+            "other-admin-refused-app",
+            issue(admin(), with(owner, panel)),
+        ));
+    }
     rows.push(deny(
-        "other-admin-refused-app",
-        Ask::Actor(
-            admin(),
-            "appCredential.issue",
-            with(Some("membership-2"), None),
-        ),
-    ));
-    rows.push(deny(
-        "other-admin-refused-app",
-        Ask::Actor(
-            admin(),
-            "appCredential.issue",
-            with(Some("membership-2"), Some("membership-3")),
-        ),
-    ));
-    rows.push(deny(
-        "other-admin-refused-app",
-        Ask::Actor(admin(), "appCredential.issue", with(None, None)),
-    ));
-    rows.push(deny(
-        "other-admin-refused-app",
-        Ask::Actor(admin(), "appCredential.issue", with(None, Some(MEMBERSHIP))),
-    ));
-    rows.push(deny(
-        "other-role-refused",
-        Ask::Actor(
-            actor("member", &["credential.manage"]),
-            "appCredential.issue",
+        "member-cannot-issue-app",
+        issue(
+            actor(Member, &["credential.manage"]),
             with(Some(MEMBERSHIP), None),
         ),
     ));
+    rows.push(deny(
+        "member-cannot-issue-app",
+        issue(actor(Admin, &["server.read"]), with(Some(MEMBERSHIP), None)),
+    ));
 }
 
-const PERSON_KINDS: [&str; 3] = ["human", "agent", "integration"];
+const PERSON_KINDS: [PrincipalKind; 3] = [Human, Agent, Integration];
 const PERSON_HOLDS: [&str; 4] = [
     "server.read",
     "credential.manage",
     "conversation.read",
     "conversation.write",
 ];
-const ADMIN_PATHS: [&str; 5] = ["bootstrap", "provision", "recovery", "window", "external"];
+const ADMIN_PATHS: [IssuePath; 5] = [
+    Bootstrap,
+    SurfaceProvision,
+    OwnerRecovery,
+    Window,
+    ExternalSignIn,
+];
 
 fn hold_rows(rows: &mut Vec<Row<Ask>>) {
     for kind in PERSON_KINDS {
         rows.push(allow(
             "person-holds",
-            Ask::Hold(kind, "server.read", "bootstrap"),
+            Ask::Hold(kind, "server.read", Bootstrap),
         ));
         rows.push(deny(
             "person-holds",
-            Ask::Hold(kind, "environment.serve", "bootstrap"),
+            Ask::Hold(kind, "environment.serve", Bootstrap),
         ));
     }
     for action in PERSON_HOLDS {
-        rows.push(allow(
-            "person-holds",
-            Ask::Hold("human", action, "bootstrap"),
-        ));
+        rows.push(allow("person-holds", Ask::Hold(Human, action, Bootstrap)));
         if action != "conversation.read" {
-            rows.push(deny(
-                "person-holds",
-                Ask::Hold("gateway", action, "bootstrap"),
-            ));
+            rows.push(deny("person-holds", Ask::Hold(Gateway, action, Bootstrap)));
         }
     }
     rows.push(deny(
         "administration-not-product",
-        Ask::Hold("human", "credential.manage", "product"),
+        Ask::Hold(Human, "credential.manage", ProductIssue),
     ));
     rows.push(allow(
         "administration-not-product",
-        Ask::Hold("human", "server.read", "product"),
+        Ask::Hold(Human, "server.read", ProductIssue),
     ));
     rows.push(allow(
         "app-author-stored",
-        Ask::Hold("integration", "app.author", "stored"),
+        Ask::Hold(Integration, "app.author", StoredOnLoad),
     ));
     rows.push(deny(
         "app-author-stored",
-        Ask::Hold("human", "app.author", "stored"),
+        Ask::Hold(Human, "app.author", StoredOnLoad),
     ));
     rows.push(deny(
         "app-author-stored",
-        Ask::Hold("integration", "app.author", "product"),
+        Ask::Hold(Integration, "app.author", ProductIssue),
     ));
     rows.push(deny(
         "app-author-stored",
-        Ask::Hold("integration", "app.identity", "stored"),
+        Ask::Hold(Integration, "app.identity", StoredOnLoad),
     ));
     rows.push(allow(
         "app-identity-only",
-        Ask::Hold("integration", "app.identity", "app"),
+        Ask::Hold(Integration, "app.identity", AppIssue),
     ));
     rows.push(deny(
         "app-identity-only",
-        Ask::Hold("human", "app.identity", "app"),
+        Ask::Hold(Human, "app.identity", AppIssue),
     ));
     rows.push(deny(
         "app-identity-only",
-        Ask::Hold("integration", "server.read", "app"),
+        Ask::Hold(Integration, "server.read", AppIssue),
     ));
     rows.push(deny(
         "app-identity-only",
-        Ask::Hold("integration", "app.author", "app"),
+        Ask::Hold(Integration, "app.author", AppIssue),
     ));
     for action in ["conversation.read", "environment.serve"] {
-        rows.push(allow("peer-holds", Ask::Hold("gateway", action, "product")));
-        rows.push(deny("peer-holds", Ask::Hold("human", action, "webhook")));
+        rows.push(allow(
+            "peer-holds",
+            Ask::Hold(Gateway, action, StoredOnLoad),
+        ));
     }
     rows.push(deny(
         "peer-holds",
-        Ask::Hold("gateway", "server.read", "product"),
+        Ask::Hold(Gateway, "server.read", StoredOnLoad),
     ));
     rows.push(deny(
         "peer-holds",
-        Ask::Hold("human", "environment.serve", "product"),
+        Ask::Hold(Human, "environment.serve", StoredOnLoad),
     ));
     rows.push(allow(
         "webhook-reads-only",
-        Ask::Hold("integration", "conversation.read", "webhook"),
+        Ask::Hold(Integration, "conversation.read", WebhookIssue),
     ));
-    rows.push(deny(
-        "webhook-reads-only",
-        Ask::Hold("integration", "server.read", "webhook"),
-    ));
-    rows.push(deny(
-        "webhook-reads-only",
-        Ask::Hold("human", "conversation.read", "webhook"),
-    ));
-    rows.push(deny(
-        "webhook-reads-only",
-        Ask::Hold("gateway", "conversation.read", "webhook"),
-    ));
+    for (kind, action) in [
+        (Integration, "server.read"),
+        (Human, "conversation.read"),
+        (Gateway, "conversation.read"),
+    ] {
+        rows.push(deny(
+            "webhook-reads-only",
+            Ask::Hold(kind, action, WebhookIssue),
+        ));
+    }
     rows.push(allow(
         "webhook-reads-only",
-        Ask::Hold("integration", "server.read", "product"),
+        Ask::Hold(Integration, "server.read", ProductIssue),
     ));
 }
 
@@ -446,83 +433,90 @@ fn issue_rows(rows: &mut Vec<Row<Ask>>) {
     for kind in PERSON_KINDS {
         rows.push(allow(
             "member-issued",
-            Ask::Issue(kind, "member", "product"),
+            Ask::Issue(kind, Member, ProductIssue),
         ));
         rows.push(allow(
             "admin-issued-on-its-paths",
-            Ask::Issue(kind, "admin", "bootstrap"),
+            Ask::Issue(kind, Admin, Bootstrap),
         ));
     }
     rows.push(deny(
         "member-issued",
-        Ask::Issue("gateway", "member", "product"),
-    ));
-    rows.push(deny(
-        "unknown-role-refused",
-        Ask::Issue("human", "viewer", "bootstrap"),
+        Ask::Issue(Gateway, Member, ProductIssue),
     ));
     for path in ADMIN_PATHS {
         rows.push(allow(
             "admin-issued-on-its-paths",
-            Ask::Issue("human", "admin", path),
+            Ask::Issue(Human, Admin, path),
+        ));
+    }
+    for path in [ProductIssue, AppIssue, WebhookIssue, StoredOnLoad] {
+        rows.push(deny(
+            "admin-issued-on-its-paths",
+            Ask::Issue(Human, Admin, path),
         ));
     }
     rows.push(deny(
         "admin-issued-on-its-paths",
-        Ask::Issue("human", "admin", "product"),
-    ));
-    rows.push(deny(
-        "admin-issued-on-its-paths",
-        Ask::Issue("gateway", "admin", "bootstrap"),
+        Ask::Issue(Gateway, Admin, Bootstrap),
     ));
     rows.push(deny(
         "webhook-integration-only",
-        Ask::Issue("human", "member", "webhook"),
+        Ask::Issue(Human, Member, WebhookIssue),
     ));
     rows.push(allow(
         "webhook-integration-only",
-        Ask::Issue("integration", "member", "webhook"),
+        Ask::Issue(Integration, Member, WebhookIssue),
     ));
 }
 
-const PRODUCT_ORIGINS: [&str; 7] = [
-    "bootstrap",
-    "admin_issue",
-    "device_pairing",
-    "surface_provision",
-    "owner_recovery",
-    "window_issue",
-    "external_sign_in",
+const PRODUCT_ORIGINS: [IssuanceCause; 7] = [
+    IssuanceCause::Bootstrap,
+    IssuanceCause::AdminIssue,
+    IssuanceCause::DevicePairing,
+    IssuanceCause::SurfaceProvision,
+    IssuanceCause::OwnerRecovery,
+    IssuanceCause::WindowIssue,
+    IssuanceCause::ExternalSignIn,
 ];
 
 fn session_rows(rows: &mut Vec<Row<Ask>>) {
+    let enter = |issuance, active| Actor {
+        issuance,
+        active,
+        ..actor(Member, &[])
+    };
     for issuance in PRODUCT_ORIGINS {
-        let entering = Actor {
-            issuance,
-            ..actor("member", &[])
-        };
         rows.push(allow(
             "product-session-enters",
-            Ask::Actor(entering, "session.enter", gateway()),
+            Ask::Actor(enter(issuance, true), "session.enter", gateway()),
         ));
     }
-    for issuance in ["app_issue", "webhook_issue"] {
-        let entering = Actor {
-            issuance,
-            ..actor("member", &[])
-        };
+    for issuance in [IssuanceCause::AppIssue, IssuanceCause::WebhookIssue] {
         rows.push(deny(
             "product-session-enters",
-            Ask::Actor(entering, "session.enter", gateway()),
+            Ask::Actor(enter(issuance, true), "session.enter", gateway()),
         ));
     }
-    let inactive = Actor {
-        active: false,
-        ..actor("admin", &[])
+    rows.push(deny(
+        "product-session-enters",
+        Ask::Actor(
+            enter(IssuanceCause::AdminIssue, false),
+            "session.enter",
+            gateway(),
+        ),
+    ));
+    let foreign = Target {
+        organization: "organization-2",
+        ..gateway()
     };
     rows.push(deny(
-        "inactive-refused",
-        Ask::Actor(inactive, "session.enter", gateway()),
+        "session-stays-in-organization",
+        Ask::Actor(
+            enter(IssuanceCause::AdminIssue, true),
+            "session.enter",
+            foreign,
+        ),
     ));
     rows.push(allow(
         "app-session-enters",
@@ -530,11 +524,11 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     for refused in [
         Actor {
-            role: "admin",
+            role: Admin,
             ..app_actor()
         },
         Actor {
-            issuance: "admin_issue",
+            issuance: IssuanceCause::AdminIssue,
             ..app_actor()
         },
         Actor {
@@ -573,29 +567,28 @@ const APP_CALLS: [(&str, &[&str]); 6] = [
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
     let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
     for (capability, methods) in APP_CALLS {
+        let others: Vec<&'static str> = APP_CALLS
+            .iter()
+            .map(|(other, _)| *other)
+            .filter(|other| *other != capability)
+            .collect();
         for method in methods.iter().copied() {
             rows.push(allow(
                 "app-calls-its-capability",
-                call(app_actor(), app_target(method, &[capability])),
+                call(app_actor(), app_call(method, &[capability], &[])),
             ));
-            let others: Vec<&'static str> = APP_CALLS
-                .iter()
-                .map(|(other, _)| *other)
-                .filter(|other| *other != capability)
-                .collect();
             rows.push(deny(
                 "app-calls-its-capability",
-                call(app_actor(), app_target(method, &others)),
+                call(app_actor(), app_call(method, &others, &[])),
             ));
         }
-        let method = methods[0];
         for refused in [
             Actor {
                 active: false,
                 ..app_actor()
             },
             Actor {
-                issuance: "admin_issue",
+                issuance: IssuanceCause::AdminIssue,
                 ..app_actor()
             },
             Actor {
@@ -605,34 +598,27 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         ] {
             rows.push(deny(
                 "app-calls-its-capability",
-                call(refused, app_target(method, &[capability])),
+                call(refused, app_call(methods[0], &[capability], &[])),
             ));
         }
         rows.push(deny(
             "app-calls-its-capability",
             call(
                 app_actor(),
-                app_target("conversation.delete", &[capability]),
+                app_call("conversation.delete", &[capability], &[]),
             ),
         ));
     }
     for asked in ["fullAccess", "channel", "environment", "linkedFiles"] {
-        let target = Target {
-            asks: Some(vec![asked]),
-            ..app_target("conversation.list", &["list"])
-        };
-        rows.push(deny("app-asks-refused", call(app_actor(), target)));
+        rows.push(deny(
+            "app-asks-refused",
+            call(
+                app_actor(),
+                app_call("conversation.list", &["list"], &[asked]),
+            ),
+        ));
     }
-    let quiet = Target {
-        asks: Some(vec!["notifications"]),
-        ..app_target("conversation.list", &["list"])
-    };
-    rows.push(allow("app-asks-refused", call(app_actor(), quiet)));
-    let unshaped = Target {
-        asks: None,
-        ..app_target("conversation.list", &["list"])
-    };
-    rows.push(deny("app-asks-refused", call(app_actor(), unshaped)));
+    rows.push(deny("app-asks-refused", call(app_actor(), gateway())));
 }
 
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
@@ -661,13 +647,17 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
         "app-within-limits",
         using(app_use("conversation.send", 0, 32, false)),
     ));
+    rows.push(deny(
+        "app-within-limits",
+        using(app_call("conversation.read", &["read"], &[])),
+    ));
     for refused in [
         Actor {
             active: false,
             ..app_actor()
         },
         Actor {
-            issuance: "admin_issue",
+            issuance: IssuanceCause::AdminIssue,
             ..app_actor()
         },
         Actor {
@@ -714,11 +704,6 @@ fn spec_authz_001_other_role_refused() {
 }
 
 #[test]
-fn spec_authz_001_unknown_role_refused() {
-    holds("unknown-role-refused");
-}
-
-#[test]
 fn spec_authz_001_inactive_refused() {
     holds("inactive-refused");
 }
@@ -741,6 +726,11 @@ fn spec_authz_002_app_owner_issues() {
 #[test]
 fn spec_authz_002_other_admin_refused_app() {
     holds("other-admin-refused-app");
+}
+
+#[test]
+fn spec_authz_002_member_cannot_issue_app() {
+    holds("member-cannot-issue-app");
 }
 
 #[test]
@@ -774,11 +764,6 @@ fn spec_authz_003_webhook_reads_only() {
 }
 
 #[test]
-fn spec_authz_004_unknown_role_refused() {
-    holds("unknown-role-refused");
-}
-
-#[test]
 fn spec_authz_004_member_issued() {
     holds("member-issued");
 }
@@ -796,6 +781,11 @@ fn spec_authz_004_webhook_integration_only() {
 #[test]
 fn spec_authz_005_product_session_enters() {
     holds("product-session-enters");
+}
+
+#[test]
+fn spec_authz_005_session_stays_in_organization() {
+    holds("session-stays-in-organization");
 }
 
 #[test]
@@ -818,14 +808,17 @@ fn spec_authz_006_app_within_limits() {
     holds("app-within-limits");
 }
 
+const ROLE_CLOSED: &str =
+    "MembershipRole has only member and admin, so no request reaches a third role";
+const APP_PATH_FENCED: &str =
+    "hold.app_only forbids all on the app path but an integration's app.identity";
+const MEMBER_ISSUED_ANYWHERE: &str = "issue.member already issues a member on every path";
+
 #[test]
 fn every_access_policy_mutant_breaks_a_row() {
-    let unguarded = |policy, attribute: &str| {
-        (
-            policy,
-            Change::OperandDropped(0, format!("resource has {attribute}")),
-        )
-    };
+    let dropped = |condition: &str| Change::OperandDropped(0, condition.to_owned());
+    let unguarded =
+        |policy, attribute: &str| (policy, dropped(&format!("resource has {attribute}")));
     let mut invalid = vec![
         unguarded("app_credential.owner_only", "ownerMembershipId"),
         unguarded("app_call.shape", "appAsks"),
@@ -845,11 +838,32 @@ fn every_access_policy_mutant_breaks_a_row() {
         invalid.push(unguarded(policy, "appCapabilities"));
         invalid.push(unguarded(policy, "appMethod"));
     }
+    let either_role = r#"(principal.role == "member" || principal.role == "admin")"#;
+    let equivalent = [
+        ("server.read", dropped(either_role), ROLE_CLOSED),
+        ("conversation.read", dropped(either_role), ROLE_CLOSED),
+        ("conversation.write", dropped(either_role), ROLE_CLOSED),
+        (
+            "issue.admin",
+            dropped(r#"principal.role == "admin""#),
+            MEMBER_ISSUED_ANYWHERE,
+        ),
+        (
+            "hold.app_identity",
+            dropped(r#"principal.kind == "integration""#),
+            APP_PATH_FENCED,
+        ),
+        (
+            "hold.app_identity",
+            dropped(r#"context.action == "app.identity""#),
+            APP_PATH_FENCED,
+        ),
+    ];
     nessa_policy_table::check(
         POLICIES,
         |policies| CedarPolicyEvaluator::from_sources(SCHEMA, policies),
         &table(),
         decide,
     )
-    .assert_every_policy_caught(&invalid);
+    .assert_caught_but_equivalent(&invalid, &equivalent);
 }
