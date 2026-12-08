@@ -36,8 +36,7 @@ Sources, each quoted where a rule below rests on it:
   current version is the last `PRAGMA user_version` of
   `crates/nessa-conversation/src/infrastructure/schema.sql`.
 - A refused start is read from `nessa server` run once with the world's own
-  environment: its exit status and what it printed. The second gateway gets
-  a port of its own, so only the namespace is shared.
+  environment: its exit status and what it printed.
 - What a reset starts again is the conversations folder: every file in it
   goes, the metadata and channels stores among them. The story makes a
   channel before the reset, leaves an extra file in the folder, and then
@@ -53,6 +52,16 @@ Sources, each quoted where a rule below rests on it:
 - The refused start needs a world with an agent although the story sends no
   turn: without one the gateway runs no conversation service and never opens
   `metadata.sqlite3`, so there would be nothing to refuse.
+- That an owner is only ever a person or a group is held by the stores'
+  own `CHECK (owner_kind IN ('person', 'group'))` and `NOT NULL` columns
+  (`schema.sql`, `channels.sql`), so no story could see it broken. The old
+  step read a whole stress run, which also had group-owned channels from
+  `groupChannel`; group ownership is the teams area's (A2) to check, and
+  GWSTART-003 shows only that a person's work is keyed to that person.
+- The second gateway gets a port of its own; everything else (data folder,
+  socket folder, owner token) is the running gateway's.
+- The old `namespaceLock` step ended with a turn on the running gateway; the
+  story reads groups instead and checks `/health` over TCP and the socket.
 - A namespace's `listen.json` names the gateway's port, its socket under
   `NESSA_SOCKET_DIR`, and the process that answers `/health` on both; the
   stories check all three before and after the second start.
@@ -63,7 +72,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: second-gateway-refused, running-gateway-kept
 - **GWSTART-002**: A gateway starting on chat stores from an older build starts with an empty chat folder at this build's version, its session records gone, and the chats made after it are kept; on stores from a newer build it refuses to start and the file keeps its version and rows.
   Required scenarios: older-store-reset, newer-store-refused
-- **GWSTART-003**: Every chat and every channel a gateway keeps names an organization and an owner that is a person or a group.
+- **GWSTART-003**: Every chat and every channel a person makes is kept under their organization and owned by them as a person.
   Required scenarios: chats-keyed-by-owner
 
 ## Plan

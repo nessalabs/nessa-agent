@@ -4,8 +4,6 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { metadataFile } from "../namespace.ts"
 import { channelRows, channelsFile, makeChannel, ownerRows } from "../stores.ts"
 
-const OWNER_KINDS = new Set(["person", "group"])
-
 export default story(
   {
     rule: "GWSTART-003",
@@ -15,16 +13,19 @@ export default story(
   },
   async ({ world, people }) => {
     const owner = await people.owner.client()
+    const { organizationId } = await owner.auth.session()
+    const expected = {
+      organization_id: organizationId,
+      owner_kind: "person",
+      owner_id: owner.productSession.principalId,
+    }
     for (let index = 0; index < 3; index += 1)
       await owner.conversation.create({ conversationId: randomUUID(), agent: "codex" })
-    const path = metadataFile(world.server.directory)
-    const owners = ownerRows(path, "conversations")
-    assert.ok(owners.length > 0, "the gateway holds the chats it made")
-    for (const row of owners)
-      assert.ok(
-        OWNER_KINDS.has(row.owner_kind) && row.organization_id && row.owner_id,
-        `a chat is owned by ${JSON.stringify(row)}`,
-      )
+    assert.deepEqual(
+      ownerRows(metadataFile(world.server.directory), "conversations"),
+      [expected],
+      "every chat a person makes is owned by that person in their organization",
+    )
     const requestId = randomUUID()
     await makeChannel(owner, requestId)
     const channels = channelsFile(world.server.directory)
@@ -33,10 +34,10 @@ export default story(
       1,
       "the gateway holds the channel it made",
     )
-    for (const row of ownerRows(channels, "channels"))
-      assert.ok(
-        OWNER_KINDS.has(row.owner_kind) && row.organization_id && row.owner_id,
-        `a channel is owned by ${JSON.stringify(row)}`,
-      )
+    assert.deepEqual(
+      ownerRows(channels, "channels"),
+      [expected],
+      "every channel a person makes is owned by that person in their organization",
+    )
   },
 )

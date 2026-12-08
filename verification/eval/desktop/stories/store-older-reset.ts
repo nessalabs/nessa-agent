@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story } from "../../src/index.ts"
 import { metadataFile } from "../namespace.ts"
@@ -8,11 +9,12 @@ import {
   channelRows,
   channelsFile,
   conversationRows,
-  exists,
   leftInFolder,
   makeChannel,
   schemaVersion,
-  sessionRecord,
+  markRecords,
+  markedRecords,
+  sessionRecords,
   writeAtVersion,
 } from "../stores.ts"
 
@@ -29,7 +31,8 @@ export default story(
     await makeChannel(await people.owner.client(), before)
     await world.faults.kill("gateway", "SIGTERM")
     const path = writeAtVersion(directory, "older", CURRENT_METADATA - 1)
-    const record = sessionRecord(directory)
+    assert.ok(existsSync(sessionRecords(directory)), "the gateway kept session records")
+    markRecords(sessionRecords(directory))
     const stray = leftInFolder(directory, "older-store.sqlite3")
     await world.server.restart()
     assert.equal(
@@ -43,13 +46,13 @@ export default story(
       "an older build's chats are not carried forward",
     )
     assert.equal(
-      exists(record),
+      markedRecords(sessionRecords(directory)),
       false,
-      "an older build's session record goes with its metadata",
+      "an older build's session records go with its metadata",
     )
-    assert.equal(exists(stray), false, "every file in the older folder goes")
+    assert.equal(existsSync(stray), false, "every file in the older folder goes")
     assert.equal(
-      exists(join(path, "..", "..", "conversations.reset")),
+      existsSync(join(path, "..", "..", "conversations.reset")),
       false,
       "nothing is left moved aside",
     )

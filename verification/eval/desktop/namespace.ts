@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { request } from "node:http"
-import { createServer } from "node:net"
 import { join } from "node:path"
 
 export type Listen = {
@@ -93,27 +92,10 @@ export async function assertNamesGateway(
   )
 }
 
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.once("error", reject)
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address()
-      server.close(() =>
-        typeof address === "object" && address
-          ? resolve(address.port)
-          : reject(new Error("no port")),
-      )
-    })
-  })
-}
-
 export function socketDirectory(name: string): string {
-  return join(tmpdir(), `nessa-eval-${name}-${process.pid}`)
-}
-
-export function removeSocketDirectory(path: string): void {
-  rmSync(path, { recursive: true, force: true })
+  const path = join(tmpdir(), `nessa-eval-${name}-${process.pid}`)
+  process.once("exit", () => rmSync(path, { recursive: true, force: true }))
+  return path
 }
 
 export function portOf(url: string): number {

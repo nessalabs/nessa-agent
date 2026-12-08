@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import type { NessaClient } from "@nessa/client"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -48,7 +48,12 @@ export function ownerRows(
   try {
     return database
       .prepare(`SELECT DISTINCT organization_id, owner_kind, owner_id FROM ${table}`)
-      .all() as { organization_id: string; owner_kind: string; owner_id: string }[]
+      .all()
+      .map((row) => ({ ...row })) as {
+      organization_id: string
+      owner_kind: string
+      owner_id: string
+    }[]
   } finally {
     database.close()
   }
@@ -76,15 +81,32 @@ export function writeAtVersion(
   return path
 }
 
-export function sessionRecord(directory: string): string {
-  const sessions = join(metadataFile(directory), "..", "sessions")
-  mkdirSync(sessions, { recursive: true, mode: 0o700 })
-  const record = join(sessions, "older-session")
-  writeFileSync(record, "older\n", { mode: 0o600 })
-  return record
+export function sessionRecords(directory: string): string {
+  return join(metadataFile(directory), "..", "sessions", "records.sqlite3")
 }
 
-export const exists = existsSync
+export function markRecords(path: string): void {
+  const database = new DatabaseSync(path)
+  try {
+    database.exec("CREATE TABLE eval_older_marker (x INTEGER)")
+  } finally {
+    database.close()
+  }
+}
+
+export function markedRecords(path: string): boolean {
+  if (!existsSync(path)) return false
+  const database = new DatabaseSync(path, { readOnly: true })
+  try {
+    return (
+      database
+        .prepare("SELECT 1 FROM sqlite_master WHERE name = 'eval_older_marker'")
+        .get() !== undefined
+    )
+  } finally {
+    database.close()
+  }
+}
 
 export function channelsFile(directory: string): string {
   return join(metadataFile(directory), "..", "channels.sqlite3")

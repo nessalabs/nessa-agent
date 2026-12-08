@@ -2931,7 +2931,9 @@ vault dialog blocking the main conversation click.
   accounts. A conversation an older build placed on another computer stays listed
   and readable, and a new message to it is refused `environment_not_configured`.
   _Check:_ the conversation stress `channel` step (no location question, no
-  placement in the listing) and `upgrade` step (the stranded conversation).
+  placement in the listing) and the eval story PLACE-001
+  (`verification/eval/desktop/stories/upgrade-older-places.ts`, the stranded
+  conversation).
 
 
 ## Background tasks

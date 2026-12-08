@@ -1,8 +1,3 @@
-/**
- * Finds the conversation metadata file under a gateway's data directory, for
- * the stress step `groupStoreOffline`. The older place records it once
- * wrote are now made by eval/desktop/places.ts (PLACE-001).
- */
 import { readdirSync } from "node:fs"
 import { join, sep } from "node:path"
 
