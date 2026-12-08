@@ -1,27 +1,51 @@
+use std::sync::OnceLock;
+
 use nessa_policy_table::{check, Change, Decision, Row};
 use nessa_protocol::product::generated::action_for_method;
 use serde_json::{json, Value};
 
-use super::{CedarOwnerPhonePolicyEvaluator, POLICIES, SCHEMA};
-use crate::application::{OwnerPhoneDecision, OwnerPhoneOperation};
+use super::{phone, CedarOwnerPhonePolicyEvaluator, POLICIES, SCHEMA};
+use crate::application::{OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyFacts};
+use crate::owner_phone_test_support::fixture;
 
 #[derive(Clone)]
 struct Ask {
     scenario: &'static str,
     operation: OwnerPhoneOperation<'static>,
     phone: Value,
-    organization: &'static str,
+    organization: Option<&'static str>,
+}
+
+struct Paired {
+    phone: Value,
+    gateway: String,
+    organization: String,
+}
+
+fn paired() -> &'static Paired {
+    static PAIRED: OnceLock<Paired> = OnceLock::new();
+    PAIRED.get_or_init(|| {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let paired = runtime.block_on(fixture());
+        Paired {
+            phone: phone(&OwnerPhonePolicyFacts {
+                gateway: &paired.gateway,
+                context: paired.session.context(),
+                purpose: &paired.purpose,
+                receiver: &paired.receiver,
+                operation: OwnerPhoneOperation::Linkage,
+            }),
+            gateway: paired.gateway.id().as_str().to_owned(),
+            organization: paired.gateway.organization_id().as_str().to_owned(),
+        }
+    })
 }
 
 fn linked() -> Value {
-    json!({
-        "owner": "ana", "organization": "org", "membership": "m1", "audience": "gw",
-        "credential": "phone", "purposeOwner": "ana", "purposeOrganization": "org",
-        "purposeMembership": "m1", "purposeAudience": "gw", "purposeCredential": "phone",
-        "purposeReceiver": "r1", "pairedEpoch": "1", "receiverId": "r1",
-        "receiverOwner": "ana", "receiverOrganization": "org", "receiverCredential": "phone",
-        "receiverActive": true, "receiverEpoch": "1"
-    })
+    paired().phone.clone()
 }
 
 fn with(changes: &[(&str, Value)]) -> Value {
@@ -37,7 +61,7 @@ fn ask(scenario: &'static str, operation: OwnerPhoneOperation<'static>) -> Ask {
         scenario,
         operation,
         phone: linked(),
-        organization: "org",
+        organization: None,
     }
 }
 
@@ -58,6 +82,58 @@ fn method(
 fn published(scenario: &'static str, name: &'static str) -> Ask {
     method(scenario, name, action_for_method(name))
 }
+
+const CHAT_METHODS: [&str; 31] = [
+    "conversation.create",
+    "conversation.read",
+    "conversation.list",
+    "conversation.observe",
+    "conversation.send",
+    "conversation.steer",
+    "conversation.remove",
+    "conversation.stop",
+    "conversation.receipt",
+    "conversation.message",
+    "conversation.messageStatus",
+    "conversation.answer",
+    "conversation.permissionReview",
+    "conversation.answerQuestion",
+    "conversation.questionReview",
+    "conversation.cancel",
+    "conversation.close",
+    "conversation.archive",
+    "conversation.unarchive",
+    "conversation.delete",
+    "conversation.rename",
+    "conversation.reorder",
+    "conversation.subscribe",
+    "conversation.subscribeList",
+    "conversation.subscribeEvents",
+    "conversation.peek",
+    "conversation.readEarlier",
+    "conversation.unsubscribe",
+    "attachment.begin",
+    "attachment.write",
+    "channel.list",
+];
+
+const READ_METHODS: [&str; 6] = [
+    "conversation.recordsHead",
+    "conversation.recordsPage",
+    "conversation.catalogueHead",
+    "conversation.catalogueManifest",
+    "conversation.catalogueResolve",
+    "artifact.read",
+];
+
+const SESSION_AND_AGENTS: [&str; 6] = [
+    "auth.session",
+    "server.health",
+    "server.reach",
+    "agents.list",
+    "agents.subscribe",
+    "agents.unsubscribe",
+];
 
 fn rows() -> Vec<Row<Ask>> {
     use Decision::{Allow, Deny};
@@ -108,26 +184,19 @@ fn rows() -> Vec<Row<Ask>> {
         rows.push((
             Ask {
                 scenario: "foreign-organization",
-                organization: "elsewhere",
+                organization: Some("elsewhere"),
                 ..each
             },
             Deny,
         ));
     }
-    for name in [
-        "conversation.send",
-        "conversation.create",
-        "attachment.write",
-        "conversation.answer",
-        "conversation.subscribe",
-        "channel.list",
-    ] {
+    for name in CHAT_METHODS {
         rows.push((published("chat-methods", name), Allow));
     }
-    for name in ["conversation.recordsPage", "artifact.read"] {
+    for name in READ_METHODS {
         rows.push((published("read-methods", name), Allow));
     }
-    for name in ["auth.session", "agents.list", "server.health"] {
+    for name in SESSION_AND_AGENTS {
         rows.push((published("session-and-agents", name), Allow));
     }
     for name in ["channel.create", "apps.install", "apps.installed"] {
@@ -139,6 +208,7 @@ fn rows() -> Vec<Row<Ask>> {
         ("conversation.send", Some("server.read")),
         ("conversation.send", None),
         ("agents.list", Some("conversation.write")),
+        ("channel.list", Some("server.read")),
         ("auth.session", Some("server.read")),
     ] {
         rows.push((
@@ -176,12 +246,11 @@ fn rows() -> Vec<Row<Ask>> {
 
 fn decide(bundle: &CedarOwnerPhonePolicyEvaluator, row: &Row<Ask>) -> Decision {
     let ask = &row.request;
-    let credential = ask.phone["credential"].as_str().unwrap();
+    let paired = paired();
     match bundle.decide(
-        credential,
         ask.phone.clone(),
-        "gw",
-        ask.organization,
+        &paired.gateway,
+        ask.organization.unwrap_or(&paired.organization),
         ask.operation,
     ) {
         Ok(OwnerPhoneDecision::Allow { .. }) => Decision::Allow,
@@ -271,7 +340,28 @@ fn every_owner_phone_mutant_but_the_standing_remember_forbid_breaks_a_row() {
         "{:?}",
         report.original_failures
     );
-    assert!(report.invalid().is_empty(), "{:?}", report.invalid());
+    let invalid: Vec<_> = report
+        .invalid()
+        .iter()
+        .map(|mutant| (mutant.policy.as_str(), mutant.change.clone()))
+        .collect();
+    let guard = |policy, operand: &str| (policy, Change::OperandDropped(0, operand.to_owned()));
+    let method = "context has method";
+    let published = "context has publishedAction";
+    assert_eq!(
+        invalid,
+        [
+            guard("owner-phone.chat-methods", method),
+            guard("owner-phone.chat-methods", published),
+            guard("owner-phone.channel-list", method),
+            guard("owner-phone.channel-list", published),
+            guard("owner-phone.native-read-methods", method),
+            guard("owner-phone.native-read-methods", published),
+            guard("owner-phone.current-session", method),
+            guard("owner-phone.configured-runtimes", method),
+            guard("owner-phone.configured-runtimes", published),
+        ]
+    );
     let survivors: Vec<_> = report
         .survivors()
         .iter()

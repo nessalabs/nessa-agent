@@ -1,8 +1,11 @@
-use nessa_policy_table::{check, Change, Decision, Row};
+use nessa_policy_table::{check, Change, Row};
 
 use super::super::bundle::{Bundle, POLICY_FILES, SCHEMA};
 use super::CedarAppCallPolicyEvaluator;
-use crate::application::{AppCallPolicyEvaluator, AppQuestion, ToolDecision, UnreviewedMessage};
+use crate::application::{
+    admit_app_question, message_skips_review, AppQuestion, UnreviewedMessage,
+};
+use crate::mcp_servers::domain::AppRefusal;
 
 const APPS: &str = include_str!("../../src/infrastructure/tool_policy/cedar/apps.cedar");
 
@@ -13,34 +16,60 @@ enum Ask {
     Message(&'static str, &'static str, bool),
 }
 
-fn rows() -> Vec<Row<Ask>> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    Admitted,
+    Refused(AppRefusal),
+    Unreviewed,
+    Reviewed,
+}
+
+fn rows() -> Vec<Row<Ask, Answer>> {
+    use Answer::{Admitted, Refused, Reviewed, Unreviewed};
+    use AppRefusal::{ServerMismatch, ToolNotForApp};
     use Ask::{Call, Message, Reach};
-    use Decision::{Allow, Deny};
     let table = [
-        ("own-server", Reach("own"), Allow),
-        ("own-server", Call("own", true), Allow),
-        ("other-server-refused", Reach("other"), Deny),
-        ("other-server-refused", Call("other", true), Deny),
-        ("other-server-refused", Call("other", false), Deny),
-        ("hidden-tool-refused", Call("own", false), Deny),
+        ("own-server", Reach("own"), Admitted),
+        ("own-server", Call("own", true), Admitted),
+        (
+            "other-server-refused",
+            Reach("other"),
+            Refused(ServerMismatch),
+        ),
+        (
+            "other-server-refused",
+            Call("other", true),
+            Refused(ServerMismatch),
+        ),
+        (
+            "other-server-refused",
+            Call("other", false),
+            Refused(ServerMismatch),
+        ),
+        (
+            "hidden-tool-refused",
+            Call("own", false),
+            Refused(ToolNotForApp),
+        ),
         (
             "unasked-with-full-access",
             Message("own", "full", false),
-            Allow,
+            Unreviewed,
         ),
         (
             "unasked-when-always-allowed",
             Message("own", "ask", true),
-            Allow,
+            Unreviewed,
         ),
         (
             "unasked-when-always-allowed",
             Message("own", "auto", true),
-            Allow,
+            Unreviewed,
         ),
-        ("asked-otherwise", Message("own", "ask", false), Deny),
-        ("asked-otherwise", Message("own", "auto", false), Deny),
-        ("asked-otherwise", Message("other", "full", true), Deny),
+        ("asked-otherwise", Message("own", "ask", false), Reviewed),
+        ("asked-otherwise", Message("own", "auto", false), Reviewed),
+        ("asked-otherwise", Message("other", "full", false), Reviewed),
+        ("asked-otherwise", Message("other", "ask", true), Reviewed),
     ];
     table
         .into_iter()
@@ -59,29 +88,30 @@ fn build(
     Bundle::from_sources(SCHEMA, &files).map(CedarAppCallPolicyEvaluator::with_bundle)
 }
 
-fn decide(evaluator: &CedarAppCallPolicyEvaluator, row: &Row<Ask>) -> Decision {
-    let decision = match row.request {
-        Ask::Reach(server) => evaluator.evaluate("own", AppQuestion::Reach { server }),
-        Ask::Call(server, visible_to_app) => evaluator.evaluate(
-            "own",
-            AppQuestion::CallTool {
-                server,
-                tool: "draw",
-                visible_to_app,
-            },
-        ),
-        Ask::Message(server, approval_mode, trusted_app) => evaluator.message_unreviewed(
-            "own",
-            UnreviewedMessage {
+fn decide(evaluator: &CedarAppCallPolicyEvaluator, row: &Row<Ask, Answer>) -> Answer {
+    let question = match row.request {
+        Ask::Reach(server) => AppQuestion::Reach { server },
+        Ask::Call(server, visible_to_app) => AppQuestion::CallTool {
+            server,
+            tool: "draw",
+            visible_to_app,
+        },
+        Ask::Message(server, approval_mode, trusted_app) => {
+            let message = UnreviewedMessage {
                 server,
                 approval_mode,
                 trusted_app,
-            },
-        ),
+            };
+            return if message_skips_review(evaluator, "own", message) {
+                Answer::Unreviewed
+            } else {
+                Answer::Reviewed
+            };
+        }
     };
-    match decision.unwrap() {
-        ToolDecision::Allow { .. } => Decision::Allow,
-        ToolDecision::Refuse { .. } => Decision::Deny,
+    match admit_app_question(evaluator, "own", question) {
+        Ok(_) => Answer::Admitted,
+        Err(refusal) => Answer::Refused(refusal),
     }
 }
 
@@ -128,7 +158,7 @@ fn spec_mcpapp_002_asked_otherwise() {
 }
 
 #[test]
-fn every_apps_mutant_but_the_guard_forbids_breaks_a_row() {
+fn every_apps_mutant_but_those_a_forbid_masks_breaks_a_row() {
     assert_eq!(POLICY_FILES.iter().filter(|file| **file == APPS).count(), 1);
     let report = check(APPS, build, &rows(), decide);
     assert!(report.unnamed.is_empty(), "{:?}", report.unnamed);
@@ -148,7 +178,10 @@ fn every_apps_mutant_but_the_guard_forbids_breaks_a_row() {
         [
             ("app.own_server", Change::ConditionDropped(0)),
             ("app.other_server", Change::Dropped),
-            ("app.other_server_tool", Change::Dropped),
+            (
+                "app.visible_tool",
+                Change::OperandDropped(0, "resource.server == principal.server".to_owned())
+            ),
         ]
     );
 }

@@ -108,8 +108,20 @@ fn decide(bundle: &CedarAppDesktopPolicy, row: &Row<Ask>) -> Decision {
         asks: &ask.asks,
         grants: ask.grants.as_ref(),
     };
-    let target = if ask.on_other_app { "other" } else { "notes" };
-    match bundle.ask_of(&facts("notes"), ask.action, &facts(target)) {
+    let answer = if ask.on_other_app {
+        let (app, entity) = CedarAppDesktopPolicy::app(&facts("notes")).unwrap();
+        let (other, other_entity) = CedarAppDesktopPolicy::app(&facts("other")).unwrap();
+        bundle.authorize(
+            &facts("notes"),
+            ask.action,
+            app,
+            other,
+            [entity, other_entity],
+        )
+    } else {
+        bundle.ask(&facts("notes"), ask.action)
+    };
+    match answer {
         Some(DesktopDecision::Allow) => Decision::Allow,
         Some(DesktopDecision::Deny) => Decision::Deny,
         None => panic!("{} could not be evaluated", row.name),

@@ -7,7 +7,7 @@ mod source;
 use std::fmt;
 use std::ops::Range;
 
-pub use source::{policies, Condition, ConditionKind, Effect, Policy};
+pub use source::{policies, Condition, ConditionKind, Effect, Part, Policy};
 
 /// What a policy set answers for a request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -18,20 +18,23 @@ pub enum Decision {
     Deny,
 }
 
-/// One named request and the decision the table expects for it.
+/// One named request and the answer the table expects for it. The answer
+/// is what the product reads from the decision: [`Decision`] where it reads
+/// only allow or deny, or the caller's own type where it reads more, such
+/// as which rule refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Row<T> {
+pub struct Row<T, D = Decision> {
     /// The row's name in reports.
     pub name: String,
     /// What the caller's evaluator reads to decide the row.
     pub request: T,
-    /// The decision the row expects.
-    pub expected: Decision,
+    /// The answer the row expects.
+    pub expected: D,
 }
 
-impl<T> Row<T> {
+impl<T, D> Row<T, D> {
     /// A row named `name` expecting `expected` for `request`.
-    pub fn new(name: impl Into<String>, request: T, expected: Decision) -> Self {
+    pub fn new(name: impl Into<String>, request: T, expected: D) -> Self {
         Self {
             name: name.into(),
             request,
@@ -49,6 +52,12 @@ pub enum Change {
     Flipped,
     /// The policy's condition at this index is removed.
     ConditionDropped(usize),
+    /// One top-level operand, given by its text, is removed from the
+    /// condition at this index.
+    OperandDropped(usize, String),
+    /// One string member, given by its value, is removed from a set literal
+    /// in the condition at this index.
+    MemberDropped(usize, String),
 }
 
 /// A policy file with one policy changed.
@@ -69,6 +78,16 @@ impl fmt::Display for Mutant {
             Change::Flipped => write!(f, "{} flipped", self.policy),
             Change::ConditionDropped(index) => {
                 write!(f, "{} without condition {index}", self.policy)
+            }
+            Change::OperandDropped(index, ref operand) => {
+                write!(
+                    f,
+                    "{} without `{operand}` in condition {index}",
+                    self.policy
+                )
+            }
+            Change::MemberDropped(index, ref member) => {
+                write!(f, "{} without {member:?} in condition {index}", self.policy)
             }
         }
     }
@@ -96,6 +115,22 @@ pub fn mutants(src: &str) -> Vec<Mutant> {
                 Change::ConditionDropped(index),
                 splice(src, &condition.span, ""),
             ));
+            for operand in &condition.operands {
+                let text = src[operand.text.clone()]
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                found.push(mutant(
+                    Change::OperandDropped(index, text),
+                    splice(src, &operand.cut, ""),
+                ));
+            }
+            for member in &condition.members {
+                found.push(mutant(
+                    Change::MemberDropped(index, source::unquote(&src[member.text.clone()])),
+                    splice(src, &member.cut, ""),
+                ));
+            }
         }
     }
     found
@@ -202,11 +237,11 @@ impl Report {
 }
 
 /// Runs `rows` on `src` and on each of its mutants, and reports which mutants the rows catch.
-pub fn check<E, Err: fmt::Debug, T>(
+pub fn check<E, Err: fmt::Debug, T, D: PartialEq + fmt::Debug>(
     src: &str,
     build: impl Fn(&str) -> Result<E, Err>,
-    rows: &[Row<T>],
-    decide: impl Fn(&E, &Row<T>) -> Decision,
+    rows: &[Row<T, D>],
+    decide: impl Fn(&E, &Row<T, D>) -> D,
 ) -> Report {
     let mut report = Report {
         unnamed: policies(src)

@@ -71,24 +71,8 @@ impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
         &self,
         facts: OwnerPhonePolicyFacts<'_>,
     ) -> Result<OwnerPhoneDecision, AccessError> {
-        let context = facts.context;
-        let purpose = facts.purpose;
-        let receiver = facts.receiver;
-        let phone = serde_json::json!({
-            "owner":context.principal_id().as_str(), "organization":context.organization_id().as_str(),
-            "membership":context.membership_id().as_str(), "audience":context.audience_id().as_str(),
-            "credential":context.credential_id().as_str(),
-            "purposeOwner":purpose.owner().as_str(), "purposeOrganization":purpose.organization().as_str(),
-            "purposeMembership":purpose.membership().as_str(), "purposeAudience":purpose.audience().as_str(),
-            "purposeCredential":purpose.credential().as_str(), "purposeReceiver":purpose.receiver().as_str(),
-            "pairedEpoch":purpose.paired_epoch().to_string(),
-            "receiverId":receiver.receiver_id, "receiverOwner":receiver.owner_id.as_str(),
-            "receiverOrganization":receiver.organization_id.as_str(), "receiverCredential":receiver.credential_id.as_str(),
-            "receiverActive":receiver.active, "receiverEpoch":receiver.access_epoch.to_string()
-        });
         self.decide(
-            context.credential_id().as_str(),
-            phone,
+            phone(&facts),
             facts.gateway.id().as_str(),
             facts.gateway.organization_id().as_str(),
             facts.operation,
@@ -96,16 +80,37 @@ impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
     }
 }
 
+fn phone(facts: &OwnerPhonePolicyFacts<'_>) -> serde_json::Value {
+    let context = facts.context;
+    let purpose = facts.purpose;
+    let receiver = facts.receiver;
+    serde_json::json!({
+        "owner":context.principal_id().as_str(), "organization":context.organization_id().as_str(),
+        "membership":context.membership_id().as_str(), "audience":context.audience_id().as_str(),
+        "credential":context.credential_id().as_str(),
+        "purposeOwner":purpose.owner().as_str(), "purposeOrganization":purpose.organization().as_str(),
+        "purposeMembership":purpose.membership().as_str(), "purposeAudience":purpose.audience().as_str(),
+        "purposeCredential":purpose.credential().as_str(), "purposeReceiver":purpose.receiver().as_str(),
+        "pairedEpoch":purpose.paired_epoch().to_string(),
+        "receiverId":receiver.receiver_id, "receiverOwner":receiver.owner_id.as_str(),
+        "receiverOrganization":receiver.organization_id.as_str(), "receiverCredential":receiver.credential_id.as_str(),
+        "receiverActive":receiver.active, "receiverEpoch":receiver.access_epoch.to_string()
+    })
+}
+
 impl CedarOwnerPhonePolicyEvaluator {
     fn decide(
         &self,
-        credential: &str,
         phone: serde_json::Value,
         gateway: &str,
         organization: &str,
         operation: OwnerPhoneOperation<'_>,
     ) -> Result<OwnerPhoneDecision, AccessError> {
-        let principal = uid("NessaPhone::Phone", credential)?;
+        let credential = phone["credential"]
+            .as_str()
+            .ok_or(AccessError::Unavailable)?
+            .to_owned();
+        let principal = uid("NessaPhone::Phone", &credential)?;
         let scope = uid("NessaPhone::Scope", gateway)?;
         let (action_name, request_context) = match operation {
             OwnerPhoneOperation::Linkage => ("phone.context", serde_json::json!({})),

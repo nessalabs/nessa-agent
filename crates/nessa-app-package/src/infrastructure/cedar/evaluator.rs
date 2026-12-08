@@ -49,7 +49,8 @@ impl CedarAppDesktopPolicy {
     }
 
     fn ask(&self, facts: &DesktopFacts<'_>, action: DesktopAction) -> Option<DesktopDecision> {
-        self.ask_of(facts, action, facts)
+        let (app, entity) = Self::app(facts)?;
+        self.authorize(facts, action, app.clone(), app, [entity])
     }
 
     fn app(facts: &DesktopFacts<'_>) -> Option<(EntityUid, Entity)> {
@@ -84,19 +85,15 @@ impl CedarAppDesktopPolicy {
         Some((app, entity))
     }
 
-    fn ask_of(
+    fn authorize<const N: usize>(
         &self,
         facts: &DesktopFacts<'_>,
         action: DesktopAction,
-        resource: &DesktopFacts<'_>,
+        app: EntityUid,
+        target: EntityUid,
+        entities: [Entity; N],
     ) -> Option<DesktopDecision> {
-        let (app, entity) = Self::app(facts)?;
-        let (target, target_entity) = Self::app(resource)?;
-        let entities = if target == app {
-            Entities::from_entities([entity], Some(&self.schema)).ok()?
-        } else {
-            Entities::from_entities([entity, target_entity], Some(&self.schema)).ok()?
-        };
+        let entities = Entities::from_entities(entities, Some(&self.schema)).ok()?;
         let name = action.as_str();
         let action = EntityUid::from_type_name_and_id(
             EntityTypeName::from_str("NessaApp::Action").ok()?,
