@@ -55,7 +55,7 @@ function unreapedIn(group: number): number {
 }
 
 test(
-  "a group whose only process left is unreaped reads as ended",
+  "an unreaped process is not counted as a member of its group",
   { skip: process.platform !== "linux" },
   async () => {
     const processes = systemProcesses()

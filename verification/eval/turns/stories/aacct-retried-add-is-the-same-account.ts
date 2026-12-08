@@ -23,7 +23,7 @@ export default story(
     const late = await accounts.add("codex", "Home", "folder", attempt)
     assert.equal(late.id, first.id, "a retry after a rename made another account")
     assert.equal(late.label, "Personal", "a retry after a rename undid the rename")
-    await assert.rejects(accounts.add("codex", "Elsewhere", "folder", attempt), {
+    await assert.rejects(accounts.add("codex", "Personal", "folder", attempt), {
       code: "invalid_request",
     })
     const codex = (await accounts.list()).accounts.filter((row) => row.agent === "codex")

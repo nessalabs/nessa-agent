@@ -30,8 +30,11 @@ const directories = (path: string) =>
 function folders(namespace: string): readonly RecordRow<AccountFolder>[] {
   const root = join(store(namespace), "accounts")
   return directories(root).flatMap((agent) =>
-    directories(join(root, agent.name)).map((account) => {
+    directories(join(root, agent.name)).flatMap((account) => {
       const path = join(root, agent.name, account.name)
+      const found = statSync(path, { throwIfNoEntry: false })
+      if (found === undefined) return []
+      const mode = found.mode & 0o777
       return {
         record: ACCOUNT_FOLDERS,
         key: [agent.name, account.name],
@@ -39,7 +42,7 @@ function folders(namespace: string): readonly RecordRow<AccountFolder>[] {
           agent: agent.name,
           id: account.name,
           path,
-          mode: statSync(path).mode & 0o777,
+          mode,
         },
       }
     }),

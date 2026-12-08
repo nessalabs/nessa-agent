@@ -35,5 +35,6 @@ export async function waitFor<T>(
     last = { value }
     if (abort.aborted) throw stopped()
     await timer.sleep(LOOK_MS, abort)
+    if (abort.aborted) throw stopped()
   }
 }

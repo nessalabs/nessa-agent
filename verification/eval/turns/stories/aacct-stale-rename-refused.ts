@@ -27,12 +27,17 @@ export default story(
 
     const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
     assert.equal(key.keySet, false, "a new API key account says it has a key")
+    const keyRenamed = await accounts.rename("claude", key.id, "Team key", key.revision)
     await assert.rejects(
-      accounts.setKey("claude", key.id, "sk-stale", key.revision - 1, randomUUID()),
+      accounts.setKey("claude", key.id, "sk-stale", key.revision, randomUUID()),
       { code: "revision_conflict" },
     )
     const kept = (await accounts.list()).accounts.find((one) => one.id === key.id)
-    assert.equal(kept?.revision, key.revision, "a stale key change moved the revision")
+    assert.equal(
+      kept?.revision,
+      keyRenamed.revision,
+      "a stale key change moved the revision",
+    )
     assert.equal(kept?.keySet, false, "a stale key change set a key")
   },
 )

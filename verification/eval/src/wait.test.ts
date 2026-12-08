@@ -43,14 +43,18 @@ test("a read that never answers stops at the abort", async () => {
 
 test("a long last read is shortened in the message", async () => {
   const abort = new AbortController()
-  abort.abort()
+  let reads = 0
   await assert.rejects(
     waitFor(
-      () => "x".repeat(5_000),
+      () => {
+        reads += 1
+        if (reads === 2) abort.abort()
+        return "x".repeat(5_000)
+      },
       () => false,
       abort.signal,
       "long",
     ),
-    (error: Error) => error.message.length < 500,
+    (error: Error) => error.message.includes("x…") && error.message.length < 500,
   )
 })
