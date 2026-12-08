@@ -52,7 +52,6 @@ import {
 import type { TerminalEntry } from "../../model/terminal"
 import {
   channelOf,
-  channelRuns,
   channelStartsOn,
   draftOf,
   keptDraftIn,
@@ -405,19 +404,16 @@ function draftChannel(state: WorkspaceState): string | undefined {
 /**
  * Where a new session starts and on what: `channelId` if the window has it,
  * else where a new session goes (`draftChannel`); `model` when one was
- * picked and the channel's gateway runs its agent (`channelRuns`), else
- * none, and the draft follows its channel's (`draftModel`). None when there
- * is no channel or no model to start on — a new session runs on a model,
- * and with none, none starts.
+ * picked, else none, and the draft follows its channel's (`draftModel`).
+ * None when there is no channel or no model to start on — a new session
+ * runs on a model, and with none, none starts.
  */
 export function draftHome(
   state: WorkspaceState,
-  { channelId, model: given }: { channelId?: string; model?: ModelRef },
+  { channelId, model }: { channelId?: string; model?: ModelRef },
 ): { channelId: string; model?: ModelRef } | undefined {
   const home = channelId && channelOf(state, channelId) ? channelId : draftChannel(state)
-  if (!home) return undefined
-  const model = given && channelRuns(state, home, given) ? given : undefined
-  if (!(model ?? channelStartsOn(state, home))) return undefined
+  if (!home || !(model ?? channelStartsOn(state, home))) return undefined
   return model ? { channelId: home, model } : { channelId: home }
 }
 
