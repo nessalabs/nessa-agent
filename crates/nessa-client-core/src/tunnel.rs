@@ -75,7 +75,7 @@ where
     let outbound = async {
         let mut buffer = vec![0u8; TUNNEL_CHUNK];
         let mut ping =
-            tokio::time::interval_at(nessa_timer::clock::now() + TUNNEL_PING, TUNNEL_PING);
+            nessa_timer::clock::interval_at(nessa_timer::clock::now() + TUNNEL_PING, TUNNEL_PING);
         loop {
             tokio::select! {
                 read = from_socket.read(&mut buffer) => match read {
@@ -111,7 +111,7 @@ where
 /// (another local process racing for the port) is dropped, so nothing but
 /// this process can be on the other end.
 pub async fn loopback_pair(timeout: Duration) -> IoResult<(TcpStream, std::net::TcpStream)> {
-    tokio::time::timeout(timeout, async {
+    nessa_timer::clock::timeout(timeout, async {
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).await?;
         let connected = TcpStream::connect(listener.local_addr()?).await?;
         let ours = connected.local_addr()?;
@@ -165,7 +165,7 @@ pub fn dial(
             };
             runtime.block_on(async move {
                 let left = deadline.saturating_duration_since(nessa_timer::clock::os::now());
-                let joined = tokio::time::timeout(left, open(&address, secret)).await;
+                let joined = nessa_timer::clock::timeout(left, open(&address, secret)).await;
                 let (websocket, ours, theirs) = match joined {
                     Ok(Ok(joined)) => joined,
                     Ok(Err(error)) => {
