@@ -217,10 +217,10 @@ pub(super) async fn dispatch(
             };
             tokio::task::spawn_blocking(move || {
                 let marked = accounts.remove(&caller, agent, &account, params.expected_revision)?;
-                let view = accounts.view(&caller, marked)?;
                 let finishing = accounts.clone();
+                let removed = account.clone();
                 std::mem::drop(tokio::task::spawn_blocking(move || {
-                    if let Err(error) = finishing.finish_removal(agent, &account) {
+                    if let Err(error) = finishing.finish_removal(agent, &removed) {
                         tracing::warn!(
                             agent = agent.name(),
                             ?error,
@@ -228,6 +228,7 @@ pub(super) async fn dispatch(
                         );
                     }
                 }));
+                let view = accounts.view(&caller, marked)?;
                 Ok(serde_json::to_value(wire(&view.account, view.is_default)))
             })
             .await

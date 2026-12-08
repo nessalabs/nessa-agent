@@ -21,7 +21,10 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// How many looks a sign-out gets before it is ended: one minute.
 const LOOKS: u32 = 600;
 
-/// The sign-out runner on this machine.
+/// The sign-out runner on this machine. Only where an account lease names
+/// a process group the gateway can watch (unix): elsewhere a sign-out
+/// helper could outlive its leader unseen and still use the folder the
+/// removal then deletes, so it is not run and the removal records it failed.
 pub struct ProcessAccountSignOut;
 
 impl AccountSignOut for ProcessAccountSignOut {
@@ -30,6 +33,13 @@ impl AccountSignOut for ProcessAccountSignOut {
         command: &SignOutCommand,
         lease: &mut dyn OpeningLease,
     ) -> Result<(), SignOutFailed> {
+        if cfg!(not(unix)) {
+            tracing::warn!(
+                "an account's sign-out is not run on this platform: the gateway cannot \
+                 keep the folder until every process the sign-out starts has ended"
+            );
+            return Err(SignOutFailed);
+        }
         let mut process = Command::new(&command.program);
         process
             .args(&command.args)

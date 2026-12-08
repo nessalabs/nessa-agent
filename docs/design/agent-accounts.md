@@ -572,7 +572,12 @@ steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
   (`LaunchFacts::terminal_sign_out`: `codex logout`, `claude auth logout`)
   on the account's folder, every login variable removed, in its own process
   group named to the lease, ended after a minute. An API key account, or an
-  agent with no installed program, has nothing to sign out (`skipped`).
+  agent with no installed program, has nothing to sign out (`skipped`). On
+  Windows, where a lease names no process group the gateway can watch, the
+  sign-out is not run and is recorded `failed` (#1965).
+- The removal then waits again for a sole logout lease, so a sign-out whose
+  group may outlive it (its record kept) holds the folder until that group
+  is gone.
 - Then, under the change lock, the folder, the account's key and the row go;
   the `removed` change record keeps how the logout ended (`done`, `failed`,
   `skipped`), since the answer was sent before it ran. The removed account's
