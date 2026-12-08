@@ -303,10 +303,7 @@ export function keepsDocumentation(path, text) {
   const crate = /^(crates\/[^/]+|src-tauri)\//.exec(normalized)
   if (!crate) return false
   const root = crate[1]
-  if (
-    deniesMissingDocs(`${root}/src/lib.rs`) ||
-    deniesMissingDocs(`${root}/src/main.rs`)
-  )
+  if (deniesMissingDocs(`${root}/src/lib.rs`) || deniesMissingDocs(`${root}/src/main.rs`))
     return true
   const stop = `${root}/src`
   let dir = normalized.slice(0, normalized.lastIndexOf("/"))
