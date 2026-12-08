@@ -59,7 +59,7 @@ Passed on macOS:
 - `pnpm auth:e2e`: real binary and SDK/CLI bootstrap, issue/retry, changed-request
   rejection, admin escalation rejection, optional expiry and no-expiry access, denial,
   idle revocation/expiry, restart, recovery, and rejection of legacy/pre-auth RPCs.
-- `pnpm server:smoke`: authenticated product connection and health request.
+- `pnpm eval --only TURN-013`: authenticated product connection and health request, before and after a gateway restart.
 - 137 TypeScript tests, typechecks, Rust Clippy, architecture and protocol checks.
 - Native surface credential loading test and frontend production build.
 - Deterministic socket backpressure and revocation-at-admission regressions prove

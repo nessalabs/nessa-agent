@@ -1,0 +1,30 @@
+{
+  "family": "smoke-connect",
+  "deleted": ["scripts/smoke-connect.mjs"],
+  "asserts": [
+    {
+      "at": "scripts/smoke-connect.mjs:40",
+      "says": "local smoke bootstrap failed (auth init --local)",
+      "maps": {
+        "dropped": "the world provisions the owner for every local world (src/gateway.ts provisionOwner) and fails its start when that fails"
+      }
+    },
+    {
+      "at": "scripts/smoke-connect.mjs:53",
+      "says": "server did not become healthy",
+      "maps": {
+        "dropped": "the world's ready check waits for /health on every local world; EVALWORLD-001|gateway-health-read reads it"
+      }
+    },
+    {
+      "at": "scripts/smoke-connect.mjs:69",
+      "says": "an owner NessaClient connects over the product profile",
+      "maps": { "rule": "TURN-013", "scenario": "owner-client-connects" }
+    },
+    {
+      "at": "scripts/smoke-connect.mjs:81",
+      "says": "server.health answers ok with runtimeStatus ready",
+      "maps": { "rule": "TURN-013", "scenario": "owner-client-connects" }
+    }
+  ]
+}
