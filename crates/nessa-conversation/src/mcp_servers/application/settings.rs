@@ -560,7 +560,8 @@ impl Admissions {
     /// Once none is running, or `bound` has passed.
     async fn drained(&self, bound: Duration) -> Result<(), Unfinished> {
         let mut state = self.0.subscribe();
-        let drained = tokio::time::timeout(bound, state.wait_for(|state| state.running == 0)).await;
+        let drained =
+            nessa_timer::clock::timeout(bound, state.wait_for(|state| state.running == 0)).await;
         match drained {
             Ok(_) => Ok(()),
             Err(_) => Err(Unfinished {

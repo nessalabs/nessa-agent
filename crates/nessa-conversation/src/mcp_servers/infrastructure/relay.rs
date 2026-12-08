@@ -340,7 +340,7 @@ impl Relay {
         let (input, mut output) = tokio::io::split(connection);
         let mut input = BufReader::new(input);
         let Ok(Some(hello)) =
-            tokio::time::timeout(HELLO_TIMEOUT, read_line::<Hello>(&mut input)).await
+            nessa_timer::clock::timeout(HELLO_TIMEOUT, read_line::<Hello>(&mut input)).await
         else {
             tracing::warn!("an MCP stand-in sent no readable hello in time; closed");
             return;

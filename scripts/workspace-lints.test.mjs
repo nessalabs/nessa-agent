@@ -126,7 +126,6 @@ const PROCESS_ADAPTERS = [
  * code the port.
  */
 const BURN_DOWN = {
-  "crates/nessa-conversation/src/application/mod.rs": ["disallowed_methods"],
   "crates/nessa-gateway/src/core/self_restart.rs": ["disallowed_types"],
   "src-tauri/src/app_launchers.rs": ["disallowed_types"],
   "src-tauri/src/attachments/content_type/linux.rs": ["disallowed_types"],

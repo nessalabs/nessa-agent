@@ -394,7 +394,7 @@ impl ConversationService {
     /// has recorded its last step: whether they all did.
     pub(super) async fn app_calls_finished(&self, budget: std::time::Duration) -> bool {
         let all = u32::try_from(MAX_APP_CALLS).expect("a small bound");
-        tokio::time::timeout(budget, self.inner.app_calls.acquire_many(all))
+        nessa_timer::clock::timeout(budget, self.inner.app_calls.acquire_many(all))
             .await
             .is_ok_and(|permits| permits.is_ok())
     }
