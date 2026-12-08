@@ -129,7 +129,7 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
     }
     if (error instanceof NotReachedError)
       return {
-        result: { status: "notReached", missing: error.missing },
+        result: notReachedResult(error),
         value: undefined,
       }
     if (error instanceof WorldStartError)
@@ -160,11 +160,11 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
   }
   let value: T | undefined
   let failure: unknown
-  let notReached: readonly Capability[] | undefined
+  let notReached: NotReachedError | undefined
   try {
     value = await untilAborted(run.body(context), run.abort)
   } catch (error) {
-    if (error instanceof NotReachedError) notReached = error.missing
+    if (error instanceof NotReachedError) notReached = error
     else failure = error
   }
   const report = await world.stop()
@@ -186,8 +186,7 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
       },
       value,
     }
-  if (notReached !== undefined)
-    return { result: { status: "notReached", missing: notReached }, value }
+  if (notReached !== undefined) return { result: notReachedResult(notReached), value }
   return { result: { status: "passed" }, value }
 }
 
@@ -211,4 +210,10 @@ export async function runStory(check: Story, options: CheckRun): Promise<CheckRe
     body: (context) => check.run(context),
   })
   return outcome.result
+}
+
+function notReachedResult(error: NotReachedError) {
+  return error.reason === undefined
+    ? { status: "notReached" as const, missing: error.missing }
+    : { status: "notReached" as const, missing: error.missing, reason: error.reason }
 }

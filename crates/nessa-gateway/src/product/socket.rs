@@ -60,7 +60,7 @@ use nessa_protocol::protocol::{
     health_check_message, unique_envelope, EventFrame, OutgoingMessage, RequestFrame,
     ResponseFrame, MAX_PAYLOAD_BYTES,
 };
-use nessa_timer::clock::{interval, timeout, timeout_at, Instant};
+use nessa_timer::clock::{interval, timeout, timeout_at, Elapsed, Instant};
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
 use std::future::{poll_fn, Future};
@@ -70,7 +70,6 @@ use std::task::Poll;
 use std::time::Duration;
 use tokio::sync::mpsc::Receiver;
 use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
-use tokio::time::error::Elapsed;
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 

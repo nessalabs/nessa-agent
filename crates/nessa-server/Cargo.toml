@@ -33,11 +33,13 @@ path = "src/backup_restore_main.rs"
 terminals = ["nessa-gateway/terminals"]
 # The test-only fixture agent (design/features/agents/agent-descriptors.md, AGENT-002).
 fixture-agent = ["nessa-gateway/fixture-agent"]
+eval = ["nessa-eval-control/active"]
 
 [dependencies]
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-timer = { path = "../nessa-timer" }
+nessa-eval-control = { path = "../nessa-eval-control" }
 # The request path this crate composes and starts.
 nessa-gateway = { path = "../nessa-gateway" }
 tempfile = "3"

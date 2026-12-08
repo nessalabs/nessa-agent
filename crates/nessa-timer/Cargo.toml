@@ -10,9 +10,10 @@ description = "One monotonic timer for deadlines in the SDK and the server."
 default = ["runtime"]
 runtime = []
 test-support = []
-sim-clock = []
+sim-clock = ["runtime"]
 
 [dependencies]
+pin-project-lite = "0.2"
 tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
 
 [dev-dependencies]

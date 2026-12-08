@@ -1,0 +1,20 @@
+{
+  "clockLines": [
+    { "seq": 1, "kind": "monotonic", "byMs": 3600000, "monoMs": 3600000, "wallMs": 0 },
+    { "seq": 2, "kind": "wall", "byMs": 60000, "monoMs": 3660000, "wallMs": 60000 }
+  ],
+  "faults": {
+    "jitter": { "seed": 7, "maxMs": 40 },
+    "slowStore": { "seed": 7, "maxMs": 40 },
+    "flags": ["store-fence-off"],
+    "frames": { "delayMs": [0, 40] },
+    "seq": 1
+  },
+  "ack": {
+    "pid": 4242,
+    "features": ["sim-clock", "slow-store", "flags"],
+    "clock": 2,
+    "faults": 1,
+    "refused": []
+  }
+}

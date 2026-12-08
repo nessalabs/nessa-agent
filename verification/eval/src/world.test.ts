@@ -5,6 +5,7 @@ import { createServer } from "node:http"
 import { dirname, join } from "node:path"
 import { after, describe, test } from "node:test"
 import type {
+  ClockHandle,
   GatewayEndpoint,
   HarnessVariant,
   ProcessContext,
@@ -12,11 +13,11 @@ import type {
   RecordSource,
   RecordSourceFactory,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
-import { activeWorlds, startWorld, WorldStartError } from "./world.ts"
+import { activeWorlds, gatedClock, startWorld, WorldStartError } from "./world.ts"
 
 const worldless = process.platform === "win32" && "the world runs on Linux and macOS"
 
@@ -233,6 +234,13 @@ describe("eval world", { skip: worldless }, () => {
     )
   })
 
+  test("a fault proxy asked of a world with no gateway is a mistake in the check", async () => {
+    await assert.rejects(
+      startWorld({ needs: ["fault.proxy"] }, withLocal),
+      /fault proxy stands in front of a gateway/,
+    )
+  })
+
   test("people without exactly one owner are refused before the world creates anything", async () => {
     const disposed = { count: 0, contexts: [] as ProcessContext[] }
     const before = activeWorlds().length
@@ -269,13 +277,13 @@ describe("eval world", { skip: worldless }, () => {
     }
   })
 
-  test("effects are not reached until effects.canary is present", async () => {
+  test("reading effects the check did not declare is an error, not a green skip", async () => {
     const world = await startWorld({ needs: [] }, dependencies)
     try {
       for (const read of [() => world.effects.all(), () => world.effects.since(0)])
         await assert.rejects(read(), (error) => {
-          assert.ok(error instanceof NotReachedError)
-          assert.deepEqual(error.missing, ["effects.canary"])
+          assert.ok(error instanceof UndeclaredError)
+          assert.equal(error.capability, "effects.canary")
           return true
         })
     } finally {
@@ -318,5 +326,64 @@ describe("eval world", { skip: worldless }, () => {
     } finally {
       assert.deepEqual((await world.stop()).problems, [])
     }
+  })
+})
+
+describe("eval build selection", () => {
+  test("a world that needs an eval feature checks for the eval binary, and one that needs none for the stress binary", async () => {
+    const { buildFor, builtAs, evalFeatures } = await import("./world.ts")
+    assert.equal(buildFor(["world.local", "fault.kill"]), "stress")
+    assert.equal(buildFor(["world.local", "fault.flags"]), "eval")
+    assert.deepEqual(
+      evalFeatures(["clock.warp.monotonic", "clock.jitter", "fault.slowStore"]),
+      ["sim-clock", "slow-store"],
+    )
+    const env = {
+      ...systemCapabilityEnv(),
+      gatewayBinary: (build: "stress" | "eval" = "stress") => ({
+        path: build,
+        found: build === "eval",
+      }),
+    }
+    assert.deepEqual(builtAs(env, "eval").gatewayBinary(), { path: "eval", found: true })
+    assert.deepEqual(builtAs(env, "stress").gatewayBinary(), {
+      path: "stress",
+      found: false,
+    })
+  })
+})
+
+describe("the world's clock", () => {
+  test("a warp asked to reach agents or windows is not reached, since only the gateway acknowledges", async () => {
+    await assert.rejects(
+      startWorld(
+        { needs: [], clock: { kind: "sim", reaches: "gateway+agents" } },
+        dependencies,
+      ),
+      (error: unknown) =>
+        error instanceof NotReachedError &&
+        /agents and windows do not acknowledge it yet/.test(error.reason ?? ""),
+    )
+  })
+
+  test("[EVALWORLD-015|test|warp-refused-where-a-bound-crate-runs] a world warps only the kinds it named, so the start's clash check covers every warp it can make", async () => {
+    const warped: string[] = []
+    const sim: ClockHandle = {
+      kind: "sim",
+      warps: ["monotonic", "wall"],
+      warp: async (kind, ms) => {
+        warped.push(`${kind} ${ms}`)
+      },
+      bridge: async () => {},
+    }
+    const clock = gatedClock(sim, ["world.sandbox.root", "clock.warp.monotonic"])
+    assert.deepEqual(clock.warps, ["monotonic"])
+    await clock.warp("monotonic", 1_000)
+    await assert.rejects(
+      clock.warp("wall", 1_000),
+      (error: unknown) =>
+        error instanceof UndeclaredError && error.capability === "clock.warp.wall",
+    )
+    assert.deepEqual(warped, ["monotonic 1000"])
   })
 })

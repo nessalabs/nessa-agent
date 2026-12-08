@@ -1627,6 +1627,8 @@ pub(super) mod build {
             environment.credentials,
             Some(dependencies.images.clone()),
         );
+        acp.runtime_environment
+            .extend(nessa_eval_control::agent_environment());
         let (permission_rules, review_notices) = super::remembered_rules(agent, dependencies);
         acp.permission_rules = permission_rules;
         acp.review_notices = review_notices;

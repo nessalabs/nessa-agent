@@ -3,6 +3,7 @@ import { basename, dirname, join } from "node:path"
 import type { HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
 import {
+  EVAL_BUILD_COMMAND,
   freePort,
   gatewayEnvironment,
   gatewayExecutable,
@@ -66,10 +67,17 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
     },
     async prepare(context: ProcessContext) {
       const host = options.host ?? process.env
-      const executable = gatewayExecutable(options.executable, host, repoRoot)
+      const executable = gatewayExecutable(
+        options.executable,
+        host,
+        repoRoot,
+        context.build,
+      )
       if (!existsSync(executable))
         throw new Error(
-          "build the gateway first (cargo build -p nessa-server), or set MCP_LIVE_NESSA",
+          context.build === "eval"
+            ? `build the eval binary first (${EVAL_BUILD_COMMAND}), or set NESSA_EVAL_BINARY`
+            : "build the gateway first (cargo build -p nessa-server), or set MCP_LIVE_NESSA",
         )
       const directory = join(dirname(context.controlDir), "gateway")
       mkdirSync(directory, { mode: 0o700 })
@@ -107,6 +115,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
               ],
               env,
               startTimeoutMs: 60_000,
+              acknowledges: context.build === "eval",
               graceMs: STOP_GRACE_MS,
               leaves: () => keptByGateway(directory),
               ready: (_child, abort) => waitHealthy(url, abort),

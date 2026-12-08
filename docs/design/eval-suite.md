@@ -384,7 +384,7 @@ alone leaves them absent.
 | `provider.fake` | E2a | the fake model provider |
 | `clock.real` | E0 | the real clock |
 | `clock.warp.monotonic` | E3 | warps of `now()` and every sleep |
-| `clock.warp.wall` | E3 | warps of the wall clock (no egress, no sandboxes) |
+| `clock.warp.wall` | E3 | warps of the wall clock |
 | `clock.jitter` | E3 | seeded stretch of each sleep |
 | `clock.window` | E3 | the window's clock follows the sim clock |
 | `fault.kill` | E0 | kill and restart a process the world owns |
@@ -399,8 +399,15 @@ alone leaves them absent.
 
 `clock.warp.*` is present only when every workspace crate `nessa-server`
 links (its normal dependencies, read from `cargo metadata`) is marked in
-`clock-clean/` and the `sim-clock` feature of `nessa-timer` is no longer
-empty. A T0 pull request adds an empty file named after its crate. Until T0 turns the clippy
+`clock-clean/` or bound in `CLOCK_BOUND` (`src/capabilities.ts`), and the
+`sim-clock` feature of `nessa-timer` is no longer empty. A bound crate reads a
+time no warp can move; its `CLOCK_BOUND` entry says what, which warps that
+breaks, and which capabilities run the code, or that every world does. A warp
+a bound crate breaks in every world is absent; one it breaks only beside some
+capabilities makes a check that needs both "not reached" with the crate as its
+reason (`warpClash`). A world warps only the kinds it named in its needs, so
+that check covers every warp it can make. A test holds the table to the time scanner: a bound crate must
+still have a read the scanner reports and no clean marker. A T0 pull request adds an empty file named after its crate. Until T0 turns the clippy
 `disallowed-methods` list to deny, `census/time-sources.mjs` holds each marker;
 once it does, the lint is the one authority and the scanner goes.
 
@@ -409,17 +416,17 @@ once it does, the lint is the one authority and the scanner goes.
 - **Rust.** All time goes through `nessa_timer::clock`: `now`, `sleep`,
   `sleep_until`, `wall_now`, `timeout`, `timeout_at`, `interval`,
   `interval_at`, the `os` module, and the types `clock::Sleep`,
-  `clock::Timeout` and `clock::Interval`. Callers name those types, never
-  tokio's, so the `sim-clock` feature can swap them for its own with the same
-  methods (`reset`, `deadline`, `tick`). The feature is declared on
-  `nessa-timer` and empty until E3 fills it. T0 moves call sites onto these
+  `clock::Timeout`, `clock::Interval` and `clock::Elapsed`. Callers name those
+  types, never tokio's, so the `sim-clock` feature swaps them for its own with
+  the same methods ([Eval binary](#eval-binary)). T0 moves call sites onto these
   functions crate by crate and turns the lint to deny.
 - **Control.** A gateway built with `sim-clock` reads warps from
   `$NESSA_EVAL_CONTROL/clock.jsonl`, one line per warp:
-  `{"seq":3,"kind":"monotonic"|"wall","byMs":60000}`. A process applies the
-  newest `seq` it has seen and never moves its view back (Sim clock,
-  `ViewNeverBack`). Each sleeper subscribes to warps before it reads the
-  offset.
+  `{"seq":3,"kind":"monotonic"|"wall","byMs":60000,"monoMs":60000,"wallMs":0}`,
+  where `monoMs` and `wallMs` are the totals after it. A process applies the
+  totals of the newest line it has seen and never moves its view back (Sim
+  clock, `ViewNeverBack`). Each sleeper subscribes to warps before it reads
+  the offset. Who reads and acknowledges is in [Eval binary](#eval-binary).
 - **mock-agents and fake providers** read the same file in their control
   folder.
 - **The window** follows through Playwright's `page.clock`; the API type is
@@ -467,8 +474,163 @@ once it does, the lint is the one authority and the scanner goes.
 | Canary MCP server | logs each call to `effects.jsonl` | E3 |
 | Filesystem sentinel | logs each write under a watched folder to `effects.jsonl` | E3 |
 
-`effects.jsonl` lines are `{"seq":1,"source":"canary-mcp","kind":"call","target":"write_file","detail":{}}`.
+`effects.jsonl` lines are `{"seq":1,"source":"canary","kind":"call","target":"canary_note","detail":{}}`.
 `seq` is written by the one process that writes the file.
+
+## Eval binary
+
+The faults and the sim clock that live in the gateway are compiled only into
+a separate build, the eval binary. The stress build stays what PR, merge and
+Full checks run.
+
+**Build.** `CARGO_TARGET_DIR=target/eval-binary cargo build -p nessa-server
+--features nessa-server/terminals,nessa-server/eval -p nessa-mcp
+-p nessa-eval-control`, so it never shares artifacts with the normal build
+(nor with `target/eval`, where the runner writes its receipts), and its CI
+cache has its own key (`eval-binary`). The world finds it at
+`target/eval-binary/debug/nessa`, or at `NESSA_EVAL_BINARY`. The `eval`
+feature of `nessa-server` turns on `nessa-eval-control/active`, which turns on
+`nessa-timer/sim-clock`; the crates that call `nessa-eval-control` (the store
+statements in `nessa-sql`, the agent environment in `nessa-server`'s
+composition) then run its active code. `nessa-mcp` is built in the same command, so it gets `sim-clock`
+too, but it starts no control reader and so runs on real time. The eval-world
+action builds it when its `eval-binary` input is set; the nightly and chaos
+tiers set it.
+
+**Never in a release.** `nessa-eval-control/active` refuses to compile without
+`debug_assertions`, so no release profile can carry a fault flag or a sim
+clock, whatever enables it. An architecture check refuses any `Cargo.toml`
+feature that enables `nessa-eval-control/active` or `nessa-timer/sim-clock`
+unless the feature is named `eval` (or is `active` itself), and any workflow
+or action other than `.github/actions/eval-world` that builds with
+`nessa-server/eval`.
+
+**One reader of the control folder.** `nessa-eval-control` is the only Rust
+code that reads `$NESSA_EVAL_CONTROL`. `nessa server` starts it before it
+serves; other subcommands (`auth init` during provisioning) do not. A thread
+polls `clock.jsonl` and `faults.json` every 10 ms of `clock::os` time, applies
+what changed, and then writes what it applied to `seen/<process>.json`
+(`NESSA_EVAL_PROCESS`, `gateway` by default), by writing a temporary file and
+renaming it:
+
+```json
+{"pid":4242,"features":["sim-clock","slow-store","flags"],"clock":3,"faults":2,"refused":[]}
+```
+
+The world counts a process as up only once the file names the pid it started
+(an acknowledgement left by an earlier pid never counts), lists the features
+the world needs, and covers every warp and fault change so far. The process
+joins the warps' waiting set before it acknowledges, so a warp written while
+it starts waits for it, and its start waits for that warp. The capability
+registry says which capability needs which feature (`evalFeature`); a world
+that needs any of them runs the eval binary. The three files' shapes are one
+table, `verification/eval/src/control-wire.json`, that the world's tests write
+and `nessa-eval-control`'s tests read. A gateway without them ends the start as "could not start"
+([Sim clock control](../state/services/tooling/sim-clock-control.md)).
+
+**One control folder.** Under `eval`, the gateway's composition adds
+`NESSA_EVAL_CONTROL` and `MOCK_AGENTS_CONTROL`, both set to its own control
+folder, to each agent's runtime environment (`AcpConfig::runtime_environment`),
+so every agent it launches gets them, so mock-agents read the same `clock.jsonl` and `faults.json` the
+world writes. The world is the only writer of both files.
+
+**`clock.jsonl`** lines have the shape given under [Clock seam](#clock-seam),
+running totals included. A reader applies the totals of the newest complete line; a last line without a newline
+is still being written and is read on the next poll.
+
+**`faults.json`** is written whole by the world (temporary file and rename),
+with a `seq` that grows on every write:
+
+```json
+{"seq":2,"jitter":{"seed":7,"maxMs":40},"slowStore":{"seed":7,"maxMs":40},"flags":["store-fence-off"]}
+```
+
+mock-agents' keys (`frames`, `crash`, `hang`, `adversarial`) sit in the same
+file, and each reader ignores keys it does not own. A check sets jitter with
+`clock: { kind, jitter: { seed, maxMs } }`.
+
+**One set of clock types.** `nessa_timer::clock` has the same types in every
+build: `Sleep`, `Timeout`, `Interval` and `Elapsed` are nessa-timer's own,
+with the methods callers use (`reset`, `deadline`, `is_elapsed`, `tick`,
+`poll_tick`, `period`, `reset`, `missed_tick_behavior`,
+`set_missed_tick_behavior`). Only what happens inside them changes under
+`sim-clock`, so code that names tokio's types beside them fails in the normal
+build, not only in the nightly one. `TokioTimer` measures with `clock::now()`
+on both ends, so it follows warps.
+
+**Sim clock.** Under `sim-clock`, `now()` is tokio's clock plus the monotonic
+offset and `wall_now()` is the system time plus the wall offset. A sleep
+subscribes to warps, reads the offset, and arms tokio's timer for the real
+time left; a warp re-arms it. An interval never bursts over a warp: when a warp
+moved the clock since its last tick, the ticks it passed are skipped; a tick
+late for any other reason follows the interval's missed-tick behavior, as it
+does in every build. `is_elapsed()` is true once a warp passed the deadline. `clock::os` is not warped: it serves
+threads no runtime drives and instants a library hands back. Jitter stretches
+each sim sleep by a seeded draw in `0..=maxMs`; `deadline()` still reports the
+deadline asked for.
+
+**What "clock-clean" has to mean.** A warped `clock::now()` handed to a tokio
+time API waits on tokio's own clock, and `Instant::elapsed` reads tokio's
+clock against a warped instant. So the time scanner counts, besides the calls
+it already counts, every use of `tokio::time::{Sleep, Interval, Timeout}`,
+`tokio::time::error::Elapsed` and `.elapsed()` on a clock instant, and a crate
+is clean only when none is left. T0 turns the same list into clippy entries.
+
+**Slow store.** With `slowStore` set, every statement a `nessa_sql`
+transaction runs first waits (on `clock::os`; callers run transactions on
+blocking threads) a delay drawn from the seed and the process's statement
+count, at most `maxMs`. It reaches the stores built on `nessa_sql`: secrets,
+the egress ledger, agent profiles, browser sessions, connector credentials,
+sandboxes, and the leader and cell stores. The conversation store uses
+`rusqlite` directly and is not slowed.
+
+**Fault flags.** `nessa_eval_control::flag(Flag::…)` is `false` unless the
+binary is built with `active` and the world set the flag. A guard reads it
+right where it decides. Each flag is one variant with its name; a name in
+`faults.json` that no variant has is listed in `refused`, and the world's
+`flags.set` fails with it. A `faults.json` that names an unknown flag is not
+applied at all (the flags, slow store and jitter already applied stay), and `flags.set` puts the previous flags back and waits for that
+before it fails. The first flag is `store-fence-off`: a `nessa_sql` write at a
+deposed epoch goes through; both engines ask one `nessa_sql` helper.
+
+**A world that can warp today.** `clock.warp.*` stays not reached until every
+crate `nessa-server` links is clean. `nessa-eval-control` also builds a small
+binary, `eval-clock-fixture`, that links only `nessa-timer` and
+`nessa-eval-control` (both clean): it sleeps, ticks an interval, and prints
+what woke, on the sim clock. The core's own tests (`src/clock.test.ts`) start
+it through the same acknowledgement wrapper and sim clock handle the world
+uses, warp it, restart it, and read what woke, so the control path, the
+acknowledgement and the re-arm are checked end to end before the gateway is
+clean.
+
+**Fault proxy.** A world that needs `fault.proxy` runs the
+[fault proxy](../state/services/tooling/fault-proxy.md) in the runner's own
+process, in front of the gateway; in any other world `gateway.clientUrl` is
+`gateway.url`. A person's requests and
+`gateway.clientUrl` go through it; `gateway.url`, which record readers use,
+does not. Each direction forwards its chunks one after another, so a delay
+never reorders them.
+
+**Canaries.** A world that needs `effects.canary` runs the canary in the
+runner's own process: it serves an MCP server over HTTP
+(`world.effects.canary().mcpUrl`, one tool, `canary_note`) and watches a
+folder under the world root (`canary().watched`). It is the one writer of `effects.jsonl`: each tool call
+is `kind: "call"` with the tool name as `target`, in the order the calls
+arrived. A file watcher can merge and reorder events, so the folder side
+records changes, not writes: whenever the watcher fires, and when the world
+asks for the effects, the canary compares each file's size and content hash
+with what it saw last, and records one `kind: "write"` (or `"delete"`) per
+path that changed, with the path from that folder as `target`.
+
+**Window clock.** `world.clock.bridge(page)` fast-forwards the page by every
+warp before it at once, and by each later warp once the gateway has applied
+it. The page's clock must be installed (`page.clock.install()`) before its
+scripts load; the window world does that. A browser keeps one clock for dates
+and timers, so a monotonic warp moves a bridged page's dates as well; a check
+that compares the window's dates with the gateway's uses wall warps.
+
+**Build cost.** Measured when E3 landed and recorded here: see the table in
+[Eval binary build cost](eval-suite/eval-binary-cost.md).
 
 ## Receipts
 

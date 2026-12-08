@@ -14,8 +14,8 @@ import type {
   WorldShape,
 } from "./api.ts"
 import { agentFault } from "./agents.ts"
-import { NotReachedError } from "./api.ts"
 import { faultCapability, seededRandom } from "./chaos.ts"
+import { realTimer } from "./time.ts"
 import { checkRule, checkScenario } from "./junit.ts"
 import { type CheckRun, withWorld } from "./story.ts"
 
@@ -152,7 +152,47 @@ export async function applyFault(
     return `${fault} ${name}`
   }
   if (fault === "agentCrash" || fault === "agentHang") agentFault(fault)
-  throw new NotReachedError([faultCapability[fault]])
+  const { faults, clock } = context.world
+  switch (fault) {
+    case "proxyDelay": {
+      const ms = pick([20, 100, 400])
+      await faults.proxy.delay(ms)
+      return `proxyDelay ${ms}`
+    }
+    case "proxyStall": {
+      const ms = pick([50, 250, 1_000])
+      await faults.proxy.stall()
+      await realTimer().sleep(ms)
+      await faults.proxy.heal()
+      return `proxyStall ${ms}`
+    }
+    case "proxyDrop":
+      await faults.proxy.drop()
+      await faults.proxy.heal()
+      return "proxyDrop"
+    case "slowStore": {
+      const maxMs = pick([5, 20, 80])
+      const seed = pick([1, 2, 3, 5, 8, 13])
+      await faults.slowStore.set({ seed, maxMs })
+      return `slowStore ${seed} ${maxMs}`
+    }
+    case "jitter": {
+      const maxMs = pick([5, 20, 80])
+      const seed = pick([1, 2, 3, 5, 8, 13])
+      await faults.jitter.set({ seed, maxMs })
+      return `jitter ${seed} ${maxMs}`
+    }
+    case "clockWarp": {
+      const kind = pick(context.world.clock.warps)
+      const ms = pick([1_000, 60_000, 3_600_000])
+      await clock.warp(kind, ms)
+      return `clockWarp ${kind} ${ms}`
+    }
+    default:
+      throw new Error(
+        `${fault} has no driver, though ${faultCapability[fault]} is present`,
+      )
+  }
 }
 
 async function checkAll(

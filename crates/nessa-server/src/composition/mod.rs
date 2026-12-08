@@ -44,6 +44,11 @@ pub(crate) use serving_restore::{
 
 pub use root::CompositionRoot;
 
+#[cfg(feature = "eval")]
+mod eval_control;
+#[cfg(feature = "eval")]
+pub use eval_control::eval_control;
+
 mod app_credentials;
 mod auth_command;
 mod aws;
