@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use nessa_policy_table::{check, Decision, Row};
+use nessa_policy_table::{assert_scenario, check, Decision, Row};
 
 use super::{CedarAppDesktopPolicy, POLICIES, SCHEMA};
 use crate::application::desktop_policy::{DesktopAction, DesktopDecision, DesktopFacts};
@@ -93,8 +93,7 @@ fn rows() -> Vec<Row<Ask>> {
             ),
         ];
         for (ask, expected) in variants {
-            let name = format!("{} {}", ask.scenario, action.as_str());
-            rows.push(Row::new(name, ask, expected));
+            rows.push(Row::new(ask.scenario, ask, expected));
         }
     }
     rows
@@ -130,14 +129,7 @@ fn decide(bundle: &CedarAppDesktopPolicy, row: &Row<Ask>) -> Decision {
 
 fn holds(scenario: &str) {
     let bundle = CedarAppDesktopPolicy::from_sources(SCHEMA, POLICIES).unwrap();
-    let rows: Vec<_> = rows()
-        .into_iter()
-        .filter(|row| row.request.scenario == scenario)
-        .collect();
-    assert!(!rows.is_empty(), "{scenario} has no rows");
-    for row in rows {
-        assert_eq!(decide(&bundle, &row), row.expected, "{}", row.name);
-    }
+    assert_scenario(&bundle, &rows(), scenario, decide);
 }
 
 #[test]

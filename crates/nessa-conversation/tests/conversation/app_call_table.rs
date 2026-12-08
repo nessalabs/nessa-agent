@@ -1,4 +1,4 @@
-use nessa_policy_table::{check, Change, Row};
+use nessa_policy_table::{assert_scenario, check, Change, Row};
 
 use super::super::bundle::{Bundle, POLICY_FILES, SCHEMA};
 use super::CedarAppCallPolicyEvaluator;
@@ -73,8 +73,7 @@ fn rows() -> Vec<Row<Ask, Answer>> {
     ];
     table
         .into_iter()
-        .enumerate()
-        .map(|(at, (scenario, ask, expected))| Row::new(format!("{scenario} {at}"), ask, expected))
+        .map(|(scenario, ask, expected)| Row::new(scenario, ask, expected))
         .collect()
 }
 
@@ -116,15 +115,7 @@ fn decide(evaluator: &CedarAppCallPolicyEvaluator, row: &Row<Ask, Answer>) -> An
 }
 
 fn holds(scenario: &str) {
-    let evaluator = build(APPS).unwrap();
-    let rows: Vec<_> = rows()
-        .into_iter()
-        .filter(|row| row.name.starts_with(&format!("{scenario} ")))
-        .collect();
-    assert!(!rows.is_empty(), "{scenario} has no rows");
-    for row in rows {
-        assert_eq!(decide(&evaluator, &row), row.expected, "{}", row.name);
-    }
+    assert_scenario(&build(APPS).unwrap(), &rows(), scenario, decide);
 }
 
 #[test]

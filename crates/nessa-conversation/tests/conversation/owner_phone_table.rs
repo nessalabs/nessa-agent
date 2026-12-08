@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use nessa_policy_table::{check, Change, Decision, Row};
+use nessa_policy_table::{assert_scenario, check, Change, Decision, Row};
 use nessa_protocol::product::generated::action_for_method;
 use serde_json::{json, Value};
 
@@ -239,8 +239,7 @@ fn rows() -> Vec<Row<Ask>> {
     rows.push((input(1), Deny));
     rows.push((ask("never-remembers", OwnerPhoneOperation::Remember), Deny));
     rows.into_iter()
-        .enumerate()
-        .map(|(at, (ask, expected))| Row::new(format!("{} {at}", ask.scenario), ask, expected))
+        .map(|(ask, expected)| Row::new(ask.scenario, ask, expected))
         .collect()
 }
 
@@ -261,14 +260,7 @@ fn decide(bundle: &CedarOwnerPhonePolicyEvaluator, row: &Row<Ask>) -> Decision {
 
 fn holds(scenario: &str) {
     let bundle = CedarOwnerPhonePolicyEvaluator::from_sources(SCHEMA, POLICIES).unwrap();
-    let rows: Vec<_> = rows()
-        .into_iter()
-        .filter(|row| row.request.scenario == scenario)
-        .collect();
-    assert!(!rows.is_empty(), "{scenario} has no rows");
-    for row in rows {
-        assert_eq!(decide(&bundle, &row), row.expected, "{}", row.name);
-    }
+    assert_scenario(&bundle, &rows(), scenario, decide);
 }
 
 #[test]
