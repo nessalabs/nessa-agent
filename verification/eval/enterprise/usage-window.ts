@@ -21,10 +21,6 @@ export const money = new Intl.NumberFormat("en-US", {
 const STEP_MS = 100
 const SETTLE_MS = 15_000
 
-function stopped(abort: AbortSignal, what: string): void {
-  if (abort.aborted) throw new Error(`stopped waiting for ${what}`)
-}
-
 export async function until<T>(
   page: Page,
   abort: AbortSignal,
@@ -32,19 +28,21 @@ export async function until<T>(
   what: string,
   waitMs = SETTLE_MS,
 ): Promise<T> {
+  const limit = AbortSignal.any([abort, AbortSignal.timeout(waitMs)])
   let last: unknown
-  for (let waited = 0; waited <= waitMs; waited += STEP_MS) {
-    stopped(abort, what)
+  while (!limit.aborted) {
     try {
       const value = await read()
       if (value !== undefined) return value
     } catch (error) {
       last = error
     }
-    await page.waitForTimeout(STEP_MS)
+    if (!limit.aborted) await page.waitForTimeout(STEP_MS)
   }
+  if (abort.aborted)
+    throw new Error(`stopped waiting for ${what}: ${String(abort.reason)}`)
   throw new Error(
-    `${what} within ${waitMs} ms of waiting${last === undefined ? "" : `: ${String(last)}`}`,
+    `${what} within ${waitMs} ms${last === undefined ? "" : `: ${String(last)}`}`,
   )
 }
 

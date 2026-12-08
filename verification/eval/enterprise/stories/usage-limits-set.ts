@@ -70,13 +70,11 @@ export default story(
       "the limit cell to show only its share of $5,000",
     )
     assert.equal(
-      await page
-        .locator(`${usage.cap}, .usage-cap`)
-        .locator('[role="meter"], [role="progressbar"], meter, progress')
-        .count(),
+      await cap.locator("*").count(),
       0,
-      "the limit shows as a share with no meter",
+      "the limit cell is its share in words, with no meter drawn inside it",
     )
+    assert.match(((await cap.textContent()) ?? "").trim(), /^\d+% of \$5,000$/)
     await cap.click()
     await editor.getByRole("button", { name: "Remove limit" }).click({ timeout: 10_000 })
     await until(
