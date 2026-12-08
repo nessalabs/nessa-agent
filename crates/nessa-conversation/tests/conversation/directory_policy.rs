@@ -289,6 +289,15 @@ mod table {
         (DirectoryRuleEffect::Deny, &["build"]),
     ];
 
+    fn run(program: &str, argv: &[&str], approval: DirectoryApproval) -> DirectoryOperation {
+        DirectoryOperation::Exec {
+            within: true,
+            enforced_boundary: true,
+            approval,
+            command: DirectoryCommand::new(program.into(), args(argv)).unwrap(),
+        }
+    }
+
     fn ask(grant: Grant, operation: fn() -> DirectoryOperation) -> Ask {
         Ask {
             grant,
@@ -414,6 +423,60 @@ mod table {
                         enforced_boundary: true,
                         approval: allowed_by(false),
                         command: DirectoryCommand::new("fixture".into(), args(&["build"])).unwrap(),
+                    },
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(false, true, &["build"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || run("other", &["build"], allowed_by(true)),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, true, &["test"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || exec(true, true, &["build", "again"]),
+                },
+                Decision::Deny,
+            ),
+            Row::new(
+                "exec-with-boundary-follows-rules",
+                Ask {
+                    grant: live(ALL),
+                    rules: ALLOW_FIXTURE,
+                    operation: || {
+                        run(
+                            "fixture",
+                            &["build"],
+                            DirectoryApproval {
+                                answer: "denied",
+                                ..allowed_by(true)
+                            },
+                        )
                     },
                 },
                 Decision::Deny,

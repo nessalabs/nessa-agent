@@ -36,6 +36,16 @@ Source: [Let a remote agent use one folder on this computer](../../../docs/state
   forbids built from deny rules keep it, so a refusal for a missing boundary
   names only `directory.exec.requires_boundary` in the decision record, as
   before.
+- Only a live grant holds capabilities: a revoked grant, or none, hands Cedar
+  no `read`, `write` or `exec`. The policies used to also test a `live` fact,
+  and `directory.manage` tested the operation while `!paired` already refuses
+  every peer call; mutating each operand showed neither changed a decision,
+  so both are gone.
+- The policies built from a grant's command rules are made at run time and
+  are not mutated; rows hold each of their conditions (inside the folder, the
+  program, the arguments, the owner's answer and approver, the exec
+  capability). Their `operation == "exec"` test repeats the program match,
+  which no other operation carries.
 - Listing grants is allowed to any caller that is not a paired session: the
   route already requires `credential.manage`.
 

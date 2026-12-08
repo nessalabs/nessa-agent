@@ -73,12 +73,12 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-agent-install = { path = "../nessa-agent-install", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
-nessa-policy-table = { path = "../nessa-policy-table" }
 tokio = { version = "1", features = ["test-util", "io-util"] }
 axum = { version = "0.8", features = ["ws"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

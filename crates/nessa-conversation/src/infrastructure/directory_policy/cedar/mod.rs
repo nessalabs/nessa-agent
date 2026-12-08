@@ -147,17 +147,17 @@ fn evaluate(
     facts: &DirectoryPolicyFacts<'_>,
 ) -> Result<DirectoryPolicyAnswer, ()> {
     let (schema, base) = (&bundle.schema, &bundle.base);
-    let (live, capabilities, rules) = match constraint {
+    let (capabilities, rules) = match constraint {
         Some(DirectoryConstraint::Live { grant, .. }) => {
-            (true, grant.capabilities().facts(), grant.command_rules())
+            (grant.capabilities().facts(), grant.command_rules())
         }
-        _ => (false, [false; 3], &[][..]),
+        _ => ([false; 3], &[][..]),
     };
     let policies = bundle
         .rule_sets
         .get(&(), rules, || command_policies(schema, base, rules))?;
     let mut context = json!({
-        "live":live,"within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
+        "within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
         "approval":facts.approval,"approver":facts.approver,
         "manage":facts.manage.0,"paired":facts.manage.1,
         "owns_target":facts.manage.2,"target_active":facts.manage.3,
@@ -222,7 +222,6 @@ fn command_policies(
         let mut conditions = vec![
             json!({"==":{"left":attr("operation"),"right":{"Value":"exec"}}}),
             json!({"==":{"left":attr("program"),"right":{"Value":rule.program()}}}),
-            attr("live"),
             attr("within"),
             attr("exec"),
             json!({"==":{"left":attr("approval"),"right":{"Value":"allowed"}}}),
