@@ -51,8 +51,8 @@ Clean: nessa-agent-credentials, nessa-agent-install, nessa-agent-launch, nessa-a
 | Postgres `clock_timestamp()` for leases and audit | `nessa-postgres/src/lease.rs:64-212`, `audit.rs:12` | no: the database keeps its own clock | the lease TTL is a setting (`lease.rs:131-175`, minimum 10 ms) |
 | Egress ledger time | `nessa-model-egress/src/infrastructure/ledger_sql.rs:74-88` (SQLite `unixepoch`, Postgres `clock_timestamp`) | no | `set_store_clock` under `contract-tests` (`ledger_sql.rs:66-72`), already in the stress build |
 | Sandbox certificate validity | `nessa-sandbox/src/infrastructure/secret_workload.rs:229-236` checks against the `now` it is given; `workload_signing.rs:23-24,60-61,90-91` dates certificates | wall warps only where no sandbox or egress runs | short TTLs |
-| Egress server certificate | `SERVER_CERTIFICATE_TTL`, `nessa-server/src/composition/egress.rs:54` (24 h constant) | no | T0 makes it a setting |
-| Local namespace lease | `LOCAL_LEASE_TTL`, `nessa-gateway/src/env/namespace_lock.rs:77` (1 h constant) | no | T0 makes it a setting |
+| Egress server certificate | `SERVER_CERTIFICATE_TTL`, `nessa-server/src/composition/egress.rs` (24 h default) | no | `NESSA_EGRESS_CERTIFICATE_TTL_SECS` (60 s to 7 days) |
+| Local namespace lease | `DEFAULT_LOCAL_LEASE_TTL`, `nessa-gateway/src/env/namespace_lock.rs` (1 h default) | no | `NESSA_LOCAL_LEASE_TTL_MS` (100 ms to 24 h) |
 | Pairing TLS | `nessa-auth/src/adapters/pairing/tls.rs:362` (`verify_server_cert`) | wall warps would date-check certificates | no wall warps in pairing worlds |
 | Real agent CLIs, sandbox runners, MCP servers | child processes | no | durations set per run; real CLIs only in the nightly live tier |
 | mock-agents and fake providers | child processes | yes, through `clock.jsonl` in their control folder (E2a, E3) | |
