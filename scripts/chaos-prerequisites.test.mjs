@@ -35,7 +35,10 @@ function admitted(cancelled, outcome, fixtures = "success") {
 }
 
 test("the readiness outcome belongs to the job's gateway build before its checks", () => {
-  assert.match(job, /- id: gateway-build\n        uses: \.\/\.github\/actions\/eval-world\n/)
+  assert.match(
+    job,
+    /- id: gateway-build\n        uses: \.\/\.github\/actions\/eval-world\n/,
+  )
   assert.match(
     evalWorld,
     /run: \|\n        ghostty="\$\(scripts\/terminal\/ghostty\.sh\)"\n        eval "\$ghostty"\n        cargo build -p nessa-terminal-helper --features engine\n        scripts\/terminal\/assert-server-omits-ghostty\.sh\n        cargo build -p nessa-server --features nessa-server\/terminals -p nessa-mcp\n/,
