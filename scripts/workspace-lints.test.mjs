@@ -7,7 +7,7 @@ const exists = (path) => existsSync(new URL(`../${path}`, import.meta.url))
 
 /** The attribute that turns clippy.toml's clock and process bans on for a crate root. */
 const ONE_CLOCK =
-  "#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]"
+  "#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]"
 
 /**
  * Every file cargo compiles as a crate root for a member: the library, the

@@ -2,7 +2,7 @@
 //! the gateway features they reach. `nessa-server` composes it and starts it.
 // Outside tests, time is read only through nessa_timer::clock and a process is
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod agent_warm_up;
 pub mod agents;
 pub mod app;
