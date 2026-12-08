@@ -497,11 +497,8 @@ describe("what the person changes", () => {
     const discarded = unsentDiscarded(chosen, { sessionId: "new", messageId: "m1" })
     expect(discarded.sessions.new).toBeUndefined()
     expect(discarded.chosenModels).toEqual({})
-    expect(discarded.drafts.new).toEqual({
-      id: "new",
-      channelId: "desktop",
-      model: refused.sessions.new.model,
-    })
+    expect(discarded.drafts.new).toEqual({ id: "new", channelId: "desktop" })
+    expect(modelForNextTurn(discarded, "new")).toEqual(refused.sessions.new.model)
     expect(
       chooseModel(discarded, { sessionId: "new", model: astra }).drafts.new.model,
     ).toEqual(astra)

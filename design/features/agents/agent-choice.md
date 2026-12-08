@@ -29,8 +29,8 @@ when the agent cannot work (not signed in, out of usage). The sources:
   model runs on the gateway's default agent: the one its config selects, or
   its one configured agent. `agents.list` names it (`defaultAgent`), and the
   window starts the default channel's new sessions on that agent's default
-  model, never on an agent the gateway does not run (eval E4 found Claude
-  chosen on a Codex-only gateway, 2026-12-08).
+  model rather than on the agent first-run setup offers (eval E4 found
+  Claude chosen on a Codex-only gateway, 2026-12-08).
 - A sign-in failure is final: the turn fails once and is not retried, the chat
   shows one card that signs this computer's agent in and sends the message
   again; Try again or any new message takes the card away
@@ -54,6 +54,12 @@ when the agent cannot work (not signed in, out of usage). The sources:
   [codebase structure](../../../docs/codebase-structure.md), `install-agent`).
 
 ## Observations and assumptions
+
+- AGENTSEL-011 holds once the window has read the gateway's `agents.list`
+  and its catalogue lists the default agent's default model. Before that
+  answer, or for a model this build of the window does not list, a new chat
+  starts on the window's own default; the next channels read moves an
+  untouched draft onto the gateway's.
 
 
 - The real CLIs' sign-in and usage-limit frames are recorded fixtures; the

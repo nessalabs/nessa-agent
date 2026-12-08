@@ -24,7 +24,6 @@ import {
   draftModel,
   entry,
   forgetSession,
-  modelForNextTurn,
   paneShowingSession,
   sessionOf,
   without,
@@ -98,7 +97,9 @@ export function messageSent(
           {
             ...state,
             drafts: without(state.drafts, sessionId),
-            chosenModels: { ...state.chosenModels, [sessionId]: startsOn },
+            chosenModels: draft.model
+              ? { ...state.chosenModels, [sessionId]: draft.model }
+              : state.chosenModels,
           },
           startSession(
             draft,
@@ -284,11 +285,13 @@ export function unsentDiscarded(
   const hasSeparateInput =
     Object.hasOwn(state.composerText, sessionId) ||
     Object.hasOwn(state.composerImages, sessionId)
-  const model = modelForNextTurn(discarded, sessionId) ?? session.model
+  const model = entry(discarded.chosenModels, sessionId)
   const fallback = draftHome(discarded, {})
   const home =
     hasSeparateInput || channelOf(discarded, session.channelId)
-      ? { channelId: session.channelId, model }
+      ? model
+        ? { channelId: session.channelId, model }
+        : { channelId: session.channelId }
       : fallback &&
           parseQualifiedId(fallback.channelId).gatewayId ===
             parseQualifiedId(sessionId).gatewayId

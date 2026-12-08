@@ -76,7 +76,11 @@ which agent first-run setup offers while the gateway's answer is known.
 - A draft holds a model only once one is picked for it (the person's pick,
   or a model its caller names). Until then it starts on its channel's
   defaults as they are when it is shown or sent (`draftModel`), so a later
-  read of the channels moves an untouched draft too.
+  read of the channels moves an untouched draft too. A first message that
+  is discarded before the gateway began the chat goes back to a draft that
+  holds only the pick it had, if any.
+- A cloud twin starts on its root's defaults, else on the default of the
+  gateway it is made on.
 - An `agents.list` answer that arrives after its read was let go is dropped.
 - An `agents.list` that fails keeps the default last read; the channels are
   still listed.

@@ -18,6 +18,9 @@ export default story(
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: [REPLY] }, { do: "end" }],
     })
+    const before = new Set(
+      (await client.conversation.list()).conversations.map((row) => row.conversationId),
+    )
     const window = await people.owner.window("chromium")
     const field = window.page.getByRole("textbox", { name: "Message" }).first()
     await field.waitFor({ state: "visible", timeout: STEP_MS })
@@ -28,7 +31,9 @@ export default story(
       .click({ timeout: STEP_MS })
     const settled = await waitFor(
       async () => ({
-        listed: (await client.conversation.list()).conversations,
+        listed: (await client.conversation.list()).conversations.filter(
+          (row) => !before.has(row.conversationId),
+        ),
         refused: await window.page.getByText("Agent needs setup").count(),
       }),
       (seen) => seen.listed.length > 0 || seen.refused > 0,
