@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { inertPath } from "../../../scripts/documentation-only.mjs"
 import type { ProcessPort } from "./process.ts"
 import { AREAS, type Area, EVAL_ROOT, isArea } from "./layout.ts"
 
@@ -17,6 +18,12 @@ export type CrateGraph = {
 export const NOT_CHANGED = "area not changed"
 
 const WHOLE_BUILD = new Set(["Cargo.lock", "Cargo.toml", "rust-toolchain.toml"])
+
+export const NOTHING: readonly string[] = ["design/", "docs/reviews/"]
+
+export function reachesNothing(file: string): boolean {
+  return inertPath(file) || NOTHING.some((folder) => file.startsWith(folder))
+}
 
 function strings(value: unknown, where: string): readonly string[] {
   if (!Array.isArray(value) || value.some((each) => typeof each !== "string" || !each))
@@ -112,6 +119,30 @@ function wholeBuild(file: string, graph: CrateGraph): boolean {
   )
 }
 
+function unlistedEnd(
+  crates: readonly string[],
+  reaches: readonly AreaReach[],
+  graph: CrateGraph,
+): string | undefined {
+  return crates.find(
+    (crate) =>
+      (graph.dependents.get(crate)?.size ?? 0) === 0 &&
+      !reaches.some((reach) => listsCrate(reach, crate, graph)),
+  )
+}
+
+function recognised(
+  file: string,
+  reaches: readonly AreaReach[],
+  graph: CrateGraph,
+): boolean {
+  return (
+    file.startsWith(`${EVAL_ROOT}/`) ||
+    graph.members.some((each) => file.startsWith(`${each.dir}/`)) ||
+    reaches.some((reach) => reach.paths.some((pattern) => matches(file, pattern)))
+  )
+}
+
 export function selectAreas(
   reaches: readonly AreaReach[],
   changed: readonly string[],
@@ -121,31 +152,38 @@ export function selectAreas(
   const choose = (area: Area, why: string) => {
     if (!selected.has(area)) selected.set(area, why)
   }
-  for (const file of changed) {
+  const chooseAll = (why: string) => {
+    for (const area of AREAS) choose(area, why)
+  }
+  const read = changed.filter((file) => !reachesNothing(file))
+  for (const file of read) {
     if (wholeBuild(file, graph)) {
-      for (const area of AREAS) choose(area, `${file} changes every crate's build`)
+      chooseAll(`${file} changes every crate's build`)
+      continue
+    }
+    if (!recognised(file, reaches, graph)) {
+      chooseAll(`${file} is in no crate, area path or area folder`)
       continue
     }
     if (!file.startsWith(`${EVAL_ROOT}/`)) continue
     const folder = file.slice(EVAL_ROOT.length + 1).split("/")[0]
     if (isArea(folder)) choose(folder, `${file} is in the area's folder`)
-    else for (const area of AREAS) choose(area, `${file} is in the suite's core`)
+    else chooseAll(`${file} is in the suite's core`)
   }
-  for (const [name, file] of changedMembers(changed, graph)) {
-    const crates = closure(name, graph)
-    if (crates.some((crate) => reaches.some((reach) => listsCrate(reach, crate, graph))))
-      continue
-    for (const area of AREAS)
-      choose(
-        area,
-        `${file} is in ${name}, which no reach.json lists, nor any crate using it`,
-      )
+  for (const [name, file] of changedMembers(read, graph)) {
+    const crate = unlistedEnd(closure(name, graph), reaches, graph)
+    if (crate === undefined) continue
+    chooseAll(
+      crate === name
+        ? `${file} is in ${name}, which no reach.json lists`
+        : `${file} is in ${name}, which ${crate} uses, and no reach.json lists ${crate}`,
+    )
   }
-  const crates = reachedCrates(changed, graph)
+  const crates = reachedCrates(read, graph)
   for (const reach of reaches) {
     for (const [crate, file] of crates)
       if (listsCrate(reach, crate, graph)) choose(reach.area, `${file} reaches ${crate}`)
-    for (const file of changed)
+    for (const file of read)
       if (reach.paths.some((pattern) => matches(file, pattern)))
         choose(reach.area, `${file} is in the area's paths`)
   }

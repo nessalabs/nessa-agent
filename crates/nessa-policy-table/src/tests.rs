@@ -105,9 +105,14 @@ fn a_survivor_is_reported() {
     );
     let survivors: Vec<String> = report.survivors().iter().map(ToString::to_string).collect();
     assert_eq!(survivors, ["alice.reads without condition 1"]);
-    let result = std::panic::catch_unwind(|| report.assert_every_policy_caught());
+    let result = std::panic::catch_unwind(|| report.assert_every_policy_caught(&INVALID));
     assert!(result.is_err());
 }
+
+const INVALID: [(&str, Change); 2] = [
+    ("bob.refused", Change::Dropped),
+    ("bob.refused", Change::Flipped),
+];
 
 #[test]
 fn an_invalid_mutant_is_not_counted_as_caught() {
@@ -129,7 +134,7 @@ fn a_missing_id_is_reported() {
         ["forbid (principal, action, resource) when { principal == \"eve\" };"]
     );
     assert!(mutants(&src).iter().all(|mutant| !mutant.policy.is_empty()));
-    let result = std::panic::catch_unwind(|| report.assert_every_policy_caught());
+    let result = std::panic::catch_unwind(|| report.assert_every_policy_caught(&INVALID));
     assert!(result.is_err());
 }
 
@@ -147,7 +152,47 @@ fn a_caught_table_passes() {
     let src = TOY.replace("\nunless { principal == \"mallory;\" }", "");
     let report = check(&src, build, &rows(), decide);
     assert!(report.survivors().is_empty());
-    report.assert_every_policy_caught();
+    report.assert_every_policy_caught(&INVALID);
+}
+
+fn panic_text(result: std::thread::Result<()>) -> String {
+    let payload = result.expect_err("the assertion fails");
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_invalid_mutant_the_table_does_not_expect_fails_the_assertion() {
+    let src = TOY.replace("\nunless { principal == \"mallory;\" }", "");
+    let report = check(&src, build, &rows(), decide);
+    let text = panic_text(std::panic::catch_unwind(|| {
+        report.assert_every_policy_caught(&INVALID[..1]);
+    }));
+    assert_eq!(
+        text,
+        "did not build: bob.refused flipped: \"the toy schema wants a forbid\""
+    );
+    let text = panic_text(std::panic::catch_unwind(|| {
+        report.assert_every_policy_caught(&[])
+    }));
+    assert_eq!(text.lines().count(), 2);
+}
+
+#[test]
+fn an_expected_invalid_mutant_that_builds_fails_the_assertion() {
+    let src = TOY.replace("\nunless { principal == \"mallory;\" }", "");
+    let report = check(&src, build, &rows(), decide);
+    let mut expected = INVALID.to_vec();
+    expected.push(("alice.reads", Change::Dropped));
+    let text = panic_text(std::panic::catch_unwind(|| {
+        report.assert_every_policy_caught(&expected);
+    }));
+    assert_eq!(
+        text,
+        "expected not to build, but did or is no mutant: alice.reads Dropped"
+    );
 }
 
 #[test]

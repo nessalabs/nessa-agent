@@ -1279,11 +1279,14 @@ under `verification/eval/`, and the contract is
   `verification/desktop/scripts/`, its `stress-steps/`, `scripts/mcp-test-server/`
   and every other place the `old-places.json` lists under `verification/eval/`
   name. `scripts/architecture/eval-old-places.mjs` refuses a new file there.
-  An area moving its old steps in deletes them in the same pull request. The
-  one exception lasts only until the suite can run a window with mock agents
-  (`agent.mock` and `world.window.chromium` present): until then a feature may
-  add a stress step, listed in its area's `old-places.json` and `legacy.json`,
-  so its check runs.
+  An area moving its old steps in deletes them in the same pull request, and
+  records what replaces each in its `replaced.json`. The one exception lasts
+  only until the repository ships mock agents and a window (`agent.mock` and
+  `world.window.chromium`, read as the
+  [step gate](docs/design/eval-suite.md#two-rules-from-saurav) reads them):
+  until then a feature may add a stress step or a chaos action, listed in its
+  area's `old-places.json` and `legacy.json`, so its check runs. How is in
+  [old steps and chaos actions](#old-steps-and-chaos-actions-during-the-transition).
 - **A check starts from a rule.** Its intent cites a source (an issue, an ADR,
   a quoted decision of Saurav's, a service doc), and the check names its rule
   and scenario. A required scenario is one outcome a user can see that differs
@@ -1313,7 +1316,9 @@ under `verification/eval/`, and the contract is
   trace becomes a deterministic story before its fix merges.
 - **Name what it needs.** A check lists its capabilities. One not built yet
   makes it "not reached" by name, never a failure, so no pull request waits
-  for another.
+  for another. One on its tier's floor (`requires` in the area's `ci.json`)
+  that is absent fails the run; the pull request that ships a capability puts
+  it on the floors and runs what it turns on.
 - **A failure is a bug until shown otherwise.** Fix it in the pull request
   that found it, with a test at the layer that owns it, and keep the check.
 - **Review asks** which intent and source, which record, which control, which
@@ -1325,10 +1330,38 @@ steps and checks are listed in the area's `legacy.json`. The bridge in
 `verification/eval/legacy/` is the local entry point for them; CI runs the same
 listed runners directly, and `scripts/architecture/eval-old-places.mjs` fails
 when a workflow runs an old step, check or runner that no `legacy.json` lists.
-`pnpm test:e2e:stress` and `pnpm test:e2e:chaos` keep working. They take no
-new steps or actions, except the
-[transition steps](docs/design/eval-suite.md#two-rules-from-saurav) allowed
-until the mock agents and the window are in the registry.
+`pnpm test:e2e:stress` and `pnpm test:e2e:chaos` keep working. They take new
+steps and actions only during the transition above.
+
+### Old steps and chaos actions during the transition
+
+While the exception is open, a feature whose eval check cannot run yet flexes
+its behaviour in the old stress or chaos check instead.
+
+- **A stress step.** Give the agent's side a turn in
+  `scripts/mcp-test-server/scenarios/stress.mjs` (a phrase in `STRESS`, what it
+  says in `SAYS`, and its steps), then add one file,
+  `verification/desktop/scripts/stress-steps/<kind>.mjs`. It exports `plan`
+  (its knob, default, what it counts, and `after:` a place past the existing
+  ones, so no seed reshuffles) and the step as its default function: what the
+  person does in the window, then the end state in both the window and the
+  gateway's view. Helpers only this step uses stay in its file; shared ones
+  come from `lib/stress-shared.mjs` and other steps, never from
+  `lib/stress-plan.mjs` or `lib/stress-steps.mjs`, which load it. List the
+  file in the area's `old-places.json` and its kind in the area's
+  `legacy.json`. Run it with `pnpm test:e2e:stress -- --only <kind>` at its
+  default and at a raised count before review.
+- **A chaos action.** A new way to change a conversation is a kind in
+  `verification/desktop/scripts/lib/chaos-plan.mjs` (its weight and what it
+  picks) and its `apply` entry in `conversation-chaos.mjs`; a new end state is
+  a check in `check`; an error the action may meet without anything being
+  wrong goes in `EXPECTED`. An enterprise action is one file in
+  `verification/desktop/scripts/chaos-actions/`, listed in the enterprise
+  `old-places.json` and in `legacy.json` `chaosActions`. A failing run prints
+  its seed and the fewest actions that still fail, which `--replay` reruns.
+
+The area that moves the behaviour into `verification/eval/<area>/` deletes
+the step or action with a receipt, like every other old place.
 
 ## Rules and their evidence
 

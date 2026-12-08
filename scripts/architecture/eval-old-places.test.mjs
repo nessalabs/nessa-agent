@@ -7,6 +7,7 @@ import {
   SCRIPTED_RUNNER,
   STRESS_RUNNER,
 } from "../../verification/eval/src/layout.ts"
+import { SEAM_COMMIT } from "./eval-old-places.mjs"
 import {
   baseLists,
   baseRef,
@@ -17,10 +18,12 @@ import {
   isPointer,
   lastAreaFailures,
   lineFeeds,
+  mockAgentsPin,
   namedPaths,
   oldPlaceFailures,
   PACKAGE,
   packageScripts,
+  pinnedAtSeam,
   POINTER_FILES,
   readsReferences,
   relativeImports,
@@ -119,6 +122,87 @@ const withFile = (...files) => ({ ...base, files: [...base.files, ...files] })
 const atBase = () => ({
   ref: "origin/main",
   paths: new Set(base.lists.flatMap(({ places }) => places.map(({ path }) => path))),
+  lists: new Map(base.lists.map(({ path, places }) => [path, places.map((p) => p.path)])),
+})
+
+const TURNS_REPLACED = "verification/eval/turns/replaced.json"
+
+const withoutSmoke = (receipts) =>
+  oldPlaceFailures({
+    ...base,
+    files: base.files.filter((file) => file !== "scripts/smoke-example.mjs"),
+    lists: [
+      {
+        path: TURNS,
+        places: base.lists[0].places.filter(
+          ({ path }) => path !== "scripts/smoke-example.mjs",
+        ),
+      },
+      base.lists[1],
+      base.lists[2],
+    ],
+    base: atBase(),
+    receipts,
+  })
+
+test("a place gone from an area list since the base tip needs a receipt in the area's replaced.json", () => {
+  assert.deepEqual(withoutSmoke([]), [
+    `${TURNS}: scripts/smoke-example.mjs was listed at origin/main and is gone; add it to ${TURNS_REPLACED} with the (rule, scenario) cases that replace it (docs/design/eval-suite.md)`,
+  ])
+  assert.deepEqual(
+    withoutSmoke([
+      { path: TURNS_REPLACED, area: "turns", replaced: ["scripts/smoke-example.mjs"] },
+    ]),
+    [],
+  )
+  assert.equal(
+    withoutSmoke([
+      {
+        path: "verification/eval/issues/replaced.json",
+        area: "issues",
+        replaced: ["scripts/smoke-example.mjs"],
+      },
+    ]).length,
+    1,
+  )
+})
+
+test("a replaced place must be off every list, and an unreadable replaced.json fails", () => {
+  assert.deepEqual(
+    oldPlaceFailures({
+      ...base,
+      receipts: [
+        { path: TURNS_REPLACED, area: "turns", replaced: ["scripts/e2e-example.mjs"] },
+        { path: "verification/eval/issues/replaced.json", area: "issues", error: "bad" },
+      ],
+    }),
+    [
+      `${TURNS_REPLACED}: scripts/e2e-example.mjs is still on an old-place list; a replaced place is deleted, so it leaves the list in the same change`,
+      "verification/eval/issues/replaced.json: bad",
+    ],
+  )
+})
+
+test("the engine imports no old place, whatever its phase", () => {
+  const failures = oldPlaceFailures({
+    ...base,
+    sources: {
+      "verification/eval/src/world.ts": [
+        'import { a } from "../../../scripts/smoke-example.mjs"',
+        'const b = await import("../../../scripts/mcp-test-server/scenarios/enterprise/P9-9.mjs")',
+        'const c = new URL("../../desktop/evidence/reply/shot.png", import.meta.url)',
+        'import { d } from "./api.ts"',
+      ].join("\n"),
+    },
+  })
+  assert.deepEqual(
+    failures.filter((each) => each.startsWith("verification/eval/src/")),
+    [
+      "verification/eval/src/world.ts: imports scripts/smoke-example.mjs, an old place (phase A1); the engine depends on no old file, so move what it needs into verification/eval/src/",
+      "verification/eval/src/world.ts: imports scripts/mcp-test-server/scenarios/enterprise/P9-9.mjs, an old place (phase final); the engine depends on no old file, so move what it needs into verification/eval/src/",
+      "verification/eval/src/world.ts: imports verification/desktop/evidence/reply/shot.png, an old place (phase final); the engine depends on no old file, so move what it needs into verification/eval/src/",
+    ],
+  )
 })
 
 test("listed old files, files outside old places and a bridge with work pass", () => {
@@ -321,6 +405,31 @@ test("a new stress step is allowed while the eval world cannot run a window with
   )
 })
 
+test("a new enterprise chaos action follows the same transition as a stress step", () => {
+  const action = "verification/desktop/scripts/chaos-actions/newFault.mjs"
+  const added = (present) =>
+    oldPlaceFailures({
+      ...withFile(action),
+      lists: [
+        { path: TURNS, places: base.lists[0].places },
+        base.lists[1],
+        base.lists[2],
+        {
+          path: "verification/eval/enterprise/old-places.json",
+          places: [place(action, "enterprise", "A2")],
+        },
+      ],
+      base: atBase(),
+      present,
+    })
+  assert.deepEqual(added(notShipped), [])
+  assert.equal(added(shipped).length, 1)
+  assert.match(
+    added(shipped)[0],
+    /chaos-actions\/newFault\.mjs is added to the old places/,
+  )
+})
+
 test("a new stress step is refused once mock agents and a window are both present", () => {
   assert.equal(stepsStillOpen(shipped), false)
   const failures = newStep(shipped)
@@ -454,6 +563,7 @@ test("the base lists are read at the base tip, without a merge base", () => {
   )
   assert.equal(read.ref, "origin/main")
   assert.deepEqual([...read.paths], ["scripts/smoke-example.mjs"])
+  assert.deepEqual([...read.lists], [[TURNS, ["scripts/smoke-example.mjs"]]])
   assert.equal(baseLists({}, gitAt({})), null)
   assert.equal(
     baseLists({ GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push" }, gitAt(undefined)),
@@ -1163,36 +1273,58 @@ test("every old check, runner or scripted check a workflow runs is listed in som
   ])
 })
 
+const PRE_SEAM = "github:nessalabs/mock-agents#baed514b353d6bee9d51bb9a51a82e065ad76eb9"
+const AT_SEAM = `github:nessalabs/mock-agents#${SEAM_COMMIT}`
+const PAST_SEAM = `github:nessalabs/mock-agents#${"a".repeat(40)}`
+
+test("the mock-agents pin is at the seam when it names the seam or a commit after it", () => {
+  assert.equal(pinnedAtSeam(PRE_SEAM), false)
+  assert.equal(pinnedAtSeam(AT_SEAM), true)
+  assert.equal(pinnedAtSeam(PAST_SEAM), true)
+  assert.equal(pinnedAtSeam("github:nessalabs/mock-agents#main"), false)
+  assert.equal(pinnedAtSeam(undefined), false)
+  assert.equal(
+    mockAgentsPin(
+      JSON.stringify({ devDependencies: { "@nessalabs/mock-agents": AT_SEAM } }),
+    ),
+    AT_SEAM,
+  )
+  assert.equal(mockAgentsPin(JSON.stringify({ devDependencies: {} })), undefined)
+  assert.equal(mockAgentsPin(JSON.stringify({})), undefined)
+})
+
 test("new stress steps stay open until the repo ships mock agents that handle turns and a Chromium window", () => {
-  const marked = { present: () => true }
+  const marked = { absence: () => undefined }
   const entries = (overrides) => ({ ...registry, ...overrides })
+  const window = entries({ "world.window.chromium": marked })
   assert.equal(stepsStillOpen(shippedByRepo()), true)
   assert.equal(
-    stepsStillOpen(
-      shippedByRepo({
-        entries: entries({ "world.window.chromium": marked }),
-        handles: false,
-      }),
-    ),
+    stepsStillOpen(shippedByRepo({ entries: window, handles: false, pin: AT_SEAM })),
     true,
   )
-  assert.equal(stepsStillOpen(shippedByRepo({ entries: registry, handles: true })), true)
   assert.equal(
-    stepsStillOpen(
-      shippedByRepo({
-        entries: entries({ "world.window.chromium": marked }),
-        handles: true,
-      }),
+    stepsStillOpen(shippedByRepo({ entries: registry, handles: true, pin: AT_SEAM })),
+    true,
+  )
+  assert.equal(
+    stepsStillOpen(shippedByRepo({ entries: window, handles: true, pin: AT_SEAM })),
+    false,
+  )
+  assert.equal(
+    shippedByRepo({ entries: window, handles: true, pin: AT_SEAM })(
+      "world.window.webkit",
     ),
     false,
   )
-  assert.equal(
-    shippedByRepo({
-      entries: entries({ "world.window.chromium": marked }),
-      handles: true,
-    })("world.window.webkit"),
-    false,
-  )
+})
+
+test("E4's flag before the pin bump keeps steps open; the bump then closes them, in either order", () => {
+  const window = { ...registry, "world.window.chromium": { absence: () => undefined } }
+  const open = (handles, pin) =>
+    stepsStillOpen(shippedByRepo({ entries: window, handles, pin }))
+  assert.equal(open(true, PRE_SEAM), true)
+  assert.equal(open(false, AT_SEAM), true)
+  assert.equal(open(true, AT_SEAM), false)
 })
 
 const AREA = "verification/eval/turns/old-places.json"

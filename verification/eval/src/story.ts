@@ -5,6 +5,7 @@ import type {
   CheckResult,
   Story,
   WorldOptions,
+  WorldReport,
   WorldShape,
 } from "./api.ts"
 import { NotReachedError } from "./api.ts"
@@ -37,12 +38,47 @@ export function story(
 
 export type StartWorld = (options: WorldOptions) => Promise<OwnedWorld>
 
+export type LateStops = {
+  add(stop: Promise<WorldReport>): void
+  settle(): Promise<readonly WorldReport[]>
+}
+
+export function lateStops(): LateStops {
+  const pending = new Set<Promise<WorldReport>>()
+  const settled: WorldReport[] = []
+  return {
+    add(stop) {
+      const kept = stop.then(
+        (report) => {
+          settled.push(report)
+          return report
+        },
+        (error: unknown) => {
+          const report: WorldReport = {
+            verdict: "fail",
+            problems: [`a late world could not stop: ${message(error)}`],
+          }
+          settled.push(report)
+          return report
+        },
+      )
+      pending.add(kept)
+      void kept.finally(() => pending.delete(kept))
+    },
+    async settle() {
+      while (pending.size > 0) await Promise.all([...pending])
+      return [...settled]
+    },
+  }
+}
+
 export type WorldRun<T> = {
   readonly needs: readonly Capability[]
   readonly shape: WorldShape
   readonly chaos: ChaosProfile
   readonly seed: number
   readonly start: StartWorld
+  readonly late: LateStops
   readonly abort?: AbortSignal
   body(context: CheckContext): Promise<T>
 }
@@ -80,9 +116,14 @@ export async function withWorld<T>(run: WorldRun<T>): Promise<WorldOutcome<T>> {
     world = await untilAborted(starting, run.abort)
   } catch (error) {
     if (error instanceof DeadlineError) {
-      starting.then(
-        (late) => late.stop(),
-        () => {},
+      run.late.add(
+        starting.then(
+          (late) => late.stop(),
+          (error: unknown): WorldReport =>
+            error instanceof WorldStartError
+              ? error.report
+              : { verdict: "pass", problems: [] },
+        ),
       )
       return { result: { status: "failed", message: error.message }, value: undefined }
     }
@@ -154,6 +195,7 @@ export type CheckRun = {
   readonly chaos: ChaosProfile
   readonly seed: number
   readonly start: StartWorld
+  readonly late: LateStops
   readonly abort?: AbortSignal
 }
 
@@ -164,6 +206,7 @@ export async function runStory(check: Story, options: CheckRun): Promise<CheckRe
     chaos: options.chaos,
     seed: options.seed,
     start: options.start,
+    late: options.late,
     abort: options.abort,
     body: (context) => check.run(context),
   })

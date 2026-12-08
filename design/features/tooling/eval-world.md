@@ -26,4 +26,5 @@ and the TLA+ models.
 
 - [x] `contract` The eval suite contract, census and layout (E0).
 - [x] `world` A local world that owns its processes by the Eval world rules, with unit tests that break each rule.
+- [x] `fail-closed` Not reached is green only for a capability not built: tier floors (`requires`), PR-tier reach that selects every area for a change it cannot place, deletion receipts (`replaced.json`), and the step gate read from the mock-agents pin.
 - [ ] `sim-clock` The `sim-clock` feature on `nessa_timer` (E3).

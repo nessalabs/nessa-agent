@@ -3,8 +3,14 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
 import { evalRoot, repoRoot } from "./capabilities.ts"
-import { AREAS } from "./layout.ts"
-import { areaPlans, EVAL_HEADROOM_MINUTES, matrix, parseAreaPlan } from "./tiers.ts"
+import { AREAS, isTier, type Tier } from "./layout.ts"
+import {
+  areaPlans,
+  EVAL_HEADROOM_MINUTES,
+  matrix,
+  matrixOf,
+  parseAreaPlan,
+} from "./tiers.ts"
 
 describe("tier matrix", () => {
   test("every area folder has a ci.json and a reach.json that parse", () => {
@@ -96,6 +102,37 @@ describe("tier matrix", () => {
     assert.doesNotThrow(tier({ profile: "quiet", engines: ["webkit"], shards: 2 }))
   })
 
+  test("a tier's requires names registry capabilities, defaults to none, and rides in the matrix", () => {
+    const tier = (plan: object) =>
+      parseAreaPlan(
+        JSON.stringify({ area: "turns", budgetMinutes: { pr: 8 }, tiers: { pr: plan } }),
+        "inline",
+      )
+    assert.deepEqual(tier({ profile: "quiet" }).tiers.pr?.requires, [])
+    const plan = tier({ profile: "quiet", requires: ["world.local", "records.read"] })
+    assert.deepEqual(plan.tiers.pr?.requires, ["world.local", "records.read"])
+    assert.deepEqual(matrix([plan], "pr").include[0]?.requires, [
+      "world.local",
+      "records.read",
+    ])
+    assert.throws(
+      () => tier({ profile: "quiet", requires: ["world.moon"] }),
+      /requires world\.moon, which is not a capability/,
+    )
+    assert.throws(
+      () => tier({ profile: "quiet", requires: "world.local" }),
+      /must be a list of capabilities/,
+    )
+    assert.throws(
+      () => tier({ profile: "quiet", requires: ["world.local", "world.local"] }),
+      /a capability twice/,
+    )
+    assert.throws(
+      () => tier({ profile: "quiet", requires: ["toString"] }),
+      /not a capability/,
+    )
+  })
+
   test("the pr tier step in local-auth.yml runs on pull requests, within the pr budgets and headroom", () => {
     const workflow = readFileSync(
       join(repoRoot, ".github/workflows/local-auth.yml"),
@@ -126,6 +163,66 @@ describe("tier matrix", () => {
     assert.doesNotMatch(step, /matrix\.shard/)
   })
 
+  test("every tier a ci.json declares has a trigger, and every eval.yml schedule runs a tier", () => {
+    const workflow = readFileSync(join(repoRoot, ".github/workflows/eval.yml"), "utf8")
+    const rows = [...workflow.matchAll(/^ {12}"(\w+)\|([^"]*)"\) tiers="([^"]*)" ;;$/gm)]
+    const fixed = rows.filter(([, , , tiers]) => !tiers.startsWith("$"))
+    const triggered = new Set<string>(["pr"])
+    for (const [, , , tiers] of fixed)
+      for (const tier of tiers.split(",")) triggered.add(tier)
+    assert.ok([...triggered].every(isTier), [...triggered].join(" "))
+    const declared = new Set<Tier>(
+      areaPlans().flatMap((plan) => Object.keys(plan.tiers) as Tier[]),
+    )
+    assert.deepEqual(
+      [...declared].filter((tier) => !triggered.has(tier)),
+      [],
+    )
+    const crons = [...workflow.matchAll(/^ {4}- cron: "([^"]+)"$/gm)].map(
+      (each) => each[1],
+    )
+    assert.deepEqual(
+      crons.sort(),
+      fixed
+        .filter(([, event]) => event === "schedule")
+        .map(([, , cron]) => cron)
+        .sort(),
+    )
+    assert.ok(rows.some(([, event, , tiers]) => event === "push" && tiers === "merge"))
+    assert.match(workflow, /--tier "\$TIERS"/)
+    assert.match(workflow, /uses: \.\/\.github\/actions\/eval-world/)
+  })
+
+  test("the pr tier and every other tier set up the same world through one action", () => {
+    const action = readFileSync(
+      join(repoRoot, ".github/actions/eval-world/action.yml"),
+      "utf8",
+    )
+    const localAuth = readFileSync(
+      join(repoRoot, ".github/workflows/local-auth.yml"),
+      "utf8",
+    )
+    const checks = localAuth.slice(
+      localAuth.indexOf("\n  conversation-checks:\n"),
+      localAuth.indexOf("- name: Run the eval pr tier"),
+    )
+    assert.match(checks, /uses: \.\/\.github\/actions\/eval-world/)
+    assert.doesNotMatch(checks, /cargo build -p nessa-server/)
+    assert.match(
+      action,
+      /cargo build -p nessa-server --features nessa-server\/terminals -p nessa-mcp/,
+    )
+    assert.match(action, /shared-key: conversation-stress\n\s+save-if: false/)
+  })
+
+  test("several tiers make one matrix, in the order given", () => {
+    const plans = areaPlans()
+    assert.deepEqual(matrixOf(plans, ["nightly", "chaos"]).include, [
+      ...matrix(plans, "nightly").include,
+      ...matrix(plans, "chaos").include,
+    ])
+  })
+
   test("the command prints the matrix the workflow reads", async () => {
     const { spawnSync } = await import("node:child_process")
     const printed = spawnSync(
@@ -135,5 +232,18 @@ describe("tier matrix", () => {
     )
     assert.equal(printed.status, 0, printed.stderr)
     assert.deepEqual(JSON.parse(printed.stdout), matrix(areaPlans(), "full"))
+    const both = spawnSync(
+      process.execPath,
+      [join(evalRoot, "src/tiers.ts"), "--tier", "nightly,chaos"],
+      { encoding: "utf8" },
+    )
+    assert.equal(both.status, 0, both.stderr)
+    assert.deepEqual(JSON.parse(both.stdout), matrixOf(areaPlans(), ["nightly", "chaos"]))
+    const wrong = spawnSync(
+      process.execPath,
+      [join(evalRoot, "src/tiers.ts"), "--tier", "full,weekly"],
+      { encoding: "utf8" },
+    )
+    assert.equal(wrong.status, 2)
   })
 })

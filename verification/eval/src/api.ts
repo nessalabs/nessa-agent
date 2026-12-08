@@ -98,6 +98,8 @@ export type HarnessCapabilities = {
   readonly hasPostgres: boolean
 }
 
+export type RecordSourceFactory = (gateway: GatewayEndpoint) => RecordSource
+
 export type PreparedHarness = {
   readonly processes: readonly ProcessSpec[]
   readonly gateway: GatewayEndpoint
@@ -286,6 +288,7 @@ export type WorldOptions = {
   readonly clock?: ClockSpec
   readonly chaos?: ChaosProfile
   readonly metrics?: boolean
+  readonly records?: readonly RecordSourceFactory[]
 }
 
 export type WorldVerdict = "pass" | "fail"
@@ -354,10 +357,13 @@ export type OracleControl = {
 export type InvariantVerdict =
   { readonly holds: true } | { readonly holds: false; readonly why: string }
 
+export type InvariantRead = "effects"
+
 export type Invariant = {
   readonly name: string
   readonly rule: RuleId
   readonly records: readonly string[]
+  readonly reads?: readonly InvariantRead[]
   readonly faults: readonly FaultKind[]
   readonly control: OracleControl
   check(snapshot: RecordSnapshot, effects: readonly Effect[]): InvariantVerdict
@@ -411,7 +417,15 @@ export type LegacyCase = {
   readonly result: CheckResult
 }
 
-export type ReceiptCase = TaggedCase | LegacyCase
+export type RunCase = {
+  readonly suite: string
+  readonly classname: string
+  readonly title: string
+  readonly seconds: number
+  readonly result: CheckResult
+}
+
+export type ReceiptCase = TaggedCase | LegacyCase | RunCase
 
 export class NotReachedError extends Error {
   readonly missing: readonly Capability[]

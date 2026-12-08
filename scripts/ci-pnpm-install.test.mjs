@@ -38,8 +38,11 @@ test("workflow installs go through the shared pnpm action", () => {
       (step) =>
         step !== optional && step.includes("uses: ./.github/actions/pnpm-install"),
     ).length,
-    6,
+    5,
   )
+  const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
+  assert.match(evalWorld, /uses: \.\/\.github\/actions\/pnpm-install\n/)
+  assert.equal(localAuth.match(/uses: \.\/\.github\/actions\/eval-world/g)?.length, 1)
   const stack = localSteps.find((step) =>
     step.startsWith("name: Install the Nessa stack's own dependencies"),
   )

@@ -8,7 +8,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import type { ChildProcessHandle, ProcessSpec } from "./api.ts"
 import { systemProcesses } from "./process.ts"
-import { createSupervisor, type Supervisor } from "./supervisor.ts"
+import { createSupervisor, stopLimit, type Supervisor } from "./supervisor.ts"
 import { realTimer } from "./time.ts"
 
 const scratch = mkdtempSync(join(tmpdir(), "nessa-eval-supervisor-"))
@@ -20,6 +20,7 @@ let worlds = 0
 function newSupervisor(
   options: {
     graceMs?: number
+    killWaitMs?: number
     startTimeoutMs?: number
     stopLimitMs?: number
     root?: string
@@ -32,7 +33,7 @@ function newSupervisor(
     processes,
     timer: realTimer(),
     graceMs: options.graceMs ?? 2_000,
-    killWaitMs: 2_000,
+    killWaitMs: options.killWaitMs ?? 2_000,
     stopLimitMs: options.stopLimitMs,
     startTimeoutMs: options.startTimeoutMs ?? 10_000,
   })
@@ -129,6 +130,41 @@ function nothingLeft(supervisor: Supervisor) {
   assert.deepEqual(processes.left({ tag: supervisor.worldId }), [])
 }
 
+describe("the whole-stop limit", () => {
+  const spec = (name: string, needs: string[] = [], graceMs?: number): ProcessSpec => ({
+    ...node(name, OBEDIENT, {}, needs),
+    ...(graceMs === undefined ? {} : { graceMs }),
+  })
+
+  test("one process waits one grace and one kill wait", () => {
+    assert.equal(stopLimit([spec("gateway")], 1_000, 500), 1_500)
+    assert.equal(stopLimit([], 1_000, 500), 1_500)
+  })
+
+  test("two tiers wait twice, each tier as long as its slowest process", () => {
+    assert.equal(
+      stopLimit(
+        [spec("store", [], 3_000), spec("gateway", ["store"]), spec("agent", ["store"])],
+        1_000,
+        500,
+      ),
+      3_500 + 1_500,
+    )
+    assert.equal(
+      stopLimit(
+        [spec("store"), spec("gateway", ["store"]), spec("agent", ["gateway"])],
+        1_000,
+        500,
+      ),
+      3 * 1_500,
+    )
+  })
+
+  test("negative control: side-by-side processes are one tier", () => {
+    assert.equal(stopLimit([spec("one"), spec("two")], 1_000, 500), 1_500)
+  })
+})
+
 describe(
   "EvalWorld rules over real child processes",
   { skip: process.platform === "win32" && "the world runs on Linux and macOS" },
@@ -206,6 +242,24 @@ describe(
           .events()
           .filter((event) => event.kind === "exited")
           .every((event) => event.kind === "exited" && event.planned),
+      )
+      nothingLeft(supervisor)
+    })
+
+    test("the whole-stop limit grows with each round of the dependency order", async () => {
+      const supervisor = newSupervisor({ graceMs: 1_000, killWaitMs: 600 })
+      await supervisor.start([
+        node("store", STUBBORN),
+        node("gateway", STUBBORN, {}, ["store"]),
+      ])
+      const report = await supervisor.stop()
+      assert.deepEqual(report, { verdict: "pass", problems: [] })
+      assert.deepEqual(
+        supervisor
+          .events()
+          .filter((event) => event.kind === "escalated")
+          .map((event) => event.kind === "escalated" && event.name),
+        ["gateway", "store"],
       )
       nothingLeft(supervisor)
     })

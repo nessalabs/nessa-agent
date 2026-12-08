@@ -1,8 +1,5 @@
-import {
-  STOP_GRACE_MS,
-  STOP_KILL_WAIT_MS,
-} from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import type { ChildProcessHandle, ExitStatus, ProcessSpec, WorldReport } from "./api.ts"
+import { STOP_GRACE_MS, STOP_KILL_WAIT_MS } from "./gateway-env.ts"
 import type { ProcessPort } from "./process.ts"
 import type { Timer } from "./time.ts"
 
@@ -99,11 +96,33 @@ export function dependencyOrder(specs: readonly ProcessSpec[]): readonly Process
   return ordered
 }
 
+export function stopLimit(
+  specs: readonly ProcessSpec[],
+  graceMs: number,
+  killWaitMs: number,
+): number {
+  const ordered = dependencyOrder(specs)
+  const round = new Map<string, number>()
+  for (const spec of [...ordered].reverse()) {
+    const after = ordered
+      .filter((other) => other.needs.includes(spec.name))
+      .map((other) => round.get(other.name) as number)
+    round.set(spec.name, after.length === 0 ? 0 : Math.max(...after) + 1)
+  }
+  const longest = new Map<number, number>()
+  for (const spec of ordered) {
+    const at = round.get(spec.name) as number
+    longest.set(at, Math.max(longest.get(at) ?? 0, spec.graceMs ?? graceMs))
+  }
+  let total = 0
+  for (const grace of longest.values()) total += grace + killWaitMs
+  return Math.max(total, graceMs + killWaitMs)
+}
+
 export function createSupervisor(options: SupervisorOptions): Supervisor {
   const { worldId, processes, timer, root } = options
   const graceMs = options.graceMs ?? STOP_GRACE_MS
   const killWaitMs = options.killWaitMs ?? STOP_KILL_WAIT_MS
-  const stopLimitMs = options.stopLimitMs ?? graceMs + killWaitMs
   const settleMs = options.settleMs ?? 300
   const startTimeoutMs = options.startTimeoutMs ?? 60_000
   const resources = new Map<string, Resource>()
@@ -277,7 +296,15 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     return { verdict: found.length === 0 ? "pass" : "fail", problems: [...found] }
   }
 
-  const halt = async (): Promise<WorldReport> => {
+  const limit = () =>
+    options.stopLimitMs ??
+    stopLimit(
+      [...resources.values()].map((owner) => owner.spec),
+      graceMs,
+      killWaitMs,
+    )
+
+  const halt = async (stopLimitMs: number): Promise<WorldReport> => {
     found.push(
       `the world did not stop within ${stopLimitMs} ms; killed every process it owns`,
     )
@@ -305,6 +332,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   }
 
   const bounded = async (): Promise<WorldReport> => {
+    const stopLimitMs = limit()
     const ending = end()
     ending.catch(() => {})
     const abort = new AbortController()
@@ -313,7 +341,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
         ending,
         timer.sleep(stopLimitMs, abort.signal).then(() => undefined),
       ])
-      return report ?? (await halt())
+      return report ?? (await halt(stopLimitMs))
     } finally {
       abort.abort()
     }

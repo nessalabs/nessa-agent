@@ -2,10 +2,18 @@
   "area": "enterprise",
   "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60 },
   "tiers": {
-    "pr": { "profile": "quiet", "only": ["stories"] },
-    "merge": { "profile": "default" },
-    "full": { "profile": "default" },
-    "chaos": { "profile": "brutal", "only": ["modelRuns"] },
-    "nightly": { "profile": "brutal" }
+    "pr": {
+      "profile": "quiet",
+      "requires": ["world.local", "records.read"],
+      "only": ["stories"]
+    },
+    "merge": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "full": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "chaos": {
+      "profile": "brutal",
+      "requires": ["world.local", "records.read"],
+      "only": ["modelRuns"]
+    },
+    "nightly": { "profile": "brutal", "requires": ["world.local", "records.read"] }
   }
 }

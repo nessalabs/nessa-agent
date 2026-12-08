@@ -64,11 +64,14 @@ export function modelRun(spec: ModelRunSpec): ModelRun {
       )
   }
   const faultNeeds = spec.envelope.faults.map((fault) => faultCapability[fault])
+  const effectNeeds: readonly Capability[] = invariants.some(readsEffects)
+    ? ["effects.canary"]
+    : []
   return {
     kind: "modelRun",
     name: checkScenario(spec.name),
     rules,
-    needs: [...new Set([...spec.needs, ...faultNeeds])],
+    needs: [...new Set([...spec.needs, ...faultNeeds, ...effectNeeds])],
     world: spec.world ?? {},
     actions: spec.actions,
     invariants: spec.invariants,
@@ -76,6 +79,20 @@ export function modelRun(spec: ModelRunSpec): ModelRun {
     envelope: spec.envelope,
     steps: spec.steps ?? 50,
   }
+}
+
+export function readsEffects(invariant: Invariant): boolean {
+  return invariant.reads?.includes("effects") ?? false
+}
+
+export function undeclaredEffects(invariant: Invariant): readonly Effect[] {
+  return new Proxy([] as Effect[], {
+    get() {
+      throw new Error(
+        `${invariant.name} reads effects without declaring reads: ["effects"]`,
+      )
+    },
+  })
 }
 
 export function controlCaught(
@@ -100,10 +117,15 @@ type Violation = {
   readonly why: string
 }
 
+type Observed = {
+  readonly snapshot: RecordSnapshot
+  readonly effects: readonly Effect[]
+}
+
 type Trace = {
   readonly steps: string[]
   readonly reached: Map<string, { readonly rule: RuleId; readonly scenario: string }>
-  readonly checked: Set<Invariant>
+  readonly checked: Map<Invariant, Observed>
   violation: Violation | undefined
   stoppedAt: number
 }
@@ -132,11 +154,15 @@ async function checkAll(
   step: number,
   trace: Trace,
 ): Promise<Violation | undefined> {
-  const effects = await context.world.effects.all()
+  const read = invariants.some(readsEffects)
+    ? await context.world.effects.all()
+    : undefined
   for (const invariant of invariants) {
     const snapshot = await context.world.records.snapshot(invariant.records)
+    const effects =
+      read !== undefined && readsEffects(invariant) ? read : undeclaredEffects(invariant)
     const verdict = invariant.check(snapshot, effects)
-    trace.checked.add(invariant)
+    trace.checked.set(invariant, { snapshot, effects })
     if (!verdict.holds) return { invariant, step, why: verdict.why }
   }
   return undefined
@@ -152,7 +178,7 @@ async function drive(
   const trace: Trace = {
     steps: [],
     reached: new Map(),
-    checked: new Set(),
+    checked: new Map(),
     violation: undefined,
     stoppedAt: 0,
   }
@@ -195,6 +221,7 @@ export async function runModel(
     chaos: options.chaos,
     seed: options.seed,
     start: options.start,
+    late: options.late,
     abort: options.abort,
     body: (context) => drive(run, context, options.chaos),
   })
@@ -221,10 +248,18 @@ export async function runModel(
     if (worldResult.status !== "passed") return worldResult
     if (invariant && violation?.invariant === invariant && violated) return violated
     if (!invariant && failedRules.has(rule) && violated) return violated
-    if (invariant && !trace?.checked.has(invariant))
+    if (!invariant) return { status: "passed" }
+    const last = trace?.checked.get(invariant)
+    if (last === undefined)
       return {
-        status: "unknown",
-        reason: `not checked: run stopped at step ${trace?.stoppedAt ?? 0}`,
+        status: "failed",
+        message: `never checked: the run stopped at step ${trace?.stoppedAt ?? 0}`,
+        detail: `trace:\n${steps.map((name, index) => `${index + 1}. ${name}`).join("\n")}`,
+      }
+    if (!controlCaught(invariant, last.snapshot, last.effects))
+      return {
+        status: "failed",
+        message: `control not caught: ${invariant.control.name} planted into the last snapshot still holds`,
       }
     return { status: "passed" }
   }

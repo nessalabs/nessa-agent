@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
+import { readWorkspace } from "../../../scripts/ci-plan.mjs"
 import type { RunResult } from "./api.ts"
 import { evalRoot, repoRoot } from "./capabilities.ts"
 import { AREAS } from "./layout.ts"
@@ -14,6 +15,7 @@ import {
   pathPrefix,
   readReaches,
   reachedCrates,
+  reachesNothing,
   selectAreas,
 } from "./reach.ts"
 
@@ -62,6 +64,24 @@ describe("which areas a change reaches", () => {
     )
   })
 
+  test("a crate whose users end in one no reach.json lists reaches every area", () => {
+    const served: CrateGraph = {
+      members: graph.members,
+      dependents: new Map([
+        ...graph.dependents,
+        ["nessa-conversation", new Set(["nessa-server"])],
+      ]),
+    }
+    assert.deepEqual(
+      [...selectAreas(reaches, ["crates/nessa-types/src/lib.rs"], served).keys()].sort(),
+      [...AREAS].sort(),
+    )
+    assert.equal(
+      selectAreas(reaches, ["crates/nessa-types/src/lib.rs"], served).get("issues"),
+      "crates/nessa-types/src/lib.rs is in nessa-types, which nessa-server uses, and no reach.json lists nessa-server",
+    )
+  })
+
   test("a crate no reach.json lists, and no listed crate uses, reaches every area", () => {
     for (const file of [
       "crates/nessa-server/src/main.rs",
@@ -70,7 +90,7 @@ describe("which areas a change reaches", () => {
       assert.deepEqual(areas([file]).sort(), [...AREAS].sort(), file)
     assert.equal(
       selectAreas(reaches, ["crates/nessa-rules/src/lib.rs"], graph).get("issues"),
-      "crates/nessa-rules/src/lib.rs is in nessa-rules, which no reach.json lists, nor any crate using it",
+      "crates/nessa-rules/src/lib.rs is in nessa-rules, which nessa-server uses, and no reach.json lists nessa-server",
     )
     assert.deepEqual(areas(["crates/nessa-window/src/lib.rs"]), ["desktop"])
     assert.deepEqual(areas(["crates/nessa-types/src/lib.rs"]), ["turns"])
@@ -79,11 +99,24 @@ describe("which areas a change reaches", () => {
   test("a path reaches an area by folder prefix or exact file, never by substring", () => {
     assert.deepEqual(areas(["src/desktop/teams/Teams.tsx"]), ["enterprise"])
     assert.deepEqual(areas(["package.json"]), ["desktop"])
-    assert.deepEqual(
-      areas(["src/desktop/teamsList.tsx", "verification/package.json"]),
-      [],
-    )
     assert.deepEqual(areas(["src-tauri/src/main.rs"]), ["desktop"])
+    for (const file of ["src/desktop/teamsList.tsx", "verification/package.json"])
+      assert.equal(
+        selectAreas(reaches, [file], graph).get("enterprise"),
+        `${file} is in no crate, area path or area folder`,
+      )
+  })
+
+  test("a change nothing recognises reaches every area", () => {
+    for (const file of [
+      "src/conversation/x.ts",
+      "protocol/product/v1.json",
+      "pnpm-lock.yaml",
+      ".github/workflows/local-auth.yml",
+      "scripts/ci-plan.mjs",
+      "docs/guides/headless-gateway/gateway.env",
+    ])
+      assert.deepEqual(areas([file]).sort(), [...AREAS].sort(), file)
   })
 
   test("an area's own folder reaches it; the suite's core and the build reach every area", () => {
@@ -98,9 +131,21 @@ describe("which areas a change reaches", () => {
       assert.deepEqual(areas([core]).sort(), [...AREAS].sort(), core)
   })
 
-  test("negative control: a change nothing lists reaches no area", () => {
-    assert.deepEqual(areas(["docs/design/eval-suite.md", "verification/evals.md"]), [])
+  test("negative control: a record nothing reads reaches no area", () => {
+    assert.deepEqual(
+      areas([
+        "docs/x.md",
+        "docs/design/eval-suite.md",
+        "verification/evals.md",
+        "design/features/turns/a.md",
+        "docs/reviews/evidence/run/shot.png",
+        "crates/nessa-issues/README.md",
+      ]),
+      [],
+    )
     assert.deepEqual(areas([]), [])
+    assert.equal(reachesNothing("docs/limits.md"), false)
+    assert.equal(reachesNothing("docs/state/nessa-docs.yaml"), false)
   })
 
   test("each area says why it was reached", () => {
@@ -122,6 +167,27 @@ describe("which areas a change reaches", () => {
       /unknown field tier/,
     )
     assert.throws(() => parseReach(JSON.stringify({ area: "apps" }), "x"), /area/)
+  })
+})
+
+describe("the real workspace and reach.json files fail closed", () => {
+  test("the reviewer's changes reach every area, and a document none", () => {
+    const real = readReaches(evalRoot)
+    const workspace = readWorkspace(repoRoot)
+    for (const file of [
+      "crates/nessa-gateway/src/socket.rs",
+      "crates/nessa-conversation/src/lib.rs",
+      "src/conversation/x.ts",
+      "protocol/product/v1.json",
+      "pnpm-lock.yaml",
+      ".github/workflows/local-auth.yml",
+    ])
+      assert.deepEqual(
+        [...selectAreas(real, [file], workspace).keys()].sort(),
+        [...AREAS].sort(),
+        file,
+      )
+    assert.deepEqual([...selectAreas(real, ["docs/x.md"], workspace).keys()], [])
   })
 })
 

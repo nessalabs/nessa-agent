@@ -3,7 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "nod
 import { tmpdir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { after, describe, test } from "node:test"
-import type { Capability, Invariant } from "./api.ts"
+import type {
+  Capability,
+  Invariant,
+  InvariantVerdict,
+  OracleControl,
+  RecordSnapshot,
+} from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { isRetriedPass } from "./junit.ts"
 import { modelRun } from "./model-run.ts"
@@ -11,6 +17,10 @@ import { systemProcesses } from "./process.ts"
 import {
   discover,
   finalCases,
+  floorCases,
+  lateCases,
+  replacementCases,
+  tierFloors,
   inShard,
   main,
   parseRunArgs,
@@ -22,7 +32,8 @@ import {
   type LoadedCheck,
   type Planned,
 } from "./run.ts"
-import { story, type StartWorld } from "./story.ts"
+import { lateStops, runStory, story, type StartWorld } from "./story.ts"
+import { chaos } from "./chaos.ts"
 import { realTimer } from "./time.ts"
 import { type OwnedWorld, startWorld } from "./world.ts"
 
@@ -66,8 +77,16 @@ const entries: readonly LoadedCheck[] = [
 
 const local = (path: string) => `/${relative(root, path).split(sep).join("/")}`
 
-const present = (absent: readonly Capability[]) => (capability: Capability) =>
-  !absent.includes(capability)
+const planted = (name: string): OracleControl => ({
+  name,
+  plant: (snapshot) => ({ ...snapshot, planted: [] }),
+})
+
+const caught = (snapshot: RecordSnapshot): InvariantVerdict | undefined =>
+  Object.hasOwn(snapshot, "planted") ? { holds: false, why: "planted" } : undefined
+
+const absentFrom = (absent: readonly Capability[]) => (capability: Capability) =>
+  absent.includes(capability) ? "absent in this test" : undefined
 
 describe("runner", () => {
   test("arguments: shard, tier, seed and only", () => {
@@ -183,7 +202,8 @@ describe("runner", () => {
     )
     let worlds = 0
     const cases = await runChecks(planned.slice(1), base, {
-      present: present([]),
+      late: lateStops(),
+      absence: absentFrom([]),
       start: (options) => {
         worlds += 1
         return start(options)
@@ -208,7 +228,8 @@ describe("runner", () => {
       budgetMinutes: 8,
     }))
     const cases = await runChecks(budgeted, parseRunArgs(["--seed", "1"]), {
-      present: present(["agent.modelClient"]),
+      late: lateStops(),
+      absence: absentFrom(["agent.modelClient"]),
       start,
       seconds: () => clock.shift() ?? 9 * 60,
       sleep,
@@ -315,7 +336,8 @@ describe("runner", () => {
       }
       const base = parseRunArgs(["--seed", "1"])
       const cases = await runChecks(plan(entries, base, root), base, {
-        present: present(["agent.modelClient"]),
+        late: lateStops(),
+        absence: absentFrom(["agent.modelClient"]),
         start: counting,
         seconds: () => 0,
         sleep,
@@ -348,7 +370,13 @@ describe("runner", () => {
       }
       const once = parseRunArgs(["--seed", "1"])
       const retried = parseRunArgs(["--seed", "1", "--retries", "1"])
-      const dependencies = { present: present([]), start, seconds: () => 0, sleep }
+      const dependencies = {
+        late: lateStops(),
+        absence: absentFrom([]),
+        start,
+        seconds: () => 0,
+        sleep,
+      }
       const entry = (check: ReturnType<typeof flaky>) => [
         { area: "turns", path: join(root, "f.ts"), check, profile: "quiet" as const },
       ]
@@ -370,8 +398,10 @@ describe("runner", () => {
         rule: "EVAL-005",
         records: [],
         faults: [],
-        control: { name: `${name}-control`, plant: (snapshot) => snapshot },
-        check: () => (check() ? { holds: true } : { holds: false, why: "first attempt" }),
+        control: planted(`${name}-control`),
+        check: (snapshot) =>
+          caught(snapshot) ??
+          (check() ? { holds: true } : { holds: false, why: "first attempt" }),
       })
       const run = modelRun({
         name: "retried",
@@ -392,7 +422,7 @@ describe("runner", () => {
       const cases = await runChecks(
         [{ area: "turns", path: join(root, "m.ts"), check: run, profile: "quiet" }],
         parseRunArgs(["--seed", "1", "--retries", "1"]),
-        { present: present([]), start, seconds: () => 0, sleep },
+        { late: lateStops(), absence: absentFrom([]), start, seconds: () => 0, sleep },
       )
       const results = Object.fromEntries(
         cases.map((entry) => [entry.scenario, entry.result]),
@@ -429,9 +459,10 @@ describe("runner", () => {
             rule: "EVAL-006",
             records: [],
             faults: [],
-            control: { name: "second-holds-control", plant: (snapshot) => snapshot },
-            check: () =>
-              attempts > 1 ? { holds: true } : { holds: false, why: "first attempt" },
+            control: planted("second-holds-control"),
+            check: (snapshot) =>
+              caught(snapshot) ??
+              (attempts > 1 ? { holds: true } : { holds: false, why: "first attempt" }),
           },
         ],
         envelope: { faults: [] },
@@ -440,7 +471,7 @@ describe("runner", () => {
       const cases = await runChecks(
         [{ area: "turns", path: join(root, "o.ts"), check: run, profile: "quiet" }],
         parseRunArgs(["--seed", "1", "--retries", "1"]),
-        { present: present([]), start, seconds: () => 0, sleep },
+        { late: lateStops(), absence: absentFrom([]), start, seconds: () => 0, sleep },
       )
       assert.equal(attempts, 2)
       assert.deepEqual(
@@ -499,7 +530,8 @@ describe("a check that runs past its area's budget, and the receipts", () => {
       ].map((entry) => ({ ...entry, profile: "quiet" as const })),
       parseRunArgs(["--seed", "1"]),
       {
-        present: present([]),
+        late: lateStops(),
+        absence: absentFrom([]),
         start: fakeStart,
         seconds: () => clock.shift() ?? 3 * 60,
         sleep: deadlineSleep,
@@ -566,5 +598,225 @@ describe("--only", () => {
   test("pnpm eval exits non-zero when --only matches nothing", async () => {
     const code = await main(["--only", "no-such-check", "--out", join(root, "only")])
     assert.equal(code, 2)
+  })
+})
+
+describe("what a tier requires, what an area replaced, and worlds that started late", () => {
+  const floorRoot = join(root, "floors")
+  const writeArea = (area: string, files: Record<string, unknown>) => {
+    mkdirSync(join(floorRoot, area), { recursive: true })
+    for (const [name, value] of Object.entries(files))
+      writeFileSync(join(floorRoot, area, name), JSON.stringify(value))
+  }
+  writeArea("turns", {
+    "ci.json": {
+      area: "turns",
+      budgetMinutes: { pr: 8 },
+      tiers: { pr: { profile: "quiet", requires: ["world.local", "records.read"] } },
+    },
+  })
+  writeArea("issues", {
+    "ci.json": {
+      area: "issues",
+      budgetMinutes: { pr: 8, full: 8 },
+      tiers: { pr: { profile: "quiet" }, full: { profile: "default" } },
+    },
+  })
+  const noGateway = (capability: Capability) =>
+    capability === "world.local" || capability === "records.read"
+      ? "no gateway binary at /nonexistent"
+      : undefined
+
+  test("a required capability that is absent fails the tier by name and why", () => {
+    const options = { ...parseRunArgs(["--seed", "1"]), tier: "pr" as const }
+    const floors = tierFloors([], options, floorRoot)
+    assert.deepEqual(
+      floors.map((floor) => [floor.area, floor.requires]),
+      [
+        ["turns", ["world.local", "records.read"]],
+        ["issues", []],
+      ],
+    )
+    assert.deepEqual(
+      floorCases(floors, noGateway).map((entry) => [entry.suite, entry.result]),
+      [
+        [
+          "eval.turns",
+          {
+            status: "failed",
+            message:
+              "turns tier pr requires world.local, which is absent: no gateway binary at /nonexistent",
+          },
+        ],
+        [
+          "eval.turns",
+          {
+            status: "failed",
+            message:
+              "turns tier pr requires records.read, which is absent: no gateway binary at /nonexistent",
+          },
+        ],
+      ],
+    )
+  })
+
+  test("negative control: present requirements, a run without a tier, and areas the run did not select add nothing", () => {
+    const options = { ...parseRunArgs(["--seed", "1"]), tier: "pr" as const }
+    assert.deepEqual(
+      floorCases(tierFloors([], options, floorRoot), () => undefined),
+      [],
+    )
+    assert.deepEqual(tierFloors([], parseRunArgs(["--seed", "1"]), floorRoot), [])
+    assert.deepEqual(
+      tierFloors([], options, floorRoot, new Map([["issues", "changed"]])).map(
+        (floor) => floor.area,
+      ),
+      ["issues"],
+    )
+    assert.deepEqual(
+      tierFloors([], { ...options, only: ["EVAL-002"] }, floorRoot).map(
+        (floor) => floor.area,
+      ),
+      [],
+    )
+  })
+
+  test("pnpm eval --tier pr fails by name when the gateway is missing", async () => {
+    const before = process.env.MCP_LIVE_NESSA
+    process.env.MCP_LIVE_NESSA = "/nonexistent/nessa"
+    try {
+      const out = join(root, "floor-main")
+      const code = await main([
+        "--tier",
+        "pr",
+        "--only",
+        "turns",
+        "--seed",
+        "1",
+        "--out",
+        out,
+      ])
+      assert.equal(code, 1)
+      const junitText = readFileSync(join(out, "junit.xml"), "utf8")
+      assert.match(
+        junitText,
+        /turns tier pr requires world\.local, which is absent: no gateway binary at \/nonexistent\/nessa/,
+      )
+    } finally {
+      if (before === undefined) delete process.env.MCP_LIVE_NESSA
+      else process.env.MCP_LIVE_NESSA = before
+    }
+  })
+
+  test("a case that replaced an old place fails on its tier when it was not reached or never ran", () => {
+    writeArea("issues", {
+      "replaced.json": {
+        area: "issues",
+        replaced: [
+          {
+            path: "verification/desktop/scripts/old-check.mjs",
+            cases: [
+              { rule: "EVAL-002", scenario: "needs-an-agent", tier: "pr" },
+              { rule: "EVAL-002", scenario: "needs-an-agent", tier: "full" },
+              { rule: "EVAL-009", scenario: "never-written", tier: "pr" },
+            ],
+          },
+        ],
+      },
+    })
+    const options = {
+      ...parseRunArgs(["--seed", "1"]),
+      tier: "pr" as const,
+      only: ["issues"],
+    }
+    const issues = entries.filter((entry) => entry.area === "issues")
+    const planned = plan(issues, options, floorRoot)
+    const notReached = {
+      suite: "eval.issues",
+      classname: "eval.issues.b",
+      rule: "EVAL-002" as const,
+      kind: "test" as const,
+      scenario: "needs-an-agent",
+      title: "needs an agent",
+      seconds: 0,
+      result: { status: "notReached" as const, missing: ["agent.modelClient" as const] },
+    }
+    assert.deepEqual(
+      replacementCases(issues, planned, [notReached], options, floorRoot).map(
+        (entry) => entry.result.status === "failed" && entry.result.message,
+      ),
+      [
+        "replaces verification/desktop/scripts/old-check.mjs: EVAL-002|needs-an-agent was not reached (not reached: agent.modelClient)",
+        "replaces verification/desktop/scripts/old-check.mjs: EVAL-009|never-written was not reached (no check produced it)",
+      ],
+    )
+    const passed = { ...notReached, result: { status: "passed" as const } }
+    assert.deepEqual(
+      replacementCases(issues, planned, [passed], options, floorRoot).map(
+        (entry) => entry.result.status === "failed" && entry.result.message,
+      ),
+      [
+        "replaces verification/desktop/scripts/old-check.mjs: EVAL-009|never-written was not reached (no check produced it)",
+      ],
+    )
+    const secondShard = { ...options, shard: { index: 2, count: 2 } }
+    assert.deepEqual(
+      replacementCases(
+        issues,
+        plan(issues, secondShard, floorRoot),
+        [],
+        secondShard,
+        floorRoot,
+      ),
+      [],
+    )
+    assert.deepEqual(
+      replacementCases(
+        issues,
+        planned,
+        [],
+        { ...options, only: ["EVAL-002"] },
+        floorRoot,
+      ),
+      [],
+    )
+  })
+
+  test("a world that starts after its check's deadline is stopped, awaited, and its leak fails the run", async () => {
+    const late = lateStops()
+    let release: (world: OwnedWorld) => void = () => {}
+    const starting = new Promise<OwnedWorld>((resolve) => {
+      release = resolve
+    })
+    const deadline = new AbortController()
+    deadline.abort("over budget")
+    const result = await runStory(
+      story({ rule: "EVAL-010", scenario: "starts-late", needs: [] }, async () => {}),
+      {
+        chaos: chaos.quiet(),
+        seed: 1,
+        start: () => starting,
+        late,
+        abort: deadline.signal,
+      },
+    )
+    assert.deepEqual(result, { status: "failed", message: "over budget" })
+    const leak = "process left running after the world stopped: pid 4242 nessa server"
+    release({
+      stop: async () => ({ verdict: "fail", problems: [leak] }),
+    } as unknown as OwnedWorld)
+    const reports = await late.settle()
+    assert.deepEqual(reports, [{ verdict: "fail", problems: [leak] }])
+    assert.deepEqual(
+      lateCases(reports).map((entry) => entry.result),
+      [
+        {
+          status: "failed",
+          message: "a world that started after its check's deadline did not stop clean",
+          detail: leak,
+        },
+      ],
+    )
+    assert.deepEqual(lateCases([{ verdict: "pass", problems: [] }]), [])
   })
 })

@@ -160,8 +160,10 @@ impl Report {
             .collect()
     }
 
-    /// Panics unless every policy is named, the original passes, and no mutant survives.
-    pub fn assert_every_policy_caught(&self) {
+    /// Panics unless every policy is named, the original passes, no mutant
+    /// survives, and the mutants that did not build are exactly `invalid`,
+    /// each given by its policy's `@id` and its change.
+    pub fn assert_every_policy_caught(&self, invalid: &[(&str, Change)]) {
         let mut problems = Vec::new();
         problems.extend(self.unnamed.iter().map(|first| format!("no @id: {first}")));
         problems.extend(self.original_failures.iter().cloned());
@@ -169,6 +171,31 @@ impl Report {
             self.survivors()
                 .iter()
                 .map(|mutant| format!("survived: {mutant}")),
+        );
+        let expected = |mutant: &Mutant| {
+            invalid
+                .iter()
+                .any(|(policy, change)| *policy == mutant.policy && *change == mutant.change)
+        };
+        for outcome in &self.outcomes {
+            if let Verdict::Invalid(error) = &outcome.verdict {
+                if !expected(&outcome.mutant) {
+                    problems.push(format!("did not build: {}: {error}", outcome.mutant));
+                }
+            }
+        }
+        problems.extend(
+            invalid
+                .iter()
+                .filter(|(policy, change)| {
+                    !self
+                        .invalid()
+                        .iter()
+                        .any(|mutant| mutant.policy == *policy && mutant.change == *change)
+                })
+                .map(|(policy, change)| {
+                    format!("expected not to build, but did or is no mutant: {policy} {change:?}")
+                }),
         );
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }

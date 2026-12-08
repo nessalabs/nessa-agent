@@ -2,9 +2,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { gatewayExecutable } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { AGENT_HANDLES } from "./agents.ts"
 import type { Capability, Phase } from "./api.ts"
+import { gatewayExecutable, type HostEnvironment } from "./gateway-env.ts"
 import {
   bridgePresent,
   CLOCK_CLEAN,
@@ -12,66 +12,90 @@ import {
   LEGACY_KINDS,
   type LegacyKind,
 } from "./layout.ts"
+import { systemProcesses, type ProcessPort } from "./process.ts"
 
 export const evalRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 export const repoRoot = resolve(evalRoot, "../..")
 
+export type GatewayBinary = { readonly path: string; readonly found: boolean }
+
+export type Lookup = { readonly found: string } | { readonly error: string }
+
 export type CapabilityEnv = {
   readonly repoRoot: string
   readonly platform: NodeJS.Platform
-  gatewayBinary(): string | undefined
+  gatewayBinary(): GatewayBinary
   exists(path: string): boolean
   readText(path: string): string | undefined
-  listDirectories(path: string): readonly string[]
   listEntries(path: string): readonly string[]
-  packageRoot(name: string): string | undefined
+  packageRoot(name: string): Lookup
+  cargoMetadata(): Lookup
 }
 
 export type CapabilityEntry = {
   readonly phase: Phase
   readonly means: string
-  present(env: CapabilityEnv): boolean
+  absence(env: CapabilityEnv): string | undefined
 }
 
 export const MOCK_AGENTS_PACKAGE = "@nessalabs/mock-agents"
 
-function systemPackageRoot(name: string): string | undefined {
+export const WORLD_BINARY_PACKAGE = "nessa-server"
+
+function failure(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function systemPackageRoot(name: string): Lookup {
   try {
     const require = createRequire(join(evalRoot, "package.json"))
-    return dirname(require.resolve(`${name}/package.json`))
-  } catch {
-    return undefined
+    return { found: dirname(require.resolve(`${name}/package.json`)) }
+  } catch (error) {
+    return { error: failure(error) }
   }
 }
 
-export function gatewayBinaryPath(
-  variables: Readonly<Record<string, string | undefined>>,
-  exists: (path: string) => boolean,
-): string | undefined {
-  const candidate = gatewayExecutable(undefined, variables)
-  return exists(candidate) ? candidate : undefined
+function once(read: () => Lookup): () => Lookup {
+  let kept: Lookup | undefined
+  return () => (kept ??= read())
+}
+
+export function cargoMetadataRun(
+  processes: ProcessPort,
+  root: string,
+  host: HostEnvironment,
+): Lookup {
+  const env: Record<string, string> = {}
+  for (const [name, value] of Object.entries(host))
+    if (value !== undefined) env[name] = value
+  const result = processes.run(
+    "cargo",
+    ["metadata", "--format-version", "1", "--manifest-path", join(root, "Cargo.toml")],
+    env,
+    `eval-capabilities-${process.pid}`,
+  )
+  if (result.status !== 0)
+    return {
+      error: `cargo metadata exited with ${result.status ?? "no status"}: ${result.stderr.trim()}`,
+    }
+  return { found: result.stdout }
 }
 
 export function systemCapabilityEnv(): CapabilityEnv {
+  const processes = systemProcesses()
   return {
     repoRoot,
     platform: process.platform,
-    gatewayBinary: () => gatewayBinaryPath(process.env, existsSync),
+    gatewayBinary: () => {
+      const path = gatewayExecutable(undefined, process.env, repoRoot)
+      return { path, found: existsSync(path) }
+    },
     exists: existsSync,
     readText: (path) => {
       try {
         return readFileSync(path, "utf8")
       } catch {
         return undefined
-      }
-    },
-    listDirectories: (path) => {
-      try {
-        return readdirSync(path, { withFileTypes: true })
-          .filter((entry) => entry.isDirectory())
-          .map((entry) => entry.name)
-      } catch {
-        return []
       }
     },
     listEntries: (path) => {
@@ -82,6 +106,7 @@ export function systemCapabilityEnv(): CapabilityEnv {
       }
     },
     packageRoot: systemPackageRoot,
+    cargoMetadata: once(() => cargoMetadataRun(processes, repoRoot, process.env)),
   }
 }
 
@@ -96,12 +121,16 @@ function parsedJson(text: string | undefined): unknown {
 
 export const MOCK_AGENTS_MANIFESTS = ["capabilities/eval.json", "capabilities/model.json"]
 
-export function mockAgentsCapabilities(env: CapabilityEnv): readonly string[] {
+export type Listed = { readonly listed: readonly string[] } | { readonly error: string }
+
+export function mockAgentsCapabilities(env: CapabilityEnv): Listed {
   const root = env.packageRoot(MOCK_AGENTS_PACKAGE)
-  if (root === undefined) return []
-  return MOCK_AGENTS_MANIFESTS.flatMap((file) =>
-    listedCapabilities(env.readText(join(root, file))),
-  )
+  if ("error" in root) return root
+  return {
+    listed: MOCK_AGENTS_MANIFESTS.flatMap((file) =>
+      listedCapabilities(env.readText(join(root.found, file))),
+    ),
+  }
 }
 
 function listedCapabilities(text: string | undefined): readonly string[] {
@@ -122,44 +151,124 @@ export function cleanCrates(env: CapabilityEnv): readonly string[] {
   return env.listEntries(join(env.repoRoot, CLOCK_CLEAN))
 }
 
-export function worldCrates(env: CapabilityEnv): readonly string[] {
-  return env
-    .listDirectories(join(env.repoRoot, "crates"))
-    .filter((name) => env.exists(join(env.repoRoot, "crates", name, "Cargo.toml")))
-}
-
 export function simClockBuilt(env: CapabilityEnv): boolean {
   const manifest = env.readText(join(env.repoRoot, "crates/nessa-timer/Cargo.toml")) ?? ""
   const feature = /^sim-clock\s*=\s*\[([^\]]*)\]/m.exec(manifest)
   return feature !== null && feature[1].trim().length > 0
 }
 
-function clockWarps(env: CapabilityEnv): boolean {
-  const clean = new Set(cleanCrates(env))
-  const crates = worldCrates(env)
+type MetadataPackage = { readonly id: string; readonly name: string }
+type MetadataDependency = {
+  readonly pkg: string
+  readonly dep_kinds?: readonly { readonly kind: string | null }[]
+}
+type MetadataNode = { readonly id: string; readonly deps?: readonly MetadataDependency[] }
+type Metadata = {
+  readonly packages: readonly MetadataPackage[]
+  readonly workspace_members: readonly string[]
+  readonly resolve: { readonly nodes: readonly MetadataNode[] } | null
+}
+
+function isMetadata(value: unknown): value is Metadata {
+  if (typeof value !== "object" || value === null) return false
+  const shape = value as Record<string, unknown>
   return (
-    simClockBuilt(env) && crates.length > 0 && crates.every((name) => clean.has(name))
+    Array.isArray(shape.packages) &&
+    Array.isArray(shape.workspace_members) &&
+    typeof shape.resolve === "object" &&
+    shape.resolve !== null &&
+    Array.isArray((shape.resolve as Record<string, unknown>).nodes)
   )
 }
 
-export function agentPresent(
+const linked = (dependency: MetadataDependency) =>
+  (dependency.dep_kinds ?? [{ kind: null }]).some((entry) => entry.kind === null)
+
+export function linkedWorkspaceCrates(
+  metadataText: string,
+  rootPackage: string = WORLD_BINARY_PACKAGE,
+): Listed {
+  const metadata = parsedJson(metadataText)
+  if (!isMetadata(metadata)) return { error: "cargo metadata printed no package graph" }
+  const members = new Set(metadata.workspace_members)
+  const names = new Map(metadata.packages.map((entry) => [entry.id, entry.name]))
+  const nodes = new Map(
+    (metadata.resolve?.nodes ?? []).map((node) => [node.id, node.deps ?? []]),
+  )
+  const root = [...members].find((id) => names.get(id) === rootPackage)
+  if (root === undefined) return { error: `${rootPackage} is not a workspace member` }
+  const seen = new Set<string>([root])
+  const queue = [root]
+  while (queue.length > 0) {
+    const id = queue.shift() as string
+    for (const dependency of nodes.get(id) ?? [])
+      if (
+        linked(dependency) &&
+        members.has(dependency.pkg) &&
+        !seen.has(dependency.pkg)
+      ) {
+        seen.add(dependency.pkg)
+        queue.push(dependency.pkg)
+      }
+  }
+  return { listed: [...seen].map((id) => names.get(id) ?? id).sort() }
+}
+
+function clockWarps(env: CapabilityEnv): string | undefined {
+  if (!simClockBuilt(env)) return "the sim-clock feature of nessa-timer is empty"
+  const metadata = env.cargoMetadata()
+  if ("error" in metadata) return metadata.error
+  const closure = linkedWorkspaceCrates(metadata.found)
+  if ("error" in closure) return closure.error
+  const clean = new Set(cleanCrates(env))
+  const unmarked = closure.listed.filter((name) => !clean.has(name))
+  if (unmarked.length > 0)
+    return `crates ${WORLD_BINARY_PACKAGE} links are not marked in ${CLOCK_CLEAN}: ${unmarked.join(", ")}`
+  return undefined
+}
+
+export function agentAbsence(
   name: Capability,
   env: CapabilityEnv,
   handles: boolean = AGENT_HANDLES,
-): boolean {
-  return handles && mockAgentsCapabilities(env).includes(name)
+): string | undefined {
+  if (!handles)
+    return "the world has no agent handles yet (AGENT_HANDLES in src/agents.ts)"
+  const provided = mockAgentsCapabilities(env)
+  if ("error" in provided)
+    return `${MOCK_AGENTS_PACKAGE} could not be found: ${provided.error}`
+  if (!provided.listed.includes(name))
+    return `the pinned ${MOCK_AGENTS_PACKAGE} does not list ${name} in ${MOCK_AGENTS_MANIFESTS.join(" or ")}`
+  return undefined
 }
 
 const fromMockAgents = (name: Capability) => (env: CapabilityEnv) =>
-  agentPresent(name, env)
+  agentAbsence(name, env)
 
-const notShipped = () => false
+const NOT_SHIPPED = "not shipped yet"
 
-const localWorld = (env: CapabilityEnv) =>
-  env.gatewayBinary() !== undefined && ["linux", "darwin"].includes(env.platform)
+const notShipped = () => NOT_SHIPPED
+
+const SUPPORTED = ["linux", "darwin"]
+
+const onSupportedPlatform = (env: CapabilityEnv) =>
+  SUPPORTED.includes(env.platform)
+    ? undefined
+    : `the world runs on Linux and macOS, not ${env.platform}`
+
+const localWorld = (env: CapabilityEnv) => {
+  const platform = onSupportedPlatform(env)
+  if (platform !== undefined) return platform
+  const binary = env.gatewayBinary()
+  return binary.found
+    ? undefined
+    : `no gateway binary at ${binary.path} (build it with cargo build -p nessa-server, or set MCP_LIVE_NESSA)`
+}
 
 const legacyBridge = (env: CapabilityEnv) =>
   bridgePresent(env.repoRoot, env.exists, env.listEntries)
+    ? undefined
+    : "the legacy bridge folder is missing or empty"
 
 const LEGACY_MEANS: Readonly<Record<LegacyKind, string>> = {
   stress: "the bridge to the stress runner",
@@ -171,7 +280,7 @@ const LEGACY_MEANS: Readonly<Record<LegacyKind, string>> = {
 const legacyEntries = Object.fromEntries(
   LEGACY_KINDS.map((kind) => [
     `legacy.${kind}`,
-    { phase: "E0", means: LEGACY_MEANS[kind], present: legacyBridge },
+    { phase: "E0", means: LEGACY_MEANS[kind], absence: legacyBridge },
   ]),
 ) as Readonly<Record<`legacy.${LegacyKind}`, CapabilityEntry>>
 
@@ -179,137 +288,140 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "world.local": {
     phase: "E0",
     means: "a local gateway owned by the world",
-    present: localWorld,
+    absence: localWorld,
   },
   "world.window.chromium": {
     phase: "E4",
     means: "a desktop window in a Chromium page",
-    present: notShipped,
+    absence: notShipped,
   },
   "world.window.webkit": {
     phase: "E4",
     means: "a desktop window in a WebKit page",
-    present: notShipped,
+    absence: notShipped,
   },
   "world.pair": {
     phase: "E4",
     means: "two replicas on one Postgres",
-    present: notShipped,
+    absence: notShipped,
   },
   "world.postgres": {
     phase: "E4",
     means: "a Postgres URL is given (CI service)",
-    present: notShipped,
+    absence: notShipped,
   },
-  "world.hosted": { phase: "E4", means: "the hosted gateway", present: notShipped },
-  "world.cells": { phase: "E4", means: "cells", present: notShipped },
+  "world.hosted": { phase: "E4", means: "the hosted gateway", absence: notShipped },
+  "world.cells": { phase: "E4", means: "cells", absence: notShipped },
   "world.sandbox.root": {
     phase: "E4",
     means: "root sandboxes with network namespaces",
-    present: notShipped,
+    absence: notShipped,
   },
   "people.many": {
     phase: "E4",
     means: "several people signed in at once",
-    present: notShipped,
+    absence: notShipped,
   },
   "records.read": {
     phase: "E0",
     means: "typed record readers",
-    present: localWorld,
+    absence: localWorld,
   },
   "agent.mock": {
     phase: "E2a",
     means: "mock-agents over ACP",
-    present: fromMockAgents("agent.mock"),
+    absence: fromMockAgents("agent.mock"),
   },
   "agent.mock.native": {
     phase: "E2a",
     means: "mock-agents under the real adapters",
-    present: fromMockAgents("agent.mock.native"),
+    absence: fromMockAgents("agent.mock.native"),
   },
   "agent.modelClient": {
     phase: "E2b",
     means: "the mock calls a model with the launch's credential",
-    present: fromMockAgents("agent.modelClient"),
+    absence: fromMockAgents("agent.modelClient"),
   },
   "agent.apiKeyTurn": {
     phase: "E2b",
     means: "team turns through the egress with an API key",
-    present: fromMockAgents("agent.apiKeyTurn"),
+    absence: fromMockAgents("agent.apiKeyTurn"),
   },
   "agent.adversarial": {
     phase: "E2b",
     means: "the mock acts as an attacker on request",
-    present: fromMockAgents("agent.adversarial"),
+    absence: fromMockAgents("agent.adversarial"),
   },
   "agent.realCli": {
     phase: "E4",
     means: "the real pinned CLIs (nightly)",
-    present: notShipped,
+    absence: notShipped,
   },
   "provider.fake": {
     phase: "E2a",
     means: "the fake model provider",
-    present: fromMockAgents("provider.fake"),
+    absence: fromMockAgents("provider.fake"),
   },
-  "clock.real": { phase: "E0", means: "the real clock", present: () => true },
+  "clock.real": { phase: "E0", means: "the real clock", absence: () => undefined },
   "clock.warp.monotonic": {
     phase: "E3",
     means: "warps of now() and every sleep",
-    present: clockWarps,
+    absence: clockWarps,
   },
   "clock.warp.wall": {
     phase: "E3",
     means: "warps of the wall clock (no egress, no sandboxes)",
-    present: clockWarps,
+    absence: clockWarps,
   },
   "clock.jitter": {
     phase: "E3",
     means: "seeded stretch of each sleep",
-    present: notShipped,
+    absence: notShipped,
   },
   "clock.window": {
     phase: "E3",
     means: "the window's clock follows the sim clock",
-    present: notShipped,
+    absence: notShipped,
   },
   "fault.kill": {
     phase: "E0",
     means: "kill and restart a process the world owns",
-    present: (env) => ["linux", "darwin"].includes(env.platform),
+    absence: onSupportedPlatform,
   },
   "fault.proxy": {
     phase: "E3",
     means: "delay, stall or drop client connections",
-    present: notShipped,
+    absence: notShipped,
   },
   "fault.slowStore": {
     phase: "E3",
     means: "seeded delay at store statements",
-    present: notShipped,
+    absence: notShipped,
   },
-  "fault.flags": { phase: "E3", means: "runtime guard mutations", present: notShipped },
+  "fault.flags": { phase: "E3", means: "runtime guard mutations", absence: notShipped },
   "fault.partition": {
     phase: "E4",
     means: "cut a replica off Postgres",
-    present: notShipped,
+    absence: notShipped,
   },
   "effects.canary": {
     phase: "E3",
     means: "canary MCP server and filesystem sentinel",
-    present: notShipped,
+    absence: notShipped,
   },
   metrics: {
     phase: "E4",
     means: "memory, file descriptors, CPU, latency, frame time",
-    present: notShipped,
+    absence: notShipped,
   },
   ...legacyEntries,
   "legacy.junit": {
     phase: "S1",
     means: "rule tags on stress results",
-    present: (env) => env.exists(join(env.repoRoot, LEGACY_JUNIT)),
+    absence: (env) =>
+      env.exists(join(env.repoRoot, LEGACY_JUNIT))
+        ? undefined
+        : `${LEGACY_JUNIT} does not exist`,
   },
 }
 
@@ -321,15 +433,24 @@ export function isCapability(name: string): name is Capability {
 
 export type Presence = (capability: Capability) => boolean
 
-export function detect(env: CapabilityEnv): Presence {
-  const known = new Map<Capability, boolean>()
+export type Absence = (capability: Capability) => string | undefined
+
+export function absences(env: CapabilityEnv): Absence {
+  const known = new Map<Capability, string | undefined>()
   return (capability) => {
-    const cached = known.get(capability)
-    if (cached !== undefined) return cached
-    const present = registry[capability].present(env)
-    known.set(capability, present)
-    return present
+    if (known.has(capability)) return known.get(capability)
+    const why = registry[capability].absence(env)
+    known.set(capability, why)
+    return why
   }
+}
+
+export function presence(absence: Absence): Presence {
+  return (capability) => absence(capability) === undefined
+}
+
+export function detect(env: CapabilityEnv): Presence {
+  return presence(absences(env))
 }
 
 export function missing(
@@ -340,5 +461,5 @@ export function missing(
 }
 
 export function marksShipped(entry: CapabilityEntry): boolean {
-  return entry.present !== notShipped
+  return entry.absence !== notShipped
 }

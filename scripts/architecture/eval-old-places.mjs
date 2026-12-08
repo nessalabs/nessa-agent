@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
 import { AGENT_HANDLES } from "../../verification/eval/src/agents.ts"
 import { marksShipped, registry } from "../../verification/eval/src/capabilities.ts"
+import { parseReplaced } from "../../verification/eval/src/replaced.ts"
 import {
   AREA_PHASE,
   AREAS,
@@ -10,6 +11,7 @@ import {
   CHAOS_RUNNERS,
   areaOldPlaces,
   CENSUS_OLD_PLACES,
+  CHAOS_ACTION_DIR,
   CORE,
   EVAL_ROOT,
   FINAL_PHASE,
@@ -67,11 +69,62 @@ export const STEP_GATE = ["agent.mock", "world.window.chromium"]
 
 const HANDLED_BY_AGENTS = new Set(["agent.mock"])
 
-export function shippedByRepo({ entries = registry, handles = AGENT_HANDLES } = {}) {
+export const EVAL_PACKAGE = `${EVAL_ROOT}/package.json`
+
+export const MOCK_AGENTS = "@nessalabs/mock-agents"
+
+export const SEAM_COMMIT = "20848bd829da149ce973a1e9007b0dfd569d1490"
+
+export const BEFORE_SEAM = [
+  "1bbd2c0df203",
+  "baed514b353d",
+  "0df090ece9ea",
+  "15580dc2ed3d",
+  "aa851af2d2cb",
+  "df5add3245f4",
+  "6c7a64a82140",
+  "4a6a598fdf51",
+  "91e537185fd6",
+  "81b395653dfc",
+  "b1382756a1d0",
+  "55d2f952af7b",
+  "7a6dc4616957",
+  "dfc23ca8f948",
+  "4c794bfae023",
+  "d6fd59c43106",
+  "b16029e1e5b9",
+  "74d0522f485e",
+  "5cf69c315412",
+  "3c9dbc198395",
+  "412705c30dd7",
+  "bd0871f29525",
+]
+
+export function mockAgentsPin(manifest) {
+  const pins = JSON.parse(manifest)?.devDependencies
+  if (typeof pins !== "object" || pins === null || !Object.hasOwn(pins, MOCK_AGENTS))
+    return undefined
+  return typeof pins[MOCK_AGENTS] === "string" ? pins[MOCK_AGENTS] : undefined
+}
+
+export function pinnedAtSeam(pin) {
+  const commit = /^github:nessalabs\/mock-agents#([0-9a-f]{40})$/.exec(pin ?? "")?.[1]
+  return (
+    commit !== undefined &&
+    (commit === SEAM_COMMIT || !BEFORE_SEAM.some((before) => commit.startsWith(before)))
+  )
+}
+
+export function shippedByRepo({ entries = registry, handles = AGENT_HANDLES, pin } = {}) {
   return (capability) =>
     Object.hasOwn(entries, capability) &&
-    marksShipped(entries[capability]) &&
-    (!HANDLED_BY_AGENTS.has(capability) || handles)
+    (HANDLED_BY_AGENTS.has(capability)
+      ? handles && pinnedAtSeam(pin)
+      : marksShipped(entries[capability]))
+}
+
+export function areaReplacedList(area) {
+  return `${EVAL_ROOT}/${area}/replaced.json`
 }
 
 const NEW_CHECKS = `new checks go under ${EVAL_ROOT}/<area>/ (docs/design/eval-suite.md)`
@@ -129,6 +182,10 @@ export function stepsStillOpen(present) {
 
 function isStepFile(file) {
   return dirname(file) === STEP_DIR && file.endsWith(".mjs")
+}
+
+function isTransitionFile(file) {
+  return (isStepFile(file) || dirname(file) === CHAOS_ACTION_DIR) && file.endsWith(".mjs")
 }
 
 function entryFailures(path, owner, places) {
@@ -203,7 +260,7 @@ function additionFailures(places, base, stepsOpen) {
   const failures = []
   for (const { list, place } of places) {
     if (base.paths.has(place.path)) continue
-    if (stepsOpen && isStepFile(place.path)) continue
+    if (stepsOpen && isTransitionFile(place.path)) continue
     failures.push(
       `${list}: ${place.path} is added to the old places against ${base.ref}; old places only shrink, and ${NEW_CHECKS} (if this branch is behind ${base.ref}, merge main first)`,
     )
@@ -256,6 +313,7 @@ export function readsReferences(file) {
     !isRecord(file) &&
     !OLD_PLACE_LISTS.includes(file) &&
     !AREAS.map(areaLegacyList).includes(file) &&
+    !AREAS.map(areaReplacedList).includes(file) &&
     file !== PACKAGE
   )
 }
@@ -788,6 +846,52 @@ function legacyFailures(places, files, legacyLists, bridgeExists) {
   return failures
 }
 
+function receiptFailures(places, base, receipts) {
+  const failures = []
+  const listed = new Set(places.map(({ place }) => place.path))
+  const receipted = new Map()
+  for (const receipt of receipts) {
+    if (receipt.error !== undefined) {
+      failures.push(`${receipt.path}: ${receipt.error}`)
+      continue
+    }
+    receipted.set(receipt.area, new Set(receipt.replaced))
+    for (const path of receipt.replaced)
+      if (listed.has(path))
+        failures.push(
+          `${receipt.path}: ${path} is still on an old-place list; a replaced place is deleted, so it leaves the list in the same change`,
+        )
+  }
+  if (base?.lists === undefined) return failures
+  for (const area of AREAS) {
+    const list = areaOldPlaces(area)
+    for (const path of base.lists.get(list) ?? [])
+      if (!listed.has(path) && !receipted.get(area)?.has(path))
+        failures.push(
+          `${list}: ${path} was listed at ${base.ref} and is gone; add it to ${areaReplacedList(area)} with the (rule, scenario) cases that replace it (docs/design/eval-suite.md)`,
+        )
+  }
+  return failures
+}
+
+export const ENGINE = `${EVAL_ROOT}/src/`
+
+function engineFailures(places, sources) {
+  const { placeOf, under } = placeLookup(places)
+  const failures = []
+  for (const [file, text] of Object.entries(sources)) {
+    if (!file.startsWith(ENGINE) || !SOURCE.test(file)) continue
+    for (const target of relativeImports(file, text)) {
+      const found = placeOf(target) ?? under(target)[0]
+      if (found !== undefined)
+        failures.push(
+          `${file}: imports ${target}, an old place (phase ${found.place.phase}); the engine depends on no old file, so move what it needs into ${ENGINE}`,
+        )
+    }
+  }
+  return failures
+}
+
 export function lastAreaFailures(lists, bridgeExists) {
   const counts = lists.map(({ path, places: entries }) => ({
     path,
@@ -818,6 +922,7 @@ export function oldPlaceFailures({
   sources = {},
   scripts = {},
   workflows = [],
+  receipts = [],
 }) {
   const failures = []
   const places = []
@@ -842,6 +947,8 @@ export function oldPlaceFailures({
   failures.push(...guardFailures(places, files))
   failures.push(...additionFailures(places, base, stepsStillOpen(present)))
   failures.push(...legacyFailures(places, files, legacyLists, bridgeExists))
+  failures.push(...receiptFailures(places, base, receipts))
+  failures.push(...engineFailures(places, sources))
   failures.push(...referenceFailures(places, files, sources, scripts))
   failures.push(...pointerFailures(places, files, sources, scripts))
   failures.push(
@@ -881,14 +988,15 @@ export function baseLists(variables, show) {
   if (show(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === undefined)
     return variables.GITHUB_ACTIONS ? { ref, paths: null } : null
   const paths = new Set()
-  let found = false
+  const lists = new Map()
   for (const path of OLD_PLACE_LISTS) {
     const text = show(["show", `${ref}:${path}`])
     if (text === undefined) continue
-    found = true
-    for (const place of JSON.parse(text)) paths.add(place.path)
+    const listed = JSON.parse(text).map((place) => place.path)
+    lists.set(path, listed)
+    for (const each of listed) paths.add(each)
   }
-  return found ? { ref, paths } : null
+  return lists.size > 0 ? { ref, paths, lists } : null
 }
 
 function workflowTexts(root) {
@@ -927,6 +1035,22 @@ export function readOldPlaceInputs(root, files) {
     const text = readText(join(root, file))
     if (!text.includes("\0")) sources[file] = text
   }
+  const receipts = AREAS.filter((area) =>
+    existsSync(join(root, areaReplacedList(area))),
+  ).map((area) => {
+    const path = areaReplacedList(area)
+    try {
+      const read = parseReplaced(readText(join(root, path)), path)
+      if (read.area !== area) return { path, area, error: `names area ${read.area}` }
+      return { path, area, replaced: read.replaced.map((entry) => entry.path) }
+    } catch (error) {
+      return { path, area, error: error.message }
+    }
+  })
+  const evalManifest = join(root, EVAL_PACKAGE)
+  const pin = existsSync(evalManifest)
+    ? mockAgentsPin(readFileSync(evalManifest, "utf8"))
+    : undefined
   const manifest = join(root, PACKAGE)
   const scripts = existsSync(manifest)
     ? packageScripts(readFileSync(manifest, "utf8"))
@@ -937,9 +1061,10 @@ export function readOldPlaceInputs(root, files) {
     legacyLists,
     bridgeExists,
     base: baseLists(process.env, (args) => git(root, args)),
-    present: shippedByRepo(),
+    present: shippedByRepo({ pin }),
     sources,
     scripts,
     workflows: workflowTexts(root),
+    receipts,
   }
 }

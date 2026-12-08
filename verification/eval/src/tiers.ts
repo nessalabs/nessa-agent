@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
-import type { ProfileName } from "./api.ts"
-import { evalRoot } from "./capabilities.ts"
+import type { Capability, ProfileName } from "./api.ts"
+import { evalRoot, registry } from "./capabilities.ts"
 import { AREAS, type Area, isArea, isTier, TIERS, type Tier } from "./layout.ts"
 
 export const ENGINES = ["chromium", "webkit"] as const
@@ -17,6 +17,7 @@ const KINDS = ["stories", "modelRuns"] as const
 
 export type TierPlan = {
   readonly profile: ProfileName
+  readonly requires: readonly Capability[]
   readonly only?: readonly (typeof KINDS)[number][]
   readonly engines?: readonly Engine[]
   readonly shards?: number
@@ -32,6 +33,7 @@ export type MatrixEntry = {
   readonly area: Area
   readonly tier: Tier
   readonly profile: ProfileName
+  readonly requires: readonly Capability[]
   readonly only: readonly string[]
   readonly engine: string | null
   readonly shard: string
@@ -45,6 +47,22 @@ const PROFILES: readonly ProfileName[] = ["quiet", "default", "brutal"]
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+export function isCapability(name: unknown): name is Capability {
+  return typeof name === "string" && Object.hasOwn(registry, name)
+}
+
+function requiredCapabilities(value: unknown, where: string): readonly Capability[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value))
+    throw new Error(`${where} requires must be a list of capabilities`)
+  for (const name of value)
+    if (!isCapability(name))
+      throw new Error(`${where} requires ${String(name)}, which is not a capability`)
+  if (new Set(value).size !== value.length)
+    throw new Error(`${where} requires a capability twice`)
+  return value
 }
 
 export function parseAreaPlan(text: string, source: string): AreaPlan {
@@ -63,7 +81,7 @@ export function parseAreaPlan(text: string, source: string): AreaPlan {
         `${source}: tier ${name} needs a profile (quiet, default or brutal)`,
       )
     for (const key of Object.keys(plan))
-      if (!["profile", "only", "engines", "shards"].includes(key))
+      if (!["profile", "requires", "only", "engines", "shards"].includes(key))
         throw new Error(`${source}: tier ${name} has unknown field ${key}`)
     if (
       plan.only !== undefined &&
@@ -81,7 +99,10 @@ export function parseAreaPlan(text: string, source: string): AreaPlan {
       (!Number.isInteger(plan.shards) || (plan.shards as number) < 1)
     )
       throw new Error(`${source}: tier ${name} shards must be a whole number above 0`)
-    parsed[name] = plan as TierPlan
+    parsed[name] = {
+      ...(plan as Omit<TierPlan, "requires">),
+      requires: requiredCapabilities(plan.requires, `${source}: tier ${name}`),
+    }
   }
   for (const [name, minutes] of Object.entries(budgets))
     if (!isTier(name) || typeof minutes !== "number" || !(minutes > 0))
@@ -126,6 +147,7 @@ export function matrix(
           area: plan.area,
           tier,
           profile: chosen.profile,
+          requires: chosen.requires,
           only: chosen.only ?? [],
           engine,
           shard: `${index}/${shards}`,
@@ -136,11 +158,24 @@ export function matrix(
   return { include }
 }
 
+export function matrixOf(
+  plans: readonly AreaPlan[],
+  tiers: readonly Tier[],
+): { readonly include: readonly MatrixEntry[] } {
+  return { include: tiers.flatMap((tier) => matrix(plans, tier).include) }
+}
+
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { tier: { type: "string" } }, strict: true })
-  if (!isTier(values.tier)) {
-    process.stderr.write(`--tier takes one of ${TIERS.join(", ")}\n`)
+  const { values } = parseArgs({
+    options: { tier: { type: "string", multiple: true } },
+    strict: true,
+  })
+  const tiers = (values.tier ?? [])
+    .flatMap((each) => each.split(/[\s,]+/))
+    .filter(Boolean)
+  if (tiers.length === 0 || !tiers.every(isTier)) {
+    process.stderr.write(`--tier takes one or more of ${TIERS.join(", ")}\n`)
     process.exit(2)
   }
-  process.stdout.write(`${JSON.stringify(matrix(areaPlans(), values.tier))}\n`)
+  process.stdout.write(`${JSON.stringify(matrixOf(areaPlans(), tiers))}\n`)
 }

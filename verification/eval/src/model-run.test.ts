@@ -11,8 +11,9 @@ import type {
 import { chaos } from "./chaos.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { controlCaught, modelRun, runModel } from "./model-run.ts"
+import { NotReachedError } from "./api.ts"
 import { systemProcesses } from "./process.ts"
-import type { StartWorld } from "./story.ts"
+import { lateStops, type StartWorld } from "./story.ts"
 import { realTimer } from "./time.ts"
 import { startWorld } from "./world.ts"
 
@@ -89,6 +90,25 @@ const deliveredOnce: Invariant = {
   },
 }
 
+const PLANTED = { record: "messages", key: [-1], value: { id: -1, state: "planted" } }
+
+function tidy(name: string): Invariant {
+  return {
+    name,
+    rule: "SWARM-004",
+    records: ["messages"],
+    faults: [],
+    control: {
+      name: `${name}-control`,
+      plant: (snapshot) => ({ ...snapshot, messages: [...snapshot.messages, PLANTED] }),
+    },
+    check: (snapshot) =>
+      snapshot.messages.some((row) => row.value === PLANTED.value)
+        ? { holds: false, why: "a planted row" }
+        : { holds: true },
+  }
+}
+
 function actions(store: Store, options: { duplicateAt?: number } = {}): Action[] {
   let count = 0
   return [
@@ -116,6 +136,8 @@ function actions(store: Store, options: { duplicateAt?: number } = {}): Action[]
     },
   ]
 }
+
+const late = lateStops()
 
 const start: StartWorld = (options) =>
   startWorld(options, {
@@ -201,7 +223,12 @@ describe("model runs", () => {
     { skip: worldless },
     async () => {
       const store: Store = { sent: [], delivered: [] }
-      const cases = await runModel(run(store), { chaos: chaos.quiet(), seed: 7, start })
+      const cases = await runModel(run(store), {
+        chaos: chaos.quiet(),
+        seed: 7,
+        start,
+        late,
+      })
       assert.deepEqual(
         cases.map((entry) => [entry.rule, entry.scenario, entry.result.status]),
         [
@@ -222,6 +249,7 @@ describe("model runs", () => {
         chaos: chaos.quiet(),
         seed: 7,
         start,
+        late,
       })
       assert.ok(!cases.some((entry) => entry.scenario === "delivered-once"))
     },
@@ -236,6 +264,7 @@ describe("model runs", () => {
         chaos: chaos.quiet(),
         seed: 7,
         start,
+        late,
       })
       const broken = cases.find((entry) => entry.scenario === "delivered-at-most-once")
       assert.equal(broken?.result.status, "failed")
@@ -252,17 +281,10 @@ describe("model runs", () => {
   )
 
   test(
-    "invariants the run never evaluated are unknown, not passed; negative control: on a clean run they pass",
+    "invariants the run never evaluated fail as never checked; negative control: on a clean run they pass",
     { skip: worldless },
     async () => {
-      const holds = (name: string): Invariant => ({
-        name,
-        rule: "SWARM-004",
-        records: ["messages"],
-        faults: [],
-        control: { name: `${name}-control`, plant: (snapshot) => snapshot },
-        check: () => ({ holds: true }),
-      })
+      const holds = (name: string): Invariant => tidy(name)
       const breaks: Invariant = {
         ...holds("breaks-at-once"),
         check: () => ({ holds: false, why: "planted" }),
@@ -286,8 +308,9 @@ describe("model runs", () => {
             .filter((entry) => entry.scenario !== "delivered-once")
             .map((entry) => [
               entry.scenario,
-              entry.result.status === "unknown"
-                ? entry.result.reason
+              entry.result.status === "failed" &&
+              entry.result.message.startsWith("never checked")
+                ? entry.result.message
                 : entry.result.status,
             ]),
         )
@@ -295,6 +318,7 @@ describe("model runs", () => {
         chaos: chaos.quiet(),
         seed: 7,
         start,
+        late,
       })
       const stoppedAt = broken.find((entry) => entry.scenario === "breaks-at-once")
       const step =
@@ -305,13 +329,14 @@ describe("model runs", () => {
       assert.equal(step, "0")
       assert.deepEqual(statuses(broken), {
         "breaks-at-once": "failed",
-        "after-the-break": `not checked: run stopped at step ${step}`,
-        "at-the-end": `not checked: run stopped at step ${step}`,
+        "after-the-break": `never checked: the run stopped at step ${step}`,
+        "at-the-end": `never checked: the run stopped at step ${step}`,
       })
       const clean = await runModel(shaped({ sent: [], delivered: [] }, deliveredOnce), {
         chaos: chaos.quiet(),
         seed: 7,
         start,
+        late,
       })
       assert.deepEqual(statuses(clean), {
         "delivered-at-most-once": "passed",
@@ -352,13 +377,14 @@ describe("model runs", () => {
         chaos: chaos.quiet(),
         seed: 7,
         start,
+        late,
         abort: deadline.signal,
       })
       await new Promise((resolve) => setTimeout(resolve, 50))
       assert.equal(stopped.taken(), 3)
       assert.ok(cases.every((entry) => entry.result.status === "failed"))
       const free = counted()
-      await runModel(free.check, { chaos: chaos.quiet(), seed: 7, start })
+      await runModel(free.check, { chaos: chaos.quiet(), seed: 7, start, late })
       assert.equal(free.taken(), 10)
     },
   )
@@ -366,8 +392,8 @@ describe("model runs", () => {
   test("the same seed draws the same actions", { skip: worldless }, async () => {
     const first: Store = { sent: [], delivered: [] }
     const second: Store = { sent: [], delivered: [] }
-    await runModel(run(first), { chaos: chaos.quiet(), seed: 11, start })
-    await runModel(run(second), { chaos: chaos.quiet(), seed: 11, start })
+    await runModel(run(first), { chaos: chaos.quiet(), seed: 11, start, late })
+    await runModel(run(second), { chaos: chaos.quiet(), seed: 11, start, late })
     assert.deepEqual(first, second)
   })
 
@@ -387,6 +413,114 @@ describe("model runs", () => {
       false,
     )
   })
+
+  const statusOf = (cases: Awaited<ReturnType<typeof runModel>>, scenario: string) => {
+    const result = cases.find((entry) => entry.scenario === scenario)?.result
+    return result?.status === "failed" ? result.message : result?.status
+  }
+
+  const single = (
+    invariant: Invariant,
+    extra: Partial<Parameters<typeof modelRun>[0]> = {},
+  ) =>
+    modelRun({
+      name: "single",
+      rules: ["SWARM-004"],
+      needs: [],
+      world: { gateway: harness({ sent: [], delivered: [] }) },
+      actions: [{ name: "idle", run: async () => {} }],
+      invariants: [invariant],
+      envelope: { faults: [] },
+      steps: 3,
+      ...extra,
+    })
+
+  test(
+    "a control that is not caught after the last snapshot fails its invariant; negative control: a caught one passes",
+    { skip: worldless },
+    async () => {
+      const options = { chaos: chaos.quiet(), seed: 7, start, late }
+      const nothingPlanted: Invariant = {
+        ...tidy("plants-nothing"),
+        control: { name: "nothing", plant: (snapshot) => snapshot },
+      }
+      const alwaysTrue: Invariant = {
+        ...tidy("always-true"),
+        check: () => ({ holds: true }),
+      }
+      assert.equal(
+        statusOf(await runModel(single(nothingPlanted), options), "plants-nothing"),
+        "control not caught: nothing planted into the last snapshot still holds",
+      )
+      assert.equal(
+        statusOf(await runModel(single(alwaysTrue), options), "always-true"),
+        "control not caught: always-true-control planted into the last snapshot still holds",
+      )
+      assert.equal(
+        statusOf(await runModel(single(tidy("caught")), options), "caught"),
+        "passed",
+      )
+    },
+  )
+
+  test(
+    "a reached run whose actions are all disabled fails every invariant as never checked",
+    { skip: worldless },
+    async () => {
+      const cases = await runModel(
+        single(tidy("idle-invariant"), {
+          actions: [{ name: "never", enabled: () => false, run: async () => {} }],
+        }),
+        { chaos: chaos.quiet(), seed: 7, start, late },
+      )
+      assert.match(
+        statusOf(cases, "idle-invariant") ?? "",
+        /^never checked: the run stopped at step 0/,
+      )
+    },
+  )
+
+  test("an invariant that reads effects needs effects.canary, and is not reached without it", async () => {
+    const reader: Invariant = { ...tidy("reads-effects"), reads: ["effects"] }
+    const check = single(reader)
+    assert.deepEqual(check.needs, ["effects.canary"])
+    assert.deepEqual(single(tidy("no-effects")).needs, [])
+    const cases = await runModel(check, {
+      chaos: chaos.quiet(),
+      seed: 7,
+      start: async (options) => {
+        assert.ok(options.needs.includes("effects.canary"))
+        throw new NotReachedError(["effects.canary"])
+      },
+      late,
+    })
+    assert.deepEqual(
+      cases.map((entry) => entry.result),
+      [{ status: "notReached", missing: ["effects.canary"] }],
+    )
+  })
+
+  test(
+    "an invariant that reads effects without declaring them fails rather than passing on none",
+    { skip: worldless },
+    async () => {
+      const sneaky: Invariant = {
+        ...tidy("sneaky"),
+        check: (_snapshot, effects) =>
+          effects.length === 0 ? { holds: true } : { holds: false, why: "an effect" },
+      }
+      const cases = await runModel(single(sneaky), {
+        chaos: chaos.quiet(),
+        seed: 7,
+        start,
+        late,
+      })
+      assert.match(
+        statusOf(cases, "sneaky") ?? "",
+        /sneaky reads effects without declaring reads: \["effects"\]/,
+      )
+    },
+  )
 
   test("chaos profiles: quiet never draws a fault, brutal draws from the envelope only", () => {
     const allowed: readonly FaultKind[] = ["kill", "restart"]

@@ -24,7 +24,13 @@ import {
   type CapabilityEnv,
 } from "./capabilities.ts"
 import { systemProcesses, type ProcessPort } from "./process.ts"
-import { createRecordReader, effectsFile, noRecords } from "./records.ts"
+import {
+  createRecordReader,
+  effectsFile,
+  mergeRecordSources,
+  NO_EFFECTS,
+  noRecords,
+} from "./records.ts"
 import { createSupervisor, type Supervisor } from "./supervisor.ts"
 import { realTimer, type Timer } from "./time.ts"
 
@@ -94,6 +100,7 @@ export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   if (options.people && Object.keys(options.people).length > 1) needs.push("people.many")
   if (options.clock?.kind === "sim") needs.push("clock.warp.monotonic")
   if (options.metrics) needs.push("metrics")
+  if (options.records && options.records.length > 0) needs.push("records.read")
   if (options.gateway)
     needs.push(...options.gateway.provides.filter((name) => name.startsWith("world.")))
   return [...new Set(needs)]
@@ -140,6 +147,8 @@ export async function startWorld(
   dependencies: WorldDependencies = systemWorldDependencies(),
 ): Promise<OwnedWorld> {
   const present = detect(dependencies.capabilities)
+  if (options.records && options.records.length > 0 && !options.gateway)
+    throw new Error("record sources read a gateway, and the world starts none")
   const absent = missing(impliedNeeds(options), present)
   if (absent.length > 0) throw new NotReachedError(absent)
   const id = `eval-${process.pid}-${randomBytes(6).toString("hex")}`
@@ -167,6 +176,18 @@ export async function startWorld(
       controlDir,
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
     })
+  } catch (error) {
+    await release()
+    throw error
+  }
+  let records = noRecords
+  try {
+    const harness = prepared
+    if (harness)
+      records = mergeRecordSources([
+        harness.records,
+        ...(options.records ?? []).map((source) => source(harness.gateway)),
+      ])
   } catch (error) {
     await release()
     throw error
@@ -202,8 +223,10 @@ export async function startWorld(
     root,
     supervisor,
     gateway: prepared?.gateway,
-    records: createRecordReader(prepared?.records ?? noRecords),
-    effects: effectsFile(join(controlDir, "effects.jsonl")),
+    records: createRecordReader(records),
+    effects: present("effects.canary")
+      ? effectsFile(join(controlDir, "effects.jsonl"))
+      : NO_EFFECTS,
     metrics: { sample: notReached("metrics") },
     faults,
     clock: realClock(),

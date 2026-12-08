@@ -1,4 +1,4 @@
-import type { CheckResult, LegacyCase, ReceiptCase, RuleId, TaggedCase } from "./api.ts"
+import type { CheckResult, ReceiptCase, RuleId, TaggedCase } from "./api.ts"
 
 export const RULE_ID_SOURCE = "[A-Z][A-Z0-9]*-\\d+"
 export const SCENARIO_SOURCE = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
@@ -32,17 +32,16 @@ export function isRetriedPass(result: CheckResult): boolean {
   return result.status === "passed" && Object.hasOwn(result, "retried")
 }
 
-const isLegacy = (entry: ReceiptCase): entry is LegacyCase =>
-  !Object.hasOwn(entry, "rule")
+const isTagged = (entry: ReceiptCase): entry is TaggedCase => Object.hasOwn(entry, "rule")
 
 function tagsIn(text: string): number {
   return [...text.matchAll(SPEC_TEST_TAG)].length
 }
 
 export function caseName(entry: ReceiptCase): string {
-  if (isLegacy(entry)) {
+  if (!isTagged(entry)) {
     if (tagsIn(entry.title) > 0)
-      throw new Error(`a legacy case carries no rule tag: ${entry.title}`)
+      throw new Error(`an untagged case carries no rule tag: ${entry.title}`)
     return entry.title
   }
   const tagged: TaggedCase = entry

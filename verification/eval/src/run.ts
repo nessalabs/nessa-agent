@@ -3,26 +3,43 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
-import type { Area, Check, CheckResult, ProfileName, TaggedCase, Tier } from "./api.ts"
+import type {
+  Area,
+  Capability,
+  Check,
+  CheckResult,
+  ProfileName,
+  ReceiptCase,
+  RunCase,
+  TaggedCase,
+  Tier,
+} from "./api.ts"
 import { chaos } from "./chaos.ts"
 import {
-  detect,
+  type Absence,
+  absences,
   evalRoot,
   missing,
+  presence,
   repoRoot,
   systemCapabilityEnv,
-  type Presence,
 } from "./capabilities.ts"
-import { junit, passedOnRetry } from "./junit.ts"
-import { isArea, TIERS } from "./layout.ts"
+import { caseName, junit, passedOnRetry } from "./junit.ts"
+import { AREAS, isArea, TIERS } from "./layout.ts"
 import { runModel, type ModelRunCase } from "./model-run.ts"
 import { systemProcesses } from "./process.ts"
 import { changedFiles, NOT_CHANGED, readReaches, selectAreas } from "./reach.ts"
-import { runStory, type StartWorld } from "./story.ts"
+import { readReplaced, type Replacement, replacementFailures } from "./replaced.ts"
+import { type LateStops, lateStops, runStory, type StartWorld } from "./story.ts"
 import { type Engine, ENGINES, isEngine, readAreaPlan } from "./tiers.ts"
 import { readWorkspace } from "../../../scripts/ci-plan.mjs"
 import { realTimer, type Timer } from "./time.ts"
-import { impliedNeeds, startWorld, stopWorldsOnInterrupt } from "./world.ts"
+import {
+  impliedNeeds,
+  startWorld,
+  stopWorldsOnInterrupt,
+  systemWorldDependencies,
+} from "./world.ts"
 
 export type RunOptions = {
   readonly only: readonly string[]
@@ -210,8 +227,9 @@ export function plan(
 }
 
 export type RunDependencies = {
-  readonly present: Presence
+  readonly absence: Absence
   readonly start: StartWorld
+  readonly late: LateStops
   readonly seconds: () => number
   readonly sleep: Timer["sleep"]
   readonly record?: (cases: readonly TaggedCase[]) => void
@@ -345,7 +363,7 @@ async function runOne(
   const spent = started - (areaStarted.get(entry.area) as number)
   const over = overBudget(entry, spent)
   if (over) return everyCase(check, over).map(tagged(0))
-  const absent = missing(needsOf(check), dependencies.present)
+  const absent = missing(needsOf(check), presence(dependencies.absence))
   if (absent.length > 0)
     return everyCase(check, { status: "notReached", missing: absent }).map(
       tagged(dependencies.seconds() - started),
@@ -355,6 +373,7 @@ async function runOne(
     chaos: chaos.named(entry.profile),
     seed: options.seed,
     start: dependencies.start,
+    late: dependencies.late,
     abort: limit.signal,
   }
   const retryable = () => limit.signal?.aborted !== true
@@ -411,10 +430,142 @@ export async function runChecks(
   return cases
 }
 
+export type TierFloor = {
+  readonly area: Area
+  readonly tier: Tier
+  readonly requires: readonly Capability[]
+}
+
+function wholeArea(
+  area: Area,
+  options: RunOptions,
+  selected: ReadonlyMap<Area, string> | undefined,
+): boolean {
+  return (
+    (options.only.length === 0 || options.only.includes(area)) &&
+    (selected === undefined || selected.has(area))
+  )
+}
+
+export function tierFloors(
+  planned: readonly Planned[],
+  options: RunOptions,
+  root: string = evalRoot,
+  selected?: ReadonlyMap<Area, string>,
+): readonly TierFloor[] {
+  const tier = options.tier
+  if (tier === undefined) return []
+  const floors: TierFloor[] = []
+  for (const area of AREAS) {
+    const chosen = readAreaPlan(join(root, area, "ci.json"))?.tiers[tier]
+    if (!chosen) continue
+    if (selected !== undefined && !selected.has(area)) continue
+    if (
+      !wholeArea(area, options, selected) &&
+      !planned.some((entry) => entry.area === area)
+    )
+      continue
+    floors.push({ area, tier, requires: chosen.requires })
+  }
+  return floors
+}
+
+export function floorCases(
+  floors: readonly TierFloor[],
+  absence: Absence,
+): readonly RunCase[] {
+  return floors.flatMap((floor) =>
+    floor.requires.flatMap((capability) => {
+      const why = absence(capability)
+      if (why === undefined) return []
+      const message = `${floor.area} tier ${floor.tier} requires ${capability}, which is absent: ${why}`
+      return [
+        {
+          suite: `eval.${floor.area}`,
+          classname: `eval.${floor.area}.tier-floor`,
+          title: `${floor.area} tier ${floor.tier} requires ${capability}`,
+          seconds: 0,
+          result: { status: "failed" as const, message },
+        },
+      ]
+    }),
+  )
+}
+
+function owns(check: Check, rule: string, scenario: string): boolean {
+  return check.kind === "story"
+    ? check.rule === rule && check.scenario === scenario
+    : check.rules.some((owned) => owned === rule)
+}
+
+export function replacementCases(
+  loaded: readonly LoadedCheck[],
+  planned: readonly Planned[],
+  cases: readonly TaggedCase[],
+  options: RunOptions,
+  root: string = evalRoot,
+  selected?: ReadonlyMap<Area, string>,
+): readonly RunCase[] {
+  const tier = options.tier
+  if (tier === undefined) return []
+  const inTier = plan(
+    loaded,
+    { ...options, engine: undefined, shard: { index: 1, count: 1 } },
+    root,
+    selected,
+  )
+  const found: RunCase[] = []
+  for (const area of AREAS) {
+    if (!wholeArea(area, options, selected)) continue
+    const list = readReplaced(join(root, area, "replaced.json"))
+    if (list === undefined) continue
+    if (list.area !== area)
+      throw new Error(`${join(root, area, "replaced.json")} names the area ${list.area}`)
+    const ownedBy = (entries: readonly Planned[], rule: string, scenario: string) =>
+      entries.some((entry) => entry.area === area && owns(entry.check, rule, scenario))
+    const here: Replacement[] = list.replaced.map((replacement) => ({
+      path: replacement.path,
+      cases: replacement.cases.filter((entry) =>
+        ownedBy(inTier, entry.rule, entry.scenario)
+          ? ownedBy(planned, entry.rule, entry.scenario)
+          : options.shard.index === 1,
+      ),
+    }))
+    const results = cases.filter((entry) => entry.suite === `eval.${area}`)
+    for (const failure of replacementFailures(here, results, tier))
+      found.push({
+        suite: `eval.${area}`,
+        classname: `eval.${area}.replaced`,
+        title: `replaces ${failure.path}: ${failure.rule}|${failure.scenario}`,
+        seconds: 0,
+        result: { status: "failed", message: failure.message },
+      })
+  }
+  return found
+}
+
+export function lateCases(
+  reports: readonly { readonly verdict: string; readonly problems: readonly string[] }[],
+): readonly RunCase[] {
+  return reports
+    .filter((report) => report.verdict === "fail")
+    .map((report) => ({
+      suite: "eval",
+      classname: "eval.late-world",
+      title: "late world stop",
+      seconds: 0,
+      result: {
+        status: "failed" as const,
+        message: "a world that started after its check's deadline did not stop clean",
+        detail: report.problems.join("\n"),
+      },
+    }))
+}
+
 export function writeReceipts(
   out: string,
   seed: number,
-  cases: readonly TaggedCase[],
+  cases: readonly ReceiptCase[],
 ): void {
   mkdirSync(out, { recursive: true })
   writeFileSync(join(out, "junit.xml"), junit(cases))
@@ -424,7 +575,7 @@ export function writeReceipts(
   )
 }
 
-export function summary(cases: readonly TaggedCase[]): string {
+export function summary(cases: readonly ReceiptCase[]): string {
   const count = (status: CheckResult["status"]) =>
     cases.filter((entry) => entry.result.status === status).length
   return `eval: ${cases.length} cases, ${count("passed")} passed, ${count("failed")} failed, ${count("notReached")} not reached, ${count("unknown")} unknown`
@@ -468,14 +619,27 @@ export async function main(argv: readonly string[]): Promise<number> {
       options.changedFrom === undefined ? undefined : areasChanged(options.changedFrom)
     const planned = plan(loaded, options, evalRoot, selected)
     process.stderr.write(`eval: seed ${options.seed}, ${planned.length} checks\n`)
-    writeReceipts(options.out, options.seed, [])
-    const cases = await runChecks(planned, options, {
-      present: detect(systemCapabilityEnv()),
-      start: (worldOptions) => startWorld(worldOptions),
+    const capabilities = systemCapabilityEnv()
+    const absence = absences(capabilities)
+    const floor = floorCases(tierFloors(planned, options, evalRoot, selected), absence)
+    writeReceipts(options.out, options.seed, floor)
+    const late = lateStops()
+    const checked = await runChecks(planned, options, {
+      absence,
+      start: (worldOptions) =>
+        startWorld(worldOptions, { ...systemWorldDependencies(), capabilities }),
+      late,
       seconds: () => timer.now() / 1000,
       sleep: timer.sleep,
-      record: (sofar) => writeReceipts(options.out, options.seed, sofar),
+      record: (sofar) => writeReceipts(options.out, options.seed, [...floor, ...sofar]),
     })
+    const cases: readonly ReceiptCase[] = [
+      ...floor,
+      ...checked,
+      ...replacementCases(loaded, planned, checked, options, evalRoot, selected),
+      ...lateCases(await late.settle()),
+    ]
+    writeReceipts(options.out, options.seed, cases)
     for (const entry of cases) {
       const status = entry.result.status
       const why =
@@ -484,9 +648,7 @@ export async function main(argv: readonly string[]): Promise<number> {
           : entry.result.status === "notReached"
             ? `: ${entry.result.reason ?? entry.result.missing.join(", ")}`
             : ""
-      process.stdout.write(
-        `${status} [${entry.rule}|${entry.kind}|${entry.scenario}] ${entry.title}${why}\n`,
-      )
+      process.stdout.write(`${status} ${caseName(entry)}${why}\n`)
     }
     process.stdout.write(
       `${summary(cases)}\nreceipts: ${join(options.out, "junit.xml")}\n`,

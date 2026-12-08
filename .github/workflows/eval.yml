@@ -1,7 +1,11 @@
 name: Evaluation tiers
 on:
+  push:
+    branches: [main]
   schedule:
+    - cron: "43 */6 * * *"
     - cron: "17 3 * * *"
+    - cron: "29 4 * * 0"
   workflow_dispatch:
     inputs:
       tier:
@@ -12,16 +16,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.tier || 'full' }}
-  cancel-in-progress: true
-env:
-  EVAL_TIER: ${{ inputs.tier || 'full' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.tier || github.event.schedule || github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 jobs:
   plan:
-    name: Plan the ${{ inputs.tier || 'full' }} tier
+    name: Plan the tiers this trigger runs
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      tiers: ${{ steps.tiers.outputs.tiers }}
       matrix: ${{ steps.matrix.outputs.matrix }}
       any: ${{ steps.matrix.outputs.any }}
     steps:
@@ -29,10 +32,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - id: matrix
+      - id: tiers
+        name: Choose the tiers from the trigger table
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          CHOSEN: ${{ inputs.tier }}
         run: |
-          set -euo pipefail
-          matrix="$(node verification/eval/src/tiers.ts --tier "$EVAL_TIER")"
+          case "$EVENT|$SCHEDULE" in
+            "push|") tiers="merge" ;;
+            "schedule|43 */6 * * *") tiers="full" ;;
+            "schedule|17 3 * * *") tiers="nightly,chaos" ;;
+            "schedule|29 4 * * 0") tiers="perf" ;;
+            "workflow_dispatch|") tiers="$CHOSEN" ;;
+            *) echo "eval.yml: no tier for $EVENT $SCHEDULE" >&2; exit 1 ;;
+          esac
+          echo "tiers=$tiers" >> "$GITHUB_OUTPUT"
+      - id: matrix
+        env:
+          TIERS: ${{ steps.tiers.outputs.tiers }}
+        run: |
+          matrix="$(node verification/eval/src/tiers.ts --tier "$TIERS")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "any=$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).include.length > 0))' "$matrix")" >> "$GITHUB_OUTPUT"
   area:
@@ -46,17 +66,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: ./.github/actions/pnpm-install
-      - name: Build the gateway
-        run: cargo build -p nessa-server
+      - uses: ./.github/actions/eval-world
       - name: Run the area's checks
         run: pnpm eval --tier "${{ matrix.tier }}" --only "${{ matrix.area }}" --shard "${{ matrix.shard }}" --profile "${{ matrix.profile }}" ${{ matrix.engine && format('--engine {0}', matrix.engine) || '' }} --out target/eval
         timeout-minutes: ${{ matrix.timeoutMinutes }}

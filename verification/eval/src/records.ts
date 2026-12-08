@@ -8,6 +8,7 @@ import type {
   RecordSnapshot,
   RecordSource,
 } from "./api.ts"
+import { NotReachedError } from "./api.ts"
 
 export function compareKeys(left: RecordKey, right: RecordKey): number {
   const length = Math.min(left.length, right.length)
@@ -54,6 +55,33 @@ export function createRecordReader(source: RecordSource): RecordReader {
 export const noRecords: RecordSource = {
   records: [],
   rows: async () => [],
+}
+
+export function mergeRecordSources(sources: readonly RecordSource[]): RecordSource {
+  const owners = new Map<string, RecordSource>()
+  for (const source of sources)
+    for (const record of source.records) {
+      if (owners.has(record))
+        throw new Error(`two record sources read the record ${record}`)
+      owners.set(record, source)
+    }
+  return {
+    records: [...owners.keys()],
+    rows: async (record, scope) => {
+      const owner = owners.get(record)
+      if (owner === undefined) throw new Error(`no reader for the record ${record}`)
+      return owner.rows(record, scope)
+    },
+  }
+}
+
+export const NO_EFFECTS: EffectLog = {
+  all: async () => {
+    throw new NotReachedError(["effects.canary"])
+  },
+  since: async () => {
+    throw new NotReachedError(["effects.canary"])
+  },
 }
 
 export function effectsFile(path: string): EffectLog {

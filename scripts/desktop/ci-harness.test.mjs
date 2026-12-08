@@ -169,11 +169,22 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /prefix-key: sdk-domain-coverage/)
   assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 7)
+  const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 6)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    7,
+    6,
     "a cold measurement skips the cache and nothing else",
+  )
+  assert.equal(
+    workflow.match(
+      /uses: \.\/\.github\/actions\/eval-world\r?\n\s+with:\r?\n\s+rust-cache: \$\{\{ github\.event\.inputs\.rust-cache \|\| 'restore' \}\}/g,
+    )?.length,
+    1,
+  )
+  assert.match(
+    evalWorld,
+    /uses: Swatinem\/rust-cache@v2\r?\n\s+if: inputs\.rust-cache != 'cold'/,
   )
   assert.match(workflow, /options:\s+- restore\s+- cold\s+default: restore/)
 }
@@ -1159,12 +1170,26 @@ test("the stress check and its companion checks run on two runners with the same
   assert.ok(stress && checks, "both stress jobs exist")
   // Each builds the same gateway, with terminals, and installs the same browsers, so a check
   // moved from one to the other runs against what it did before.
+  const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
+  const gatewayBuild = (indent) =>
+    new RegExp(
+      [
+        'ghostty="\\$\\(scripts\\/terminal\\/ghostty\\.sh\\)"',
+        'eval "\\$ghostty"',
+        "cargo build -p nessa-terminal-helper --features engine",
+        "scripts\\/terminal\\/assert-server-omits-ghostty\\.sh",
+        "cargo build -p nessa-server --features nessa-server\\/terminals -p nessa-mcp",
+      ].join(`\\r?\\n${indent}`),
+    )
+  assert.match(stress, /- id: gateway-build\r?\n\s+run: \|\r?\n/)
+  assert.match(stress, gatewayBuild(" {10}"))
+  assert.match(evalWorld, gatewayBuild(" {8}"))
+  assert.match(
+    checks,
+    /- id: gateway-build\r?\n\s+uses: \.\/\.github\/actions\/eval-world\r?\n/,
+  )
   for (const job of [stress, checks]) {
     assert.match(job, /needs: changes\r?\n/)
-    assert.match(
-      job,
-      /- id: gateway-build\r?\n\s+run: \|\r?\n\s+ghostty="\$\(scripts\/terminal\/ghostty\.sh\)"\r?\n\s+eval "\$ghostty"\r?\n\s+cargo build -p nessa-terminal-helper --features engine\r?\n\s+scripts\/terminal\/assert-server-omits-ghostty\.sh\r?\n\s+cargo build -p nessa-server --features nessa-server\/terminals -p nessa-mcp\r?\n/,
-    )
     assert.match(job, /run: cargo build -p nessa-client-core --example read_only_sync/)
     assert.match(job, /pnpm exec playwright install --with-deps chromium webkit/)
   }
@@ -1195,5 +1220,5 @@ test("the stress check and its companion checks run on two runners with the same
   )
   assert.ok(checks.includes("pnpm test:e2e:chaos"))
   // One cache writer: the companion job reads the stress job's cache.
-  assert.match(checks, /shared-key: conversation-stress\r?\n\s+save-if: false/)
+  assert.match(evalWorld, /shared-key: conversation-stress\r?\n\s+save-if: false/)
 })

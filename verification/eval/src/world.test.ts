@@ -4,7 +4,14 @@ import { tmpdir } from "node:os"
 import { createServer } from "node:http"
 import { dirname, join } from "node:path"
 import { after, describe, test } from "node:test"
-import type { HarnessVariant, ProcessContext, ProcessSpec } from "./api.ts"
+import type {
+  GatewayEndpoint,
+  HarnessVariant,
+  ProcessContext,
+  ProcessSpec,
+  RecordSource,
+  RecordSourceFactory,
+} from "./api.ts"
 import { NotReachedError } from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { systemProcesses } from "./process.ts"
@@ -155,6 +162,103 @@ describe("eval world", { skip: worldless }, () => {
       assert.equal(seen.length, 1)
     } finally {
       server.close()
+    }
+  })
+
+  const withLocal = {
+    ...dependencies,
+    capabilities: {
+      ...systemCapabilityEnv(),
+      platform: "linux" as const,
+      gatewayBinary: () => ({ path: "/bin/true", found: true }),
+    },
+  }
+
+  const area =
+    (records: readonly string[], seen: GatewayEndpoint[]): RecordSourceFactory =>
+    (gateway): RecordSource => {
+      seen.push(gateway)
+      return {
+        records,
+        rows: async (record) => [{ record, key: [1], value: gateway.url }],
+      }
+    }
+
+  test("an area's record sources are given the gateway and read beside the harness's own", async () => {
+    const seen: GatewayEndpoint[] = []
+    const world = await startWorld(
+      {
+        needs: [],
+        gateway: variant([], { count: 0 }, "http://127.0.0.1:9"),
+        records: [area(["turns.queue"], seen), area(["turns.audit"], seen)],
+      },
+      withLocal,
+    )
+    try {
+      assert.deepEqual(world.records.records, ["turns.queue", "turns.audit"])
+      assert.deepEqual(await world.records.read("turns.audit"), [
+        { record: "turns.audit", key: [1], value: "http://127.0.0.1:9" },
+      ])
+      assert.deepEqual(
+        seen.map((gateway) => gateway.url),
+        ["http://127.0.0.1:9", "http://127.0.0.1:9"],
+      )
+    } finally {
+      await world.stop()
+    }
+  })
+
+  test("two sources that read the same record are refused, and the world is released", async () => {
+    const disposed = { count: 0, contexts: [] as ProcessContext[] }
+    const before = activeWorlds().length
+    await assert.rejects(
+      startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed),
+          records: [area(["turns.queue"], []), area(["turns.queue"], [])],
+        },
+        withLocal,
+      ),
+      /two record sources read the record turns.queue/,
+    )
+    assert.equal(activeWorlds().length, before)
+    assert.equal(disposed.count, 1)
+    assert.ok(!existsSync(dirname(disposed.contexts[0].controlDir)))
+  })
+
+  test("record sources need records.read and a gateway", async () => {
+    await assert.rejects(
+      startWorld(
+        { needs: [], gateway: variant([], { count: 0 }), records: [area([], [])] },
+        {
+          ...dependencies,
+          capabilities: {
+            ...withLocal.capabilities,
+            gatewayBinary: () => ({ path: "/missing", found: false }),
+          },
+        },
+      ),
+      (error) =>
+        error instanceof NotReachedError && error.missing.includes("records.read"),
+    )
+    await assert.rejects(
+      startWorld({ needs: [], records: [area([], [])] }, withLocal),
+      /record sources read a gateway/,
+    )
+  })
+
+  test("effects are not reached until effects.canary is present", async () => {
+    const world = await startWorld({ needs: [] }, dependencies)
+    try {
+      for (const read of [() => world.effects.all(), () => world.effects.since(0)])
+        await assert.rejects(read(), (error) => {
+          assert.ok(error instanceof NotReachedError)
+          assert.deepEqual(error.missing, ["effects.canary"])
+          return true
+        })
+    } finally {
+      await world.stop()
     }
   })
 })

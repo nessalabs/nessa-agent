@@ -22,11 +22,26 @@ behind the world and the clock are the state pages
   any piece of work can merge in any order: a check that needs something not
   built yet reports it as not reached, by name, and never fails.
 
-Until the registry reports both `agent.mock` and `world.window.chromium`, a
+"Not built yet" is the only not reached that is green. A capability a tier
+must have and does not is a failure ([tier floors](#cijson)); a change the
+PR tier cannot place reaches every area ([`reach.json`](#reachjson)); an old
+place leaves only with a receipt naming what replaces it
+([deletion receipts](#deletion-receipts)).
+
+Until the repository ships both `agent.mock` and `world.window.chromium`, a
 feature whose check cannot run yet may still add its step as a new
-`verification/desktop/scripts/stress-steps/<kind>.mjs`, listed in its area's
-`old-places.json` and `legacy.json`, so gate 19 is met by a check that runs.
-Once both are present, the architecture check refuses new steps there.
+`verification/desktop/scripts/stress-steps/<kind>.mjs`, or an enterprise chaos
+action as a new `verification/desktop/scripts/chaos-actions/<name>.mjs`, listed
+in its area's `old-places.json` and `legacy.json`, so gate 19 is met by a check
+that runs. How to write one is in
+[Old steps and chaos actions](../../CODING_STANDARDS.md#old-steps-and-chaos-actions-during-the-transition).
+`scripts/architecture/eval-old-places.mjs` decides "ships" from the
+repository, not from an install: `world.window.chromium` when its registry
+entry has a provider, and `agent.mock` when `verification/eval/package.json`
+pins mock-agents at or after the seam commit (`SEAM_COMMIT`, mock-agents#5)
+and `AGENT_HANDLES` is on. The pin bump and E4's flag can land in either
+order; the transition ends with the second. Then the check refuses new steps
+and actions there.
 
 ## Layout
 
@@ -83,12 +98,26 @@ The PR tier (`run.ts --changed-from <base>`) runs an area's checks when a
 changed file is in a crate that `crates` lists, or in a crate one of them
 depends on (the dependency graph `scripts/ci-plan.mjs` reads); when it is under
 a `paths` folder (`folder/**`) or is a listed file; or when it is in the area's
-own folder. A change to the suite's core (`verification/eval/` outside the area
-folders), `Cargo.lock`, a `Cargo.toml` or `rust-toolchain.toml` reaches every
-area. A workspace member counts as listed when an area names it in `crates` or
-its folder is under one of the area's `paths`; a change to a member that no
-area lists, and that no listed member depends on, reaches every area, because
-nothing says which it touches (`nessa-server` and `nessa-policy-table` today).
+own folder. A workspace member counts as listed when an area names it in
+`crates` or its folder is under one of the area's `paths`.
+
+Selection fails closed, like `scripts/ci-plan.mjs`: what it cannot place
+reaches every area.
+
+- A change to the suite's core (`verification/eval/` outside the area folders),
+  `Cargo.lock`, a `Cargo.toml` or `rust-toolchain.toml` reaches every area.
+- A changed crate reaches every area when some crate that uses it, at the end
+  of the chain (nothing uses that one in turn), is one no area lists. Every
+  world starts `nessa-server`, which no area lists, so a change to nearly any
+  crate the gateway links reaches every area; a crate only listed crates use
+  reaches just their areas.
+- A changed file in no crate, no area's `paths` and no area folder reaches
+  every area (`src/conversation/`, `protocol/`, `pnpm-lock.yaml`,
+  `.github/`, `scripts/`), unless it is a record nothing runs: Markdown that
+  `scripts/documentation-only.mjs` calls inert, or a file under `design/` or
+  `docs/reviews/` (`NOTHING` in `src/reach.ts`). The rest of `docs/` is not
+  on that list, because product code embeds files from it.
+
 An area not reached is reported as `not reached: area not changed`, never
 left out. Each area owns its file, so no shared map is edited, and a test holds
 every listed crate and path to the tree.
@@ -100,7 +129,7 @@ every listed crate and path to the tree.
   "area": "turns",
   "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60, "perf": 20 },
   "tiers": {
-    "pr": { "profile": "quiet", "only": ["stories"] },
+    "pr": { "profile": "quiet", "only": ["stories"], "requires": ["world.local", "records.read"] },
     "merge": { "profile": "default" },
     "full": { "profile": "default", "engines": ["chromium", "webkit"], "shards": 2 },
     "chaos": { "profile": "brutal", "only": ["modelRuns"] }
@@ -108,11 +137,44 @@ every listed crate and path to the tree.
 }
 ```
 
-The tier workflow, `.github/workflows/eval.yml` (nightly and on demand), lists
+**Tier floors.** `requires` lists the capabilities a tier must have; it
+defaults to none, and `src/tiers.ts` refuses a name the registry does not
+have. A required capability that is absent fails the run by name, where any
+other absent capability is a green not reached. So a build step renamed, a
+provider that fails to resolve, or a profile built differently is red, not
+quietly skipped.
+
+**First run.** When a capability ships, its shipper's pull request adds it to
+the floors of the tiers that should have it, and runs the checks it turns on.
+A check that has never passed on `main` may then fail; the shipper fixes it,
+or opens an issue for the owning area and leaves the capability off that
+area's floor, before merging.
+
+**Triggers.** `.github/workflows/eval.yml` owns which trigger runs which tier,
+in one table in its `plan` job; `tiers.test.ts` holds it to every tier a
+`ci.json` declares and every schedule the workflow lists.
+
+| Tier | Runs on |
+|---|---|
+| `pr` | every `local-auth.yml` run (pull requests, the merge queue, pushes to `main`, its six-hourly schedule), in its `conversation-checks` job |
+| `merge` | every push to `main` |
+| `full` | every six hours |
+| `nightly`, `chaos` | nightly; `chaos` runs the brutal profile |
+| `perf` | weekly, and on demand |
+
+Any tier also runs on demand (`workflow_dispatch`). `eval.yml` lists
 `verification/eval/*/ci.json` by glob through `src/tiers.ts` and builds its
 matrix from them, so adding an area or changing its tiers edits no workflow.
-The `pr` tier runs in `local-auth.yml`'s `conversation-checks` job, with
-`--changed-from` on pull requests and every area on pushes; its step bound is
+
+**One world setup.** `.github/actions/eval-world` is the shared setup: the
+toolchain, the Rust cache, Node, the pnpm install, and the gateway built with
+`nessa-server/terminals` and `nessa-mcp`. Every tier in `eval.yml` and the
+`pr` tier in `local-auth.yml` use it, so a check meets the same gateway
+everywhere, and a phase whose capability needs a build, a browser or a
+service adds it there once.
+
+The `pr` tier runs with `--changed-from` on pull requests and every area on
+pushes; its step bound is
 the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
 `tiers.test.ts`. Past its budget an area starts no more checks and the rest
 fail as over budget, and a check still running when the area's budget runs out
@@ -184,8 +246,9 @@ const world = await World.start({
   files under one per-world root. The world starts every process it uses and
   ends them by the [Eval world](../state/services/tooling/eval-world.md) rules:
   dependents stop first, a stop that hangs is killed hard, a whole stop that
-  outlasts one stop grace plus the kill wait (`STOP_GRACE_MS` and
-  `STOP_KILL_WAIT_MS`) kills every process at once and fails the world, the process group is
+  outlasts its limit (for each round of the dependency order, the longest
+  stop grace in it plus the kill wait; `STOP_GRACE_MS` and
+  `STOP_KILL_WAIT_MS` in `src/gateway-env.ts`) kills every process at once and fails the world, the process group is
   killed and a sweep finds what escaped it, by its environment tag or by a
   command line or working directory under the world root (agents and MCP
   servers start with a cleared environment, so the tag alone misses them), a crash nobody
@@ -205,9 +268,17 @@ const world = await World.start({
 - **Records** are typed readers of the records listed in the census, ordered
   by the record's own key, never by timestamps from different clocks. They sit
   on a `RecordSource` port. In E0 the local gateway's source serves only
-  `gateway.health`; each area adds the readers for its records behind the same
-  port.
-- **Effects** are what the canaries outside the gateway saw.
+  `gateway.health`. An area keeps its readers in
+  `verification/eval/<area>/records/` and a check passes them as
+  `World.start({ records: [...] })`, each a factory given the gateway
+  endpoint; the world merges them and refuses two readers of one record.
+- **Effects** are what the canaries outside the gateway saw. Reading them
+  needs `effects.canary`: without it they are not reached rather than an
+  empty list, and an invariant that reads them says `reads: ["effects"]`, which
+  adds the capability to its run's needs.
+- **The core depends on no old place.** Helpers the engine needs live in
+  `src/`; `eval-old-places.mjs` refuses a file under `verification/eval/src/`
+  that imports an old place of any phase, `final` included.
 
 **Story**: one outcome a user can see, quiet by default.
 
@@ -225,10 +296,17 @@ modelRun({ rules: ["SWARM-001"], actions, invariants, atEnd, envelope })
 
 An invariant names the records it reads, the rule it serves, the faults it
 holds under, and its oracle control. Its `check(snapshot, effects)` is pure, so
-its control, `plant(snapshot)`, is tested without a world.
+its control, `plant(snapshot)`, is tested without a world. After a run the
+runner plants each invariant's control into its last snapshot and fails the
+invariant's case when the planted change still holds. An invariant the run
+never checked (every action disabled, or the run stopped first) fails; it is
+not skipped.
 
 The runner: `pnpm eval [--only rule|area|file] [--tier] [--profile] [--seed]
 [--shard i/n] [--retries n] [--out dir]`, writing to `target/eval` by default.
+A world that finishes starting after its check's deadline is stopped in the
+background; the runner awaits those stops before exiting and fails one that
+does not stop clean.
 An `--only` value that names no area, rule or check file exits with status 2,
 so a mistyped filter does not pass by running nothing; an area name is accepted
 while the area has no checks yet.
@@ -238,6 +316,8 @@ while the area has no checks yet.
 The registry in `src/capabilities.ts` names every capability with the phase
 that ships it. A capability is present when its provider says so at run time
 (for mock-agents, its manifest). Shipping one needs no edit to any check.
+An absent capability carries why (the missing binary's path, the package's
+resolution error, "not shipped yet"); a tier floor reports that reason.
 Every `agent.*` capability and `provider.fake` also needs the world's agent
 handles (`AGENT_HANDLES` in `src/agents.ts`, which E4 turns on), so a manifest
 alone leaves them absent.
@@ -275,7 +355,8 @@ alone leaves them absent.
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 
-`clock.warp.*` is present only when every crate under `crates/` is marked in
+`clock.warp.*` is present only when every workspace crate `nessa-server`
+links (its normal dependencies, read from `cargo metadata`) is marked in
 `clock-clean/` and the `sim-clock` feature of `nessa-timer` is no longer
 empty. A T0 pull request adds an empty file named after its crate.
 
@@ -345,6 +426,10 @@ empty. A T0 pull request adds an empty file named after its crate.
 
 ## Receipts
 
+- Not reached is a skip only for a check. Run-level failures carry no tag: a
+  tier floor, a replaced case not reached, and a late world that did not stop
+  clean are failed cases in `eval.<area>` (late worlds: `eval`).
+
 - **One tag per case**: `[RULE-001|test|scenario] title` for a story,
   `[RULE-001|property|scenario] title` for a model run. The ID matches
   `[A-Z][A-Z0-9]*-\d+` and the scenario `[a-z][a-z0-9]*(-[a-z0-9]+)*`, as
@@ -369,7 +454,10 @@ empty. A T0 pull request adds an empty file named after its crate.
 set built from a string, and mutates each `@id` policy: drops it, flips
 `permit` and `forbid`, and drops each `when` or `unless` clause in turn. Its
 splitter is held to Cedar's own parser by a test over a real policy file. A mutant that fails to build counts as invalid, not as
-caught. Each area gives its own evaluators a `from_sources` constructor.
+caught: `assert_every_policy_caught` takes the invalid mutants the table
+expects, by `@id` and change, and fails on any other invalid one and on an
+expected one that builds. Each area gives its own evaluators a `from_sources`
+constructor.
 
 Divergence rows, for Saurav to sign, go in the feature file:
 
@@ -445,8 +533,8 @@ place under it (a `./` or `../` string that resolves to the file's own folder
 or one above it, and a Rust path a later join extends, name no folder). Each
 `package.json` script is read as a pointer, named
 `package.json#scripts.<name>`. A listed file may name old places of its own phase or `final` ones; any
-other file that loads or reads an old place (the eval engine, product code,
-Rust tests) may name only `final` ones. Anything else is listed as `final` in
+other file that loads or reads an old place (product code, Rust tests) may
+name only `final` ones, and the eval engine imports none. Anything else is listed as `final` in
 the census list, keeping its area, so no area pull request deletes a file that
 something it does not delete still needs. Which files name an old place is
 derived from the tree on every run and never stored in a list, so an area pull
@@ -465,3 +553,28 @@ numbers that the stress plan or a listed step takes, reading a `pnpm <script>`
 as that script's command; and every old check it runs, every check the scripted
 runner runs, and every chaos runner it starts must be in some `legacy.json`
 (the stress and pair runners are named in `src/layout.ts`).
+
+### Deletion receipts
+
+An old place leaves an area's list only with a receipt. Each area keeps
+`verification/eval/<area>/replaced.json`:
+
+```json
+{
+  "area": "turns",
+  "replaced": [
+    {
+      "path": "verification/desktop/scripts/stress-steps/reply.mjs",
+      "cases": [{ "rule": "TURN-001", "scenario": "reply-after-failure", "tier": "pr" }]
+    }
+  ]
+}
+```
+
+`src/replaced.ts` parses it. `eval-old-places.mjs` fails when an entry on an
+area's list at the base tip is on no list now and is not a `path` in that
+area's `replaced.json` (moving an entry to the census list is not a
+deletion), and when a `replaced.json` path is still on any list. The runner
+fails a listed case that is not reached, or absent, on its tier. So an area
+can merge in any order, but it cannot delete an old place before what
+replaces it runs.

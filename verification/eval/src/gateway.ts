@@ -1,13 +1,15 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs"
 import { dirname, join } from "node:path"
+import type { HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
+import { repoRoot } from "./capabilities.ts"
 import {
   freePort,
   gatewayEnvironment,
   gatewayExecutable,
+  type HostEnvironment,
   provisionOwner,
   STOP_GRACE_MS,
-} from "../../../scripts/mcp-test-server/local-gateway.mjs"
-import type { HarnessVariant, ProcessContext, RecordSource } from "./api.ts"
+} from "./gateway-env.ts"
 import { realTimer, type Timer } from "./time.ts"
 
 export type LocalGatewayOptions = {
@@ -15,6 +17,7 @@ export type LocalGatewayOptions = {
   readonly instance?: string
   readonly environment?: Readonly<Record<string, string>>
   readonly serverArgs?: readonly string[]
+  readonly host?: HostEnvironment
 }
 
 export async function waitHealthy(
@@ -62,7 +65,8 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
       hasPostgres: false,
     },
     async prepare(context: ProcessContext) {
-      const executable = gatewayExecutable(options.executable)
+      const host = options.host ?? process.env
+      const executable = gatewayExecutable(options.executable, host, repoRoot)
       if (!existsSync(executable))
         throw new Error(
           "build the gateway first (cargo build -p nessa-server), or set MCP_LIVE_NESSA",
@@ -74,7 +78,6 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
         const port = await freePort()
         const env = gatewayEnvironment(
           {
-            signedOut: true,
             environment: {
               ...options.environment,
               NESSA_EVAL_CONTROL: context.controlDir,
@@ -83,7 +86,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
             instance: options.instance ?? "eval",
           },
           directory,
-          "ci",
+          host,
         )
         const ownerTokenFile = provisionOwner(executable, env, directory, context.run)
         const url = `http://127.0.0.1:${port}`

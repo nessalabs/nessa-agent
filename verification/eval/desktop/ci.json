@@ -9,11 +9,33 @@
     "perf": 20
   },
   "tiers": {
-    "pr": { "profile": "quiet", "only": ["stories"] },
-    "merge": { "profile": "default" },
-    "full": { "profile": "default", "engines": ["chromium", "webkit"], "shards": 2 },
-    "chaos": { "profile": "brutal", "only": ["modelRuns"] },
-    "nightly": { "profile": "brutal", "engines": ["chromium", "webkit"] },
-    "perf": { "profile": "quiet", "only": ["stories"], "engines": ["chromium"] }
+    "pr": {
+      "profile": "quiet",
+      "requires": ["world.local", "records.read"],
+      "only": ["stories"]
+    },
+    "merge": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "full": {
+      "profile": "default",
+      "requires": ["world.local", "records.read"],
+      "engines": ["chromium", "webkit"],
+      "shards": 2
+    },
+    "chaos": {
+      "profile": "brutal",
+      "requires": ["world.local", "records.read"],
+      "only": ["modelRuns"]
+    },
+    "nightly": {
+      "profile": "brutal",
+      "requires": ["world.local", "records.read"],
+      "engines": ["chromium", "webkit"]
+    },
+    "perf": {
+      "profile": "quiet",
+      "requires": ["world.local", "records.read"],
+      "only": ["stories"],
+      "engines": ["chromium"]
+    }
   }
 }
