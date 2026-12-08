@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  lstatSync,
   readlinkSync,
   watch,
   type FSWatcher,
@@ -133,27 +134,48 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
     known = now
     for (const [path, seen] of now)
       if (seen.kind === "folder") follow(join(watched, path))
-    for (const [folder, watcher] of watchers)
-      if (folder !== watched && now.get(relative(watched, folder))?.kind !== "folder") {
-        watcher.close()
-        watchers.delete(folder)
-      }
+    for (const folder of [...watchers.keys()])
+      if (folder !== watched && now.get(relative(watched, folder))?.kind !== "folder")
+        unfollow(folder)
   }
   let failure: Error | undefined
-  const watchers = new Map<string, FSWatcher>()
+  const watchers = new Map<
+    string,
+    { readonly watcher: FSWatcher; readonly ino: number }
+  >()
+  const gone = (error: unknown) => {
+    const code = (error as NodeJS.ErrnoException).code
+    return code === "ENOENT" || code === "ENOTDIR"
+  }
+  const unfollow = (folder: string) => {
+    watchers.get(folder)?.watcher.close()
+    watchers.delete(folder)
+  }
   const follow = (folder: string) => {
-    if (watchers.has(folder)) return
-    const watcher = watch(folder, (_event, name) => {
-      try {
-        scan(typeof name === "string" ? relative(watched, join(folder, name)) : undefined)
-      } catch (error) {
-        failure ??= error as Error
-      }
-    })
+    let ino: number
+    let watcher: FSWatcher
+    try {
+      ino = lstatSync(folder).ino
+      if (watchers.get(folder)?.ino === ino) return
+      unfollow(folder)
+      watcher = watch(folder, (_event, name) => {
+        try {
+          scan(
+            typeof name === "string" ? relative(watched, join(folder, name)) : undefined,
+          )
+        } catch (error) {
+          failure ??= error as Error
+        }
+      })
+    } catch (error) {
+      if (folder !== watched && gone(error)) return
+      throw error
+    }
     watcher.on("error", (error) => {
-      failure ??= error
+      if (folder !== watched && gone(error)) unfollow(folder)
+      else failure ??= error
     })
-    watchers.set(folder, watcher)
+    watchers.set(folder, { watcher, ino })
   }
   const scanNow = () => {
     if (failure !== undefined) throw failure
@@ -276,7 +298,7 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
     scan: scanNow,
     close: () =>
       new Promise<void>((resolve) => {
-        for (const watcher of watchers.values()) watcher.close()
+        for (const { watcher } of watchers.values()) watcher.close()
         server.closeAllConnections()
         server.close(() => resolve())
       }),

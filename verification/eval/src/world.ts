@@ -229,6 +229,10 @@ export async function startWorld(
 ): Promise<OwnedWorld> {
   if (options.records && options.records.length > 0 && !options.gateway)
     throw new Error("record sources read a gateway, and the world starts none")
+  if (options.needs.includes("fault.proxy") && !options.gateway)
+    throw new Error(
+      "the fault proxy stands in front of a gateway, and the world starts none",
+    )
   const needs = impliedNeeds(options)
   const build = buildFor(needs)
   const present = detect(builtAs(dependencies.capabilities, build))

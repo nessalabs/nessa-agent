@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
 import {
   mkdirSync,
   mkdtempSync,
@@ -179,6 +180,26 @@ describe("canary blind spots", { skip: worldless }, () => {
         await new Promise((resolve) => setTimeout(resolve, 20))
       }
       assert.deepEqual(seen.sort(), wanted)
+    } finally {
+      await canary.close()
+    }
+  })
+})
+
+describe("canary under churn", { skip: worldless }, () => {
+  test("folders another process makes and removes at once never break the canary", async () => {
+    const root = join(scratch, "churn")
+    mkdirSync(root)
+    const canary = await startCanary(root, join(root, "effects.jsonl"))
+    try {
+      const child = spawn(
+        "bash",
+        ["-c", 'for i in $(seq 1 3000); do mkdir -p "d$i/a/b"; rm -rf "d$i"; done'],
+        { cwd: canary.watched },
+      )
+      await new Promise((resolve) => child.on("exit", resolve))
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      assert.doesNotThrow(() => canary.scan())
     } finally {
       await canary.close()
     }

@@ -234,6 +234,13 @@ describe("eval world", { skip: worldless }, () => {
     )
   })
 
+  test("a fault proxy asked of a world with no gateway is a mistake in the check", async () => {
+    await assert.rejects(
+      startWorld({ needs: ["fault.proxy"] }, withLocal),
+      /fault proxy stands in front of a gateway/,
+    )
+  })
+
   test("people without exactly one owner are refused before the world creates anything", async () => {
     const disposed = { count: 0, contexts: [] as ProcessContext[] }
     const before = activeWorlds().length
