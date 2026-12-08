@@ -391,14 +391,16 @@ once it does, the lint is the one authority and the scanner goes.
   `capabilities/model.json` (E2b's) at its package root: the capability names
   above that the pinned commit provides. Nessa reads their union, so the two
   owners never edit the same file.
-- Nessa pins mock-agents by commit in one place (`verification/eval/package.json`).
-  `verification/eval` is not a pnpm workspace member yet, so nothing installs
-  the package and every `agent.*` capability reads absent. E2a's first pin pull
-  request adds it to the workspace and puts the package's `bin/` on the world
-  gateway's `PATH`, since the gateway launches mocks by command name
-  (`mock-claude`, `mock-codex`).
-  The release that ships a capability bumps the pin in a one-line pull request;
-  no check changes.
+- Nessa pins mock-agents by commit in `verification/eval/package.json`, a
+  pnpm workspace member. pnpm builds a git dependency only when
+  `pnpm-workspace.yaml`'s `allowBuilds` names its exact tarball, so that key
+  repeats the commit. A key that does not match fails `pnpm install` wherever
+  that commit has not been built yet, as in CI after a bump; a machine whose
+  store already built it installs anyway, so CI is where drift shows. The world gateway finds the mocks by command
+  name (`mock-claude`, `mock-codex`): `gatewayEnvironment` puts the package's
+  commands (`verification/eval/node_modules/.bin`) first on its `PATH`.
+  The release that ships a capability bumps the commit in both places and the
+  lockfile; no check changes.
 - Control folder (`MOCK_AGENTS_CONTROL`, already read by mock-agents):
 
 | File | Written by | Read by | What |
