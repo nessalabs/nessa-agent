@@ -49,6 +49,107 @@ fn seeded() -> (tempfile::TempDir, Connection) {
     (directory, connection)
 }
 
+/// Every table, index and trigger the file holds, by name, with the
+/// statement that made it, quotes and spacing aside.
+fn shape(connection: &Connection) -> Vec<(String, String)> {
+    let mut statement = connection
+        .prepare("SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name")
+        .expect("schema query");
+    statement
+        .query_map([], |row| {
+            let sql: String = row.get(1)?;
+            Ok((
+                row.get(0)?,
+                sql.replace('"', "")
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ))
+        })
+        .expect("schema rows")
+        .map(|row| row.expect("schema row"))
+        .collect()
+}
+
+#[test]
+fn a_version_1_store_is_upgraded_with_every_row_kept() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = agent_accounts_path(directory.path());
+    nessa_local_storage::create_directory(path.parent().expect("parent")).expect("store directory");
+    {
+        let old = nessa_local_database::open(
+            &path,
+            &Schema::new(include_str!("schema_v1.test.sql")).expect("version 1 schema"),
+        )
+        .expect("version 1 store");
+        insert(
+            &old, "claude", "default", None, "Default", "default", "active",
+        )
+        .expect("default");
+        insert(
+            &old,
+            "claude",
+            "acct_abcde23456",
+            Some("p1"),
+            "Work",
+            "apiKey",
+            "active",
+        )
+        .expect("work");
+        old.execute(
+            "INSERT INTO agent_account_changes (change, agent, account, principal, role, surface, committed_at_ms, request_id, kind, label_after) \
+             VALUES ('added', 'claude', 'acct_abcde23456', 'p1', 'member', 'app', 7, 'r1', 'apiKey', 'Work')",
+            [],
+        )
+        .expect("an add's record");
+    }
+    let upgraded = open(&path).expect("version 1 store opens upgraded");
+    let version: i64 = upgraded
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("version");
+    assert_eq!(version, 2);
+    let rows: Vec<(String, i64)> = upgraded
+        .prepare("SELECT id, key_set FROM agent_accounts ORDER BY id")
+        .expect("rows")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .expect("rows")
+        .map(|row| row.expect("row"))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![("acct_abcde23456".to_owned(), 0), ("default".to_owned(), 0)]
+    );
+    let kept: (i64, String) = upgraded
+        .query_row(
+            "SELECT sequence, request_id FROM agent_account_changes WHERE change = 'added'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("the add's record is kept");
+    assert_eq!(kept, (1, "r1".to_owned()));
+    upgraded
+        .execute(
+            "INSERT INTO agent_account_changes (change, agent, account, principal, role, surface, committed_at_ms, request_id, revision, key_fingerprint) \
+             VALUES ('keySet', 'claude', 'acct_abcde23456', 'p1', 'member', 'app', 8, 'r2', 2, ?1)",
+            params!["a".repeat(64)],
+        )
+        .expect("the upgraded log takes a key change");
+    upgraded
+        .execute(
+            "UPDATE agent_accounts SET key_set = 1 WHERE id = 'acct_abcde23456'",
+            [],
+        )
+        .expect("an apiKey row takes the key flag");
+    assert!(upgraded
+        .execute(
+            "UPDATE agent_accounts SET key_set = 1 WHERE id = 'default'",
+            []
+        )
+        .is_err());
+    let (_fresh_directory, fresh) = store();
+    assert_eq!(shape(&upgraded), shape(&fresh));
+}
+
 #[test]
 fn the_default_row_is_shared_built_in_and_never_removing() {
     let (_directory, connection) = store();

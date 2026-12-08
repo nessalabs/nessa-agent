@@ -14,9 +14,9 @@ CREATE TABLE agent_accounts (
     kind TEXT NOT NULL CHECK (kind IN ('default', 'folder', 'apiKey')),
     state TEXT NOT NULL CHECK (state IN ('active', 'removing')),
     revision INTEGER NOT NULL CHECK (revision >= 0),
-    key_set INTEGER NOT NULL DEFAULT 0 CHECK (key_set IN (0, 1)),
+    key_set INTEGER NOT NULL DEFAULT 0
+        CHECK (key_set IN (0, 1) AND (key_set = 0 OR kind = 'apiKey')),
     PRIMARY KEY (agent, id),
-    CHECK (key_set = 0 OR kind = 'apiKey'),
     CHECK ((id = 'default') = (kind = 'default')),
     CHECK ((id = 'default') = (owner IS NULL)),
     CHECK (id <> 'default' OR state = 'active')
@@ -114,4 +114,4 @@ CREATE TABLE agent_account_processes (
     CHECK ((process_group IS NULL) = (process_start IS NULL))
 ) STRICT;
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
