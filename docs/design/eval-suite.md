@@ -317,6 +317,9 @@ const world = await World.start({
   `calls.jsonl` and `frames.jsonl`, and `adversarial()` writes `faults.json`
   when `agent.adversarial` is present. Codex runs today; the other kinds
   need `agent.mock.<kind>`, and holding a tool needs `agent.hold`.
+  A capability the mock-agents manifest lists is present only when the
+  world also wires it: `agent.modelClient` and `agent.apiKeyTurn` stay
+  absent until the world gives its agents a credential and an egress.
 - **Records** are typed readers of the records listed in the census, ordered
   by the record's own key, never by timestamps from different clocks. They sit
   on a `RecordSource` port. In E0 the local gateway's source serves only

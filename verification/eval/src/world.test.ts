@@ -254,6 +254,28 @@ describe("eval world", { skip: worldless }, () => {
 
   test("agent declarations are checked before the world creates anything: two agents of one kind, agents with no gateway, and kinds whose mock is not launched yet", async () => {
     const disposed = { count: 0, contexts: [] as ProcessContext[] }
+    const noMock = {
+      ...withLocal,
+      capabilities: {
+        ...withLocal.capabilities,
+        packageRoot: () => ({ error: "not installed" }),
+      },
+    }
+    for (const mistake of [
+      startWorld(
+        {
+          needs: [],
+          gateway: variant([], disposed),
+          agents: {
+            a: { kind: "codex", native: false },
+            b: { kind: "codex", native: false },
+          },
+        },
+        noMock,
+      ),
+      startWorld({ needs: [], agents: { a: { kind: "codex", native: false } } }, noMock),
+    ])
+      await assert.rejects(mistake, (error) => !(error instanceof NotReachedError))
     await assert.rejects(
       startWorld(
         {

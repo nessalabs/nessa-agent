@@ -337,10 +337,12 @@ export async function startWorld(
     restart: async (name) => supervisor.restart(owned(name)),
   }
   const handles = new Map(
-    launches.map((launch): [string, AgentHandle] => [
-      launch.name,
-      agentHandle(launch, present),
-    ]),
+    await Promise.all(
+      launches.map(async (launch): Promise<[string, AgentHandle]> => [
+        launch.name,
+        await agentHandle(launch, present),
+      ]),
+    ),
   )
   let stopping: Promise<WorldReport> | undefined
   const world: OwnedWorld = {

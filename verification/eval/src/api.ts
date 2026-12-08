@@ -185,9 +185,11 @@ export type AgentSpec = {
 
 export type ModelCall = {
   readonly seq: number
+  readonly process: number
   readonly path: string
   readonly credentialKind: string
   readonly status: number
+  readonly purpose: string
 }
 
 export type AgentFrame = {

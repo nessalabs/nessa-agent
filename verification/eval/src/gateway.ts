@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -98,7 +99,13 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
         const ownerTokenFile = provisionOwner(executable, env, directory, context.run)
         if (context.agents !== undefined && context.agents.length > 0)
           writeAgents(
-            join(directory, "ci", "instances", options.instance ?? "eval", "config.json"),
+            join(
+              directory,
+              env.NESSA_STAGE,
+              "instances",
+              env.NESSA_INSTANCE,
+              "config.json",
+            ),
             join(directory, "workspace"),
             context.agents,
           )
@@ -160,8 +167,8 @@ function writeAgents(path: string, workspace: string, agents: readonly AgentLaun
         ),
       },
     }),
-    { mode: 0o600 },
   )
+  chmodSync(path, 0o600)
 }
 
 const keptByGateway = (directory: string): number[] =>

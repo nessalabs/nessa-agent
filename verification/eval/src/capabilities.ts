@@ -416,12 +416,16 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "agent.modelClient": {
     phase: "E2b",
     means: "the mock calls a model with the launch's credential",
-    absence: fromMockAgents("agent.modelClient"),
+    absence: (env) =>
+      agentAbsence("agent.modelClient", env) ??
+      "the world gives its agents no model credential yet",
   },
   "agent.apiKeyTurn": {
     phase: "E2b",
     means: "team turns through the egress with an API key",
-    absence: fromMockAgents("agent.apiKeyTurn"),
+    absence: (env) =>
+      agentAbsence("agent.apiKeyTurn", env) ??
+      "the world runs no team egress for its agents yet",
   },
   "agent.adversarial": {
     phase: "E2b",
