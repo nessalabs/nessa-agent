@@ -12,8 +12,8 @@ export default story(
     needs: WITH_PROJECTS,
     world: agentWorld(),
   },
-  async ({ people, world, abort }) => {
-    await inAnotherWindow(world, (watcher) =>
+  async ({ people, abort }) => {
+    await inAnotherWindow(people, (watcher) =>
       asOwner(people, async (writer) => {
         const other = await secondProject(writer)
         await writer.issues.create({ projectId: "default", title: "Default one" })

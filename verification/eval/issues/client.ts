@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { IssueCard, IssueCursor, NessaClient } from "@nessa/client"
-import type { GatewayEndpoint, Person, PersonClient, World } from "../src/api.ts"
+import type { GatewayEndpoint, Person, PersonClient } from "../src/api.ts"
 import { connectPerson } from "../src/person.ts"
 
 export async function asOwner<T>(
@@ -30,11 +30,17 @@ export async function ownerConnection<T>(
 }
 
 export async function inAnotherWindow<T>(
-  world: World,
+  people: Readonly<Record<string, Person>>,
   use: (client: PersonClient) => Promise<T>,
 ): Promise<T> {
-  if (world.gateway === undefined) throw new Error("another window needs a gateway")
-  return ownerConnection(world.gateway, "window", use)
+  const owner = people.owner
+  if (owner === undefined) throw new Error("the world has no person named owner")
+  const client = await owner.connect()
+  try {
+    return await use(client)
+  } finally {
+    client.close()
+  }
 }
 
 export type Refusal = { readonly code: string; readonly details: unknown }
