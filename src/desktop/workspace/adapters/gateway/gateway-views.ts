@@ -48,6 +48,7 @@ import {
   usageLimitOnClientClock,
 } from "../../../../conversation"
 import { isPlanCall } from "../../model/agent-plan"
+import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentForProvider, composerModels } from "../../../model/composer-options"
 import { retryCaption, retryChains, showsTerminal } from "../../model/retry"
@@ -132,8 +133,17 @@ export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undef
   if (!agent) return undefined
   const named = composerModels.filter((model) => model.modelId === agent.defaultModel)
   const listed =
-    named.length === 1 ? named[0] : catalogueModel(agent.agent, agent.defaultModel)
+    catalogueModel(agent.agent, agent.defaultModel) ??
+    (named.length === 1 ? named[0] : undefined)
   return listed && { provider: listed.provider, modelId: listed.modelId }
+}
+
+/** The gateway's default channel starting on `startsOn`, or on nothing of its own when it is unknown. */
+export function startingOn(channel: Channel, startsOn: ModelRef | undefined): Channel {
+  const { defaults: _held, ...rest } = channel
+  return startsOn
+    ? { ...rest, defaults: { model: startsOn, access: channel.access ?? defaultAccess } }
+    : rest
 }
 
 /**
@@ -171,17 +181,17 @@ export function channelFrom(wire: WireChannel, gatewayDefault?: ModelRef): Chann
       : {}),
   }
   if (wire.channelId === defaultChannelId)
-    return {
-      ...gatewayChannel,
-      owner: wire.owner,
-      folder: wire.folder,
-      access: wire.approvalMode,
-      ...(gatewayDefault
-        ? { defaults: { model: gatewayDefault, access: wire.approvalMode } }
-        : {}),
-      ...(wire.coordinatorConversationId ? coordinator : {}),
-      ...place,
-    }
+    return startingOn(
+      {
+        ...gatewayChannel,
+        owner: wire.owner,
+        folder: wire.folder,
+        access: wire.approvalMode,
+        ...(wire.coordinatorConversationId ? coordinator : {}),
+        ...place,
+      },
+      gatewayDefault,
+    )
   const model =
     wire.agent && wire.model ? catalogueModel(wire.agent, wire.model) : undefined
   return {

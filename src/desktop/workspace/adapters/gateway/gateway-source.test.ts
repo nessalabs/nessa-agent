@@ -400,6 +400,17 @@ describe("the index and the list subscription", () => {
     }
   })
 
+  it("AGENTSEL-011: a channels read that fails still starts the held default channel on the default read", async () => {
+    quiet()
+    const { gateway, source } = started()
+    gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
+    gateway.once("listChannels", () => Promise.reject(new Error("lost")))
+    expect((await source.index()).channels[0].defaults?.model).toEqual({
+      provider: "openai",
+      modelId: "gpt-5.6-terra",
+    })
+  })
+
   it("AGENTSEL-011: a default model the catalogue does not list gives the default channel no defaults", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = codexOnly("not-in-the-catalogue")

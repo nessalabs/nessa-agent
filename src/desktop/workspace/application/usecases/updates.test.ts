@@ -85,6 +85,42 @@ describe("the index arriving", () => {
     expect(modelForNextTurn(state, "first")).toEqual(terra)
   })
 
+  it("AGENTSEL-011: an untouched draft follows a later change of its channel's model, a picked one keeps it", () => {
+    const index = testIndex()
+    const startingOn = (model: { provider: string; modelId: string }) => ({
+      ...index,
+      channels: index.channels.map((channel) =>
+        channel.id === "desktop"
+          ? { ...channel, defaults: { model, access: "ask" as const } }
+          : channel,
+      ),
+      sessions: [],
+    })
+    const terra = { provider: "openai", modelId: "gpt-5.6-terra" }
+    const sol = { provider: "openai", modelId: "gpt-5.6-sol" }
+    const first = indexLoaded(initialWorkspace, {
+      index: startingOn(terra),
+      draftId: "first",
+      read: "r1",
+    })
+    const picked = chooseModel(
+      createDraft(first, {
+        draftId: "second",
+        channelId: "desktop",
+        beside: "right",
+        room: roomy,
+      }),
+      { sessionId: "second", model: terra },
+    )
+    const moved = indexLoaded(picked, {
+      index: startingOn(sol),
+      draftId: "unused",
+      read: "r2",
+    })
+    expect(modelForNextTurn(moved, "first")).toEqual(sol)
+    expect(modelForNextTurn(moved, "second")).toEqual(terra)
+  })
+
   it("shows nothing at all with no channels to start in", () => {
     const state = indexLoaded(initialWorkspace, {
       index: { sections: [], channels: [], sessions: [] },

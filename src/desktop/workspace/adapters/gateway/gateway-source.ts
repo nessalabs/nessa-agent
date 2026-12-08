@@ -166,12 +166,12 @@ import type {
   SessionSummary,
   WorkspaceIndex,
 } from "../../model/workspace-index"
-import { defaultAccess } from "../../model/access"
 import type { Viewer } from "../../model/viewer"
 import {
   channelFrom,
   gatewayChannel,
   gatewayDefaultModel,
+  startingOn,
   gatewayChannelId,
   gatewaySection,
   modelFor,
@@ -1299,29 +1299,23 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * when it does not answer.
    */
   const listChannels = async (live: () => boolean): Promise<readonly Channel[]> => {
+    const read = dispatch(live, (connected) => connected.channels.list())
+    read.catch(noop)
+    const startsOn = await readDefaultModel(live)
     try {
-      const [listed, startsOn] = await Promise.all([
-        dispatch(live, (connected) => connected.channels.list()),
-        readDefaultModel(live),
-      ])
+      const listed = await read
       const made = listed.channels.map((wire) => channelFrom(wire, startsOn))
       return made.some((channel) => channel.id === gatewayChannel.id)
         ? made
-        : [
-            startsOn
-              ? {
-                  ...gatewayChannel,
-                  defaults: { model: startsOn, access: defaultAccess },
-                }
-              : gatewayChannel,
-            ...made,
-          ]
+        : [startingOn(gatewayChannel, startsOn), ...made]
     } catch (error) {
       if (!live()) throw error
       console.warn("The gateway's channels were not read; the last ones are kept", error)
       // A channel a session named is asked for again, by its next frame.
       unknownChannels.clear()
-      return channels
+      return channels.map((channel) =>
+        channel.id === gatewayChannel.id ? startingOn(channel, startsOn) : channel,
+      )
     }
   }
 
