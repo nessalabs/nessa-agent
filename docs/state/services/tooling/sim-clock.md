@@ -3,7 +3,7 @@ id: tooling-sim-clock
 title: Sim clock
 kind: statechart
 status: proposed
-sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+sourceRevision: "4783ff697402556f9fcbf47cba33effea987beef"
 summary: "A warp moves every process's clock forward; a sleeper never wakes
   before its deadline, a process's view never goes back, an interval never
   bursts, and a sleeper whose deadline a warp passed wakes without real time."

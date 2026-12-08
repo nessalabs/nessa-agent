@@ -3,7 +3,7 @@ id: tooling-sim-clock-control
 title: Sim clock control
 kind: statechart
 status: proposed
-sourceRevision: "866a68ecf8fb268becb5b2326b7da5e673c69c63"
+sourceRevision: "4783ff697402556f9fcbf47cba33effea987beef"
 summary: "The world appends each warp to clock.jsonl with the running totals, a
   participant applies the newest totals it has seen, a participant that
   acknowledges writes what it applied, and the world's warp returns only once

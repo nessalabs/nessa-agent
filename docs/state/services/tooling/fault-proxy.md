@@ -3,7 +3,7 @@ id: tooling-fault-proxy
 title: Fault proxy
 kind: statechart
 status: proposed
-sourceRevision: "866a68ecf8fb268becb5b2326b7da5e673c69c63"
+sourceRevision: "4783ff697402556f9fcbf47cba33effea987beef"
 summary: "The fault proxy sits between clients and the gateway. Stalled, it
   holds every byte; dropped, it closes every connection and refuses new ones;
   healed, it forwards what it held in order. It never loses or repeats a byte on
