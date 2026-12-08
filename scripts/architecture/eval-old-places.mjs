@@ -108,7 +108,10 @@ export function mockAgentsPin(manifest) {
 }
 
 export function pinnedAtSeam(pin) {
-  const commit = /^github:nessalabs\/mock-agents#([0-9a-f]{40})$/.exec(pin ?? "")?.[1]
+  const commit =
+    /^git\+https:\/\/github\.com\/nessalabs\/mock-agents\.git#([0-9a-f]{40})$/.exec(
+      pin ?? "",
+    )?.[1]
   return (
     commit !== undefined &&
     (commit === SEAM_COMMIT || !BEFORE_SEAM.some((before) => commit.startsWith(before)))

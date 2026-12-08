@@ -1273,15 +1273,19 @@ test("every old check, runner or scripted check a workflow runs is listed in som
   ])
 })
 
-const PRE_SEAM = "github:nessalabs/mock-agents#baed514b353d6bee9d51bb9a51a82e065ad76eb9"
-const AT_SEAM = `github:nessalabs/mock-agents#${SEAM_COMMIT}`
-const PAST_SEAM = `github:nessalabs/mock-agents#${"a".repeat(40)}`
+const PRE_SEAM =
+  "git+https://github.com/nessalabs/mock-agents.git#baed514b353d6bee9d51bb9a51a82e065ad76eb9"
+const AT_SEAM = `git+https://github.com/nessalabs/mock-agents.git#${SEAM_COMMIT}`
+const PAST_SEAM = `git+https://github.com/nessalabs/mock-agents.git#${"a".repeat(40)}`
 
 test("the mock-agents pin is at the seam when it names the seam or a commit after it", () => {
   assert.equal(pinnedAtSeam(PRE_SEAM), false)
   assert.equal(pinnedAtSeam(AT_SEAM), true)
   assert.equal(pinnedAtSeam(PAST_SEAM), true)
-  assert.equal(pinnedAtSeam("github:nessalabs/mock-agents#main"), false)
+  assert.equal(
+    pinnedAtSeam("git+https://github.com/nessalabs/mock-agents.git#main"),
+    false,
+  )
   assert.equal(pinnedAtSeam(undefined), false)
   assert.equal(
     mockAgentsPin(
