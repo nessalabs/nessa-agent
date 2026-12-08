@@ -917,18 +917,23 @@ const EQUIVALENT: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+fn shares_source() -> String {
+    POLICIES[1].replace("\r\n", "\n")
+}
+
 fn mutate(policy: &str, from: &str, to: &str) -> String {
-    let at = POLICIES[1].find(&format!("@id(\"{policy}\")")).unwrap();
-    let end = POLICIES[1][at + 4..]
+    let source = shares_source();
+    let at = source.find(&format!("@id(\"{policy}\")")).unwrap();
+    let end = source[at + 4..]
         .find("@id(")
-        .map_or(POLICIES[1].len(), |next| at + 4 + next);
-    let body = &POLICIES[1][at..end];
+        .map_or(source.len(), |next| at + 4 + next);
+    let body = &source[at..end];
     assert_eq!(body.matches(from).count(), 1, "{policy}: {from:?}");
     format!(
         "{}{}{}",
-        &POLICIES[1][..at],
+        &source[..at],
         body.replace(from, to),
-        &POLICIES[1][end..]
+        &source[end..]
     )
 }
 
@@ -949,9 +954,10 @@ fn every_shares_mutant_breaks_a_row_and_every_policy_has_one() {
             "{policy} without {from:?} is no longer equivalent: {why}"
         );
     }
-    let ids: std::collections::BTreeSet<_> = POLICIES[1]
+    let source = shares_source();
+    let ids: std::collections::BTreeSet<_> = source
         .match_indices("@id(\"")
-        .map(|(at, _)| POLICIES[1][at + 5..].split('"').next().unwrap())
+        .map(|(at, _)| source[at + 5..].split('"').next().unwrap())
         .collect();
     let mutated: std::collections::BTreeSet<_> =
         MUTANTS.iter().map(|(policy, ..)| *policy).collect();
