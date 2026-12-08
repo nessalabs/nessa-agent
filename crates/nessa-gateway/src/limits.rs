@@ -125,7 +125,7 @@ fn catalogue() -> &'static [Limit] {
             id: "agent.live_threads",
             tier: "configured",
             owner: "config.json subagents.maxLiveThreads",
-            meaning: "an agent's create_thread while this many of its threads are at work, or made and not yet given work, is refused thread_limit_reached; the agent ends its turn and a thread's report wakes it. 0, the default, bounds none",
+            meaning: "an agent's create_thread while this many of its threads are at work, or made and not yet given work, is refused thread_limit_reached; inside its turn the agent sends a made thread its work or closes it, or waits with subscribe for a busy one to finish, then creates the next. 0, the default, bounds none",
         },
         Limit {
             id: "organization.leases",

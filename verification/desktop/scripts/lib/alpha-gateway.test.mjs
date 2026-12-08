@@ -8,6 +8,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { it } from "node:test"
 
+import { runAllRegistry } from "./run-all-args.mjs"
+
 import {
   parseScenario,
   turnFor,
@@ -193,9 +195,7 @@ it("the stress scenario answers a later long prompt", () => {
 })
 
 it("run-all does not run alpha-perf", () => {
-  const source = readFileSync(new URL("../run-all.mjs", import.meta.url), "utf8")
-  const start = source.indexOf("const functional = [")
-  const end = source.indexOf("]", start)
-  assert.equal(start > 0 && end > start, true)
-  assert.equal(source.slice(start, end).includes("alpha-perf"), false)
+  const { all } = runAllRegistry()
+  assert.ok(all.includes("perf-budget"))
+  assert.equal(all.includes("alpha-perf"), false)
 })

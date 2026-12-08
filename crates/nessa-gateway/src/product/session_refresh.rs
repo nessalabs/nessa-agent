@@ -28,7 +28,7 @@ pub(super) async fn answer(
     let Ok(evidence) = CredentialEvidence::new(params.identity_token.into_bytes()) else {
         return failure(&frame.id, "invalid_request");
     };
-    let renewed = tokio::time::timeout(
+    let renewed = nessa_timer::clock::timeout(
         state.settings.handshake_timeout(),
         RefreshSession {
             verifier: state.verifier.as_ref(),

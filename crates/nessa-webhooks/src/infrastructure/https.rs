@@ -3,8 +3,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_timer::clock::Instant;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::Instant;
 
 use super::signature;
 use crate::application::{
@@ -139,7 +139,7 @@ impl WebhookHttp for HttpsWebhook {
             .try_acquire_owned()
             .map_err(|_| PrepareFailure::Busy)?;
         let deadline = clock::now() + POST_DEADLINE;
-        let client = tokio::time::timeout_at(deadline, self.pinned_client(destination))
+        let client = nessa_timer::clock::timeout_at(deadline, self.pinned_client(destination))
             .await
             .map_err(|_| PrepareFailure::TimedOut)??;
         Ok(Box::new(PreparedPost {
@@ -166,7 +166,7 @@ impl WebhookPost for PreparedPost {
         if clock::now() >= self.deadline {
             return Err(PostFailure::TimedOut);
         }
-        tokio::time::timeout_at(self.deadline, call(&self.client, &self.url, key, message))
+        nessa_timer::clock::timeout_at(self.deadline, call(&self.client, &self.url, key, message))
             .await
             .map_err(|_| PostFailure::TimedOut)?
     }

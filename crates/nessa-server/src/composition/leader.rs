@@ -158,7 +158,12 @@ pub(crate) async fn lead_now(config: &Environment) -> Result<Leader, RunError> {
 
 async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError> {
     let Some(shared) = config.shared_deployment() else {
-        return lead_locally(config.namespace(), config.auth_directory.as_deref()).await;
+        return lead_locally(
+            config.namespace(),
+            config.auth_directory.as_deref(),
+            config.local_lease_ttl(),
+        )
+        .await;
     };
     let key_wraps = match (wait, config.auth_directory.as_deref()) {
         (Wait::UntilFree, Some(auth)) => {
@@ -336,11 +341,15 @@ fn local_sql_floor(auth: Option<&Path>) -> Result<u64, RunError> {
     })
 }
 
-async fn lead_locally(namespace: Option<&Path>, auth: Option<&Path>) -> Result<Leader, RunError> {
+async fn lead_locally(
+    namespace: Option<&Path>,
+    auth: Option<&Path>,
+    ttl: Duration,
+) -> Result<Leader, RunError> {
     let lease: Arc<dyn DeploymentLease> = match namespace {
         Some(namespace) => {
             let lease =
-                LocalLease::acquire(namespace, MissingNamespace::Create).map_err(|error| {
+                LocalLease::acquire(namespace, MissingNamespace::Create, ttl).map_err(|error| {
                     match error {
                         NamespaceLockError::InUse(lock) => RunError::NamespaceInUse(lock),
                         other => RunError::Serve(std::io::Error::other(other.to_string())),
@@ -354,7 +363,7 @@ async fn lead_locally(namespace: Option<&Path>, auth: Option<&Path>) -> Result<L
             lease.raise_floor(fence).map_err(RunError::Serve)?;
             Arc::new(lease)
         }
-        None => Arc::new(MemoryLease::new(Duration::from_secs(3600))),
+        None => Arc::new(MemoryLease::new(ttl)),
     };
     let slot = SlotId::new("local").expect("a valid slot");
     let leadership = Leadership::join(lease, &slot, Duration::from_secs(1))
@@ -602,7 +611,9 @@ mod tests {
         restored.shutdown().await.unwrap();
         drop(restored);
 
-        let leader = lead_locally(Some(&namespace), None).await.unwrap();
+        let leader = lead_locally(Some(&namespace), None, Duration::from_secs(3600))
+            .await
+            .unwrap();
         assert_eq!(leader.epoch().get(), 6);
         let records = leader.record_storage(local_records(&namespace)).unwrap();
         records.initialize().await.unwrap();
@@ -633,7 +644,9 @@ mod tests {
             .unwrap(),
         );
         std::fs::write(auth.join("browser-sessions.jsonl"), b"{}\n").unwrap();
-        let leader = lead_locally(Some(&namespace), Some(&auth)).await.unwrap();
+        let leader = lead_locally(Some(&namespace), Some(&auth), Duration::from_secs(3600))
+            .await
+            .unwrap();
         assert_eq!(leader.epoch().get(), 10);
         assert_eq!(
             leader.sql(&BROWSER_SESSIONS).unwrap().place,
@@ -648,7 +661,9 @@ mod tests {
         let namespace = directory.path().join("namespace");
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&namespace).unwrap();
-        let leader = lead_locally(Some(&namespace), Some(&auth)).await.unwrap();
+        let leader = lead_locally(Some(&namespace), Some(&auth), Duration::from_secs(3600))
+            .await
+            .unwrap();
         assert_eq!(
             leader.sql(&BROWSER_SESSIONS).unwrap().place,
             auth.join(BROWSER_SESSIONS.file)
@@ -669,7 +684,9 @@ mod tests {
         nessa_local_storage::create_directory(&namespace).unwrap();
         nessa_local_storage::create_directory(&auth).unwrap();
         std::fs::write(auth.join(BROWSER_SESSIONS.file), vec![7_u8; 8192]).unwrap();
-        let Err(error) = lead_locally(Some(&namespace), Some(&auth)).await else {
+        let Err(error) =
+            lead_locally(Some(&namespace), Some(&auth), Duration::from_secs(3600)).await
+        else {
             panic!("a damaged store opened");
         };
         assert!(matches!(error, RunError::Dataset(_)), "{error}");
@@ -688,7 +705,9 @@ mod tests {
         .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")
         .unwrap();
         std::fs::write(local_records(&namespace).join("records.sqlite3"), b"old").unwrap();
-        let leader = lead_locally(Some(&namespace), None).await.unwrap();
+        let leader = lead_locally(Some(&namespace), None, Duration::from_secs(3600))
+            .await
+            .unwrap();
         assert!(!local_records(&namespace).join("records.sqlite3").exists());
         let records = leader.record_storage(local_records(&namespace)).unwrap();
         records.initialize().await.unwrap();

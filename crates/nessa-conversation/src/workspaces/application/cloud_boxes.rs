@@ -995,7 +995,7 @@ impl CloudBoxes {
         &self,
         box_id: &CloudBoxId,
         stopping: &CloudBoxRecord,
-        asked_at: tokio::time::Instant,
+        asked_at: nessa_timer::clock::Instant,
         backend: &CloudBoxBackend,
         connection: &CloudConnection,
         initiator: &str,
@@ -2532,7 +2532,7 @@ mod tests {
         tokio::pin!(deleting);
         homes.0.lock().unwrap().clear();
         assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(50), &mut deleting)
+            nessa_timer::clock::timeout(std::time::Duration::from_millis(50), &mut deleting)
                 .await
                 .is_err()
         );

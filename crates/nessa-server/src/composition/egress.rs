@@ -74,13 +74,17 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         RunError::Agent("nessa egress serve: NESSA_EGRESS_LISTEN is not set".into())
     })?;
     let prices = Arc::new(prices()?);
+    let certificate_ttl = server_certificate_ttl(variable("NESSA_EGRESS_CERTIFICATE_TTL_SECS"))?;
     let config = Environment::from_system()?;
     let place = Place::of(&config)?;
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
     let (check, keys, sandboxes) = secrets(config).await?;
     let workloads = match variable("NESSA_EGRESS_WORKLOAD_LISTEN") {
-        Some(address) => Some((workload_listener(&place, sandboxes)?, address)),
+        Some(address) => Some((
+            workload_listener(&place, sandboxes, certificate_ttl)?,
+            address,
+        )),
         None => None,
     };
     take_hold(store.as_ref()).await?;
@@ -167,17 +171,33 @@ async fn serve_in_process(
     .await
 }
 
+fn server_certificate_ttl(setting: Option<String>) -> Result<Duration, RunError> {
+    let Some(text) = setting else {
+        return Ok(SERVER_CERTIFICATE_TTL);
+    };
+    match text.trim().parse::<u64>() {
+        Ok(seconds) if (60..=7 * 24 * 60 * 60).contains(&seconds) => {
+            Ok(Duration::from_secs(seconds))
+        }
+        _ => Err(RunError::Agent(
+            "nessa egress serve: NESSA_EGRESS_CERTIFICATE_TTL_SECS must be between 60 and 604800"
+                .into(),
+        )),
+    }
+}
+
 fn workload_listener(
     place: &Place,
     sandboxes: Arc<dyn SandboxSecrets>,
+    ttl: Duration,
 ) -> Result<WorkloadListener, RunError> {
     let deployment =
         DeploymentId::new(place.deployment_name()).map_err(|error| failed("deployment")(&error))?;
-    let first = issue_egress_server(sandboxes.as_ref(), &deployment, SERVER_CERTIFICATE_TTL)
+    let first = issue_egress_server(sandboxes.as_ref(), &deployment, ttl)
         .map_err(|error| failed("egress certificate")(&format!("{error:?}")))?;
     let root = first.workload_root_pem.clone();
     let issue: IssueServer = Arc::new(move || {
-        issue_egress_server(sandboxes.as_ref(), &deployment, SERVER_CERTIFICATE_TTL)
+        issue_egress_server(sandboxes.as_ref(), &deployment, ttl)
             .map(|issued| ServerCertificate {
                 chain_pem: issued.certificate.chain_pem,
                 key_pem: issued.certificate.key_pem,
@@ -350,7 +370,9 @@ async fn keep_hold(store: Arc<dyn EgressStore>) -> RunError {
                     "nessa egress serve: the ledger hold ran out before it was renewed".into(),
                 )
             }
-            Err(error) if renewed.elapsed() >= ttl => return failed("ledger hold")(&error),
+            Err(error) if nessa_timer::clock::now() - renewed >= ttl => {
+                return failed("ledger hold")(&error)
+            }
             Err(error) => tracing::warn!(%error, "the egress could not renew its ledger hold"),
         }
     }
@@ -738,5 +760,28 @@ async fn stopped() {
     if tokio::signal::ctrl_c().await.is_err() {
         tracing::error!("Ctrl-C cannot stop nessa egress serve; it stops when killed");
         std::future::pending::<()>().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_egress_certificate_lasts_a_day_unless_a_setting_names_another_length() {
+        assert_eq!(
+            server_certificate_ttl(None).unwrap(),
+            SERVER_CERTIFICATE_TTL
+        );
+        assert_eq!(
+            server_certificate_ttl(Some("90".into())).unwrap(),
+            Duration::from_secs(90)
+        );
+        for refused in ["0", "59", "604801", "a day"] {
+            assert!(
+                server_certificate_ttl(Some(refused.into())).is_err(),
+                "{refused}"
+            );
+        }
     }
 }

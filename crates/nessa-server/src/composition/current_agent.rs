@@ -376,7 +376,7 @@ impl CurrentAgentResolver {
         model: String,
         mode: ApprovalMode,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
-        tokio::time::timeout(RESOLUTION_DEADLINE, async {
+        nessa_timer::clock::timeout(RESOLUTION_DEADLINE, async {
             let permit = self
                 .slots
                 .clone()
@@ -665,9 +665,11 @@ impl CurrentAgentResolver {
                 .into_iter()
                 .filter(|agent| super::keyed_profile::warms_up_at_start(*agent))
             {
-                let result =
-                    tokio::time::timeout(RESOLUTION_DEADLINE, source.resolve_keyed(agent, None))
-                        .await;
+                let result = nessa_timer::clock::timeout(
+                    RESOLUTION_DEADLINE,
+                    source.resolve_keyed(agent, None),
+                )
+                .await;
                 match result {
                     Ok(Ok(_)) => {}
                     Ok(Err(error)) => {
@@ -758,7 +760,7 @@ impl CurrentAgentResolver {
                 .map_err(|_| ConversationError::Unavailable)?;
             let source = self.clone();
             let requested = model.clone();
-            let observed = tokio::time::timeout(
+            let observed = nessa_timer::clock::timeout(
                 RESOLUTION_DEADLINE,
                 tokio::task::spawn_blocking(move || {
                     let _permit = permit;
@@ -826,7 +828,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         }
         let source = self.clone();
         Box::pin(async move {
-            tokio::time::timeout(RESOLUTION_DEADLINE, source.resolve_keyed(agent, None))
+            nessa_timer::clock::timeout(RESOLUTION_DEADLINE, source.resolve_keyed(agent, None))
                 .await
                 .map_err(|_| crate::conversation::application::ConversationError::Unavailable)?
         })
@@ -851,7 +853,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 return Box::pin(async { Ok(None) });
             }
             return Box::pin(async move {
-                let configured = tokio::time::timeout(
+                let configured = nessa_timer::clock::timeout(
                     RESOLUTION_DEADLINE,
                     self.resolve_keyed(agent, Some(model.to_owned())),
                 )

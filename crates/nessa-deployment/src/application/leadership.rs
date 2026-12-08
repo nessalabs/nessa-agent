@@ -1,8 +1,9 @@
 use super::{DeploymentLease, Held, LeaseError, LeaseGrant};
 use crate::{Epoch, ReplicaId, SlotId};
 use nessa_timer::clock;
+use nessa_timer::clock::Instant;
 use std::{sync::Arc, time::Duration};
-use tokio::{sync::watch, task::JoinHandle, time::Instant};
+use tokio::{sync::watch, task::JoinHandle};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LeadershipEnd {

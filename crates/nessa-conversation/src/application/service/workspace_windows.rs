@@ -324,7 +324,7 @@ impl ConversationService {
                 Err(error)
             }
         };
-        let answered = match tokio::time::timeout(WINDOW_ANSWER_TIMEOUT, answer).await {
+        let answered = match nessa_timer::clock::timeout(WINDOW_ANSWER_TIMEOUT, answer).await {
             Ok(Ok(answered)) => answered,
             // The window's connection closed before it answered.
             Ok(Err(_)) => return unconfirmed(record, WindowControlError::NoWindow).await,
@@ -348,7 +348,7 @@ impl ConversationService {
             &window,
             revision,
         );
-        let _ = tokio::time::timeout(WINDOW_HELD_WAIT, held).await;
+        let _ = nessa_timer::clock::timeout(WINDOW_HELD_WAIT, held).await;
         record.outcome = if changed {
             WindowControlOutcome::Applied { revision }
         } else {

@@ -178,7 +178,7 @@ impl Provider for BoatProvider {
         // What follows the VM being ready is bounded by what is left; a
         // ready VM left unconnected is stopped by its next rest or its
         // lifetime.
-        tokio::time::timeout_at(deadline, self.attach(machines, thread, vm))
+        nessa_timer::clock::timeout_at(deadline, self.attach(machines, thread, vm))
             .await
             .map_err(|_| Failure::Provider)?
     }

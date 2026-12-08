@@ -1,3 +1,16 @@
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { readLegacyLists, runAllChecks } from "../../../eval/legacy/lists.ts"
+
+const evalRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../eval")
+
+/** The checks run-all runs, in order, and the ones that share its page. */
+export function runAllRegistry() {
+  const all = runAllChecks(readLegacyLists(evalRoot))
+  return { all, functional: all.filter((check) => check !== "perf-budget") }
+}
+
 const productionFixtures = new Set(["committed-transcript", "settings-page"])
 const urlChecks = new Set(["perf-budget", ...productionFixtures])
 

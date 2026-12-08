@@ -9,7 +9,7 @@ pub async fn execute(
     let unconfirmed = request.unconfirmed_failure();
     let request_id = vault.next_request();
     let pending = vault.clone();
-    match tokio::time::timeout(
+    match nessa_timer::clock::timeout(
         deadline,
         tokio::task::spawn_blocking(move || pending.command(request, request_id)),
     )

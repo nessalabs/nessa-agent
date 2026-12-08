@@ -281,10 +281,10 @@ async fn wait(
     state: &str,
     verifier: &str,
     commit: &(dyn Fn() -> bool + Send + Sync),
-    until: tokio::time::Instant,
+    until: nessa_timer::clock::Instant,
 ) -> Result<(), SignInFailure> {
     loop {
-        let Ok(arrived) = tokio::time::timeout_at(until, pending.arrived()).await else {
+        let Ok(arrived) = nessa_timer::clock::timeout_at(until, pending.arrived()).await else {
             return Err(SignInFailure::Expired);
         };
         let Some((query, page)) = arrived else {

@@ -6,6 +6,7 @@ use crate::application::agent_execution::caller_wake::contain_caller_wake;
 use crate::application::agent_execution::providers::{
     CloseOutcome, HarnessControl, HarnessProcess,
 };
+use nessa_timer::clock::timeout;
 #[cfg(all(test, unix))]
 use std::{collections::VecDeque, sync::Mutex};
 use std::{
@@ -22,7 +23,6 @@ use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     process::{Child, ChildStdin, ChildStdout, Command},
     task::JoinHandle,
-    time::timeout,
 };
 
 #[cfg(all(test, unix))]
@@ -657,8 +657,7 @@ fn spawn_held(
     Ok((child, lease))
 }
 
-/// Start a plain `command` held, as a binding's own child is
-/// ([`spawn_held`]): in a process group of its own, which `lease` records
+/// Start a plain `command` held, as a binding's own child is: in a process group of its own, which `lease` records
 /// before the child runs, so a process that forks and exits at once is still
 /// named to the lease by a start time that can be read.
 ///

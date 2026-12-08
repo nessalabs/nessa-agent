@@ -47,13 +47,11 @@ use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_sdk::application::agent_execution::sessions::{
     ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
+use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
-use tokio::{
-    sync::{watch, OwnedSemaphorePermit},
-    time::{timeout_at, Instant},
-};
+use tokio::sync::{watch, OwnedSemaphorePermit};
 
 /// How long a frame may wait for the writer before its subscription is
 /// ended as lagging (row S10).
@@ -395,7 +393,7 @@ impl Sources {
     /// is said by it.
     async fn drain(&mut self) -> Drained {
         let mut drained = Drained::default();
-        while let Ok(wake) = tokio::time::timeout(Duration::ZERO, self.changed()).await {
+        while let Ok(wake) = nessa_timer::clock::timeout(Duration::ZERO, self.changed()).await {
             match wake {
                 Wake::Changed => {}
                 Wake::Catalogue => drained.catalogue = true,
@@ -1421,13 +1419,13 @@ mod tests {
                 Value::from(1),
             );
             tokio::pin!(offered);
-            assert!(tokio::time::timeout(Duration::ZERO, &mut offered)
+            assert!(nessa_timer::clock::timeout(Duration::ZERO, &mut offered)
                 .await
                 .is_err());
             let frame = deliveries.take().expect("the offer");
             tokio::time::advance(DELIVERY_TIMEOUT * 2).await;
             assert!(
-                tokio::time::timeout(Duration::ZERO, &mut offered)
+                nessa_timer::clock::timeout(Duration::ZERO, &mut offered)
                     .await
                     .is_err(),
                 "still waiting on the write it cannot withdraw"
@@ -1480,7 +1478,7 @@ mod tests {
     }
 
     async fn waits(sources: &mut Sources) -> bool {
-        tokio::time::timeout(Duration::ZERO, sources.changed())
+        nessa_timer::clock::timeout(Duration::ZERO, sources.changed())
             .await
             .is_err()
     }

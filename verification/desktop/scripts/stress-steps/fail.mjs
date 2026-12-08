@@ -1,4 +1,5 @@
 import { SAYS, STRESS } from "../../../../scripts/mcp-test-server/scenarios/stress.mjs"
+import { waitFor } from "../lib/gateway-stack.mjs"
 import { expectShown, prompt, send, settled } from "../lib/stress-shared.mjs"
 
 /** How many times the plan runs this step, and where (`lib/stress-plan.mjs`). */
@@ -18,6 +19,23 @@ export default async function failStep(run, step, failures) {
   const seen = await send(run, run.main.id, text, failures)
   await settled(run, run.main.id, seen, text, "failed", failures)
   await expectShown(run.page, SAYS.beforeFailure, failures)
+  let endedSince
+  const ended = await waitFor(async () => {
+    const tries = (await run.client.conversation.read(run.main.id)).messages.filter(
+      (each) => !seen.has(each.executionId) && each.userText === text,
+    )
+    const now =
+      tries.length > 0 &&
+      tries.every((each) => each.status === "failed" && !each.retryOwed) &&
+      !(await run.page
+        .locator('[data-role="user"]', { hasText: text })
+        .last()
+        .locator("[data-retry]")
+        .count())
+    endedSince = now ? (endedSince ?? Date.now()) : undefined
+    return endedSince !== undefined && Date.now() - endedSince >= 2_000
+  }, 150_000)
+  if (!ended) failures.push("the failed turn was still being retried after 150 s")
   const bubble = run.page.locator('[data-role="user"]', { hasText: text }).last()
   const row = bubble.locator("[data-message-failed]")
   const said = await row

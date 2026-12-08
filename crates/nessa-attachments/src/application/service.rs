@@ -19,6 +19,7 @@ use nessa_auth::{
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_timer::clock::timeout;
 use std::{
     any::Any,
     panic::AssertUnwindSafe,
@@ -30,7 +31,6 @@ use tokio::sync::Notify;
 use tokio::{
     sync::{oneshot, Semaphore},
     task::JoinHandle,
-    time::timeout,
 };
 
 /// How many bulk records were acknowledged while the caller was still waiting.

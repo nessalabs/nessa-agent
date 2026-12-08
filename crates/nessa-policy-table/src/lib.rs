@@ -1,5 +1,5 @@
 //! Table tests for a Cedar policy file, and the mutants that check the table.
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
 mod source;

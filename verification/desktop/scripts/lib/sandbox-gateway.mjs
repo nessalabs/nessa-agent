@@ -29,6 +29,7 @@ import {
   selectedStressConversation,
 } from "./stress-conversation.mjs"
 import { dock, openDialog, prompt, shows } from "./stress-shared.mjs"
+import { unlockRequestedVault } from "./vault.mjs"
 import { freePort, repoRoot } from "./server.mjs"
 
 export const SANDBOX_AGENT = "claude"
@@ -548,6 +549,7 @@ export async function startSandboxGateway(
   try {
     client = await connectClient(gateway, instance, "panel")
     other = await run.windowOn(gateway)
+    await unlockRequestedVault(run.client, other.page)
   } catch (error) {
     client?.close()
     closeBridges()

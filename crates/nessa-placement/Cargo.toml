@@ -7,12 +7,13 @@ publish = false
 description = "Which cell serves an organization's deployment: placement epochs, the router's pure decision over a cache that may be stale, and the control plane's store and feed ports (ADR 1705, P3-2)."
 
 [features]
-contract-tests = ["tokio/time"]
+contract-tests = ["dep:nessa-timer"]
 
 [dependencies]
 async-trait = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-timer = { path = "../nessa-timer", optional = true }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

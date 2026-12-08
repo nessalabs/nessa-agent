@@ -80,11 +80,12 @@ pub async fn relay(
     write_line(&mut to_gateway, &hello)
         .await
         .map_err(|_| RelayFailure::Unreachable)?;
-    let answer = tokio::time::timeout(ANSWER_TIMEOUT, read_line::<Answer>(&mut from_gateway))
-        .await
-        .ok()
-        .flatten()
-        .ok_or(RelayFailure::NoAnswer)?;
+    let answer =
+        nessa_timer::clock::timeout(ANSWER_TIMEOUT, read_line::<Answer>(&mut from_gateway))
+            .await
+            .ok()
+            .flatten()
+            .ok_or(RelayFailure::NoAnswer)?;
     if let Answer::Refused { reason, message } = answer {
         return Err(RelayFailure::Refused { reason, message });
     }

@@ -7,7 +7,7 @@ use futures_util::future::BoxFuture;
 use nessa_deployment::application::Revision;
 use nessa_deployment::LeaseTerm;
 use nessa_postgres::PostgresLease;
-use tokio::time::Instant;
+use nessa_timer::clock::Instant;
 
 use crate::application::{EpochError, EpochView};
 
