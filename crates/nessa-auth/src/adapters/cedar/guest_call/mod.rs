@@ -17,8 +17,12 @@ pub struct CedarGuestCallPolicy {
 
 impl CedarGuestCallPolicy {
     pub fn new() -> Result<Self, AccessError> {
-        let schema = Schema::from_json_str(SCHEMA).map_err(|_| AccessError::Unavailable)?;
-        let parsed = PolicySet::from_str(POLICIES).map_err(|_| AccessError::Unavailable)?;
+        Self::from_sources(SCHEMA, POLICIES)
+    }
+
+    fn from_sources(schema: &str, policies: &str) -> Result<Self, AccessError> {
+        let schema = Schema::from_json_str(schema).map_err(|_| AccessError::Unavailable)?;
+        let parsed = PolicySet::from_str(policies).map_err(|_| AccessError::Unavailable)?;
         let mut policies = PolicySet::new();
         for policy in parsed.policies() {
             let id = policy

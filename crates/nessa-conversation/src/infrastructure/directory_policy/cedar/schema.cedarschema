@@ -4,7 +4,7 @@ action "directory" appliesTo {
     principal: DirectorySubject,
     resource: DirectoryResource,
     context: {
-        live: Bool, within: Bool, enforced_exec_boundary: Bool,
+        within: Bool, enforced_exec_boundary: Bool,
         approval: String, approver: String,
         manage: String, paired: Bool, owns_target: Bool, target_active: Bool,
         read: Bool, write: Bool, exec: Bool,

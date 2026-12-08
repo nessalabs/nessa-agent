@@ -8,41 +8,46 @@ use cedar_policy::{
     Schema, ValidationMode, Validator,
 };
 use serde_json::json;
-use std::sync::LazyLock;
 
-static POLICY: LazyLock<Option<(Schema, PolicySet)>> = LazyLock::new(|| {
-    let schema = Schema::from_cedarschema_str(include_str!("schema.cedarschema"))
-        .ok()?
-        .0;
-    let policies: PolicySet = include_str!("policy.cedar").parse().ok()?;
-    if policies
-        .policies()
-        .any(|policy| policy.annotation("id").is_none())
-    {
-        return None;
-    }
-    Validator::new(schema.clone())
-        .validate(&policies, ValidationMode::Strict)
-        .validation_passed()
-        .then_some((schema, policies))
-});
+const SCHEMA: &str = include_str!("schema.cedarschema");
+const POLICIES: &str = include_str!("policy.cedar");
 
 /// Cedar adapter for the share offer policy port.
-pub struct CedarOfferPolicyEvaluator;
+pub struct CedarOfferPolicyEvaluator {
+    schema: Schema,
+    policies: PolicySet,
+}
 
 impl CedarOfferPolicyEvaluator {
     /// The adapter, when its schema and policies are valid.
     pub fn new() -> Result<Self, AccessError> {
-        POLICY
-            .as_ref()
-            .map(|_| Self)
-            .ok_or(AccessError::Unavailable)
+        Self::from_sources(SCHEMA, POLICIES)
+    }
+
+    fn from_sources(schema: &str, policies: &str) -> Result<Self, AccessError> {
+        let schema = Schema::from_cedarschema_str(schema)
+            .map_err(|_| AccessError::Unavailable)?
+            .0;
+        let policies: PolicySet = policies.parse().map_err(|_| AccessError::Unavailable)?;
+        if policies
+            .policies()
+            .any(|policy| policy.annotation("id").is_none())
+        {
+            return Err(AccessError::Unavailable);
+        }
+        if !Validator::new(schema.clone())
+            .validate(&policies, ValidationMode::Strict)
+            .validation_passed()
+        {
+            return Err(AccessError::Unavailable);
+        }
+        Ok(Self { schema, policies })
     }
 }
 
 impl OfferPolicyEvaluator for CedarOfferPolicyEvaluator {
     fn evaluate(&self, facts: &OfferPolicyFacts<'_>) -> Result<Decision, AccessError> {
-        let (schema, policies) = POLICY.as_ref().ok_or(AccessError::Unavailable)?;
+        let (schema, policies) = (&self.schema, &self.policies);
         let action = match facts.action {
             OfferAction::Offer => "offer",
             OfferAction::Withdraw => "withdraw",

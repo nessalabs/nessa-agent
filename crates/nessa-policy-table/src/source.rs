@@ -45,6 +45,20 @@ pub struct Condition {
     pub span: Range<usize>,
     /// The text between the braces.
     pub body: Range<usize>,
+    /// Its top-level `||` operands, or its top-level `&&` operands when it
+    /// has no top-level `||`; none when it is a single operand.
+    pub operands: Vec<Part>,
+    /// The string members of every set literal in it.
+    pub members: Vec<Part>,
+}
+
+/// A piece of a condition that a mutant takes out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+    /// The piece itself.
+    pub text: Range<usize>,
+    /// What is cut to take it out: the piece and one separator beside it.
+    pub cut: Range<usize>,
 }
 
 /// One policy statement of a Cedar file.
@@ -74,6 +88,13 @@ impl Token {
         match self {
             Self::Word(range) | Self::Text(range, _) => range.start,
             Self::Mark(_, at) => *at,
+        }
+    }
+
+    fn end(&self) -> usize {
+        match self {
+            Self::Word(range) | Self::Text(range, _) => range.end,
+            Self::Mark(_, at) => at + 1,
         }
     }
 }
@@ -177,10 +198,18 @@ fn statement(src: &str, body: &[Token], end: usize) -> Option<Policy> {
                         ConditionKind::Unless
                     };
                     if let Some((close, body_range)) = braces(&body[index + 1..]) {
+                        let inside: Vec<Token> = body[index + 1..]
+                            .iter()
+                            .filter(|token| token.start() >= body_range.start)
+                            .take_while(|token| token.start() < close)
+                            .cloned()
+                            .collect();
                         conditions.push(Condition {
                             kind,
                             span: range.start..close + 1,
                             body: body_range,
+                            operands: operands(&inside),
+                            members: members(&inside),
                         });
                         index += 1 + body[index + 1..]
                             .iter()
@@ -204,6 +233,106 @@ fn statement(src: &str, body: &[Token], end: usize) -> Option<Policy> {
     })
 }
 
+fn operands(inside: &[Token]) -> Vec<Part> {
+    for operator in *b"|&" {
+        let mut depth = 0usize;
+        let mut pieces: Vec<Range<usize>> = Vec::new();
+        let mut from: Option<usize> = None;
+        let mut to = 0;
+        let mut index = 0;
+        while index < inside.len() {
+            let token = &inside[index];
+            match token {
+                Token::Mark(b'(' | b'{' | b'[', _) => depth += 1,
+                Token::Mark(b')' | b'}' | b']', _) => depth = depth.saturating_sub(1),
+                Token::Mark(mark, at) if depth == 0 && *mark == operator => {
+                    if let Some(Token::Mark(next, next_at)) = inside.get(index + 1) {
+                        if *next == operator && *next_at == at + 1 {
+                            if let Some(start) = from.take() {
+                                pieces.push(start..to);
+                            }
+                            index += 2;
+                            continue;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            from.get_or_insert(token.start());
+            to = token.end();
+            index += 1;
+        }
+        if let Some(start) = from {
+            pieces.push(start..to);
+        }
+        if pieces.len() > 1 {
+            return cuts(&pieces);
+        }
+    }
+    Vec::new()
+}
+
+fn members(inside: &[Token]) -> Vec<Part> {
+    let mut found = Vec::new();
+    for (open, token) in inside.iter().enumerate() {
+        if !matches!(token, Token::Mark(b'[', _)) {
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut elements: Vec<(Range<usize>, bool)> = Vec::new();
+        let mut current: Vec<&Token> = Vec::new();
+        for token in &inside[open + 1..] {
+            match token {
+                Token::Mark(b'(' | b'{' | b'[', _) => depth += 1,
+                Token::Mark(b')' | b'}' | b']', _) if depth > 0 => depth -= 1,
+                Token::Mark(b']' | b',', _) => {
+                    if let (Some(first), Some(last)) = (current.first(), current.last()) {
+                        let text = matches!(current[..], [Token::Text(..)]);
+                        elements.push((first.start()..last.end(), text));
+                    }
+                    current.clear();
+                    if matches!(token, Token::Mark(b']', _)) {
+                        break;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            current.push(token);
+        }
+        let ranges: Vec<Range<usize>> = elements.iter().map(|(range, _)| range.clone()).collect();
+        found.extend(
+            cuts(&ranges)
+                .into_iter()
+                .zip(&elements)
+                .filter(|(_, (_, text))| *text)
+                .map(|(part, _)| part),
+        );
+    }
+    found
+}
+
+fn cuts(pieces: &[Range<usize>]) -> Vec<Part> {
+    pieces
+        .iter()
+        .enumerate()
+        .map(|(at, piece)| {
+            let cut = match (
+                pieces.get(at + 1),
+                at.checked_sub(1).map(|before| &pieces[before]),
+            ) {
+                (Some(next), _) => piece.start..next.start,
+                (None, Some(before)) => before.end..piece.end,
+                (None, None) => piece.clone(),
+            };
+            Part {
+                text: piece.clone(),
+                cut,
+            }
+        })
+        .collect()
+}
+
 fn braces(after: &[Token]) -> Option<(usize, Range<usize>)> {
     let Some(Token::Mark(b'{', open)) = after.first() else {
         return None;
@@ -222,6 +351,13 @@ fn braces(after: &[Token]) -> Option<(usize, Range<usize>)> {
         }
     }
     None
+}
+
+pub(crate) fn unquote(text: &str) -> String {
+    match tokens(text).first() {
+        Some(Token::Text(_, value)) => value.clone(),
+        _ => text.to_owned(),
+    }
 }
 
 fn escape(rest: &str) -> (char, usize) {

@@ -200,3 +200,113 @@ fn an_id_with_escapes_reads_as_cedar_decodes_it() {
     let found = crate::policies("@id(\"a\\u{41}\\nb\\\"c\")\npermit(principal, action, resource);");
     assert_eq!(found[0].id.as_deref(), Some("aA\nb\"c"));
 }
+
+#[test]
+fn a_scenario_with_rows_checks_each_row() {
+    let rows = [
+        Row::new("open", true, Decision::Allow),
+        Row::new("shut", false, Decision::Deny),
+    ];
+    let decide = |_: &(), row: &Row<bool>| {
+        if row.request {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        }
+    };
+    assert_scenario(&(), &rows, "open", decide);
+    assert_scenario(&(), &rows, "shut", decide);
+}
+
+#[test]
+#[should_panic(expected = "no row for missing")]
+fn a_scenario_with_no_rows_fails() {
+    let rows = [Row::new("open", true, Decision::Allow)];
+    assert_scenario(&(), &rows, "missing", |_: &(), _: &Row<bool>| {
+        Decision::Allow
+    });
+}
+
+#[test]
+#[should_panic(expected = "open")]
+fn a_row_deciding_otherwise_fails() {
+    let rows = [Row::new("open", true, Decision::Allow)];
+    assert_scenario(&(), &rows, "open", |_: &(), _: &Row<bool>| Decision::Deny);
+}
+
+const SETS: &str = r#"
+@id("either")
+permit (principal, action, resource)
+when { principal.a || (principal.b && principal.c) || ["x", "y\"z", 3].contains(principal.d) };
+
+@id("both")
+permit (principal, action, resource)
+when { principal.a &&
+       principal.b }
+unless { ["only"].contains(principal.e) };
+"#;
+
+#[test]
+fn each_top_level_operand_and_each_string_member_is_a_mutant() {
+    let found: Vec<(String, String)> = mutants(SETS)
+        .into_iter()
+        .filter(|mutant| {
+            matches!(
+                mutant.change,
+                Change::OperandDropped(..) | Change::MemberDropped(..)
+            )
+        })
+        .map(|mutant| {
+            let changed = policies(&mutant.source)
+                .into_iter()
+                .find(|policy| policy.id.as_deref() == Some(mutant.policy.as_str()))
+                .expect("the mutant keeps its policy");
+            let body = changed
+                .conditions
+                .iter()
+                .map(|condition| mutant.source[condition.body.clone()].trim().to_owned())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            (mutant.to_string(), body)
+        })
+        .collect();
+    let expected = [
+        (
+            "either without `principal.a` in condition 0",
+            r#"(principal.b && principal.c) || ["x", "y\"z", 3].contains(principal.d)"#,
+        ),
+        (
+            "either without `(principal.b && principal.c)` in condition 0",
+            r#"principal.a || ["x", "y\"z", 3].contains(principal.d)"#,
+        ),
+        (
+            r#"either without `["x", "y\"z", 3].contains(principal.d)` in condition 0"#,
+            "principal.a || (principal.b && principal.c)",
+        ),
+        (
+            "either without \"x\" in condition 0",
+            r#"principal.a || (principal.b && principal.c) || ["y\"z", 3].contains(principal.d)"#,
+        ),
+        (
+            "either without \"y\\\"z\" in condition 0",
+            r#"principal.a || (principal.b && principal.c) || ["x", 3].contains(principal.d)"#,
+        ),
+        (
+            "both without `principal.a` in condition 0",
+            "principal.b | [\"only\"].contains(principal.e)",
+        ),
+        (
+            "both without `principal.b` in condition 0",
+            "principal.a | [\"only\"].contains(principal.e)",
+        ),
+        (
+            "both without \"only\" in condition 1",
+            "principal.a &&\n       principal.b | [].contains(principal.e)",
+        ),
+    ];
+    let expected: Vec<(String, String)> = expected
+        .iter()
+        .map(|(name, body)| ((*name).to_owned(), (*body).to_owned()))
+        .collect();
+    assert_eq!(found, expected);
+}

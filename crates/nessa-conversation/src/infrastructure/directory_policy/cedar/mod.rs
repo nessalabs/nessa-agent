@@ -28,7 +28,49 @@ struct DirectoryPolicyFacts<'a> {
 /// Cedar adapter for the application's directory policy port.
 pub struct CedarDirectoryPolicyEvaluator;
 
+struct DirectoryBundle {
+    schema: Schema,
+    base: PolicySet,
+    rule_sets: RuleSets,
+}
+
+impl DirectoryBundle {
+    fn from_sources(schema: &str, policy: &str) -> Result<Self, ()> {
+        let (schema, _) = Schema::from_cedarschema_str(schema).map_err(|_| ())?;
+        let base: PolicySet = policy.parse().map_err(|_| ())?;
+        if base
+            .policies()
+            .any(|policy| policy.annotation("id").is_none())
+        {
+            return Err(());
+        }
+        if !Validator::new(schema.clone())
+            .validate(&base, ValidationMode::Strict)
+            .validation_passed()
+        {
+            return Err(());
+        }
+        Ok(Self {
+            schema,
+            base,
+            rule_sets: Validated::new(),
+        })
+    }
+}
+
 impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
+    fn evaluate(
+        &self,
+        constraint: Option<&DirectoryConstraint>,
+        operation: &DirectoryOperation,
+    ) -> Result<DirectoryPolicyAnswer, DirectoryPolicyError> {
+        BASE.as_ref()
+            .map_err(|()| DirectoryPolicyError::Unavailable)?
+            .evaluate(constraint, operation)
+    }
+}
+
+impl DirectoryPolicyEvaluator for DirectoryBundle {
     fn evaluate(
         &self,
         constraint: Option<&DirectoryConstraint>,
@@ -73,6 +115,7 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
             None => "none",
         };
         evaluate(
+            self,
             constraint,
             &DirectoryPolicyFacts {
                 operation: operation.name(),
@@ -91,31 +134,30 @@ impl DirectoryPolicyEvaluator for CedarDirectoryPolicyEvaluator {
 
 type RuleSets = Validated<(), Vec<DirectoryCommandRule>, Result<Arc<PolicySet>, ()>>;
 
-static BASE: LazyLock<Result<(Schema, PolicySet), ()>> = LazyLock::new(|| {
-    let (schema, _) =
-        Schema::from_cedarschema_str(include_str!("schema.cedarschema")).map_err(|_| ())?;
-    Ok((
-        schema,
-        include_str!("policy.cedar").parse().map_err(|_| ())?,
-    ))
+static BASE: LazyLock<Result<DirectoryBundle, ()>> = LazyLock::new(|| {
+    DirectoryBundle::from_sources(
+        include_str!("schema.cedarschema"),
+        include_str!("policy.cedar"),
+    )
 });
 
-static RULE_SETS: LazyLock<RuleSets> = LazyLock::new(Validated::new);
-
 fn evaluate(
+    bundle: &DirectoryBundle,
     constraint: Option<&DirectoryConstraint>,
     facts: &DirectoryPolicyFacts<'_>,
 ) -> Result<DirectoryPolicyAnswer, ()> {
-    let (schema, base) = BASE.as_ref().map_err(|_| ())?;
-    let (live, capabilities, rules) = match constraint {
+    let (schema, base) = (&bundle.schema, &bundle.base);
+    let (capabilities, rules) = match constraint {
         Some(DirectoryConstraint::Live { grant, .. }) => {
-            (true, grant.capabilities().facts(), grant.command_rules())
+            (grant.capabilities().facts(), grant.command_rules())
         }
-        _ => (false, [false; 3], &[][..]),
+        _ => ([false; 3], &[][..]),
     };
-    let policies = RULE_SETS.get(&(), rules, || command_policies(schema, base, rules))?;
+    let policies = bundle
+        .rule_sets
+        .get(&(), rules, || command_policies(schema, base, rules))?;
     let mut context = json!({
-        "live":live,"within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
+        "within":facts.within,"enforced_exec_boundary":facts.enforced_exec_boundary,
         "approval":facts.approval,"approver":facts.approver,
         "manage":facts.manage.0,"paired":facts.manage.1,
         "owns_target":facts.manage.2,"target_active":facts.manage.3,
@@ -180,13 +222,14 @@ fn command_policies(
         let mut conditions = vec![
             json!({"==":{"left":attr("operation"),"right":{"Value":"exec"}}}),
             json!({"==":{"left":attr("program"),"right":{"Value":rule.program()}}}),
-            attr("live"),
             attr("within"),
             attr("exec"),
-            attr("enforced_exec_boundary"),
             json!({"==":{"left":attr("approval"),"right":{"Value":"allowed"}}}),
             json!({"==":{"left":attr("approver"),"right":{"Value":"owner"}}}),
         ];
+        if rule.effect() == DirectoryRuleEffect::Deny {
+            conditions.push(attr("enforced_exec_boundary"));
+        }
         if !rule.argv().is_empty() {
             conditions
                 .push(json!({"==":{"left":attr("argc"),"right":{"Value":rule.argv().len()}}}));
