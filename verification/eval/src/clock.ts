@@ -39,7 +39,19 @@ export function simClock(control: Control): ClockHandle {
       serial(async () => {
         const clock = control.warp(kind, ms)
         await control.everyone({ clock, faults: control.applied().faults })
-        for (const page of pages) await page.clock.fastForward(ms)
+        const moved = await Promise.allSettled(
+          pages.map((page) => page.clock.fastForward(ms)),
+        )
+        const lost = pages.filter((_, at) => moved[at]?.status === "rejected")
+        if (lost.length === 0) return
+        pages.splice(0, pages.length, ...pages.filter((page) => !lost.includes(page)))
+        throw new Error(
+          `the ${kind} warp of ${ms} ms was applied, but ${lost.length} bridged page(s) could not follow and are no longer bridged: ${moved
+            .flatMap((result) =>
+              result.status === "rejected" ? [String(result.reason)] : [],
+            )
+            .join("; ")}`,
+        )
       }),
     bridge: (page: ClockPage) =>
       serial(async () => {

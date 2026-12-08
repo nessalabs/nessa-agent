@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
 import type { Capability, HarnessVariant } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 import {
   absences,
   agentAbsence,
@@ -494,7 +494,7 @@ describe("a world refuses what it cannot reach", () => {
       assert.deepEqual(await world.stop(), { verdict: "pass", problems: [] })
       await assert.rejects(
         world.clock.warp("monotonic", 1_000),
-        (error) => error instanceof NotReachedError,
+        (error) => error instanceof UndeclaredError,
       )
     },
   )

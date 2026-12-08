@@ -1,4 +1,4 @@
-#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 //! The one reader of an eval world's control folder in a Rust process
 //! (docs/design/eval-suite.md, Eval binary). Without the `active` feature every

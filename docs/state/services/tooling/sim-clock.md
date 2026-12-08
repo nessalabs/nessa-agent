@@ -11,6 +11,7 @@ parent: tooling
 sources:
   - docs/design/eval-suite.md
   - crates/nessa-timer/src/clock.rs
+  - crates/nessa-timer/src/clock/sim.rs
   - verification/eval/src/time.ts
 diagramLinks: {}
 model:
@@ -124,6 +125,14 @@ Direct model: warps, late and reordered notices, one sleeper's subscribe, read,
 arm, re-arm and wake, and an interval's next tick.
 
 Excluded: wall-clock warps, `timeout` (a sleep raced with work), the window's
-Playwright clock, and participants a warp cannot reach. The `sim-clock`
-feature of `nessa-timer` is declared and empty until it is built; this page
-checks the design, not that code.
+Playwright clock, and participants a warp cannot reach.
+
+The `sim-clock` feature of `nessa-timer` builds it: `clock/sim.rs` keeps the
+offsets and the notices, and `clock.rs` gives `Sleep`, `Timeout` and
+`Interval` the sleeper above (subscribe, read, arm for the real time left,
+re-arm on a notice). An interval skips missed ticks only when a warp moved the
+offset since its last tick; a tick late for any other reason follows its
+missed-tick behavior, as in every build. A deadline past what an `Instant` can
+hold waits 30 years instead of overflowing. The Rust tests in
+`crates/nessa-timer/tests/sim_clock.rs` and the fixture scenarios in
+`verification/eval/src/clock.test.ts` check that code against the rules here.

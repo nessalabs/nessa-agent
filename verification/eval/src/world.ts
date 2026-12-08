@@ -17,7 +17,7 @@ import type {
   WorldOptions,
   WorldReport,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 import { agentHandle } from "./agents.ts"
 import { startCanary, type Canary } from "./canary.ts"
 import { acknowledging, simClock } from "./clock.ts"
@@ -146,8 +146,8 @@ async function changeFaults(
   await control.everyone({ clock: control.applied().clock, faults })
 }
 
-const notReached = (capability: Capability) => async (): Promise<never> => {
-  throw new NotReachedError([capability])
+const undeclared = (capability: Capability) => async (): Promise<never> => {
+  throw new UndeclaredError(capability)
 }
 
 function person(
@@ -183,22 +183,17 @@ const WARP_NEED: Readonly<Record<WarpKind, Capability>> = {
 export function gatedClock(
   clock: ClockHandle,
   needs: readonly Capability[],
-  present: (capability: Capability) => boolean,
 ): ClockHandle {
   const warps = clock.warps.filter((kind) => needs.includes(WARP_NEED[kind]))
   return {
     kind: clock.kind,
     warps,
     warp: async (kind, ms) => {
-      if (!warps.includes(kind))
-        throw new NotReachedError(
-          [WARP_NEED[kind]],
-          `the world did not name ${WARP_NEED[kind]} among its needs`,
-        )
+      if (!warps.includes(kind)) throw new UndeclaredError(WARP_NEED[kind])
       await clock.warp(kind, ms)
     },
     bridge: async (page) => {
-      if (!present("clock.window")) throw new NotReachedError(["clock.window"])
+      if (!needs.includes("clock.window")) throw new UndeclaredError("clock.window")
       await clock.bridge(page)
     },
   }
@@ -209,9 +204,7 @@ function realClock(): ClockHandle {
     kind: "real",
     warps: [],
     warp: async (kind) => {
-      throw new NotReachedError([
-        kind === "wall" ? "clock.warp.wall" : "clock.warp.monotonic",
-      ])
+      throw new UndeclaredError(WARP_NEED[kind])
     },
     bridge: async () => {},
   }
@@ -230,6 +223,11 @@ export async function startWorld(
   if (absent.length > 0) throw new NotReachedError(absent)
   const clash = warpClash(needs)
   if (clash !== undefined) throw new NotReachedError(clash.warps, clash.reason)
+  if (options.clock?.kind === "sim" && options.clock.reaches !== "gateway")
+    throw new NotReachedError(
+      [],
+      `a warp reaches the gateway only: agents and windows do not acknowledge it yet (reaches: ${options.clock.reaches})`,
+    )
   const id = `eval-${process.pid}-${randomBytes(6).toString("hex")}`
   const root = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-")))
   const controlDir = join(root, "control")
@@ -309,10 +307,10 @@ export async function startWorld(
   let flagsSet: readonly string[] = []
   const faults: Faults = {
     proxy: proxy?.controls ?? {
-      delay: notReached("fault.proxy"),
-      stall: notReached("fault.proxy"),
-      drop: notReached("fault.proxy"),
-      heal: notReached("fault.proxy"),
+      delay: undeclared("fault.proxy"),
+      stall: undeclared("fault.proxy"),
+      drop: undeclared("fault.proxy"),
+      heal: undeclared("fault.proxy"),
     },
     slowStore: needs.includes("fault.slowStore")
       ? {
@@ -323,7 +321,13 @@ export async function startWorld(
             })),
           clear: () => changeFaults(control, without("slowStore")),
         }
-      : { set: notReached("fault.slowStore"), clear: notReached("fault.slowStore") },
+      : { set: undeclared("fault.slowStore"), clear: undeclared("fault.slowStore") },
+    jitter: needs.includes("clock.jitter")
+      ? {
+          set: (jitter) => changeFaults(control, (current) => ({ ...current, jitter })),
+          clear: () => changeFaults(control, without("jitter")),
+        }
+      : { set: undeclared("clock.jitter"), clear: undeclared("clock.jitter") },
     flags: needs.includes("fault.flags")
       ? {
           set: async (flags) => {
@@ -343,7 +347,7 @@ export async function startWorld(
             flagsSet = []
           },
         }
-      : { set: notReached("fault.flags"), clear: notReached("fault.flags") },
+      : { set: undeclared("fault.flags"), clear: undeclared("fault.flags") },
     processes: () => supervisor.names(),
     kill: (name, signal) => supervisor.kill(name, signal),
     restart: (name) => supervisor.restart(name),
@@ -362,12 +366,12 @@ export async function startWorld(
           scan: canary.scan,
         })
       : NO_EFFECTS,
-    metrics: { sample: notReached("metrics") },
+    metrics: { sample: undeclared("metrics") },
     faults,
     clock: needs.some(
       (need) => need === "clock.warp.monotonic" || need === "clock.warp.wall",
     )
-      ? gatedClock(simClock(control), needs, present)
+      ? gatedClock(simClock(control), needs)
       : realClock(),
     chaos: options.chaos ?? chaos.quiet(),
     person(name) {

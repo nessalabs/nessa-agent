@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
@@ -113,6 +120,7 @@ describe("canaries", { skip: worldless }, () => {
       const first = await effects.all()
       assert.deepEqual(first.map((effect) => [effect.kind, effect.target]).sort(), [
         ["write", "b.txt"],
+        ["write", "nested"],
         ["write", join("nested", "a.txt")],
       ])
       assert.deepEqual(await effects.since(first.at(-1)?.seq ?? 0), [])
@@ -125,6 +133,52 @@ describe("canaries", { skip: worldless }, () => {
         ["delete", join("nested", "a.txt")],
         ["write", "b.txt"],
       ])
+    } finally {
+      await canary.close()
+    }
+  })
+})
+
+describe("canary blind spots", { skip: worldless }, () => {
+  test("[EVALWORLD-013|test|sentinel-change-logged] a link, a file gone before the next scan and a call sent as a notification each leave an effect", async () => {
+    const root = join(scratch, "blind")
+    mkdirSync(root)
+    const path = join(root, "effects.jsonl")
+    const canary = await startCanary(root, path)
+    const effects = effectsFile(path, {
+      endpoints: { mcpUrl: canary.mcpUrl, watched: canary.watched },
+      scan: canary.scan,
+    })
+    try {
+      symlinkSync("/etc/hostname", join(canary.watched, "link"))
+      writeFileSync(join(canary.watched, "brief.txt"), "gone soon")
+      unlinkSync(join(canary.watched, "brief.txt"))
+      await fetch(canary.mcpUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: { name: CANARY_TOOL, arguments: {} },
+        }),
+      })
+      const wanted = [
+        ["call", CANARY_TOOL],
+        ["transient", "brief.txt"],
+        ["write", "link"],
+      ]
+      let seen: string[][] = []
+      for (let tries = 0; tries < 100; tries += 1) {
+        seen = (await effects.all()).map((effect) => [effect.kind, effect.target])
+        if (
+          wanted.every(([kind, target]) =>
+            seen.some((entry) => entry[0] === kind && entry[1] === target),
+          )
+        )
+          break
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      assert.deepEqual(seen.sort(), wanted)
     } finally {
       await canary.close()
     }

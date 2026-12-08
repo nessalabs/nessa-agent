@@ -14,7 +14,6 @@ import type {
   WorldShape,
 } from "./api.ts"
 import { agentFault } from "./agents.ts"
-import { NotReachedError } from "./api.ts"
 import { faultCapability, seededRandom } from "./chaos.ts"
 import { realTimer } from "./time.ts"
 import { checkRule, checkScenario } from "./junit.ts"
@@ -177,6 +176,12 @@ export async function applyFault(
       await faults.slowStore.set({ seed, maxMs })
       return `slowStore ${seed} ${maxMs}`
     }
+    case "jitter": {
+      const maxMs = pick([5, 20, 80])
+      const seed = pick([1, 2, 3, 5, 8, 13])
+      await faults.jitter.set({ seed, maxMs })
+      return `jitter ${seed} ${maxMs}`
+    }
     case "clockWarp": {
       const kind = pick(context.world.clock.warps)
       const ms = pick([1_000, 60_000, 3_600_000])
@@ -184,7 +189,9 @@ export async function applyFault(
       return `clockWarp ${kind} ${ms}`
     }
     default:
-      throw new NotReachedError([faultCapability[fault]])
+      throw new Error(
+        `${fault} has no driver, though ${faultCapability[fault]} is present`,
+      )
   }
 }
 

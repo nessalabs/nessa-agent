@@ -492,9 +492,8 @@ folder, to each agent's runtime environment (`AcpConfig::runtime_environment`),
 so every agent it launches gets them, so mock-agents read the same `clock.jsonl` and `faults.json` the
 world writes. The world is the only writer of both files.
 
-**`clock.jsonl`** lines carry the running totals as well as the step:
-`{"seq":3,"kind":"wall","byMs":60000,"monoMs":90000,"wallMs":60000}`. A reader
-applies the totals of the newest complete line; a last line without a newline
+**`clock.jsonl`** lines have the shape given under [Clock seam](#clock-seam),
+running totals included. A reader applies the totals of the newest complete line; a last line without a newline
 is still being written and is read on the next poll.
 
 **`faults.json`** is written whole by the world (temporary file and rename),

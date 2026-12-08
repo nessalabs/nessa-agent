@@ -248,7 +248,7 @@ describe("model runs", () => {
     assert.deepEqual(killed, ["gateway"])
   })
 
-  test("proxy, store and clock faults go to the world's own handles", async () => {
+  test("proxy, store, jitter and clock faults go to the world's own handles, so a drawn fault is never a green skip", async () => {
     const calls: string[] = []
     const record =
       (name: string) =>
@@ -265,6 +265,7 @@ describe("model runs", () => {
             heal: record("heal"),
           },
           slowStore: { set: record("slowStore"), clear: record("clear") },
+          jitter: { set: record("jitter"), clear: record("clear") },
         },
         clock: { warps: ["monotonic"], warp: record("warp") },
       },
@@ -275,6 +276,7 @@ describe("model runs", () => {
       "proxyStall",
       "proxyDrop",
       "slowStore",
+      "jitter",
       "clockWarp",
     ] as const)
       await applyFault(fault, context, first)
@@ -285,6 +287,7 @@ describe("model runs", () => {
       "drop",
       "heal",
       'slowStore {"seed":1,"maxMs":5}',
+      'jitter {"seed":1,"maxMs":5}',
       'warp "monotonic" 1000',
     ])
   })

@@ -42,6 +42,7 @@ type Run = {
   readonly core: ProxyCore<number>
   readonly opened: Connection<number>[]
   readonly sent: Map<string, number[]>
+  readonly delivered: Map<string, number[]>
   counter: number
 }
 
@@ -51,8 +52,10 @@ const lane = (connection: Connection<number>, direction: Direction) =>
 function apply(run: Run, action: Action): string | undefined {
   const { core } = run
   const before = core.mode
+  const deliveredOn = (connection: Connection<number>, direction: Direction) =>
+    run.delivered.get(lane(connection, direction)) ?? []
   const deliveredBefore = run.opened.map((connection) =>
-    DIRECTIONS.map((direction) => connection.lanes[direction].delivered.length),
+    DIRECTIONS.map((direction) => deliveredOn(connection, direction).length),
   )
   switch (action.kind) {
     case "accept": {
@@ -96,7 +99,8 @@ function apply(run: Run, action: Action): string | undefined {
   }
   for (const [index, connection] of run.opened.entries()) {
     for (const [at, direction] of DIRECTIONS.entries()) {
-      const { held, delivered } = connection.lanes[direction]
+      const { held } = connection.lanes[direction]
+      const delivered = deliveredOn(connection, direction)
       if (
         before === "stalled" &&
         core.mode === "stalled" &&
@@ -132,10 +136,15 @@ describe("fault proxy transitions", () => {
     let sequences = 0
     explore(5, [], (path) => {
       sequences += 1
+      const delivered = new Map<string, number[]>()
       const run: Run = {
-        core: new ProxyCore<number>(),
+        core: new ProxyCore<number>((connection, direction, chunk) => {
+          const key = lane(connection, direction)
+          delivered.set(key, [...(delivered.get(key) ?? []), chunk])
+        }),
         opened: [],
         sent: new Map(),
+        delivered,
         counter: 0,
       }
       for (const [step, action] of path.entries()) {

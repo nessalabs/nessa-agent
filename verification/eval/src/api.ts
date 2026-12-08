@@ -267,9 +267,15 @@ export type FaultFlags = {
   clear(): Promise<void>
 }
 
+export type JitterFault = {
+  set(jitter: Jitter): Promise<void>
+  clear(): Promise<void>
+}
+
 export type Faults = {
   readonly proxy: FaultProxy
   readonly slowStore: SlowStoreFault
+  readonly jitter: JitterFault
   readonly flags: FaultFlags
   processes(): readonly string[]
   kill(process: string, signal?: NodeJS.Signals): Promise<ExitStatus>
@@ -447,6 +453,16 @@ export type RunCase = {
 }
 
 export type ReceiptCase = TaggedCase | LegacyCase | RunCase
+
+export class UndeclaredError extends Error {
+  readonly capability: Capability
+
+  constructor(capability: Capability) {
+    super(`the check did not declare ${capability} among its needs`)
+    this.name = "UndeclaredError"
+    this.capability = capability
+  }
+}
 
 export class NotReachedError extends Error {
   readonly missing: readonly Capability[]

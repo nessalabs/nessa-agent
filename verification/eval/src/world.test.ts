@@ -13,7 +13,7 @@ import type {
   RecordSource,
   RecordSourceFactory,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 import { systemCapabilityEnv } from "./capabilities.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
@@ -249,13 +249,13 @@ describe("eval world", { skip: worldless }, () => {
     )
   })
 
-  test("effects are not reached until effects.canary is present", async () => {
+  test("reading effects the check did not declare is an error, not a green skip", async () => {
     const world = await startWorld({ needs: [] }, dependencies)
     try {
       for (const read of [() => world.effects.all(), () => world.effects.since(0)])
         await assert.rejects(read(), (error) => {
-          assert.ok(error instanceof NotReachedError)
-          assert.deepEqual(error.missing, ["effects.canary"])
+          assert.ok(error instanceof UndeclaredError)
+          assert.equal(error.capability, "effects.canary")
           return true
         })
     } finally {
@@ -289,6 +289,18 @@ describe("eval build selection", () => {
 })
 
 describe("the world's clock", () => {
+  test("a warp asked to reach agents or windows is not reached, since only the gateway acknowledges", async () => {
+    await assert.rejects(
+      startWorld(
+        { needs: [], clock: { kind: "sim", reaches: "gateway+agents" } },
+        dependencies,
+      ),
+      (error: unknown) =>
+        error instanceof NotReachedError &&
+        /agents and windows do not acknowledge it yet/.test(error.reason ?? ""),
+    )
+  })
+
   test("[EVALWORLD-015|test|warp-refused-where-a-bound-crate-runs] a world warps only the kinds it named, so the start's clash check covers every warp it can make", async () => {
     const warped: string[] = []
     const sim: ClockHandle = {
@@ -299,19 +311,13 @@ describe("the world's clock", () => {
       },
       bridge: async () => {},
     }
-    const clock = gatedClock(
-      sim,
-      ["world.sandbox.root", "clock.warp.monotonic"],
-      () => true,
-    )
+    const clock = gatedClock(sim, ["world.sandbox.root", "clock.warp.monotonic"])
     assert.deepEqual(clock.warps, ["monotonic"])
     await clock.warp("monotonic", 1_000)
     await assert.rejects(
       clock.warp("wall", 1_000),
       (error: unknown) =>
-        error instanceof NotReachedError &&
-        error.missing.join() === "clock.warp.wall" &&
-        error.reason === "the world did not name clock.warp.wall among its needs",
+        error instanceof UndeclaredError && error.capability === "clock.warp.wall",
     )
     assert.deepEqual(warped, ["monotonic 1000"])
   })

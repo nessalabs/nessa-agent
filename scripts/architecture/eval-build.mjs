@@ -19,16 +19,31 @@ function featureTable(text) {
 
 export function cargoFailures(path, text) {
   const failures = []
-  for (const match of featureTable(text).matchAll(
-    /^([A-Za-z0-9_-]+)\s*=\s*\[([^\]]*)\]/gm,
-  )) {
-    const [, name, list] = match
-    const allowed = name === "eval" || (path === CONTROL_CRATE && name === "active")
-    for (const enabled of EVAL_ONLY)
-      if (!allowed && list.includes(`"${enabled}"`))
-        failures.push(
-          `${path}: feature ${name} enables ${enabled}; only a feature named eval may (docs/design/eval-suite.md, Eval binary)`,
-        )
+  const features = new Map(
+    [...featureTable(text).matchAll(/^([A-Za-z0-9_-]+)\s*=\s*\[([^\]]*)\]/gm)].map(
+      ([, name, list]) => [name, [...list.matchAll(/"([^"]+)"/g)].map((item) => item[1])],
+    ),
+  )
+  const allowed = (name) =>
+    name === "eval" || (path === CONTROL_CRATE && name === "active")
+  const reached = (name, seen = new Set()) => {
+    if (seen.has(name)) return undefined
+    seen.add(name)
+    for (const item of features.get(name) ?? []) {
+      if (EVAL_ONLY.includes(item)) return item
+      if (features.has(item) && allowed(item)) return item
+      const deeper = features.has(item) ? reached(item, seen) : undefined
+      if (deeper !== undefined) return deeper
+    }
+    return undefined
+  }
+  for (const name of features.keys()) {
+    if (allowed(name)) continue
+    const enabled = reached(name)
+    if (enabled !== undefined)
+      failures.push(
+        `${path}: feature ${name} enables ${enabled}; only a feature named eval may (docs/design/eval-suite.md, Eval binary)`,
+      )
   }
   for (const [crate, feature] of EVAL_ONLY.map((entry) => entry.split("/")))
     for (const match of [
@@ -51,9 +66,18 @@ export function cargoFailures(path, text) {
 
 export function workflowFailures(path, text) {
   if (path === EVAL_ACTION) return []
-  return /nessa-server\/eval\b/.test(text)
+  const failures = /nessa-server\/eval\b/.test(text)
     ? [`${path}: builds nessa-server/eval; only ${EVAL_ACTION} builds the eval binary`]
     : []
+  for (const line of text.split("\n"))
+    if (
+      /--all-features\b/.test(line) &&
+      /(?:-p|--package)\s+nessa-server\b|--workspace\b/.test(line)
+    )
+      failures.push(
+        `${path}: builds nessa-server with --all-features, which turns on eval; only ${EVAL_ACTION} builds the eval binary`,
+      )
+  return failures
 }
 
 const SIM_OWNERS = ["crates/nessa-timer/", "crates/nessa-eval-control/"]

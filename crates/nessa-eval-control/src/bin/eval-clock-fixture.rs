@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
 use nessa_timer::clock;
 use std::{io::Write, path::PathBuf, time::Duration};
 

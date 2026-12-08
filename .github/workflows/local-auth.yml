@@ -209,6 +209,7 @@ jobs:
       # The sim clock, the control folder reader and the slow store only build
       # with their eval features, which no workspace run turns on. These three
       # crates are small, so their eval tests run here on every PR.
+      - run: cargo test --locked -p nessa-eval-control
       - run: cargo test --locked -p nessa-timer -p nessa-eval-control -p nessa-sql --features nessa-eval-control/active,nessa-sql/eval
       - run: cargo clippy --locked -p nessa-timer -p nessa-eval-control -p nessa-sql --features nessa-eval-control/active,nessa-sql/eval --all-targets -- -D warnings
       # Test before lint, here and in the matrix below, and it is worth saying

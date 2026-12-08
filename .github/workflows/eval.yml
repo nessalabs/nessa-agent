@@ -55,6 +55,19 @@ jobs:
           matrix="$(node verification/eval/src/tiers.ts --tier "$TIERS")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "any=$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).include.length > 0))' "$matrix")" >> "$GITHUB_OUTPUT"
+  core:
+    name: Eval core against the eval binary
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.tiers, 'nightly') || contains(needs.plan.outputs.tiers, 'chaos') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/eval-world
+        with:
+          eval-binary: true
+      - name: Run the sim clock scenarios through the control folder
+        run: node --test verification/eval/src/clock.test.ts
   area:
     name: ${{ matrix.area }} ${{ matrix.tier }} ${{ matrix.engine || '' }} ${{ matrix.shard }}
     needs: plan
@@ -69,9 +82,6 @@ jobs:
       - uses: ./.github/actions/eval-world
         with:
           eval-binary: ${{ matrix.tier == 'nightly' || matrix.tier == 'chaos' }}
-      - name: Run the eval core's checks against the eval binary
-        if: ${{ matrix.tier == 'nightly' || matrix.tier == 'chaos' }}
-        run: node --test verification/eval/src/clock.test.ts
       - name: Run the area's checks
         run: pnpm eval --tier "${{ matrix.tier }}" --only "${{ matrix.area }}" --shard "${{ matrix.shard }}" --profile "${{ matrix.profile }}" ${{ matrix.engine && format('--engine {0}', matrix.engine) || '' }} --out target/eval
         timeout-minutes: ${{ matrix.timeoutMinutes }}

@@ -199,19 +199,42 @@ describe("window clock bridge", () => {
     return { page, forwarded }
   }
 
+  const participant = (control: ReturnType<typeof createControl>) => {
+    const child: ChildProcessHandle = {
+      pid: 4242,
+      exited: new Promise(() => {}),
+      exitStatus: () => undefined,
+      output: () => "",
+    }
+    control.register({ name: "gateway", child })
+    return (clock: number) =>
+      writeFileSync(
+        join(control.dir, "seen", "gateway.json"),
+        JSON.stringify({ pid: 4242, features: [], clock, faults: 0, refused: [] }),
+      )
+  }
+
   test("[EVALWORLD-014|test|bridged-page-follows-warp] each warp fast-forwards a bridged page by its amount, after every participant applied it", async () => {
     const control = createControl(join(scratch, "bridge"), timer, 10_000)
+    const ack = participant(control)
     const clock = simClock(control)
     const { page, forwarded } = recording()
     await clock.bridge(page)
     assert.deepEqual(forwarded, [])
-    await clock.warp("monotonic", 5_000)
+    const warping = clock.warp("monotonic", 5_000)
+    await timer.sleep(100)
+    assert.deepEqual(forwarded, [])
+    ack(1)
+    await warping
+    assert.deepEqual(forwarded, [5_000])
+    ack(2)
     await clock.warp("wall", 60_000)
     assert.deepEqual(forwarded, [5_000, 60_000])
   })
 
   test("[EVALWORLD-014|test|late-bridge-catches-up] a page bridged after warps first jumps by all of them at once, then follows", async () => {
     const control = createControl(join(scratch, "late-bridge"), timer, 10_000)
+    participant(control)(3)
     const clock = simClock(control)
     await clock.warp("monotonic", 5_000)
     await clock.warp("wall", 60_000)
@@ -220,5 +243,33 @@ describe("window clock bridge", () => {
     assert.deepEqual(forwarded, [65_000])
     await clock.warp("monotonic", 1_000)
     assert.deepEqual(forwarded, [65_000, 1_000])
+  })
+
+  test("a page that cannot follow a warp is unbridged after the others moved, and later warps go on", async () => {
+    const control = createControl(join(scratch, "closed-page"), timer, 10_000)
+    participant(control)(3)
+    const clock = simClock(control)
+    const { page, forwarded } = recording()
+    const closed: ClockPage = {
+      clock: {
+        fastForward: async () => {
+          throw new Error("page closed")
+        },
+      },
+    }
+    await clock.bridge(closed)
+    await clock.bridge(page)
+    await assert.rejects(clock.warp("monotonic", 1_000), /was applied, .*page closed/)
+    assert.deepEqual(forwarded, [1_000])
+    await clock.warp("monotonic", 2_000)
+    assert.deepEqual(forwarded, [1_000, 2_000])
+  })
+
+  test("a change with no process reading the control folder is refused, not reported as applied", async () => {
+    const control = createControl(join(scratch, "nobody"), timer, 10_000)
+    await assert.rejects(
+      simClock(control).warp("monotonic", 1_000),
+      /nothing would apply/,
+    )
   })
 })

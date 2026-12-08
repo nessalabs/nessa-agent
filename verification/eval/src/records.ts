@@ -9,7 +9,7 @@ import type {
   RecordSnapshot,
   RecordSource,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { UndeclaredError } from "./api.ts"
 
 export function compareKeys(left: RecordKey, right: RecordKey): number {
   const length = Math.min(left.length, right.length)
@@ -78,13 +78,13 @@ export function mergeRecordSources(sources: readonly RecordSource[]): RecordSour
 
 export const NO_EFFECTS: EffectLog = {
   all: async () => {
-    throw new NotReachedError(["effects.canary"])
+    throw new UndeclaredError("effects.canary")
   },
   since: async () => {
-    throw new NotReachedError(["effects.canary"])
+    throw new UndeclaredError("effects.canary")
   },
   canary: () => {
-    throw new NotReachedError(["effects.canary"])
+    throw new UndeclaredError("effects.canary")
   },
 }
 

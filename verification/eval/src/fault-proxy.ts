@@ -6,7 +6,7 @@ export type ProxyMode = "open" | "stalled" | "dropped"
 
 export type Direction = "up" | "down"
 
-type Lane<T> = { held: T[]; delivered: T[] }
+type Lane<T> = { held: T[] }
 
 export type Connection<T> = {
   readonly id: number
@@ -14,7 +14,19 @@ export type Connection<T> = {
   readonly lanes: Record<Direction, Lane<T>>
 }
 
+export type Delivered<T> = (
+  connection: Connection<T>,
+  direction: Direction,
+  chunk: T,
+) => void
+
 export class ProxyCore<T> {
+  private readonly delivered: Delivered<T>
+
+  constructor(delivered: Delivered<T> = () => {}) {
+    this.delivered = delivered
+  }
+
   mode: ProxyMode = "open"
   delayMs = 0
   readonly connections = new Map<number, Connection<T>>()
@@ -25,7 +37,7 @@ export class ProxyCore<T> {
     const connection: Connection<T> = {
       id: this.nextId++,
       open: true,
-      lanes: { up: { held: [], delivered: [] }, down: { held: [], delivered: [] } },
+      lanes: { up: { held: [] }, down: { held: [] } },
     }
     this.connections.set(connection.id, connection)
     return connection
@@ -39,7 +51,7 @@ export class ProxyCore<T> {
     if (this.mode !== "open" || !connection.open) return undefined
     const lane = connection.lanes[direction]
     const chunk = lane.held.shift()
-    if (chunk !== undefined) lane.delivered.push(chunk)
+    if (chunk !== undefined) this.delivered(connection, direction, chunk)
     return chunk
   }
 

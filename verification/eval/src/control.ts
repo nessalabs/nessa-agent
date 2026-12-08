@@ -165,6 +165,10 @@ export function createControl(
       }
     },
     async everyone(target, abort) {
+      if (registered.size === 0)
+        throw new Error(
+          "no process in this world reads its control folder, so nothing would apply the change",
+        )
       await Promise.all(
         live().map(async (participant) => {
           try {

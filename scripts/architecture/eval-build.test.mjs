@@ -55,6 +55,40 @@ test("only a feature named eval turns on the active control or the sim clock", (
   )
 })
 
+test("a feature that reaches eval through another feature is refused too", () => {
+  assert.deepEqual(
+    cargoFailures(
+      "crates/nessa-server/Cargo.toml",
+      '[features]\neval = ["nessa-sql/eval"]\ndefault = ["fast"]\nfast = ["eval"]\n',
+    ),
+    [
+      "crates/nessa-server/Cargo.toml: feature default enables eval; only a feature named eval may (docs/design/eval-suite.md, Eval binary)",
+      "crates/nessa-server/Cargo.toml: feature fast enables eval; only a feature named eval may (docs/design/eval-suite.md, Eval binary)",
+    ],
+  )
+  assert.equal(
+    workflowFailures(
+      ".github/workflows/x.yml",
+      "run: cargo build -p nessa-server --all-features\n",
+    ).length,
+    1,
+  )
+  assert.equal(
+    workflowFailures(
+      ".github/workflows/x.yml",
+      "run: cargo test --workspace --all-features\n",
+    ).length,
+    1,
+  )
+  assert.deepEqual(
+    workflowFailures(
+      ".github/workflows/x.yml",
+      "run: cargo test -p nessa-app-package --all-features\n",
+    ),
+    [],
+  )
+})
+
 test("the guard also reads the eval features of nessa-server and nessa-sql, table-form dependencies and grouped imports", () => {
   assert.equal(
     cargoFailures("src-tauri/Cargo.toml", '[features]\ndefault = ["nessa-sql/eval"]\n')

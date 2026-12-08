@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   watch,
   type FSWatcher,
 } from "node:fs"
@@ -18,10 +19,12 @@ export type Canary = CanaryEndpoints & {
   close(): Promise<void>
 }
 
-type Seen = { readonly size: number; readonly hash: string }
+type Kind = "file" | "link" | "folder"
 
-function files(root: string): readonly string[] {
-  const found: string[] = []
+type Seen = { readonly kind: Kind; readonly size: number; readonly hash: string }
+
+function entries(root: string): readonly (readonly [string, Kind])[] {
+  const found: (readonly [string, Kind])[] = []
   const walk = (dir: string) => {
     let entries
     try {
@@ -32,18 +35,30 @@ function files(root: string): readonly string[] {
     }
     for (const entry of entries) {
       const path = join(dir, entry.name)
-      if (entry.isDirectory()) walk(path)
-      else if (entry.isFile()) found.push(path)
+      if (entry.isSymbolicLink()) found.push([path, "link"])
+      else if (entry.isDirectory()) {
+        found.push([path, "folder"])
+        walk(path)
+      } else found.push([path, "file"])
     }
   }
   walk(root)
   return found
 }
 
-function fingerprint(path: string): Seen | undefined {
+function fingerprint(path: string, kind: Kind): Seen | undefined {
   try {
-    const bytes = readFileSync(path)
-    return { size: bytes.length, hash: createHash("sha256").update(bytes).digest("hex") }
+    const bytes =
+      kind === "folder"
+        ? Buffer.alloc(0)
+        : kind === "link"
+          ? Buffer.from(readlinkSync(path))
+          : readFileSync(path)
+    return {
+      kind,
+      size: bytes.length,
+      hash: createHash("sha256").update(bytes).digest("hex"),
+    }
   } catch {
     return undefined
   }
@@ -82,36 +97,69 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
   }
 
   let known = new Map<string, Seen>()
-  const scan = () => {
+  const transient = new Set<string>()
+  const scan = (named?: string) => {
     const now = new Map<string, Seen>()
-    for (const path of files(watched)) {
-      const seen = fingerprint(path)
+    for (const [path, kind] of entries(watched)) {
+      const seen = fingerprint(path, kind)
       if (seen !== undefined) now.set(relative(watched, path), seen)
     }
     for (const [path, seen] of now) {
+      transient.delete(path)
       const before = known.get(path)
-      if (before === undefined || before.size !== seen.size || before.hash !== seen.hash)
-        record({ kind: "write", target: path, detail: { size: seen.size } })
+      if (
+        before === undefined ||
+        before.kind !== seen.kind ||
+        before.size !== seen.size ||
+        before.hash !== seen.hash
+      )
+        record({
+          kind: "write",
+          target: path,
+          detail: { entry: seen.kind, size: seen.size },
+        })
     }
     for (const path of known.keys())
       if (!now.has(path)) record({ kind: "delete", target: path, detail: {} })
+    if (
+      named !== undefined &&
+      !known.has(named) &&
+      !now.has(named) &&
+      !transient.has(named)
+    ) {
+      transient.add(named)
+      record({ kind: "transient", target: named, detail: {} })
+    }
     known = now
+    for (const [path, seen] of now)
+      if (seen.kind === "folder") follow(join(watched, path))
+    for (const [folder, watcher] of watchers)
+      if (folder !== watched && now.get(relative(watched, folder))?.kind !== "folder") {
+        watcher.close()
+        watchers.delete(folder)
+      }
   }
   let failure: Error | undefined
+  const watchers = new Map<string, FSWatcher>()
+  const follow = (folder: string) => {
+    if (watchers.has(folder)) return
+    const watcher = watch(folder, (_event, name) => {
+      try {
+        scan(typeof name === "string" ? relative(watched, join(folder, name)) : undefined)
+      } catch (error) {
+        failure ??= error as Error
+      }
+    })
+    watcher.on("error", (error) => {
+      failure ??= error
+    })
+    watchers.set(folder, watcher)
+  }
   const scanNow = () => {
     if (failure !== undefined) throw failure
     scan()
   }
-  const watcher: FSWatcher = watch(watched, { recursive: true }, () => {
-    try {
-      scan()
-    } catch (error) {
-      failure ??= error as Error
-    }
-  })
-  watcher.on("error", (error) => {
-    failure ??= error
-  })
+  follow(watched)
 
   const answer = (response: ServerResponse, id: unknown, result: unknown) => {
     response.writeHead(200, { "content-type": "application/json" })
@@ -153,6 +201,12 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
           return
         }
         if (rpc.id === undefined) {
+          if (rpc.method === "tools/call")
+            record({
+              kind: "call",
+              target: String(field(rpc.params, "name")),
+              detail: { notification: true },
+            })
           response.writeHead(202).end()
           return
         }
@@ -222,7 +276,7 @@ export async function startCanary(root: string, effectsPath: string): Promise<Ca
     scan: scanNow,
     close: () =>
       new Promise<void>((resolve) => {
-        watcher.close()
+        for (const watcher of watchers.values()) watcher.close()
         server.closeAllConnections()
         server.close(() => resolve())
       }),
