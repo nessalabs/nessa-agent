@@ -39,7 +39,7 @@ impl KeyExport for AwsCli {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(format!("the AWS CLI did not start: {error}")),
         };
-        let output = tokio::time::timeout(EXPORT_WAIT, child.wait_with_output())
+        let output = nessa_timer::clock::timeout(EXPORT_WAIT, child.wait_with_output())
             .await
             .map_err(|_| "the AWS CLI did not answer in time".to_owned())?
             .map_err(|error| format!("the AWS CLI did not finish: {error}"))?;
