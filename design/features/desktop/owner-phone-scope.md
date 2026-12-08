@@ -23,9 +23,6 @@ Sources, each quoted where a rule below rests on it:
 - [Access grants](../../../docs/design/access-grants.md), "Owner phone
   (#811)": the phone reads and manages the owner's current and future
   conversations.
-- The policy file, `crates/nessa-conversation/src/infrastructure/owner_phone_policy/cedar/policies.cedar`:
-  "making a channel names a folder on the owner's machine, which stays the
-  desktop's to do, so channel.create is not this purpose."
 
 ## Observations and assumptions
 
@@ -33,30 +30,41 @@ Sources, each quoted where a rule below rests on it:
   purpose and the remembered receiver) and the method's published action;
   these rules hold for those facts as read. Whether the phone may act on one
   particular chat is the shared conversation access policy's, not this one's.
-- Nothing permits `conversation.remember`, so the forbid
-  `owner-phone.remember` changes no answer today. It stays as the written
-  decision (ADR 811: "this forbid is that decision today"), and the table
-  holds that dropping it is the one mutant no row can catch (row D1).
+- Nothing permits `conversation.remember`, so dropping the forbid
+  `owner-phone.remember` changes no answer today; ADR 811 states the refusal
+  (":79 Cedar forbid `owner-phone.remember`"). The table pins it as the one
+  accepted survivor.
+- The table builds the phone's facts directly, because the evaluator takes
+  them only from a signed Auth purpose; the schema refuses an unknown or
+  mistyped attribute. Each allowed method's action comes from
+  `action_for_method`, the protocol's own map.
+- Which methods the phone may call beyond chats, reads, its session and the
+  agent list is not in a source above: rows D1 and D2 hold the policy's
+  answer until they are signed.
 
 ## Requirements
 
-- **OPHONE-001**: A phone acts only while its credential, its signed purpose and its remembered receiver agree on owner, organization, membership, gateway and credential, the receiver is active, and the gateway is in the purpose's organization.
+- **OPHONE-001**: A phone acts only while its credential and its signed purpose agree on owner, organization, membership, gateway and credential, its remembered receiver is the purpose's and agrees on owner, organization and credential and is active, the purpose names this gateway, and the gateway is in the purpose's organization.
   Required scenarios: current-linkage, broken-linkage, inactive-receiver, foreign-organization
-- **OPHONE-002**: A phone calls only the chat, channel list, native read, session and agent list methods, each under the action its method publishes; administration, making a channel and a method under another action are refused.
+- **OPHONE-002**: A phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, and listing and making projects follow rows D1 and D2.
   Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
 - **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
   Required scenarios: starts-in-ask, no-linked-files, never-remembers
 
 ## Expected outcomes
 
-| Row | Who asks what | Today | Source |
-| --- | --- | --- | --- |
-| D1 | Dropping `owner-phone.remember` while nothing permits remember | no answer changes | ADR 811: the forbid is the standing decision; a permit added later must remove it on purpose |
+Rows no source above decides, held at the policy's answer and waiting for
+Saurav's sign-off.
+
+| Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D1 | the owner's phone | `channel.list` | the owner's gateway | `conversation.write` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
+| D2 | the owner's phone | `channel.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
 
 ## Plan
 
 - [x] `policy-table` Table tests over `CedarOwnerPhonePolicyEvaluator::from_sources`,
-  one per scenario, and a mutation test that every mutant but D1 breaks a row.
+  one per scenario, and a mutation test that every mutant but the dropped `owner-phone.remember` breaks a row.
 
 ## Verification
 

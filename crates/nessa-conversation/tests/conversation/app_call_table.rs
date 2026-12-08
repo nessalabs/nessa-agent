@@ -126,7 +126,7 @@ fn spec_mcpapp_002_asked_otherwise() {
 
 #[test]
 fn every_apps_mutant_but_the_guard_forbids_breaks_a_row() {
-    assert_eq!(POLICY_FILES[1], APPS);
+    assert_eq!(POLICY_FILES.iter().filter(|file| **file == APPS).count(), 1);
     let report = check(APPS, build, &rows(), decide);
     assert!(report.unnamed.is_empty(), "{:?}", report.unnamed);
     assert!(

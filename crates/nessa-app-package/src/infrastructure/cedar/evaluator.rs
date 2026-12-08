@@ -49,6 +49,10 @@ impl CedarAppDesktopPolicy {
     }
 
     fn ask(&self, facts: &DesktopFacts<'_>, action: DesktopAction) -> Option<DesktopDecision> {
+        self.ask_of(facts, action, facts)
+    }
+
+    fn app(facts: &DesktopFacts<'_>) -> Option<(EntityUid, Entity)> {
         let app = EntityUid::from_type_name_and_id(
             EntityTypeName::from_str("NessaApp::App").ok()?,
             EntityId::new(facts.app),
@@ -77,12 +81,23 @@ impl CedarAppDesktopPolicy {
             ),
         ]);
         let entity = Entity::new(app.clone(), attributes, HashSet::new()).ok()?;
-        let entities = Entities::from_entities([entity], Some(&self.schema)).ok()?;
-        let name = match action {
-            DesktopAction::Notify => "notify",
-            DesktopAction::ShowTray => "showTray",
-            DesktopAction::RunLocalCode => "runLocalCode",
+        Some((app, entity))
+    }
+
+    fn ask_of(
+        &self,
+        facts: &DesktopFacts<'_>,
+        action: DesktopAction,
+        resource: &DesktopFacts<'_>,
+    ) -> Option<DesktopDecision> {
+        let (app, entity) = Self::app(facts)?;
+        let (target, target_entity) = Self::app(resource)?;
+        let entities = if target == app {
+            Entities::from_entities([entity], Some(&self.schema)).ok()?
+        } else {
+            Entities::from_entities([entity, target_entity], Some(&self.schema)).ok()?
         };
+        let name = action.as_str();
         let action = EntityUid::from_type_name_and_id(
             EntityTypeName::from_str("NessaApp::Action").ok()?,
             EntityId::new(name),
@@ -92,7 +107,7 @@ impl CedarAppDesktopPolicy {
             RestrictedExpression::new_string(facts.digest.to_owned()),
         )])
         .ok()?;
-        let request = Request::new(app.clone(), action, app, context, Some(&self.schema)).ok()?;
+        let request = Request::new(app, action, target, context, Some(&self.schema)).ok()?;
         let response = self
             .authorizer
             .is_authorized(&request, &self.policies, &entities);
@@ -122,73 +137,7 @@ impl AppDesktopPolicyEvaluator for CedarAppDesktopPolicy {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
-    use crate::{DesktopGrants, DesktopRequest};
-
-    const RUNS: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    const OTHER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-
-    fn decide(
-        asks: &[DesktopRequest],
-        grants: Option<&DesktopGrants>,
-        action: DesktopAction,
-    ) -> DesktopDecision {
-        let asks: BTreeSet<DesktopRequest> = asks.iter().copied().collect();
-        CedarAppDesktopPolicy::new().unwrap().decide(
-            &DesktopFacts {
-                app: "notes",
-                digest: RUNS,
-                asks: &asks,
-                grants,
-            },
-            action,
-        )
-    }
-
-    #[test]
-    fn granted_for_these_bytes_and_asked_for_is_allowed() {
-        let grants = DesktopGrants::new(RUNS, DesktopRequest::ALL.into());
-        for (request, action) in [
-            (DesktopRequest::Notifications, DesktopAction::Notify),
-            (DesktopRequest::Tray, DesktopAction::ShowTray),
-            (DesktopRequest::LocalCode, DesktopAction::RunLocalCode),
-        ] {
-            assert_eq!(
-                decide(&[request], Some(&grants), action),
-                DesktopDecision::Allow
-            );
-        }
-    }
-
-    #[test]
-    fn no_file_other_bytes_or_an_unasked_grant_is_denied() {
-        let all = DesktopRequest::ALL;
-        assert_eq!(
-            decide(&all, None, DesktopAction::Notify),
-            DesktopDecision::Deny
-        );
-        let other = DesktopGrants::new(OTHER, DesktopRequest::ALL.into());
-        assert_eq!(
-            decide(&all, Some(&other), DesktopAction::RunLocalCode),
-            DesktopDecision::Deny
-        );
-        let granted = DesktopGrants::new(RUNS, DesktopRequest::ALL.into());
-        assert_eq!(
-            decide(
-                &[DesktopRequest::Notifications],
-                Some(&granted),
-                DesktopAction::ShowTray
-            ),
-            DesktopDecision::Deny
-        );
-        let notices = DesktopGrants::new(RUNS, BTreeSet::from([DesktopRequest::Notifications]));
-        assert_eq!(
-            decide(&all, Some(&notices), DesktopAction::RunLocalCode),
-            DesktopDecision::Deny
-        );
-    }
 
     #[test]
     fn a_policy_without_an_id_is_refused() {
@@ -198,5 +147,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path = "table.rs"]
+#[path = "../../../tests/cedar/app_desktop_table.rs"]
 mod table;

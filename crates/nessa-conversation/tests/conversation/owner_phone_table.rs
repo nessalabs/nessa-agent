@@ -1,5 +1,6 @@
 use cedar_policy::{Context, Entities, EntityId, EntityTypeName, EntityUid, Request};
 use nessa_policy_table::{check, Change, Decision, Row};
+use nessa_protocol::product::generated::action_for_method;
 use serde_json::{json, Value};
 use std::str::FromStr;
 
@@ -49,6 +50,10 @@ fn method(scenario: &'static str, method: &str, published: Option<&str>) -> Ask 
     ask(scenario, "product.request", context)
 }
 
+fn published(scenario: &'static str, name: &str) -> Ask {
+    method(scenario, name, action_for_method(name))
+}
+
 fn rows() -> Vec<Row<Ask>> {
     use Decision::{Allow, Deny};
     let context = || ask("current-linkage", "phone.context", json!({}));
@@ -84,6 +89,17 @@ fn rows() -> Vec<Row<Ask>> {
             )
         }
         .with_phone(with("receiverOwner", json!("bo"))),
+        Deny,
+    ));
+    let mut elsewhere = linked();
+    elsewhere["audience"] = json!("gw2");
+    elsewhere["purposeAudience"] = json!("gw2");
+    rows.push((
+        Ask {
+            scenario: "broken-linkage",
+            phone: elsewhere,
+            ..context()
+        },
         Deny,
     ));
     rows.push((
@@ -143,7 +159,7 @@ fn rows() -> Vec<Row<Ask>> {
         ),
         Deny,
     ));
-    rows.push((method("session-and-agents", "auth.session", None), Allow));
+    rows.push((published("session-and-agents", "auth.session"), Allow));
     rows.push((
         method("session-and-agents", "auth.session", Some("server.read")),
         Deny,
@@ -162,10 +178,10 @@ fn rows() -> Vec<Row<Ask>> {
         ),
         Deny,
     ));
+    for name in ["channel.create", "apps.install", "credentials.issue"] {
+        rows.push((published("administration-refused", name), Deny));
+    }
     for (name, published) in [
-        ("channel.create", "conversation.write"),
-        ("apps.install", "conversation.write"),
-        ("server.shutdown", "server.read"),
         ("conversation.recordsPage", "conversation.write"),
         ("conversation.send", "server.read"),
     ] {
