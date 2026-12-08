@@ -80,6 +80,14 @@
     "verification/hook-behavior/run-codex.sh",
     "verification/hook-behavior/run-opencode.sh"
   ],
+  "runAll": {
+    "verification/desktop/scripts/mode-publication.mjs": 18,
+    "verification/desktop/scripts/subagents.mjs": 26,
+    "verification/desktop/scripts/approval-deadline.mjs": 29,
+    "verification/desktop/scripts/command-order.mjs": 32,
+    "verification/desktop/scripts/turn-outcomes.mjs": 38,
+    "verification/desktop/scripts/refused-messages.mjs": 40
+  },
   "chaos": ["conversation"],
   "nested": ["signInRefusal"],
   "placeholders": []

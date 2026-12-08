@@ -43,21 +43,6 @@
     "replacement": "deleted with lib/stress-project-chats.mjs (eval/issues self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/lib/stress-shared/issues.mjs",
-    "kind": "helper",
-    "area": "issues",
-    "phase": "A3",
-    "replacement": "helper in eval/issues",
-    "note": "split out of its parent file: stress helpers only issues files use"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/issue.mjs",
-    "kind": "step",
-    "area": "issues",
-    "phase": "A3",
-    "replacement": "story in eval/issues"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
     "kind": "step",
     "area": "issues",

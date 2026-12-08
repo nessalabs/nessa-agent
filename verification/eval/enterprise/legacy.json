@@ -78,6 +78,11 @@
     "verification/desktop/scripts/teams.mjs",
     "verification/desktop/scripts/two-window-chat.mjs"
   ],
+  "runAll": {
+    "verification/desktop/scripts/share-dialog.mjs": 21,
+    "verification/desktop/scripts/shared-work.mjs": 22,
+    "verification/desktop/scripts/teams.mjs": 41
+  },
   "chaos": ["enterprise"],
   "chaosActions": ["leaderKill", "sandboxCrash", "runnerZombie", "lostStart"],
   "nested": [],

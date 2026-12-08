@@ -1,29 +1,5 @@
 [
   {
-    "path": "scripts/desktop/native-smoke-app-host.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-app-package.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-build.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval core native build resolve",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
     "path": "scripts/desktop/native-smoke-build.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -32,28 +8,12 @@
     "note": "AMBIGUOUS: native lane"
   },
   {
-    "path": "scripts/desktop/native-smoke-evidence.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval core evidence",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
     "path": "scripts/desktop/native-smoke-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with module",
     "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-fixture.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval/desktop fixture",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
     "path": "scripts/desktop/native-smoke-fixture.test.mjs",
@@ -72,14 +32,6 @@
     "note": "AMBIGUOUS: native lane"
   },
   {
-    "path": "scripts/desktop/native-smoke-processes.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval core process cleanup",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
     "path": "scripts/desktop/native-smoke-processes.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -96,36 +48,12 @@
     "note": "AMBIGUOUS: native lane"
   },
   {
-    "path": "scripts/desktop/native-smoke-webdriver.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval core native driver",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
     "path": "scripts/desktop/native-smoke-webdriver.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with module",
     "note": "AMBIGUOUS: native lane"
-  },
-  {
-    "path": "scripts/desktop/native-window-smoke.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/updater-harness.mjs",
-    "kind": "starter",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (upgrade)",
-    "note": "AMBIGUOUS: release tooling"
   },
   {
     "path": "scripts/desktop/updater-harness.test.mjs",
@@ -136,32 +64,11 @@
     "note": "AMBIGUOUS"
   },
   {
-    "path": "scripts/mcp-test-server/boat-local-files.mjs",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval/desktop fixture (Boat local files)"
-  },
-  {
     "path": "scripts/mcp-test-server/boat-local-files.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with boat-local-files.mjs; mock-agents/eval self-test"
-  },
-  {
-    "path": "scripts/mcp-test-server/capture-http.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval/desktop fixture capture"
-  },
-  {
-    "path": "scripts/mcp-test-server/http-server.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval/desktop HTTP MCP fake"
   },
   {
     "path": "scripts/mcp-test-server/http-server.test.mjs",
@@ -201,21 +108,6 @@
     "phase": "A4",
     "replacement": "deleted with module",
     "note": "AMBIGUOUS"
-  },
-  {
-    "path": "scripts/smoke-auth.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (local auth lifecycle)"
-  },
-  {
-    "path": "scripts/smoke-windows-private-files.ts",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (Windows lane)",
-    "note": "AMBIGUOUS: Windows-only runtime check"
   },
   {
     "path": "verification/conversation/README.md",
@@ -1336,13 +1228,6 @@
     "note": "AMBIGUOUS: provider-alpha.md is a provider note"
   },
   {
-    "path": "verification/conversation/user-flow-ordering.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/conversation/user-flow-ordering.tsx",
     "kind": "fixture",
     "area": "desktop",
@@ -1358,13 +1243,6 @@
   },
   {
     "path": "verification/desktop/fixtures/alpha-stress/reply.json",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/app-review/index.html",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1434,13 +1312,6 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/fixtures/message-sync/index.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/desktop/fixtures/message-sync/main.tsx",
     "kind": "fixture",
     "area": "desktop",
@@ -1469,21 +1340,7 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/fixtures/panel-list-follow/index.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/desktop/fixtures/panel-list-follow/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/published-files/index.html",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1512,13 +1369,6 @@
   },
   {
     "path": "verification/desktop/fixtures/send-failure/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/settings-action-owners/index.html",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1560,13 +1410,6 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/fixtures/transcript-notes/index.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/desktop/fixtures/transcript-notes/main.tsx",
     "kind": "fixture",
     "area": "desktop",
@@ -1574,21 +1417,7 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/fixtures/transcript-unreadable/index.html",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
     "path": "verification/desktop/fixtures/transcript-unreadable/main.tsx",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture page in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/fixtures/user-attachments/index.html",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1726,13 +1555,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "eval/desktop demo story or tools (ambiguous: `pnpm demo` is a presenter tool, not a test)"
-  },
-  {
-    "path": "verification/desktop/scripts/fixtures/resume-probe.sh",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "fixture in eval/desktop (terminal resume)"
   },
   {
     "path": "verification/desktop/scripts/focus.mjs",
@@ -1987,13 +1809,6 @@
     "replacement": "deleted with lib/session-row-menu.mjs (eval/desktop self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/lib/settings-tabs.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "helper in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/lib/settings-tabs.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -2059,13 +1874,6 @@
   },
   {
     "path": "verification/desktop/scripts/mcp-apps-gateway.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/mcp-apps.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",
@@ -2217,13 +2025,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/smoke.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (smoke)"
   },
   {
     "path": "verification/desktop/scripts/ssh-hosts-shots.mjs",

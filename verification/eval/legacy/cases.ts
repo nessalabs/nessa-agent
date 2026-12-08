@@ -17,6 +17,7 @@ export type Invocation = {
   readonly command: string
   readonly args: readonly string[]
   readonly writesReport: boolean
+  readonly takesEvidence: boolean
 }
 
 export type Outcome = {
@@ -60,6 +61,7 @@ export function stressInvocations(
     command: process.execPath,
     args: [STRESS_RUNNER, "--only", kinds.join(","), ...(JSON.parse(key) as string[])],
     writesReport: true,
+    takesEvidence: true,
   }))
 }
 
@@ -76,6 +78,7 @@ export function pairInvocations(
       command: process.execPath,
       args: [PAIR_RUNNER, "--only", kinds.join(",")],
       writesReport: true,
+      takesEvidence: false,
     },
   ]
 }
@@ -93,6 +96,7 @@ export function chaosInvocations(
         ? [CHAOS_RUNNERS[runner].path, "--only", list.chaosActions.join(",")]
         : [CHAOS_RUNNERS[runner].path],
     writesReport: CHAOS_RUNNERS[runner].writesReport,
+    takesEvidence: CHAOS_RUNNERS[runner].takesEvidence,
   }))
 }
 
@@ -120,6 +124,7 @@ export function checkInvocations(
     names: [path],
     ...checkCommand(path),
     writesReport: false,
+    takesEvidence: false,
   }))
 }
 

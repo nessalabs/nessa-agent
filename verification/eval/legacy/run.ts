@@ -138,6 +138,21 @@ export async function runInvocation(
   }
 }
 
+export function evidenceFolder(reportPath: string): string {
+  return reportPath.replace(/\.json$/, "")
+}
+
+export function runnerArgs(
+  invocation: Invocation,
+  reportPath: string,
+): readonly string[] {
+  return [
+    ...invocation.args,
+    ...(invocation.writesReport ? ["--out", reportPath] : []),
+    ...(invocation.takesEvidence ? ["--evidence", evidenceFolder(reportPath)] : []),
+  ]
+}
+
 async function superviseRunner(
   invocation: Invocation,
   reportPath: string,
@@ -155,9 +170,7 @@ async function superviseRunner(
     name: "runner",
     needs: [],
     command: invocation.command,
-    args: invocation.writesReport
-      ? [...invocation.args, "--out", reportPath]
-      : invocation.args,
+    args: runnerArgs(invocation, reportPath),
     env: { ...deps.env, TMPDIR: options.root },
     cwd: deps.repoRoot,
     ready: async () => {},
@@ -176,7 +189,7 @@ async function superviseRunner(
     : "exited"
   const report = await supervisor.stop()
   const output = child?.output() ?? report.problems.join("\n")
-  writeFileSync(reportPath.replace(/\.json$/, ".log"), output)
+  writeFileSync(`${evidenceFolder(reportPath)}.log`, output)
   const status = child?.exitStatus() ?? { code: null, signal: null }
   const leaks = [
     ...supervisor

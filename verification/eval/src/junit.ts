@@ -70,7 +70,7 @@ function body(result: CheckResult): string {
       return `<failure message="${escapeXml(result.message)}">${detail}</failure>`
     }
     case "notReached":
-      return `<skipped message="${escapeXml(`not reached: ${result.missing.join(", ")}`)}"/>`
+      return `<skipped message="${escapeXml(`not reached: ${result.reason ?? result.missing.join(", ")}`)}"/>`
     case "unknown":
       return `<skipped message="${escapeXml(`unknown: ${result.reason}`)}"/>`
   }

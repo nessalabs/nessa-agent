@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, posix } from "node:path"
-import { detect, systemCapabilityEnv } from "../../verification/eval/src/capabilities.ts"
+import { AGENT_HANDLES } from "../../verification/eval/src/agents.ts"
+import { marksShipped, registry } from "../../verification/eval/src/capabilities.ts"
 import {
   AREA_PHASE,
   AREAS,
@@ -15,8 +16,10 @@ import {
   LEGACY_BRIDGE,
   LEGACY_FIELDS,
   legacyPaths,
+  PAIR_RUNNER,
   STEP_DIR,
   STEP_FIELDS,
+  STRESS_RUNNER,
 } from "../../verification/eval/src/layout.ts"
 import { importedPaths } from "./imported-paths.mjs"
 import { withoutComments } from "./without-comments.mjs"
@@ -48,8 +51,6 @@ export const WORKFLOWS = ".github/workflows"
 
 export const STRESS_PLAN = "verification/desktop/scripts/lib/stress-plan.mjs"
 
-const STRESS_RUNNERS = ["conversation-stress.mjs", "test:e2e:stress", "two-replica.mjs"]
-
 const STRESS_KIND_FIELDS = ["stress", "pair"]
 
 export const MIXED_DIRECTORIES = {
@@ -59,6 +60,15 @@ export const MIXED_DIRECTORIES = {
 }
 
 export const STEP_GATE = ["agent.mock", "world.window.chromium"]
+
+const HANDLED_BY_AGENTS = new Set(["agent.mock"])
+
+export function shippedByRepo({ entries = registry, handles = AGENT_HANDLES } = {}) {
+  return (capability) =>
+    Object.hasOwn(entries, capability) &&
+    marksShipped(entries[capability]) &&
+    (!HANDLED_BY_AGENTS.has(capability) || handles)
+}
 
 const NEW_CHECKS = `new checks go under ${EVAL_ROOT}/<area>/ (docs/design/eval-suite.md)`
 
@@ -193,7 +203,7 @@ function additionFailures(places, base, stepsOpen) {
   return failures
 }
 
-const SOURCE = /\.(?:mjs|cjs|js|ts|tsx)$/
+const SOURCE = /\.(?:mjs|cjs|js|ts|tsx|mts)$/
 
 const URL_FORM = /\bnew\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g
 
@@ -211,22 +221,196 @@ export function relativeImports(file, text) {
   ]
 }
 
-function importFailures(places, sources) {
-  const failures = []
+export const PACKAGE = "package.json"
+
+const UNREAD_SEGMENTS = new Set(["node_modules", "target"])
+
+const BINARY =
+  /\.(?:png|jpe?g|gif|webp|ico|icns|gz|tgz|zip|wasm|m4a|mp3|mp4|mov|webm|ogg|wav|woff2?|ttf|otf|pdf|enc|sqlite|db)$/
+
+const HASH_COMMENTS =
+  /\.(?:ya?ml|sh|toml|py|cfg)$|(?:^|\/)(?:justfile|\.gitattributes|\.gitignore)$/
+
+export function isRecord(file) {
+  return (
+    file.endsWith(".md") ||
+    file.endsWith(".log") ||
+    file.startsWith("docs/") ||
+    file.split("/").includes("evidence") ||
+    REVIEW_EVIDENCE.some((kept) => file.startsWith(kept))
+  )
+}
+
+export function readsReferences(file) {
+  return (
+    !file.split("/").some((segment) => UNREAD_SEGMENTS.has(segment)) &&
+    !BINARY.test(file) &&
+    !isRecord(file) &&
+    !OLD_PLACE_LISTS.includes(file) &&
+    !AREAS.map(areaLegacyList).includes(file) &&
+    file !== PACKAGE
+  )
+}
+
+const REPO_PATH =
+  /(?<![\w.\/-])(?:\.\/|\/)?((?:verification|scripts)\/[^\s"'`;|&()<>\[\]\\]*)/g
+
+function repoPath(named) {
+  const path = named.replace(/[.,:]+$/, "")
+  return /[*${}]/.test(path) || path.endsWith("/") ? undefined : posix.normalize(path)
+}
+
+export function repoPaths(text) {
+  return [...text.matchAll(REPO_PATH)].map(([, named]) => repoPath(named)).filter(Boolean)
+}
+
+function withoutHashComments(text) {
+  return text
+    .split("\n")
+    .map((line) => (line.trimStart().startsWith("#") ? "" : line))
+    .join("\n")
+}
+
+export function namedPaths(file, text) {
+  if (SOURCE.test(file))
+    return [
+      ...new Set([...relativeImports(file, text), ...repoPaths(withoutComments(text))]),
+    ]
+  return [
+    ...new Set(repoPaths(HASH_COMMENTS.test(file) ? withoutHashComments(text) : text)),
+  ]
+}
+
+export function packageScripts(text) {
+  const scripts = JSON.parse(text)?.scripts
+  if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) return {}
+  return Object.fromEntries(
+    Object.entries(scripts).filter(([, command]) => typeof command === "string"),
+  )
+}
+
+export const SOURCE_COMMENTS = "scripts/source-comments.mjs"
+
+export const POINTER_FILES = [
+  `${WORKFLOWS}/`,
+  PACKAGE,
+  SOURCE_COMMENTS,
+  ".gitattributes",
+  "eslint.config.js",
+]
+
+export function isPointer(file) {
+  return POINTER_FILES.some((pointer) =>
+    pointer.endsWith("/") ? file.startsWith(pointer) : file === pointer,
+  )
+}
+
+export function scriptReferrer(name) {
+  return `${PACKAGE}#scripts.${name}`
+}
+
+function referrers(sources, scripts) {
+  const found = []
+  for (const [file, text] of Object.entries(sources))
+    if (readsReferences(file))
+      found.push({ referrer: file, file, named: namedPaths(file, text) })
+  for (const [name, command] of Object.entries(scripts))
+    found.push({
+      referrer: scriptReferrer(name),
+      file: PACKAGE,
+      named: repoPaths(command),
+    })
+  return found
+}
+
+function placeLookup(places) {
   const byPath = new Map()
-  for (const { list, place } of places)
-    if (!isFolder(place.path)) byPath.set(place.path, { list, place })
-  for (const [importer, { place: outer }] of byPath) {
-    if (!SOURCE.test(importer) || !Object.hasOwn(sources, importer)) continue
-    for (const imported of relativeImports(importer, sources[importer])) {
-      const inner = byPath.get(imported)
-      if (inner === undefined) continue
-      const { list, place } = inner
-      if (place.phase === FINAL_PHASE || place.phase === outer.phase) continue
+  const folders = []
+  for (const entry of places)
+    if (isFolder(entry.place.path)) folders.push(entry)
+    else byPath.set(entry.place.path, entry)
+  return (file) => byPath.get(file) ?? folders.find(({ place }) => covers(place, file))
+}
+
+export function computedImporters(places, sources, scripts = {}) {
+  const placeOf = placeLookup(places)
+  const importers = new Map()
+  const failures = []
+  for (const { referrer, file, named } of referrers(sources, scripts)) {
+    if (isPointer(file)) continue
+    const own = placeOf(file)?.place
+    for (const target of named) {
+      if (target === file) continue
+      const found = placeOf(target)
+      if (found === undefined) continue
+      const { list, place } = found
+      if (place === own) continue
+      if (place.phase === FINAL_PHASE) {
+        if (own?.phase === FINAL_PHASE) continue
+        if (!importers.has(place.path)) importers.set(place.path, new Set())
+        importers.get(place.path).add(referrer)
+        continue
+      }
+      if (own?.phase === place.phase) continue
       failures.push(
-        `${list}: ${imported} (phase ${place.phase}) is imported by ${importer} (phase ${outer.phase}); move it to ${CENSUS_OLD_PLACES} as phase ${FINAL_PHASE}, keeping its area`,
+        `${list}: ${target} (phase ${place.phase}) is named by ${referrer} (${own === undefined ? "on no old-place list" : `phase ${own.phase}`}); move it to ${CENSUS_OLD_PLACES} as phase ${FINAL_PHASE}, keeping its area`,
       )
     }
+  }
+  return {
+    importers: new Map([...importers].map(([path, set]) => [path, [...set].sort()])),
+    failures,
+  }
+}
+
+function sameList(left, right) {
+  return (
+    left.length === right.length && left.every((each, index) => each === right[index])
+  )
+}
+
+function referenceFailures(places, sources, scripts) {
+  const { importers, failures } = computedImporters(places, sources, scripts)
+  for (const { list, place } of places) {
+    if (place.phase !== FINAL_PHASE) {
+      if (place.importers !== undefined)
+        failures.push(
+          `${list}: ${place.path} has importers, which only a ${FINAL_PHASE} entry keeps`,
+        )
+      continue
+    }
+    const computed = importers.get(place.path) ?? []
+    const declared = Array.isArray(place.importers) ? place.importers : []
+    if (computed.length === 0 && place.importers !== undefined && declared.length === 0)
+      failures.push(`${list}: ${place.path} has an empty importers field; leave it out`)
+    if (!sameList(computed, declared))
+      failures.push(
+        `${list}: ${place.path} importers must be ${computed.length === 0 ? "left out" : JSON.stringify(computed)}, the files outside ${FINAL_PHASE} that name it; found ${JSON.stringify(declared)}`,
+      )
+  }
+  return failures
+}
+
+function folderSet(files) {
+  const folders = new Set()
+  for (const file of files) {
+    const parts = file.split("/")
+    for (let end = 1; end < parts.length; end++)
+      folders.add(parts.slice(0, end).join("/"))
+  }
+  return folders
+}
+
+function pointerFailures(files, sources, scripts) {
+  const present = new Set([...files, ...folderSet(files)])
+  const failures = []
+  for (const { referrer, file, named } of referrers(sources, scripts)) {
+    if (!isPointer(file) || file.startsWith(`${WORKFLOWS}/`)) continue
+    for (const target of named)
+      if (!present.has(target))
+        failures.push(
+          `${referrer} names ${target}, which no longer exists; the pull request that deleted it removes this line`,
+        )
   }
   return failures
 }
@@ -246,18 +430,42 @@ function stepKnobs(files, sources) {
   return knobs
 }
 
-const WORKFLOW_PATH =
-  /(?<![\w.-])(?:\.\/|\/)?((?:verification|scripts)\/[^\s"'`;|&()<>]*)/g
+const PNPM_SCRIPT = /\bpnpm\s+(?:run\s+)?([\w:.-]+)/g
 
-function workflowPath(named) {
-  const path = named.replace(/[.,:]+$/, "")
-  return /[*${}]/.test(path) || path.endsWith("/") ? undefined : path
+export function resolvedCommand(line, scripts, seen = new Set()) {
+  const parts = [line]
+  for (const [, name] of line.matchAll(PNPM_SCRIPT)) {
+    if (!Object.hasOwn(scripts, name) || seen.has(name)) continue
+    seen.add(name)
+    parts.push(resolvedCommand(scripts[name], scripts, seen))
+  }
+  return parts.join("\n")
 }
 
-function workflowFailures(places, files, sources, workflows, legacyLists) {
+export function stressRunners(scripts) {
+  const runners = [STRESS_RUNNER, PAIR_RUNNER]
+  return [
+    ...runners,
+    ...Object.keys(scripts).filter((name) =>
+      runners.some((runner) =>
+        repoPaths(resolvedCommand(scripts[name], scripts)).includes(runner),
+      ),
+    ),
+  ]
+}
+
+function runsStress(command, runners) {
+  return (
+    repoPaths(command).some((path) => runners.includes(path)) ||
+    [...command.matchAll(PNPM_SCRIPT)].some(([, name]) => runners.includes(name))
+  )
+}
+
+function workflowFailures(places, files, sources, workflows, legacyLists, scripts) {
   const failures = []
   const fileSet = new Set(files)
   const guardedDirs = guardedDirectories(places)
+  const runners = stressRunners(scripts)
   const kinds = new Set(
     legacyLists.flatMap(({ list }) =>
       STEP_FIELDS.filter((field) => STRESS_KIND_FIELDS.includes(field)).flatMap(
@@ -269,19 +477,14 @@ function workflowFailures(places, files, sources, workflows, legacyLists) {
     ),
   )
   const knobs = new Set([...runKnobs(sources), ...stepKnobs(files, sources)])
-  const folders = new Set()
-  for (const file of files) {
-    const parts = file.split("/")
-    for (let end = 1; end < parts.length; end++)
-      folders.add(parts.slice(0, end).join("/"))
-  }
+  const folders = folderSet(files)
   for (const { path, text } of workflows) {
     text.split("\n").forEach((line, index) => {
       if (line.trimStart().startsWith("#")) return
       const where = `${path}:${index + 1}`
-      for (const [, match] of line.matchAll(WORKFLOW_PATH)) {
-        const named = workflowPath(match)
-        if (named === undefined || folders.has(named)) continue
+      const command = resolvedCommand(line, scripts)
+      for (const named of new Set(repoPaths(line))) {
+        if (folders.has(named)) continue
         if (!oldPlaceFile(named, places, guardedDirs)) continue
         const listed = places.some(({ place }) => covers(place, named))
         if (!fileSet.has(named) || !listed)
@@ -289,15 +492,20 @@ function workflowFailures(places, files, sources, workflows, legacyLists) {
             `${where}: names ${named}, an old place that ${fileSet.has(named) ? "is not listed" : "does not exist"}; the change that deletes it also deletes this line`,
           )
       }
-      if (!STRESS_RUNNERS.some((runner) => line.includes(runner))) return
-      for (const [, value] of line.matchAll(/--only[\s=]+([\w,-]+)/g))
-        for (const kind of value.split(",").filter(Boolean))
-          if (!kinds.has(kind))
-            failures.push(
-              `${where}: --only ${kind} is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line`,
-            )
+      if (!command.split("\n").some((run) => runsStress(run, runners))) return
+      for (const kind of new Set(
+        [...command.matchAll(/--only[\s=]+([\w,-]+)/g)].flatMap(([, value]) =>
+          value.split(",").filter(Boolean),
+        ),
+      ))
+        if (!kinds.has(kind))
+          failures.push(
+            `${where}: --only ${kind} is not a stress or pair step of any legacy.json; the change that deletes it also deletes this line`,
+          )
       if (knobs.size === 0) return
-      for (const [, knob] of line.matchAll(/--(\w+)[\s=]+\d/g))
+      for (const knob of new Set(
+        [...command.matchAll(/--(\w+)[\s=]+\d/g)].map(([, knob]) => knob),
+      ))
         if (!knobs.has(knob))
           failures.push(
             `${where}: --${knob} is not a number the stress plan or a listed stress step takes; the change that deletes its step also deletes this line`,
@@ -359,6 +567,7 @@ export function oldPlaceFailures({
   base,
   present,
   sources = {},
+  scripts = {},
   workflows = [],
 }) {
   const failures = []
@@ -383,8 +592,11 @@ export function oldPlaceFailures({
   failures.push(...guardFailures(places, files))
   failures.push(...additionFailures(places, base, stepsStillOpen(present)))
   failures.push(...legacyFailures(places, files, legacyLists, bridgeExists))
-  failures.push(...importFailures(places, sources))
-  failures.push(...workflowFailures(places, files, sources, workflows, legacyLists))
+  failures.push(...referenceFailures(places, sources, scripts))
+  failures.push(...pointerFailures(files, sources, scripts))
+  failures.push(
+    ...workflowFailures(places, files, sources, workflows, legacyLists, scripts),
+  )
   return failures
 }
 
@@ -450,23 +662,26 @@ export function readOldPlaceInputs(root, files) {
     .map((path) => ({ path, list: JSON.parse(readFileSync(join(root, path), "utf8")) }))
   const bridge = join(root, LEGACY_BRIDGE)
   const bridgeExists = existsSync(bridge) && readdirSync(bridge).length > 0
-  const listed = new Set(
-    lists.flatMap(({ places }) =>
-      Array.isArray(places) ? places.map((place) => place?.path) : [],
-    ),
-  )
   const sources = {}
-  for (const file of files)
-    if (SOURCE.test(file) && (listed.has(file) || file === STRESS_PLAN))
-      sources[file] = readFileSync(join(root, file), "utf8")
+  for (const file of files) {
+    if (!readsReferences(file) && file !== STRESS_PLAN) continue
+    if (!statSync(join(root, file)).isFile()) continue
+    const text = readFileSync(join(root, file), "utf8")
+    if (!text.includes("\0")) sources[file] = text
+  }
+  const manifest = join(root, PACKAGE)
+  const scripts = existsSync(manifest)
+    ? packageScripts(readFileSync(manifest, "utf8"))
+    : {}
   return {
     lists,
     files,
     legacyLists,
     bridgeExists,
     base: baseLists(process.env, (args) => git(root, args)),
-    present: detect(systemCapabilityEnv()),
+    present: shippedByRepo(),
     sources,
+    scripts,
     workflows: workflowTexts(root),
   }
 }

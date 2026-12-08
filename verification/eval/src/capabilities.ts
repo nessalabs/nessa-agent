@@ -338,3 +338,7 @@ export function missing(
 ): readonly Capability[] {
   return [...new Set(needs)].filter((need) => !present(need))
 }
+
+export function marksShipped(entry: CapabilityEntry): boolean {
+  return entry.present !== notShipped
+}

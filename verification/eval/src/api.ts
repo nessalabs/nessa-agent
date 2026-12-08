@@ -384,7 +384,11 @@ export type Check = Story | ModelRun
 export type CheckResult =
   | { readonly status: "passed" }
   | { readonly status: "failed"; readonly message: string; readonly detail?: string }
-  | { readonly status: "notReached"; readonly missing: readonly Capability[] }
+  | {
+      readonly status: "notReached"
+      readonly missing: readonly Capability[]
+      readonly reason?: string
+    }
   | { readonly status: "unknown"; readonly reason: string }
 
 export type TaggedCase = {

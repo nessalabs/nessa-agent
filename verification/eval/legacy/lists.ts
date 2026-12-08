@@ -9,6 +9,7 @@ import {
   EVAL_ROOT,
   isArea,
   LEGACY_FIELDS,
+  RUN_ALL_DIR,
   STEP_FIELDS,
 } from "../src/layout.ts"
 
@@ -18,6 +19,7 @@ export type LegacyList = {
   readonly stressArgs: Readonly<Record<string, readonly string[]>>
   readonly pair: readonly string[]
   readonly checks: readonly string[]
+  readonly runAll: Readonly<Record<string, number>>
   readonly chaos: readonly ChaosRunner[]
   readonly chaosActions: readonly string[]
   readonly nested: readonly string[]
@@ -51,6 +53,7 @@ export function parseLegacyList(text: string, source: string): LegacyList {
     if (
       key !== "area" &&
       key !== "stressArgs" &&
+      key !== "runAll" &&
       !(LEGACY_FIELDS as readonly string[]).includes(key)
     )
       throw new Error(`${source}: unknown field ${key}`)
@@ -75,17 +78,54 @@ export function parseLegacyList(text: string, source: string): LegacyList {
       throw new Error(`${source}: stressArgs names ${kind}, which stress does not list`)
     stressArgs[kind] = strings(args, `${source}: stressArgs.${kind}`)
   }
+  const runAll: Record<string, number> = {}
+  const rawRunAll = value.runAll ?? {}
+  if (!isObject(rawRunAll))
+    throw new Error(`${source}: runAll must map a check to its place in run-all`)
+  for (const [check, position] of Object.entries(rawRunAll)) {
+    if (!lists.checks.includes(check))
+      throw new Error(`${source}: runAll names ${check}, which checks does not list`)
+    if (runAllName(check) === undefined)
+      throw new Error(
+        `${source}: runAll names ${check}, which is not a check in ${RUN_ALL_DIR}`,
+      )
+    if (typeof position !== "number" || !Number.isInteger(position) || position < 1)
+      throw new Error(`${source}: runAll.${check} must be a whole number from 1`)
+    runAll[check] = position
+  }
   return {
     area: value.area,
     stress: lists.stress,
     stressArgs,
     pair: lists.pair,
     checks: lists.checks,
+    runAll,
     chaos: lists.chaos as readonly ChaosRunner[],
     chaosActions: lists.chaosActions,
     nested: lists.nested,
     placeholders: lists.placeholders,
   }
+}
+
+export function runAllName(check: string): string | undefined {
+  const name = check.startsWith(`${RUN_ALL_DIR}/`)
+    ? check.slice(RUN_ALL_DIR.length + 1)
+    : undefined
+  return name !== undefined && /^[\w-]+\.mjs$/.test(name) ? name.slice(0, -4) : undefined
+}
+
+export function runAllChecks(lists: readonly LegacyList[]): readonly string[] {
+  const placed = new Map<number, string>()
+  for (const list of lists)
+    for (const [check, position] of Object.entries(list.runAll)) {
+      const other = placed.get(position)
+      if (other !== undefined)
+        throw new Error(`runAll places ${check} and ${other} both at ${position}`)
+      placed.set(position, check)
+    }
+  return [...placed]
+    .sort(([left], [right]) => left - right)
+    .map(([, check]) => runAllName(check) as string)
 }
 
 export function readLegacyLists(evalRoot: string): readonly LegacyList[] {

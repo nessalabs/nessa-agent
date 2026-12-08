@@ -81,6 +81,8 @@ export const LEGACY_FIELDS = [
 
 export type LegacyField = (typeof LEGACY_FIELDS)[number]
 
+export const RUN_ALL_DIR = "verification/desktop/scripts"
+
 export const STEP_DIR = "verification/desktop/scripts/stress-steps"
 
 export const CHAOS_ACTION_DIR = "verification/desktop/scripts/chaos-actions"
@@ -101,10 +103,12 @@ export const CHAOS_RUNNERS = {
   conversation: {
     path: "verification/desktop/scripts/conversation-chaos.mjs",
     writesReport: false,
+    takesEvidence: true,
   },
   enterprise: {
     path: "verification/desktop/scripts/enterprise-chaos.mjs",
     writesReport: true,
+    takesEvidence: false,
   },
 } as const
 

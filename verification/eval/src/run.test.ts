@@ -10,12 +10,14 @@ import { modelRun } from "./model-run.ts"
 import { systemProcesses } from "./process.ts"
 import {
   discover,
+  finalCases,
   inShard,
   parseRunArgs,
   parseShard,
   plan,
   runChecks,
   type LoadedCheck,
+  type Planned,
 } from "./run.ts"
 import { story, type StartWorld } from "./story.ts"
 import { realTimer } from "./time.ts"
@@ -106,6 +108,151 @@ describe("runner", () => {
     assert.deepEqual(chosen(["c.ts"]), ["/issues/stories/c.ts"])
   })
 
+  test("negative control: --only an area never matches another area's path", () => {
+    const base = parseRunArgs(["--seed", "1"])
+    const named = [
+      ...entries,
+      { area: "turns", path: join(root, "turns/stories/issues-link.ts"), check: passing },
+    ]
+    assert.deepEqual(
+      plan(named, { ...base, only: ["issues"] }, root).map((entry) => entry.area),
+      ["issues", "issues"],
+    )
+    assert.deepEqual(plan(named, { ...base, only: ["stories"] }, root), [])
+  })
+
+  test("--engine keeps checks without a window and the window checks of that engine", () => {
+    const window = (engine: "chromium" | "webkit") =>
+      story(
+        {
+          rule: "EVAL-007",
+          scenario: `on-${engine}`,
+          needs: [`world.window.${engine}`],
+        },
+        async () => {},
+      )
+    const named: readonly LoadedCheck[] = [
+      ...entries,
+      {
+        area: "desktop",
+        path: join(root, "desktop/stories/c.ts"),
+        check: window("chromium"),
+      },
+      {
+        area: "desktop",
+        path: join(root, "desktop/stories/w.ts"),
+        check: window("webkit"),
+      },
+    ]
+    const on = (engine?: string) =>
+      plan(
+        named,
+        parseRunArgs(["--seed", "1", ...(engine ? ["--engine", engine] : [])]),
+        root,
+      ).map((entry) => local(entry.path))
+    assert.deepEqual(
+      on(),
+      named.map((entry) => local(entry.path)),
+    )
+    assert.deepEqual(on("webkit"), [
+      "/turns/stories/a.ts",
+      "/issues/stories/b.ts",
+      "/issues/stories/c.ts",
+      "/desktop/stories/w.ts",
+    ])
+    assert.ok(!on("chromium").includes("/desktop/stories/w.ts"))
+    assert.throws(() => parseRunArgs(["--engine", "firefox"]), /--engine/)
+  })
+
+  test("--changed-from: an area no change reaches is reported not reached, never dropped", async () => {
+    const base = parseRunArgs(["--seed", "1", "--changed-from", "origin/main"])
+    assert.equal(base.changedFrom, "origin/main")
+    const planned = plan(entries, base, root, new Map([["turns", "a file"]]))
+    assert.deepEqual(
+      planned.map((entry) => [entry.area, entry.unreached]),
+      [
+        ["turns", undefined],
+        ["issues", "area not changed"],
+        ["issues", "area not changed"],
+      ],
+    )
+    let worlds = 0
+    const cases = await runChecks(planned.slice(1), base, {
+      present: present([]),
+      start: (options) => {
+        worlds += 1
+        return start(options)
+      },
+      seconds: () => 0,
+    })
+    assert.equal(worlds, 0)
+    assert.deepEqual(
+      cases.map((entry) => entry.result),
+      [{ status: "notReached", missing: [], reason: "area not changed" }],
+    )
+  })
+
+  test("past its budget an area starts no more checks, and the rest fail over budget", async () => {
+    const clock = [0, 0, 7 * 60, 7 * 60, 9 * 60, 9 * 60]
+    const budgeted: Planned[] = ["x", "y", "z"].map((name) => ({
+      area: "issues",
+      path: join(root, `issues/stories/${name}.ts`),
+      check: needsAgent,
+      profile: "quiet",
+      budgetMinutes: 8,
+    }))
+    const cases = await runChecks(budgeted, parseRunArgs(["--seed", "1"]), {
+      present: present(["agent.modelClient"]),
+      start,
+      seconds: () => clock.shift() ?? 9 * 60,
+    })
+    assert.deepEqual(
+      cases.map((entry) => entry.result.status),
+      ["notReached", "notReached", "failed"],
+    )
+    assert.match(
+      cases[2].result.status === "failed" ? cases[2].result.message : "",
+      /^over budget: issues had used 9\.0 of its 8 minutes/,
+    )
+  })
+
+  test("a model run case that failed earlier and is absent from the last attempt still fails", () => {
+    const failed = { status: "failed" as const, message: "broke at step 0" }
+    const outcome = finalCases(
+      [
+        {
+          rule: "EVAL-006",
+          scenario: "held",
+          title: "held",
+          result: { status: "passed" },
+        },
+      ],
+      [
+        [
+          { rule: "EVAL-006", scenario: "held", title: "held", result: failed },
+          {
+            rule: "EVAL-006",
+            scenario: "first-only",
+            title: "first-only",
+            result: failed,
+          },
+        ],
+      ],
+    )
+    assert.deepEqual(
+      outcome.map((entry) => [entry.scenario, entry.result.status]),
+      [
+        ["held", "passed"],
+        ["first-only", "failed"],
+      ],
+    )
+    assert.deepEqual(outcome[0].result, { status: "passed", retried: true })
+    assert.match(
+      outcome[1].result.status === "failed" ? outcome[1].result.message : "",
+      /not reached on the last: broke at step 0$/,
+    )
+  })
+
   test("--tier keeps what the area's ci.json runs in that tier, with its profile", () => {
     for (const [area, tiers] of [
       ["turns", { pr: { profile: "quiet", only: ["stories"] } }],
@@ -115,7 +262,13 @@ describe("runner", () => {
       ],
     ] as const) {
       mkdirSync(join(root, area), { recursive: true })
-      writeFileSync(join(root, area, "ci.json"), JSON.stringify({ area, tiers }))
+      const budgetMinutes = Object.fromEntries(
+        Object.keys(tiers).map((tier) => [tier, 8]),
+      )
+      writeFileSync(
+        join(root, area, "ci.json"),
+        JSON.stringify({ area, budgetMinutes, tiers }),
+      )
     }
     const base = parseRunArgs(["--seed", "1"])
     const pr = plan(entries, { ...base, tier: "pr" }, root)
@@ -239,6 +392,56 @@ describe("runner", () => {
       assert.equal(attempts, 2)
       assert.deepEqual(results.steady, { status: "passed" })
       assert.deepEqual(results.flaky, { status: "passed", retried: true })
+    },
+  )
+
+  test(
+    "a model run scenario reached only on a failed earlier attempt is reported failed",
+    { skip: worldless },
+    async () => {
+      let attempts = 0
+      const run = modelRun({
+        name: "first-only",
+        rules: ["EVAL-006"],
+        needs: [],
+        actions: [
+          {
+            name: "reach-once",
+            run: async () => {
+              attempts += 1
+              return attempts === 1
+                ? { reached: [{ rule: "EVAL-006", scenario: "first-only" }] }
+                : undefined
+            },
+          },
+        ],
+        invariants: [
+          {
+            name: "second-holds",
+            rule: "EVAL-006",
+            records: [],
+            faults: [],
+            control: { name: "second-holds-control", plant: (snapshot) => snapshot },
+            check: () =>
+              attempts > 1 ? { holds: true } : { holds: false, why: "first attempt" },
+          },
+        ],
+        envelope: { faults: [] },
+        steps: 1,
+      })
+      const cases = await runChecks(
+        [{ area: "turns", path: join(root, "o.ts"), check: run, profile: "quiet" }],
+        parseRunArgs(["--seed", "1", "--retries", "1"]),
+        { present: present([]), start, seconds: () => 0 },
+      )
+      assert.equal(attempts, 2)
+      assert.deepEqual(
+        cases.map((entry) => [entry.scenario, entry.result.status]),
+        [
+          ["second-holds", "passed"],
+          ["first-only", "failed"],
+        ],
+      )
     },
   )
 })

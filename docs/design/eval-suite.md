@@ -79,9 +79,15 @@ behind the signatures in `src/api.ts`.
 }
 ```
 
-`scripts/ci-plan.mjs` already decides which crates a diff reaches. The PR tier
-runs an area's checks when a reached crate is in `crates`, or a changed file
-matches `paths`. Each area owns its file, so no shared map is edited.
+The PR tier (`run.ts --changed-from <base>`) runs an area's checks when a
+changed file is in a crate that `crates` lists, or in a crate one of them
+depends on (the dependency graph `scripts/ci-plan.mjs` reads); when it is under
+a `paths` folder (`folder/**`) or is a listed file; or when it is in the area's
+own folder. A change to the suite's core (`verification/eval/` outside the area
+folders), `Cargo.lock`, a `Cargo.toml` or `rust-toolchain.toml` reaches every
+area. An area not reached is reported as `not reached: area not changed`, never
+left out. Each area owns its file, so no shared map is edited, and a test holds
+every listed crate and path to the tree.
 
 ### `ci.json`
 
@@ -101,7 +107,12 @@ matches `paths`. Each area owns its file, so no shared map is edited.
 The tier workflow, `.github/workflows/eval.yml` (nightly and on demand), lists
 `verification/eval/*/ci.json` by glob through `src/tiers.ts` and builds its
 matrix from them, so adding an area or changing its tiers edits no workflow.
-The `pr` tier runs in `local-auth.yml`'s conversation-stress job, on shard 1.
+The `pr` tier runs in `local-auth.yml`'s `conversation-checks` job, with
+`--changed-from` on pull requests and every area on pushes; its step bound is
+the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
+`tiers.test.ts`. Past its budget an area starts no more checks and the rest
+fail as over budget. `eval.yml` passes each leg's `--engine` and `--profile`,
+and bounds the step at the budget plus the same headroom.
 
 ### `legacy.json`
 
@@ -127,9 +138,14 @@ named in exactly one `legacy.json`, and every entry names an existing old
 place of the same area. Run the bridge with
 `node verification/eval/legacy/run.ts --area <area>|all [--tier t]`.
 
-The bridge in `legacy/` runs these through the old runners and reports each
-as a `LEGACY` case. An area pull request that moves a step in deletes the old
-file and its entry in the same change. The bridge and every shared (`final`)
+The bridge in `legacy/` is the local entry point: it runs these through the
+old runners and reports each as a `LEGACY` case. CI does not go through the
+bridge; its workflows run the same listed runners directly, and
+`legacy/workflows.test.ts` holds every step kind, check, runner and `pnpm`
+alias a workflow runs to some `legacy.json`. `run-all.mjs` reads its checks
+and their order from each `legacy.json`'s `runAll` field. An area pull request
+that moves a step in deletes the old file, its entry and the workflow lines
+that run it in the same change. The bridge and every shared (`final`)
 old place are deleted by one cleanup pull request after the last area; once
 the bridge is gone, every `legacy.json` must be empty.
 
@@ -398,9 +414,21 @@ evidence folders `bounded-persistence/`, `external-events/` and
 `verification/agents/golden/`, `verification/agents/recordings/` and
 `verification/agents/golden.rs`, which Rust unit tests read, and
 `verification/hook-behavior/evidence/`), and under the old script prefixes.
-A file that an old file of another phase imports is listed as `final` in the
-census list, keeping its area, so no area pull request deletes a file another
-area still imports. A workflow may name only old scripts that exist and are
-listed, `--only` stress kinds that some `legacy.json` lists, and stress numbers
-that the stress plan or a listed step takes, so an area pull request also
-deletes the workflow lines that name its steps and scripts.
+One reference check reads every tracked text file except records (Markdown,
+`docs/`, logs and evidence folders), binaries and the lists, and finds each old
+place a file names: by an import, a `new URL(…, import.meta.url)`, or a
+repo-relative path string. Each `package.json` script counts as a file of its
+own. A listed file may name old places of its own phase or `final` ones; any
+other file that loads or reads an old place (the eval engine, product code,
+Rust tests) may name only `final` ones. Anything else is listed as `final` in
+the census list, keeping its area, so no area pull request deletes a file that
+something it does not delete still needs. A `final` entry's `importers` field is
+the list of files outside `final` that name it; the check computes it and
+refuses a field that differs. Workflows, `package.json` scripts,
+`scripts/source-comments.mjs`, `.gitattributes` and `eslint.config.js` are
+pointers, not importers: they may name an old place of any phase, and the area
+pull request that deletes a file edits their lines too, because a pointer that
+names a missing file fails. A workflow may name only old scripts that exist and
+are listed, `--only` stress kinds that some `legacy.json` lists, and stress
+numbers that the stress plan or a listed step takes, reading a `pnpm <script>`
+as that script's command.

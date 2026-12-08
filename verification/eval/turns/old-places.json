@@ -1,25 +1,10 @@
 [
   {
-    "path": "scripts/agent-launch/pinned-agents.test.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (pinned agents launch)",
-    "note": "AMBIGUOUS: agent-launch.yml:46; launches real pinned agents"
-  },
-  {
     "path": "scripts/agents/smoke-native-downloads.mjs",
     "kind": "check",
     "area": "turns",
     "phase": "A1",
     "replacement": "story in eval/turns (native downloads)"
-  },
-  {
-    "path": "scripts/conversation-smoke/claude-acp-fixture.mjs",
-    "kind": "stand-in",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (smoke-conversation)"
   },
   {
     "path": "scripts/conversation-smoke/claude-acp-fixture.test.mjs",
@@ -55,13 +40,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "story in eval/turns (real harness lane)"
-  },
-  {
-    "path": "scripts/mcp-test-server/live-check.mjs",
-    "kind": "runner",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "live-lane story in eval/turns"
   },
   {
     "path": "scripts/mcp-test-server/scenarios/stress/turns.mjs",
@@ -101,13 +79,6 @@
     "replacement": "eval/turns golden capture story"
   },
   {
-    "path": "verification/desktop/fixtures/approval-deadline/index.html",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
     "path": "verification/desktop/fixtures/approval-deadline/main.tsx",
     "kind": "fixture",
     "area": "turns",
@@ -122,21 +93,7 @@
     "replacement": "fixture page in eval/turns"
   },
   {
-    "path": "verification/desktop/fixtures/mode-publication/index.html",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
     "path": "verification/desktop/fixtures/mode-publication/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/native-hooks-on/index.html",
     "kind": "fixture",
     "area": "turns",
     "phase": "A1",
@@ -150,28 +107,7 @@
     "replacement": "fixture page in eval/turns"
   },
   {
-    "path": "verification/desktop/fixtures/native-hooks-on/vite.config.ts",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/provider-sign-in/index.html",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
     "path": "verification/desktop/fixtures/provider-sign-in/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/provider-sign-in/panel.html",
     "kind": "fixture",
     "area": "turns",
     "phase": "A1",
@@ -227,21 +163,7 @@
     "replacement": "fixture page in eval/turns"
   },
   {
-    "path": "verification/desktop/fixtures/turn-outcomes/index.html",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
     "path": "verification/desktop/fixtures/turn-outcomes/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/usage-limit/index.html",
     "kind": "fixture",
     "area": "turns",
     "phase": "A1",
@@ -288,14 +210,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "deleted with lib/raise-evidence.mjs (eval/turns self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/selectors/turns.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "page objects in eval/turns",
-    "note": "split out of its parent file: selectors only turns files use"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-native-context.mjs",
@@ -727,13 +641,6 @@
   },
   {
     "path": "verification/desktop/scripts/subagents.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/turn-outcomes.mjs",
     "kind": "check",
     "area": "turns",
     "phase": "A1",

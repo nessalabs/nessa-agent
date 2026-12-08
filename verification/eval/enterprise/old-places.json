@@ -8,36 +8,7 @@
     "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only enterprise steps use"
   },
   {
-    "path": "scripts/scale/client-worker.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "scale story in eval/enterprise"
-  },
-  {
-    "path": "scripts/scale/gateway-scale.mjs",
-    "kind": "runner",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "scale story in eval/enterprise",
-    "note": "gateway-scale.yml"
-  },
-  {
-    "path": "verification/desktop/fixtures/aws-setup/index.html",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "fixture page in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/fixtures/aws-setup/main.tsx",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "fixture page in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/fixtures/cost-limits/index.html",
     "kind": "fixture",
     "area": "enterprise",
     "phase": "A2",
@@ -49,20 +20,6 @@
     "area": "enterprise",
     "phase": "A2",
     "replacement": "fixture page in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/fixtures/sandbox-probes/index.html",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "fixture page in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/aws-setup-shots.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "shot story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/chaos-actions/egressRestart.mjs",
@@ -561,14 +518,6 @@
     "area": "enterprise",
     "phase": "A2",
     "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/leaderKill.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs",

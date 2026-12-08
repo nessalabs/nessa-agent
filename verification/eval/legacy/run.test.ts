@@ -1,13 +1,19 @@
 import { strict as assert } from "node:assert"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, describe, test } from "node:test"
 import { systemProcesses } from "../src/process.ts"
 import { realTimer } from "../src/time.ts"
 import { casesOf, type Invocation } from "./cases.ts"
-import { invocationTag, parseLegacyArgs, runInvocation, type LegacyDeps } from "./run.ts"
+import {
+  invocationTag,
+  parseLegacyArgs,
+  runInvocation,
+  runnerArgs,
+  type LegacyDeps,
+} from "./run.ts"
 
 const scratch = mkdtempSync(join(tmpdir(), "nessa-eval-legacy-run-"))
 after(() => rmSync(scratch, { recursive: true, force: true }))
@@ -27,6 +33,7 @@ const check = (script: string): Invocation => ({
   command: process.execPath,
   args: ["-e", script],
   writesReport: false,
+  takesEvidence: false,
 })
 
 let runs = 0
@@ -59,6 +66,39 @@ describe(
   "legacy invocations run under the supervisor",
   { skip: process.platform === "win32" && "the world runs on Linux and macOS" },
   () => {
+    test("a runner that takes --evidence gets a folder beside its report, outside its temporary root", async () => {
+      const argv = join(scratch, "argv.json")
+      const runner = join(scratch, "runner.cjs")
+      writeFileSync(
+        runner,
+        `require("fs").writeFileSync(${JSON.stringify(argv)}, JSON.stringify(process.argv.slice(2)))`,
+      )
+      const invocation: Invocation = {
+        ...check(""),
+        args: [runner],
+        writesReport: true,
+        takesEvidence: true,
+      }
+      const reportPath = join(scratch, "turns-LEGACY-stress-0.json")
+      assert.deepEqual(runnerArgs(invocation, reportPath).slice(1), [
+        "--out",
+        reportPath,
+        "--evidence",
+        join(scratch, "turns-LEGACY-stress-0"),
+      ])
+      await runInvocation(invocation, reportPath, deps(), {
+        tag: invocationTag("turns", 99),
+        timeoutMs: 30_000,
+      })
+      assert.deepEqual(JSON.parse(readFileSync(argv, "utf8")), [
+        "--out",
+        reportPath,
+        "--evidence",
+        join(scratch, "turns-LEGACY-stress-0"),
+      ])
+      assert.deepEqual(runnerArgs(check(""), reportPath), ["-e", ""])
+    })
+
     test("each invocation's tag is unique", () => {
       assert.notEqual(invocationTag("turns", 0), invocationTag("turns", 0))
     })

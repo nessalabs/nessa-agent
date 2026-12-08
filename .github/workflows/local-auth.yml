@@ -357,6 +357,9 @@ jobs:
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
         run: pnpm scripts:cloud:test
+      - name: Test the evaluation suite's core
+        if: ${{ !cancelled() }}
+        run: pnpm eval:test
   # The conversation stress check (verification/desktop/scripts/conversation-stress.mjs):
   # one conversation talked to for many rounds through the real gateway and
   # the desktop window, with the scripted agent as the model, while other
@@ -448,10 +451,6 @@ jobs:
           cargo build -p nessa-aws-setup --features fake --bins
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
-      - name: Run the eval pr tier
-        if: startsWith(matrix.shard, '1/')
-        run: node verification/eval/src/run.ts --tier pr --out target/eval-pr
-        timeout-minutes: 10
       # nessa service against this gateway in a temp HOME with a fake
       # systemctl: install, credentials, a broken update rolled back, a
       # second gateway refused, repair after kill -9, prune and uninstall.
@@ -544,8 +543,9 @@ jobs:
     runs-on: ubuntu-latest
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
-    # combined job, plus a cold gateway build. 45 + 16 is 61, so 90.
-    timeout-minutes: 90
+    # combined job, plus a cold gateway build, and the eval pr tier is
+    # bounded at 39. 45 + 16 + 39 is 100, so 110.
+    timeout-minutes: 110
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
@@ -617,6 +617,25 @@ jobs:
       # The accountLaunch step runs the fixture agent's launch on an account.
       - name: Build the fixture agent launch test
         run: cargo test -p nessa-server --features fixture-agent --lib --no-run
+      # The eval pr tier runs the areas a pull request reaches (each area's
+      # reach.json) and reports the rest as not reached; a push runs them all.
+      # Its bound is the areas' pr budgets plus the headroom in
+      # verification/eval/src/tiers.ts; tiers.test.ts holds it there.
+      - name: Fetch the base branch for the eval pr tier
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
+      - name: Run the eval pr tier
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed=()
+          if [ "$EVENT" = pull_request ]; then
+            changed=(--changed-from "origin/${GITHUB_BASE_REF:-main}")
+          fi
+          node verification/eval/src/run.ts --tier pr "${changed[@]}" --out "$STRESS_EVIDENCE/eval-pr"
+        env:
+          EVENT: ${{ github.event_name }}
+        timeout-minutes: 39
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
@@ -1060,8 +1079,6 @@ jobs:
       # the exception: `cargo fmt --all` in `gateway-contract` covers it.
       - run: cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -- --check
       - run: node --test scripts/architecture/*.test.mjs
-      - run: node --test verification/eval/src/*.test.ts verification/eval/legacy/*.test.ts verification/eval/census/*.test.mjs
-      - run: pnpm exec tsc --noEmit -p verification/eval
       - run: node --test scripts/agents/*.test.mjs
       - name: Fetch the base branch for the old-places comparison
         shell: bash

@@ -70,6 +70,28 @@ test("pair steps run in one pair invocation, chaos runners and checks one each",
   assert.deepEqual(planned[2]?.args, [PAIR_RUNNER, "--only", "leaderKill,orgRetire"])
 })
 
+test("only the runners whose command line takes --evidence are given an evidence folder", () => {
+  const conversation = parseLegacyList(
+    JSON.stringify({ area: "turns", chaos: ["conversation"] }),
+    "turns/legacy.json",
+  )
+  assert.deepEqual(
+    [
+      ...invocations(list, everything, all),
+      ...invocations(conversation, everything, all),
+    ].map((each) => [each.suite, each.names[0], each.takesEvidence]),
+    [
+      ["LEGACY-stress", "orgLink", true],
+      ["LEGACY-stress", "sandboxEgress", true],
+      ["LEGACY-pair", "leaderKill", false],
+      ["LEGACY-chaos", "enterprise", false],
+      ["LEGACY-checks", "verification/desktop/scripts/aws-setup-shots.mjs", false],
+      ["LEGACY-checks", "scripts/agent-launch/pinned-agents.test.mjs", false],
+      ["LEGACY-chaos", "conversation", true],
+    ],
+  )
+})
+
 test("--only and --kinds narrow what runs", () => {
   const planned = invocations(
     list,

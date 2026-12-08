@@ -1,11 +1,17 @@
 import { strict as assert } from "node:assert"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { evalRoot } from "../src/capabilities.ts"
-import { AREAS, isLegacyEmpty } from "../src/layout.ts"
-import { parseLegacyList, readLegacyLists } from "./lists.ts"
+import { evalRoot, repoRoot } from "../src/capabilities.ts"
+import {
+  AREAS,
+  areaOldPlaces,
+  CENSUS_OLD_PLACES,
+  isLegacyEmpty,
+  RUN_ALL_DIR,
+} from "../src/layout.ts"
+import { parseLegacyList, readLegacyLists, runAllChecks } from "./lists.ts"
 
 function root(lists: Readonly<Record<string, unknown>>): string {
   const dir = mkdtempSync(join(tmpdir(), "legacy-lists-"))
@@ -27,6 +33,7 @@ test("a list fills every field it leaves out with nothing", () => {
     stressArgs: {},
     pair: [],
     checks: [],
+    runAll: {},
     chaos: [],
     chaosActions: [],
     nested: [],
@@ -131,4 +138,78 @@ test("the four lists in the repository load and name every area", () => {
     lists.map((each) => each.area),
     [...AREAS],
   )
+})
+
+const check = (name: string) => `${RUN_ALL_DIR}/${name}.mjs`
+
+test("runAll places checks the list names, directly in the run-all folder", () => {
+  const parse = (value: unknown) =>
+    parseLegacyList(JSON.stringify({ area: "turns", ...(value as object) }), "x")
+  assert.deepEqual(parse({ checks: [check("a")], runAll: { [check("a")]: 3 } }).runAll, {
+    [check("a")]: 3,
+  })
+  assert.throws(
+    () => parse({ runAll: { [check("a")]: 1 } }),
+    /which checks does not list/,
+  )
+  assert.throws(
+    () =>
+      parse({
+        checks: [`${RUN_ALL_DIR}/lib/a.mjs`],
+        runAll: { [`${RUN_ALL_DIR}/lib/a.mjs`]: 1 },
+      }),
+    /not a check in/,
+  )
+  assert.throws(
+    () => parse({ checks: [check("a")], runAll: { [check("a")]: 0 } }),
+    /whole number/,
+  )
+  assert.throws(() => parse({ runAll: [] }), /runAll must map/)
+})
+
+test("run-all's checks come from every list, in their places", () => {
+  const lists = readLegacyLists(
+    root({
+      turns: { area: "turns", checks: [check("b")], runAll: { [check("b")]: 2 } },
+      desktop: {
+        area: "desktop",
+        checks: [check("a"), check("c")],
+        runAll: { [check("a")]: 1, [check("c")]: 3 },
+      },
+    }),
+  )
+  assert.deepEqual(runAllChecks(lists), ["a", "b", "c"])
+  assert.throws(
+    () =>
+      runAllChecks(
+        readLegacyLists(
+          root({
+            turns: { area: "turns", checks: [check("b")], runAll: { [check("b")]: 1 } },
+            desktop: {
+              area: "desktop",
+              checks: [check("a")],
+              runAll: { [check("a")]: 1 },
+            },
+          }),
+        ),
+      ),
+    /both at 1/,
+  )
+})
+
+test("every check run-all runs is an existing file on an old-place list", () => {
+  const listed = new Set(
+    [CENSUS_OLD_PLACES, ...AREAS.map(areaOldPlaces)].flatMap((path) =>
+      (JSON.parse(readFileSync(join(repoRoot, path), "utf8")) as { path: string }[]).map(
+        (place) => place.path,
+      ),
+    ),
+  )
+  const checks = runAllChecks(readLegacyLists(evalRoot))
+  assert.ok(checks.length > 0)
+  assert.ok(!checks.includes("workspace-load"))
+  for (const name of checks) {
+    assert.ok(existsSync(join(repoRoot, check(name))), check(name))
+    assert.ok(listed.has(check(name)), check(name))
+  }
 })

@@ -5,10 +5,20 @@ import type { ProfileName } from "./api.ts"
 import { evalRoot } from "./capabilities.ts"
 import { AREAS, type Area, isArea, isTier, TIERS, type Tier } from "./layout.ts"
 
+export const ENGINES = ["chromium", "webkit"] as const
+
+export type Engine = (typeof ENGINES)[number]
+
+export function isEngine(name: unknown): name is Engine {
+  return (ENGINES as readonly unknown[]).includes(name)
+}
+
+const KINDS = ["stories", "modelRuns"] as const
+
 export type TierPlan = {
   readonly profile: ProfileName
-  readonly only?: readonly ("stories" | "modelRuns")[]
-  readonly engines?: readonly ("chromium" | "webkit")[]
+  readonly only?: readonly (typeof KINDS)[number][]
+  readonly engines?: readonly Engine[]
   readonly shards?: number
 }
 
@@ -25,8 +35,11 @@ export type MatrixEntry = {
   readonly only: readonly string[]
   readonly engine: string | null
   readonly shard: string
-  readonly budgetMinutes: number | null
+  readonly budgetMinutes: number
+  readonly timeoutMinutes: number
 }
+
+export const EVAL_HEADROOM_MINUTES = 5
 
 const PROFILES: readonly ProfileName[] = ["quiet", "default", "brutal"]
 
@@ -47,11 +60,33 @@ export function parseAreaPlan(text: string, source: string): AreaPlan {
       throw new Error(
         `${source}: tier ${name} needs a profile (quiet, default or brutal)`,
       )
+    for (const key of Object.keys(plan))
+      if (!["profile", "only", "engines", "shards"].includes(key))
+        throw new Error(`${source}: tier ${name} has unknown field ${key}`)
+    if (
+      plan.only !== undefined &&
+      (!Array.isArray(plan.only) ||
+        !plan.only.every((kind) => (KINDS as readonly unknown[]).includes(kind)))
+    )
+      throw new Error(`${source}: tier ${name} only takes ${KINDS.join(", ")}`)
+    if (
+      plan.engines !== undefined &&
+      (!Array.isArray(plan.engines) || !plan.engines.every(isEngine))
+    )
+      throw new Error(`${source}: tier ${name} engines take ${ENGINES.join(", ")}`)
+    if (
+      plan.shards !== undefined &&
+      (!Number.isInteger(plan.shards) || (plan.shards as number) < 1)
+    )
+      throw new Error(`${source}: tier ${name} shards must be a whole number above 0`)
     parsed[name] = plan as TierPlan
   }
   for (const [name, minutes] of Object.entries(budgets))
-    if (!isTier(name) || typeof minutes !== "number")
+    if (!isTier(name) || typeof minutes !== "number" || !(minutes > 0))
       throw new Error(`${source}: budgetMinutes.${name} must be a tier and a number`)
+  for (const name of Object.keys(parsed))
+    if (!Object.hasOwn(budgets, name))
+      throw new Error(`${source}: tier ${name} needs budgetMinutes.${name}`)
   return {
     area: value.area,
     budgetMinutes: budgets as AreaPlan["budgetMinutes"],
@@ -82,6 +117,7 @@ export function matrix(
     if (!chosen) continue
     const shards = chosen.shards ?? 1
     const engines: readonly (string | null)[] = chosen.engines ?? [null]
+    const budgetMinutes = plan.budgetMinutes[tier] as number
     for (const engine of engines)
       for (let index = 1; index <= shards; index += 1)
         include.push({
@@ -91,7 +127,8 @@ export function matrix(
           only: chosen.only ?? [],
           engine,
           shard: `${index}/${shards}`,
-          budgetMinutes: plan.budgetMinutes[tier] ?? null,
+          budgetMinutes,
+          timeoutMinutes: budgetMinutes + EVAL_HEADROOM_MINUTES,
         })
   }
   return { include }

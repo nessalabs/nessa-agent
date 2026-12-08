@@ -1,9 +1,9 @@
 import { randomInt } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
-import { basename, join, relative, resolve, sep } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
-import type { Check, CheckResult, ProfileName, TaggedCase, Tier } from "./api.ts"
+import type { Area, Check, CheckResult, ProfileName, TaggedCase, Tier } from "./api.ts"
 import { chaos } from "./chaos.ts"
 import {
   detect,
@@ -15,9 +15,12 @@ import {
 } from "./capabilities.ts"
 import { junit, passedOnRetry } from "./junit.ts"
 import { TIERS } from "./layout.ts"
-import { runModel } from "./model-run.ts"
+import { runModel, type ModelRunCase } from "./model-run.ts"
+import { systemProcesses } from "./process.ts"
+import { changedFiles, NOT_CHANGED, readReaches, selectAreas } from "./reach.ts"
 import { runStory, type StartWorld } from "./story.ts"
-import { readAreaPlan } from "./tiers.ts"
+import { type Engine, ENGINES, isEngine, readAreaPlan } from "./tiers.ts"
+import { readWorkspace } from "../../../scripts/ci-plan.mjs"
 import { realTimer } from "./time.ts"
 import { impliedNeeds, startWorld, stopWorldsOnInterrupt } from "./world.ts"
 
@@ -28,6 +31,8 @@ export type RunOptions = {
   readonly shard: { readonly index: number; readonly count: number }
   readonly retries: number
   readonly profile: ProfileName | undefined
+  readonly engine: Engine | undefined
+  readonly changedFrom: string | undefined
   readonly out: string
 }
 
@@ -62,6 +67,8 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
       shard: { type: "string" },
       retries: { type: "string" },
       profile: { type: "string" },
+      engine: { type: "string" },
+      "changed-from": { type: "string" },
       out: { type: "string" },
     },
     strict: true,
@@ -72,6 +79,12 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
   const profile = values.profile
   if (profile !== undefined && !PROFILES.includes(profile as ProfileName))
     throw new Error(`unknown profile ${profile}`)
+  const engine = values.engine
+  if (engine !== undefined && !isEngine(engine))
+    throw new Error(`--engine takes ${ENGINES.join(" or ")}, not ${engine}`)
+  const changedFrom = values["changed-from"]
+  if (changedFrom !== undefined && changedFrom.trim() === "")
+    throw new Error("--changed-from takes a git ref")
   const seed = values.seed === undefined ? randomInt(1, 2 ** 31) : Number(values.seed)
   if (!Number.isSafeInteger(seed))
     throw new Error(`--seed takes an integer, not ${values.seed}`)
@@ -85,6 +98,8 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
     shard: values.shard === undefined ? { index: 1, count: 1 } : parseShard(values.shard),
     retries,
     profile: profile as ProfileName | undefined,
+    engine,
+    changedFrom,
     out: resolve(values.out ?? join(repoRoot, "target/eval")),
   }
 }
@@ -117,22 +132,24 @@ export async function load(file: CheckFile): Promise<LoadedCheck> {
   return { ...file, check: module.default }
 }
 
-export function matchesOnly(
-  entry: LoadedCheck,
-  only: readonly string[],
-  root: string = repoRoot,
-): boolean {
+export function matchesOnly(entry: LoadedCheck, only: readonly string[]): boolean {
   if (only.length === 0) return true
   const rules: readonly string[] =
     entry.check.kind === "story" ? [entry.check.rule] : entry.check.rules
-  const path = relative(root, entry.path).split(sep).join("/")
   return only.some(
     (filter) =>
-      filter === entry.area ||
-      rules.includes(filter) ||
-      path.includes(filter) ||
-      basename(entry.path) === filter,
+      filter === entry.area || rules.includes(filter) || basename(entry.path) === filter,
   )
+}
+
+function needsOf(check: Check) {
+  return impliedNeeds({ ...check.world, needs: check.needs })
+}
+
+export function runsOnEngine(check: Check, engine: Engine | undefined): boolean {
+  if (engine === undefined) return true
+  const windows = needsOf(check).filter((need) => need.startsWith("world.window."))
+  return windows.length === 0 || windows.includes(`world.window.${engine}`)
 }
 
 export function inShard<T>(
@@ -142,17 +159,24 @@ export function inShard<T>(
   return items.filter((_, position) => position % shard.count === shard.index - 1)
 }
 
-type Planned = LoadedCheck & { readonly profile: ProfileName }
+export type Planned = LoadedCheck & {
+  readonly profile: ProfileName
+  readonly budgetMinutes?: number
+  readonly unreached?: string
+}
 
 export function plan(
   entries: readonly LoadedCheck[],
   options: RunOptions,
   root: string = evalRoot,
+  selected?: ReadonlyMap<Area, string>,
 ): readonly Planned[] {
   const chosen: Planned[] = []
   for (const entry of entries) {
     if (!matchesOnly(entry, options.only)) continue
+    if (!runsOnEngine(entry.check, options.engine)) continue
     let profile: ProfileName = options.profile ?? "quiet"
+    let budgetMinutes: number | undefined
     if (options.tier !== undefined) {
       const area = readAreaPlan(join(root, entry.area, "ci.json"))
       const tier = area?.tiers[options.tier]
@@ -160,10 +184,18 @@ export function plan(
       const kind = entry.check.kind === "story" ? "stories" : "modelRuns"
       if (tier.only && !tier.only.includes(kind)) continue
       profile = options.profile ?? tier.profile
+      budgetMinutes = area?.budgetMinutes[options.tier]
     } else if (options.profile === undefined && entry.check.kind === "modelRun") {
       profile = "default"
     }
-    chosen.push({ ...entry, profile })
+    const unreached =
+      selected === undefined || selected.has(entry.area as Area) ? undefined : NOT_CHANGED
+    chosen.push({
+      ...entry,
+      profile,
+      ...(budgetMinutes === undefined ? {} : { budgetMinutes }),
+      ...(unreached === undefined ? {} : { unreached }),
+    })
   }
   return inShard(chosen, options.shard)
 }
@@ -201,35 +233,117 @@ const onRetry = (result: CheckResult, failedBefore: boolean): CheckResult =>
 const caseKey = (entry: { readonly rule: string; readonly scenario: string }) =>
   `${entry.rule}|${entry.scenario}`
 
+export function finalCases(
+  last: readonly ModelRunCase[],
+  earlier: readonly (readonly ModelRunCase[])[],
+): readonly ModelRunCase[] {
+  const failedBefore = new Map<string, ModelRunCase>()
+  for (const attempt of earlier)
+    for (const each of attempt)
+      if (each.result.status === "failed") failedBefore.set(caseKey(each), each)
+  const seen = new Set(last.map(caseKey))
+  const absent = [...failedBefore].filter(([key]) => !seen.has(key))
+  return [
+    ...last.map((each) => ({
+      ...each,
+      result: onRetry(each.result, failedBefore.has(caseKey(each))),
+    })),
+    ...absent.map(([, each]) => {
+      const before = each.result.status === "failed" ? each.result : undefined
+      return {
+        ...each,
+        result: {
+          status: "failed" as const,
+          message: `failed on an earlier attempt and was not reached on the last: ${before?.message ?? ""}`,
+          ...(before?.detail === undefined ? {} : { detail: before.detail }),
+        },
+      }
+    }),
+  ]
+}
+
+function everyCase(check: Check, result: CheckResult) {
+  if (check.kind === "story")
+    return [
+      {
+        rule: check.rule,
+        kind: "test" as const,
+        scenario: check.scenario,
+        title: check.title,
+        result,
+      },
+    ]
+  return [...check.invariants, ...check.atEnd].map((invariant) => ({
+    rule: invariant.rule,
+    kind: "property" as const,
+    scenario: invariant.name,
+    title: `${invariant.name} (model run ${check.name})`,
+    result,
+  }))
+}
+
+function overBudget(entry: Planned, spentSeconds: number): CheckResult | undefined {
+  if (entry.budgetMinutes === undefined || spentSeconds < entry.budgetMinutes * 60)
+    return undefined
+  return {
+    status: "failed",
+    message: `over budget: ${entry.area} had used ${(spentSeconds / 60).toFixed(1)} of its ${entry.budgetMinutes} minutes before this check started`,
+  }
+}
+
 export async function runChecks(
   planned: readonly Planned[],
   options: RunOptions,
   dependencies: RunDependencies,
 ): Promise<readonly TaggedCase[]> {
   const cases: TaggedCase[] = []
+  const areaStarted = new Map<string, number>()
   for (const entry of planned) {
-    const started = dependencies.seconds()
     const { suite, classname } = suiteOf(entry)
     const check = entry.check
-    const needs = impliedNeeds({ ...check.world, needs: check.needs })
-    const absent = missing(needs, dependencies.present)
+    const tagged = (seconds: number) => (each: ReturnType<typeof everyCase>[number]) => ({
+      suite,
+      classname,
+      seconds,
+      ...each,
+    })
+    if (entry.unreached !== undefined) {
+      cases.push(
+        ...everyCase(check, {
+          status: "notReached",
+          missing: [],
+          reason: entry.unreached,
+        }).map(tagged(0)),
+      )
+      continue
+    }
+    const started = dependencies.seconds()
+    if (!areaStarted.has(entry.area)) areaStarted.set(entry.area, started)
+    const over = overBudget(entry, started - (areaStarted.get(entry.area) as number))
+    if (over) {
+      cases.push(...everyCase(check, over).map(tagged(0)))
+      continue
+    }
+    const absent = missing(needsOf(check), dependencies.present)
+    if (absent.length > 0) {
+      cases.push(
+        ...everyCase(check, { status: "notReached", missing: absent }).map(
+          tagged(dependencies.seconds() - started),
+        ),
+      )
+      continue
+    }
     const run = {
       chaos: chaos.named(entry.profile),
       seed: options.seed,
       start: dependencies.start,
     }
     if (check.kind === "story") {
-      const { value, earlier } =
-        absent.length > 0
-          ? {
-              value: { status: "notReached", missing: absent } as CheckResult,
-              earlier: [],
-            }
-          : await withRetries(
-              options.retries,
-              () => runStory(check, run),
-              (result) => result.status === "failed",
-            )
+      const { value, earlier } = await withRetries(
+        options.retries,
+        () => runStory(check, run),
+        (result) => result.status === "failed",
+      )
       cases.push({
         suite,
         classname,
@@ -242,37 +356,15 @@ export async function runChecks(
       })
       continue
     }
-    const { value, earlier } =
-      absent.length > 0
-        ? {
-            value: [...check.invariants, ...check.atEnd].map((invariant) => ({
-              rule: invariant.rule,
-              scenario: invariant.name,
-              title: `${invariant.name} (model run ${check.name})`,
-              result: { status: "notReached", missing: absent } as CheckResult,
-            })),
-            earlier: [],
-          }
-        : await withRetries(
-            options.retries,
-            () => runModel(check, run),
-            (results) => results.some((entry) => entry.result.status === "failed"),
-          )
-    const seconds = (dependencies.seconds() - started) / Math.max(1, value.length)
-    const failedBefore = new Set(
-      earlier.flatMap((attempt) =>
-        attempt.filter((each) => each.result.status === "failed").map(caseKey),
-      ),
+    const { value, earlier } = await withRetries(
+      options.retries,
+      () => runModel(check, run),
+      (results) => results.some((each) => each.result.status === "failed"),
     )
-    for (const outcome of value)
-      cases.push({
-        suite,
-        classname,
-        kind: "property",
-        seconds,
-        ...outcome,
-        result: onRetry(outcome.result, failedBefore.has(caseKey(outcome))),
-      })
+    const outcomes = finalCases(value, earlier)
+    const seconds = (dependencies.seconds() - started) / Math.max(1, outcomes.length)
+    for (const outcome of outcomes)
+      cases.push({ suite, classname, kind: "property", seconds, ...outcome })
   }
   return cases
 }
@@ -283,13 +375,36 @@ export function summary(cases: readonly TaggedCase[]): string {
   return `eval: ${cases.length} cases, ${count("passed")} passed, ${count("failed")} failed, ${count("notReached")} not reached, ${count("unknown")} unknown`
 }
 
+function areasChanged(ref: string): ReadonlyMap<Area, string> {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  )
+  const changed = changedFiles(systemProcesses(), {
+    ref,
+    root: repoRoot,
+    env,
+    tag: `eval-changed-${process.pid}`,
+  })
+  const selected = selectAreas(readReaches(evalRoot), changed, readWorkspace(repoRoot))
+  for (const [area, why] of selected)
+    process.stderr.write(`eval: ${area} reached: ${why}\n`)
+  process.stderr.write(
+    `eval: ${changed.length} files changed from ${ref}, ${selected.size} areas reached\n`,
+  )
+  return selected
+}
+
 export async function main(argv: readonly string[]): Promise<number> {
   const options = parseRunArgs(argv)
   const timer = realTimer()
   const release = stopWorldsOnInterrupt()
   try {
     const loaded = await Promise.all(discover().map(load))
-    const planned = plan(loaded, options)
+    const selected =
+      options.changedFrom === undefined ? undefined : areasChanged(options.changedFrom)
+    const planned = plan(loaded, options, evalRoot, selected)
     process.stderr.write(`eval: seed ${options.seed}, ${planned.length} checks\n`)
     const cases = await runChecks(planned, options, {
       present: detect(systemCapabilityEnv()),
@@ -308,7 +423,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         entry.result.status === "failed"
           ? `: ${entry.result.message}${entry.result.detail ? `\n${entry.result.detail}` : ""}`
           : entry.result.status === "notReached"
-            ? `: ${entry.result.missing.join(", ")}`
+            ? `: ${entry.result.reason ?? entry.result.missing.join(", ")}`
             : ""
       process.stdout.write(
         `${status} [${entry.rule}|${entry.kind}|${entry.scenario}] ${entry.title}${why}\n`,

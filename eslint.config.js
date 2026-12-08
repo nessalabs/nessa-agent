@@ -117,6 +117,13 @@ export default tseslint.config(
           })),
         },
       ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression[source.value=/^(?:node:)?child_process$/]",
+          message: "Start processes through verification/eval/src/process.ts.",
+        },
+      ],
     },
   },
   {
