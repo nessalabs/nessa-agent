@@ -241,8 +241,9 @@ fn escape(rest: &str) -> (char, usize) {
     }
     if first == 'u' && rest[1..].starts_with('{') {
         if let Some(close) = rest.find('}') {
-            if let Some(decoded) = u32::from_str_radix(&rest[2..close], 16)
-                .ok()
+            if let Some(decoded) = rest
+                .get(2..close)
+                .and_then(|digits| u32::from_str_radix(digits, 16).ok())
                 .and_then(char::from_u32)
             {
                 return (decoded, close + 1);

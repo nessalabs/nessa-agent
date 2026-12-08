@@ -494,6 +494,9 @@ export const FOLDER_POINTERS = {
     "verification/desktop/scripts/lib",
   ],
   "verification/desktop/scripts/scripted-e2e.mjs": ["verification/desktop/scripts"],
+  "verification/eval/rule-coverage/stress-junit.mjs": [
+    "verification/desktop/scripts/stress-steps",
+  ],
   "verification/eval/src/layout.ts": [
     "verification/desktop/scripts",
     "verification/desktop/scripts/chaos-actions",
