@@ -108,6 +108,8 @@ export type ProcessSpec = {
   readonly graceMs?: number
   readonly startTimeoutMs?: number
   readonly acknowledges?: boolean
+  readonly plannedCodes?: readonly number[]
+  readonly holdStdin?: boolean
   leaves?(): readonly number[]
   ready(child: ChildProcessHandle, abort: AbortSignal): Promise<void>
 }
@@ -136,7 +138,7 @@ export type PreparedHarness = {
 }
 
 export type HarnessVariant = {
-  readonly name: "local" | "pair" | "hosted" | "cells" | "sandbox"
+  readonly name: "local" | "postgres" | "pair" | "hosted" | "cells" | "sandbox"
   readonly provides: readonly Capability[]
   readonly capabilities: HarnessCapabilities
   prepare(context: ProcessContext): Promise<PreparedHarness>

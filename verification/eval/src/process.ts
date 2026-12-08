@@ -1,8 +1,9 @@
 import { spawn, spawnSync } from "node:child_process"
-import { readdirSync, readFileSync, readlinkSync } from "node:fs"
+import { appendFileSync, readdirSync, readFileSync, readlinkSync } from "node:fs"
 import type { ChildProcessHandle, ExitStatus, RunResult } from "./api.ts"
 
 export const WORLD_TAG = "NESSA_EVAL_WORLD"
+export const EVAL_LOG_VARIABLE = "NESSA_EVAL_LOG"
 
 export type SpawnRequest = {
   readonly command: string
@@ -10,6 +11,7 @@ export type SpawnRequest = {
   readonly env: Readonly<Record<string, string>>
   readonly cwd?: string
   readonly tag: string
+  readonly holdStdin?: boolean
 }
 
 export type TaggedProcess = {
@@ -179,15 +181,20 @@ function macLeft(entry: string, root: string | undefined): readonly TaggedProces
 export function systemProcesses(): ProcessPort {
   return {
     spawn(request) {
+      const env: Record<string, string> = { ...request.env, [WORLD_TAG]: request.tag }
+      const logFile = env[EVAL_LOG_VARIABLE]
+      delete env[EVAL_LOG_VARIABLE]
       const child = spawn(request.command, [...request.args], {
         cwd: request.cwd,
-        env: { ...request.env, [WORLD_TAG]: request.tag },
+        env,
         detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: [request.holdStdin ? "pipe" : "ignore", "pipe", "pipe"],
       })
+      child.once("exit", () => child.stdin?.destroy())
       let text = ""
       const keep = (chunk: Buffer) => {
         text = (text + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
+        if (logFile !== undefined) appendFileSync(logFile, chunk)
       }
       child.stdout?.on("data", keep)
       child.stderr?.on("data", keep)

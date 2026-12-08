@@ -19,6 +19,7 @@ diagramLinks:
   FaultProxy: "tooling-fault-proxy"
   PersonClients: "tooling-person-clients"
   ShrinkLoop: "tooling-shrink-loop"
+  EvalPair: "tooling-eval-pair"
 ---
 
 # Build and release tooling
@@ -43,6 +44,7 @@ flowchart TB
     FaultProxy["Fault proxy"]
     PersonClients["Eval person clients"]
     ShrinkLoop["Eval shrink loop"]
+    EvalPair["Eval pair"]
 ```
 
 ## Browse this area
@@ -57,6 +59,7 @@ flowchart TB
 - [Fault proxy](fault-proxy.md)
 - [Eval person clients](person-clients.md)
 - [Eval shrink loop](shrink-loop.md)
+- [Eval pair](eval-pair.md)
 
 ## Model coverage
 
