@@ -86,7 +86,7 @@ impl HttpExchange for ReqwestExchange {
                 .map_err(|_| HttpFailure::Unreachable)?;
             headers.append(name, value);
         }
-        let response = match tokio::time::timeout(
+        let response = match nessa_timer::clock::timeout(
             self.header_timeout,
             self.client
                 .request(method, &request.url)
@@ -224,7 +224,7 @@ mod tests {
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n")
                 .await
                 .unwrap();
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            nessa_timer::clock::sleep(Duration::from_millis(400)).await;
             socket.write_all(b"{}").await.unwrap();
         });
         let exchange = ReqwestExchange::bounded(Duration::from_millis(150)).expect("client");

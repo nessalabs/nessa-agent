@@ -20,5 +20,4 @@ pub use https::isolated_post;
 /// The in-memory recipient CA the HTTPS and product delivery tests share.
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../../tests/infrastructure/fixtures/tls.rs"]
-#[allow(clippy::disallowed_methods)] // a test certificate is dated by the real clock
 pub mod tls_fixture;

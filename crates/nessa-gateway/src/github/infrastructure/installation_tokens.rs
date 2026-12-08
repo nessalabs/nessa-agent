@@ -5,9 +5,9 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use base64::Engine;
+use nessa_timer::clock::Instant;
 use ring::rand::SystemRandom;
 use ring::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
-use tokio::time::Instant;
 
 use crate::github::application::{
     wall_ms, AppApiFailure, AppPrivateKey, GithubAppApi, GithubAppRegistry,

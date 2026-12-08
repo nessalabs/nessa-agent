@@ -157,7 +157,7 @@ async fn copy(restore: &Restore<'_>) -> Copied {
 }
 
 async fn recorded(audit: &dyn AuditSink, event: &AuditEvent) -> Result<(), String> {
-    match tokio::time::timeout(AUDIT_WAIT, audit.record(event)).await {
+    match nessa_timer::clock::timeout(AUDIT_WAIT, audit.record(event)).await {
         Ok(Ok(())) => Ok(()),
         Ok(Err(error)) => Err(error.to_string()),
         Err(_) => Err("the audit store did not answer in time".to_owned()),

@@ -161,7 +161,7 @@ pub(super) async fn finish_recorders(
     futures_util::future::join_all(recorders.into_iter().map(|recorder| async move {
         let what = recorder.what;
         let _ = recorder.stop.send(());
-        match tokio::time::timeout_at(deadline, recorder.task).await {
+        match nessa_timer::clock::timeout_at(deadline, recorder.task).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::error!(%error, what, "an MCP App recorder failed"),
             Err(_) => tracing::warn!(

@@ -143,7 +143,7 @@ impl IssueNotes {
         let mut swept = nessa_timer::clock::now();
         loop {
             let busy = self.pass().await >= BATCH;
-            if swept.elapsed() >= SWEEP_EVERY {
+            if nessa_timer::clock::now() - swept >= SWEEP_EVERY {
                 self.sweep_left().await;
                 swept = nessa_timer::clock::now();
             }

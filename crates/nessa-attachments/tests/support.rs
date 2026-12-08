@@ -197,7 +197,7 @@ fn record_conversation(record: &AttachmentAuditRecord) -> ConversationId {
 /// Times one sink call, including the drop that ends a deadline.
 struct AttemptSpan<'a> {
     audit: &'a RecordingAudit,
-    started: tokio::time::Instant,
+    started: nessa_timer::clock::Instant,
 }
 impl Drop for AttemptSpan<'_> {
     fn drop(&mut self) {
@@ -205,7 +205,7 @@ impl Drop for AttemptSpan<'_> {
             .durations
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .push(self.started.elapsed());
+            .push(nessa_timer::clock::now() - self.started);
         self.audit.dropped.notify_one();
     }
 }
@@ -222,7 +222,7 @@ impl AttachmentAudit for RecordingAudit {
                 .push(conversation_id);
             let _span = AttemptSpan {
                 audit: self,
-                started: tokio::time::Instant::now(),
+                started: nessa_timer::clock::now(),
             };
             let attempt = self.attempts.fetch_add(1, Ordering::SeqCst);
             self.counted.notify_one();

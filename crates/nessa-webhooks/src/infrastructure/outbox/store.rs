@@ -27,6 +27,7 @@ use nessa_local_database::{
     Schema,
 };
 use nessa_local_storage::{OpenMode, PrivateTempFile};
+use nessa_timer::clock::Instant;
 #[cfg(any(test, feature = "test-support"))]
 use std::sync::Condvar;
 use std::{
@@ -34,10 +35,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
-use tokio::{
-    sync::{Notify, Semaphore},
-    time::Instant,
-};
+use tokio::sync::{Notify, Semaphore};
 use uuid::Uuid;
 
 pub(super) struct Owner {

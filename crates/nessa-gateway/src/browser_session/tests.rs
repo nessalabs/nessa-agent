@@ -625,7 +625,7 @@ async fn websocket_rejects_disallowed_origin_before_reading_session_store() {
     );
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut response = [0_u8; 512];
-    let count = tokio::time::timeout(
+    let count = nessa_timer::clock::timeout(
         std::time::Duration::from_secs(1),
         stream.read(&mut response),
     )
@@ -872,7 +872,7 @@ impl SessionStore for GatedStore {
 }
 
 async fn wait_for_removal(store: &GatedStore, reason: RemovalReason) {
-    tokio::time::timeout(std::time::Duration::from_secs(1), async {
+    nessa_timer::clock::timeout(std::time::Duration::from_secs(1), async {
         loop {
             if store.removals.lock().unwrap().contains(&reason) {
                 break;
@@ -1154,7 +1154,7 @@ async fn check_returns_service_unavailable_when_admission_or_deadline_is_exhaust
         with_cookie(cookie),
     ));
     assert_eq!(
-        tokio::time::timeout(
+        nessa_timer::clock::timeout(
             std::time::Duration::from_millis(50),
             entrypoint::check(State(state.clone()), with_cookie(cookie)),
         )

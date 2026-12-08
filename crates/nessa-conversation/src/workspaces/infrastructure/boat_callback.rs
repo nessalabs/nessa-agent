@@ -89,7 +89,7 @@ async fn answer(
     mut stream: TcpStream,
     arrivals: mpsc::Sender<(CallbackQuery, oneshot::Sender<CallbackPage>)>,
 ) -> std::io::Result<()> {
-    let target = match tokio::time::timeout(HEAD_DEADLINE, read_target(&mut stream)).await {
+    let target = match nessa_timer::clock::timeout(HEAD_DEADLINE, read_target(&mut stream)).await {
         Ok(Ok(Some(target))) => target,
         _ => return write(&mut stream, "400 Bad Request", "").await,
     };
@@ -100,7 +100,7 @@ async fn answer(
     if arrivals.send((query, reply)).await.is_err() {
         return write(&mut stream, "410 Gone", &html(CallbackPage::Failed)).await;
     }
-    let page = tokio::time::timeout(PAGE_DEADLINE, page)
+    let page = nessa_timer::clock::timeout(PAGE_DEADLINE, page)
         .await
         .ok()
         .and_then(Result::ok)

@@ -263,7 +263,7 @@ impl Provider for Agent37Provider {
             .map_err(failure)?;
         // What follows the VM being ready is bounded by what is left; a
         // ready VM left unconnected sleeps once idle.
-        tokio::time::timeout_at(deadline, self.attach(account, thread, vm))
+        nessa_timer::clock::timeout_at(deadline, self.attach(account, thread, vm))
             .await
             .map_err(|_| Failure::Provider)?
     }
