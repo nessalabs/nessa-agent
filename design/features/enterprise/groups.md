@@ -25,20 +25,28 @@ Source: [Change an organization's groups](../../../docs/state/services/auth/auth
 Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 
 - "The policy checks the actor is in the owner the work leaves and the one it
-  goes to" (Give to a group row).
+  goes to" and "`owner.transfer` of one conversation is refused
+  `invalid_request` [...] for a person's Conversations coordinator, which never
+  leaves its person" (Give to a group row).
 
 ## Observations and assumptions
 
 - Each person in a story signs in with their own credential (the eval
   core's people). A local gateway takes no admin other than its owner, so two
-  admins need a hosted world; until then two edits from the owner's one
-  client, sent together from the same revision, hold the same rule.
+  admins need a hosted world; until then two edits sent together from the same
+  revision by the owner's client and the window's own client, on two sockets,
+  hold the same rule.
 - A person in a team is offered that team as an owner of new work
   (`channels.ownerChoices`); that offer is how the person sees the change.
 - A group owns work once a member makes a channel owned by it; the story
   world runs a mock Codex so the gateway has a conversation service.
-- The owner of the organization is not in the team, so moving a team's
-  channel to the owner is a move to an owner the actor is not in.
+- Ada is not the organization's owner and not in a second group, so moving
+  the team's channel to either is a move to an owner ada is not in; moving it
+  to ada herself, from the same team, is the control that the leaving side
+  was allowed.
+- An ordinary conversation of ada's moved to the team is the control for the
+  coordinator: the same request shape is saved, and the team then owns work
+  until it is moved back.
 - A person's Conversations coordinator is a conversation in their own default
   channel; it is started before the move is asked so the refusal is about the
   move, not a missing conversation.
@@ -57,7 +65,7 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - **GROUP-004**: A group that owns a channel is refused `group_owns_resources` and stays listed; once a person in it takes the channel, the channel is theirs and the group is deleted.
   Required scenarios: owns-work-kept
   Tier: pr
-- **GROUP-005**: A person moves a group's channel only to an owner they are in (another person is refused `forbidden`, and the channel stays the group's), and their own Conversations coordinator is never given to a group (`invalid_request`).
+- **GROUP-005**: A person moves a group's channel only to an owner they are in (another person or a group they are not in is refused `forbidden`, and the channel stays the group's), and their own Conversations coordinator is never given to a group (`invalid_request`) while an ordinary conversation of theirs is.
   Required scenarios: given-only-within, own-coordinator-kept
   Tier: pr
 
@@ -65,7 +73,9 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 
 - [x] `eval` `verification/eval/enterprise/stories/groups-*.ts` replace the
   stress steps `groups` and `groupDelete`, both deleted with receipts in
-  `verification/eval/enterprise/replaced.json`.
+  `verification/eval/enterprise/replaced.json`. The window's own client
+  (`person.app()`) races the owner's in `two-edits-one-revision` and puts its
+  person in a group in `admin-puts-self-in`, as `groups` did.
 - [ ] `eval` `groupRemoval`, `groupChannel` and `groupAsk` move in next.
 
 ## Verification

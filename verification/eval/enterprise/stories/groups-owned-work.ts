@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, nessaClient, person, story } from "../../src/index.ts"
 import { refused } from "../refusal.ts"
-import { teamChannel, teamWithAda } from "../team-work.ts"
+import { teamChannel, teamWith } from "../team-work.ts"
 
 export default story(
   {
@@ -18,7 +18,7 @@ export default story(
     const { groupRefusal } = await nessaClient()
     const owner = await people.owner.client()
     const ada = await people.ada.client()
-    const { before, groupId } = await teamWithAda(owner, people.ada.membershipId)
+    const { before, groupId } = await teamWith(owner, people.ada.membershipId)
     const made = await teamChannel(ada, agents.codex, groupId, `owned-${seed}`)
     const owning = await owner.groups.list()
     assert.equal(

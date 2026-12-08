@@ -13,13 +13,14 @@ export default story(
   async ({ people }) => {
     const { groupRefusal, NessaRpcError } = await nessaClient()
     const owner = await people.owner.client()
+    const window = await people.owner.app()
     const before = await owner.groups.list()
-    const root = before.groups.find((group) => group.parentId === null)
-    assert.ok(root, "the organization's groups have a root")
+    const [root] = before.groups
+    assert.ok(root && root.parentId === null, "the groups are listed root first")
     const team = await owner.groups.create(before.revision, root.id, "team")
     const renames = await Promise.allSettled([
       owner.groups.rename(team.revision, team.groupId, "first"),
-      owner.groups.rename(team.revision, team.groupId, "second"),
+      window.groups.rename(team.revision, team.groupId, "second"),
     ])
     const saved = renames.flatMap((each) =>
       each.status === "fulfilled" ? [each.value] : [],

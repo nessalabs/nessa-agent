@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
 import type { AgentHandle, PersonClient } from "../src/index.ts"
 
-export async function teamWithAda(owner: PersonClient, membershipId: string | undefined) {
+export async function teamWith(owner: PersonClient, membershipId: string | undefined) {
   assert.ok(membershipId, "a member has a membership")
   const before = await owner.groups.list()
   const root = before.groups.find((group) => group.parentId === null)
   assert.ok(root, "the organization's groups have a root")
   const team = await owner.groups.create(before.revision, root.id, "team")
   await owner.groups.addMember(team.revision, team.groupId, membershipId)
-  return { before, groupId: team.groupId }
+  return { before, groupId: team.groupId, rootId: root.id }
 }
 
 export async function teamChannel(
