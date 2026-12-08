@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs"
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { after, describe, test } from "node:test"
@@ -31,6 +38,7 @@ import {
   writeReceipts,
   type LoadedCheck,
   type Planned,
+  SHRINK_MINUTES,
 } from "./run.ts"
 import { lateStops, runStory, story, type StartWorld } from "./story.ts"
 import { waitFor } from "./wait.ts"
@@ -471,6 +479,124 @@ describe("runner", () => {
       const [again] = await runChecks(entry(flaky()), retried, dependencies)
       assert.deepEqual(again.result, { status: "passed", retried: true })
       assert.ok(isRetriedPass(again.result))
+    },
+  )
+
+  test(
+    "a model run that fails on every attempt is shrunk once, after the last, and its story is written under out/shrunk",
+    { skip: worldless },
+    async () => {
+      let starts = 0
+      const counting: StartWorld = (options) => {
+        starts += 1
+        return start(options)
+      }
+      let poked = false
+      const run = modelRun({
+        name: "always-broken",
+        rules: ["EVAL-005", "EVAL-006"],
+        needs: [],
+        actions: [
+          {
+            name: "poke",
+            run: async () => {
+              poked = true
+              return { reached: [{ rule: "EVAL-005", scenario: "poked" }] }
+            },
+          },
+        ],
+        invariants: [
+          {
+            name: "steady",
+            rule: "EVAL-006",
+            records: [],
+            faults: [],
+            control: planted("steady-control"),
+            check: (snapshot) => caught(snapshot) ?? { holds: true },
+          },
+          {
+            name: "loose",
+            rule: "EVAL-006",
+            records: [],
+            faults: [],
+            control: planted("loose-control"),
+            check: () => ({ holds: true }),
+          },
+          {
+            name: "never-poked",
+            rule: "EVAL-005",
+            records: [],
+            faults: [],
+            control: planted("never-poked-control"),
+            check: (snapshot) => {
+              const planting = caught(snapshot)
+              if (planting) return planting
+              const verdict = poked
+                ? { holds: false as const, why: "poked" }
+                : { holds: true as const }
+              poked = false
+              return verdict
+            },
+          },
+        ],
+        envelope: { faults: [] },
+        steps: 1,
+      })
+      const out = mkdtempSync(join(root, "out-"))
+      const args = parseRunArgs(["--seed", "1", "--retries", "2", "--out", out])
+      const cases = await runChecks(
+        [{ area: "turns", path: join(root, "m.ts"), check: run, profile: "quiet" }],
+        args,
+        {
+          late: lateStops(),
+          absence: absentFrom([]),
+          start: counting,
+          seconds: () => 0,
+          sleep,
+        },
+      )
+      const detail = (scenario: string) => {
+        const result = cases.find((entry) => entry.scenario === scenario)?.result
+        return result?.status === "failed" ? (result.detail ?? "") : ""
+      }
+      assert.equal(starts, 3 + 3)
+      for (const scenario of ["never-poked", "poked"])
+        assert.equal(
+          detail(scenario).match(/shrunk to 1 of 1 steps \(no single step can go\)/g)
+            ?.length,
+          1,
+        )
+      assert.deepEqual(cases.find((entry) => entry.scenario === "steady")?.result, {
+        status: "passed",
+      })
+      assert.match(detail("loose"), /^(?![\s\S]*shrunk)/)
+      assert.equal(
+        cases.find((entry) => entry.scenario === "loose")?.result.status,
+        "failed",
+      )
+      assert.deepEqual(readdirSync(join(out, "shrunk")), [
+        "always-broken-never-poked-1.ts",
+      ])
+      starts = 0
+      const capped = mkdtempSync(join(root, "out-"))
+      const again = await runChecks(
+        [{ area: "turns", path: join(root, "m.ts"), check: run, profile: "quiet" }],
+        parseRunArgs(["--seed", "1", "--out", capped]),
+        {
+          late: lateStops(),
+          absence: absentFrom([]),
+          start: counting,
+          seconds: () => 0,
+          sleep: (ms, signal) =>
+            ms === SHRINK_MINUTES * 60 * 1000 ? Promise.resolve() : sleep(ms, signal),
+        },
+      )
+      const stopped = again.find((entry) => entry.scenario === "never-poked")?.result
+      assert.match(
+        stopped?.status === "failed" ? (stopped.detail ?? "") : "",
+        /not shrunk: stopped after [01] replays of the recorded trace, so no story was written/,
+      )
+      assert.ok(starts <= 2)
     },
   )
 

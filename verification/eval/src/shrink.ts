@@ -10,6 +10,7 @@ export type Shrunk<S> = {
   readonly steps: readonly S[]
   readonly reruns: number
   readonly settled: boolean
+  readonly reproduced: boolean
 }
 
 function without<S>(steps: readonly S[], from: number, size: number): readonly S[] {
@@ -24,20 +25,32 @@ export async function shrink<S>(
   let best = original
   let spent = 0
   const out = () => spent >= limits.reruns || limits.abort?.aborted === true
-  const done = (settled: boolean): Shrunk<S> => ({ steps: best, reruns: spent, settled })
+  let reproduced = false
+  const done = (settled: boolean): Shrunk<S> => ({
+    steps: best,
+    reruns: spent,
+    settled,
+    reproduced,
+  })
+  const tryAll = async (candidate: readonly S[]): Promise<boolean | undefined> => {
+    for (let tried = 0; tried < limits.tries; tried += 1) {
+      if (out()) return undefined
+      spent += 1
+      if ((await rerun(candidate)) === "reproduced") return true
+    }
+    return false
+  }
+  if ((await tryAll(best)) !== true) return done(false)
+  reproduced = true
   let size = Math.max(1, Math.ceil(best.length / 2))
   for (;;) {
     let kept = false
     let from = 0
     while (from < best.length) {
       const candidate = without(best, from, size)
-      let reproduced = false
-      for (let tried = 0; tried < limits.tries && !reproduced; tried += 1) {
-        if (out()) return done(false)
-        spent += 1
-        reproduced = (await rerun(candidate)) === "reproduced"
-      }
-      if (reproduced) {
+      const held = await tryAll(candidate)
+      if (held === undefined) return done(false)
+      if (held) {
         best = candidate
         kept = true
       } else from += size

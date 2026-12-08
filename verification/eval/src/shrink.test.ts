@@ -32,7 +32,22 @@ describe("shrinking a failing trace", () => {
     const { rerun, seen } = failsWith(["b", "g"])
     const shrunk = await shrink(steps, rerun, { reruns: 200, tries: 3 })
     for (const step of ["b", "g"]) assert.ok(shrunk.steps.includes(step))
-    assert.ok(seen.every((candidate) => candidate.length < steps.length))
+    assert.deepEqual(seen[0], steps)
+    assert.ok(seen.slice(1).every((candidate) => candidate.length < steps.length))
+  })
+
+  test("a trace whose replay never reproduces the failure is not shrunk and says so", async () => {
+    const seen: (readonly string[])[] = []
+    const shrunk = await shrink(
+      steps,
+      async (candidate) => {
+        seen.push(candidate)
+        return "missed"
+      },
+      { reruns: 200, tries: 3 },
+    )
+    assert.deepEqual(seen, [steps, steps, steps])
+    assert.deepEqual(shrunk, { steps, reruns: 3, settled: false, reproduced: false })
   })
 
   test("a candidate that misses is tried every time before it is dropped", async () => {
@@ -70,7 +85,7 @@ describe("shrinking a failing trace", () => {
     assert.equal(shrunk.settled, false)
   })
 
-  test("at the runner's limits, a 50-step trace settles on the steps the failure needs", async () => {
+  test("at the runner's limits, a 50-step trace settles on a few needed steps, near or far apart", async () => {
     const trace = Array.from({ length: 50 }, (_, index) => String(index))
     for (const needed of [
       ["5", "30"],

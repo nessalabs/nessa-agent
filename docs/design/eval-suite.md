@@ -400,7 +400,10 @@ action's `random` is seeded with it, so a replay of a step draws what the step
 drew. When an invariant breaks on the last attempt (retries do not shrink), the
 runner shrinks the trace (`src/shrink.ts`): it takes chunks out, halves first,
 and reruns each candidate in a fresh world up to twice, keeping it when the
-same invariant breaks; reruns stop after 80 or at the check's deadline.
+same invariant breaks. It first replays the whole trace; a failure that does
+not come back on replay, or one whose world did not stop clean, is not shrunk.
+Reruns stop after 80, after five minutes, or at the check's deadline; the time
+counts against the area's budget.
 The case's detail lists the shrunk trace, and the runner writes it to
 `<out>/shrunk/<run>-<invariant>-<seed>.ts`: a story that replays those steps
 (`replay(run, invariant, steps)`) and fails while the bug is there. Saved

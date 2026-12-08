@@ -2,12 +2,14 @@
 EXTENDS Naturals, FiniteSets
 CONSTANTS Steps, Budget, Tries
 
-VARIABLES needed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, missesAtReject, aborted
+VARIABLES needed, replayable, confirmed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, missesAtReject, aborted
 
-vars == <<needed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
+vars == <<needed, replayable, confirmed, best, cand, candOn, tries, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
 
 TypeOK ==
   /\ needed \in SUBSET Steps
+  /\ replayable \in BOOLEAN
+  /\ confirmed \in BOOLEAN
   /\ best \in SUBSET Steps
   /\ cand \in SUBSET Steps
   /\ candOn \in BOOLEAN
@@ -22,6 +24,8 @@ TypeOK ==
 
 Init ==
   /\ needed \in SUBSET Steps
+  /\ replayable \in BOOLEAN
+  /\ confirmed = FALSE
   /\ best = Steps
   /\ cand = {}
   /\ candOn = FALSE
@@ -38,25 +42,29 @@ Propose(c) ==
   /\ phase = "shrinking"
   /\ ~candOn
   /\ spent < Budget
-  /\ c \subseteq best
-  /\ c # best
-  /\ c \notin rejected
+  /\ IF confirmed
+     THEN /\ c \subseteq best
+          /\ c # best
+          /\ c \notin rejected
+     ELSE c = best
   /\ cand' = c
   /\ candOn' = TRUE
   /\ tries' = 0
-  /\ UNCHANGED <<needed, best, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
+  /\ UNCHANGED <<needed, replayable, confirmed, best, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
 
 Reproduced ==
   /\ candOn
   /\ tries < Tries
   /\ spent < Budget
+  /\ replayable
   /\ needed \subseteq cand
   /\ spent' = spent + 1
   /\ best' = cand
+  /\ confirmed' = TRUE
   /\ candOn' = FALSE
   /\ tries' = 0
   /\ rejected' = {}
-  /\ UNCHANGED <<needed, cand, phase, written, wrote, missesAtReject, aborted>>
+  /\ UNCHANGED <<needed, replayable, cand, phase, written, wrote, missesAtReject, aborted>>
 
 Missed ==
   /\ candOn
@@ -68,27 +76,28 @@ Missed ==
           /\ candOn' = FALSE
           /\ tries' = 0
           /\ missesAtReject' = tries + 1
+          /\ phase' = IF confirmed THEN phase ELSE "done"
      ELSE /\ tries' = tries + 1
-          /\ UNCHANGED <<rejected, candOn, missesAtReject>>
-  /\ UNCHANGED <<needed, best, cand, phase, written, wrote, aborted>>
+          /\ UNCHANGED <<rejected, candOn, missesAtReject, phase>>
+  /\ UNCHANGED <<needed, replayable, confirmed, best, cand, written, wrote, aborted>>
 
 OutOfBudget ==
   /\ candOn
   /\ spent = Budget
   /\ candOn' = FALSE
   /\ tries' = 0
-  /\ UNCHANGED <<needed, best, cand, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
+  /\ UNCHANGED <<needed, replayable, confirmed, best, cand, spent, rejected, phase, written, wrote, missesAtReject, aborted>>
 
 Settled == \A s \in best : best \ {s} \in rejected
 
 Finish ==
   /\ phase = "shrinking"
   /\ ~candOn
-  /\ (spent = Budget \/ Settled)
+  /\ (spent = Budget \/ (confirmed /\ Settled))
   /\ phase' = "done"
   /\ written' = best
-  /\ wrote' = TRUE
-  /\ UNCHANGED <<needed, best, cand, candOn, tries, spent, rejected, missesAtReject, aborted>>
+  /\ wrote' = confirmed
+  /\ UNCHANGED <<needed, replayable, confirmed, best, cand, candOn, tries, spent, rejected, missesAtReject, aborted>>
 
 Abort ==
   /\ phase = "shrinking"
@@ -97,8 +106,8 @@ Abort ==
   /\ candOn' = FALSE
   /\ tries' = 0
   /\ written' = best
-  /\ wrote' = TRUE
-  /\ UNCHANGED <<needed, best, cand, spent, rejected, missesAtReject>>
+  /\ wrote' = confirmed
+  /\ UNCHANGED <<needed, replayable, confirmed, best, cand, spent, rejected, missesAtReject>>
 
 Next ==
   \/ \E c \in SUBSET Steps : Propose(c)
@@ -110,7 +119,9 @@ Next ==
 
 Spec == Init /\ [][Next]_vars
 
-BestFails == needed \subseteq best
+BestFails == confirmed => (replayable /\ needed \subseteq best)
+
+StoryOnlyWhenReproduced == wrote => confirmed
 
 BestShrinks == best \subseteq Steps
 
@@ -120,11 +131,13 @@ WithinBudget == spent <= Budget
 
 RejectsAfterEveryTry == missesAtReject \in {0, Tries}
 
-WrittenIsBest == (phase = "done" => (wrote /\ written = best)) /\ (wrote => phase = "done")
+WrittenIsBest ==
+  /\ (phase = "done" /\ confirmed) => (wrote /\ written = best)
+  /\ wrote => phase = "done"
 
 NothingAfterDone == phase = "done" => ~candOn
 
-DoneIsLocalMinimum == (phase = "done" /\ spent < Budget /\ ~aborted) => Settled
+DoneIsLocalMinimum == (phase = "done" /\ confirmed /\ spent < Budget /\ ~aborted) => Settled
 
 AbortOnlyEnds == aborted => phase = "done"
 

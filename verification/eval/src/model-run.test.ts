@@ -670,7 +670,12 @@ function freshHarness(store: Store, reset: () => void): HarnessVariant {
   }
 }
 
-function armed(store: Store, drawn: number[], guardNoise = false) {
+function armed(
+  store: Store,
+  drawn: number[],
+  guardNoise = false,
+  doubles: () => boolean = () => true,
+) {
   let armed = false
   let noised = false
   const reset = () => {
@@ -710,7 +715,7 @@ function armed(store: Store, drawn: number[], guardNoise = false) {
       enabled: () => armed,
       run: async () => {
         store.sent.push(1)
-        store.delivered.push(1, 1)
+        store.delivered.push(...(doubles() ? [1, 1] : [1]))
       },
     },
   ]
@@ -772,19 +777,25 @@ describe("shrinking and replaying a model run", { skip: worldless }, () => {
     )
     assert.match(detail, /story: \/out\/shrunk\/armed-delivered-at-most-once-11\.ts/)
     assert.equal(written.length, 1)
-    const text = written[0].text
-    const lines = text.split("\n")
-    assert.deepEqual(lines.slice(0, 4), [
-      'import { replay } from "../../src/index.ts"',
+    const lines = written[0].text.split("\n")
+    assert.deepEqual(lines.slice(0, 6), [
+      'import { replay, type TraceStep } from "../../src/index.ts"',
       'import run from "./armed.ts"',
       "",
-      'export default replay(run, "delivered-at-most-once", [',
+      'const invariant = "delivered-at-most-once"',
+      "",
+      "const steps: readonly TraceStep[] = [",
     ])
-    assert.deepEqual(lines.slice(6), ["])", ""])
+    assert.deepEqual(lines.slice(8), [
+      "]",
+      "",
+      "export default replay(run, invariant, steps)",
+      "",
+    ])
     const seeds = new Map(recorded.map((step) => [step.seed, step]))
     for (const [line, name] of [
-      [lines[4], "arm"],
-      [lines[5], "fire"],
+      [lines[6], "arm"],
+      [lines[7], "fire"],
     ] as const) {
       const match = /^ {2}\{ action: "(\w+)", seed: (\d+) \},$/.exec(line)
       assert.equal(match?.[1], name)
@@ -793,6 +804,52 @@ describe("shrinking and replaying a model run", { skip: worldless }, () => {
         seed: Number(match?.[2]),
       })
     }
+  })
+
+  test("no shrink runs when the failing world did not stop clean, or when replay does not reproduce the failure", async () => {
+    const store: Store = { sent: [], delivered: [] }
+    const { run: armedRun } = armed(store, [])
+    let starts = 0
+    const leaky: StartWorld = async (world) => {
+      starts += 1
+      const owned = await start(world)
+      return {
+        ...owned,
+        stop: async () => ({
+          ...(await owned.stop()),
+          verdict: "fail" as const,
+          problems: ["a leaked process"],
+        }),
+      }
+    }
+    const options = { chaos: chaos.quiet(), seed: 11, start: leaky, late }
+    const explored = await exploreModel(armedRun, options)
+    assert.equal(explored.failure, undefined)
+    const written: { file: string; text: string }[] = []
+    await shrinkFailure(armedRun, options, explored, shrinking(written))
+    assert.equal(starts, 1)
+    assert.equal(written.length, 0)
+
+    let worlds = 0
+    let doubled = true
+    const { run: once } = armed(store, [], false, () => doubled)
+    const firstWorldOnly: StartWorld = async (world) => {
+      worlds += 1
+      doubled = worlds === 1
+      return start(world)
+    }
+    const flaky = { chaos: chaos.quiet(), seed: 11, start: firstWorldOnly, late }
+    const failing = await exploreModel(once, flaky)
+    assert.equal(failing.failure?.invariant, "delivered-at-most-once")
+    const cases = await shrinkFailure(once, flaky, failing, shrinking(written))
+    const failed = cases.find((entry) => entry.scenario === "delivered-at-most-once")
+    const detail = failed?.result.status === "failed" ? (failed.result.detail ?? "") : ""
+    assert.match(
+      detail,
+      /not shrunk: the recorded trace did not break delivered-at-most-once again in 2 replays, so no story was written/,
+    )
+    assert.equal(written.length, 0)
+    assert.equal(worlds, 3)
   })
 
   test("a shrink keeps only candidates that break the same invariant, and an abort leaves it unsettled with the best so far", async () => {

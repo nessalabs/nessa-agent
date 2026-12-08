@@ -4,8 +4,9 @@ title: Eval shrink loop
 kind: statechart
 status: proposed
 sourceRevision: "f65b44f467395979cd15dff9683ce03b66e5750d"
-summary: "A failing model run's trace is shrunk by rerunning smaller candidates
-  in fresh worlds: a candidate is kept only when a rerun reproduces the same
+summary: "A failing model run's trace is replayed whole, then shrunk by
+  rerunning smaller candidates in fresh worlds: no story unless a replay broke
+  the invariant again, a candidate is kept only when a rerun reproduces the same
   broken invariant, dropped only after every one of its tries missed, reruns
   stop at a budget, and the trace written as a story is the smallest one
   reproduced."
@@ -55,24 +56,35 @@ the failure; each candidate gets several tries. The contract is in the
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Choosing
+    [*] --> Confirming
+    Confirming --> Choosing: a replay of the whole trace breaks the same invariant
+    Confirming --> Confirming: a replay misses, tries left
+    Confirming --> NotShrunk: every try missed / no story
+    Confirming --> NotShrunk: the check's deadline or the shrink's cap passes
+    NotShrunk --> [*]
     Choosing --> Trying: a smaller candidate not yet dropped
     Trying --> Choosing: a rerun breaks the same invariant / keep the candidate
     Trying --> Trying: a rerun misses, tries left
     Trying --> Choosing: the last try misses / drop the candidate
     Trying --> Written: the budget runs out
     Choosing --> Written: no single step can go, or the budget is spent
-    Choosing --> Written: the check's deadline passes / unsettled
-    Trying --> Written: the check's deadline passes / unsettled
+    Choosing --> Written: the check's deadline or the shrink's cap passes / unsettled
+    Trying --> Written: the check's deadline or the shrink's cap passes / unsettled
     Written --> [*]
 ```
+
+The shrink first replays the whole recorded trace, with the same tries. A
+failure the seeds do not fix (timing between real processes, say) may not come
+back; then nothing is shrunk, no story is written, and the case's detail says
+so. A shrink runs only for a failure whose world otherwise stopped clean: when
+the world itself failed, that is the case's result and nothing is replayed.
 
 A candidate is the best trace so far with a chunk of steps taken out, halves
 first, then smaller chunks down to single steps; after a kept candidate the
 pass goes on from the same place. A rerun reproduces only when
 the same invariant breaks; another invariant breaking, or none, is a miss. When
-the check's deadline passes, the shrink ends before its next rerun, unsettled,
-and keeps what it has. A step the replay cannot take (its action is not enabled any more) is
+the check's deadline passes, or the shrink's own five minutes run out, the
+shrink ends before its next rerun, unsettled, and keeps what it has. A step the replay cannot take (its action is not enabled any more) is
 skipped and listed, so replay is best effort. When the shrink ends, the runner
 writes the smallest trace reproduced as a story file in `<out>/shrunk/`, which
 replays those steps under the runner's story profile and fails while the bug is
@@ -83,11 +95,14 @@ does not shrink twice.
 
 [`ShrinkLoop.tla`](../../tla/services/tooling/ShrinkLoop.tla) hides which steps
 the failure needs, lets any rerun of a candidate that holds them reproduce or
-miss, and lets the shrink propose any smaller candidate not yet dropped.
+miss, and lets the shrink propose any smaller candidate not yet dropped. Its
+`replayable` flag stands for a failure the seeds do fix; when it is false, no
+replay reproduces.
 
 | Rule | Meaning |
 |---|---|
-| `BestFails` | The trace kept always holds every step the failure needs. |
+| `BestFails` | Once the whole trace reproduced, the trace kept always holds every step the failure needs. |
+| `StoryOnlyWhenReproduced` | A story is written only after a replay broke the invariant again. |
 | `BestShrinks` | The trace kept is made of the original's steps. |
 | `TriesBounded` | A candidate is never tried more times than its tries. |
 | `WithinBudget` | Reruns never pass the budget. |
@@ -107,9 +122,9 @@ and `WrittenIsBest` still holds after it.
 
 The page's own check runs through the state-docs checker, which stops at 2,000
 distinct states: three steps, a budget of three reruns and three tries
-([`ShrinkLoop.cfg`](../../tla/services/tooling/ShrinkLoop.cfg)), 1,067 distinct
-states. The deep run has four steps and a budget of eight: 273,999 distinct
-states, no error (TLC 1.7.4). From `docs/state/tla/services/tooling`:
+([`ShrinkLoop.cfg`](../../tla/services/tooling/ShrinkLoop.cfg)), 1,108 distinct
+states. The deep run has four steps and a budget of eight: 247,961 distinct
+states, depth 15, no error (TLC 1.7.4). From `docs/state/tla/services/tooling`:
 
 ```sh
 java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers 4 -config ShrinkLoopDeep.cfg ShrinkLoop.tla
@@ -128,6 +143,7 @@ under the page's own bounded check.
 | The story file is written from the original trace | `WrittenIsBest` |
 | Shrinking stops with budget left before every single step was tried | `DoneIsLocalMinimum` |
 | An abort writes the original trace instead of the best one | `WrittenIsBest` |
+| An abort writes a story though the replay never broke the invariant | `StoryOnlyWhenReproduced` |
 
 The controls are in
 [`scripts/state-docs/probes/shrink-loop.mjs`](../../../../scripts/state-docs/probes/shrink-loop.mjs).
@@ -140,9 +156,14 @@ miss and a rerun budget.
 Excluded: how a candidate's world starts and stops, which
 [Eval world](eval-world.md) owns; the chunk order (any smaller candidate is
 allowed); and what an action does on replay. The code's evidence is
-`shrink.test.ts` (the loop against a fake rerun, including 50-step traces
-settling at the runner's limits and an abort) and the shrink and replay tests
+`shrink.test.ts` (the loop against a fake rerun: a trace that never
+reproduces, 50-step traces with up to five needed steps settling at the
+runner's limits, and an abort). With more needed steps, 80 reruns may not
+settle, and the detail says so and the shrink and replay tests
 in `model-run.test.ts` (real worlds: live steps drawing from their recorded
 seeds, a seeded failure shrunk to its two needed steps, a candidate that breaks
-another invariant counted as a miss, an abort mid-shrink, and the story file
-loaded and run beside its model run).
+another invariant counted as a miss, an abort mid-shrink, no shrink for a world
+that did not stop clean or a failure that does not come back, and the story
+file loaded and run beside its model run) and `run.test.ts` (a run failing on
+every retry shrunk once, the detail only on the cases the failure carried, and
+the shrink's cap).

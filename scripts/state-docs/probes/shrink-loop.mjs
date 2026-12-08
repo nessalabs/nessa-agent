@@ -50,7 +50,11 @@ export const probes = [
     name: "Shrinking stops with budget left before every single step was tried",
     expectedRules: ["DoneIsLocalMinimum"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "  /\\ (spent = Budget \\/ Settled)\n", ""),
+      replaceExactlyOnce(
+        spec,
+        "  /\\ (spent = Budget \\/ (confirmed /\\ Settled))\n",
+        "",
+      ),
   },
   {
     document: "tooling-shrink-loop",
@@ -61,6 +65,17 @@ export const probes = [
         spec,
         "  /\\ aborted' = TRUE\n  /\\ candOn' = FALSE\n  /\\ tries' = 0\n  /\\ written' = best\n",
         "  /\\ aborted' = TRUE\n  /\\ candOn' = FALSE\n  /\\ tries' = 0\n  /\\ written' = Steps\n",
+      ),
+  },
+  {
+    document: "tooling-shrink-loop",
+    name: "An abort writes a story though the replay never broke the invariant",
+    expectedRules: ["StoryOnlyWhenReproduced"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "  /\\ wrote' = confirmed\n  /\\ UNCHANGED <<needed, replayable, confirmed, best, cand, spent,",
+        "  /\\ wrote' = TRUE\n  /\\ UNCHANGED <<needed, replayable, confirmed, best, cand, spent,",
       ),
   },
 ]

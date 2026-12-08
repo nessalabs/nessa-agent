@@ -354,6 +354,7 @@ function deadline(
 
 export const SHRINK_RERUNS = 80
 export const SHRINK_TRIES = 2
+export const SHRINK_MINUTES = 5
 
 async function runOne(
   entry: Planned,
@@ -441,7 +442,23 @@ async function runOne(
       (explored) =>
         explored.cases.some((each) => each.result.status === "failed") && retryable(),
     )
-    const last = await shrinkFailure(check, run, value, shrinking)
+    const capped = new AbortController()
+    const capOver = new AbortController()
+    void dependencies.sleep(SHRINK_MINUTES * 60 * 1000, capOver.signal).then(() => {
+      if (!capOver.signal.aborted)
+        capped.abort(`shrink ran out of its ${SHRINK_MINUTES} minutes`)
+    })
+    const last = await shrinkFailure(
+      check,
+      {
+        ...run,
+        abort: limit.signal
+          ? AbortSignal.any([limit.signal, capped.signal])
+          : capped.signal,
+      },
+      value,
+      shrinking,
+    ).finally(() => capOver.abort())
     const outcomes = finalCases(
       last,
       earlier.map((each) => each.cases),

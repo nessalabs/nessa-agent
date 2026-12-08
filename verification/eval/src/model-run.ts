@@ -428,7 +428,12 @@ export async function exploreModel(run: ModelRun, options: CheckRun): Promise<Ex
     result: resultFor(invariant.rule, invariant),
   }))
   const cases = [...reached, ...held]
-  if (violation === undefined || violated === undefined || trace === undefined)
+  if (
+    violation === undefined ||
+    violated === undefined ||
+    trace === undefined ||
+    worldResult.status !== "passed"
+  )
     return { cases }
   return {
     cases,
@@ -491,6 +496,10 @@ async function shrinkTrace(
     tries: limits.tries,
     ...(options.abort ? { abort: options.abort } : {}),
   })
+  if (!shrunk.reproduced && shrunk.reruns < limits.tries)
+    return `not shrunk: stopped after ${shrunk.reruns} replays of the recorded trace, so no story was written`
+  if (!shrunk.reproduced)
+    return `not shrunk: the recorded trace did not break ${invariant} again in ${shrunk.reruns} replays, so no story was written`
   const how = shrunk.settled
     ? "no single step can go"
     : `stopped after ${shrunk.reruns} reruns, not settled`
@@ -502,11 +511,13 @@ async function shrinkTrace(
     listed(shown),
   ]
   if (limits.write !== undefined) {
-    const file = limits.write(
-      `${run.name}-${invariant}-${options.seed}.ts`,
-      storyFile(limits.source, invariant, shrunk.steps),
-    )
-    lines.push(`story: ${file} (save it beside ${limits.source} to keep it as a check)`)
+    const name = `${run.name}-${invariant}-${options.seed}.ts`
+    try {
+      const file = limits.write(name, storyFile(limits.source, invariant, shrunk.steps))
+      lines.push(`story: ${file} (save it beside ${limits.source} to keep it as a check)`)
+    } catch (error) {
+      lines.push(`story ${name} not written: ${String(error)}`)
+    }
   }
   return lines.join("\n")
 }
@@ -519,20 +530,22 @@ export function storyFile(
   const from = dirname(source)
   const index = relative(from, join(EVAL_SRC, "index.ts")).replaceAll(sep, "/")
   const own = `./${basename(source)}`
-  const listedSteps = steps
-    .map((step) =>
-      "fault" in step
-        ? `  { fault: ${JSON.stringify(step.fault)}, seed: ${step.seed} },`
-        : `  { action: ${JSON.stringify(step.action)}, seed: ${step.seed} },`,
-    )
-    .join("\n")
+  const listedSteps = steps.map((step) =>
+    "fault" in step
+      ? `  { fault: ${JSON.stringify(step.fault)}, seed: ${step.seed} },`
+      : `  { action: ${JSON.stringify(step.action)}, seed: ${step.seed} },`,
+  )
   return [
-    `import { replay } from "${index.startsWith(".") ? index : `./${index}`}"`,
+    `import { replay, type TraceStep } from "${index.startsWith(".") ? index : `./${index}`}"`,
     `import run from "${own}"`,
     "",
-    `export default replay(run, ${JSON.stringify(invariant)}, [`,
-    listedSteps,
-    "])",
+    `const invariant = ${JSON.stringify(invariant)}`,
+    "",
+    ...(listedSteps.length === 0
+      ? ["const steps: readonly TraceStep[] = []"]
+      : ["const steps: readonly TraceStep[] = [", ...listedSteps, "]"]),
+    "",
+    "export default replay(run, invariant, steps)",
     "",
   ].join("\n")
 }
