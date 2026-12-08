@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, openSettingsTab, story } from "../../src/index.ts"
-import { advanced, METER, openUsage, until, usage } from "../usage-window.ts"
+import { advancedMode, gateway, openSettingsTab, story } from "../../src/index.ts"
+import { METER, openUsage, until, usage } from "../usage-window.ts"
 
 type Scope = { readonly kind: string; readonly id?: string }
 type Limit = {
@@ -41,7 +41,7 @@ export default story(
       held((await admin.budgets.list()).limits, scope, period)
 
     const { page } = await people.owner.window("chromium")
-    await advanced(page, abort)
+    await advancedMode(page, abort)
     await openUsage(page, abort)
     const cap = page.locator(usage.cap)
     const editor = page.locator(usage.editor)

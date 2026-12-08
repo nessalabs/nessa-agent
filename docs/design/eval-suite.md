@@ -352,8 +352,8 @@ const world = await World.start({
   `openSettingsTab(page, abort, category, tab)` and `advancedMode(page, abort)`
   (`src/window-settings.ts`) open the window's Settings and wait on
   `waitFor` until the category, the tab or the switch says it is shown;
-  `settingsPanel` is the shown page's selector. Categories and tabs match their whole label. An area keeps only
-  the selectors of its own pages.
+  `settingsPanel` is the shown page's selector. Categories and tabs match
+  their whole label. An area keeps only the selectors of its own pages.
 - **Process groups.** `world.groupRuns(group)` says whether any process of a
   process group still runs; one that has exited but is not yet reaped does not
   count (`ProcessPort.groupMembers` in `src/process.ts`, Linux and macOS). A

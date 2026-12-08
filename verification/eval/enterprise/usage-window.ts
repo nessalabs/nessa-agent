@@ -1,8 +1,7 @@
 import type { Page } from "playwright"
-import { advancedMode, openSettingsTab, settingsPanel } from "../src/index.ts"
+import { openSettingsTab } from "../src/index.ts"
 
 export const usage = {
-  panel: settingsPanel,
   teamsList: ".settings-teams .teams-list",
   cap: "[data-usage-cap]",
   period: "[data-usage-window]",
@@ -38,10 +37,6 @@ export async function until<T>(
   throw new Error(
     `${what} within ${waitMs} ms${last === undefined ? "" : `: ${String(last)}`}`,
   )
-}
-
-export async function advanced(page: Page, abort: AbortSignal): Promise<void> {
-  await advancedMode(page, abort)
 }
 
 export async function openUsage(page: Page, abort: AbortSignal): Promise<void> {
