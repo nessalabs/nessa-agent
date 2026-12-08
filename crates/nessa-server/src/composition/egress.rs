@@ -350,7 +350,9 @@ async fn keep_hold(store: Arc<dyn EgressStore>) -> RunError {
                     "nessa egress serve: the ledger hold ran out before it was renewed".into(),
                 )
             }
-            Err(error) if renewed.elapsed() >= ttl => return failed("ledger hold")(&error),
+            Err(error) if nessa_timer::clock::now() - renewed >= ttl => {
+                return failed("ledger hold")(&error)
+            }
             Err(error) => tracing::warn!(%error, "the egress could not renew its ledger hold"),
         }
     }
