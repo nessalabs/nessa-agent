@@ -87,7 +87,7 @@ sequenceDiagram
 | `Lose` | The leader exits 75 when its term ends; every relayed socket then closes plainly. |
 | Composition | `nessa-server/src/composition/leader.rs`: a shared replica binds its product port and its relay port before it waits for the lease, and keeps the same product listener once it leads. |
 
-The two-replica check's `leaderRelay` step runs a turn through the standby, kills the leader (the socket closes without 4010), runs a turn through the restarted replica, then stops the leader with SIGTERM and sees 4010 on the relayed socket.
+The eval story LEAD-003 `standby-relays-and-drain-says-so` (`verification/eval/enterprise/stories/pair-leader-relay.ts`) runs a turn through the standby, kills the leader (the socket closes without 4010), runs a turn through the restarted replica, then stops the leader with SIGTERM and sees 4010 on the relayed socket.
 
 ## Negative controls and witnesses
 

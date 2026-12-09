@@ -191,9 +191,7 @@
         "crates/nessa-server/src/composition/stores/mod.rs",
         ".github/workflows/store-contract.yml",
         "verification/desktop/scripts/lib/replica-pair.mjs",
-        "verification/desktop/scripts/two-replica.mjs",
-        "verification/desktop/scripts/stress-steps/leaderKill.mjs",
-        "verification/desktop/scripts/stress-steps/leaderZombie.mjs"
+        "verification/desktop/scripts/two-replica.mjs"
       ],
       "stubs": [
         "crates/nessa-server/src/composition/stores/conversations.rs",
@@ -219,14 +217,7 @@
         "ChangeNotify",
         "RegistryStore"
       ],
-      "stress": [
-        "two-replica",
-        "leaderKill",
-        "leaderZombie",
-        "restart",
-        "resume",
-        "groupRemoval"
-      ],
+      "stress": ["two-replica", "restart", "resume", "groupRemoval"],
       "done": true
     },
     "P2-3": {
@@ -327,8 +318,7 @@
         "crates/nessa-server/src/composition/stores/apps.rs",
         "crates/nessa-server/src/composition/stores/backup.rs",
         "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
-        "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs",
-        "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs"
+        "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-1"],
@@ -362,8 +352,7 @@
         "sharedChat",
         "attachmentGcVsHold",
         "ownerTransferVsCreate",
-        "two-replica",
-        "leaderKillMidSave"
+        "two-replica"
       ],
       "done": false
     },

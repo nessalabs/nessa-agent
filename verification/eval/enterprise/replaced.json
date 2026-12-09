@@ -70,6 +70,46 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/leaderKill.mjs",
+      "cases": [
+        {
+          "rule": "LEAD-001",
+          "scenario": "killed-leader-turn-carried-on",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs",
+      "cases": [
+        {
+          "rule": "LEAD-001",
+          "scenario": "kills-mid-save-leave-every-chat-readable",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
+      "cases": [
+        {
+          "rule": "LEAD-002",
+          "scenario": "paused-leader-late-writes-dropped",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/leaderRelay.mjs",
+      "cases": [
+        {
+          "rule": "LEAD-003",
+          "scenario": "standby-relays-and-drain-says-so",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

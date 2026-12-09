@@ -542,30 +542,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/leaderRelay.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
     "kind": "step",
     "area": "enterprise",
