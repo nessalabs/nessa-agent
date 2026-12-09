@@ -62,6 +62,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: issue-and-project-shares
 - **SHARE-010**: `share.chats` lists only the project chats a share reaches (dropping archived chats and empty for unknown projects); in the sharee's window, Shared with you opens the project read-only with only Chats and Tasks tabs, opens chats read-only, closes its board and shows the ended notice when shares stop, and restores Tasks cleanly when re-shared (`docs/state/services/desktop/workspace/shared-project.md`).
   Required scenarios: shared-project-chats-and-window
+- **SHARE-011**: Sharing a conversation from the owner's window via Share… lets the sharee open it under Shared with you as read-only (hiding owner controls), leave recorded comments shown under their registry display name on the owner's window and "You" on their own (never raw principal id), refuses use-share driving on a subscription-backed chat, blocks access after revocation or expiry, and supports Markdown rendering and commenting on a shared issue until revoked (`docs/state/services/auth/auth-resource-shares.md`, `docs/state/services/auth/auth-shared-use-credential.md`, `docs/state/services/auth/auth-person-names.md`).
+  Required scenarios: shares-comment-use-and-issue-window
 
 ## Expected outcomes
 
@@ -88,7 +90,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
   in `tests/conversation/shares_policy.rs`, one per scenario, and a mutation
   test that every `shares.cedar` mutant breaks at least one row.
 - [x] `sign` D1 to D9 decided 2026-12-08 for Saurav by delegation; all keep the policy's answer.
-- [x] `eval` `shares-conversation-lifecycle.ts`, `shares-issue-and-project.ts`, and `shares-project-window.ts` in `verification/eval/enterprise/stories/` replace `resourceShare`, `issueShare`, and `projectShare`. `resourceShareUse` remains in legacy until its agent-billing check moves.
+- [x] `eval` `shares-conversation-lifecycle.ts`, `shares-issue-and-project.ts`, `shares-project-window.ts`, and `shares-comment-and-use-window.ts` in `verification/eval/enterprise/stories/` replace `resourceShare`, `issueShare`, `projectShare`, and `resourceShareUse`.
 
 ## Verification
 
@@ -96,5 +98,6 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
 - Model: `docs/state/tla/services/auth/ResourceShare.tla`, checked against
   Cedar by `every_share_state_answers_as_resource_share_tla_says`.
 - Eval stories: `verification/eval/enterprise/stories/shares-conversation-lifecycle.ts`,
-  `verification/eval/enterprise/stories/shares-issue-and-project.ts`, and
-  `verification/eval/enterprise/stories/shares-project-window.ts`.
+  `verification/eval/enterprise/stories/shares-issue-and-project.ts`,
+  `verification/eval/enterprise/stories/shares-project-window.ts`, and
+  `verification/eval/enterprise/stories/shares-comment-and-use-window.ts`.

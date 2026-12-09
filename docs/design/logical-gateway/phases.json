@@ -370,13 +370,12 @@
         "crates/nessa-gateway/src/product/session_refresh.rs",
         "packages/nessa-client/src/application/oidc-sign-in.ts",
         "crates/nessa-server/src/composition/identity.rs",
-        "verification/desktop/scripts/lib/fake-oidc.mjs",
-        "verification/desktop/scripts/stress-steps/hostedSignIn.mjs"
+        "verification/desktop/scripts/lib/fake-oidc.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3"],
       "provides": ["IdentityVerifier", "DirectoryFeed"],
-      "stress": ["webLogin", "refused-access", "unsigned", "hostedSignIn", "two-replica"],
+      "stress": ["webLogin", "refused-access", "unsigned", "two-replica"],
       "done": false
     },
     "P2-5": {

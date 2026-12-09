@@ -51,6 +51,10 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: person-reached, team-member-reached, nobody-else-reached
 - **GUEST-005**: `org.keys` publishes the organization's signing keys; `org.attestGateway` accepts only a fresh possession proof for the caller (refusing wrong-person or ten-minute-old proofs with `gateway_proof_invalid`), signs the registration with an `org.keys` key, and `org.attestSession` signs a five-minute guest session only while a live `share.offer` reaches the caller (`no_offer` before or after withdrawal, `offer_not_found` for non-sender withdrawal) (`docs/state/services/auth/auth-org-attest.md`).
   Required scenarios: org-offers-attest-and-withdraw
+- **GUEST-006**: Linking a personal gateway to an organization from Devices confirms the organization's name and key fingerprint, posts a single offer for a teammate when sharing a chat from the window (without duplicating on refocus), withdraws the offer when the share is revoked, re-offers on re-share, and clears remaining offers on Unlink (`docs/state/services/auth/auth-org-attest.md`, `docs/state/services/auth/auth-guest-bridge.md`).
+  Required scenarios: org-link-window-and-offer-lifecycle
+- **GUEST-007**: A linked teammate's window lists a colleague's shared chat, project, and issue under Shared with you named by the colleague's gateway, opens the chat over the bridge with image attachments and comments, shows away while the colleague's gateway is stopped and recovers when it returns, opens the project's chats read-only and tasks tab, accepts issue comments, and clears all rows and ends the open project once the colleague's gateway unlinks (`docs/state/services/desktop/workspace/teammate-reach.md`).
+  Required scenarios: teammate-reach-bridge-window
 
 ## Expected outcomes
 
@@ -68,7 +72,7 @@ No row needed a decision: every one follows from a source above.
 - [x] `policy-table` Table tests over each evaluator's `from_sources`, one per
   scenario, and a mutation test that every mutant of each policy file breaks a
   row (`nessa-policy-table`).
-- [ ] `eval` `orgOffers` moved to `verification/eval/enterprise/stories/org-offers-and-attestation.ts`; `guestShare` and `orgLink` remain to move.
+- [x] `eval` `org-offers-and-attestation.ts`, `org-link-and-offers-window.ts`, `guest-share-bridge-lifecycle.ts`, and `teammate-reach-window.ts` in `verification/eval/enterprise/stories/` replace `orgOffers`, `orgLink`, `guestShare`, and `teammateReach`.
 
 ## Verification
 
@@ -76,3 +80,6 @@ No row needed a decision: every one follows from a source above.
 - `crates/nessa-auth/src/adapters/cedar/guest_call/tests.rs`
 - `crates/nessa-auth/src/adapters/offer_policy/cedar/policy_tests.rs`
 - `verification/eval/enterprise/stories/org-offers-and-attestation.ts`
+- `verification/eval/enterprise/stories/org-link-and-offers-window.ts`
+- `verification/eval/enterprise/stories/guest-share-bridge-lifecycle.ts`
+- `verification/eval/enterprise/stories/teammate-reach-window.ts`

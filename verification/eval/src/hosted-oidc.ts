@@ -57,6 +57,7 @@ export type HostedOidcOptions = {
   readonly pageSize?: number
   readonly provider?: HostedProviderKind
   readonly organization?: boolean
+  readonly groupsClaim?: string
   readonly timer?: Timer
 }
 
@@ -70,6 +71,7 @@ export type HostedIdentityProvider = {
   expireEvents(): void
   token(user: string): string
   signInAs(user: string): void
+  issueRefreshTokens(issue: boolean): void
   activeMembers(): readonly HostedMembership[]
   person(user: string, profile: HostedProfile): void
   throttle(count: number): void
@@ -92,6 +94,7 @@ export async function startHostedOidc(
 ): Promise<HostedIdentityProvider> {
   const provider = options.provider ?? "workos"
   const organization = options.organization ?? true
+  const groupsClaim = options.groupsClaim ?? "groups"
   const pageSize = options.pageSize ?? 100
   const tokenLifetime = options.ttl ?? 300
   const timer = options.timer ?? realTimer()
@@ -115,6 +118,7 @@ export async function startHostedOidc(
   const asked: HostedAsked = { events: 0, memberships: 0, users: 0, token: 0, refused: 0 }
 
   let throttled = 0
+  let issueRefresh = true
   let defaultUser: string | undefined
   let sequence = 0
   let base = ""
@@ -150,7 +154,7 @@ export async function startHostedOidc(
       email,
       ...(emailVerified === "absent" ? {} : { email_verified: emailVerified }),
       ...(profile.name === undefined ? {} : { name: profile.name }),
-      ...(profile.groups === undefined ? {} : { groups: profile.groups }),
+      ...(profile.groups === undefined ? {} : { [groupsClaim]: profile.groups }),
     }
   }
 
@@ -194,15 +198,20 @@ export async function startHostedOidc(
     })
 
   const mintTokens = (user: string): HostedTokens => {
-    const refresh = base64url(randomBytes(24))
-    refreshable.set(refresh, user)
-    return {
+    const tokens: HostedTokens = {
       token_type: "Bearer",
       id_token: idToken(user),
       access_token: accessToken(user),
       expires_in: tokenLifetime,
-      refresh_token: refresh,
+      ...(issueRefresh
+        ? (() => {
+            const refresh = base64url(randomBytes(24))
+            refreshable.set(refresh, user)
+            return { refresh_token: refresh }
+          })()
+        : {}),
     }
+    return tokens
   }
 
   const recordEvent = (kind: string, membership: HostedMembership) => {
@@ -471,6 +480,9 @@ export async function startHostedOidc(
     token: (user) => accessToken(user),
     signInAs(user) {
       defaultUser = user
+    },
+    issueRefreshTokens(issue) {
+      issueRefresh = issue
     },
     activeMembers: () => [...memberships.values()],
     person(user, profile) {

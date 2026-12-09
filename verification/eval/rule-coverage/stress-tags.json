@@ -10,12 +10,5 @@
       "scenario": "chat-line",
       "says": "the window's cost limit line does not name the team"
     }
-  ],
-  "guestShare": [
-    {
-      "rule": "VISIT-008",
-      "scenario": "guest-share-unchanged",
-      "says": "the teammate cannot read the shared chat over the bridge"
-    }
   ]
 }

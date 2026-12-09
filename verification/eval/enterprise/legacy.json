@@ -1,16 +1,9 @@
 {
   "area": "enterprise",
   "stress": [
-    "awsSetup",
-    "boatSignIn",
     "budgetExhausted",
     "enterpriseSmoke",
-    "guestShare",
-    "hostedSignIn",
-    "orgLink",
     "peer",
-    "resourceShareUse",
-    "rosterSignIn",
     "sandboxBoat",
     "sandboxCrash",
     "sandboxEc2",
@@ -23,8 +16,7 @@
     "sandboxTurn",
     "sharedChat",
     "teamConnectorsOnly",
-    "teammatePlantsAgentConfig",
-    "teammateReach"
+    "teammatePlantsAgentConfig"
   ],
   "stressArgs": {
     "sandboxEgress": ["--sandboxEgresses", "1"]

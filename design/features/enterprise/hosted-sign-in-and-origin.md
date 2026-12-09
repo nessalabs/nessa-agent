@@ -20,12 +20,18 @@ Sources:
   Required scenarios: revocation-and-token-expiry-bounds
 - **HOSTED-002**: With `NESSA_PUBLIC_ORIGIN` configured behind a TLS front, the gateway serves the window with HSTS and a `wss://` CSP (redirecting `/` to `/?gateway`), rejects mismatched `Host` and loopback requests with `421` (except `/health`), ignores spoofed `X-Forwarded-*`/`Forwarded` headers, issues a `__Host-` Secure `Path=/` cookie on `/browser/login` while rejecting cross-origin logins with `403`, upgrades `/browser/session` on the public origin, and completes browser sign-in at `https://<origin>/` (`docs/state/services/auth/auth-hosted-sign-in.md`).
   Required scenarios: public-origin-tls-cookies-and-window
+- **HOSTED-003**: A WorkOS hosted gateway serves `.well-known/nessa-identity`, refuses strangers, admits active members with their WorkOS user record names, scopes credentials per gateway, refuses cross-person `session.refresh`, bounds `/browser/login` cookies to ID token expiry, completes web/desktop/CLI/phone sign-in flows without leaking tokens into storage or URLs, and closes removed members with `authorization_lost` without affecting other sessions (`docs/state/services/auth/auth-hosted-sign-in.md`).
+  Required scenarios: hosted-sign-in-workos-surfaces-and-removal
+- **HOSTED-004**: Under plain OIDC without a directory feed, the newest token owns the person's role: demoting an admin at the provider revokes admin group changes via `session.refresh`, and presenting an older admin token late does not re-promote them (`docs/state/services/auth/auth-hosted-sign-in.md`).
+  Required scenarios: oidc-token-owned-role-demotion
 
 ## Plan
 
-- [x] `eval` `hosted-revocation-delay.ts` and `hosted-public-origin.ts` in `verification/eval/enterprise/stories/` replace `revocationDelay.mjs`, `publicOrigin.mjs`, and `stress-fixtures/publicOrigin.mjs`.
+- [x] `eval` `hosted-revocation-delay.ts`, `hosted-public-origin.ts`, `hosted-sign-in-and-refresh.ts`, and `hosted-sign-in-oidc-demotion.ts` in `verification/eval/enterprise/stories/` replace `revocationDelay.mjs`, `publicOrigin.mjs`, `stress-fixtures/publicOrigin.mjs`, and `hostedSignIn.mjs`.
 
 ## Verification
 
 - `verification/eval/enterprise/stories/hosted-revocation-delay.ts`
 - `verification/eval/enterprise/stories/hosted-public-origin.ts`
+- `verification/eval/enterprise/stories/hosted-sign-in-and-refresh.ts`
+- `verification/eval/enterprise/stories/hosted-sign-in-oidc-demotion.ts`

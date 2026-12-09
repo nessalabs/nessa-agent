@@ -104,7 +104,6 @@ export const cleanScripts = [
   "verification/desktop/scripts/stress-steps/orgRouting.mjs",
   "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs",
   "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
-  "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
   "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
   "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
   "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
