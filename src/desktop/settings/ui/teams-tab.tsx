@@ -7,6 +7,7 @@
  */
 import { useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import {
+  ModelKeysSection,
   MoveOwnerDialog,
   ProfilesSection,
   ReadFailure,
@@ -19,6 +20,7 @@ import {
   useInvites,
   useTeamRead,
   type InviteSent,
+  type KeyChange,
   type OwnedWork,
   type OwnerChoice,
   type PeopleList,
@@ -34,12 +36,16 @@ import {
 } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
-import { groupRefusal } from "@nessa/client"
+import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
 import { LimitsContext, TeamsContext } from "./teams-context"
 import type { TeamsGateway } from "../adapters/teams-gateway"
+
+const keyRefusalCode = (error: unknown): string | undefined =>
+  modelAccountRefusal(error) ??
+  (error instanceof NessaRpcError && error.code === "forbidden" ? "forbidden" : undefined)
 
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"
@@ -140,6 +146,34 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     },
     [gateway, open, profilesRevision, rereadProfiles],
   )
+  const [modelKeys, rereadModelKeys] = useTeamRead(
+    useCallback(
+      () =>
+        open
+          ? gateway.modelKeys(open.id)
+          : Promise.resolve({ revision: 0, keys: [], fallsBackToOrganization: false }),
+      [gateway, open],
+    ),
+    open?.id ?? "",
+  )
+  const [learnedKeys, setLearnedKeys] = useState(0)
+  const keysRevision = Math.max(
+    modelKeys.kind === "read" ? modelKeys.value.revision : 0,
+    learnedKeys,
+  )
+  const keysRead = modelKeys.kind === "read"
+  const changeKey = useCallback(
+    async (change: KeyChange) => {
+      if (!open || !keysRead) throw new Error("Model keys were not read")
+      try {
+        const left = await gateway.changeKey(keysRevision, open.id, change)
+        setLearnedKeys((was) => Math.max(was, left))
+      } finally {
+        rereadModelKeys()
+      }
+    },
+    [gateway, open, keysRead, keysRevision, rereadModelKeys],
+  )
   const atRoot = open !== undefined && open.id === rootId
   const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
@@ -184,6 +218,13 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         owned={owned.get(team.id) ?? []}
         startRenaming={open.made}
         profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
+        modelKeys={
+          <ModelKeysSection
+            keys={modelKeys}
+            refusalCode={keyRefusalCode}
+            onChange={changeKey}
+          />
+        }
         {...(invites ? { inviteAction: invites.action, invites: invites.section } : {})}
         {...(limitsShown
           ? {

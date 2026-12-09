@@ -56,6 +56,7 @@ export {
 } from "./presentation/index.js"
 export { issueRefusal } from "./application/issue-error.js"
 export { issueBounds, credentialBounds } from "./presentation/index.js"
+export { ModelProviderName } from "./generated/product.js"
 export {
   IssueErrorCode,
   IssuePriority,

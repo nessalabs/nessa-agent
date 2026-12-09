@@ -493,6 +493,37 @@ export const screens = [
     sources: ["src/desktop/usage/ui/usage-view.tsx"],
   },
   {
+    name: "team-model-keys",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.locator("[data-model-keys] [data-model-key]").first().waitFor()
+    },
+    sources: ["src/desktop/teams/ui/model-keys-section.tsx"],
+  },
+  {
+    name: "team-model-key-sheet",
+    page: `/${costLimits.page}`,
+    ready: css.workspace,
+    size: { width: 1180, height: 900 },
+    open: async (page) => {
+      await openTeamsTab(page, costLimits.allTeams)
+      await page
+        .locator(".settings-teams .teams-list")
+        .getByText("Design", { exact: true })
+        .click()
+      await page.getByRole("button", { name: "Add the Anthropic key" }).click()
+      await page.locator("[data-model-key-sheet]").waitFor()
+    },
+    sources: ["src/desktop/teams/ui/model-keys-section.tsx"],
+  },
+  {
     name: "team-cost-limit-unread",
     page: `/${costLimits.page}?state=limits-down`,
     ready: css.workspace,
