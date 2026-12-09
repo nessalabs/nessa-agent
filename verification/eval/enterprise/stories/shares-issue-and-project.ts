@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, mock, person, story, waitFor, wallNow } from "../../src/index.ts"
+import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
 import { defaultModelOf, refusalCode } from "../group-turns.ts"
 
 const EXPIRY_LEAD_MS = 4_000
@@ -21,7 +21,7 @@ export default story(
       agents: { codex: mock.codex() },
     },
   },
-  async ({ people, agents, seed, abort }) => {
+  async ({ world, people, agents, seed, abort }) => {
     const sharer = await people.sharer.client()
     const reader = await people.reader.client()
     const board = { kind: "person" as const, id: people.sharer.principalId }
@@ -158,7 +158,7 @@ export default story(
     )
 
     const projectShare = { kind: "channel" as const, id: projectId }
-    const endsAtMs = wallNow() + EXPIRY_LEAD_MS
+    const endsAtMs = world.clock.wallNow() + EXPIRY_LEAD_MS
     await sharer.shares.grant({
       requestId: reqId("project-read"),
       resource: projectShare,

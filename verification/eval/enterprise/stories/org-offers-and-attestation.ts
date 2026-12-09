@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { gateway, person, story, wallNow } from "../../src/index.ts"
+import { gateway, person, story } from "../../src/index.ts"
 import { refusalCode } from "../group-turns.ts"
 
 const SESSION_LIFE_MS = 5 * 60 * 1000
@@ -123,7 +123,7 @@ export default story(
 
     const peerGateway = ed25519()
     const gatewayKey = hex(peerGateway.raw)
-    const provedAtMs = wallNow()
+    const provedAtMs = world.clock.wallNow()
 
     const forOther = await refusalCode(
       sender.org.attestGateway({

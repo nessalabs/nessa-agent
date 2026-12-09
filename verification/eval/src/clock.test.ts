@@ -272,4 +272,22 @@ describe("window clock bridge", () => {
       /nothing would apply/,
     )
   })
+
+  test("simClock wallNow reads the injected timer plus applied wall warps", async () => {
+    const control = createControl(join(scratch, "wall-now"), timer, 10_000)
+    participant(control)(2)
+    let epoch = 1_700_000_000_000
+    const clock = simClock(control, {
+      now: () => 0,
+      wallNow: () => epoch,
+      sleep: async () => {},
+    })
+    assert.equal(clock.wallNow(), 1_700_000_000_000)
+    await clock.warp("monotonic", 5_000)
+    assert.equal(clock.wallNow(), 1_700_000_000_000)
+    await clock.warp("wall", 12_000)
+    assert.equal(clock.wallNow(), 1_700_000_012_000)
+    epoch += 500
+    assert.equal(clock.wallNow(), 1_700_000_012_500)
+  })
 })

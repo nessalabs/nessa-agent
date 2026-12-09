@@ -250,7 +250,8 @@ export default story(
           "team chat with one profile runs bound to it",
         )
 
-        await page.keyboard.press("Meta+KeyN")
+        await page.keyboard.press("ControlOrMeta+KeyN")
+        await field().waitFor({ timeout: UI_TIMEOUT_MS })
         await chip().waitFor({ timeout: 10_000 })
         await waitFor(
           async () =>
@@ -363,7 +364,7 @@ export default story(
           "composer chip to show the profile kept by the gateway",
         )
 
-        await page.keyboard.press("Meta+KeyN")
+        await page.keyboard.press("ControlOrMeta+KeyN")
         await field().waitFor({ timeout: UI_TIMEOUT_MS })
         await chip().waitFor({ timeout: 10_000 })
         await waitFor(

@@ -72,7 +72,7 @@ Opt-in. Not part of `run-all`. The contract is
   completed turn, the gateway keeps the other client's profile, and the composer
   displays that profile after refreshing. An explicit picker choice still binds
   the selected profile.
-  _Check:_ the `teamChatProfile` step of [conversation stress](scripts/conversation-stress.mjs).
+  _Check:_ [team-chat-profile-picker.ts](../eval/enterprise/stories/team-chat-profile-picker.ts).
   Contract: [Send in a team chat on a profile](../../docs/state/services/desktop/workspace/team-chat-profile.md).
 
 - [ ] **An agent-authored thread report names its agent and keeps that origin.**

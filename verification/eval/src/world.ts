@@ -187,6 +187,7 @@ export function gatedClock(
   return {
     kind: clock.kind,
     warps,
+    wallNow: () => clock.wallNow(),
     warp: async (kind, ms) => {
       if (!warps.includes(kind)) throw new UndeclaredError(WARP_NEED[kind])
       await clock.warp(kind, ms)
@@ -198,10 +199,11 @@ export function gatedClock(
   }
 }
 
-function realClock(): ClockHandle {
+function realClock(timer: Timer): ClockHandle {
   return {
     kind: "real",
     warps: [],
+    wallNow: () => (timer.wallNow ? timer.wallNow() : timer.now()),
     warp: async (kind) => {
       throw new UndeclaredError(WARP_NEED[kind])
     },
@@ -577,8 +579,8 @@ export async function startWorld(
     clock: needs.some(
       (need) => need === "clock.warp.monotonic" || need === "clock.warp.wall",
     )
-      ? gatedClock(simClock(control), needs)
-      : realClock(),
+      ? gatedClock(simClock(control, dependencies.timer), needs)
+      : realClock(dependencies.timer),
     chaos: options.chaos ?? chaos.quiet(),
     groupRuns: (groupId) => dependencies.processes.groupMembers(groupId).length > 0,
     person(name) {

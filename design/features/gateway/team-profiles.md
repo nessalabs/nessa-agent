@@ -33,7 +33,7 @@ chart and the TLA+ model; the consent flow has its own
   Required scenarios: every-creation-path, conversation-create
 - **TPROF-007**: Only a connector of the profile's team or of the organization is attached, and a turn uses a connector only while its profile attaches it; each forbid holds under a policy that permits everything.
   Required scenarios: attach-policy, use-policy
-- **TPROF-008**: In the desktop window, Settings › Teams adds a team profile that appears in the gateway, a team project's new chat preselects a sole profile and keeps another client's racing binding over an implicit default, and with two profiles Send opens the profile menu while keeping the draft and binds to the picked profile (`docs/state/services/gateway/team-profile.md`).
+- **TPROF-008**: In the desktop window, Settings › Teams adds a team profile that appears in the gateway, a team project's new chat preselects a sole profile and keeps another client's racing binding over an implicit default, and with two profiles Send opens the profile menu while keeping the draft and binds to the picked profile (`docs/state/services/gateway/team-profile.md`, `docs/state/services/desktop/workspace/team-chat-profile.md`).
   Required scenarios: team-chat-profile-picker-in-window
 
 ## Plan
