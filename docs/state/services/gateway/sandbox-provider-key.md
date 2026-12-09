@@ -154,10 +154,11 @@ stateDiagram-v2
   instance out, since a restore destroys what `list_deployment` shows. As an
   ordinary user the runner cannot hold turns to its proxy, so egress is
   `None`.
-- **Stress.** `nessa-local-sandbox-host` drives the local provider one JSON
-  line at a time; `verification/desktop/scripts/lib/local-sandbox-host.mjs`
-  starts it and reads the process table, the fixture `sandboxHost` holds it,
-  and the step `sandboxLifecycle` plays a sandbox's life through it.
+- **Eval.** `nessa-local-sandbox-host` drives the local provider one JSON
+  line at a time; `verification/eval/enterprise/local-sandbox-host.ts`
+  starts it and reads the process table, and
+  `verification/eval/enterprise/stories/sandbox-lifecycle-provider-and-gateway.ts`
+  plays a sandbox's life through it.
 
 ## Rules
 

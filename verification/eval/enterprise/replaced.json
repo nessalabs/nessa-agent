@@ -680,6 +680,76 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-001",
+          "scenario": "sandbox-provider-and-gateway-lifecycle",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/sandboxHost.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-001",
+          "scenario": "sandbox-provider-and-gateway-lifecycle",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-002",
+          "scenario": "sandbox-turn-and-reset-generation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-003",
+          "scenario": "sandbox-idle-sleep-and-wake-measures",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-004",
+          "scenario": "sandbox-runner-crash-and-reopen",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-005",
+          "scenario": "sandbox-lost-wake-refusal-and-retry",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-006",
+          "scenario": "sandbox-mcp-tools-and-background-task",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

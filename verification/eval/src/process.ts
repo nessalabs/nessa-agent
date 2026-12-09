@@ -13,6 +13,7 @@ export type SpawnRequest = {
   readonly tag: string
   readonly holdStdin?: boolean
   readonly stdin?: string
+  readonly onStdoutLine?: (line: string) => void
 }
 
 export type TaggedProcess = {
@@ -29,6 +30,7 @@ export type ProcessPort = {
   spawn(request: SpawnRequest): ChildProcessHandle
   signalGroup(groupId: number, signal: NodeJS.Signals): boolean
   signal(pid: number, signal: NodeJS.Signals): boolean
+  alive(pid: number): boolean
   groupMembers(groupId: number): readonly number[]
   left(search: Search): readonly TaggedProcess[]
   run(
@@ -48,6 +50,19 @@ function send(target: number, signal: NodeJS.Signals): boolean {
     return true
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ESRCH") return false
+    throw error
+  }
+}
+
+function isAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === "ESRCH") return false
+    if (code === "EPERM") return true
     throw error
   }
 }
@@ -195,25 +210,61 @@ export function systemProcesses(): ProcessPort {
           "pipe",
         ],
       })
-      if (request.stdin !== undefined) {
+      if (request.holdStdin || request.stdin !== undefined) {
         child.stdin?.on("error", () => {})
+      }
+      if (request.stdin !== undefined) {
         child.stdin?.end(request.stdin)
       }
       child.once("exit", () => child.stdin?.destroy())
       let text = ""
+      let stdoutBuffer = ""
       const keep = (chunk: Buffer) => {
         text = (text + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
         if (logFile !== undefined) appendFileSync(logFile, chunk)
       }
-      child.stdout?.on("data", keep)
+      const flushStdoutLine = () => {
+        if (request.onStdoutLine !== undefined && stdoutBuffer.length > 0) {
+          const trailing = stdoutBuffer.replace(/\r$/, "")
+          stdoutBuffer = ""
+          request.onStdoutLine(trailing)
+        }
+      }
+      child.stdout?.on("data", (chunk: Buffer) => {
+        keep(chunk)
+        if (request.onStdoutLine !== undefined) {
+          stdoutBuffer += chunk.toString("utf8")
+          for (;;) {
+            const newline = stdoutBuffer.indexOf("\n")
+            if (newline === -1) break
+            const line = stdoutBuffer.slice(0, newline).replace(/\r$/, "")
+            stdoutBuffer = stdoutBuffer.slice(newline + 1)
+            request.onStdoutLine(line)
+          }
+        }
+      })
+      child.stdout?.once("end", flushStdoutLine)
+      child.stdout?.once("close", flushStdoutLine)
       child.stderr?.on("data", keep)
       let status: ExitStatus | undefined
       const exited = new Promise<ExitStatus>((resolve) => {
         child.once("exit", (code, signal) => {
           status = { code, signal }
-          child.stdout?.destroy()
+          if (request.onStdoutLine === undefined) {
+            child.stdout?.destroy()
+          }
           child.stderr?.destroy()
-          resolve(status)
+          if (
+            request.onStdoutLine !== undefined &&
+            child.stdout &&
+            !child.stdout.readableEnded
+          ) {
+            child.stdout.once("end", () => resolve(status!))
+            child.stdout.once("close", () => resolve(status!))
+          } else {
+            flushStdoutLine()
+            resolve(status)
+          }
         })
         child.once("error", (error) => {
           text += `\n${error.message}\n`
@@ -226,6 +277,16 @@ export function systemProcesses(): ProcessPort {
         exited,
         exitStatus: () => status,
         output: () => text,
+        writeStdin: (chunk) => {
+          if (status === undefined && child.stdin && !child.stdin.destroyed) {
+            child.stdin.write(chunk)
+          }
+        },
+        endStdin: () => {
+          if (status === undefined && child.stdin && !child.stdin.destroyed) {
+            child.stdin.end()
+          }
+        },
       }
     },
     signalGroup(groupId, signal) {
@@ -235,6 +296,9 @@ export function systemProcesses(): ProcessPort {
     signal(pid, signal) {
       if (!Number.isInteger(pid) || pid <= 0) return false
       return send(pid, signal)
+    },
+    alive(pid) {
+      return isAlive(pid)
     },
     groupMembers(groupId) {
       if (!Number.isInteger(groupId) || groupId <= 0) return []

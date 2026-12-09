@@ -568,6 +568,7 @@ describe("capability registry", () => {
       groupMembers: () => [],
       runUntil: async () => ({ status: null, stdout: "", stderr: "" }),
       signal: () => false,
+      alive: () => false,
       left: () => [],
       run: (command, args) => {
         calls.push([command, ...args])

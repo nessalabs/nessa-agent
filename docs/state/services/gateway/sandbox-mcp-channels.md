@@ -127,7 +127,7 @@ Rules the model checks:
 - `crates/nessa-gateway/tests/sandbox_runner/runs.rs`: a channel is served
   for its run's chat and ends when either side ends; a gateway that serves no
   MCP maps no stand-in and closes what opens.
-- Stress step `sandboxMcp`: two turns in a sandbox each call tools of the
+- Eval story `verification/eval/enterprise/stories/sandbox-mcp-and-background.ts`: two turns in a sandbox each call tools of the
   test MCP server through the runner, the gateway keeps every call with its
   status, and the window shows the agent's answer.
 

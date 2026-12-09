@@ -33,8 +33,9 @@ in Rust (`turn_running`), not by Cedar.
 
 - [x] `policy-table` Table tests over `CedarConversationAccessPolicy::from_sources`
   with `sandboxes.cedar` mutated (`nessa-policy-table`).
-- [ ] `eval` `sandboxTurn`, `sandboxLifecycle` and `sandboxEgress` move to
-  `verification/eval/enterprise/` once `world.sandbox.root` ships.
+- [ ] `eval` `sandboxTurn` and `sandboxLifecycle` moved to
+  `verification/eval/enterprise/stories/`; `sandboxEgress` remains to move under
+  `world.sandbox.root`.
 
 ## Verification
 

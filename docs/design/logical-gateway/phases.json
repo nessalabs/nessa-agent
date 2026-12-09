@@ -99,12 +99,7 @@
         "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
         "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
         "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
         "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs"
       ],
@@ -463,29 +458,13 @@
         "deploy/cloudflare/sandbox-shim/",
         "scripts/mcp-test-server/scenarios/enterprise/P2-6.mjs",
         "verification/desktop/scripts/lib/local-sandbox-host.mjs",
-        "verification/desktop/scripts/stress-fixtures/sandboxHost.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
         "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
         "verification/desktop/scripts/stress-steps/sandboxEgress.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-5"],
       "provides": ["SandboxProvider", "SandboxStore", "WorkloadIssuer"],
-      "stress": [
-        "sandboxTurn",
-        "sandboxAdopt",
-        "sandboxSleep",
-        "sandboxLostWake",
-        "sandboxCrash",
-        "sandboxLifecycle",
-        "sandboxEgress",
-        "two-replica",
-        "enterprise-chaos"
-      ],
+      "stress": ["sandboxAdopt", "sandboxEgress", "two-replica", "enterprise-chaos"],
       "done": true
     },
     "P2-H": {

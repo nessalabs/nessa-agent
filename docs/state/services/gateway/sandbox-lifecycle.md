@@ -17,7 +17,7 @@ sources:
   - crates/nessa-sandbox-runner/src/application/session.rs
   - crates/nessa-conversation/src/infrastructure/sandbox_environment.rs
   - verification/desktop/scripts/stress-steps/sandboxAdopt.mjs
-  - verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs
+  - verification/eval/enterprise/stories/sandbox-lifecycle-provider-and-gateway.ts
   - verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs
 diagramLinks: {}
 model:
@@ -165,7 +165,7 @@ connection to the current leader.
 
 ## Checks on one gateway
 
-The stress step `sandboxLifecycle` first drives the provider alone (create,
+The eval story `verification/eval/enterprise/stories/sandbox-lifecycle-provider-and-gateway.ts` first drives the provider alone (create,
 stop, start, snapshot, restore, crash, destroy), then makes the same moves
 through a gateway from the desktop window:
 
