@@ -310,13 +310,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-fixtures/awsAccount.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-fixtures/boatHost.mjs",
     "kind": "fixture",
     "area": "enterprise",
@@ -387,20 +380,6 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/awsSetup.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -463,13 +442,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/guestShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/hostedFailover.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -486,26 +458,12 @@
     "note": "pair step (two-replica.mjs)"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/orgLink.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/orgRetire.mjs",
@@ -545,20 +503,6 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
@@ -694,13 +638,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teammateReach.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",

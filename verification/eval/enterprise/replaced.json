@@ -335,6 +335,101 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/awsSetup.mjs",
+      "cases": [
+        {
+          "rule": "AWSDEP-017",
+          "scenario": "aws-setup-wizard-and-retry",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/awsAccount.mjs",
+      "cases": [
+        {
+          "rule": "AWSDEP-017",
+          "scenario": "aws-setup-wizard-and-retry",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/boatSignIn.mjs",
+      "cases": [
+        {
+          "rule": "BSBX-014",
+          "scenario": "boat-sign-in-refresh-and-revoke",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-003",
+          "scenario": "hosted-sign-in-workos-surfaces-and-removal",
+          "tier": "full"
+        },
+        {
+          "rule": "HOSTED-004",
+          "scenario": "oidc-token-owned-role-demotion",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/rosterSignIn.mjs",
+      "cases": [
+        {
+          "rule": "IDP-012",
+          "scenario": "roster-sign-in-and-window-invites",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-011",
+          "scenario": "shares-comment-use-and-issue-window",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/orgLink.mjs",
+      "cases": [
+        {
+          "rule": "GUEST-006",
+          "scenario": "org-link-window-and-offer-lifecycle",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/guestShare.mjs",
+      "cases": [
+        {
+          "rule": "VISIT-008",
+          "scenario": "guest-share-unchanged",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/teammateReach.mjs",
+      "cases": [
+        {
+          "rule": "GUEST-007",
+          "scenario": "teammate-reach-bridge-window",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }

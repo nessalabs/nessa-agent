@@ -420,11 +420,8 @@ async function startStack(options) {
     knobs.githubs > 0 || selected.some((step) => step.kind === "teamGithubApp")
       ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
       : null
-  // The `boatSignIn` step's Boat. Its access tokens last a minute, inside
-  // the gateway's five-minute renewal margin, so every read of the
-  // connection after sign-in renews it through the fake.
   const boat =
-    knobs.boatSignIns > 0 || knobs.projectPlaces > 0 || knobs.cloudBoxes > 0
+    knobs.projectPlaces > 0 || knobs.cloudBoxes > 0
       ? await startFakeBoat({ expiresIn: 60 })
       : null
   // The `cloudbox` step's cloud: each box a directory here, running the
@@ -506,7 +503,7 @@ async function startStack(options) {
     stack = await startGatewayStack(options, INSTANCE, {
       vault: true,
       // The `webLogin` step opens the window the gateway itself serves.
-      web: selected.some((step) => ["webLogin", "rosterSignIn"].includes(step.kind)),
+      web: selected.some((step) => step.kind === "webLogin"),
       beforeListen:
         knobs.restores > 0
           ? async ({ directory, stage, instance }) => {

@@ -397,7 +397,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .map(([kind]) => kind)
     .sort()
   assert.deepEqual(shuffled, [
-    "boatSignIn",
     "channel",
     "cloudbox",
     "drift",

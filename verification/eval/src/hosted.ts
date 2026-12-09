@@ -41,6 +41,7 @@ export type HostedGatewayOptions = LocalGatewayOptions & {
   readonly provider?: HostedProviderKind
   readonly ttl?: number
   readonly organization?: boolean
+  readonly groupsClaim?: string
   readonly pageSize?: number
   readonly timer?: Timer
   readonly onIdp?: (idp: HostedIdentityProvider) => void
@@ -197,6 +198,7 @@ export function hosted(options: HostedGatewayOptions = {}): HarnessVariant {
         provider: options.provider,
         ttl: options.ttl,
         organization: options.organization,
+        groupsClaim: options.groupsClaim,
         pageSize: options.pageSize,
         timer,
       })
