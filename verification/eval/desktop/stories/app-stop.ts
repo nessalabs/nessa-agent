@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
-import { activity, AGENT, appWorld, installedApp, LONG_TURN } from "../apps.ts"
+import { activity, AGENT, appWorld, installedApp, queueLongTurn } from "../apps.ts"
 import { settled } from "../conversations.ts"
 
 export default story(
@@ -17,7 +17,7 @@ export default story(
     try {
       const own = randomUUID()
       await app.conversation.create({ conversationId: own, agent: AGENT })
-      await world.agent(AGENT).queueTurn(LONG_TURN)
+      await queueLongTurn(world, abort)
       await app.conversation.submit(app.conversation.prepare(own, "keep working"))
       const running = await waitFor(
         () => activity(owner, "stoppable"),
@@ -41,6 +41,12 @@ export default story(
       )
       assert.equal(after?.running, 0)
       assert.equal(after?.conversations, 1, "Stop leaves the chat")
+      await app.conversation.submit(app.conversation.prepare(own, "after the stop"))
+      assert.equal(
+        await settled(app, own, "after the stop", abort),
+        "completed",
+        "the app keeps its credential after Stop and works again",
+      )
     } finally {
       app.close()
     }

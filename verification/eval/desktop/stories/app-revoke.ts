@@ -1,7 +1,14 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
-import { activity, AGENT, appWorld, audited, installedApp, LONG_TURN } from "../apps.ts"
+import {
+  activity,
+  AGENT,
+  appWorld,
+  audited,
+  installedApp,
+  queueLongTurn,
+} from "../apps.ts"
 import { refusal } from "../conversations.ts"
 
 export default story(
@@ -18,7 +25,7 @@ export default story(
       for (let index = 0; index < 3; index += 1) {
         const id = randomUUID()
         await app.conversation.create({ conversationId: id, agent: AGENT })
-        await world.agent(AGENT).queueTurn(LONG_TURN)
+        await queueLongTurn(world, abort)
         await app.conversation.submit(
           app.conversation.prepare(id, `keep working ${index}`),
         )

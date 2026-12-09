@@ -61,7 +61,7 @@ Sources, each quoted where a rule below rests on it:
 ## Plan
 
 - [x] `eval` Stories `verification/eval/desktop/stories/app-*.ts` on a local
-  world with a mock Codex. They replace the stress step `appCredentials`.
+  world with the mock Claude. They replace the stress step `appCredentials`.
 
 ## Verification
 

@@ -12,14 +12,26 @@ const FOLDERS: Readonly<Record<string, string>> = {
   [SESSION_JOURNAL]: "sessions",
 }
 
+function kept(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8")
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "ENOENT") return undefined
+    throw error
+  }
+}
+
 function rows(namespace: string, record: string): readonly RecordRow<AuditRecord>[] {
   const folder = join(namespace, "conversations", "audit", FOLDERS[record])
   if (!existsSync(folder)) return []
-  return readdirSync(folder).map((name) => ({
-    record,
-    key: [name],
-    value: JSON.parse(readFileSync(join(folder, name), "utf8")) as AuditRecord,
-  }))
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".json") && !name.startsWith("."))
+    .flatMap((name) => {
+      const text = kept(join(folder, name))
+      return text === undefined
+        ? []
+        : [{ record, key: [name], value: JSON.parse(text) as AuditRecord }]
+    })
 }
 
 export const auditRecords: RecordSourceFactory = (gateway) => ({

@@ -38,7 +38,8 @@ export default story(
         ],
         ["messageStatus", () => app.conversation.messageStatus(chat, randomUUID())],
       ]
-      if (target) attempts.push(["stop", () => app.conversation.stop(target)])
+      assert.ok(target, "the owner's chat has a turn to stop")
+      attempts.push(["stop", () => app.conversation.stop(target)])
       for (const [what, attempt] of attempts)
         assert.equal(
           await refusal(attempt()),

@@ -55,7 +55,7 @@ export default story(
     await waitFor(
       async () => [
         await rowTitled(window.page, id, renamed),
-        await rowTitled(window.page, id, "after the rename"),
+        await rowTitled(window.page, id, "before the rename"),
       ],
       ([kept, replaced]) => kept > 0 && replaced === 0,
       abort,
