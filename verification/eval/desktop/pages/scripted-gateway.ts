@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
+import { gatewayHost } from "../../src/desktop-host.mjs"
 
 export type RpcResponse =
   | { readonly ok: true; readonly payload: unknown }
@@ -20,6 +21,8 @@ export type ScriptedGatewayOptions = {
   readonly methods?: readonly string[]
   readonly conversations?: readonly Record<string, unknown>[]
   readonly handle?: ScriptedGatewayHandler
+  readonly desktopHost?: boolean
+  readonly beforeGoto?: (page: Page) => Promise<void>
 }
 
 const DEFAULT_METHODS = [
@@ -105,7 +108,7 @@ export async function openScriptedGatewayPage(
 
   await page.route("**/browser/check", okJson)
   await page.route("**/browser/login", okJson)
-  await page.routeWebSocket(/\/browser\/session/, (socket) => {
+  await page.routeWebSocket(/\/(?:browser\/)?session(?:\?|$)/, (socket) => {
     let publication: { windowId: string; revision: number } | undefined
     let seq = 1
     const nonce = `eval-${options.now()}`
@@ -261,6 +264,13 @@ export async function openScriptedGatewayPage(
   })
 
   await page.setViewportSize({ width: 1280, height: 900 })
+  if (options.desktopHost) {
+    await page.addInitScript(gatewayHost, {
+      endpoint: baseUrl.origin.replace(/^http/, "ws"),
+      credential: "eval-scripted-token",
+    })
+  }
+  await options.beforeGoto?.(page)
   await page.goto(baseUrl.href)
 
   return {

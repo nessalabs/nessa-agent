@@ -19,7 +19,7 @@ sources:
   - crates/nessa-ssh-forward/src/infrastructure/master.rs
   - crates/nessa-host-core/tests/client/operation.rs
   - verification/host-service/remote-host.mjs
-  - verification/desktop/scripts/stress-steps/remoteHost.mjs
+  - verification/eval/desktop/stories/remote-ssh-host.ts
 diagramLinks:
   Activating: host-remote-host-install
 diagramDetails:

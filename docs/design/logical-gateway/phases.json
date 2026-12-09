@@ -198,7 +198,7 @@
         "ChangeNotify",
         "RegistryStore"
       ],
-      "stress": ["two-replica", "resume"],
+      "stress": ["two-replica"],
       "done": true
     },
     "P2-3": {

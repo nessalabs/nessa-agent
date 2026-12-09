@@ -12,22 +12,18 @@ import {
 } from "./stress-plan.mjs"
 import { stepPlans } from "./stress-steps.mjs"
 
-test("the same numbers and seed give the same plan, and another seed another", () => {
+test("the same numbers and seed give the same plan, and another seed another random stream", () => {
   const knobs = knobsFrom({}, {})
   assert.deepEqual(plan(knobs), plan(knobs))
-  assert.notDeepEqual(plan(knobs), plan({ ...knobs, seed: 2 }))
   assert.equal(random(7)(), random(7)())
+  assert.notEqual(random(7)(), random(8)())
 })
 
 test("every required step appears as often as its number says", () => {
   const knobs = knobsFrom({ rounds: "40", seed: "9" }, {})
   const steps = plan(knobs)
   const count = (kind) => steps.filter((step) => step.kind === kind).length
-  assert.equal(count("tunnel"), knobs.tunnels)
-  assert.equal(count("passphrase"), knobs.passphrases)
-  assert.equal(count("restore"), knobs.restores)
-  assert.equal(count("touchId"), knobs.touchIds)
-  assert.equal(count("webhook"), knobs.webhooks)
+  assert.equal(count("reply"), knobs.rounds)
   assert.ok(steps.length >= 40)
   assert.deepEqual(
     steps.map((step) => step.index),
@@ -44,38 +40,18 @@ test("numbers come from flags, then NESSA_STRESS_*, then defaults, and a bad one
   assert.match(describe(plan(knobsFrom({}, {}))), /^1\. /)
 })
 
-test("webhook capture/no-send runs once by default and three times at the raised count", () => {
-  const count = (options) =>
-    plan(knobsFrom(options, {})).filter((step) => step.kind === "webhook").length
-  assert.equal(count({}), 1)
-  assert.equal(count({ webhooks: "3" }), 3)
-  assert.equal(count({ webhooks: "0" }), 0)
-  assert.equal(knobsFrom({}, { NESSA_STRESS_WEBHOOKS: "3" }).webhooks, 3)
-})
-
-test("passphrase change count raises independently and can be disabled", () => {
-  assert.equal(
-    plan(knobsFrom({ passphrases: "3" }, {})).filter((step) => step.kind === "passphrase")
-      .length,
-    3,
-  )
-  assert.ok(
-    !plan(knobsFrom({ passphrases: "0" }, {})).some((step) => step.kind === "passphrase"),
-  )
-})
-
 test("selected stress preserves the full plan, knobs and step identities", () => {
   const knobs = knobsFrom({}, {})
   const before = structuredClone(knobs)
   assert.deepEqual(selectedPlan(knobs), plan(knobs))
   assert.deepEqual(
-    selectedPlan(knobs, "passphrase"),
-    plan(knobs).filter((step) => step.kind === "passphrase"),
+    selectedPlan(knobs, "reply"),
+    plan(knobs).filter((step) => step.kind === "reply"),
   )
   assert.deepEqual(knobs, before)
   assert.throws(() => selectedPlan(knobs, "unknown"), /No planned stress step/)
   assert.throws(() => selectedPlan(knobs, ","), /No planned stress step/)
-  assert.equal(selectedPlan({ ...knobs, passphrases: 3 }, "passphrase").length, 3)
+  assert.equal(selectedPlan({ ...knobs, rounds: 3 }, "reply").length, 3)
 })
 
 test("selected Ask-only qualification rejects unknown scenario names", () => {
@@ -166,5 +142,5 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .filter(([, each]) => each && Number.isFinite(each.shuffled))
     .map(([kind]) => kind)
     .sort()
-  assert.deepEqual(shuffled, ["passphrase", "projectPlace", "tunnel", "voice", "webhook"])
+  assert.deepEqual(shuffled, [])
 })

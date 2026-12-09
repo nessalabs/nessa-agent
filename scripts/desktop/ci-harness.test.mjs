@@ -1204,8 +1204,6 @@ test("the stress check and its companion checks run on two runners with the same
   for (const check of [
     "pnpm test:e2e:scripted",
     "github-live-events.mjs",
-    "--webhooks 3",
-    "--voices 1",
     "pnpm test:e2e:chaos",
   ])
     assert.equal(workflow.split(check).length - 1, 1, check)
