@@ -41,14 +41,16 @@ Source: [Leader relay](../../../docs/state/services/gateway/leader-relay.md):
   replica until the lease row has moved past the epoch it held, and its later
   exit 75, read from the world's own exit record (`world.faults.exited`), is a
   planned stop.
-- A cut-off turn is a mock Codex turn that pauses for 15 s. The mock keeps a
-  queued turn until it is played to its end, so the next leader's agent plays
-  the same turn again; the check is that it was asked again, told it was cut
-  off while it was working (the dead leader had already handed it over), and
-  that the turn completes marked retried.
+- A cut-off turn is a mock Codex turn that pauses for 15 s. The mock takes a
+  queued turn for the first prompt that reaches it, so the next leader's
+  agent plays its default turn for the prompt sent again; the check is that
+  it was asked again, told it was cut off while it was working (the dead
+  leader had already handed it over), and that the turn completes marked
+  retried.
 - Saves are in flight when a leader dies: each chat streams a mock turn of
-  160 text parts, more than one 64-event commit, and the kill lands while the
-  last one is still running.
+  160 text parts 25 ms apart, more than one 64-event commit over about 4 s,
+  and the kill lands once the last chat's agent was handed its prompt. After
+  the takeover every chat ends completed, and the last one is marked retried.
 - A chat is readable on the next leader once it holds the lease; the check
   waits under the area's deadline, with no bound of its own.
 - A late write is owed: the frozen leader was running a turn when it froze.

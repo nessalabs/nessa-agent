@@ -498,9 +498,14 @@ export async function startWorld(
     kill: async (name, signal) => supervisor.kill(owned(name), signal),
     pause: async (name) => {
       const target = owned(name)
-      const guard = await prepared?.pausing?.(target)
       supervisor.pause(target)
-      if (guard !== undefined) pauseGuards.set(target, guard)
+      try {
+        const guard = await prepared?.pausing?.(target)
+        if (guard !== undefined) pauseGuards.set(target, guard)
+      } catch (error) {
+        supervisor.resume(target)
+        throw error
+      }
     },
     resume: async (name) => {
       const target = owned(name)

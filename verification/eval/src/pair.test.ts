@@ -319,7 +319,17 @@ test("preparing a deployment world without a Postgres URL is not reached", async
 
 test("a lease read that cannot finish fails with what it waited for, and a missing schema is no row", async () => {
   const answer = (result: { status: number | null; stdout: string; stderr: string }) =>
-    readLease(async () => result, "postgres://db", "evalx", "")
+    readLease(
+      async (command, _args, env, abort) => {
+        assert.equal(command, "psql")
+        assert.equal(env.PGCONNECT_TIMEOUT, "3")
+        assert.equal(abort.aborted, false)
+        return result
+      },
+      "postgres://db",
+      "evalx",
+      "",
+    )
   assert.equal(
     await answer({
       status: 1,

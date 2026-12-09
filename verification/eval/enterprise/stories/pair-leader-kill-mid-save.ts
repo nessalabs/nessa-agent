@@ -4,16 +4,16 @@ import { handedOver, lastMessage, leader, standingBy } from "../pair-leader.ts"
 
 const CHATS = 6
 const KILLS = 3
-const CHUNKS = 160
-const HOLD_MS = 3_000
+const PARTS = 160
+const BETWEEN_MS = 25
 
 const streamingTurn = {
   steps: [
     {
       do: "text",
-      chunks: Array.from({ length: CHUNKS }, (_, index) => `part ${index} `),
+      chunks: Array.from({ length: PARTS }, (_, index) => `part ${index} `),
+      delayMs: BETWEEN_MS,
     },
-    { do: "pause", ms: HOLD_MS },
     { do: "end" },
   ],
 }
@@ -63,6 +63,15 @@ export default story(
           abort,
           `chat ${conversationId} to be readable on the next leader after kill ${kill}`,
         )
+      for (const conversationId of chats)
+        await waitFor(
+          () => lastMessage(successor, conversationId),
+          (message) => message?.status === "completed",
+          abort,
+          `chat ${conversationId} to end completed on the next leader after kill ${kill}`,
+        )
+      const cut = await lastMessage(successor, chats.at(-1) as string)
+      assert.equal(cut?.retried, true, "the chat streaming at the kill was carried on")
       await world.faults.restart(current.process)
       await standingBy(world, abort, current.slot)
       current = next

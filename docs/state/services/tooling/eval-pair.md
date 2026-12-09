@@ -3,7 +3,7 @@ id: tooling-eval-pair
 title: Eval pair
 kind: statechart
 status: proposed
-sourceRevision: "a5ba36ca11a6143143562fa96de4fd5ce7e5002a"
+sourceRevision: "c7dc68fb72d12b9d5e64bc9620ff02a55d516fcb"
 summary: "A pair world starts two gateway replicas on one Postgres. One of them
   leads. Cutting a replica's link to the store drops its lead, and that
   replica's own stop is not a crash. A death during start is could not start. An
@@ -21,9 +21,9 @@ model:
   spec: tla/services/tooling/EvalPair.tla
   config: tla/services/tooling/EvalPair.cfg
 modelCheck:
-  sourceRevision: "a5ba36ca11a6143143562fa96de4fd5ce7e5002a"
+  sourceRevision: "c7dc68fb72d12b9d5e64bc9620ff02a55d516fcb"
   checker: tlc-1.7.4
-  date: 2026-12-09T00:33:01.918Z
+  date: 2026-12-09T01:46:27.213Z
   config: tla/services/tooling/EvalPair.cfg
   modelDigest: 997e7a50ec8d8a6df79913da337fa573648de25eee69c4e45ab9818c52e0cfee
   states: 848
@@ -102,7 +102,9 @@ The world makes that true rather than hoping for it: `world.faults.resume`
 refuses a paused lease holder until the deployment's lease row
 (`deployment.lease`) has moved past the epoch it read at the pause, so a
 leader's pause always ends after a takeover, as the model's `Pause` step
-assumes. A paused standby held nothing and resumes freely.
+assumes. A paused standby held nothing and resumes freely. Stopping or
+killing a paused holder does not ask that guard: the signal wakes it to end,
+not to serve.
 An exit 75 from a replica whose link is open and that was never paused fails
 the run. Stopping or killing a paused replica sends SIGCONT right after the
 signal, so it takes the signal itself instead of being escalated to SIGKILL. During start the same
