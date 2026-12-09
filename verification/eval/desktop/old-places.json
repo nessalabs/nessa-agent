@@ -1447,13 +1447,6 @@
     "replacement": "eval/desktop native helper (native-browser-pane)"
   },
   {
-    "path": "verification/desktop/scripts/cloud-preview/boat-gateway.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story/fixture in eval/desktop (cloud preview forward)"
-  },
-  {
     "path": "verification/desktop/scripts/cloud-preview/drive-tab.mjs",
     "kind": "fixture",
     "area": "desktop",
@@ -1463,13 +1456,6 @@
   {
     "path": "verification/desktop/scripts/cloud-preview/fixture.mjs",
     "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story/fixture in eval/desktop (cloud preview forward)"
-  },
-  {
-    "path": "verification/desktop/scripts/cloud-preview/native.mjs",
-    "kind": "check",
     "area": "desktop",
     "phase": "A4",
     "replacement": "story/fixture in eval/desktop (cloud preview forward)"
@@ -1777,98 +1763,12 @@
     "replacement": "deleted with lib/voice-fixture-evidence.mjs (eval/desktop self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/linux-linger.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/native-browser-pane.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/host.rs",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (page-load regression)"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/probe.rs",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (page-load regression)"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/README.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (page-load regression)"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/run.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (page-load regression)"
-  },
-  {
-    "path": "verification/desktop/scripts/page-load-regression/state_main.rs",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (page-load regression)"
-  },
-  {
-    "path": "verification/desktop/scripts/ssh-hosts-shots.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "shot story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop (placeholder P2-3: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/user-flow-ordering.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/vault.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/specs/test_cloud_forward.py",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (spec-test linked)",
-    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
-  },
-  {
-    "path": "verification/desktop/specs/test_native_browser_pane.py",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (spec-test linked)",
-    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
   },
   {
     "path": "verification/desktop/specs/test_preview_capabilities.py",

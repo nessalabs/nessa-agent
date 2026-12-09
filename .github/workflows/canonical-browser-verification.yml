@@ -55,11 +55,11 @@ jobs:
         timeout-minutes: 15
       - name: Verify pending action ordering in both engines
         run: |
-          node verification/desktop/scripts/user-flow-ordering.mjs \
-            --engine chromium,webkit --channel bundled \
-            --out "$BROWSER_EVIDENCE/user-flow-ordering.json" \
-            --shots "$BROWSER_EVIDENCE/user-flow-ordering-shots"
-        timeout-minutes: 5
+          cargo build -p nessa-server
+          pnpm build
+          mkdir -p target/eval && rm -rf target/eval/web && cp -r dist target/eval/web
+          pnpm eval --only FLOWORDER-001
+        timeout-minutes: 15
       - name: Verify settings action owners
         run: |
           node verification/eval/src/run.ts --only SETPAGE-001 --out "$BROWSER_EVIDENCE/settings-action-owners"

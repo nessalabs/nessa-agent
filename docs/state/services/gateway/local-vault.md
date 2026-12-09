@@ -24,7 +24,7 @@ sources:
   - src/vault/ui/provider.tsx
   - src/vault/ui/change-control.tsx
   - src/vault/ui/change-dialog.tsx
-  - verification/desktop/scripts/vault.mjs
+  - verification/eval/desktop/stories/vault-onboarding-quiet.ts
 diagramLinks: {}
 diagramDetails: []
 model:

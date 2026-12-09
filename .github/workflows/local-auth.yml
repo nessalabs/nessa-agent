@@ -828,7 +828,9 @@ jobs:
       - name: Install native desktop smoke dependencies
         uses: ./.github/actions/pnpm-install
       - name: Build the desktop window the runtime serves
-        run: pnpm build
+        run: pnpm build && mkdir -p target/eval && rm -rf target/eval/web && cp -r dist target/eval/web
+      - name: Install Playwright Chromium for desktop eval smoke
+        run: pnpm exec playwright install chromium
       - name: Assemble the Linux desktop runtime
         run: node scripts/desktop/prepare.mjs
       # This is the one platform where Tauri has a native WebDriver for the
@@ -840,17 +842,22 @@ jobs:
         run: cargo install tauri-driver --version 2.0.6 --locked
       - name: Exercise the native desktop window
         env:
+          MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
           NESSA_NATIVE_SMOKE_ARTIFACTS: ${{ runner.temp }}/nessa-native-smoke-artifacts
         run: xvfb-run --auto-servernum pnpm desktop:smoke
       - name: Exercise the disposable app package window
         timeout-minutes: 15
-        run: xvfb-run --auto-servernum pnpm desktop:smoke --app-package
+        env:
+          MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
+        run: xvfb-run --auto-servernum pnpm eval --only DYNAPP-001
       # Each installed app runs as its own process (nessa-app-host): its own
       # bytes, no network, one process per app, Stop frees it, changed bytes
       # open nothing.
       - name: Exercise the installed app host
         timeout-minutes: 15
-        run: xvfb-run --auto-servernum pnpm desktop:smoke --app-host
+        env:
+          MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
+        run: xvfb-run --auto-servernum pnpm eval --only APPGRANT-004
       - name: Upload native desktop smoke failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
@@ -1111,11 +1118,13 @@ jobs:
       - run: node --test scripts/conversation-smoke/*.test.mjs
         working-directory: .ci-auth
         if: runner.os == 'Linux'
-      - run: node --import tsx scripts/smoke-windows-private-files.ts
-        working-directory: .ci-auth
+      - name: Install workspace dependencies for auth and private-file evals
+        uses: ./.github/actions/pnpm-install
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+      - run: pnpm eval --only WINPRIV-001
         if: runner.os == 'Windows'
-      - run: node --import tsx scripts/smoke-auth.mjs
-        working-directory: .ci-auth
+      - run: pnpm eval --only AUTHSMOKE-001
       # The desktop app compiled the way a release compiles it, and nothing more.
       #
       # `cfg(debug_assertions)` is off in the release profile, so code gated on it
@@ -1141,11 +1150,6 @@ jobs:
       # the Windows one included, which is the longest job in the run. Here
       # they use the Mac this leg already has, after its tests, and take about
       # two and a half minutes of it.
-      - name: Install the frontend's dependencies for the release-profile check
-        if: runner.os == 'macOS'
-        uses: ./.github/actions/pnpm-install
-        with:
-          save: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the frontend the desktop app embeds
         if: runner.os == 'macOS'
         run: pnpm build

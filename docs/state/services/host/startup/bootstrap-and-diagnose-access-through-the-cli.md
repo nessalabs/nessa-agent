@@ -18,7 +18,7 @@ sources:
   - "crates/nessa-gateway/tests/cli/gateway.rs"
   - "crates/nessa-server/tests/composition/local_auth.rs"
   - "crates/nessa-server/tests/credential_registry_refusal.rs"
-  - "scripts/smoke-auth.mjs"
+  - "verification/eval/desktop/stories/auth-lifecycle.ts"
 diagramLinks: {}
 model:
   spec: tla/services/host/startup/CliTokenLifetime.tla

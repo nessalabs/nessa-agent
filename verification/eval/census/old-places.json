@@ -43,22 +43,6 @@
     "replacement": "story in eval/turns (smoke-conversation) (deleted in final: files other areas delete still import it)"
   },
   {
-    "path": "scripts/desktop/native-smoke-app-host.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "native story in eval/desktop (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-smoke-app-package.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "native story in eval/desktop (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
     "path": "scripts/desktop/native-smoke-build.mjs",
     "kind": "helper",
     "area": "desktop",
@@ -104,14 +88,6 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "eval core native driver (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
-  },
-  {
-    "path": "scripts/desktop/native-window-smoke.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "native story in eval/desktop (deleted in final: files outside its area's list name it)",
     "note": "AMBIGUOUS: native packaging lane (pnpm desktop:smoke, linux-desktop job)"
   },
   {
@@ -388,21 +364,6 @@
     "area": "core",
     "phase": "final",
     "replacement": "mock-agents self-test"
-  },
-  {
-    "path": "scripts/smoke-auth.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (local auth lifecycle) (deleted in final: files outside its area's list name it)"
-  },
-  {
-    "path": "scripts/smoke-windows-private-files.ts",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (Windows lane) (deleted in final: files other areas delete still import it)",
-    "note": "AMBIGUOUS: Windows-only runtime check"
   },
   {
     "path": "verification/README.md",

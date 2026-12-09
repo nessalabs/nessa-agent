@@ -274,8 +274,8 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       `cargo clippy ${full}`,
       "node scripts/check-desktop.mjs",
       "check-windows-task-scheduler.ps1",
-      "scripts/smoke-auth.mjs",
-      "scripts/smoke-windows-private-files.ts",
+      "pnpm eval --only AUTHSMOKE-001",
+      "pnpm eval --only WINPRIV-001",
     ])
       assert.ok(local.includes(check), check)
   }

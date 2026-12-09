@@ -26,7 +26,7 @@ sources:
   - "src-tauri/src/preview_pane/content_process.rs"
   - "src-tauri/src/composition.rs"
   - "src-tauri/src/platform/other/mod.rs"
-  - "verification/desktop/scripts/native-browser-pane.mjs"
+  - "verification/eval/desktop/stories/native-browser-toolbar.ts"
   - "src/desktop/workspace/ui/chrome/right-panel.tsx"
   - "src/desktop/workspace/ui/chrome/right-panel.css"
   - "src/desktop/workspace/ui/layouts/use-workspace-window.ts"

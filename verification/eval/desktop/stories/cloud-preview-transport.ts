@@ -1,0 +1,113 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { createServer } from "node:http"
+import { once } from "node:events"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { chatRow } from "../pages/rows.ts"
+
+const PANE_ACTIONS = 'button[aria-label="Pane Actions"]'
+const ADDRESS_BAR = 'input[aria-label="Web address"]'
+
+export default story(
+  {
+    rule: "CLOUDPREV-001",
+    scenario: "preview-conversation-streams-and-cleans-up-on-delete",
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ people, agents, abort }) => {
+    const marker = randomUUID()
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "text/html" })
+      res.end(`<h1>Cloud preview fixture</h1><p>${marker}</p>`)
+    })
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    const address = server.address()
+    assert.ok(address && typeof address === "object")
+    const previewUrl = `http://127.0.0.1:${address.port}/`
+
+    const window = await people.owner.window("chromium", { host: "desktop" })
+    const client = await people.owner.client()
+    const { page } = window
+    const chatId = randomUUID()
+
+    try {
+      await client.conversation.create({ conversationId: chatId, agent: "codex" })
+      await agents.codex.queueTurn({
+        steps: [
+          { do: "text", chunks: [`Preview ready at ${previewUrl}`] },
+          { do: "end" },
+        ],
+      })
+      await client.conversation.submit(
+        client.conversation.prepare(chatId, "start preview"),
+      )
+      await waitFor(
+        async () => {
+          const view = await client.conversation.read(chatId)
+          return view.messages.some(
+            (msg) => msg.userText === "start preview" && msg.status === "completed",
+          )
+        },
+        (done) => done,
+        abort,
+        "preview conversation turn to complete",
+      )
+
+      const row = chatRow(page, chatId).first()
+      await waitFor(
+        () => row.count(),
+        (count) => count === 1,
+        abort,
+        "preview conversation row to appear in sidebar",
+      )
+      await row.click()
+
+      const menu = page.locator(PANE_ACTIONS).first()
+      await waitFor(
+        () => menu.count(),
+        (count) => count === 1,
+        abort,
+        "Pane Actions button to render",
+      )
+      await menu.click()
+      const openBrowser = page.getByRole("menuitem", { name: /Open Browser Tab/ })
+      await waitFor(
+        () => openBrowser.count(),
+        (count) => count === 1,
+        abort,
+        "Open Browser Tab menu item to render",
+      )
+      await openBrowser.click()
+
+      const bar = page.locator(ADDRESS_BAR).first()
+      await waitFor(
+        () => bar.count(),
+        (count) => count === 1,
+        abort,
+        "browser tab address bar to render",
+      )
+      await bar.fill(previewUrl)
+      await bar.press("Enter")
+      await waitFor(
+        async () => ((await bar.count()) > 0 ? bar.inputValue() : ""),
+        (value) => value.includes(`127.0.0.1:${address.port}`),
+        abort,
+        "browser tab address bar to hold submitted preview URL",
+      )
+
+      await client.conversation.delete(chatId)
+      await waitFor(
+        () => chatRow(page, chatId).count(),
+        (count) => count === 0,
+        abort,
+        "deleted preview conversation row to disappear from sidebar",
+      )
+    } finally {
+      server.close()
+    }
+
+    assert.deepEqual(window.errors(), [])
+  },
+)
