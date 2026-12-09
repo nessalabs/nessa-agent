@@ -1,4 +1,5 @@
 use base64::Engine as _;
+use nessa_protocol::relay::RelayAddress;
 use ring::signature::{UnparsedPublicKey, ED25519};
 use serde::Deserialize;
 use zeroize::Zeroizing;
@@ -38,7 +39,8 @@ struct CallbackBundleWire {
     tier: String,
     expires_at: u64,
     hooks_url: String,
-    relay_url: String,
+    #[serde(default)]
+    relay_url: Option<String>,
     hooks_admission_token: String,
 }
 
@@ -96,6 +98,10 @@ impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
         let normalized_hooks_origin = parsed_hooks_url.as_str().trim_end_matches('/');
         if normalized_hooks_origin != self.expected_hooks_origin {
             return Err(BundleProblem::EndpointMismatch);
+        }
+
+        if let Some(relay_url) = outer.relay_url {
+            RelayAddress::try_from(relay_url).map_err(|_| BundleProblem::EndpointMismatch)?;
         }
 
         let token = AdmissionToken::new(outer.hooks_admission_token)
@@ -157,7 +163,6 @@ impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
             account,
             claimed_gateway,
             normalized_hooks_origin.to_owned(),
-            outer.relay_url,
             token,
         )
         .map_err(|_| BundleProblem::Domain)

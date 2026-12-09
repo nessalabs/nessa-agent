@@ -5,12 +5,12 @@ import {
   type NessaCloudStatus,
 } from "@nessa/client"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
-import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import {
   nessaCloudDetail,
   nessaCloudErrorText,
   nessaCloudSignInFailureText,
-} from "../model/nessa-cloud"
+  type NessaCloudGateway,
+} from "../adapters/nessa-cloud-gateway"
 import { setting } from "../model/settings-catalogue"
 import { NessaCloudSignInDialog } from "./nessa-cloud-sign-in-dialog"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
@@ -42,6 +42,8 @@ export function useNessaCloudConnection(
   const acting = useRef(false)
   const reading = useRef(false)
   const mounted = useRef(true)
+  const activeGatewayRef = useRef(gateway)
+  activeGatewayRef.current = gateway
   const readNow = useRef<() => void>(() => undefined)
   const heard = useRef(onChange)
   heard.current = onChange
@@ -75,8 +77,8 @@ export function useNessaCloudConnection(
       void gateway
         .read()
         .then((value) => {
-          reading.current = false
           if (!current || revision !== reads.current) return
+          reading.current = false
           setStatus((before) => {
             if (before?.state !== value.state) heard.current?.(value)
             return value
@@ -89,11 +91,10 @@ export function useNessaCloudConnection(
           }
         })
         .catch(() => {
+          if (!current || revision !== reads.current) return
           reading.current = false
-          if (current && revision === reads.current) {
-            setReadFailed(true)
-            setError("Nessa Cloud status could not be read.")
-          }
+          setReadFailed(true)
+          setError("Nessa Cloud status could not be read.")
         })
     }
     reads.current += 1
@@ -122,42 +123,50 @@ export function useNessaCloudConnection(
     }
   }, [gateway, waiting])
 
-  const answered = (value: NessaCloudStatus) => {
-    if (!mounted.current) return
+  const answered = (owner: NessaCloudGateway, value: NessaCloudStatus): boolean => {
+    if (!mounted.current || activeGatewayRef.current !== owner) return false
     setStatus(value)
-    onChange?.(value)
+    heard.current?.(value)
     if (value.state === "connected") {
       setDialogOpen(false)
     }
+    return true
   }
 
   const act = async (
     work: (activeGateway: NessaCloudGateway) => Promise<void>,
     fallbackError: string,
   ) => {
-    if (!gateway || acting.current) return
+    const startedGateway = gateway
+    if (!startedGateway || acting.current) return
     acting.current = true
     reads.current += 1
     setBusy(true)
     setError("")
     try {
       if (!(await ensure())) return
-      await work(gateway)
+      if (!mounted.current || activeGatewayRef.current !== startedGateway) return
+      await work(startedGateway)
     } catch (cause) {
-      if (!mounted.current) return
+      if (!mounted.current || activeGatewayRef.current !== startedGateway) return
       const refusal = cause instanceof NessaCloudAccountError ? cause.refusal : undefined
       setError(nessaCloudErrorText(refusal, fallbackError))
     } finally {
       acting.current = false
-      if (mounted.current) setBusy(false)
+      if (mounted.current && activeGatewayRef.current === startedGateway) {
+        setBusy(false)
+      }
     }
   }
 
   const openDialog = async () => {
-    if (!gateway || acting.current) return
+    const startedGateway = gateway
+    if (!startedGateway || acting.current) return
     setError("")
     if (!(await ensure())) return
-    if (mounted.current) setDialogOpen(true)
+    if (mounted.current && activeGatewayRef.current === startedGateway) {
+      setDialogOpen(true)
+    }
   }
 
   const closeDialog = () => {
@@ -167,23 +176,21 @@ export function useNessaCloudConnection(
   const signIn = (provider: NessaCloudProvider) =>
     act(async (activeGateway) => {
       const value = await activeGateway.signIn(provider)
-      answered(value)
+      if (!answered(activeGateway, value)) return
       if (value.signIn?.state === "waiting" && value.signIn.url) {
         activeGateway.open(value.signIn.url)
       }
     }, "Nessa Cloud sign-in could not start. Try again.")
 
   const cancelSignIn = () =>
-    act(
-      async (activeGateway) => answered(await activeGateway.cancelSignIn()),
-      "Could not cancel Nessa Cloud sign-in. Try again.",
-    )
+    act(async (activeGateway) => {
+      answered(activeGateway, await activeGateway.cancelSignIn())
+    }, "Could not cancel Nessa Cloud sign-in. Try again.")
 
   const disconnect = () =>
-    act(
-      async (activeGateway) => answered(await activeGateway.disconnect()),
-      "Nessa Cloud could not be disconnected. Try again.",
-    )
+    act(async (activeGateway) => {
+      answered(activeGateway, await activeGateway.disconnect())
+    }, "Nessa Cloud could not be disconnected. Try again.")
 
   const reopen = () => {
     const url = status?.signIn?.state === "waiting" ? status.signIn.url : undefined
@@ -191,7 +198,15 @@ export function useNessaCloudConnection(
   }
 
   const unlock = async () => {
-    if (await ensure()) readNow.current()
+    const startedGateway = gateway
+    if (!startedGateway) return
+    if (
+      (await ensure()) &&
+      mounted.current &&
+      activeGatewayRef.current === startedGateway
+    ) {
+      readNow.current()
+    }
   }
 
   return {
@@ -223,7 +238,10 @@ export function NessaCloudRow({
   const connected = status?.state === "connected"
   const locked = status?.state === "locked"
   const waiting = status?.signIn?.state === "waiting"
-  const detail = nessaCloudDetail(status, unread, entry.detail ?? "")
+  const detail =
+    !cloud.dialogOpen && error
+      ? error
+      : nessaCloudDetail(status, unread, entry.detail ?? "")
 
   return (
     <>
@@ -278,13 +296,7 @@ export function NessaCloudRow({
             </RowAction>
           )
         }
-      >
-        {error ? (
-          <p role="alert" className="settings-boat-note" data-nessa-cloud="error">
-            {error}
-          </p>
-        ) : null}
-      </ItemRow>
+      />
 
       <NessaCloudSignInDialog
         open={cloud.dialogOpen}

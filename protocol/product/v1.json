@@ -19803,18 +19803,21 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
+          "x-utf8MaxBytes": 128,
           "description": "Stable Nessa Cloud user identifier from the signed admission token."
         },
         "username": {
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
+          "x-utf8MaxBytes": 64,
           "description": "Optional Nessa Cloud handle."
         },
         "email": {
           "type": "string",
           "minLength": 1,
           "maxLength": 320,
+          "x-utf8MaxBytes": 320,
           "description": "Optional primary email address shown in Settings."
         },
         "tier": {
@@ -19823,7 +19826,7 @@
         },
         "expiresAt": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "Unix timestamp in seconds when the saved admission token expires."
         }
@@ -19856,6 +19859,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
           "description": "While waiting: the Nessa Cloud enrollment URL to open in the external browser."
         },
         "provider": {

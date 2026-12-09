@@ -2,6 +2,13 @@ use std::fmt;
 
 use super::GatewayPublicKey;
 
+pub const MAX_USER_ID_BYTES: usize = 128;
+pub const MAX_USERNAME_BYTES: usize = 64;
+pub const MAX_EMAIL_BYTES: usize = 320;
+pub const MAX_ENDPOINT_BYTES: usize = 512;
+pub const MIN_EXPIRES_AT_SECONDS: u64 = 1;
+pub const MAX_EXPIRES_AT_SECONDS: u64 = 9_007_199_254_740_991;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloudProblem {
     UserId,
@@ -89,20 +96,20 @@ impl CloudAccount {
         tier: CloudTier,
         expires_at_seconds: u64,
     ) -> Result<Self, CloudProblem> {
-        let user_id = bounded_non_empty(user_id, 128, CloudProblem::UserId)?;
+        let user_id = strict_bounded(user_id, MAX_USER_ID_BYTES, CloudProblem::UserId)?;
         let username = match username {
-            Some(value) if !value.trim().is_empty() => {
-                Some(bounded_non_empty(value, 64, CloudProblem::Username)?)
-            }
-            _ => None,
+            Some(value) => Some(strict_bounded(
+                value,
+                MAX_USERNAME_BYTES,
+                CloudProblem::Username,
+            )?),
+            None => None,
         };
         let email = match email {
-            Some(value) if !value.trim().is_empty() => {
-                Some(bounded_non_empty(value, 320, CloudProblem::Email)?)
-            }
-            _ => None,
+            Some(value) => Some(strict_bounded(value, MAX_EMAIL_BYTES, CloudProblem::Email)?),
+            None => None,
         };
-        if expires_at_seconds == 0 || expires_at_seconds > 9_007_199_254_740_991 {
+        if !(MIN_EXPIRES_AT_SECONDS..=MAX_EXPIRES_AT_SECONDS).contains(&expires_at_seconds) {
             return Err(CloudProblem::Expiry);
         }
         Ok(Self {
@@ -170,7 +177,6 @@ pub struct VerifiedCloudConnection {
     account: CloudAccount,
     gateway_key: GatewayPublicKey,
     hooks_url: String,
-    relay_url: String,
     admission_token: AdmissionToken,
 }
 
@@ -179,16 +185,13 @@ impl VerifiedCloudConnection {
         account: CloudAccount,
         gateway_key: GatewayPublicKey,
         hooks_url: String,
-        relay_url: String,
         admission_token: AdmissionToken,
     ) -> Result<Self, CloudProblem> {
-        let hooks_url = bounded_non_empty(hooks_url, 512, CloudProblem::Endpoint)?;
-        let relay_url = bounded_non_empty(relay_url, 256, CloudProblem::Endpoint)?;
+        let hooks_url = strict_bounded(hooks_url, MAX_ENDPOINT_BYTES, CloudProblem::Endpoint)?;
         Ok(Self {
             account,
             gateway_key,
             hooks_url,
-            relay_url,
             admission_token,
         })
     }
@@ -205,10 +208,6 @@ impl VerifiedCloudConnection {
         &self.hooks_url
     }
 
-    pub fn relay_url(&self) -> &str {
-        &self.relay_url
-    }
-
     pub fn admission_token(&self) -> &AdmissionToken {
         &self.admission_token
     }
@@ -220,7 +219,6 @@ impl fmt::Debug for VerifiedCloudConnection {
             .field("account", &self.account)
             .field("gateway_key", &self.gateway_key)
             .field("hooks_url", &self.hooks_url)
-            .field("relay_url", &self.relay_url)
             .field("admission_token", &self.admission_token)
             .finish()
     }
@@ -249,14 +247,17 @@ impl ConnectEnd {
     }
 }
 
-fn bounded_non_empty(
+fn strict_bounded(
     value: String,
     max_bytes: usize,
     problem: CloudProblem,
 ) -> Result<String, CloudProblem> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.len() > max_bytes || trimmed.chars().any(char::is_control) {
+    if value.is_empty()
+        || value.len() > max_bytes
+        || value.trim() != value
+        || value.chars().any(char::is_control)
+    {
         return Err(problem);
     }
-    Ok(trimmed.to_owned())
+    Ok(value)
 }

@@ -1,7 +1,10 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client"
-import { NESSA_CLOUD_PROVIDERS, providerShortLabel } from "../model/nessa-cloud"
+import {
+  NESSA_CLOUD_PROVIDERS,
+  providerShortLabel,
+} from "../adapters/nessa-cloud-gateway"
 import "./nessa-cloud-row.css"
 
 function ProviderGlyph({ provider }: { provider: NessaCloudProvider }) {

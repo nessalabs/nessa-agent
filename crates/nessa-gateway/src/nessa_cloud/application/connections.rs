@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 use super::ports::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCallbackListener,
     CloudCallbackPage, CloudCallbackQuery, CloudCaller, CloudConnectionStore, CloudEndCause,
-    CloudEndpoint, CloudTokenVerifier, PendingCloudCallback,
+    CloudEndpoint, CloudTokenVerifier, PendingCloudCallback, StoreError,
 };
 use crate::nessa_cloud::domain::{
     CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
@@ -115,14 +115,17 @@ impl NessaCloudConnections {
     }
 
     pub async fn status(&self) -> Result<CloudStatusView, CloudError> {
-        let Some(admitted_generation) = self.access.generation() else {
+        let admitted_generation = self.access.generation();
+        let _guard = self.changes.lock().await;
+        let current_generation = self.access.generation();
+        self.retire_stale_attempt(current_generation).await;
+        let Some(admitted) = admitted_generation else {
             return Ok(CloudStatusView::Locked);
         };
-        let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(admitted_generation) {
+        if current_generation != Some(admitted) {
             return Ok(CloudStatusView::Locked);
         }
-        self.read_status_locked().await
+        self.read_status_for(admitted).await
     }
 
     pub async fn current_connection(
@@ -130,14 +133,16 @@ impl NessaCloudConnections {
     ) -> Result<Option<(u64, VerifiedCloudConnection)>, CloudError> {
         let admitted_generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(admitted_generation) {
+        let current_generation = self.access.generation();
+        self.retire_stale_attempt(current_generation).await;
+        if current_generation != Some(admitted_generation) {
             return Err(CloudError::VaultLocked);
         }
         let loaded = self
             .store
             .load(admitted_generation)
             .await
-            .map_err(|_| CloudError::StorageUnavailable)?;
+            .map_err(map_store_error)?;
         Ok(loaded.map(|connection| (admitted_generation, connection)))
     }
 
@@ -148,11 +153,29 @@ impl NessaCloudConnections {
     ) -> Result<CloudStatusView, CloudError> {
         let generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(generation) {
+        let current_generation = self.access.generation();
+        self.retire_stale_attempt(current_generation).await;
+        if current_generation != Some(generation) {
             return Err(CloudError::VaultLocked);
         }
+
         let operation_id = random_url_safe(16).map_err(|()| CloudError::CallbackUnavailable)?;
         let state_nonce = random_url_safe(24).map_err(|()| CloudError::CallbackUnavailable)?;
+
+        if let Some((prev_operation_id, prev_caller)) = take_waiting_for(&self.tracker, generation)
+        {
+            self.audit
+                .record(&CloudAuditRecord {
+                    operation_id: prev_operation_id,
+                    caller: prev_caller,
+                    event: CloudAuditEvent::ConnectCancelled { by: caller.clone() },
+                })
+                .await
+                .map_err(|_| CloudError::AuditUnavailable)?;
+            if self.access.generation() != Some(generation) {
+                return Err(CloudError::VaultLocked);
+            }
+        }
 
         self.audit
             .record(&CloudAuditRecord {
@@ -162,6 +185,21 @@ impl NessaCloudConnections {
             })
             .await
             .map_err(|_| CloudError::AuditUnavailable)?;
+
+        if self.access.generation() != Some(generation) {
+            let _ = self
+                .audit
+                .record(&CloudAuditRecord {
+                    operation_id,
+                    caller,
+                    event: CloudAuditEvent::ConnectEnded {
+                        end: ConnectEnd::VaultLocked,
+                        cause: CloudEndCause::VaultLocked,
+                    },
+                })
+                .await;
+            return Err(CloudError::VaultLocked);
+        }
 
         let mut pending = match self.callbacks.open().await {
             Ok(listener) => listener,
@@ -195,35 +233,6 @@ impl NessaCloudConnections {
                 })
                 .await;
             return Err(CloudError::VaultLocked);
-        }
-
-        let previous = {
-            let mut tracker = lock_tracker(&self.tracker);
-            match std::mem::replace(&mut tracker.slot, AttemptSlot::Idle) {
-                AttemptSlot::Waiting(mut running) => {
-                    if let Some(task) = running.task.take() {
-                        task.abort();
-                    }
-                    Some((running.operation_id, running.caller))
-                }
-                AttemptSlot::Idle | AttemptSlot::Failed { .. } => None,
-            }
-        };
-
-        if let Some((prev_operation_id, prev_caller)) = previous {
-            if self
-                .audit
-                .record(&CloudAuditRecord {
-                    operation_id: prev_operation_id,
-                    caller: prev_caller,
-                    event: CloudAuditEvent::ConnectCancelled { by: caller.clone() },
-                })
-                .await
-                .is_err()
-            {
-                drop(pending);
-                return Err(CloudError::AuditUnavailable);
-            }
         }
 
         let redirect_uri = pending.redirect_uri();
@@ -285,32 +294,21 @@ impl NessaCloudConnections {
             });
         }
 
-        self.read_status_locked().await
+        self.read_status_for(generation).await
     }
 
     pub async fn cancel_sign_in(&self, caller: CloudCaller) -> Result<CloudStatusView, CloudError> {
         let admitted_generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(admitted_generation) {
+        let current_generation = self.access.generation();
+        self.retire_stale_attempt(current_generation).await;
+        if current_generation != Some(admitted_generation) {
             return Err(CloudError::VaultLocked);
         }
-        let cancelled = {
-            let mut tracker = lock_tracker(&self.tracker);
-            match std::mem::replace(&mut tracker.slot, AttemptSlot::Idle) {
-                AttemptSlot::Waiting(mut running) => {
-                    if let Some(task) = running.task.take() {
-                        task.abort();
-                    }
-                    Some((running.operation_id, running.caller))
-                }
-                other => {
-                    tracker.slot = other;
-                    None
-                }
-            }
-        };
 
-        if let Some((operation_id, started_by)) = cancelled {
+        if let Some((operation_id, started_by)) =
+            take_waiting_for(&self.tracker, admitted_generation)
+        {
             self.audit
                 .record(&CloudAuditRecord {
                     operation_id,
@@ -319,32 +317,25 @@ impl NessaCloudConnections {
                 })
                 .await
                 .map_err(|_| CloudError::AuditUnavailable)?;
+            if self.access.generation() != Some(admitted_generation) {
+                return Err(CloudError::VaultLocked);
+            }
         }
 
-        self.read_status_locked().await
+        self.read_status_for(admitted_generation).await
     }
 
     pub async fn disconnect(&self, caller: CloudCaller) -> Result<CloudStatusView, CloudError> {
         let generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(generation) {
+        let current_generation = self.access.generation();
+        self.retire_stale_attempt(current_generation).await;
+        if current_generation != Some(generation) {
             return Err(CloudError::VaultLocked);
         }
 
-        let cancelled = {
-            let mut tracker = lock_tracker(&self.tracker);
-            match std::mem::replace(&mut tracker.slot, AttemptSlot::Idle) {
-                AttemptSlot::Waiting(mut running) => {
-                    if let Some(task) = running.task.take() {
-                        task.abort();
-                    }
-                    Some((running.operation_id, running.caller))
-                }
-                AttemptSlot::Idle | AttemptSlot::Failed { .. } => None,
-            }
-        };
-
-        if let Some((prev_operation_id, prev_caller)) = cancelled {
+        if let Some((prev_operation_id, prev_caller)) = take_waiting_for(&self.tracker, generation)
+        {
             self.audit
                 .record(&CloudAuditRecord {
                     operation_id: prev_operation_id,
@@ -353,16 +344,17 @@ impl NessaCloudConnections {
                 })
                 .await
                 .map_err(|_| CloudError::AuditUnavailable)?;
+            if self.access.generation() != Some(generation) {
+                return Err(CloudError::VaultLocked);
+            }
+        } else {
+            clear_failed_for(&self.tracker, generation);
         }
 
-        let existing = self
-            .store
-            .load(generation)
-            .await
-            .map_err(|_| CloudError::StorageUnavailable)?;
+        let existing = self.store.load(generation).await.map_err(map_store_error)?;
 
         let Some(connection) = existing else {
-            return self.read_status_locked().await;
+            return self.read_status_for(generation).await;
         };
 
         let operation_id = random_url_safe(16).map_err(|()| CloudError::StorageUnavailable)?;
@@ -389,7 +381,7 @@ impl NessaCloudConnections {
             return Err(CloudError::VaultLocked);
         }
 
-        if self.store.delete(generation).await.is_err() {
+        if let Err(store_error) = self.store.delete(generation).await {
             let _ = self
                 .audit
                 .record(&CloudAuditRecord {
@@ -398,7 +390,7 @@ impl NessaCloudConnections {
                     event: CloudAuditEvent::DisconnectFailed,
                 })
                 .await;
-            return Err(CloudError::StorageUnavailable);
+            return Err(map_store_error(store_error));
         }
 
         self.audit
@@ -410,18 +402,62 @@ impl NessaCloudConnections {
             .await
             .map_err(|_| CloudError::AuditUnavailable)?;
 
-        self.read_status_locked().await
+        self.read_status_for(generation).await
     }
 
-    async fn read_status_locked(&self) -> Result<CloudStatusView, CloudError> {
-        let Some(generation) = self.access.generation() else {
-            return Ok(CloudStatusView::Locked);
+    async fn retire_stale_attempt(&self, current_generation: Option<u64>) {
+        let stale = {
+            let mut tracker = lock_tracker(&self.tracker);
+            match &tracker.slot {
+                AttemptSlot::Waiting(running) if Some(running.generation) != current_generation => {
+                    let AttemptSlot::Waiting(mut retired) =
+                        std::mem::replace(&mut tracker.slot, AttemptSlot::Idle)
+                    else {
+                        unreachable!()
+                    };
+                    if let Some(task) = retired.task.take() {
+                        task.abort();
+                    }
+                    Some((retired.operation_id, retired.caller))
+                }
+                AttemptSlot::Failed { generation, .. }
+                    if Some(*generation) != current_generation =>
+                {
+                    tracker.slot = AttemptSlot::Idle;
+                    None
+                }
+                _ => None,
+            }
+        };
+
+        if let Some((operation_id, caller)) = stale {
+            let _ = self
+                .audit
+                .record(&CloudAuditRecord {
+                    operation_id,
+                    caller,
+                    event: CloudAuditEvent::ConnectEnded {
+                        end: ConnectEnd::VaultLocked,
+                        cause: CloudEndCause::VaultLocked,
+                    },
+                })
+                .await;
+        }
+    }
+
+    async fn read_status_for(&self, generation: u64) -> Result<CloudStatusView, CloudError> {
+        let stored = match self.store.load(generation).await {
+            Ok(stored) => stored,
+            Err(StoreError::Locked) => {
+                self.retire_stale_attempt(None).await;
+                return Ok(CloudStatusView::Locked);
+            }
+            Err(StoreError::Unavailable) => return Err(CloudError::StorageUnavailable),
         };
 
         let sign_in = {
-            let mut tracker = lock_tracker(&self.tracker);
+            let tracker = lock_tracker(&self.tracker);
             match &tracker.slot {
-                AttemptSlot::Idle => None,
                 AttemptSlot::Waiting(running) if running.generation == generation => {
                     Some(CloudSignInView::Waiting {
                         url: running.url.clone(),
@@ -432,24 +468,9 @@ impl NessaCloudConnections {
                     generation: failed_gen,
                     cause,
                 } if *failed_gen == generation => Some(CloudSignInView::Failed { cause: *cause }),
-                AttemptSlot::Waiting(_) | AttemptSlot::Failed { .. } => {
-                    if let AttemptSlot::Waiting(mut stale) =
-                        std::mem::replace(&mut tracker.slot, AttemptSlot::Idle)
-                    {
-                        if let Some(task) = stale.task.take() {
-                            task.abort();
-                        }
-                    }
-                    None
-                }
+                _ => None,
             }
         };
-
-        let stored = self
-            .store
-            .load(generation)
-            .await
-            .map_err(|_| CloudError::StorageUnavailable)?;
 
         Ok(match stored {
             Some(connection) => CloudStatusView::Connected {
@@ -458,6 +479,42 @@ impl NessaCloudConnections {
             },
             None => CloudStatusView::Disconnected { sign_in },
         })
+    }
+}
+
+fn map_store_error(error: StoreError) -> CloudError {
+    match error {
+        StoreError::Locked => CloudError::VaultLocked,
+        StoreError::Unavailable => CloudError::StorageUnavailable,
+    }
+}
+
+fn take_waiting_for(
+    tracker: &StdMutex<AttemptTracker>,
+    generation: u64,
+) -> Option<(String, CloudCaller)> {
+    let mut guard = lock_tracker(tracker);
+    match &guard.slot {
+        AttemptSlot::Waiting(running) if running.generation == generation => {
+            let AttemptSlot::Waiting(mut running) =
+                std::mem::replace(&mut guard.slot, AttemptSlot::Idle)
+            else {
+                unreachable!()
+            };
+            if let Some(task) = running.task.take() {
+                task.abort();
+            }
+            Some((running.operation_id, running.caller))
+        }
+        _ => None,
+    }
+}
+
+fn clear_failed_for(tracker: &StdMutex<AttemptTracker>, generation: u64) {
+    let mut guard = lock_tracker(tracker);
+    if matches!(&guard.slot, AttemptSlot::Failed { generation: failed, .. } if *failed == generation)
+    {
+        guard.slot = AttemptSlot::Idle;
     }
 }
 
@@ -578,18 +635,34 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
         return reject_attempt(ctx, ConnectEnd::VaultLocked, CloudEndCause::VaultLocked).await;
     }
 
-    if ctx
-        .store
-        .save(ctx.admitted_generation, &verified)
-        .await
-        .is_err()
-    {
-        return reject_attempt(
-            ctx,
-            ConnectEnd::StoreUnavailable,
-            CloudEndCause::StoreFailed,
-        )
-        .await;
+    let prior = match ctx.store.load(ctx.admitted_generation).await {
+        Ok(existing) => existing,
+        Err(StoreError::Locked) => {
+            return reject_attempt(ctx, ConnectEnd::VaultLocked, CloudEndCause::VaultLocked).await;
+        }
+        Err(StoreError::Unavailable) => {
+            return reject_attempt(
+                ctx,
+                ConnectEnd::StoreUnavailable,
+                CloudEndCause::StoreFailed,
+            )
+            .await;
+        }
+    };
+
+    match ctx.store.save(ctx.admitted_generation, &verified).await {
+        Ok(()) => {}
+        Err(StoreError::Locked) => {
+            return reject_attempt(ctx, ConnectEnd::VaultLocked, CloudEndCause::VaultLocked).await;
+        }
+        Err(StoreError::Unavailable) => {
+            return reject_attempt(
+                ctx,
+                ConnectEnd::StoreUnavailable,
+                CloudEndCause::StoreFailed,
+            )
+            .await;
+        }
     }
 
     if ctx
@@ -605,7 +678,14 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
         .await
         .is_err()
     {
-        let _ = ctx.store.delete(ctx.admitted_generation).await;
+        match prior {
+            Some(previous) => {
+                let _ = ctx.store.save(ctx.admitted_generation, &previous).await;
+            }
+            None => {
+                let _ = ctx.store.delete(ctx.admitted_generation).await;
+            }
+        }
         set_failed(
             &ctx.tracker,
             ctx.admitted_generation,

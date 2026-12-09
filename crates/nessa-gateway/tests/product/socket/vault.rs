@@ -944,7 +944,7 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
         application::{
             AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditRecord,
             CloudCallbackListener, CloudConnectionStore, CloudEndpoint, CloudTokenVerifier,
-            NessaCloudConnections, PendingCloudCallback, StoreUnavailable,
+            NessaCloudConnections, PendingCloudCallback, StoreError,
         },
         domain::{
             AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, SignInProvider,
@@ -983,7 +983,7 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
         async fn load(
             &self,
             _generation: u64,
-        ) -> Result<Option<VerifiedCloudConnection>, StoreUnavailable> {
+        ) -> Result<Option<VerifiedCloudConnection>, StoreError> {
             if self
                 .block_next_load
                 .swap(false, Ordering::SeqCst)
@@ -998,12 +998,12 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
             &self,
             _generation: u64,
             connection: &VerifiedCloudConnection,
-        ) -> Result<(), StoreUnavailable> {
+        ) -> Result<(), StoreError> {
             *self.saved.lock().unwrap() = Some(connection.clone());
             Ok(())
         }
 
-        async fn delete(&self, _generation: u64) -> Result<(), StoreUnavailable> {
+        async fn delete(&self, _generation: u64) -> Result<(), StoreError> {
             *self.saved.lock().unwrap() = None;
             Ok(())
         }
@@ -1084,7 +1084,6 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
         .unwrap(),
         gateway_key,
         "https://eu1.hooks.nessalabs.ai".into(),
-        "relay.nessalabs.ai:443".into(),
         AdmissionToken::new("a.b".into()).unwrap(),
     )
     .unwrap();

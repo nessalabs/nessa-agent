@@ -261,4 +261,61 @@ describe("NessaCloudRow and native sign-in modal", () => {
     })
     expect(calls).toEqual(["read", "signIn:google", `open:${enrollUrl("google")}`])
   })
+
+  it("does not launch the browser if unmounted or if the gateway owner changes while signIn is in flight", async () => {
+    let resolveFirst: ((status: NessaCloudStatus) => void) | undefined
+    const opened: string[] = []
+    const firstGateway: NessaCloudGateway = {
+      read: async () => ({ state: "disconnected" }),
+      signIn: () =>
+        new Promise<NessaCloudStatus>((resolve) => {
+          resolveFirst = resolve
+        }),
+      cancelSignIn: async () => ({ state: "disconnected" }),
+      disconnect: async () => ({ state: "disconnected" }),
+      open: (url) => opened.push(`first:${url}`),
+      pollMs: 2000,
+    }
+    const secondGateway: NessaCloudGateway = {
+      read: async () => ({ state: "disconnected" }),
+      signIn: async () => ({ state: "disconnected" }),
+      cancelSignIn: async () => ({ state: "disconnected" }),
+      disconnect: async () => ({ state: "disconnected" }),
+      open: (url) => opened.push(`second:${url}`),
+      pollMs: 2000,
+    }
+
+    await act(async () =>
+      root.render(
+        <NessaCloudProvider gateway={firstGateway}>
+          <NessaCloudRow />
+        </NessaCloudProvider>,
+      ),
+    )
+    await act(async () => {
+      findButton('[data-nessa-cloud="sign-in"]')?.click()
+    })
+    await act(async () => {
+      findButton('[data-nessa-cloud-provider="google"]')?.click()
+    })
+
+    await act(async () =>
+      root.render(
+        <NessaCloudProvider gateway={secondGateway}>
+          <NessaCloudRow />
+        </NessaCloudProvider>,
+      ),
+    )
+    await act(async () => {
+      resolveFirst?.({
+        state: "disconnected",
+        signIn: {
+          state: "waiting",
+          url: enrollUrl("google"),
+          provider: "google",
+        },
+      })
+    })
+    expect(opened).toEqual([])
+  })
 })

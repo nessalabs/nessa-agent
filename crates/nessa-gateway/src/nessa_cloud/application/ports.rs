@@ -6,7 +6,10 @@ use crate::nessa_cloud::domain::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct StoreUnavailable;
+pub enum StoreError {
+    Locked,
+    Unavailable,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuditUnavailable;
@@ -17,18 +20,15 @@ pub trait CloudAccess: Send + Sync {
 
 #[async_trait]
 pub trait CloudConnectionStore: Send + Sync {
-    async fn load(
-        &self,
-        generation: u64,
-    ) -> Result<Option<VerifiedCloudConnection>, StoreUnavailable>;
+    async fn load(&self, generation: u64) -> Result<Option<VerifiedCloudConnection>, StoreError>;
 
     async fn save(
         &self,
         generation: u64,
         connection: &VerifiedCloudConnection,
-    ) -> Result<(), StoreUnavailable>;
+    ) -> Result<(), StoreError>;
 
-    async fn delete(&self, generation: u64) -> Result<(), StoreUnavailable>;
+    async fn delete(&self, generation: u64) -> Result<(), StoreError>;
 }
 
 pub trait CloudEndpoint: Send + Sync {

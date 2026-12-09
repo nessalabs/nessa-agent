@@ -23,12 +23,14 @@ use crate::nessa_cloud::{
     application::{
         AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent,
         CloudAuditRecord, CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery,
-        CloudCaller, CloudConnectionStore, CloudError, CloudSignInView, CloudStatusView,
-        CloudTokenVerifier, NessaCloudConnections, PendingCloudCallback, StoreUnavailable,
+        CloudCaller, CloudConnectionStore, CloudEndCause, CloudError, CloudSignInView,
+        CloudStatusView, CloudTokenVerifier, NessaCloudConnections, PendingCloudCallback,
+        StoreError,
     },
     domain::{
-        CloudAccount, CloudTier, ConnectEnd, GatewayPublicKey, IssuerPublicKey, SignInProvider,
-        VerifiedCloudConnection,
+        CloudAccount, CloudProblem, CloudTier, ConnectEnd, GatewayPublicKey, IssuerPublicKey,
+        SignInProvider, VerifiedCloudConnection, MAX_EMAIL_BYTES, MAX_EXPIRES_AT_SECONDS,
+        MAX_USERNAME_BYTES, MAX_USER_ID_BYTES, MIN_EXPIRES_AT_SECONDS,
     },
     infrastructure::{
         parse_callback_query, parse_get_target, CloudGatewayIdentity, ConfiguredCloudEndpoint,
@@ -92,6 +94,9 @@ struct MemoryStore {
     entries: StdMutex<HashMap<u64, VerifiedCloudConnection>>,
     fail_saves: AtomicBool,
     fail_deletes: AtomicBool,
+    lock_loads: AtomicBool,
+    lock_saves: AtomicBool,
+    lock_deletes: AtomicBool,
 }
 
 impl MemoryStore {
@@ -100,16 +105,19 @@ impl MemoryStore {
             entries: StdMutex::new(HashMap::new()),
             fail_saves: AtomicBool::new(false),
             fail_deletes: AtomicBool::new(false),
+            lock_loads: AtomicBool::new(false),
+            lock_saves: AtomicBool::new(false),
+            lock_deletes: AtomicBool::new(false),
         }
     }
 }
 
 #[async_trait]
 impl CloudConnectionStore for MemoryStore {
-    async fn load(
-        &self,
-        generation: u64,
-    ) -> Result<Option<VerifiedCloudConnection>, StoreUnavailable> {
+    async fn load(&self, generation: u64) -> Result<Option<VerifiedCloudConnection>, StoreError> {
+        if self.lock_loads.load(Ordering::SeqCst) {
+            return Err(StoreError::Locked);
+        }
         Ok(self.entries.lock().unwrap().get(&generation).cloned())
     }
 
@@ -117,9 +125,12 @@ impl CloudConnectionStore for MemoryStore {
         &self,
         generation: u64,
         connection: &VerifiedCloudConnection,
-    ) -> Result<(), StoreUnavailable> {
+    ) -> Result<(), StoreError> {
+        if self.lock_saves.load(Ordering::SeqCst) {
+            return Err(StoreError::Locked);
+        }
         if self.fail_saves.load(Ordering::SeqCst) {
-            return Err(StoreUnavailable);
+            return Err(StoreError::Unavailable);
         }
         self.entries
             .lock()
@@ -128,9 +139,12 @@ impl CloudConnectionStore for MemoryStore {
         Ok(())
     }
 
-    async fn delete(&self, generation: u64) -> Result<(), StoreUnavailable> {
+    async fn delete(&self, generation: u64) -> Result<(), StoreError> {
+        if self.lock_deletes.load(Ordering::SeqCst) {
+            return Err(StoreError::Locked);
+        }
         if self.fail_deletes.load(Ordering::SeqCst) {
-            return Err(StoreUnavailable);
+            return Err(StoreError::Unavailable);
         }
         self.entries.lock().unwrap().remove(&generation);
         Ok(())
@@ -140,6 +154,8 @@ impl CloudConnectionStore for MemoryStore {
 struct RecordingAudit {
     records: StdMutex<Vec<CloudAuditRecord>>,
     fail_on_connected: AtomicBool,
+    fail_on_cancelled: AtomicBool,
+    lock_access_on_cancelled: StdMutex<Option<Arc<FakeAccess>>>,
     fail_all: AtomicBool,
 }
 
@@ -148,6 +164,8 @@ impl RecordingAudit {
         Self {
             records: StdMutex::new(Vec::new()),
             fail_on_connected: AtomicBool::new(false),
+            fail_on_cancelled: AtomicBool::new(false),
+            lock_access_on_cancelled: StdMutex::new(None),
             fail_all: AtomicBool::new(false),
         }
     }
@@ -162,6 +180,14 @@ impl CloudAudit for RecordingAudit {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
         if self.fail_all.load(Ordering::SeqCst) {
             return Err(AuditUnavailable);
+        }
+        if matches!(record.event, CloudAuditEvent::ConnectCancelled { .. }) {
+            if self.fail_on_cancelled.load(Ordering::SeqCst) {
+                return Err(AuditUnavailable);
+            }
+            if let Some(access) = self.lock_access_on_cancelled.lock().unwrap().clone() {
+                access.lock();
+            }
         }
         if self.fail_on_connected.load(Ordering::SeqCst)
             && matches!(record.event, CloudAuditEvent::Connected { .. })
@@ -803,5 +829,319 @@ async fn spec_ncloud_002_disconnect_audited() {
     assert_eq!(
         connections.disconnect(sample_caller("owner")).await,
         Err(CloudError::VaultLocked)
+    );
+}
+
+#[tokio::test]
+async fn spec_ncloud_002_resignin_audit_failure_preserves_prior_account_and_retires_stale_waits() {
+    let (issuer, issuer_pk) = issuer_pair();
+    let config = test_config(issuer_pk);
+    let gateway = GatewayPublicKey::from_bytes([0x66; 32]);
+    let access = Arc::new(FakeAccess::unlocked(5));
+    let store = Arc::new(MemoryStore::new());
+    let callbacks = Arc::new(ChannelCallbacks::new());
+    let audit = Arc::new(RecordingAudit::new());
+    let clock = Arc::new(FixedClock::new(1_750_000_000_000));
+
+    let connections = NessaCloudConnections::new(
+        access.clone(),
+        store.clone(),
+        Arc::new(ConfiguredCloudEndpoint::new(config.clone(), gateway)),
+        Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
+        callbacks.clone(),
+        audit.clone(),
+        clock,
+    );
+
+    let first_started = connections
+        .start_sign_in(sample_caller("alice"), Some(SignInProvider::Google))
+        .await
+        .unwrap();
+    let CloudStatusView::Disconnected {
+        sign_in: Some(CloudSignInView::Waiting { url: first_url, .. }),
+    } = first_started
+    else {
+        panic!("expected waiting");
+    };
+    let first_state = state_from_enroll_url(&first_url);
+    let first_bundle = mint_signed_bundle(
+        &issuer,
+        gateway,
+        "user_account_a",
+        "pro",
+        1_800_000_000,
+        None,
+    );
+    let (tx_a, rx_a) = oneshot::channel();
+    callbacks
+        .latest_sender()
+        .send((
+            CloudCallbackQuery {
+                state: Some(first_state),
+                bundle: Some(first_bundle),
+                error: None,
+            },
+            tx_a,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rx_a.await.unwrap(), CloudCallbackPage::Connected);
+    let saved_a = store.load(5).await.unwrap().expect("account A saved");
+    assert_eq!(saved_a.account().user_id(), "user_account_a");
+
+    let second_started = connections
+        .start_sign_in(sample_caller("alice"), Some(SignInProvider::Github))
+        .await
+        .unwrap();
+    let CloudStatusView::Connected {
+        sign_in: Some(CloudSignInView::Waiting {
+            url: second_url, ..
+        }),
+        ..
+    } = second_started
+    else {
+        panic!("expected connected + waiting");
+    };
+    let second_state = state_from_enroll_url(&second_url);
+
+    audit.fail_on_connected.store(true, Ordering::SeqCst);
+    let second_bundle = mint_signed_bundle(
+        &issuer,
+        gateway,
+        "user_account_b",
+        "max",
+        1_850_000_000,
+        None,
+    );
+    let (tx_b, rx_b) = oneshot::channel();
+    callbacks
+        .latest_sender()
+        .send((
+            CloudCallbackQuery {
+                state: Some(second_state),
+                bundle: Some(second_bundle),
+                error: None,
+            },
+            tx_b,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rx_b.await.unwrap(), CloudCallbackPage::Failed);
+
+    let restored = store.load(5).await.unwrap().expect("account A preserved");
+    assert_eq!(restored, saved_a);
+    assert_eq!(
+        connections.status().await.unwrap(),
+        CloudStatusView::Connected {
+            account: saved_a.account().clone(),
+            sign_in: Some(CloudSignInView::Failed {
+                cause: ConnectEnd::AuditUnavailable
+            }),
+        }
+    );
+
+    audit.fail_on_connected.store(false, Ordering::SeqCst);
+    let _ = connections
+        .start_sign_in(sample_caller("alice"), Some(SignInProvider::Apple))
+        .await
+        .unwrap();
+    let count_before_cancel_fail = audit.snapshot().len();
+    audit.fail_on_cancelled.store(true, Ordering::SeqCst);
+    assert_eq!(
+        connections
+            .start_sign_in(sample_caller("alice"), Some(SignInProvider::Email))
+            .await,
+        Err(CloudError::AuditUnavailable)
+    );
+    assert_eq!(audit.snapshot().len(), count_before_cancel_fail);
+    audit.fail_on_cancelled.store(false, Ordering::SeqCst);
+
+    let _ = connections
+        .start_sign_in(sample_caller("alice"), Some(SignInProvider::Apple))
+        .await
+        .unwrap();
+    *audit.lock_access_on_cancelled.lock().unwrap() = Some(access.clone());
+    assert_eq!(
+        connections
+            .start_sign_in(sample_caller("alice"), Some(SignInProvider::Email))
+            .await,
+        Err(CloudError::VaultLocked)
+    );
+    *audit.lock_access_on_cancelled.lock().unwrap() = None;
+
+    access.set_generation(6);
+    let _ = connections
+        .start_sign_in(sample_caller("alice"), Some(SignInProvider::Google))
+        .await
+        .unwrap();
+    access.set_generation(7);
+    assert_eq!(
+        connections.status().await.unwrap(),
+        CloudStatusView::Disconnected { sign_in: None }
+    );
+    assert!(audit.snapshot().iter().any(|record| matches!(
+        record.event,
+        CloudAuditEvent::ConnectEnded {
+            end: ConnectEnd::VaultLocked,
+            cause: CloudEndCause::VaultLocked,
+        }
+    )));
+
+    store.lock_loads.store(true, Ordering::SeqCst);
+    assert_eq!(connections.status().await.unwrap(), CloudStatusView::Locked);
+    assert_eq!(
+        connections.current_connection().await,
+        Err(CloudError::VaultLocked)
+    );
+    assert_eq!(
+        connections.disconnect(sample_caller("alice")).await,
+        Err(CloudError::VaultLocked)
+    );
+}
+
+#[test]
+fn spec_ncloud_001_duplicate_keys_http_targets_relay_bounds_and_schema_agreement() {
+    let (issuer, issuer_pk) = issuer_pair();
+    let config = test_config(issuer_pk);
+    let verifier = Ed25519CloudTokenVerifier::from_config(&config);
+    let gateway = GatewayPublicKey::from_bytes([0x77; 32]);
+
+    assert_eq!(
+        CloudAccount::new(
+            " user_1 ".into(),
+            None,
+            None,
+            CloudTier::Free,
+            1_800_000_000
+        ),
+        Err(CloudProblem::UserId)
+    );
+    assert_eq!(
+        CloudAccount::new("user_1".into(), None, None, CloudTier::Free, 0),
+        Err(CloudProblem::Expiry)
+    );
+
+    let bad_relay_bundle = mint_signed_bundle(
+        &issuer,
+        gateway,
+        "user_1",
+        "free",
+        1_800_000_000,
+        Some(json!({
+            "userId": "user_1",
+            "tier": "free",
+            "expiresAt": 1_800_000_000u64,
+            "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+            "relayUrl": "not a host:port",
+        })),
+    );
+    assert_eq!(
+        verifier.verify_callback_bundle(&bad_relay_bundle, gateway, 1_750_000_000),
+        Err(BundleProblem::EndpointMismatch)
+    );
+
+    let dup_outer_raw = br#"{"userId":"user_1","userId":"user_2","tier":"free","expiresAt":1800000000,"hooksUrl":"https://eu1.hooks.nessalabs.ai","hooksAdmissionToken":"a.b"}"#;
+    let dup_outer_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(dup_outer_raw);
+    assert_eq!(
+        verifier.verify_callback_bundle(&dup_outer_b64, gateway, 1_750_000_000),
+        Err(BundleProblem::MalformedJson)
+    );
+
+    let dup_claims_raw = format!(
+        r#"{{"user_id":"user_1","user_id":"user_2","gateway_key":"{}","tier":"free","max_gateways":500,"limits":{{"max_body_bytes":1,"max_header_bytes":1,"burst_per_min_per_hook":1,"daily_ingest_events":1,"daily_egress_bytes":1,"max_hooks_per_gateway":1,"max_gateways_per_user":1,"max_queued_events":1,"max_queued_bytes":1,"delivery_ttl_secs":1}},"iat":1700000000,"exp":1800000000}}"#,
+        gateway.to_hex()
+    );
+    let mut signed_msg = b"nessa-hooks-admission-v1\0".to_vec();
+    signed_msg.extend_from_slice(dup_claims_raw.as_bytes());
+    let dup_sig = issuer.sign(&signed_msg);
+    let dup_token = format!(
+        "{}.{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(dup_claims_raw.as_bytes()),
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(dup_sig.as_ref()),
+    );
+    let dup_claims_bundle = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+        serde_json::to_vec(&json!({
+            "userId": "user_1",
+            "tier": "free",
+            "expiresAt": 1_800_000_000u64,
+            "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+            "hooksAdmissionToken": dup_token,
+        }))
+        .unwrap(),
+    );
+    assert_eq!(
+        verifier.verify_callback_bundle(&dup_claims_bundle, gateway, 1_750_000_000),
+        Err(BundleProblem::MalformedJson)
+    );
+
+    let dup_config = format!(
+        r#"{{"webUrl":"https://cloud.nessalabs.ai","webUrl":"https://evil.example","hooksUrl":"https://eu1.hooks.nessalabs.ai","issuerPublicKey":"{}"}}"#,
+        hex::encode(issuer_pk.as_bytes())
+    );
+    assert!(NessaCloudConfig::parse(dup_config.as_bytes()).is_err());
+
+    assert_eq!(
+        parse_get_target(b"GET /nessa-cloud/callback?state=x HTTP/1.1 EXTRA\r\n\r\n"),
+        None
+    );
+    assert_eq!(
+        parse_get_target(b"GET @evil.example/nessa-cloud/callback?state=x HTTP/1.1\r\n\r\n"),
+        None
+    );
+    assert_eq!(
+        parse_get_target(b"GET /nessa-cloud/callback?state=x HTTP/2.0\r\n\r\n"),
+        None
+    );
+
+    let dup_state_first =
+        parse_callback_query("/nessa-cloud/callback?state=attacker&state=active").unwrap();
+    let dup_state_second =
+        parse_callback_query("/nessa-cloud/callback?state=active&state=attacker").unwrap();
+    assert_eq!(dup_state_first, dup_state_second);
+    assert_eq!(dup_state_first.state, None);
+    assert_eq!(dup_state_first.error.as_deref(), Some("invalid_request"));
+
+    let dup_bundle_first =
+        parse_callback_query("/nessa-cloud/callback?state=active&bundle=a&bundle=b").unwrap();
+    let dup_bundle_second =
+        parse_callback_query("/nessa-cloud/callback?bundle=a&bundle=b&state=active").unwrap();
+    assert_eq!(dup_bundle_first, dup_bundle_second);
+    assert_eq!(dup_bundle_first.state.as_deref(), Some("active"));
+    assert_eq!(dup_bundle_first.bundle, None);
+    assert_eq!(dup_bundle_first.error.as_deref(), Some("invalid_request"));
+
+    let mixed_payload =
+        parse_callback_query("/nessa-cloud/callback?bundle=a&error=access_denied&state=active")
+            .unwrap();
+    assert_eq!(mixed_payload.state.as_deref(), Some("active"));
+    assert_eq!(mixed_payload.bundle, None);
+    assert_eq!(mixed_payload.error.as_deref(), Some("invalid_request"));
+
+    let schema: Value =
+        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+    let props = &schema["$defs"]["NessaCloudAccount"]["properties"];
+    assert_eq!(
+        props["userId"]["x-utf8MaxBytes"].as_u64(),
+        Some(MAX_USER_ID_BYTES as u64)
+    );
+    assert_eq!(
+        props["userId"]["maxLength"].as_u64(),
+        Some(MAX_USER_ID_BYTES as u64)
+    );
+    assert_eq!(
+        props["username"]["x-utf8MaxBytes"].as_u64(),
+        Some(MAX_USERNAME_BYTES as u64)
+    );
+    assert_eq!(
+        props["email"]["x-utf8MaxBytes"].as_u64(),
+        Some(MAX_EMAIL_BYTES as u64)
+    );
+    assert_eq!(
+        props["expiresAt"]["minimum"].as_u64(),
+        Some(MIN_EXPIRES_AT_SECONDS)
+    );
+    assert_eq!(
+        props["expiresAt"]["maximum"].as_u64(),
+        Some(MAX_EXPIRES_AT_SECONDS)
     );
 }

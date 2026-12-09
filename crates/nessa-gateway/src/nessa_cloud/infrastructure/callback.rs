@@ -121,33 +121,57 @@ pub fn parse_get_target(head: &[u8]) -> Option<String> {
     let line = head.split(|byte| *byte == b'\r').next()?;
     let line = std::str::from_utf8(line).ok()?;
     let mut parts = line.split(' ');
-    let (Some("GET"), Some(target), Some(version)) = (parts.next(), parts.next(), parts.next())
+    let (Some("GET"), Some(target), Some(version), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
     else {
         return None;
     };
-    version.starts_with("HTTP/1.").then(|| target.to_owned())
+    if !target.starts_with('/') || !matches!(version, "HTTP/1.0" | "HTTP/1.1") {
+        return None;
+    }
+    Some(target.to_owned())
 }
 
 pub fn parse_callback_query(target: &str) -> Option<CloudCallbackQuery> {
+    if !target.starts_with('/') {
+        return None;
+    }
     let url = url::Url::parse(&format!("http://localhost{target}")).ok()?;
     if url.path() != CALLBACK_PATH {
         return None;
     }
     let mut query = CloudCallbackQuery::default();
+    let mut duplicate_state = false;
+    let mut duplicate_payload = false;
     for (key, value) in url.query_pairs() {
-        let slot = match key.as_ref() {
-            "state" => &mut query.state,
-            "bundle" => &mut query.bundle,
-            "error" => &mut query.error,
-            _ => continue,
-        };
-        if slot.replace(value.into_owned()).is_some() {
-            return Some(CloudCallbackQuery {
-                state: query.state,
-                bundle: None,
-                error: Some("invalid_request".into()),
-            });
+        match key.as_ref() {
+            "state" => {
+                duplicate_state |= query.state.replace(value.into_owned()).is_some();
+            }
+            "bundle" => {
+                duplicate_payload |=
+                    query.bundle.replace(value.into_owned()).is_some() || query.error.is_some();
+            }
+            "error" => {
+                duplicate_payload |=
+                    query.error.replace(value.into_owned()).is_some() || query.bundle.is_some();
+            }
+            _ => {}
         }
+    }
+    if duplicate_state {
+        return Some(CloudCallbackQuery {
+            state: None,
+            bundle: None,
+            error: Some("invalid_request".into()),
+        });
+    }
+    if duplicate_payload {
+        return Some(CloudCallbackQuery {
+            state: query.state,
+            bundle: None,
+            error: Some("invalid_request".into()),
+        });
     }
     Some(query)
 }

@@ -2186,7 +2186,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NativeHooksAgent: '{"type":["string"],"enum":["claude","codex"]}',
   NativeHooksChoice: '{"type":["string"],"enum":["off","on"]}',
   NessaCloudAccount:
-    '{"type":["object"],"additionalProperties":false,"required":["userId","tier","expiresAt"],"properties":{"userId":{"type":["string"],"minLength":1,"maxLength":128},"username":{"type":["string"],"minLength":1,"maxLength":64},"email":{"type":["string"],"minLength":1,"maxLength":320},"tier":{"$ref":"NessaCloudTier"},"expiresAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["userId","tier","expiresAt"],"properties":{"userId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"username":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"email":{"type":["string"],"minLength":1,"maxLength":320,"x-utf8MaxBytes":320},"tier":{"$ref":"NessaCloudTier"},"expiresAt":{"type":["integer"],"minimum":1,"maximum":9007199254740991}}}',
   NessaCloudErrorCode:
     '{"type":["string"],"enum":["vault_locked","nessa_cloud_not_configured","invalid_request","nessa_cloud_storage_unavailable","nessa_cloud_audit_unavailable","nessa_cloud_callback_unavailable"]}',
   NessaCloudProvider: '{"type":["string"],"enum":["google","apple","github","email"]}',
@@ -2195,7 +2195,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NessaCloudSignInParams:
     '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"provider":{"$ref":"NessaCloudProvider"}}}',
   NessaCloudSignInState:
-    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["waiting","failed"]},"url":{"type":["string"],"minLength":1,"maxLength":4096},"provider":{"$ref":"NessaCloudProvider"},"cause":{"$ref":"NessaCloudSignInCause"}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["waiting","failed"]},"url":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"provider":{"$ref":"NessaCloudProvider"},"cause":{"$ref":"NessaCloudSignInCause"}}}',
   NessaCloudStatus:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"account":{"$ref":"NessaCloudAccount"},"signIn":{"$ref":"NessaCloudSignInState"}}}',
   NessaCloudTier: '{"type":["string"],"enum":["free","pro","max","custom"]}',
