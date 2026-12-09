@@ -51,7 +51,10 @@ fn the_shape_refuses_a_field_past_its_bound_and_accepts_one_inside() {
 #[test]
 fn the_tool_schema_is_change_guide_with_no_references_left() {
     let inlined = guide_input_schema();
-    assert!(!inlined.to_string().contains("$ref"));
+    let rendered = inlined.to_string();
+    assert!(!rendered.contains("$ref"));
+    assert!(!rendered.contains("(?!)") && !rendered.contains("(?!"));
+    assert!(!rendered.contains("x-utf8MaxBytes"));
     assert_eq!(inlined["required"], json!(["overview", "parts"]));
     assert_eq!(
         inlined["properties"]["overview"]["properties"]["title"]["maxLength"],

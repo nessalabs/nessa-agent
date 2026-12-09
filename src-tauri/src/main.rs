@@ -7,6 +7,7 @@
 mod agent_credentials;
 mod app_grant_audit;
 mod app_launchers;
+mod app_menu;
 mod app_sandbox;
 mod attachments;
 mod call_pill;
@@ -88,10 +89,15 @@ fn main() {
     let loads = page_load::Loads::new();
     let observed = loads.clone();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(diagnostics::init())
+        .plugin(diagnostics::init());
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(app_menu::build)
+        .on_menu_event(app_menu::handle);
+    builder
         // Before any window exists, so it covers the panel `tauri.conf.json`
         // declares as well as the setup window built later: a link clicked in
         // a Nessa window goes to the person's browser, and never turns the

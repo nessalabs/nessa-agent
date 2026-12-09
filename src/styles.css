@@ -1237,12 +1237,14 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
  */
 .nessa-setup-chrome {
   position: absolute;
-  inset: 0.875rem 0.875rem auto;
+  inset: 0 0 auto;
+  height: 3.5rem;
+  padding: 0.875rem;
   z-index: 10;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .nessa-setup-corner {
@@ -1465,14 +1467,14 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 
 .nessa-setup-window {
   position: relative;
-  width: min(820px, 92vw);
+  width: min(860px, 100vw);
   /*
    * A floor and a ceiling rather than a fixed height. At a large text size or
    * a high UI scale the picker is taller than this, and its Continue button has
    * to stay reachable, so the pane scrolls and the window keeps its shape until
    * there is more content than screen.
    */
-  height: min(540px, 86vh);
+  height: min(600px, 100vh);
   display: grid;
   grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
   /* Clips the light to the window's own corners. */
@@ -1486,14 +1488,11 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
     box-shadow 500ms var(--nessa-motion-easing-standard) 400ms;
 }
 
-/* Still a glow: drawn past the screen's edges, and nothing of a window yet. */
 .nessa-setup-window[data-beat="glow"],
 .nessa-setup-window[data-beat="fill"] {
-  transform: scale(var(--nessa-setup-cover, 3));
-  box-shadow:
-    0 30px 80px -20px rgb(0 0 0 / 0),
-    0 0 0 1px rgb(255 255 255 / 0);
-  transition: none;
+  box-shadow: none;
+  opacity: 0.96;
+  transition: opacity 500ms var(--nessa-motion-easing-standard);
 }
 
 /* The light behind everything: the whole window, under the pane's glass. */
@@ -1517,7 +1516,7 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   min-height: 0;
   flex-direction: column;
   overflow-y: auto;
-  padding: 3.25rem 2.25rem 2rem;
+  padding: 3.5rem 2.25rem 2rem;
   background: rgb(18 18 20 / 0.78);
   -webkit-backdrop-filter: blur(30px);
   backdrop-filter: blur(30px);
@@ -1534,11 +1533,14 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   color: var(--foreground);
 }
 
-/* The picture: the light, and on the picker the agents standing on it. */
 .nessa-setup-art {
   position: relative;
   z-index: 1;
   min-height: 0;
+  pointer-events: auto;
+}
+
+.nessa-setup-art > * {
   pointer-events: none;
 }
 
@@ -1556,6 +1558,40 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 
 .nessa-setup-art[data-showing] .nessa-setup-backdrop[data-shown] {
   opacity: 1;
+}
+
+.nessa-setup-backdrop-antigravity {
+  background:
+    radial-gradient(64% 56% at 28% 22%, rgb(49 134 255 / 0.22), transparent 72%),
+    radial-gradient(52% 48% at 74% 26%, rgb(252 65 61 / 0.12), transparent 70%),
+    radial-gradient(58% 54% at 48% 82%, rgb(0 185 92 / 0.12), transparent 74%),
+    linear-gradient(155deg, #212839 0%, #161b26 52%, #10141d 100%);
+}
+
+.nessa-setup-antigravity-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(56%, 240px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.nessa-setup-antigravity-figure[data-lively] > svg {
+  animation: nessa-setup-antigravity-float 2.2s cubic-bezier(0.37, 0, 0.63, 1);
+}
+
+@keyframes nessa-setup-antigravity-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  40% {
+    transform: translateY(-9px) rotate(-1.5deg);
+  }
+  70% {
+    transform: translateY(-3px) rotate(1deg);
+  }
 }
 
 /* The shown agent's figure, standing on its background. A new agent's figure

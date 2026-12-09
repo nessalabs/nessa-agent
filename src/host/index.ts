@@ -61,6 +61,7 @@ export {
   chooseChannelResources,
   homeFolder,
   openGatewayConfig,
+  installMenuShortcuts,
   onPathsDragged,
   type DroppedPath,
   onAttachmentDragging,

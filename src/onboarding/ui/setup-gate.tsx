@@ -283,6 +283,7 @@ export function SetupGate({
           aria-hidden="true"
           className="nessa-setup-art"
           data-showing={picking ? "" : undefined}
+          data-tauri-drag-region
         >
           {beat === "open" ? <AgentShowcase chosen={shown.agent} /> : null}
         </div>

@@ -27,6 +27,7 @@ import {
   chooseChannelResources,
   homeFolder,
   openGatewayConfig,
+  installMenuShortcuts,
   onPathsDragged,
   host,
   loadAssignedGatewayEndpoint,
@@ -227,6 +228,7 @@ function startWindow(
         return undefined
     }
   }
+  void installMenuShortcuts()
   // The app zooms its own page with ⌘=, ⌘- and ⌘0. A
   // browser's zoom is the browser's, so there the window binds none of it.
   const windowZoom: WindowZoomHost | null = hasNativeHost()

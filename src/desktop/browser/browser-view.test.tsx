@@ -197,6 +197,8 @@ it.each([
   ["example.com:8080/a?q=1#b", "https://example.com:8080/a?q=1#b"],
   ["localhost:3000", "http://localhost:3000/"],
   ["http://app.local:3000", "http://app.local:3000/"],
+  ["browser tests", "https://www.google.com/search?q=browser%20tests"],
+  ["nessa", "https://www.google.com/search?q=nessa"],
 ])("opens the address %s", async (input, expected) => {
   invoke.mockResolvedValue(null)
   await act(async () => show(<BrowserView initialUrl={input} />))

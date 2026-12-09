@@ -51,6 +51,7 @@ export function sandboxSchemeRegistered(): boolean {
 
 const HOST_EVENTS = {
   toggleSurface: "nessa://toggle-surface",
+  menuShortcut: "nessa://menu-shortcut",
   summoned: "nessa://summoned",
   focusComposer: "nessa://focus-composer",
   panelSized: "nessa://panel-sized",
@@ -1935,6 +1936,40 @@ export async function startBrowserForward(
 export async function stopBrowserForward(key: string): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("stop_forward", { key })
+}
+
+export interface MenuShortcut {
+  readonly code: string
+  readonly key: string
+}
+
+/**
+ * Bridges native macOS app-menu shortcuts (`⌘T`, `⌘L`, `⌘W`) into this
+ * window's existing `keydown` handlers so there is one shortcut owner even
+ * when an embedded browser's native child webview held keyboard focus.
+ */
+export async function installMenuShortcuts(): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<unknown>(HOST_EVENTS.menuShortcut, ({ payload }) => {
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      typeof (payload as { code?: unknown }).code !== "string" ||
+      typeof (payload as { key?: unknown }).key !== "string"
+    )
+      return
+    const { code, key } = payload as MenuShortcut
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        code,
+        key,
+        metaKey: true,
+        cancelable: true,
+        bubbles: true,
+      }),
+    )
+  })
 }
 
 export async function onBrowserForwardClosed(closed: (key: string) => void) {

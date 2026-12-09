@@ -11,31 +11,12 @@ import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes } from "react"
+import { browserAddress } from "./browser-address"
 import { browserFailureMessage } from "./browser-failure"
 import { browserViewport } from "./browser-viewport"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserLocation } from "./browser-view"
 import "./browser-view.css"
-
-function address(text: string): string {
-  const input = text.trim()
-  if (!input) throw Error("Enter a web address")
-  const local = /^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i.test(input)
-  // A dotted host followed by a numeric port can also match URL's scheme
-  // grammar. Recognize that authority before parsing explicit protocols.
-  const hostPort = /^[^/:?#@\s]+\.[^/:?#@\s]+:\d+(?=[/?#]|$)/u.test(input)
-  const explicit = !hostPort && /^[a-z][a-z\d+.-]*:/i.test(input)
-  const target = local ? "http://" + input : explicit ? input : "https://" + input
-  const url = new URL(target)
-  if (
-    !["http:", "https:"].includes(url.protocol) ||
-    !url.hostname ||
-    url.username ||
-    url.password
-  )
-    throw Error("Enter an HTTP or HTTPS address")
-  return url.href
-}
 
 async function closeSurface(key: string) {
   try {
@@ -197,7 +178,7 @@ export function BrowserSurface({
       opening.current = true
       let url: string
       try {
-        url = await resolveAddress(address(text), () => owner.current === key)
+        url = await resolveAddress(browserAddress(text), () => owner.current === key)
       } catch (cause) {
         if (owner.current === key) setError(browserFailureMessage(cause))
         opening.current = false
@@ -427,7 +408,9 @@ export function BrowserSurface({
             ref={input}
             aria-label="Web address"
             placeholder={
-              cloud ? "Web address or cloud localhost URL" : "Enter a web address"
+              cloud
+                ? "Search or enter a web or cloud localhost address"
+                : "Search or enter a web address"
             }
             type="text"
             inputMode="url"
