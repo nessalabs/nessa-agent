@@ -3,7 +3,12 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
-import { defaultConcurrency, parseProbeArgs, runBounded } from "./probe-models.mjs"
+import {
+  defaultConcurrency,
+  parseProbeArgs,
+  pickBaselineFailure,
+  runBounded,
+} from "./probe-models.mjs"
 
 const script = fileURLToPath(new URL("./probe-models.mjs", import.meta.url))
 test("probe command fails clearly on bare Node when its renderer is absent", () => {
@@ -92,4 +97,17 @@ test("runBounded stops dispatching remaining work after abort", async () => {
   })
   assert.deepEqual(results, [0, 1])
   assert.deepEqual(started, [0, 1])
+})
+
+test("pickBaselineFailure prefers a later broke or failed run over an earlier cancelled run", () => {
+  const broke = { document: "second", state: "broke", message: "rule broke" }
+  const cancelled = { document: "first", state: "cancelled", message: "cancelled" }
+  const failed = { document: "third", state: "failed", message: "tlc crashed" }
+  const passed = { document: "zero", state: "passed" }
+
+  assert.equal(pickBaselineFailure([passed, cancelled, broke]), broke)
+  assert.equal(pickBaselineFailure([cancelled, failed, broke]), broke)
+  assert.equal(pickBaselineFailure([cancelled, failed]), failed)
+  assert.equal(pickBaselineFailure([passed, cancelled]), cancelled)
+  assert.equal(pickBaselineFailure([passed]), undefined)
 })

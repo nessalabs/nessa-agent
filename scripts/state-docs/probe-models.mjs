@@ -301,6 +301,16 @@ export async function runBounded(items, limit, signal, work) {
   return slots.filter((_, index) => completed[index])
 }
 
+export function pickBaselineFailure(baselineRuns) {
+  return (
+    baselineRuns.find((entry) => entry.state === "broke") ??
+    baselineRuns.find(
+      (entry) => entry.state !== "passed" && entry.state !== "cancelled",
+    ) ??
+    baselineRuns.find((entry) => entry.state !== "passed")
+  )
+}
+
 async function main() {
   const parsed = parseProbeArgs(process.argv.slice(2))
   if (!parsed) {
@@ -402,7 +412,11 @@ async function main() {
     // A negative control is meaningful only if the same unmodified bytes pass.
     const baselineAbort = new AbortController()
     const onParentAbort = () => baselineAbort.abort()
-    abort.signal.addEventListener("abort", onParentAbort, { once: true })
+    if (abort.signal.aborted) {
+      baselineAbort.abort()
+    } else {
+      abort.signal.addEventListener("abort", onParentAbort, { once: true })
+    }
     let baselineRuns
     try {
       baselineRuns = await runBounded(
@@ -430,7 +444,7 @@ async function main() {
       abort.signal.removeEventListener("abort", onParentAbort)
     }
     const baselines = baselineRuns.map(({ message: _message, ...entry }) => entry)
-    const failedBaseline = baselineRuns.find((entry) => entry.state !== "passed")
+    const failedBaseline = pickBaselineFailure(baselineRuns)
     if (failedBaseline || baselineRuns.length !== inputs.size) {
       process.exitCode = failedBaseline?.state === "broke" ? 1 : 2
       return {
