@@ -140,6 +140,16 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/outsideKey.mjs",
+      "cases": [
+        {
+          "rule": "OUTKEY-001",
+          "scenario": "key-made-used-revoked",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

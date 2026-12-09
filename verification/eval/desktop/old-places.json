@@ -2310,13 +2310,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/outsideKey.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs",
     "kind": "step",
     "area": "desktop",
