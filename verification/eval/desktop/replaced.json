@@ -465,6 +465,86 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/mcp.mjs",
+      "cases": [
+        {
+          "rule": "MCPSET-001",
+          "scenario": "mcp-server-add-edit-preserve-secret-and-remove",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/webLogin.mjs",
+      "cases": [
+        {
+          "rule": "WEBLOGIN-001",
+          "scenario": "web-login-code-cookie-shared-chat-and-revoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/menuPanel.mjs",
+      "cases": [
+        {
+          "rule": "MENUPNL-001",
+          "scenario": "menu-panel-dots-bubble-controls-details-and-archive-undo",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/conversation-unread.mjs",
+      "cases": [
+        {
+          "rule": "UNREAD-001",
+          "scenario": "unreadable-conversation-transcript-note-and-overview-peek",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/terminal-overview.mjs",
+      "cases": [
+        {
+          "rule": "TERMOVW-001",
+          "scenario": "terminal-agent-badges-overview-peek-narrow-pty-keys-and-pane-open",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/tool-disclosure.mjs",
+      "cases": [
+        {
+          "rule": "TOOLDISC-001",
+          "scenario": "tool-disclosure-header-stability-and-follow",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/safe-area.mjs",
+      "cases": [
+        {
+          "rule": "SAFEAREA-001",
+          "scenario": "titlebar-safe-area-protected-across-transitions",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/gateway-window.mjs",
+      "cases": [
+        {
+          "rule": "GWWIN-001",
+          "scenario": "desktop-window-gateway-handshake-list-open-and-live-turn",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

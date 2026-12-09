@@ -1207,7 +1207,6 @@ test("the stress check and its companion checks run on two runners with the same
     "usage-limit.mjs",
     "drag.mjs",
     "--webhooks 3",
-    "--menuPanels 1",
     "--only peer --peers 1",
     "--voices 1",
     "--githubs 1",

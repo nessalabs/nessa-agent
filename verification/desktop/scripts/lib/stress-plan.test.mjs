@@ -38,8 +38,6 @@ test("every required step appears as often as its number says", () => {
   )
   assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
-  assert.equal(count("mcp"), knobs.mcpServers)
-  assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("onboarding"), knobs.onboardings)
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
@@ -351,15 +349,12 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "inputFiles",
     "launch",
     "linking",
-    "mcp",
-    "menuPanel",
     "onboarding",
     "passphrase",
     "projectPlace",
     "switch",
     "tunnel",
     "voice",
-    "webLogin",
     "webhook",
     "window",
   ])

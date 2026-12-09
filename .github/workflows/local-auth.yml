@@ -704,15 +704,6 @@ jobs:
           node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled --seed 1 "${zero[@]}" --webhooks 1 --evidence "$STRESS_EVIDENCE/webhook-webkit-default" 2>&1 | tee "$STRESS_EVIDENCE/webhook-webkit-default.log"
           node verification/desktop/scripts/conversation-stress.mjs --engine chromium,webkit --channel bundled --seed 1 "${zero[@]}" --webhooks 3 --evidence "$STRESS_EVIDENCE/webhook-raised-both" 2>&1 | tee "$STRESS_EVIDENCE/webhook-raised-both.log"
         timeout-minutes: 10
-      # The menu-bar panel ships in WKWebView, so its step also runs alone in
-      # WebKit: page dots, the sent bubble's accent and rim, and the undo card.
-      - name: Run the menu-bar panel stress step in WebKit
-        shell: bash
-        run: |
-          set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'menuPanels') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --menuPanels 1 --evidence "$STRESS_EVIDENCE/menu-panel-webkit" 2>&1 | tee "$STRESS_EVIDENCE/menu-panel-webkit.log"
-        timeout-minutes: 10
       # A linked gateway can act under its own grant, and the owner sees
       # the note and turn in WebKit. Verify both audited uses of the grant.
       - name: Run the linked peer stress step in WebKit
