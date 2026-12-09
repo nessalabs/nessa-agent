@@ -348,7 +348,6 @@
         "attach",
         "restore",
         "channel",
-        "groupChannel",
         "sharedChat",
         "attachmentGcVsHold",
         "ownerTransferVsCreate",

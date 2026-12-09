@@ -1,13 +1,15 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
-import { advancedMode, gateway, mock, person, story, waitFor } from "../../src/index.ts"
 import {
+  advancedMode,
   closeSettings,
-  deleteSelectedTeam,
-  openTeams,
-  selectTeam,
-  teamsUi,
-} from "../teams-window.ts"
+  gateway,
+  mock,
+  person,
+  story,
+  waitFor,
+} from "../../src/index.ts"
+import { deleteSelectedTeam, openTeams, selectTeam, teamsUi } from "../teams-window.ts"
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 

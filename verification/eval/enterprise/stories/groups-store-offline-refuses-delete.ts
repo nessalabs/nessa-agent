@@ -1,20 +1,27 @@
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, renameSync, rmdirSync } from "node:fs"
 import { join } from "node:path"
-import { advancedMode, gateway, person, story, waitFor } from "../../src/index.ts"
 import {
+  advancedMode,
   closeSettings,
-  deleteSelectedTeam,
-  openTeams,
-  selectTeam,
-  teamsUi,
-} from "../teams-window.ts"
+  gateway,
+  person,
+  story,
+  waitFor,
+} from "../../src/index.ts"
+import { deleteSelectedTeam, openTeams, selectTeam, teamsUi } from "../teams-window.ts"
 
 export default story(
   {
     rule: "GROUP-009",
     scenario: "offline-issue-store-keeps-team",
-    needs: ["world.hosted", "people.window", "world.window.chromium", "fault.kill"],
+    needs: [
+      "world.hosted",
+      "people.many",
+      "people.window",
+      "world.window.chromium",
+      "fault.kill",
+    ],
     world: {
       gateway: gateway.hosted(),
       people: {
@@ -40,66 +47,69 @@ export default story(
     const window = await people.ada.window("chromium")
     const { page } = window
     try {
-      await advancedMode(page, abort)
-      await closeSettings(page, abort)
+      try {
+        await advancedMode(page, abort)
+        await closeSettings(page, abort)
 
-      await world.faults.kill("gateway", "SIGTERM")
-      for (const file of files) {
-        if (existsSync(file)) renameSync(file, `${file}.aside`)
-      }
-      mkdirSync(store)
-      hidden = true
-      await world.server.restart()
+        await world.faults.kill("gateway", "SIGTERM")
+        for (const file of files) {
+          if (existsSync(file)) renameSync(file, `${file}.aside`)
+        }
+        mkdirSync(store)
+        hidden = true
+        await world.server.restart()
 
-      await openTeams(page, abort)
-      await selectTeam(page, teamName)
-      await deleteSelectedTeam(page)
+        await openTeams(page, abort)
+        await selectTeam(page, teamName)
+        await deleteSelectedTeam(page)
 
-      const refusal = page.locator(teamsUi.refusal)
-      await waitFor(
-        async () => (await refusal.textContent()) ?? "",
-        (text) => text.includes("Try again"),
-        AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-        "Settings > Teams to show a Try again refusal",
-      )
+        const refusal = page.locator(teamsUi.refusal)
+        await waitFor(
+          async () => (await refusal.textContent()) ?? "",
+          (text) => text.includes("Try again"),
+          AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+          "Settings > Teams to show a Try again refusal",
+        )
 
-      const during = await (await people.ada.client()).groups.list()
-      assert.ok(
-        during.groups.some((each) => each.id === teamId),
-        "the team stays while the issue store did not open",
-      )
+        const during = await (await people.ada.client()).groups.list()
+        assert.ok(
+          during.groups.some((each) => each.id === teamId),
+          "the team stays while the issue store did not open",
+        )
 
-      await closeSettings(page, abort)
+        await closeSettings(page, abort)
 
-      await world.faults.kill("gateway", "SIGTERM")
-      rmdirSync(store)
-      for (const file of files) {
-        if (existsSync(`${file}.aside`)) renameSync(`${file}.aside`, file)
-      }
-      hidden = false
-      await world.server.restart()
-
-      await openTeams(page, abort)
-      await selectTeam(page, teamName)
-      await deleteSelectedTeam(page)
-
-      const afterAdmin = await people.ada.client()
-      await waitFor(
-        async () =>
-          !(await afterAdmin.groups.list()).groups.some((each) => each.id === teamId),
-        (gone) => gone,
-        AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-        "the empty team to be deleted once every store opens again",
-      )
-    } finally {
-      if (hidden) {
-        await world.faults.kill("gateway", "SIGTERM").catch(() => {})
-        rmdirSync(store)
+        await world.faults.kill("gateway", "SIGTERM")
+        if (existsSync(store)) rmdirSync(store)
         for (const file of files) {
           if (existsSync(`${file}.aside`)) renameSync(`${file}.aside`, file)
         }
-        await world.server.restart().catch(() => {})
+        hidden = false
+        await world.server.restart()
+
+        await openTeams(page, abort)
+        await selectTeam(page, teamName)
+        await deleteSelectedTeam(page)
+
+        const afterAdmin = await people.ada.client()
+        await waitFor(
+          async () =>
+            !(await afterAdmin.groups.list()).groups.some((each) => each.id === teamId),
+          (gone) => gone,
+          AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+          "the empty team to be deleted once every store opens again",
+        )
+      } finally {
+        if (hidden) {
+          await world.faults.kill("gateway", "SIGTERM").catch(() => {})
+          if (existsSync(store)) rmdirSync(store)
+          for (const file of files) {
+            if (existsSync(`${file}.aside`)) renameSync(`${file}.aside`, file)
+          }
+          await world.server.restart().catch(() => {})
+        }
       }
+    } finally {
       await window.close()
     }
   },

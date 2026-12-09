@@ -1,5 +1,5 @@
 import type { Page } from "playwright"
-import { openSettings, waitFor } from "../src/index.ts"
+import { openSettings } from "../src/index.ts"
 
 export const teamsUi = {
   list: ".settings-teams .teams-list",
@@ -27,16 +27,4 @@ export async function deleteSelectedTeam(page: Page): Promise<void> {
     .getByRole("dialog")
     .getByRole("button", { name: "Delete", exact: true })
     .click({ timeout: 10_000 })
-}
-
-export async function closeSettings(page: Page, abort: AbortSignal): Promise<void> {
-  const back = page.getByRole("button", { name: "Back to nessa Studio" }).first()
-  if (await back.isVisible()) await back.click()
-  const panel = page.locator("#settings-panel")
-  await waitFor(
-    () => panel.count(),
-    (count) => count === 0,
-    AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
-    "Settings to close",
-  )
 }
