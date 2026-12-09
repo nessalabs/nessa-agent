@@ -8,7 +8,7 @@ import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
 import { advancedMode, openSettingsTab, settingsPanel } from "./window-settings.ts"
-import { principalOf } from "./person.ts"
+import { browserSignedIn, principalOf } from "./person.ts"
 import { startWorld, systemWorldDependencies } from "./world.ts"
 import { waitFor } from "./wait.ts"
 import { AGENT_MODELS } from "./agents.ts"
@@ -101,6 +101,34 @@ describe("a live world", { skip: noGateway }, () => {
             ).status,
         )
         assert.equal(status, 204)
+        assert.equal(await browserSignedIn(owner.page), 204)
+        assert.deepEqual(owner.errors(), [], "signing the window in leaves no page error")
+        const browser = owner.page.context().browser()
+        assert.ok(browser)
+        const outsider = await browser.newContext()
+        try {
+          const page = await outsider.newPage()
+          const said: string[] = []
+          page.on("console", (message) => {
+            if (message.type() === "error") said.push(message.text())
+          })
+          const blank = new URL("/", owner.page.url()).href
+          await page.route(blank, (route) =>
+            route.fulfill({
+              contentType: "text/html",
+              body: "<!doctype html><title>probe</title>",
+            }),
+          )
+          await page.goto(blank)
+          assert.equal(await browserSignedIn(page), 401)
+          assert.deepEqual(
+            said,
+            [],
+            "a sign-in probe that is refused is not a page error",
+          )
+        } finally {
+          await outsider.close()
+        }
         const stop = new AbortController()
         const limit = setTimeout(() => stop.abort(), 60_000)
         try {
