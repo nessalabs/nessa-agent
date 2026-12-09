@@ -27,6 +27,8 @@ sources:
   - .github/workflows/local-auth.yml
   - scripts/ci-plan.mjs
   - scripts/ci-main-run.mjs
+  - scripts/ci-sweep-main.mjs
+  - .github/workflows/sweep-main-queue.yml
   - scripts/ci-result.mjs
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
@@ -261,6 +263,22 @@ was reconciled with `.github/workflows/tag-release.yml` and
 page was not reviewed again, so the checkpoint stays where it was. Main merges without the queue while threads
 merge on a clean review, so this is what keeps a busy day from stacking dozens
 of full `main` runs ahead of every pull request.
+
+A `superseded` run still waits for a runner before it can plan nothing, and the
+other `main` push workflows (sandbox runner, store contract, pinned agents,
+evaluation) have no superseded plan at all, so a day of merges still stacks a
+queue of runs nobody needs. Every 15 minutes `sweep-main-queue.yml` runs
+`scripts/ci-sweep-main.mjs`, which cancels each `main` push run that has not
+started while a newer `main` push run of the same workflow is also waiting. It
+never touches a started run, a scheduled run, or a pull request or queue run,
+and the newest waiting run of each workflow always stays, so the commit it
+checks covers the cancelled ones. `scripts/ci-sweep-main.test.mjs` walks the
+same push and start schedules as `ci-main-run.test.mjs` with the sweep added at
+both offsets of its 15-minute clock, and checks the same three properties; the
+same walk that also cancels the newest waiting run loses the newest commit. The
+sweeper itself needs a runner, so in a full queue it waits its turn too. This
+paragraph and the two sources were added after this page's checkpoint, which
+stays where it was.
 
 To merge, a thread enables auto-merge (squash) on its ready pull request
 instead of merging it directly. The queue picks it up once its own checks and
