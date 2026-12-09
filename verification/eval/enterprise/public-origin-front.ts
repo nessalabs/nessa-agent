@@ -64,10 +64,16 @@ function pipeSockets(client: Socket, upstream: Socket): void {
 
 export async function startPublicOriginFront(): Promise<PublicOriginFront> {
   const directory = mkdtempSync(join(tmpdir(), "nessa-eval-public-origin-"))
-  const authority = createTlsAuthority(directory, {
-    name: PUBLIC_HOST,
-    alt: `DNS:${PUBLIC_HOST}`,
-  })
+  let authority: ReturnType<typeof createTlsAuthority>
+  try {
+    authority = createTlsAuthority(directory, {
+      name: PUBLIC_HOST,
+      alt: `DNS:${PUBLIC_HOST}`,
+    })
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true })
+    throw error
+  }
   let targetPort: number | undefined
   const sockets = new Set<Socket>()
   const front = createTls({ key: authority.key, cert: authority.cert }, (client) => {

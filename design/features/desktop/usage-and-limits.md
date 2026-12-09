@@ -46,11 +46,10 @@ window's own chart is
 - [x] `team-page` Cost limit section and the person menu item.
 - [x] `chat-line` `costLimitWords`, the words a chat shows.
 - [x] `chat-wire` A turn with `ConversationMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage & limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and stress step `budgetExhausted`.
-- [ ] `eval` Stories `usage-tab-admin.ts` and `usage-limits-set.ts` in `verification/eval/enterprise/stories/` take over stress step `usageTab`, all but its check that the tab's total is the gateway's `usage.summary`. That check needs booked spend, so a model request through the egress (`agent.apiKeyTurn`); `usageTab` is deleted once a story makes one and holds the total and rows to the answer.
+- [x] `eval` Stories `usage-tab-admin.ts` and `usage-limits-set.ts` in `verification/eval/enterprise/stories/` replace stress step `usageTab`, including checking `[data-usage-total]` against `usage.summary`.
 
 ## Verification
 
 - `src/desktop/usage/model/*.test.ts`, `src/desktop/usage/ui/usage-ui.test.tsx`, `src/desktop/settings/ui/usage-tab.test.tsx`, `src/desktop/settings/adapters/usage-gateway.test.ts`.
-- Eval stories in `verification/eval/enterprise/stories/`, an owner's window on a running gateway: `usage-tab-admin.ts` (USAGE-006 `admin-sees-tab`: the tab opens and the period is one button), `usage-limits-set.ts` (USAGE-003 `quiet-limit-cell`: the organization's monthly limit set and removed from the tab, a team's daily limit set from its page, each checked on the gateway's `budget.list`, and no meter).
-- Stress step `usageTab` (`verification/desktop/scripts/stress-steps/usageTab.mjs`) for the tab's total, until an eval story books spend.
+- Eval stories in `verification/eval/enterprise/stories/`, an owner's window on a running gateway: `usage-tab-admin.ts` (USAGE-006 `admin-sees-tab`: the tab opens and the period is one button), `usage-limits-set.ts` (USAGE-003 `quiet-limit-cell`: the tab's total matches `usage.summary`, the organization's monthly limit set and removed from the tab, a team's daily limit set from its page, each checked on the gateway's `budget.list`, and no meter).
 - The window over a fake gateway for screenshots: `verification/desktop/fixtures/cost-limits/`.

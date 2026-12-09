@@ -133,37 +133,39 @@ export default story(
       assert.equal(await status(), "needs_consent:-")
 
       const window = await people.owner.window("chromium")
-      const context = await window.page
-        .context()
-        .browser()!
-        .newContext({ ignoreHTTPSErrors: true })
       try {
-        const authorized = await admin.team.authorizeConnector(
-          await revision(),
-          connectorId,
-        )
-        assert.equal(authorized.status, "pending_consent")
-        assert.ok(authorized.consentUrl)
-        provider.consentAs("admin@team.test")
+        const browser = window.page.context().browser()
+        assert.ok(browser, "chromium window has a browser instance")
+        const context = await browser.newContext({ ignoreHTTPSErrors: true })
+        try {
+          const authorized = await admin.team.authorizeConnector(
+            await revision(),
+            connectorId,
+          )
+          assert.equal(authorized.status, "pending_consent")
+          assert.ok(authorized.consentUrl)
+          provider.consentAs("admin@team.test")
 
-        const tab = await context.newPage()
-        const start = await tab.goto(authorized.consentUrl)
-        assert.equal(start?.status(), 200)
-        await tab.getByRole("button", { name: "Continue to sign in" }).click()
-        await tab.waitForURL((url) => url.pathname === "/oauth/confirm", {
-          timeout: 15_000,
-        })
-        await tab.locator("h1", { hasText: "Confirm the account" }).waitFor({
-          timeout: 15_000,
-        })
-        assert.ok(
-          (await tab.content()).includes("admin@team.test"),
-          "real browser confirm page shows admin@team.test",
-        )
-        await tab.getByRole("button", { name: "Use this account" }).click()
-        await tab.locator("h1", { hasText: "Connected" }).waitFor({ timeout: 15_000 })
+          const tab = await context.newPage()
+          const start = await tab.goto(authorized.consentUrl)
+          assert.equal(start?.status(), 200)
+          await tab.getByRole("button", { name: "Continue to sign in" }).click()
+          await tab.waitForURL((url) => url.pathname === "/oauth/confirm", {
+            timeout: 15_000,
+          })
+          await tab.locator("h1", { hasText: "Confirm the account" }).waitFor({
+            timeout: 15_000,
+          })
+          assert.ok(
+            (await tab.content()).includes("admin@team.test"),
+            "real browser confirm page shows admin@team.test",
+          )
+          await tab.getByRole("button", { name: "Use this account" }).click()
+          await tab.locator("h1", { hasText: "Connected" }).waitFor({ timeout: 15_000 })
+        } finally {
+          await context.close()
+        }
       } finally {
-        await context.close()
         await window.close()
       }
 

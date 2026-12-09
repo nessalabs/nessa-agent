@@ -43,10 +43,16 @@ export type FakeTeamOAuth = {
 
 export async function startFakeTeamOAuth(wallNow: () => number): Promise<FakeTeamOAuth> {
   const directory = mkdtempSync(join(tmpdir(), "nessa-eval-team-oauth-"))
-  const tls = createTlsAuthority(directory, {
-    name: "localhost",
-    alt: "DNS:localhost,IP:127.0.0.1",
-  })
+  let tls: ReturnType<typeof createTlsAuthority>
+  try {
+    tls = createTlsAuthority(directory, {
+      name: "localhost",
+      alt: "DNS:localhost,IP:127.0.0.1",
+    })
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true })
+    throw error
+  }
   const clientId = "client_team_mcp"
   const codes = new Map<
     string,
@@ -280,13 +286,17 @@ export class FormBrowser {
       redirect: "manual",
     })
     for (const line of answer.headers.getSetCookie?.() ?? []) {
-      const [pair, ...attributes] = line.split(";")
-      const [name, value] = (pair ?? "").split("=")
+      const [rawPair, ...attributes] = line.split(";")
+      const pair = rawPair ?? ""
+      const eq = pair.indexOf("=")
+      if (eq <= 0) continue
+      const name = pair.slice(0, eq).trim()
+      const value = pair.slice(eq + 1)
       if (!name) continue
       if (attributes.some((each) => each.trim().toLowerCase() === "max-age=0")) {
-        this.cookies.delete(name.trim())
+        this.cookies.delete(name)
       } else {
-        this.cookies.set(name.trim(), value ?? "")
+        this.cookies.set(name, value)
       }
     }
     return {

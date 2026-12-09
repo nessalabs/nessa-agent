@@ -62,4 +62,4 @@ negative controls). The contract is
 - RECON-002 to RECON-005: `spec_recon_*` in `crates/nessa-model-egress/tests/reconcile.rs`, the adapters against a local HTTP server.
 - `a_decimal_amount_becomes_micros_rounded_up`, `days_step_and_hold_instants` (domain).
 - `spec_usesum_005_unattributed_cost_and_the_day_reconciled_through` (gateway).
-- Stress step `usageReconcile`: the fake provider serves a cost report, the leader's job charges the day once and `usage.summary` shows it.
+- Eval story `verification/eval/enterprise/stories/usage-reconcile-reports.ts`: the fake provider serves a cost report, the leader's job charges the day once and `usage.summary` shows it.

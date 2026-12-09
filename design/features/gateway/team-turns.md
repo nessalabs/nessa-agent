@@ -34,7 +34,7 @@ moves it while the turn runs. The payer rule is MACC-005
 - [x] `codec` `TurnFactsRecord` in `nessa-agent-launch::protocol`; `TeamTurnFacts` keeps the typed checks.
 - [x] `admission` `TeamTurnStart::facts`; the submission's gate and the alignment before it.
 - [x] `wire` `ConversationMessage.turnFacts` and `model_account_missing` move out of `pending-wire.json`; `runEpoch` leaves `ConversationTurnFacts` (no record holds it).
-- [x] `stress` `payerFixed`; the group steps give the organization a key.
+- [x] `eval` `verification/eval/enterprise/stories/team-payer-fixed.ts` replaces `payerFixed`.
 - [x] `egress` Mint turn tokens from the facts for sandboxed turns (`design/features/gateway/turn-tokens.md`); local turns through the egress follow in P2-5a PR 2c-2b.
 
 ## Adversarial review
@@ -83,4 +83,4 @@ refused one is shown not sent.
 - `spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed` in `crates/nessa-projection/tests/projection.rs`.
 - Model `gateway-team-profile` with probes in `scripts/state-docs/probes/team-profile.mjs`.
 - `spec_tturn_001_a_person_chooses_no_runtime_in_a_team_chat` in `crates/nessa-conversation/tests/conversation/profiles_policy.rs`.
-- Stress step `payerFixed` (messages typed into the window).
+- Eval story `verification/eval/enterprise/stories/team-payer-fixed.ts` (messages typed into the window).

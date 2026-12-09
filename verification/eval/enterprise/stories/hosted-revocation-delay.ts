@@ -91,21 +91,21 @@ export default story(
     },
   },
   async ({ world, abort }) => {
-    assert.ok(world.gateway, "world has a hosted gateway")
-    assert.ok(currentIdp, "hosted gateway exposed its identity provider")
-    const idp = currentIdp
-    const wallNow = () => world.clock.wallNow()
-    const timer = realTimer()
     const sessions: TrackedSession[] = []
     let stopFresh: (() => void) | undefined
-
-    const open = async (user: string) => {
-      const session = await signInHosted(world.gateway!.url, user, wallNow)
-      sessions.push(session)
-      return session
-    }
-
     try {
+      assert.ok(world.gateway, "world has a hosted gateway")
+      assert.ok(currentIdp, "hosted gateway exposed its identity provider")
+      const idp = currentIdp
+      const wallNow = () => world.clock.wallNow()
+      const timer = realTimer()
+
+      const open = async (user: string) => {
+        const session = await signInHosted(world.gateway!.url, user, wallNow)
+        sessions.push(session)
+        return session
+      }
+
       const people = ["removed", "resynced", "expiring", "kept"].map(
         (each) => `user_${each}`,
       )
@@ -192,8 +192,18 @@ export default story(
         `session kept fresh stayed open past first token expiry (closedBy=${kept.closedBy})`,
       )
     } finally {
-      stopFresh?.()
-      for (const session of sessions) session.client.close()
+      try {
+        stopFresh?.()
+      } catch (error) {
+        void error
+      }
+      for (const session of sessions) {
+        try {
+          session.client.close()
+        } catch (error) {
+          void error
+        }
+      }
       currentIdp = undefined
     }
   },

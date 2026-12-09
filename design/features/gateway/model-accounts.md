@@ -76,5 +76,5 @@ zeroized (the gateway is the key's only reader until `SecretStore`).
 - `spec_macc_005_payer_is_the_team_or_the_root`, `spec_macc_005_a_parent_key_never_pays_for_a_child_team`, `spec_macc_005_a_team_falls_back_only_for_a_key_the_organization_holds` in `crates/nessa-conversation/tests/conversation/model_accounts.rs`.
 - `spec_macc_003_a_key_probe_reads_only_the_answer_status`, `the_key_file_keeps_each_key_until_it_is_cleared` in `crates/nessa-model-egress/tests/gateways.rs`.
 - Model `gateway-model-account-keys` with probes in `scripts/state-docs/probes/model-account-keys.mjs`.
-- Stress step `modelAccountKeys`.
+- Eval story `verification/eval/enterprise/stories/model-account-keys-lifecycle.ts`.
 - `verification/eval/enterprise/stories/model-keys-missing.ts` (MACC-006 `no-key-says-where-to-add-one`: a message in an organization-owned project with no key shows "No model key", saves no turn, and "Add a key" opens the organization's page with no OpenAI key listed). The section's transitions: `src/desktop/teams/model/model-keys.test.ts` (every state reachable in six steps); its refusals and rows: `src/desktop/teams/ui/model-keys-section.test.tsx`.
