@@ -2619,8 +2619,8 @@ impl crate::conversation::application::AgentBillings for LaunchBillings {
             Some(AgentCredentialKind::ApiKey) => AgentBilling::ApiKey,
             Some(AgentCredentialKind::OAuthToken) | None => AgentBilling::Subscription,
         };
-        if let Some(started) =
-            conversation.and_then(|conversation| self.0.started_with(&conversation.to_string()))
+        if let Some(started) = conversation
+            .and_then(|conversation| self.0.started_with(&conversation.to_string(), agent))
         {
             return Ok(billed(started));
         }

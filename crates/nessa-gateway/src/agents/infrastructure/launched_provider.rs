@@ -129,6 +129,28 @@ impl LaunchedProvider {
         })
     }
 
+    /// The binding an open of `session` starts, and the launch record it
+    /// holds while that process runs: with the credential read for this
+    /// start, or for a keyed agent the sign-in its binding was built with.
+    async fn opening(
+        &self,
+        session: Option<&str>,
+    ) -> Result<(Arc<dyn AgentProvider>, Option<LaunchLease>), ProviderOpenError> {
+        let agent = self.identity.agent;
+        match (&self.credentials, &self.keyed) {
+            (Some(credentials), _) => {
+                let (bound, kind) = self.current(credentials).await?;
+                let lease = session.and_then(|session| credentials.launched(session, agent, kind));
+                Ok((bound.provider, lease))
+            }
+            (None, Some((records, kind))) => Ok((
+                self.built.clone(),
+                session.and_then(|session| records.launched(session, agent, *kind)),
+            )),
+            (None, None) => Ok((self.built.clone(), None)),
+        }
+    }
+
     /// The identity every opening of this provider is admitted under.
     pub fn launch_identity(&self) -> &LaunchIdentity {
         &self.identity
@@ -263,22 +285,7 @@ impl AgentProvider for LaunchedProvider {
     /// process: when it ends, the record is retired.
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
-            let (provider, lease) = match (&self.credentials, &self.keyed) {
-                (Some(credentials), _) => {
-                    let (bound, kind) = self.current(credentials).await?;
-                    let lease = request
-                        .session_key()
-                        .and_then(|session| credentials.launched(session, kind));
-                    (bound.provider, lease)
-                }
-                (None, Some((records, kind))) => {
-                    let lease = request
-                        .session_key()
-                        .and_then(|session| records.launched(session, *kind));
-                    (self.built.clone(), lease)
-                }
-                (None, None) => return self.built.open(request).await,
-            };
+            let (provider, lease) = self.opening(request.session_key()).await?;
             let mut opened = provider.open(request).await?;
             if let Some(lease) = lease {
                 opened.events = Box::new(LeasedEvents {

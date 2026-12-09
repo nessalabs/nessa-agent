@@ -32,6 +32,10 @@ const NOT_SIGNED_IN: i32 = 1;
 /// How long Kiro gets to answer.
 const SIGN_IN_DEADLINE: Duration = Duration::from_secs(5);
 
+/// How long Kiro's answer may still take to read once it has exited: a
+/// helper it left running may hold its output open.
+const READ_GRACE: Duration = Duration::from_secs(1);
+
 /// The most of Kiro's answer this probe reads.
 const MAX_ANSWER_BYTES: u64 = 16 * 1024;
 
@@ -73,21 +77,23 @@ pub(crate) fn sign_in(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
         }
         Err(_) => return Err(ProbeFailure::Unanswered),
     };
+    let stdout = child.stdout.take();
+    let (read, output) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut output = Vec::new();
+        let finished = stdout.map_or(Ok(0), |stdout| {
+            stdout.take(MAX_ANSWER_BYTES).read_to_end(&mut output)
+        });
+        let _ = read.send(finished.map(|_| output));
+    });
     #[cfg(unix)]
     let status = credentials::wait_status_group(&mut child, SIGN_IN_DEADLINE)?;
     #[cfg(not(unix))]
     let status = credentials::wait_or_kill(&mut child, SIGN_IN_DEADLINE);
-    let mut output = Vec::new();
-    if let Some(stdout) = child.stdout.take() {
-        if stdout
-            .take(MAX_ANSWER_BYTES)
-            .read_to_end(&mut output)
-            .is_err()
-        {
-            return Err(ProbeFailure::Unanswered);
-        }
+    match output.recv_timeout(READ_GRACE) {
+        Ok(Ok(output)) => answer(status.and_then(|status| status.code()), &output),
+        _ => Err(ProbeFailure::Unanswered),
     }
-    answer(status.and_then(|status| status.code()), &output)
 }
 
 #[cfg(test)]

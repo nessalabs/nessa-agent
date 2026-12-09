@@ -923,7 +923,11 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     let billing = |agent| billings.billing(Some(&chat), agent).unwrap();
     // Before any start: what the next start would read.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
-    let first = launched.launched(&chat.to_string(), Some(AgentCredentialKind::ApiKey));
+    let first = launched.launched(
+        &chat.to_string(),
+        AgentId::CLAUDE,
+        Some(AgentCredentialKind::ApiKey),
+    );
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::OAuthToken);
     // Running on the key it started with.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
@@ -931,7 +935,11 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     // records it.
     drop(first);
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
-    let second = launched.launched(&chat.to_string(), Some(AgentCredentialKind::OAuthToken));
+    let second = launched.launched(
+        &chat.to_string(),
+        AgentId::CLAUDE,
+        Some(AgentCredentialKind::OAuthToken),
+    );
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
     // Switched back to a key while that process runs: still the subscription.
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
@@ -960,9 +968,13 @@ fn spec_kirosi_007_billed() {
     let billings = LaunchBillings(launched.clone());
     let chat = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
     let billing = || billings.billing(Some(&chat), AgentId::KIRO).unwrap();
-    let running = launched.launched(&chat.to_string(), None);
+    let running = launched.launched(&chat.to_string(), AgentId::KIRO, None);
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
     assert_eq!(billing(), AgentBilling::Subscription);
+    assert_eq!(
+        billings.billing(Some(&chat), AgentId::OPENCODE).unwrap(),
+        AgentBilling::ApiKey
+    );
     drop(running);
     assert_eq!(billing(), AgentBilling::ApiKey);
 }

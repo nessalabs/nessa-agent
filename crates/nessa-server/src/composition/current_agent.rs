@@ -593,8 +593,10 @@ impl CurrentAgentResolver {
         else {
             return Ok(None);
         };
-        let Ok(Some(runtime)) = launch else {
-            return Ok(None);
+        let runtime = match launch {
+            Ok(Some(runtime)) => runtime,
+            Ok(None) => return Ok(None),
+            Err(_) => return Err(ProbeFailure::Unanswered),
         };
         let files = AgentLaunchFiles {
             command: runtime.command.executable().to_owned(),

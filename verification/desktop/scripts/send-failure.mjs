@@ -271,6 +271,24 @@ await main(
           await signIn.waitFor()
           if ((await setup.locator("input").count()) !== 0)
             throw new Error("Kiro's key form shows before it is asked for")
+          const edges = await setup.evaluate((region) => {
+            const left = (element) => {
+              const range = document.createRange()
+              range.selectNodeContents(element)
+              return range.getBoundingClientRect().left
+            }
+            const disclosure = [...region.querySelectorAll("button")].find(
+              (button) => button.textContent === "Use an API key instead",
+            )
+            const headline = region.querySelector("h3")
+            return headline && disclosure
+              ? { headline: left(headline), disclosure: left(disclosure) }
+              : undefined
+          })
+          if (!edges || Math.abs(edges.headline - edges.disclosure) > 1)
+            throw new Error(
+              `Use an API key instead is off the card's text edge: ${JSON.stringify(edges)}`,
+            )
           await setup
             .getByRole("button", { name: "Use an API key instead", exact: true })
             .click()
@@ -297,7 +315,7 @@ await main(
             engine,
             width: 360,
             failures: [],
-            detail: `Sign in to Kiro first; key form behind Use an API key instead, then ${Math.round(keyBox.y - signInBox.y - signInBox.height)}px beneath; sign-in opens once`,
+            detail: `Sign in to Kiro first; key form behind Use an API key instead (on the headline's text edge), then ${Math.round(keyBox.y - signInBox.y - signInBox.height)}px beneath; sign-in opens once`,
           })
         } finally {
           await opened.close()

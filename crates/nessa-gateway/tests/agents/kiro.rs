@@ -73,7 +73,7 @@ fn status_script(body: &str) -> (tempfile::TempDir, AgentLaunchFiles) {
 #[test]
 fn spec_kirosi_001_signed_in_through_the_launch() {
     let (_root, files) = status_script(
-        r#"[ "$1 $2 $3" = "whoami --format json" ] && [ "$KIRO_PROBE" = asked ] && [ -z "$HOME" ] || exit 9
+        r#"[ "$1 $2 $3" = "whoami --format json" ] && [ "$KIRO_PROBE" = asked ] && [ -z "$HOME" ] && [ "$KIRO_NO_AUTO_UPDATE" = 1 ] || exit 9
 printf '{"account":{"email":"a@b"}}'"#,
     );
     assert_eq!(sign_in(&files), Ok(true));
@@ -84,6 +84,23 @@ printf '{"account":{"email":"a@b"}}'"#,
 fn spec_kirosi_001_signed_out_through_the_launch() {
     let (_root, files) = status_script(r#"printf '{"account":null}'; exit 1"#);
     assert_eq!(sign_in(&files), Ok(false));
+}
+
+/// A helper Kiro leaves running in a session of its own keeps its output
+/// open: the answer is unanswered once the grace runs out, not waited on.
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_001_held_output() {
+    let (_root, files) = status_script(
+        r#"printf '{"account":{"email":"a@b"}}'
+/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 4' &
+/bin/sleep 0.5"#,
+    );
+    let started = nessa_timer::clock::os::now();
+    let answer = sign_in(&files);
+    let took = nessa_timer::clock::os::now() - started;
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    assert_eq!(answer, Err(ProbeFailure::Unanswered));
 }
 
 #[cfg(unix)]

@@ -2308,6 +2308,51 @@ fn spec_kirosi_002_login_unanswered() {
     assert_eq!(evidence.authenticated, Some(Err(ProbeFailure::Unanswered)));
 }
 
+/// A Kiro probe whose process may still run keeps its owner, and no later
+/// probe of Kiro is admitted: the login is unanswered, not asked again.
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_cleanup_pending() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(root.path(), KIRO_SIGNED_IN, CredentialAnswer::Missing);
+    let calls = Arc::new(AtomicUsize::new(0));
+    resolver.probe_cleanup.lock().unwrap().insert(
+        AgentId::KIRO,
+        ProbeCleanup::UnknownProcess {
+            _guard: Box::new(ProbeGuard {
+                calls: calls.clone(),
+                fail: false,
+            }),
+        },
+    );
+    assert!(matches!(
+        kiro_sign_in(&resolver),
+        Err(ProbeFailure::Unanswered)
+    ));
+    assert!(!asked.exists());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(resolver.probe_cleanup.lock().unwrap().len(), 1);
+}
+
+/// An install whose state is unknown leaves the login unasked, and so
+/// unanswered rather than signed out.
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_install_unknown() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(root.path(), KIRO_SIGNED_IN, CredentialAnswer::Missing);
+    let profile = resolver.keyed_profile(AgentId::KIRO).unwrap();
+    assert!(matches!(
+        resolver.keyed_sign_in(profile, &Err(ProbeFailure::Unanswered)),
+        Err(ProbeFailure::Unanswered)
+    ));
+    assert!(matches!(
+        resolver.keyed_sign_in(profile, &Ok(None)),
+        Ok(None)
+    ));
+    assert!(!asked.exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn an_agent_without_its_own_login_is_never_asked_for_one() {

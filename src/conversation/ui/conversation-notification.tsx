@@ -87,6 +87,7 @@ export function ConversationNotification({
         failed.failure === "agent-not-configured" &&
         failed.diagnostic?.agent ? (
           <RefusedAgentSetup
+            key={turnId}
             refused={failed.diagnostic.agent}
             next={conversation.selection?.agent}
           />
