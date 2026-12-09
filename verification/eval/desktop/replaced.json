@@ -140,6 +140,51 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/outsideKey.mjs",
+      "cases": [
+        {
+          "rule": "OUTKEY-001",
+          "scenario": "key-made-used-revoked",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/apps.mjs",
+      "cases": [
+        {
+          "rule": "INSTAPP-001",
+          "scenario": "cancel-keeps-nothing",
+          "tier": "pr"
+        },
+        {
+          "rule": "INSTAPP-001",
+          "scenario": "install-keeps-reviewed-package",
+          "tier": "pr"
+        },
+        {
+          "rule": "INSTAPP-002",
+          "scenario": "open-stop-uninstall-one",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/appDesktop.mjs",
+      "cases": [
+        {
+          "rule": "APPGRANT-003",
+          "scenario": "settings-switches-follow-asks",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPGRANT-004",
+          "scenario": "local-code-needs-this-computers-yes",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

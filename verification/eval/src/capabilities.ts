@@ -510,6 +510,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "a desktop window in a WebKit page",
     absence: windowAbsence("webkit"),
   },
+  "world.window.host": {
+    phase: "E4",
+    means:
+      "a desktop window under the faked desktop host (installed apps, pickers, zoom, setup)",
+    absence: localWorld,
+  },
   "world.pair": {
     phase: "E4",
     means: "two replicas on one Postgres",

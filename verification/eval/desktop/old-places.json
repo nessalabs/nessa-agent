@@ -2155,21 +2155,7 @@
     "replacement": "perf story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/appDesktop.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/appMode.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/apps.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",
@@ -2304,13 +2290,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/outsideKey.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",

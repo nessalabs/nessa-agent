@@ -43,9 +43,25 @@ export async function install(
   appId: string,
   capabilities: readonly string[],
 ): Promise<{ readonly requestedCapabilities: readonly string[] }> {
-  const made = await owner.apps.starter(appId, "1.0.0")
-  const manifest = JSON.parse(Buffer.from(made.package.manifest, "base64").toString())
-  manifest.requestedCapabilities = capabilities
+  return installPackage(owner, appId, (manifest) => ({
+    ...manifest,
+    requestedCapabilities: capabilities,
+  }))
+}
+
+export async function installPackage(
+  owner: PersonClient,
+  appId: string,
+  change: (manifest: Record<string, unknown>) => Record<string, unknown>,
+  runtime?: "node",
+): Promise<{ readonly requestedCapabilities: readonly string[] }> {
+  const made =
+    runtime === undefined
+      ? await owner.apps.starter(appId, "1.0.0")
+      : await owner.apps.starter(appId, "1.0.0", runtime)
+  const manifest = change(
+    JSON.parse(Buffer.from(made.package.manifest, "base64").toString()),
+  )
   const pkg = {
     ...made.package,
     manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
