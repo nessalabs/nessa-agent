@@ -10,16 +10,37 @@
   "tiers": {
     "pr": {
       "profile": "quiet",
-      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"],
+      "requires": [
+        "world.local",
+        "records.read",
+        "agent.mock",
+        "agent.mock.opencode",
+        "agent.mock.kiro",
+        "world.window.chromium"
+      ],
       "only": ["stories"]
     },
     "merge": {
       "profile": "default",
-      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"]
+      "requires": [
+        "world.local",
+        "records.read",
+        "agent.mock",
+        "agent.mock.opencode",
+        "agent.mock.kiro",
+        "world.window.chromium"
+      ]
     },
     "full": {
       "profile": "default",
-      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"]
+      "requires": [
+        "world.local",
+        "records.read",
+        "agent.mock",
+        "agent.mock.opencode",
+        "agent.mock.kiro",
+        "world.window.chromium"
+      ]
     },
     "chaos": {
       "profile": "brutal",
@@ -28,7 +49,14 @@
     },
     "nightly": {
       "profile": "brutal",
-      "requires": ["world.local", "records.read", "agent.mock", "world.window.chromium"]
+      "requires": [
+        "world.local",
+        "records.read",
+        "agent.mock",
+        "agent.mock.opencode",
+        "agent.mock.kiro",
+        "world.window.chromium"
+      ]
     }
   }
 }
