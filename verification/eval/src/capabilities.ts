@@ -543,7 +543,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "E2a",
     means:
       "mock-claude runs as the gateway's claude runtime (it selects the model the session asks for)",
-    absence: notShipped,
+    absence: (env) => localWorld(env) ?? fromMockAgents("agent.mock")(env),
   },
   "agent.mock.opencode": {
     phase: "E4",
