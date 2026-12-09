@@ -20,17 +20,21 @@ export default story(
     try {
       motionFailures = await motionSwitch(page, abort)
     } finally {
-      const label =
-        motionBefore === "full"
-          ? "Full"
-          : motionBefore === "reduced"
-            ? "Reduced"
-            : "System"
-      await page
-        .locator(`${settingsPanel} [data-setting="animations"]`)
-        .getByText(label, { exact: true })
-        .click()
-      await closeSettings(page, abort)
+      if (!abort.aborted) {
+        const label =
+          motionBefore === "full"
+            ? "Full"
+            : motionBefore === "reduced"
+              ? "Reduced"
+              : "System"
+        await page
+          .locator(`${settingsPanel} [data-setting="animations"]`)
+          .getByText(label, { exact: true })
+          .click({ timeout: 2_000 })
+          .catch(() => undefined)
+        const cleanupAbort = AbortSignal.any([abort, AbortSignal.timeout(2_000)])
+        await closeSettings(page, cleanupAbort).catch(() => undefined)
+      }
     }
     assert.deepEqual(motionFailures, [])
 

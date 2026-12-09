@@ -109,19 +109,28 @@ export async function stopSeeThrough(
   })
 }
 
-async function waitFrames(page: Page, count: number): Promise<void> {
-  await page.evaluate(
-    (target) =>
-      new Promise<void>((done) => {
-        let left = target
-        const step = () => {
-          left -= 1
-          if (left <= 0) done()
-          else requestAnimationFrame(step)
-        }
-        requestAnimationFrame(step)
+async function waitAnimationsSettled(
+  page: Page,
+  abort: AbortSignal,
+  what: string,
+  minFrames = 0,
+): Promise<void> {
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const win = window as SamplerWindow
+        const running = document
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === "running" &&
+              Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+          ).length
+        return { running, frames: win.__evalSeeThrough?.frames ?? 0 }
       }),
-    count,
+    (state) => state.running === 0 && state.frames >= minFrames,
+    abort,
+    what,
   )
 }
 
@@ -187,15 +196,51 @@ export async function motionSwitch(
   const failures: string[] = []
   await openSettingsTab(page, abort, "Appearance", "Motion")
   await motionChoice(page, "Reduced").click()
-  await waitFrames(page, 12)
+  await waitFor(
+    () =>
+      page.evaluate(() => ({
+        motion: localStorage.getItem("nessa.desktop.motion") ?? "system",
+        running: document
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === "running" &&
+              Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+          ).length,
+      })),
+    (state) => state.motion === "reduced" && state.running === 0,
+    abort,
+    "Reduced motion choice to settle",
+  )
   for (const label of ["Full", "Reduced", "System", "Full"]) {
+    const expected = label.toLowerCase()
     const found = await sampled(page, async () => {
       const started = await entrancesStartedBy(page, () =>
         motionChoice(page, label).click(),
       )
       for (const name of started)
         failures.push(`choosing ${label} replayed ${name} on what was already shown`)
-      await waitFrames(page, 18)
+      await waitFor(
+        () =>
+          page.evaluate(() => {
+            const win = window as SamplerWindow
+            const running = document
+              .getAnimations()
+              .filter(
+                (animation) =>
+                  animation.playState === "running" &&
+                  Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+              ).length
+            return {
+              motion: localStorage.getItem("nessa.desktop.motion") ?? "system",
+              running,
+              frames: win.__evalSeeThrough?.frames ?? 0,
+            }
+          }),
+        (state) => state.motion === expected && state.running === 0 && state.frames >= 6,
+        abort,
+        `motion choice ${label} to settle`,
+      )
     })
     failures.push(...found.map((line) => `choosing ${label}: ${line}`))
   }
@@ -214,18 +259,69 @@ export async function overviewFold(
     abort,
     "Agents overview cover to open",
   )
-  await waitFrames(page, 12)
+  await waitAnimationsSettled(page, abort, "Agents overview open animations to settle")
   const failures: string[] = []
   for (const way of ["fold", "unfold"]) {
+    const before = await page.evaluate(
+      () => document.querySelector(".workspace")?.getAttribute("data-sidebar") ?? null,
+    )
+    const expected = before === "open" ? "closed" : "open"
     const found = await sampled(page, async () => {
       await page.keyboard.press("Meta+KeyB")
-      await waitFrames(page, 24)
+      await waitFor(
+        () =>
+          page.evaluate(() => {
+            const win = window as SamplerWindow
+            const workspace = document.querySelector(".workspace")
+            const running = document
+              .getAnimations()
+              .filter(
+                (animation) =>
+                  animation.playState === "running" &&
+                  Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+              ).length
+            return {
+              sidebar: workspace?.getAttribute("data-sidebar") ?? null,
+              folding: workspace?.hasAttribute("data-folding") ?? false,
+              running,
+              frames: win.__evalSeeThrough?.frames ?? 0,
+            }
+          }),
+        (state) =>
+          state.sidebar === expected &&
+          !state.folding &&
+          state.running === 0 &&
+          state.frames >= 6,
+        abort,
+        `sidebar ${way} under Agents overview to settle`,
+      )
     })
     failures.push(...found.map((line) => `${way}: ${line}`))
   }
   const left = await sampled(page, async () => {
     await page.keyboard.press("Escape")
-    await waitFrames(page, 24)
+    await waitFor(
+      () =>
+        page.evaluate(() => {
+          const win = window as SamplerWindow
+          const running = document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === "running" &&
+                Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+            ).length
+          return {
+            open: document.querySelectorAll(".workspace-overview-layer[data-open]")
+              .length,
+            running,
+            frames: win.__evalSeeThrough?.frames ?? 0,
+          }
+        }),
+      (state) => state.open === 0 && state.running === 0 && state.frames >= 6,
+      abort,
+      "Escape to leave Agents overview",
+    )
   })
   failures.push(...left.map((line) => `leave: ${line}`))
   return failures

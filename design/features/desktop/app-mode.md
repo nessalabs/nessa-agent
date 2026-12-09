@@ -9,6 +9,14 @@ model closes the picker, returns focus to `+`, and runs the next message on
 that model. Advanced restores Terminal and individual feature toggles, where
 "Simplified composer" folds and unfolds the composer row.
 
+Sources, each quoted where a rule below rests on it:
+
+- [Personalize the home header and composer](../../../docs/state/services/desktop/workspace/personalize-the-home-header-and-composer.md):
+  local composer appearance and mode preferences persist in browser storage
+  (`nessa.desktop.app-mode`) without altering agent configuration or server
+  history.
+- Tracking issue `#1974` (`#2045`, replacing the `appMode` stress step).
+
 ## Observations and assumptions
 
 - The window is the gateway's web window in Chromium, signed in as the owner,

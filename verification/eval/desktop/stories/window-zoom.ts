@@ -168,13 +168,25 @@ export default story(
       "⇧⌘A to open Agents overview",
     )
     await page.keyboard.press("Escape")
-    if ((await content()) === "agents") await page.keyboard.press("Escape")
-    await waitFor(
+    const firstEscape = AbortSignal.any([abort, AbortSignal.timeout(1_000)])
+    const leftOnFirst = await waitFor(
       content,
       (value) => value !== "agents",
-      abort,
-      "Escape to leave Agents overview",
+      firstEscape,
+      "first Escape to leave Agents overview",
+    ).then(
+      () => true,
+      () => false,
     )
+    if (!leftOnFirst) {
+      await page.keyboard.press("Escape")
+      await waitFor(
+        content,
+        (value) => value !== "agents",
+        abort,
+        "Escape to leave Agents overview",
+      )
+    }
     assert.deepEqual(window.errors(), [])
   },
 )

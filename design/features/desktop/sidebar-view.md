@@ -9,6 +9,14 @@ the lit tile moves, and "nessa Studio" stays unchanged. Toggling the panel from
 the titlebar or opening the Agents overview from Places returns the sidebar to
 Tasks, and sending a message still works.
 
+Sources, each quoted where a rule below rests on it:
+
+- [Fold, reveal, and resize side columns](../../../docs/state/services/desktop/workspace/fold-reveal-and-resize-side-columns.md)
+  and [Desktop verification checklist](../../../verification/desktop/CHECKLIST.md)
+  (`ADR 326 › Places`): Places swaps the sidebar list while keeping workspace
+  controls and overview transitions (`⇧⌘A`) intact.
+- Tracking issue `#1974` (`#2045`, replacing the `sidebarView` stress step).
+
 ## Observations and assumptions
 
 - The window is the gateway's web window in Chromium, signed in as the owner,

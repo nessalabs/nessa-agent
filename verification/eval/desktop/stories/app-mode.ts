@@ -126,6 +126,21 @@ export default story(
     assert.ok(items[1]?.startsWith("Model"))
     assert.ok(items[2]?.startsWith("Access"))
 
+    const accessItem = page.getByRole("menuitem", { name: /^Access/ })
+    await accessItem.hover()
+    await accessItem.press("ArrowRight").catch(() => undefined)
+    const askItem = page.getByRole("menuitemradio", {
+      name: "Ask for approval",
+      exact: true,
+    })
+    await waitFor(
+      () => askItem.getAttribute("aria-checked").catch(() => null),
+      (checked) => checked === "true",
+      abort,
+      "Access submenu under + to check Ask for approval",
+    )
+    await page.keyboard.press("ArrowLeft").catch(() => undefined)
+
     await waitFor(
       () => modelItem.getAttribute("aria-disabled"),
       (disabled) => disabled !== "true",
