@@ -53,7 +53,9 @@ fn the_tool_schema_is_change_guide_with_no_references_left() {
     let inlined = guide_input_schema();
     let rendered = inlined.to_string();
     assert!(!rendered.contains("$ref"));
-    assert!(!rendered.contains("(?!)") && !rendered.contains("(?!"));
+    assert!(!rendered.contains("(?!"));
+    assert!(!rendered.contains("(?="));
+    assert!(!rendered.contains("(?<"));
     assert!(!rendered.contains("x-utf8MaxBytes"));
     assert_eq!(inlined["required"], json!(["overview", "parts"]));
     assert_eq!(

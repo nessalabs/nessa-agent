@@ -1481,8 +1481,8 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   overflow: hidden;
   border-radius: 22px;
   box-shadow:
-    0 30px 80px -20px rgb(0 0 0 / 0.55),
-    0 0 0 1px rgb(255 255 255 / 0.08);
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 30px 80px -20px rgb(0 0 0 / 0.55);
   transition:
     transform 900ms cubic-bezier(0.2, 0, 0, 1),
     box-shadow 500ms var(--nessa-motion-easing-standard) 400ms;
@@ -1579,6 +1579,12 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 
 .nessa-setup-antigravity-figure[data-lively] > svg {
   animation: nessa-setup-antigravity-float 2.2s cubic-bezier(0.37, 0, 0.63, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nessa-setup-antigravity-figure[data-lively] > svg {
+    animation: none;
+  }
 }
 
 @keyframes nessa-setup-antigravity-float {
@@ -1711,8 +1717,8 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
   max-height: 86vh;
   border-radius: 22px;
   box-shadow:
-    0 30px 80px -20px rgb(0 0 0 / 0.55),
-    0 0 0 1px rgb(255 255 255 / 0.08);
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 30px 80px -20px rgb(0 0 0 / 0.55);
 }
 
 /*

@@ -21,9 +21,9 @@ pub fn place(window: &WebviewWindow) {
             return;
         }
     };
-    // Runs on the main thread during setup; the live WebviewWindow owns this
-    // NSWindow, so it is only borrowed for this configuration.
-    let native = unsafe { &*handle.cast::<NSWindow>() };
+    let Some(native) = (unsafe { handle.cast::<NSWindow>().as_ref() }) else {
+        return;
+    };
 
     native.setLevel(0);
     if let Some(screen) = native.screen() {
@@ -49,7 +49,9 @@ pub fn reveal(window: &WebviewWindow) {
             return;
         }
     };
-    let native = unsafe { &*handle.cast::<NSWindow>() };
+    let Some(native) = (unsafe { handle.cast::<NSWindow>().as_ref() }) else {
+        return;
+    };
 
     if let Some(marker) = MainThreadMarker::new() {
         NSApplication::sharedApplication(marker).activate();
@@ -70,6 +72,8 @@ pub fn set_above_overlay(window: &WebviewWindow, _above: bool) {
             return;
         }
     };
-    let native = unsafe { &*handle.cast::<NSWindow>() };
+    let Some(native) = (unsafe { handle.cast::<NSWindow>().as_ref() }) else {
+        return;
+    };
     native.setLevel(3);
 }

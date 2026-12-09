@@ -10,10 +10,10 @@
 //! responder to the shell webview, and we forward the shortcut to the focused
 //! window's single key-binding owner.
 
-use crate::host::{self, MenuShortcut};
-
 #[cfg(target_os = "macos")]
-use crate::{desktop_window, panel};
+use crate::host;
+use crate::host::MenuShortcut;
+
 #[cfg(target_os = "macos")]
 use tauri::{
     menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
@@ -172,9 +172,13 @@ pub fn build(app: &AppHandle<Wry>) -> tauri::Result<Menu<Wry>> {
 fn focus_shell_webview(window: &WebviewWindow<Wry>) {
     let _ = window.with_webview(|webview| {
         use objc2_app_kit::{NSResponder, NSWindow};
-        unsafe {
-            let ns_window = &*(webview.ns_window() as *const NSWindow);
-            let responder = &*(webview.inner() as *const NSResponder);
+        let (ns_window, responder) = unsafe {
+            (
+                webview.ns_window().cast::<NSWindow>().as_ref(),
+                webview.inner().cast::<NSResponder>().as_ref(),
+            )
+        };
+        if let (Some(ns_window), Some(responder)) = (ns_window, responder) {
             ns_window.makeFirstResponder(Some(responder));
         }
     });
@@ -194,12 +198,7 @@ pub fn handle(app: &AppHandle<Wry>, event: MenuEvent) {
     };
     match route(window.label(), action) {
         Dispatch::Forward(shortcut) => {
-            if matches!(
-                window.label(),
-                desktop_window::DESKTOP_WINDOW | panel::MAIN_WINDOW
-            ) {
-                focus_shell_webview(&window);
-            }
+            focus_shell_webview(&window);
             let _ = app.emit_to(window.label(), host::MENU_SHORTCUT, shortcut);
         }
         Dispatch::CloseWindow => {

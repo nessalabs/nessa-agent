@@ -7,6 +7,7 @@
 mod agent_credentials;
 mod app_grant_audit;
 mod app_launchers;
+#[cfg(any(target_os = "macos", test))]
 mod app_menu;
 mod app_sandbox;
 mod attachments;

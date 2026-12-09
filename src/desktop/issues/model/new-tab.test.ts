@@ -44,6 +44,20 @@ describe("what the New tab's field reads as", () => {
     expect(newTabRows(sessions, { project: "p", lead: undefined, query: " " })).toEqual(
       [],
     )
+    expect(
+      newTabRows(sessions, {
+        project: "p",
+        lead: undefined,
+        query: "https://user:pass@example.com",
+      }),
+    ).toEqual([])
+    expect(
+      newTabRows(sessions, {
+        project: "p",
+        lead: undefined,
+        query: "file:///etc/hosts",
+      }),
+    ).toEqual([])
   })
 })
 

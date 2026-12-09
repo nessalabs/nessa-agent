@@ -1,4 +1,4 @@
-import { searchUrl, siteOf } from "../../browser/browser-address"
+import { parseBrowserInput, searchUrl, siteOf } from "../../browser/browser-address"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { chatsGroups } from "./project-chats"
 
@@ -15,13 +15,14 @@ export function newTabRows(
   sessions: readonly SessionSummary[],
   { project, lead, query }: { project: string; lead: string | undefined; query: string },
 ): NewTabRow[] {
+  const parsed = parseBrowserInput(query)
+  if (parsed.kind === "empty") return []
+  if (parsed.kind === "site") return [{ kind: "site", url: parsed.url }]
   const text = query.trim()
-  if (!text) return []
-  const site = siteOf(text)
-  if (site !== null) return [{ kind: "site", url: site }]
   const chats = chatsGroups(sessions, { project, lead, query: text, sort: "activity" })
     .flatMap((group) => group.sessions)
     .slice(0, newTabChatLimit)
     .map((session): NewTabRow => ({ kind: "chat", sessionId: session.id }))
-  return [...chats, { kind: "search", query: text, url: searchUrl(text) }]
+  if (parsed.kind === "invalid") return chats
+  return [...chats, { kind: "search", query: parsed.query, url: parsed.url }]
 }
