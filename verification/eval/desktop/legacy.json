@@ -1,17 +1,6 @@
 {
   "area": "desktop",
-  "stress": [
-    "passphrase",
-    "projectPlace",
-    "remoteHost",
-    "restore",
-    "resume",
-    "teamGithubApp",
-    "touchId",
-    "tunnel",
-    "voice",
-    "webhook"
-  ],
+  "stress": [],
   "stressArgs": {},
   "pair": [],
   "checks": [

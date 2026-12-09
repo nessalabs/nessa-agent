@@ -1005,6 +1005,126 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/passphrase.mjs",
+      "cases": [
+        {
+          "rule": "VAULTPASS-001",
+          "scenario": "vault-passphrase-change-seals-and-unlocks-with-new-phrase",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/projectPlace.mjs",
+      "cases": [
+        {
+          "rule": "PROJPLACE-001",
+          "scenario": "project-place-confirms-working-session-before-switching-to-cloud",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/remoteHost.mjs",
+      "cases": [
+        {
+          "rule": "REMOTEHOST-001",
+          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-gateways-settings",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/restore.mjs",
+      "cases": [
+        {
+          "rule": "RESTORE-001",
+          "scenario": "restored-history-renders-and-missing-source-refuses-send-keeping-draft",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/resume.mjs",
+      "cases": [
+        {
+          "rule": "TERMRESUME-001",
+          "scenario": "terminal-resume-settings-rule-kept-programs-and-disable",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/teamGithubApp.mjs",
+      "cases": [
+        {
+          "rule": "TEAMGHAPP-001",
+          "scenario": "github-app-read-and-connector-create-require-registration",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/touchId.mjs",
+      "cases": [
+        {
+          "rule": "TOUCHID-001",
+          "scenario": "touch-id-offer-fingerprint-cancel-changed-and-disable",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/tunnel.mjs",
+      "cases": [
+        {
+          "rule": "WEBTUNNEL-001",
+          "scenario": "web-tunnel-enables-displays-address-and-turns-off",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/voice.mjs",
+      "cases": [
+        {
+          "rule": "VOICECALL-001",
+          "scenario": "voice-call-key-dialog-listening-mute-pause-resume-and-end",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
+      "cases": [
+        {
+          "rule": "WEBHOOK-001",
+          "scenario": "webhook-synthetic-credential-withholds-secret-and-shares-conversation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/tunnel-restart-observation.test.mjs",
+      "cases": [
+        {
+          "rule": "WEBTUNNEL-001",
+          "scenario": "web-tunnel-enables-displays-address-and-turns-off",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/webhook-deadline.test.mjs",
+      "cases": [
+        {
+          "rule": "WEBHOOK-001",
+          "scenario": "webhook-synthetic-credential-withholds-secret-and-shares-conversation",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

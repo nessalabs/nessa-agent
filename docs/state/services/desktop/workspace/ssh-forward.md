@@ -25,7 +25,7 @@ sources:
   - src/desktop/workspace/model/gateway-entry.ts
   - src/desktop/settings/ui/ssh-hosts-group.tsx
   - verification/host-service/remote-host.mjs
-  - verification/desktop/scripts/stress-steps/remoteHost.mjs
+  - verification/eval/desktop/stories/remote-ssh-host.ts
   - crates/nessa-gateway/src/product/socket.rs
   - docs/design/auth/tunnel.md
 diagramLinks:

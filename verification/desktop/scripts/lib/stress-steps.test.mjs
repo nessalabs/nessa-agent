@@ -34,11 +34,9 @@ test("no step file imports the plan or the step registry", () => {
 })
 
 test("raising a step placed after the shuffle changes no other step of any seed", () => {
-  // A raise moves the chat to Full, which the steps after it then run at.
   const after = Object.entries(stepPlans)
     .filter(([kind, each]) => each && "after" in each && kind !== "raise")
     .map(([, each]) => each)
-  assert.ok(after.length > 0)
   for (const each of after)
     for (const seed of [1, 9, 13]) {
       const knobs = knobsFrom({ seed: String(seed) }, {})

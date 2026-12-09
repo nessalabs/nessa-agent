@@ -514,7 +514,7 @@ jobs:
         run: node verification/host-service/host-service.mjs target/debug/nessa
         timeout-minutes: 10
       # The app's held forward to an SSH host, without the app (ssh-forward.md):
-      # the remote host check and the stress check's remoteHost step run it
+      # the remote host check runs it
       # against fake ssh, with `nessa host` adding the machine.
       - name: Build the SSH forward example
         run: cargo build -p nessa-ssh-forward --example hold
@@ -667,27 +667,6 @@ jobs:
         run: node verification/desktop/scripts/github-live-events.mjs --channel bundled --out "$STRESS_EVIDENCE/github-live-events.json" --shots "$STRESS_EVIDENCE/github-live-events"
       - name: Verify the chat details card and Outputs in both browsers
         run: node verification/desktop/scripts/chat-details.mjs --engine chromium,webkit --channel bundled --out "$STRESS_EVIDENCE/chat-details.json"
-      # Focused webhook coverage supplements the complete default run in
-      # `conversation-stress`. Other knobs are zero so the
-      # fixture never enables native discovery. These are not full-cohort runs.
-      - name: Run focused webhook default and raised browser cases
-        shell: bash
-        run: |
-          set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'webhooks') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled --seed 1 "${zero[@]}" --webhooks 1 --evidence "$STRESS_EVIDENCE/webhook-webkit-default" 2>&1 | tee "$STRESS_EVIDENCE/webhook-webkit-default.log"
-          node verification/desktop/scripts/conversation-stress.mjs --engine chromium,webkit --channel bundled --seed 1 "${zero[@]}" --webhooks 3 --evidence "$STRESS_EVIDENCE/webhook-raised-both" 2>&1 | tee "$STRESS_EVIDENCE/webhook-raised-both.log"
-        timeout-minutes: 10
-      # A call's rim ships in WKWebView too: the drawn glow where the engine has
-      # WebGL, a still ring where it has not, with the call pill carried between
-      # two pages.
-      - name: Run the voice stress step in WebKit
-        shell: bash
-        run: |
-          set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'voices') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --voices 1 --evidence "$STRESS_EVIDENCE/voice-webkit" 2>&1 | tee "$STRESS_EVIDENCE/voice-webkit.log"
-        timeout-minutes: 10
       # Seeded random actions on the same gateway build (turns-under-restarts):
       # a few short seeds here, many long ones nightly. A failure prints its seed
       # and a shrunk action list.

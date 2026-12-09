@@ -35,7 +35,7 @@
  */
 import { css } from "./lib/selectors.mjs"
 import { closeAfterFailure, log } from "./lib/cli.mjs"
-import { FAKE_VOICE_KEY, startFakeRealtime } from "./lib/fake-realtime.mjs"
+import { FAKE_VOICE_KEY } from "./lib/fake-realtime.mjs"
 import { Follower } from "./lib/stress-followers.mjs"
 import { random } from "./lib/seeded-random.mjs"
 import { KNOBS, describe, knobsFrom, selectedPlan } from "./lib/stress-plan.mjs"
@@ -46,14 +46,7 @@ import {
   STRESS,
   stressScenario,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import {
   connectClient,
   panelCredential,
@@ -62,13 +55,7 @@ import {
   waitFor,
 } from "./lib/gateway-stack.mjs"
 import { join } from "node:path"
-import { disposableGithubEnvironment, startFakeGithub } from "./lib/fake-github.mjs"
-import { endBoxes, prepareCloudBoxHost } from "./lib/cloud-box-host.mjs"
 import { freePort } from "./lib/server.mjs"
-import {
-  inspectVoiceShutdown,
-  voiceFixtureEvidence,
-} from "./lib/voice-fixture-evidence.mjs"
 import { main } from "./lib/run.mjs"
 import {
   observeAccessRefusals,
@@ -83,15 +70,12 @@ import {
 import { randomUUID } from "node:crypto"
 import { readFailureView } from "./lib/stress-close.mjs"
 import { readWithReviews } from "../../../scripts/conversation-smoke/reviews.mjs"
-import { repoRoot } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { reportStressStep } from "./lib/stress-step-evidence.mjs"
 import {
   requireStressCapabilities,
   selectStressFixture,
   stressProfile,
 } from "./lib/stress-profile.mjs"
-import { spawnSync } from "node:child_process"
-import { startFakeBoat } from "./lib/fake-boat.mjs"
 import { startFakeOtlp } from "./lib/fake-otlp.mjs"
 import { tmpdir } from "node:os"
 import { unlockRequestedVault, unlockVault } from "./lib/vault.mjs"
@@ -197,34 +181,6 @@ async function mainNotLeftAway(run, failures) {
     .getByRole("button", { name: "Jump to Latest" })
   if (await away.isVisible().catch(() => false))
     failures.push("the step left the main chat scrolled away from its newest turn")
-}
-
-/**
- * How far the fake GitHub's clock runs behind this machine's: past the issue
- * sync's five-minute margin, so a scan that started on this machine's clock
- * would miss an edit (nessa-agent#1557).
- */
-const GITHUB_CLOCK_BEHIND = 600
-
-/**
- * The places the gateway offers a new conversation (`agents.list`
- * `environments`), once `holds` is true of them; what they last were after
- * 30 s otherwise. A worker that connects or leaves changes them.
- */
-/**
- * The `tunnel` step's stand-in cloudflared (`lib/fake-cloudflared.mjs`),
- * written into `directory` with this node as its interpreter: the gateway
- * starts it with no PATH, and one exec keeps the name it records.
- */
-function fakeCloudflared(directory) {
-  const source = readFileSync(
-    new URL("./lib/fake-cloudflared.mjs", import.meta.url),
-    "utf8",
-  )
-  const program = join(directory, "cloudflared")
-  writeFileSync(program, `#!${process.execPath}\n${source.replace(/^#!.*\n/, "")}`)
-  chmodSync(program, 0o755)
-  return program
 }
 
 /**
@@ -343,28 +299,9 @@ async function startStack(options) {
     )
   }
   const servers = []
-  const github = selected.some((step) => step.kind === "teamGithubApp")
-    ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
-    : null
-  const boat = knobs.projectPlaces > 0 ? await startFakeBoat({ expiresIn: 60 }) : null
-  const cloudBoxHost =
-    knobs.projectPlaces > 0
-      ? prepareCloudBoxHost(directory, { cloudflared: fakeCloudflared(directory) })
-      : null
-  // The `voice` step's realtime provider, on this machine.
-  const realtime = knobs.voices > 0 ? await startFakeRealtime() : null
-  // The `telemetry` step's collector. With it the gateway exports for the
-  // whole run, so every other step also runs with telemetry on.
   const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
   const closeFixtures = async () => {
-    const outcomes = await Promise.allSettled([
-      fixtureSet?.close(),
-      github?.close(),
-      boat?.close(),
-      realtime?.close(),
-      collector?.close(),
-    ])
-    if (cloudBoxHost) endBoxes(cloudBoxHost)
+    const outcomes = await Promise.allSettled([fixtureSet?.close(), collector?.close()])
     rmSync(directory, { recursive: true, force: true })
     rmSync(sockets, { recursive: true, force: true })
     const failures = outcomes
@@ -395,84 +332,22 @@ async function startStack(options) {
       : {}),
     ...(profile.agent === "kiro" ? { KIRO_API_KEY: "stress-fixture-placeholder" } : {}),
     ...(nativeContext ? { CLAUDE_CONFIG_DIR: nativeContext.baseline } : {}),
-    ...(realtime
-      ? {
-          NESSA_VOICE_REALTIME: realtime.provider(join(directory, "voice-realtime.json")),
-        }
-      : {}),
-    ...(github
-      ? {
-          ...disposableGithubEnvironment(),
-          NESSA_GITHUB_APP: github.app(join(directory, "github-app.json")),
-        }
-      : {}),
-    ...(boat ? { NESSA_BOAT_APP: boat.app(join(directory, "boat-app.json")) } : {}),
-    // The `tunnel` step's cloudflared (debug builds only).
-    NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
     NESSA_SOCKET_DIR: sockets,
     ...(options.desktopLiveRecord
       ? { RUST_LOG: "info,nessa_client_core::retained::carrier::grant_live=debug" }
       : {}),
-    ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }
   let stack
   try {
-    let restoreReport = null
     const refusals = join(directory, "refusals")
     mkdirSync(refusals, { recursive: true })
     stack = await startGatewayStack(options, INSTANCE, {
       vault: true,
-      beforeListen:
-        knobs.restores > 0
-          ? async ({ directory, stage, instance }) => {
-              const bin = join(repoRoot, "target/debug/nessa-backup-restore")
-              const destination = join(directory, "stress-restore")
-              const namespace = join(directory, stage, "instances", instance)
-              const result = spawnSync(
-                bin,
-                [
-                  "prepare",
-                  "--destination",
-                  destination,
-                  "--namespace",
-                  namespace,
-                  "--count",
-                  String(knobs.restores),
-                ],
-                { encoding: "utf8" },
-              )
-              if (result.status !== 0) {
-                throw new Error(
-                  `stress restore prepare failed: ${result.stdout ?? ""}\n${result.stderr ?? ""}`,
-                )
-              }
-              const line = result.stdout
-                .trim()
-                .split("\n")
-                .filter((each) => each.includes('"prepared"'))
-                .at(-1)
-              restoreReport = JSON.parse(line)
-            }
-          : undefined,
-      inspectFinalEvidence:
-        realtime && selected.some((step) => step.kind === "voice")
-          ? (gateway) => inspectVoiceShutdown(gateway, realtime, INSTANCE)
-          : undefined,
       environment,
       servers,
       telemetry: collector
         ? { otel: { enabled: true, endpoint: collector.endpoint } }
         : undefined,
-      webhooks:
-        knobs.webhooks > 0
-          ? [
-              {
-                principalId: "stress-webhook",
-                url: "https://localhost/synthetic",
-                macKey: Buffer.alloc(32, 7).toString("base64"),
-              },
-            ]
-          : undefined,
       as: "panel",
       scenario,
       nativeContext,
@@ -483,8 +358,6 @@ async function startStack(options) {
       others: [
         ...new Set([...(nativeContext && options.agent !== "claude" ? ["claude"] : [])]),
       ],
-      // Off, at a port of its own: the `linking` step turns it on from
-      // Settings. Its tunnel too, at a loopback port of its own.
       native: {
         enabled: false,
         listenAddress: nativeListen,
@@ -495,10 +368,7 @@ async function startStack(options) {
     const { agents } = await stack.client.agents.list()
     stack.profile = selectStressFixture(profile, agents)
     stack.refusals = refusals
-    // The PATH the gateway was started with: a step that changes it adds to
-    // this one.
     stack.gatewayPath = environment.PATH ?? process.env.PATH ?? ""
-    stack.restore = restoreReport
   } catch (error) {
     return closeAfterFailure(error, () =>
       stack ? closeStack(stack.close) : closeFixtures(),
@@ -521,15 +391,10 @@ async function startStack(options) {
     acpRecording: join(recordingDirectory, "acp.jsonl"),
     nativeAddress,
     nativeListen,
-    github,
-    boat,
-    cloudBoxHost,
-    realtime,
     collector,
     fixtures: fixtureSet.handles,
     scenario,
     nativeContext,
-    // Removed when the stack closes.
     scratch: directory,
     endpoint: stack.gateway.url.replace(/^http/, "ws"),
   }))
@@ -552,43 +417,12 @@ await main(
     const origin = new URL(stack.url).origin
     await withEngines(options, rep, async (engine, browser) => {
       const layout = options.layouts[0]
-      // Each engine opens a fresh simulated app. Re-establish its owned
-      // disposable vault session after the prior engine's gateway restarts.
-      if (stack.realtime && planned.some((step) => step.kind === "voice")) {
-        const fixture = await reportStressStep(
-          rep,
-          { name: "voice fixture", engine, layout },
-          { kind: "voice fixture" },
-          (failures) =>
-            voiceFixtureEvidence(stack, INSTANCE, failures, async () => {
-              await stack.vault.unlock()
-              if (!(await waitFor(() => !stack.realtime.open(), 10_000)))
-                throw new Error("the prior engine left a fake voice call open")
-              if (
-                (await stack.client.voice.status()).keySaved &&
-                (await stack.client.voice.forgetKey()).keySaved
-              )
-                throw new Error("the prior engine left a fake voice key saved")
-            }),
-        )
-        if (!fixture.ok) return
-      } else await stack.vault.unlock()
+      await stack.vault.unlock()
       let restartConsole
       let reviewAnswers
       let accessRefusals
       const gateway = new URL(stack.gateway.url)
-      // The packaged window's connect-src, plus the ports only this check
-      // has: its own gateway's, and the fake voice provider the window's
-      // scripted transport calls in place of WebRTC. A read the app's policy
-      // blocks fails here too (`paste`, `attach`). A Cloud Box's tunnel
-      // stand-in answers on a loopback port of its own over plain ws, where
-      // the app reaches a real box at a wss:// address its `https:` allows.
-      const contentPolicy = appConnectPolicy([
-        gateway.origin,
-        `ws://${gateway.host}`,
-        ...(stack.realtime ? [stack.realtime.socketOrigin] : []),
-        ...(stack.cloudBoxHost ? ["ws://127.0.0.1:*"] : []),
-      ])
+      const contentPolicy = appConnectPolicy([gateway.origin, `ws://${gateway.host}`])
       const opened = await openPage(browser, {
         contentPolicy,
         preparePage: async (page) => {
@@ -741,10 +575,7 @@ await main(
             step,
             async (failures) => {
               const restarts = run.restarts
-              const action = () => steps[step.kind](run, step, failures)
-              await (step.kind === "voice" && stack.realtime
-                ? voiceFixtureEvidence(stack, INSTANCE, failures, action)
-                : action())
+              await steps[step.kind](run, step, failures)
               if (run.restarts !== restarts) await unlockAfterRestart(run)
               await noDialogLeftOpen(run.page, failures)
               await mainNotLeftAway(run, failures)

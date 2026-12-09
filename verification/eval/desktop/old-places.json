@@ -1819,25 +1819,11 @@
     "note": "split out of its parent file: stress helpers only desktop files use"
   },
   {
-    "path": "verification/desktop/scripts/lib/tunnel-restart-observation.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with tunnel step; re-home assertion as eval/desktop story or eval core self-test"
-  },
-  {
     "path": "verification/desktop/scripts/lib/voice-fixture-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/voice-fixture-evidence.mjs (eval/desktop self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/webhook-deadline.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with webhook step / gateway-stack; re-home assertion as eval/desktop story or eval core self-test"
   },
   {
     "path": "verification/desktop/scripts/linux-linger.mjs",
@@ -1937,76 +1923,6 @@
     "phase": "A4",
     "replacement": "story in eval/desktop (placeholder P2-3: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/passphrase.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/projectPlace.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/remoteHost.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/restore.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/resume.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teamGithubApp.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/touchId.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/tunnel.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/voice.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/talk-permission-handoff.mjs",
