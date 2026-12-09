@@ -93,9 +93,6 @@ test("the functional production preview inlines the ci stage on both halves", ()
     runAll,
     /target\(options, options\.mode === "prod" \? functionalPreviewEnv\(\) : \{\}\)/,
   )
-  // The budget's preview is its own, at the default prod stage.
-  const budget = readFileSync(join(scripts, "../perf-budget.mjs"), "utf8")
-  assert.doesNotMatch(budget, /functionalPreviewEnv|VITE_NESSA_STAGE/)
 })
 
 test("an explicit --url keeps a named dev or prod mode and otherwise stays given", () => {

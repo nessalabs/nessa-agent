@@ -16,7 +16,7 @@ sources:
   - "src/desktop/split-panes/adapters/dom/drag.test.tsx"
   - "src/desktop/workspace/adapters/dom/split-panes-drag.test.tsx"
   - "src/desktop/split-panes/model/drop.test.ts"
-  - "verification/desktop/scripts/drag.mjs"
+  - "verification/eval/desktop/stories/pane-drag.ts"
 diagramLinks: {}
 ---
 

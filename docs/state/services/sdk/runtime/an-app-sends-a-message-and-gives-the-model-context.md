@@ -25,7 +25,7 @@ sources:
   - "src/desktop/dependencies.ts"
   - "src/desktop/workspace/ui/transcript/approval-request.tsx"
   - "src/desktop/widgets/app/adapters/gateway/app-messages.test.ts"
-  - "verification/desktop/scripts/app-review.mjs"
+  - "verification/eval/desktop/stories/mcp-app-review.ts"
 diagramLinks: {}
 ---
 

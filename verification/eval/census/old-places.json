@@ -756,13 +756,6 @@
     "replacement": "eval core runner + per-area stories"
   },
   {
-    "path": "verification/desktop/scripts/drag.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
-  },
-  {
     "path": "verification/desktop/scripts/enterprise-chaos.mjs",
     "kind": "runner",
     "area": "enterprise",
@@ -1438,20 +1431,6 @@
     "replacement": "deleted with lib/workspace.mjs; eval core self-test (deleted in final: files other areas delete still import it)"
   },
   {
-    "path": "verification/desktop/scripts/mcp-apps.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (deleted in final: files outside its area's list name it)"
-  },
-  {
-    "path": "verification/desktop/scripts/perf-budget.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "perf story in eval/desktop (deleted in final: files other areas delete still import it)"
-  },
-  {
     "path": "verification/desktop/scripts/run-all.mjs",
     "kind": "runner",
     "area": "core",
@@ -1464,13 +1443,6 @@
     "area": "core",
     "phase": "final",
     "replacement": "eval core runner (signed-out scripted lane)"
-  },
-  {
-    "path": "verification/desktop/scripts/smoke.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (smoke) (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/gatewayPairing.mjs",
@@ -1499,13 +1471,6 @@
     "area": "enterprise",
     "phase": "final",
     "replacement": "eval/enterprise pair-story runner"
-  },
-  {
-    "path": "verification/desktop/scripts/widgets.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/eval/legacy/**",

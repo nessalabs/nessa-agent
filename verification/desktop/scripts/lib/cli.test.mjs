@@ -8,9 +8,8 @@ import { spawnSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { describe, it } from "node:test"
-import { fileURLToPath } from "node:url"
 
 import {
   attempt,
@@ -19,7 +18,6 @@ import {
   chosen,
   DEV_SERVER_ONLY,
   devServerOnlyChecks,
-  devServerOnlySteps,
   overallStatus,
   parseOptions,
   recordIfLeftOut,
@@ -342,16 +340,10 @@ describe("run-all's sum", () => {
     }
   })
 
-  it("recognizes the clock check by --only name and leaves it out of production previews", () => {
+  it("exposes runAllRegistry with empty lists once all run-all checks are migrated", () => {
     const { all, functional } = runAllRegistry()
-    assert.deepEqual(
-      chosen("clock-snapshots", all, (value) => value.split(",").filter(Boolean)),
-      ["clock-snapshots"],
-    )
-
-    const scheduled = checksUnder("prod", functional)
-    assert.ok(scheduled.leftOut.includes("clock-snapshots"))
-    assert.ok(!scheduled.run.includes("clock-snapshots"))
+    assert.deepEqual(all, [])
+    assert.deepEqual(functional, [])
   })
 
   it("reads each check's exit code", () => {
@@ -374,17 +366,16 @@ describe("run-all's sum", () => {
     assert.equal(overallStatus(["held", DEV_SERVER_ONLY]), 0)
     assert.equal(overallStatus([DEV_SERVER_ONLY]), 2)
     assert.equal(overallStatus(["FAILED", DEV_SERVER_ONLY]), 1)
-    assert.deepEqual(devServerOnlyChecks, [
-      "app-review",
-      "transcript-unreadable",
-      "clock-snapshots",
-      "mcp-apps",
-    ])
-    assert.deepEqual(checksUnder("prod", ["smoke", ...devServerOnlyChecks]), {
-      run: ["smoke"],
-      leftOut: [...devServerOnlyChecks],
+    assert.deepEqual(devServerOnlyChecks, [])
+    const sampleDevOnly = ["dev-only-check"]
+    assert.deepEqual(checksUnder("prod", ["other", ...sampleDevOnly], sampleDevOnly), {
+      run: ["other"],
+      leftOut: [...sampleDevOnly],
     })
-    assert.deepEqual(checksUnder("dev", ["smoke", "app-review"]).leftOut, [])
+    assert.deepEqual(
+      checksUnder("dev", ["other", "dev-only-check"], sampleDevOnly).leftOut,
+      [],
+    )
   })
 
   it("records a dev-server step as left out only under prod", () => {
@@ -395,35 +386,17 @@ describe("run-all's sum", () => {
         return result
       },
     }
+    const sampleSteps = ["boundary-jitter"]
     assert.equal(
-      recordIfLeftOut(rep, "prod", "boundary-jitter", devServerOnlySteps.drag, {
+      recordIfLeftOut(rep, "prod", "boundary-jitter", sampleSteps, {
         engine: "chromium",
       }),
       true,
     )
     assert.equal(rep.results[0].skipped, DEV_SERVER_ONLY)
-    assert.equal(
-      recordIfLeftOut(rep, "dev", "boundary-jitter", devServerOnlySteps.drag, {}),
-      false,
-    )
-    assert.equal(recordIfLeftOut(rep, "prod", "card", devServerOnlySteps.drag, {}), false)
+    assert.equal(recordIfLeftOut(rep, "dev", "boundary-jitter", sampleSteps, {}), false)
+    assert.equal(recordIfLeftOut(rep, "prod", "card", sampleSteps, {}), false)
     assert.equal(rep.results.length, 1)
-    const scripts = dirname(fileURLToPath(import.meta.url))
-    for (const [file, needle] of [
-      ["../drag.mjs", "devServerOnlySteps.drag"],
-      ["../widgets.mjs", "devServerOnlySteps.widgets"],
-      ["../mcp-apps.mjs", 'devServerOnlySteps["mcp-apps"]'],
-    ])
-      assert.match(
-        readFileSync(join(scripts, file), "utf8"),
-        new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-      )
-    // A production preview has no sandbox origin. The check says so before
-    // it builds one, and before any fixture waits for a frame.
-    assert.match(
-      readFileSync(join(scripts, "../mcp-apps.mjs"), "utf8"),
-      /absent from vite preview[\s\S]*return target\(options\)/,
-    )
   })
 })
 

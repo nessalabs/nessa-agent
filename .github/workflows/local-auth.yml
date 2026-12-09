@@ -687,8 +687,6 @@ jobs:
         run: node verification/desktop/scripts/github-live-events.mjs --channel bundled --out "$STRESS_EVIDENCE/github-live-events.json" --shots "$STRESS_EVIDENCE/github-live-events"
       - name: Verify the chat details card and Outputs in both browsers
         run: node verification/desktop/scripts/chat-details.mjs --engine chromium,webkit --channel bundled --out "$STRESS_EVIDENCE/chat-details.json"
-      - name: Verify pane dragging after deferred fitting in both browsers
-        run: node verification/desktop/scripts/drag.mjs --engine chromium,webkit --layout columns --channel bundled --only resize-mid-drag,return-interrupted --out "$STRESS_EVIDENCE/drag.json"
       # Focused webhook coverage supplements the complete default run in
       # `conversation-stress`. Other knobs are zero so the
       # fixture never enables native discovery. These are not full-cohort runs.
@@ -1017,16 +1015,7 @@ jobs:
           JS
       - name: Measure the desktop frame budget on Mac
         if: env.NESSA_DESKTOP_PERFORMANCE == 'true'
-        run: node verification/desktop/scripts/perf-budget.mjs --mode prod --headed --engine chromium --layout columns,sidebar --channel bundled --runs 5 --out "${{ runner.temp }}/desktop-performance.json"
-      - name: Keep the desktop measurement in its job log
-        if: always() && env.NESSA_DESKTOP_PERFORMANCE == 'true'
-        shell: bash
-        run: |
-          # Logs retain the full measurements and LoAF attribution without
-          # creating a separate stored workflow artifact.
-          if test -f "$RUNNER_TEMP/desktop-performance.json"; then
-            cat "$RUNNER_TEMP/desktop-performance.json"
-          fi
+        run: pnpm eval --only PERFBUDGET-001
       - run: node --test scripts/product-protocol/rust-types.test.mjs
       # Duplicated by `cargo fmt --all` in `gateway-contract`, and staying
       # anyway. `scripts/desktop/ci-harness.test.mjs` requires this exact line,

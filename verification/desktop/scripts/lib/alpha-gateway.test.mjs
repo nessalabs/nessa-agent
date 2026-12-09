@@ -196,6 +196,5 @@ it("the stress scenario answers a later long prompt", () => {
 
 it("run-all does not run alpha-perf", () => {
   const { all } = runAllRegistry()
-  assert.ok(all.includes("perf-budget"))
   assert.equal(all.includes("alpha-perf"), false)
 })
