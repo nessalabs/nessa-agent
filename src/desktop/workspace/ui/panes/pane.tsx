@@ -80,7 +80,7 @@ export const Pane = memo(function Pane({
   const id = sessionId || shownId.current
   const sessionTitle = useRememberedSession(id)?.title
   const listed = sessionTitle !== undefined
-  const showHome = useShownDraft(id, liveSession, listed)
+  const showHome = useShownDraft(id, liveSession)
   const [headingVisible, setHeadingVisible] = useState(false)
   const card = useWorkspaceSelector((state) => selectChatDetailsCard(state, key))
   const contextId = useId()
