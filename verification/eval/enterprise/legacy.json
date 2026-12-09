@@ -15,15 +15,7 @@
   "stressArgs": {
     "sandboxEgress": ["--sandboxEgresses", "1"]
   },
-  "pair": [
-    "hostedFailover",
-    "schemaRefusal",
-    "hostedRestore",
-    "sandboxRootImport",
-    "sandboxHostedBoat",
-    "secretsFailover",
-    "sandboxAdopt"
-  ],
+  "pair": ["sandboxRootImport", "sandboxHostedBoat", "sandboxAdopt"],
   "checks": [
     "scripts/scale/gateway-scale.mjs",
     "verification/desktop/scripts/aws-setup-shots.mjs",

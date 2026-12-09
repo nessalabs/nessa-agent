@@ -67,7 +67,7 @@ test("every fixture a step needs is a stress-fixtures file", () => {
 
 test("a pair step takes the pair, the step and the failures", () => {
   const paired = Object.keys(steps).filter((kind) => stepPairs[kind])
-  assert.ok(paired.includes("hostedFailover"))
+  assert.ok(paired.includes("sandboxAdopt"))
   for (const kind of paired) {
     assert.equal(steps[kind].length, 3, `${kind} takes (pair, step, failures)`)
     assert.ok(Array.isArray(stepPairs[kind].needs), `${kind}'s pair names its needs`)

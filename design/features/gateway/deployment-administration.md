@@ -20,7 +20,7 @@ The restore order is the HostedRestore model
   Model rules: gateway-hosted-restore#NoZombieAfterCutover, gateway-hosted-restore#OneControllerPerEpoch
   Required scenarios: memory-contract, postgres-contract, a-source-that-is-the-cell-or-another-line-is-refused, the-grant-outlives-a-copy-longer-than-its-ttl, a-real-sql-store-is-restored-and-refuses-the-older-epoch
 - **DADM-002**: `schema_report` names every registered part of the deployment's database with the version found and the version this build needs, and writes nothing, not even for a deployment that never started. A part from another version is reported as a conflict, fails `nessa deployment check`, and refuses a restore as `Mismatch`. The commands need only `NESSA_DEPLOYMENT_DATABASE_URL` and `NESSA_DEPLOYMENT_ID`, never a replica's slot or identity.
-  Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing, administration-needs-only-the-database-and-the-deployment-id
+  Required scenarios: a-new-deployment-reports-nothing-and-creates-nothing, another-version-is-reported-and-refuses-a-restore, check-lists-every-part-and-writes-nothing, administration-needs-only-the-database-and-the-deployment-id, schema-refusal-check-and-recreate
 - **DADM-003**: `recreate` is refused unless it is confirmed with this deployment's id and no replica holds the lease. It then drops every schema of the deployment and makes the registered parts again in one transaction, on a new store incarnation. The epoch never goes back: the new lease starts above the old lease epoch and every fence, and the new fences start there too, so a process of the old deployment is refused by the new stores. When the deployment has its own database role, every call acts as that role and a recreate leaves every schema and table owned by it.
   Required scenarios: recreate-needs-this-deployments-id-and-a-free-lease, the-old-epoch-cannot-open-or-write-any-store-before-the-new-leader-does, a-recreate-waits-for-a-write-in-flight-instead-of-deadlocking, a-deployment-under-its-own-role-is-reported-recreated-reopened-and-restored
 
@@ -30,12 +30,12 @@ The restore order is the HostedRestore model
   Required scenarios: audit-records-outlive-a-recreate-and-a-restore, recreate-needs-this-deployments-id-and-a-free-lease, an-audit-that-fails-or-stalls-fails-the-command-and-says-the-recreate-happened
 - **DADM-006** [model]: `nessa deployment adopt-restore --source-url URL --confirm D` runs the restore in the model's order. It refuses another deployment's id and an operator with no login before it changes anything, and it is refused while a gateway of the deployment leads. As the leader it first asks `restorable`, the read-only half of `adopt_restore`, and a scratch copy that does not fit stops it with no sandbox destroyed. It then destroys every sandbox of the deployment and goes on only when each is gone; a sandbox that will not go stops it with nothing restored. Before each listing and each destroy it asks the leadership term whether it still leads, and stops at once when it does not, so it never destroys a sandbox of the leader that replaced it. Whenever it asked a sandbox to go it writes `deployment.sandboxes_destroyed` with each sandbox's name, the outcome, the cause and the operator, also when the restore then stops or the copy is refused, and it writes `deployment.restored` only after a copy. It then calls `adopt_restore`, writes `deployment.restored` with the epoch and the store before and after, and ends every browser session with the reason `Restored`. A refused copy ends no session and writes no restored event. A copy whose answer is lost (the store was unavailable) is asked again with the same grant, which answers the term a commit wrote; if the answer stays lost the command says it is not known whether the deployment was restored, never that nothing was. When the audit or the session removal fails after the copy, the command fails, says that the deployment was restored and names every step still owed (both, when both fail), and reports no success.
   Model rules: gateway-hosted-restore#NoRetiredKeyAsked, gateway-hosted-restore#NoZombieEgress, gateway-hosted-restore#NoRevokedSession
-  Required scenarios: sandboxes-are-destroyed-before-the-copy-and-sessions-end-after-it, a-sandbox-that-will-not-go-stops-the-restore-before-the-copy, a-source-that-does-not-fit-destroys-no-sandbox, a-wrong-id-or-no-login-changes-nothing, a-refused-copy-ends-no-session-and-records-nothing, losing-the-lease-stops-the-destroying-at-once, a-copy-refused-after-the-destroy-still-records-the-sandboxes, a-copy-whose-answer-is-lost-is-asked-again-and-never-called-not-restored, a-failed-audit-or-session-removal-is-reported-and-never-a-success
+  Required scenarios: sandboxes-are-destroyed-before-the-copy-and-sessions-end-after-it, a-sandbox-that-will-not-go-stops-the-restore-before-the-copy, a-source-that-does-not-fit-destroys-no-sandbox, a-wrong-id-or-no-login-changes-nothing, a-refused-copy-ends-no-session-and-records-nothing, losing-the-lease-stops-the-destroying-at-once, a-copy-refused-after-the-destroy-still-records-the-sandboxes, a-copy-whose-answer-is-lost-is-asked-again-and-never-called-not-restored, a-failed-audit-or-session-removal-is-reported-and-never-a-success, hosted-adopt-restore-from-scratch
 
 A gateway that finds a part from another version does not start and does not
-change the database. The stress step `schemaRefusal` (in `two-replica.mjs`)
-holds that end to end with `check` and `recreate`. The stress step
-`hostedRestore` runs `adopt-restore` against a real deployment and a scratch
+change the database. The eval story `verification/eval/enterprise/stories/pair-schema-refusal.ts`
+holds that end to end with `check` and `recreate`. The eval story
+`verification/eval/enterprise/stories/pair-hosted-restore.ts` runs `adopt-restore` against a real deployment and a scratch
 copy made with `pg_dump`: it is refused while a gateway leads and for another
 deployment's id, and afterwards the record store holds exactly what the restore
 point held, the audit has one `deployment.restored` row with the operator, and
@@ -175,8 +175,8 @@ gone. Until then a restore must start its replicas on an empty data folder.
 - [x] `contract` `administration_contract`, run by both adapters.
 - [x] `postgres` `PostgresAdministration`: the schemas are given as `SchemaLayout`s (never found by a name pattern), rows are copied in foreign-key order, sequences follow, liveness tables are not copied.
 - [x] `commands` `nessa deployment check` and `recreate`.
-- [x] `stress` `schemaRefusal`.
-- [x] `restore-command` `nessa deployment adopt-restore` (§13.1 order) and the `hostedRestore` step.
+- [x] `eval` `verification/eval/enterprise/stories/pair-schema-refusal.ts`.
+- [x] `restore-command` `nessa deployment adopt-restore` (§13.1 order) and `verification/eval/enterprise/stories/pair-hosted-restore.ts`.
 - [ ] `notify` the copy's commit wakes the deployment's lease scope, with the hosted egress that listens for it.
 - [x] `audit` `AuditSink` with memory and Postgres adapters; `recreate` writes `deployment.recreated`. The restore command writes `deployment.restored`.
 - [x] `sessions` `PersistentSessions::remove_all(RemovalReason::Restored)`.

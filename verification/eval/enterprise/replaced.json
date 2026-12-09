@@ -610,6 +610,76 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/hostedFailover.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-001",
+          "scenario": "hosted-sign-in-survives-leader-failover",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
+      "cases": [
+        {
+          "rule": "DADM-002",
+          "scenario": "schema-refusal-check-and-recreate",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
+      "cases": [
+        {
+          "rule": "DADM-006",
+          "scenario": "hosted-adopt-restore-from-scratch",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
+      "cases": [
+        {
+          "rule": "DSEC-007",
+          "scenario": "secrets-failover-and-kms-outage",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/hosted-gateway.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-001",
+          "scenario": "hosted-sign-in-survives-leader-failover",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fake-oidc.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-001",
+          "scenario": "hosted-sign-in-survives-leader-failover",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/oidc.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-001",
+          "scenario": "hosted-sign-in-survives-leader-failover",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }

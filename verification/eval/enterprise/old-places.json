@@ -163,13 +163,6 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/lib/fake-oidc.mjs",
-    "kind": "fake",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/lib/fake-slack.mjs",
     "kind": "fake",
     "area": "enterprise",
@@ -192,13 +185,6 @@
   },
   {
     "path": "verification/desktop/scripts/lib/hosted-cell.mjs",
-    "kind": "starter",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/hosted-gateway.mjs",
     "kind": "starter",
     "area": "enterprise",
     "phase": "A2",
@@ -296,13 +282,6 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-fixtures/oidc.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-fixtures/sandboxHost.mjs",
     "kind": "fixture",
     "area": "enterprise",
@@ -370,22 +349,6 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P2-5: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/hostedFailover.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
@@ -520,22 +483,6 @@
     "area": "enterprise",
     "phase": "A2",
     "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
