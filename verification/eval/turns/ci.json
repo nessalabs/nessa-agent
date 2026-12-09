@@ -17,7 +17,8 @@
         "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
-        "world.window.chromium"
+        "world.window.chromium",
+        "world.window.host"
       ],
       "only": ["stories"]
     },
@@ -30,9 +31,10 @@
         "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
-        "world.window.chromium"
+        "world.window.chromium",
+        "world.window.host"
       ],
-      "shards": 2
+      "shards": 3
     },
     "full": {
       "profile": "default",
@@ -43,7 +45,8 @@
         "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
-        "world.window.chromium"
+        "world.window.chromium",
+        "world.window.host"
       ]
     },
     "chaos": {
@@ -60,7 +63,8 @@
         "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
-        "world.window.chromium"
+        "world.window.chromium",
+        "world.window.host"
       ]
     }
   }

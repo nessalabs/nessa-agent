@@ -146,8 +146,14 @@ export default story(
         "focus to return to View button after Escape",
       )
 
-      await window.page.keyboard.press("Escape")
-      await dialog.waitFor({ state: "detached", timeout: STEP_MS })
+      for (let tries = 0; tries < 3 && (await dialog.count()) > 0; tries += 1) {
+        await window.page.keyboard.press("Escape")
+        await dialog.waitFor({ state: "detached", timeout: 2_000 }).catch(() => {})
+      }
+      if ((await dialog.count()) > 0) {
+        await dialog.getByRole("button", { name: "Close" }).click({ timeout: STEP_MS })
+        await dialog.waitFor({ state: "detached", timeout: STEP_MS })
+      }
 
       const beforeIds = new Set(
         (await client.conversation.list({})).conversations.map(

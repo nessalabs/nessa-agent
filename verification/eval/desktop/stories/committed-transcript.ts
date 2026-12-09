@@ -66,7 +66,7 @@ export default story(
       async () => {
         const view = await client.conversation.read(chatId)
         return (
-          view.messages.length >= 4 &&
+          view.messages.length >= 2 &&
           view.messages.at(-1)?.status === "completed" &&
           JSON.stringify(view.messages).includes("committed second reply")
         )

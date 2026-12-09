@@ -129,6 +129,14 @@ export default story(
       )
       assertBidiSafeCommand("the peek", peekText)
 
+      await window.page.keyboard.press("Escape")
+      await waitFor(
+        () => window.page.locator(".workspace-overview-layer[data-open]").count(),
+        (openCount) => openCount === 0,
+        abort,
+        "Agents overview to close before returning to chat",
+      )
+
       await openChat(window.page, conversationId)
       await answerReviewCard(client, window.page, conversationId, "deny", abort, "send")
       const { turn: bidiTurn } = await waitForTurn(

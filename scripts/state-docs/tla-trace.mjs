@@ -372,7 +372,17 @@ export async function resolveTlcRuntime({
       )
     }
     const runtime = await checker.runtime()
-    return { tlcJar: runtime.tlcJar, javaBin: runtime.javaBin }
+    if (!runtime) {
+      throw new Error("TLC checker reported ready but returned no runtime paths")
+    }
+    const tlcJar = runtime.jar ?? runtime.tlcJar
+    const javaBin = runtime.java ?? runtime.javaBin
+    if (typeof tlcJar !== "string" || typeof javaBin !== "string") {
+      throw new Error(
+        `TLC checker returned incomplete runtime paths: ${JSON.stringify(runtime)}`,
+      )
+    }
+    return { tlcJar, javaBin }
   }
   throw new Error(
     "TLC runtime unavailable: set TLC_JAR or NESSA_DOCS_ROOT (see scripts/state-docs/README.md).",

@@ -29,7 +29,7 @@ export default story(
   {
     rule: "REVIEW-006",
     scenario: "ask-owner-decided-in-decisions",
-    needs: ["world.local", "agent.mock", "world.window.chromium"],
+    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -56,7 +56,7 @@ export default story(
     const title = listed?.title
     assert.ok(title, "seeded conversation must have a title")
 
-    const window = await people.owner.window("chromium")
+    const window = await people.owner.window("chromium", { host: "desktop" })
     try {
       await openChat(window.page, mainId)
       const mainSelected = window.page.locator(

@@ -430,8 +430,9 @@ const CHOSEN_PLAY_MS = 2_400
  */
 export function AgentShowcase({ chosen }: { chosen: AgentId | undefined }) {
   const figures = showcase()
-  const shown: FigureId = figureOf(chosen) ?? figures[0]
+  const shown: FigureId | undefined = figureOf(chosen) ?? figures[0]
   const lively = usePlayOnChange(shown)
+  if (!shown) return null
   return (
     <>
       {figures.map((id) => (
