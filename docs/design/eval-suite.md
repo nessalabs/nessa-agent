@@ -330,7 +330,17 @@ const world = await World.start({
   `page`, `errors()` (page errors and console errors) and `close()`. Picking a
   layout or a place is app state, so an area does it through the page or the
   client. Behaviour that only the native host has (the vault, the tray, the
-  window's own controls) is outside the served window.
+  window's own controls) is outside the served window, except what the
+  faked desktop host stands in for: `person.window(engine, { host: "desktop" })`
+  (needs `world.window.host` beside an engine; asking for it undeclared is a
+  mistake in the check) opens `desktop.html` with the fake host
+  (`src/desktop-host.mjs`, the one owner) installed before the page's
+  scripts, as Tauri installs its IPC, signed in with the desktop window's own
+  credential. Its `host` handle reads what the fake host itself recorded
+  (`asked()`: app dialogs, launchers placed, opened and removed, app
+  credentials and grants, pickers, zooms, setup replays), queues the
+  answers a person gives the system's dialogs (`answerApps`, `queuePicks`)
+  and sends host events (`emit`).
 - **Gateway control.** `world.server` holds the gateway's `directory` (to
   prepare a store), `restart({ args, env })` (a planned stop, then a start
   with the extra server arguments and environment on top of the first ones),
@@ -450,6 +460,7 @@ alone leaves them absent.
 |---|---|---|
 | `world.local` | E0 | a local gateway owned by the world |
 | `world.window.chromium`, `world.window.webkit` | E4 | a desktop window in a Playwright page |
+| `world.window.host` | E4 | that window under the faked desktop host: installed apps, pickers, zoom, setup |
 | `world.pair` | E4 | two replicas on one Postgres; the check starts once one leads |
 | `world.postgres` | E4 | a gateway on Postgres (URL, gateway, fake KMS, openssl) |
 | `world.hosted` | E4 | the hosted gateway |

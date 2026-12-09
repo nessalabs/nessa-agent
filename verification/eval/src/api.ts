@@ -6,6 +6,7 @@ export type Capability =
   | "world.local"
   | "world.window.chromium"
   | "world.window.webkit"
+  | "world.window.host"
   | "world.pair"
   | "world.postgres"
   | "world.hosted"
@@ -154,9 +155,52 @@ export type PersonClient = NessaClient
 
 export type WindowEngine = "chromium" | "webkit"
 
+export type WindowOptions = {
+  readonly host?: "desktop"
+}
+
+export type HostAppConfirm = {
+  readonly appId: string
+  readonly digest?: string
+  readonly localCode?: true
+}
+
+export type HostAppPackage = { readonly appId: string; readonly digest: string }
+
+export type HostAsks = {
+  readonly appConfirms: readonly HostAppConfirm[]
+  readonly appPlaced: readonly HostAppPackage[]
+  readonly appOpens: readonly HostAppPackage[]
+  readonly appRemoved: readonly string[]
+  readonly appCredentials: readonly {
+    readonly appId: string
+    readonly credential: string
+    readonly expiresAt: string | null
+  }[]
+  readonly appGrantChanges: readonly {
+    readonly appId: string
+    readonly request: string
+    readonly on: boolean
+  }[]
+  readonly picked: readonly ("folder" | "folders" | "files")[]
+  readonly zooms: readonly number[]
+  readonly replays: number
+}
+
+export type DesktopHost = {
+  asked(): Promise<HostAsks>
+  answerApps(answers: readonly boolean[]): Promise<void>
+  queuePicks(picks: {
+    readonly folders?: readonly (string | null)[]
+    readonly resources?: readonly (readonly string[])[]
+  }): Promise<void>
+  emit(event: string, payload: unknown): Promise<number>
+}
+
 export type Window = {
   readonly engine: WindowEngine
   readonly page: Page
+  readonly host?: DesktopHost
   errors(): readonly string[]
   close(): Promise<void>
 }
@@ -170,7 +214,7 @@ export type Person = {
   client(): Promise<PersonClient>
   connect(): Promise<PersonClient>
   app(): Promise<PersonClient>
-  window(engine?: WindowEngine): Promise<Window>
+  window(engine?: WindowEngine, options?: WindowOptions): Promise<Window>
 }
 
 export type GatewayRestart = {
