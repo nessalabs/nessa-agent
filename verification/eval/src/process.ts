@@ -233,7 +233,13 @@ export function systemProcesses(): ProcessPort {
       let stdoutBuffer = ""
       const keep = (chunk: Buffer) => {
         text = (text + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
-        if (logFile !== undefined) appendFileSync(logFile, chunk)
+        if (logFile !== undefined) {
+          try {
+            appendFileSync(logFile, chunk)
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+          }
+        }
       }
       const flushStdoutLine = () => {
         if (request.onStdoutLine !== undefined && stdoutBuffer.length > 0) {

@@ -32,20 +32,21 @@ export async function openSettings(
   const item = category(page, name)
   await waitFor(
     async () => {
-      if (await item.isVisible()) return true
-      await page.keyboard.press(OPEN_KEY)
+      if (!(await item.isVisible())) {
+        await page.keyboard.press(OPEN_KEY)
+        const shown = await within(
+          item.waitFor({ timeout: LOOK_MS }).then(() => true),
+          false,
+        )
+        if (!shown) return null
+      }
       return within(
-        item.waitFor({ timeout: LOOK_MS }).then(() => true),
-        false,
+        item
+          .click({ timeout: LOOK_MS })
+          .then(() => item.getAttribute("aria-current", { timeout: LOOK_MS })),
+        null,
       )
     },
-    (shown) => shown,
-    abort,
-    `Settings to open on ${name}`,
-  )
-  await item.click()
-  await waitFor(
-    () => item.getAttribute("aria-current"),
     (current) => current === "page",
     abort,
     `Settings to show ${name}`,
@@ -58,14 +59,23 @@ export async function openSettingsTab(
   name: string,
   tab: string,
 ): Promise<void> {
-  await openSettings(page, abort, name)
+  const cat = category(page, name)
   const item = page.locator(TABS).getByRole("tab", { name: tab, exact: true })
   await waitFor(
-    () =>
-      within(
-        item.click({ timeout: LOOK_MS }).then(() => item.getAttribute("aria-selected")),
+    async () => {
+      const current = (await cat.isVisible())
+        ? await within(cat.getAttribute("aria-current", { timeout: LOOK_MS }), null)
+        : null
+      if (current !== "page") {
+        await openSettings(page, abort, name)
+      }
+      return within(
+        item
+          .click({ timeout: LOOK_MS })
+          .then(() => item.getAttribute("aria-selected", { timeout: LOOK_MS })),
         null,
-      ),
+      )
+    },
     (selected) => selected === "true",
     abort,
     `the ${tab} tab of ${name}`,

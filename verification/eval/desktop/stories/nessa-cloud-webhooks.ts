@@ -16,7 +16,7 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { zstdCompressSync } from "node:zlib"
-import { WebSocketServer, type WebSocket } from "ws"
+import type { WebSocket } from "ws"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
 import { settled } from "../conversations.ts"
@@ -222,6 +222,7 @@ export default story(
     const activeSockets = new Set<WebSocket>()
     const ackedSeqs: number[] = []
 
+    const { WebSocketServer } = await import("ws")
     const wss = new WebSocketServer({ noServer: true })
     wss.on("connection", (ws: WebSocket) => {
       const challenge = randomBytes(32)

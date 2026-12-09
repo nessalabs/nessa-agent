@@ -13,15 +13,16 @@ export default story(
   },
   async ({ people, agents, abort }) => {
     const window = await people.owner.window("chromium", { host: "desktop" })
-    const client = await people.owner.client()
+    const owner = await people.owner.client()
+    const client = await people.owner.app()
     const chatId = randomUUID()
     let credentialId: string | null = null
     let shared = false
 
     try {
-      const { organizationId, gatewayId } = await client.auth.session()
+      const { organizationId, gatewayId } = await owner.auth.session()
       const principalId = `eval-webhook-${randomUUID().slice(0, 8)}`
-      const issued = await client.credentials.issue({
+      const issued = await owner.credentials.issue({
         principal: { id: principalId, kind: "integration" },
         membership: {
           id: `${principalId}-membership`,

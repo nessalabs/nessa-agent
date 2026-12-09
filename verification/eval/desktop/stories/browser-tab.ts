@@ -21,13 +21,13 @@ export default story(
   {
     rule: "BROWTAB-001",
     scenario: "browser-tab-open-hide-restore-and-close",
-    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const agent = world.agent("codex")
-    const opened = await people.owner.window("chromium")
+    const opened = await people.owner.window("chromium", { host: "desktop" })
     const page = opened.page
 
     const chatId = await createChatInWindow(

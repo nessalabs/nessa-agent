@@ -1,10 +1,9 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { openSettingsTab } from "../../src/window-settings.ts"
+import { gateway, mock, story } from "../../src/index.ts"
+import { closeSettings, openSettingsTab } from "../../src/window-settings.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const CLOUD_BOX = "[data-cloud-box]"
-const SETTINGS = ".settings"
 
 export default story(
   {
@@ -31,13 +30,7 @@ export default story(
       "Settings Gateways must not offer Create Cloud Box directly",
     )
 
-    await page.keyboard.press("Escape")
-    await waitFor(
-      () => page.locator(SETTINGS).count(),
-      (count) => count === 0,
-      abort,
-      "Settings to close before running project chat",
-    )
+    await closeSettings(page, abort)
 
     await createChatInWindow(
       page,
@@ -50,13 +43,7 @@ export default story(
 
     await openSettingsTab(page, abort, "Connections", "Gateways")
     assert.equal(await page.locator(CLOUD_BOX).count(), 0)
-    await page.keyboard.press("Escape")
-    await waitFor(
-      () => page.locator(SETTINGS).count(),
-      (count) => count === 0,
-      abort,
-      "Settings to close after Gateways check",
-    )
+    await closeSettings(page, abort)
 
     assert.deepEqual(windowHandle.errors(), [])
   },

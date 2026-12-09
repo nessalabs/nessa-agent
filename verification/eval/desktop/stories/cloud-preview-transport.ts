@@ -28,7 +28,7 @@ export default story(
     const previewUrl = `http://127.0.0.1:${address.port}/`
 
     const window = await people.owner.window("chromium", { host: "desktop" })
-    const client = await people.owner.client()
+    const client = await people.owner.app()
     const { page } = window
     const chatId = randomUUID()
 
