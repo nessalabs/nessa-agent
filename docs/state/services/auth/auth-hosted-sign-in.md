@@ -114,7 +114,7 @@ There are two paths, and the shorter one wins.
 - **Event path.** The provider removes the person, or makes an admin a member. The leader reads the directory feed at least once a second (see [directory feed](auth-directory-feed.md)) and writes the change to the registry. The socket re-checks once in every second, so it sees the write in the same second or the next. Bound: poll interval + feed read and write time + 1 s + one re-check read. A leader change adds the lease TTL and the new leader's catch-up read, because only the leader reads the feed and it admits nobody before it caught up.
 - **Token path.** An admin signs the person out at the provider. There is no feed fact, so the socket closes when the last token's deadline passes: at most one token lifetime after the sign-out.
 
-`revocationDelay.mjs` measures both against the fake provider and prints them; the gateway records each delay through `nessa-telemetry`.
+`verification/eval/enterprise/stories/hosted-revocation-delay.ts` measures both against the fake provider; the gateway records each delay through `nessa-telemetry`.
 
 ## Model
 
@@ -126,7 +126,7 @@ There are two paths, and the shorter one wins.
 | `TokenPathBound` | a socket is never open past sign-out + token lifetime |
 | `RegistryFollowsFeed` | after a fact is applied the registry holds exactly it until the next one |
 
-The poll interval itself is an assumption of the model (the leader owes a feed read once a fact is that old); `revocationDelay.mjs` measures it, with a burst of other people's sign-ins running, because no registry write names an org-wide revision and so sign-ins never refuse a feed write.
+The poll interval itself is an assumption of the model (the leader owes a feed read once a fact is that old); `verification/eval/enterprise/stories/hosted-revocation-delay.ts` measures it, with a burst of other people's sign-ins running, because no registry write names an org-wide revision and so sign-ins never refuse a feed write.
 
 Negative controls (`scripts/state-docs/probes/hosted-sign-in.mjs`): a token that revives a removed membership, a sign-in that writes the token's role over the feed's, and a just-in-time create that lands although the feed wrote the person since it read each break `RegistryFollowsFeed`; a socket with no re-check breaks `EventPathBound` (in that scenario tokens live longer than the event bound); a refresh that adds a full lifetime instead of taking the new token's expiry breaks `TokenPathBound`; a witness shows a refreshed socket can outlive its first token.
 

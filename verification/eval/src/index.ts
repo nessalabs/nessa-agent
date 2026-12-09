@@ -12,10 +12,13 @@ export { gateway } from "./gateway.ts"
 export {
   HOSTED_DIRECTORY_RECORD,
   HOSTED_IDENTITY_RECORD,
+  waitForDirectorySync,
   type HostedDirectoryRow,
   type HostedGatewayOptions,
+  type HostedIdentityProvider,
   type HostedIdentityRow,
 } from "./hosted.ts"
+export { systemProcesses } from "./process.ts"
 export { LEASE_RECORD, TERM_ENDED_EXIT, type Lease } from "./pair.ts"
 export {
   SANDBOX_RUNNERS_RECORD,

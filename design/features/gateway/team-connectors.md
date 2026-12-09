@@ -49,7 +49,7 @@ the `ConnectorCredentials` store, the provider and the clock.
 - [x] `store` `ConnectorCredentials` over its own fenced SQL store, `connector_credentials`, with the body sealed by a local key file, until P2-3's `SecretStore` replaces it.
 - [x] `owner` `TeamConnectorOwner`: authorize (discovery, registration, attempt), the consent pages, confirm, bearer with single-flight refresh, revoke.
 - [x] `wire` `connector.authorize` and `connector.revoke` moved out of `pending-wire.json`; `connector.list` reports the credential status and generation; `connector.remove` deletes the credential.
-- [x] `stress` `connectorRefresh` drives the consent half end to end in a browser-like cookie jar against a fake HTTPS provider.
+- [x] `eval` `verification/eval/enterprise/stories/team-connector-consent-and-revoke.ts` drives the consent half end to end in a browser-like cookie jar and Chromium against a fake HTTPS provider.
 - [x] `relay` Relay admission per profile, `connector.use` at each call, refresh through real turns (the bearer is asked per request), `teamConnectorsOnly` stress step against the fake provider, now also a minimal streamable-HTTP MCP server.
 - [x] `github` Org GitHub App registration (manifest flow), github_app connectors, installation tokens, `gitCredential.mint`, sandbox git hosts, `teamGithubApp` stress step (registration, connector creation, a GitHub outage; `gitCredential.mint` is covered by the Rust tests and by the sandbox thread's `sandboxEgress` git fetch). No chaos action yet: chaos runs on shared replicas, which do not compose the App (nor the consent site).
 
@@ -253,5 +253,5 @@ shows its bare subject, which the admin may not recognise.
 ## Verification
 
 - `spec_conn_002_*` to `spec_conn_007_*` in `crates/nessa-mcp-authorization/tests/team/mod.rs`.
-- Stress step `connectorRefresh`.
+- Eval story `verification/eval/enterprise/stories/team-connector-consent-and-revoke.ts`.
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/connector-refresh.mjs`.

@@ -88,7 +88,6 @@
         "crates/nessa-agent-launch/src/spec.rs",
         "crates/nessa-agent-launch/src/protocol.rs",
         "verification/desktop/scripts/enterprise-chaos.mjs",
-        "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
         "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
         "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs",
         "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
@@ -99,8 +98,6 @@
         "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
         "verification/desktop/scripts/stress-steps/orgRetire.mjs",
         "verification/desktop/scripts/stress-steps/orgRouting.mjs",
-        "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-        "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
         "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
         "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
@@ -115,9 +112,7 @@
         "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",
-        "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs",
-        "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
-        "verification/desktop/scripts/stress-steps/usageSummary.mjs"
+        "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs"
       ],
       "consumes": [],
       "provides": [
@@ -376,8 +371,7 @@
         "packages/nessa-client/src/application/oidc-sign-in.ts",
         "crates/nessa-server/src/composition/identity.rs",
         "verification/desktop/scripts/lib/fake-oidc.mjs",
-        "verification/desktop/scripts/stress-steps/hostedSignIn.mjs",
-        "verification/desktop/scripts/stress-steps/revocationDelay.mjs"
+        "verification/desktop/scripts/stress-steps/hostedSignIn.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3"],
@@ -389,7 +383,6 @@
         "refused-access",
         "unsigned",
         "hostedSignIn",
-        "revocationDelay",
         "two-replica"
       ],
       "done": false
@@ -436,11 +429,8 @@
         "verification/desktop/scripts/enterprise-chaos.mjs",
         "verification/desktop/scripts/chaos-actions/",
         "verification/desktop/scripts/stress-steps/egressLedger.mjs",
-        "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
         "verification/desktop/scripts/stress-steps/egressFailover.mjs",
-        "verification/desktop/scripts/stress-steps/payerFixed.mjs",
         "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
-        "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
         "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
         "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs"
       ],
@@ -465,11 +455,8 @@
       ],
       "stress": [
         "egressLedger",
-        "modelAccountKeys",
         "egressFailover",
-        "payerFixed",
         "egressTokenRefused",
-        "connectorRefresh",
         "teamConnectorsOnly",
         "enterpriseSmoke",
         "budgetExhausted",
@@ -542,8 +529,6 @@
         "crates/nessa-kms-aws/",
         "crates/nessa-aws/",
         "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
-        "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
-        "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
         "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
         "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
         "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
@@ -555,7 +540,6 @@
       "consumes": ["P2-0", "P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6"],
       "provides": ["HostedCell", "DeploymentAdministration", "ServedOrigin"],
       "stress": [
-        "publicOrigin",
         "schemaRefusal",
         "hostedRestore",
         "sandboxHosted",
@@ -648,9 +632,7 @@
         "src/desktop/settings/ui/usage-tab.tsx",
         "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
         "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
-        "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs",
-        "verification/desktop/scripts/stress-steps/usageSummary.mjs",
-        "verification/desktop/scripts/stress-steps/usageReconcile.mjs"
+        "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-5", "P2-3"],
@@ -659,8 +641,6 @@
         "costLimitHard",
         "costLimitLowered",
         "costLimitLateUsage",
-        "usageSummary",
-        "usageReconcile",
         "egressLedger",
         "two-replica"
       ],
