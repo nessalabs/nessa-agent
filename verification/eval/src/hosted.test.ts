@@ -236,6 +236,42 @@ describe("hosted OIDC provider", () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  test("mints JWT iat/exp and WorkOS event created_at in Unix wall time when using realTimer", async () => {
+    const timer = realTimer()
+    const beforeMs = timer.wallNow ? timer.wallNow() : timer.now()
+    const idp = await startHostedOidc({ provider: "workos", ttl: 120, timer })
+    try {
+      idp.member("user_wall", "member")
+      const token = idp.token("user_wall")
+      const payload = JSON.parse(
+        Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"),
+      ) as { iat: number; exp: number }
+      const afterMs = timer.wallNow ? timer.wallNow() : timer.now()
+      assert.ok(
+        payload.iat >= Math.floor(beforeMs / 1000) &&
+          payload.iat <= Math.ceil(afterMs / 1000),
+        `expected wall-clock iat, got ${payload.iat}`,
+      )
+      assert.equal(payload.exp, payload.iat + 120)
+
+      const eventsResponse = await fetch(
+        `${idp.issuer}/events?organization_id=${HOSTED_OIDC_ORGANIZATION}`,
+        { headers: { authorization: `Bearer ${HOSTED_OIDC_API_KEY}` } },
+      )
+      assert.equal(eventsResponse.status, 200)
+      const body = (await eventsResponse.json()) as {
+        data: readonly { created_at: string }[]
+      }
+      const createdAtMs = Date.parse(body.data[0]?.created_at ?? "")
+      assert.ok(
+        createdAtMs >= beforeMs - 1000 && createdAtMs <= afterMs + 1000,
+        `expected wall-clock event created_at, got ${body.data[0]?.created_at}`,
+      )
+    } finally {
+      await idp.close()
+    }
+  })
 })
 
 describe("hosted and people.window declarations", () => {

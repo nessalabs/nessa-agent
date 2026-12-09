@@ -28,6 +28,16 @@ export default story(
           abort,
           "GitHub project sync to complete",
         )
+        const synced = await client.issues.list({ projectId: id })
+        const merged = synced.issues.find(
+          (each) => each.title === "Declare two gateways the same person",
+        )
+        assert.ok(merged, "synced GitHub issue #2 exists before closing")
+        await client.issues.setStatus({
+          issue: merged.issueId,
+          version: merged.version,
+          action: "close",
+        })
         const listed = await client.channels.list()
         const channelName =
           listed.channels.find((each) => each.channelId === id)?.name ?? ""

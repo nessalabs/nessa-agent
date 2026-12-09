@@ -4,7 +4,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat, pickModel } from "../pages/chat.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
 
-const CODEX_MODEL = "gpt-5.6-terra"
+const CODEX_MODEL = "gpt-6-astra"
 const CLAUDE_MODEL = "claude-sonnet-5"
 
 function modelDisplayName(modelId: string): string {

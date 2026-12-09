@@ -4,7 +4,7 @@ import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
-import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
+import { WITH_HOST_WINDOW, ownerWindow } from "../window/issues-view.ts"
 import {
   PROJECT_TAB,
   openProject,
@@ -99,7 +99,7 @@ export default story(
   {
     rule: "PROJ-006",
     scenario: "background-tab-shows-its-card",
-    needs: WITH_WINDOW,
+    needs: WITH_HOST_WINDOW,
     world: agentWorld(),
   },
   async ({ people, abort }) => {
@@ -108,7 +108,7 @@ export default story(
       const listed = await client.channels.list()
       return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
     })
-    const window = await ownerWindow(people)
+    const window = await ownerWindow(people, { host: "desktop" })
     const page = window.page
     await openProject(page, name)
     await openProjectTab(page, "Browser")

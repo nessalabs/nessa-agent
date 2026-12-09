@@ -44,12 +44,12 @@ export default story(
     const before = await gridRight()
     assert.ok(before > 0, "split panes grid has measurable right edge")
 
-    await page.keyboard.press("Meta+Alt+KeyB")
+    await page.keyboard.press("ControlOrMeta+Alt+KeyB")
     await waitFor(
       () => panelAttr("aria-hidden"),
       (hidden) => hidden === null,
       abort,
-      "Meta+Alt+KeyB to open the right panel",
+      "ControlOrMeta+Alt+KeyB to open the right panel",
     )
     await waitFor(
       gridRight,
@@ -104,12 +104,12 @@ export default story(
       "expanded panel titlebar hides the sidebar toggle",
     )
 
-    await page.keyboard.press("Meta+KeyN")
+    await page.keyboard.press("ControlOrMeta+KeyN")
     await waitFor(
       () => page.locator(`${PANEL}[data-maximized]`).count(),
       (count) => count === 0,
       abort,
-      "Meta+KeyN to dock the maximized panel",
+      "ControlOrMeta+KeyN to dock the maximized panel",
     )
     const home = page.locator(`${FOCUSED_PANE} .workspace-pane-home`)
     await home.locator("textarea").waitFor()
@@ -140,12 +140,12 @@ export default story(
       "Escape to restore the maximized panel",
     )
 
-    await page.keyboard.press("Meta+Alt+KeyB")
+    await page.keyboard.press("ControlOrMeta+Alt+KeyB")
     await waitFor(
       () => panelAttr("aria-hidden"),
       (hidden) => hidden === "true",
       abort,
-      "Meta+Alt+KeyB to close the right panel",
+      "ControlOrMeta+Alt+KeyB to close the right panel",
     )
     await waitFor(
       gridRight,

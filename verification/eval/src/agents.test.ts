@@ -16,7 +16,7 @@ const launch = {
   command: "node",
   stagedRuntime: [],
   args: [],
-  model: "gpt-5.6-terra",
+  model: "gpt-6-astra",
 }
 
 describe("agent handles over the mock's control folder", () => {

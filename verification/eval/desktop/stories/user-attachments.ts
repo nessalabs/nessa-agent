@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
-import { createChatInWindow } from "../pages/workspace.ts"
+import { createChatInWindow, openFilePicker } from "../pages/workspace.ts"
 
 const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
 const MESSAGE_IMAGES = ".nessa-message-images"
@@ -34,11 +34,7 @@ export default story(
     )
 
     const dock = page.locator(FOCUSED_DOCK)
-    const attachButton = dock.getByRole("button", { name: "Attach files", exact: true })
-    const [chooser] = await Promise.all([
-      page.waitForEvent("filechooser"),
-      attachButton.click(),
-    ])
+    const chooser = await openFilePicker(page, dock)
     await chooser.setFiles([
       {
         name: "meeting-notes.txt",

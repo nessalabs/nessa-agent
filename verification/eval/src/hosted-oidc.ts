@@ -133,8 +133,10 @@ export async function startHostedOidc(
     return `${header}.${body}.${base64url(signed)}`
   }
 
+  const wallNow = () => (timer.wallNow ? timer.wallNow() : timer.now())
+
   const times = () => {
-    const now = Math.floor(timer.now() / 1000)
+    const now = Math.floor(wallNow() / 1000)
     return { iat: now, exp: now + tokenLifetime }
   }
 
@@ -221,7 +223,7 @@ export async function startHostedOidc(
       id: `evt_${String(sequence).padStart(8, "0")}`,
       event: kind,
       data: membership,
-      created_at: new Date(timer.now()).toISOString(),
+      created_at: new Date(wallNow()).toISOString(),
     })
   }
 

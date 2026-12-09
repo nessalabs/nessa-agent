@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { Page } from "playwright"
+import type { FileChooser, Locator, Page } from "playwright"
 import type { AgentHandle, PersonClient } from "../../src/api.ts"
 import { waitFor } from "../../src/index.ts"
 import { chatRow } from "./rows.ts"
@@ -153,4 +153,27 @@ export async function sendAndExpectReply(
     abort,
     `reply "${replyText}" to appear in window`,
   )
+}
+
+export async function openFilePicker(
+  page: Page,
+  container: Locator,
+): Promise<FileChooser> {
+  const attachButton = container.getByRole("button", {
+    name: "Attach files",
+    exact: true,
+  })
+  if ((await attachButton.count()) > 0 && (await attachButton.first().isVisible())) {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      attachButton.first().click(),
+    ])
+    return chooser
+  }
+  await container.getByRole("button", { name: "More", exact: true }).first().click()
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("menuitem", { name: "Attach files", exact: true }).click(),
+  ])
+  return chooser
 }

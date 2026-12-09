@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { sendAndExpectReply } from "../pages/workspace.ts"
+import { openFilePicker, sendAndExpectReply } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -141,10 +141,7 @@ export default story(
       steps: [{ do: "text", chunks: ["attachment reply ok"] }, { do: "end" }],
     })
     const fileName = "smoke-attachment.txt"
-    const [chooser] = await Promise.all([
-      raceAbort(page.waitForEvent("filechooser")),
-      focused.getByRole("button", { name: "Attach files" }).click(),
-    ])
+    const chooser = await raceAbort(openFilePicker(page, focused))
     await chooser.setFiles({
       name: fileName,
       mimeType: "text/plain",
