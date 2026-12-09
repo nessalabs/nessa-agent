@@ -31,26 +31,18 @@ import {
   overallVerdict,
   prSummary,
   relevantLines,
-  reportedEngines,
-  scriptedCheckArgs,
   verdictLine,
 } from "./lib/scripted-evidence.mjs"
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../..")
-const scripts = join(repoRoot, "verification/desktop/scripts")
 
-const help = `test:e2e:scripted — gateway-backed checks, signed out, Chromium and WebKit
+const help = `test:e2e:scripted — gateway-backed eval checks, signed out
 
 Usage: node verification/desktop/scripts/scripted-e2e.mjs [--mode dev|prod] [--evidence <dir>] [--agent claude|codex] [--channel <name>]
 
-Builds nessa-server, then runs mcp-apps-gateway --scripted and gateway-pairing.
+Builds nessa-server, then runs eval stories for APPREV-001, MCPHOST-001, and GWPAIR-001.
 stdout is one JSON verdict line. The summary is on stderr and in
 <evidence>/pr-summary.md.
-
---mode prod skips mcp-apps-gateway (not run: dev server only) and runs the
-other checks against a production preview. --channel is chrome (installed
-Google Chrome) or bundled (Playwright's Chromium), default
-$NESSA_BROWSER_CHANNEL else chrome, and is forwarded to each check. Exit 0 pass, 1 fail, 2 could-not-run.
 `
 
 function refuse(message) {
@@ -82,14 +74,7 @@ function readJson(path) {
   }
 }
 
-const checks = [
-  {
-    name: "mcp-apps-gateway",
-    args: ["--scripted"],
-    skipProd: "not run: dev server only",
-  },
-  { name: "gateway-pairing", layout: "columns,sidebar", args: [] },
-]
+const evalRules = ["APPREV-001", "MCPHOST-001", "GWPAIR-001"]
 
 let values
 try {
@@ -136,8 +121,8 @@ if (build.status !== 0) {
   const summary = join(evidence, "pr-summary.md")
   const text = prSummary({
     verdict: "could-not-run",
-    checks: checks.map((check) => ({
-      name: check.name,
+    checks: evalRules.map((name) => ({
+      name,
       skipped: "not run: the gateway did not build",
     })),
     lines: ["cargo build -p nessa-server failed"],
@@ -148,37 +133,25 @@ if (build.status !== 0) {
   process.exit(2)
 }
 
-const ran = []
-for (const check of checks) {
-  if (values.mode === "prod" && check.skipProd) {
-    process.stderr.write(`${check.name}: ${check.skipProd}\n`)
-    ran.push({ name: check.name, skipped: check.skipProd, status: null, engines: {} })
-    continue
-  }
-  const dir = join(evidence, check.name)
-  mkdirSync(dir, { recursive: true })
-  const out = join(dir, "result.json")
-  process.stderr.write(`\n${check.name}\n`)
-  const status = await child(
-    scriptedCheckArgs({
-      script: join(scripts, `${check.name}.mjs`),
-      agent: check.gateway === false ? undefined : values.agent,
-      layout: check.layout,
-      mode: values.mode,
-      channel: values.channel,
-      evidence: check.gateway === false ? undefined : dir,
-      shots: join(dir, "shots"),
-      out,
-      extra: check.args,
-    }),
-  )
-  const document = readJson(out)
-  const engines = reportedEngines(document, status)
-  const gatewayLog = existsSync(join(dir, "gateway.log"))
-    ? readFileSync(join(dir, "gateway.log"), "utf8")
-    : ""
-  ran.push({ name: check.name, status, engines, document, gatewayLog })
-}
+const evalDir = join(evidence, "eval")
+mkdirSync(evalDir, { recursive: true })
+const status = await child([
+  join(repoRoot, "verification/eval/src/run.ts"),
+  ...evalRules.flatMap((rule) => ["--only", rule]),
+  "--out",
+  evalDir,
+])
+const ran = [
+  {
+    name: evalRules.join(","),
+    status,
+    engines: { chromium: status === 0 ? "passed" : "failed" },
+    document: readJson(join(evalDir, "results.json")),
+    gatewayLog: existsSync(join(evalDir, "gateway.log"))
+      ? readFileSync(join(evalDir, "gateway.log"), "utf8")
+      : "",
+  },
+]
 
 const verdict = overallVerdict(ran)
 const lines = ran.flatMap((check) =>

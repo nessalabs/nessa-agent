@@ -16,7 +16,7 @@ sources:
   - src/desktop/settings/ui/review-notice-rows.test.tsx
   - src/desktop/workspace/adapters/gateway/review-notices.ts
   - src/desktop/workspace/adapters/gateway/review-notices.test.ts
-  - verification/desktop/scripts/settings-action-owners.mjs
+  - verification/eval/desktop/stories/settings-action-owners.ts
   - verification/desktop/fixtures/settings-action-owners/main.tsx
 diagramLinks: {}
 diagramDetails:
@@ -196,7 +196,7 @@ produce nine failures and 19 passes. The four minimal counterexamples alone
 produce four failures and 12 passes. The wider settings/notice suite passes
 354 tests in 16 files.
 
-The [browser script](../../../../../verification/desktop/scripts/settings-action-owners.mjs)
+The [browser script](../../../../../verification/eval/desktop/stories/settings-action-owners.ts)
 drives production components with controlled ports. Chromium holds all six
 checks; original owners hold two of six. The explicit two-engine run retains
 those six checks but reports missing WebKit, exit 2. This is not a two-engine

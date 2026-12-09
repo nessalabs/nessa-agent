@@ -16,7 +16,7 @@ sources:
   - src/desktop/voice/adapters/webrtc-transport.ts
   - src/desktop/voice/adapters/webrtc-transport.test.ts
   - src/desktop/voice/adapters/scripted-transport.ts
-  - verification/desktop/scripts/talk-permission-handoff.mjs
+  - verification/eval/desktop/stories/talk-permission-handoff.ts
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -178,7 +178,7 @@ does not exercise WebRTC.
 
 ```sh
 pnpm exec vitest run src/desktop/capture src/desktop/voice
-node verification/desktop/scripts/talk-permission-handoff.mjs
+node verification/eval/src/run.ts --only TALK-001
 ```
 
 ## Verification and reproduction

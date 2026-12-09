@@ -1440,32 +1440,11 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/attachments-races.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/browser-window.swift",
     "kind": "helper",
     "area": "desktop",
     "phase": "A4",
     "replacement": "eval/desktop native helper (native-browser-pane)"
-  },
-  {
-    "path": "verification/desktop/scripts/chat-details-shots.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "shot story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/chat-details.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/cloud-preview/boat-gateway.mjs",
@@ -1515,20 +1494,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "fixture in eval/desktop (terminal resume)"
-  },
-  {
-    "path": "verification/desktop/scripts/gateway-pairing.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/github-live-events.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/lib/adopted-pill.mjs",
@@ -1641,20 +1606,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with workspace; re-home assertion as eval/desktop story or eval core self-test"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/hover-state.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "helper in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/hover-state.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with lib/hover-state.mjs (eval/desktop self-test if logic survives)"
   },
   {
     "path": "verification/desktop/scripts/lib/layout-shift.mjs",
@@ -1833,32 +1784,11 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/mcp-apps-gateway.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/mcp-servers-gateway.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/native-browser-pane.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",
     "replacement": "native story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/onboarding-readiness.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/page-load-regression/host.rs",
@@ -1896,20 +1826,6 @@
     "replacement": "story in eval/desktop (page-load regression)"
   },
   {
-    "path": "verification/desktop/scripts/resource-read-regression.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (harness regression)"
-  },
-  {
-    "path": "verification/desktop/scripts/settings-action-owners.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/ssh-hosts-shots.mjs",
     "kind": "check",
     "area": "desktop",
@@ -1923,13 +1839,6 @@
     "phase": "A4",
     "replacement": "story in eval/desktop (placeholder P2-3: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/talk-permission-handoff.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (voice)"
   },
   {
     "path": "verification/desktop/scripts/user-flow-ordering.mjs",
