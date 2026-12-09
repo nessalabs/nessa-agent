@@ -890,7 +890,7 @@ export function peerExample(args, input) {
 export async function windowRead(run, conversationId, step, extra, failures, holds) {
   let said
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const phrase = step.kind === "browserTab" ? STRESS.browserWindow : STRESS.window
+    const phrase = STRESS.window
     const text = prompt(run, phrase, step, `${extra} a${attempt}`)
     // The pane asking is the focused one: its composer is the one typed in.
     const seen = await send(

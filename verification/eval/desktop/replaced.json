@@ -385,6 +385,86 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/browserTab.mjs",
+      "cases": [
+        {
+          "rule": "BROWTAB-001",
+          "scenario": "browser-tab-open-hide-restore-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/run.mjs",
+      "cases": [
+        {
+          "rule": "RUNBLK-001",
+          "scenario": "run-shell-and-console-fences-inline-stop-and-beside",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/terminal.mjs",
+      "cases": [
+        {
+          "rule": "TERM-001",
+          "scenario": "terminal-pane-shell-reflow-switch-details-rename-beside-and-end",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/wideIndex.mjs",
+      "cases": [
+        {
+          "rule": "WIDEIDX-001",
+          "scenario": "wide-index-replay-frames-oldest-open-and-small-rename-delta",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/chatDetails.mjs",
+      "cases": [
+        {
+          "rule": "CHATDET-001",
+          "scenario": "chat-details-card-and-decisions-focus-view",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/largeApp.mjs",
+      "cases": [
+        {
+          "rule": "LARGEAPP-001",
+          "scenario": "large-html-page-install-as-app-and-tamper-refusal",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/session-rows.mjs",
+      "cases": [
+        {
+          "rule": "SESSROW-001",
+          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/ambient-overview.mjs",
+      "cases": [
+        {
+          "rule": "AMBIENT-001",
+          "scenario": "ambient-light-texture-and-79-row-overview-show-all",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

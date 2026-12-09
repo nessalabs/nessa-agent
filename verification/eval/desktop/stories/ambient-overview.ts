@@ -1,0 +1,107 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+
+const SESSIONS = 79
+const PARALLEL = 8
+const DEADLINE_MS = 10_000
+const OVERVIEW_LISTED = "[data-overview-listed]"
+const OVERVIEW_ITEM = "[data-overview-item]"
+
+export default story(
+  {
+    rule: "AMBIENT-001",
+    scenario: "ambient-light-texture-and-79-row-overview-show-all",
+    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ world, people, abort }) => {
+    const client = await people.owner.app()
+    const agent = world.agent("codex")
+    const opened = await people.owner.window("chromium")
+    const page = opened.page
+
+    await waitFor(
+      () => page.locator(".desktop-ambient-light-low").count(),
+      (count) => count > 0,
+      abort,
+      "ambient light layer to render",
+    )
+
+    const light = await page.evaluate(() => {
+      const el = document.querySelector(".desktop-ambient-light")
+      const ambient = document.querySelector(".desktop-ambient")
+      if (!el || !ambient) return null
+      const style = getComputedStyle(el)
+      const root = getComputedStyle(ambient)
+      return {
+        filter: style.filter,
+        width: style.width,
+        scale: root.getPropertyValue("--ambient-scale").trim(),
+        count: document.querySelectorAll(".desktop-ambient-light").length,
+      }
+    })
+    assert.ok(light, "ambient light elements exist")
+    assert.equal(light.count, 2, "window renders two ambient lights")
+    assert.equal(
+      light.filter,
+      "none",
+      "ambient light uses scaled texture without CSS blur",
+    )
+    assert.equal(light.width, "192px", "ambient light texture width is 192px")
+    assert.ok(Number(light.scale) > 1, `ambient scale > 1, got ${light.scale}`)
+
+    const ids = Array.from({ length: SESSIONS }, () => randomUUID())
+    for (let start = 0; start < ids.length; start += PARALLEL) {
+      const batch = ids.slice(start, start + PARALLEL)
+      await Promise.all(
+        batch.map(async (conversationId, offset) => {
+          await client.conversation.create({ conversationId, agent: agent.kind })
+          await client.conversation.submit(
+            client.conversation.prepare(conversationId, `overview row ${start + offset}`),
+          )
+          await waitFor(
+            async () => {
+              const view = await client.conversation.read(conversationId)
+              return view.messages.some((message) => message.status === "completed")
+            },
+            (done) => done,
+            abort,
+            `seeded overview chat ${start + offset} to settle`,
+          )
+        }),
+      )
+    }
+
+    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+    await waitFor(
+      () => page.locator(OVERVIEW_LISTED).count(),
+      (count) => count > 0,
+      AbortSignal.any([abort, AbortSignal.timeout(DEADLINE_MS)]),
+      "Agents overview initial list to finish within 10s",
+    )
+
+    const showAll = page.getByRole("button", { name: "Show All", exact: true })
+    await waitFor(
+      () => showAll.count(),
+      (count) => count > 0,
+      AbortSignal.any([abort, AbortSignal.timeout(DEADLINE_MS)]),
+      "Show All button to be offered within 10s",
+    )
+    await showAll.click()
+    await waitFor(
+      () => page.locator(OVERVIEW_LISTED).count(),
+      (count) => count > 0,
+      AbortSignal.any([abort, AbortSignal.timeout(DEADLINE_MS)]),
+      "Agents overview Show All to finish within 10s",
+    )
+    await waitFor(
+      () => page.locator(OVERVIEW_ITEM).count(),
+      (count) => count === SESSIONS,
+      AbortSignal.any([abort, AbortSignal.timeout(DEADLINE_MS)]),
+      `Agents overview to list all ${SESSIONS} rows`,
+    )
+
+    assert.deepEqual(opened.errors(), [])
+  },
+)
