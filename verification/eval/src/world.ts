@@ -311,9 +311,15 @@ export async function startWorld(
   let canary: Canary | undefined
   const release = async () => {
     try {
-      await proxy?.close()
-      await canary?.close()
-      await prepared?.dispose()
+      const results = await Promise.allSettled([
+        proxy?.close(),
+        canary?.close(),
+        prepared?.dispose(),
+      ])
+      const failed = results.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      )
+      if (failed !== undefined) throw failed.reason
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

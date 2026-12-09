@@ -57,8 +57,6 @@ export type HostedOidcOptions = {
   readonly pageSize?: number
   readonly provider?: HostedProviderKind
   readonly organization?: boolean
-  readonly groupsClaim?: string
-  readonly refreshTokens?: boolean
   readonly timer?: Timer
 }
 
@@ -70,14 +68,8 @@ export type HostedIdentityProvider = {
   member(user: string, role?: string): void
   remove(user: string): void
   activeMembers(): readonly HostedMembership[]
-  expireEvents(): void
   person(user: string, profile: HostedProfile): void
-  issueRefreshTokens(issue: boolean): void
-  signInAs(user: string | null): void
   throttle(count: number): void
-  lifetime(seconds: number): void
-  tokens(user: string): HostedTokens
-  token(user: string): string
   close(): Promise<void>
 }
 
@@ -98,7 +90,7 @@ export async function startHostedOidc(
   const provider = options.provider ?? "workos"
   const organization = options.organization ?? true
   const pageSize = options.pageSize ?? 100
-  const groupsClaim = options.groupsClaim ?? "groups"
+  const tokenLifetime = options.ttl ?? 300
   const timer = options.timer ?? realTimer()
 
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
@@ -119,9 +111,6 @@ export async function startHostedOidc(
   const profiles = new Map<string, HostedProfile>()
   const asked: HostedAsked = { events: 0, memberships: 0, users: 0, token: 0, refused: 0 }
 
-  let issuesRefreshTokens = options.refreshTokens ?? true
-  let defaultSignInUser: string | null = null
-  let tokenLifetime = options.ttl ?? 300
   let throttled = 0
   let sequence = 0
   let base = ""
@@ -157,7 +146,7 @@ export async function startHostedOidc(
       email,
       ...(emailVerified === "absent" ? {} : { email_verified: emailVerified }),
       ...(profile.name === undefined ? {} : { name: profile.name }),
-      ...(profile.groups === undefined ? {} : { [groupsClaim]: profile.groups }),
+      ...(profile.groups === undefined ? {} : { groups: profile.groups }),
     }
   }
 
@@ -200,20 +189,16 @@ export async function startHostedOidc(
       ...times(),
     })
 
-  const presented = (user: string) =>
-    provider === "workos" ? accessToken(user) : idToken(user)
-
   const mintTokens = (user: string): HostedTokens => {
-    const issued: HostedTokens = {
+    const refresh = base64url(randomBytes(24))
+    refreshable.set(refresh, user)
+    return {
       token_type: "Bearer",
       id_token: idToken(user),
       access_token: accessToken(user),
       expires_in: tokenLifetime,
+      refresh_token: refresh,
     }
-    if (!issuesRefreshTokens) return issued
-    const refresh = base64url(randomBytes(24))
-    refreshable.set(refresh, user)
-    return { ...issued, refresh_token: refresh }
   }
 
   const recordEvent = (kind: string, membership: HostedMembership) => {
@@ -258,7 +243,7 @@ export async function startHostedOidc(
         }
         if (url.pathname === "/oauth2/authorize") {
           const query = url.searchParams
-          const chosenUser = query.get("login_hint") ?? defaultSignInUser
+          const chosenUser = query.get("login_hint")
           const redirectUri = query.get("redirect_uri")
           const challenge = query.get("code_challenge")
           if (
@@ -430,8 +415,10 @@ export async function startHostedOidc(
     server.listen(0, "127.0.0.1", () => resolve())
   })
   const address = server.address()
-  if (typeof address !== "object" || address === null)
+  if (typeof address !== "object" || address === null) {
+    server.close()
     throw new Error("the hosted identity provider got no port")
+  }
   base = `http://127.0.0.1:${address.port}`
 
   return {
@@ -475,26 +462,12 @@ export async function startHostedOidc(
       recordEvent("organization_membership.deleted", known)
     },
     activeMembers: () => [...memberships.values()],
-    expireEvents() {
-      events.splice(0, events.length)
-    },
     person(user, profile) {
       profiles.set(user, profile)
-    },
-    issueRefreshTokens(issue) {
-      issuesRefreshTokens = issue
-    },
-    signInAs(user) {
-      defaultSignInUser = user
     },
     throttle(count) {
       throttled = count
     },
-    lifetime(seconds) {
-      tokenLifetime = seconds
-    },
-    tokens: mintTokens,
-    token: presented,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections()

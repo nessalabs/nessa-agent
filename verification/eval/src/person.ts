@@ -177,6 +177,12 @@ export type PeopleOptions = {
     name: string,
     role: Exclude<PersonRole, "owner">,
   ) => Promise<{ readonly secret: string }>
+  readonly connect?: (
+    gateway: GatewayEndpoint,
+    instance: string,
+    credential: string,
+    surface?: "panel" | "desktop",
+  ) => Promise<PersonClient>
   readonly loginLink: () => Promise<string>
   readonly timer: Timer
 }
@@ -192,6 +198,7 @@ export type People = {
 
 export function createPeople(options: PeopleOptions): People {
   const { gateway, specs } = options
+  const connect = options.connect ?? connectPerson
   const issued = new Map<string, Issued>()
   const owner = gateway === undefined ? undefined : ownerOf(specs)
   const ownerSecret = () => {
@@ -208,11 +215,7 @@ export function createPeople(options: PeopleOptions): People {
   }
   const clients: PersonClients<PersonClient> = personClients((name, connection) => {
     if (gateway === undefined) throw new NotReachedError(["world.local"])
-    return connectPerson(
-      gateway,
-      `${options.worldId}-${name}-${connection}`,
-      secretOf(name),
-    )
+    return connect(gateway, `${options.worldId}-${name}-${connection}`, secretOf(name))
   })
   const onReplicas = new Map<string, PersonClients<PersonClient>>()
   const onReplica = (slot: string): PersonClients<PersonClient> => {
@@ -352,13 +355,18 @@ export function createPeople(options: PeopleOptions): People {
         if (options.issuePerson !== undefined) {
           const { secret } = await options.issuePerson(name, role)
           issued.set(name, { principalId: "", membershipId: undefined, secret })
-          const personClient = await clients.client(name)
-          const personSession = await personClient.auth.session()
-          issued.set(name, {
-            principalId: personSession.principalId,
-            membershipId: personSession.membershipId,
-            secret,
-          })
+          try {
+            const personClient = await clients.client(name)
+            const personSession = await personClient.auth.session()
+            issued.set(name, {
+              principalId: personSession.principalId,
+              membershipId: personSession.membershipId,
+              secret,
+            })
+          } catch (error) {
+            issued.delete(name)
+            throw error
+          }
         } else {
           issued.set(name, await issueCredential(ownerClient, session, name, role))
         }
