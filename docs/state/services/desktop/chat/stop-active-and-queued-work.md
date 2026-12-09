@@ -4,7 +4,7 @@ title: "stop active and queued work"
 kind: "flow"
 status: "mixed"
 summary: "Stop targets the captured turn: withdraw it from the queue or cancel it if active."
-sourceRevision: "50bef867f45f9cb99fa27d798210e8e6a1dfe901"
+sourceRevision: "889c8428c6cecfa448d15e6c62be80fc0f3ab455"
 parent: "desktop-chat"
 sources:
   - "src/panel/ui/app.tsx"
@@ -17,8 +17,7 @@ sources:
   - "crates/nessa-conversation/src/application/service/thread_reports.rs"
   - "crates/nessa-server/src/composition/runtime_config.rs"
   - "crates/nessa-conversation/tests/conversation/parent_stop/confirmed_recovery.rs"
-  - "verification/desktop/scripts/parent-stop.mjs"
-  - "verification/desktop/scripts/lib/stress-parent-stop.mjs"
+  - "verification/eval/turns/stories/thread-stop-reaches-child-and-grandchild.ts"
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
   - "src/conversation/application/usecases/control-failure.ts"
   - "src/conversation/adapters/store/control-failure.test.ts"
@@ -75,8 +74,8 @@ Only later genuine person admission releases a stopped report; an agent's input
 does not carry that authority. Cedar's restriction on agent-initiated relay tools
 remains in force.
 
-The [parent Stop browser check](../../../../../verification/desktop/scripts/parent-stop.mjs)
-drives the window Stop button and the explicit override. The
+The [parent Stop browser check](../../../../../verification/eval/turns/stories/thread-stop-reaches-child-and-grandchild.ts)
+drives the window Stop button across owned child and grandchild threads. The
 [recovery regressions](../../../../../crates/nessa-conversation/tests/conversation/parent_stop/confirmed_recovery.rs)
 retain the original confirmed Stop actor after process loss and distinguish
 unconfirmed receipts. These are separate from the unresolved historical default
