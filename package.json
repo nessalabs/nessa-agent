@@ -91,7 +91,6 @@
     "verify:desktop:perf": "node verification/desktop/scripts/perf-budget.mjs",
     "verify:desktop:alpha": "node verification/desktop/scripts/alpha-perf.mjs",
     "verify:desktop:drag": "node verification/desktop/scripts/drag.mjs",
-    "verify:desktop:focus": "node verification/desktop/scripts/focus.mjs",
     "verify:desktop:responsive": "node verification/desktop/scripts/responsive.mjs",
     "docs:state:check": "node scripts/state-docs/check.mjs",
     "docs:state:models": "node scripts/state-docs/check.mjs --models",

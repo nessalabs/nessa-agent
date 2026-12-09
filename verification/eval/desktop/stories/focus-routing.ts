@@ -1,0 +1,211 @@
+import assert from "node:assert/strict"
+import type { Page } from "playwright"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { closeSettings, openSettings } from "../../src/window-settings.ts"
+import { createChatInWindow } from "../pages/workspace.ts"
+
+const WORKSPACE = "[data-workspace]"
+const PANE = "[data-pane-key]"
+const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
+const SWITCHER_FIELD = '[role="dialog"] input'
+const OVERVIEW_ITEM = "[data-overview-item]"
+
+async function waitFocusedComposer(
+  page: Page,
+  abort: AbortSignal,
+  label: string,
+): Promise<string> {
+  let focusedPaneKey = ""
+  await waitFor(
+    async () => {
+      const state = await page.evaluate((focusedSel) => {
+        const pane = document.querySelector(focusedSel)
+        const key = pane?.getAttribute("data-pane-key") ?? ""
+        const active = document.activeElement
+        const inPane =
+          active?.closest("[data-pane-key]")?.getAttribute("data-pane-key") ?? ""
+        return {
+          key,
+          ok: Boolean(key) && active?.tagName === "TEXTAREA" && inPane === key,
+        }
+      }, FOCUSED_PANE)
+      focusedPaneKey = state.key
+      return state.ok
+    },
+    (ok) => ok,
+    abort,
+    `${label}: caret to land in focused pane composer`,
+  )
+  return focusedPaneKey
+}
+
+export default story(
+  {
+    rule: "FOCUS-001",
+    scenario: "desktop-focus-follows-focused-pane-switcher-settings-and-overview",
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ world, people, abort }) => {
+    const client = await people.owner.app()
+    const agent = world.agent("codex")
+    const windowHandle = await people.owner.window("chromium", { host: "desktop" })
+    const { page } = windowHandle
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await createChatInWindow(
+      page,
+      client,
+      agent,
+      "focus routing chat one",
+      "focus reply one",
+      abort,
+    )
+    await createChatInWindow(
+      page,
+      client,
+      agent,
+      "focus routing chat two",
+      "focus reply two",
+      abort,
+    )
+
+    const firstComposer = page.locator(`${FOCUSED_PANE} textarea`).first()
+    await firstComposer.click()
+    await waitFocusedComposer(page, abort, "initial composer click")
+
+    await page.keyboard.press("ControlOrMeta+KeyN")
+    await waitFocusedComposer(page, abort, "ControlOrMeta+N new session")
+
+    await page.keyboard.press("ControlOrMeta+Shift+KeyN")
+    await waitFor(
+      () => page.locator(PANE).count(),
+      (count) => count === 2,
+      abort,
+      "ControlOrMeta+Shift+N to open second pane",
+    )
+    const paneTwoKey = await waitFocusedComposer(
+      page,
+      abort,
+      "ControlOrMeta+Shift+N new session beside",
+    )
+
+    await page.keyboard.press("ControlOrMeta+Shift+Backslash")
+    await waitFor(
+      () => page.locator(PANE).count(),
+      (count) => count === 3,
+      abort,
+      "ControlOrMeta+Shift+Backslash to split down",
+    )
+    await waitFocusedComposer(page, abort, "ControlOrMeta+Shift+Backslash split down")
+
+    await page.keyboard.press("ControlOrMeta+Digit1")
+    const paneOneKey = await waitFocusedComposer(page, abort, "ControlOrMeta+1")
+    assert.notEqual(paneOneKey, paneTwoKey)
+
+    await page.keyboard.press("ControlOrMeta+Digit2")
+    const backToTwo = await waitFocusedComposer(page, abort, "ControlOrMeta+2")
+    assert.equal(backToTwo, paneTwoKey)
+
+    await page.keyboard.press("ControlOrMeta+Shift+BracketRight")
+    await waitFocusedComposer(page, abort, "ControlOrMeta+Shift+] next pane")
+
+    await page.keyboard.press("ControlOrMeta+Shift+BracketLeft")
+    await waitFocusedComposer(page, abort, "ControlOrMeta+Shift+[ previous pane")
+
+    await page.keyboard.press("ControlOrMeta+KeyW")
+    await waitFor(
+      () => page.locator(PANE).count(),
+      (count) => count === 2,
+      abort,
+      "ControlOrMeta+W to close pane",
+    )
+    await waitFocusedComposer(page, abort, "ControlOrMeta+W close pane")
+
+    await page.keyboard.press("ControlOrMeta+KeyK")
+    await waitFor(
+      () => page.locator(SWITCHER_FIELD).isVisible(),
+      (visible) => visible,
+      abort,
+      "ControlOrMeta+K quick switcher to open",
+    )
+    await page.keyboard.press("Escape")
+    await waitFocusedComposer(page, abort, "ControlOrMeta+K closed with Escape")
+
+    await openSettings(page, abort, "Appearance")
+    await closeSettings(page, abort)
+    await waitFocusedComposer(page, abort, "Settings opened and closed")
+
+    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+    await page.keyboard.press("Escape")
+    await waitFor(
+      () =>
+        page.evaluate(
+          (sel) => document.querySelector(sel)?.getAttribute("data-content") === "panes",
+          WORKSPACE,
+        ),
+      (onPanes) => onPanes,
+      abort,
+      "immediate Escape from overview to return to panes",
+    )
+    await waitFocusedComposer(page, abort, "ControlOrMeta+Shift+A then Escape")
+
+    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+    await waitFor(
+      () =>
+        page.evaluate(
+          ([workspaceSel, itemSel]) =>
+            document.querySelector(workspaceSel)?.getAttribute("data-content") ===
+              "agents" && document.activeElement?.closest(itemSel) !== null,
+          [WORKSPACE, OVERVIEW_ITEM],
+        ),
+      (ready) => ready,
+      abort,
+      "Agents overview to focus an overview row",
+    )
+    const firstItem = await page.evaluate(
+      (itemSel) =>
+        document.activeElement?.closest(itemSel)?.getAttribute("data-overview-item") ??
+        null,
+      OVERVIEW_ITEM,
+    )
+    assert.ok(firstItem, "overview focused a row")
+
+    await page.keyboard.press("ArrowDown")
+    await waitFor(
+      () =>
+        page.evaluate(
+          (itemSel) =>
+            document.activeElement
+              ?.closest(itemSel)
+              ?.getAttribute("data-overview-item") ?? null,
+          OVERVIEW_ITEM,
+        ),
+      (current) => Boolean(current) && current !== firstItem,
+      abort,
+      "ArrowDown to walk to next overview row",
+    )
+
+    await page.keyboard.press("Escape")
+    await waitFor(
+      () =>
+        page.evaluate(
+          (sel) => document.querySelector(sel)?.getAttribute("data-content") === "panes",
+          WORKSPACE,
+        ),
+      (onPanes) => onPanes,
+      abort,
+      "Escape to leave Agents overview",
+    )
+    await waitFocusedComposer(page, abort, "Escape from Agents overview")
+
+    await page.keyboard.press("ControlOrMeta+KeyW")
+    await waitFor(
+      () => page.locator(PANE).count(),
+      (count) => count === 1,
+      abort,
+      "close remaining split pane",
+    )
+    assert.deepEqual(windowHandle.errors(), [])
+  },
+)

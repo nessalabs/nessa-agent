@@ -42,7 +42,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
   assert.equal(count("drift"), knobs.drifts)
-  assert.equal(count("launch"), knobs.launches)
   assert.equal(count("github"), knobs.githubs)
   assert.equal(count("passphrase"), knobs.passphrases)
   assert.equal(count("restore"), knobs.restores)
@@ -334,7 +333,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "github",
     "huddle",
     "inputFiles",
-    "launch",
     "linking",
     "onboarding",
     "passphrase",

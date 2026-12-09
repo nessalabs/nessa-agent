@@ -11,7 +11,7 @@ export function runAllRegistry() {
   return { all, functional: all.filter((check) => check !== "perf-budget") }
 }
 
-const productionFixtures = new Set(["committed-transcript", "settings-page"])
+const productionFixtures = new Set(["committed-transcript"])
 const urlChecks = new Set(["perf-budget", ...productionFixtures])
 
 /** Checks whose fixture inputs require a separate production build. */

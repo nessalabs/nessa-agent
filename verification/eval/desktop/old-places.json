@@ -1531,13 +1531,6 @@
     "replacement": "eval/desktop shot runner (keep CLI for visual-coherence-review agent)"
   },
   {
-    "path": "verification/desktop/scripts/columns.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/committed-transcript.mjs",
     "kind": "check",
     "area": "desktop",
@@ -1559,21 +1552,7 @@
     "replacement": "fixture in eval/desktop (terminal resume)"
   },
   {
-    "path": "verification/desktop/scripts/focus.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/gateway-pairing.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/gateway-states.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",
@@ -1655,13 +1634,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/coherence.mjs (eval/desktop self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/columns-held.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with columns; re-home assertion as eval/desktop story or eval core self-test"
   },
   {
     "path": "verification/desktop/scripts/lib/compact-glass.test.mjs",
@@ -1945,13 +1917,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/load-fallback.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/local-tab-lifetimes.mjs",
     "kind": "check",
     "area": "desktop",
@@ -2071,20 +2036,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/settings-page.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/shared-controls.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/ssh-hosts-shots.mjs",
     "kind": "check",
     "area": "desktop",
@@ -2142,21 +2093,7 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/launch.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/linking.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/longChat.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",

@@ -545,6 +545,96 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/columns.mjs",
+      "cases": [
+        {
+          "rule": "COLUMNS-001",
+          "scenario": "desktop-columns-no-overlap-no-rail-pane-clipping-and-chat-layout",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/columns-held.test.mjs",
+      "cases": [
+        {
+          "rule": "COLUMNS-001",
+          "scenario": "desktop-columns-no-overlap-no-rail-pane-clipping-and-chat-layout",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/focus.mjs",
+      "cases": [
+        {
+          "rule": "FOCUS-001",
+          "scenario": "desktop-focus-follows-focused-pane-switcher-settings-and-overview",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/shared-controls.mjs",
+      "cases": [
+        {
+          "rule": "SHAREDCTL-001",
+          "scenario": "shared-controls-identity-empty-state-keycaps-rows-and-segmented",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/settings-page.mjs",
+      "cases": [
+        {
+          "rule": "SETPAGE-001",
+          "scenario": "settings-masthead-condense-arrival-search-hooks-studio-and-focus-ring",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/gateway-states.mjs",
+      "cases": [
+        {
+          "rule": "GWSTATE-001",
+          "scenario": "desktop-window-unreadable-gateway-states-and-try-again",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/load-fallback.mjs",
+      "cases": [
+        {
+          "rule": "LOADFALL-001",
+          "scenario": "load-fallback-and-macos-install-guidance-lifecycle",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/launch.mjs",
+      "cases": [
+        {
+          "rule": "GWLAUNCH-001",
+          "scenario": "desktop-window-launch-and-slow-launch-while-gateway-starts",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/longChat.mjs",
+      "cases": [
+        {
+          "rule": "LONGCHAT-001",
+          "scenario": "long-chat-virtualized-scroll-jump-to-latest-and-end-following",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
