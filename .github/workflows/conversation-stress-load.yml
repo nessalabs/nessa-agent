@@ -2,11 +2,10 @@ name: Conversation stress load
 
 # The conversation stress check at load numbers: many more rounds, background
 # conversations and reviews than the pull request's run in local-auth.yml.
-# Then the conversation chaos check (conversation-chaos.mjs) at many long
-# seeds: random actions from several clients at once, shrunk on a failure:
+# Then the conversation chaos model run (turns-under-restarts) at seeded
+# random actions, shrunk on a failure:
 #
-#   pnpm test:e2e:chaos -- --seed <seed> --runs 1 --waves <waves> ...
-#   pnpm test:e2e:chaos -- --replay <evidence>/chaos/shrunk-seed-<seed>.json
+#   pnpm test:e2e:chaos -- --seed <seed> --out <dir>
 # Nightly at the numbers below, or by hand with any of them changed. A failed
 # run prints its plan and seed first; passing the same numbers replays it:
 #
@@ -140,7 +139,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$STRESS_EVIDENCE/chaos"
-          pnpm test:e2e:chaos -- --evidence "$STRESS_EVIDENCE/chaos" 2>&1 | tee "$STRESS_EVIDENCE/chaos/chaos.log"
+          pnpm test:e2e:chaos -- --out "$STRESS_EVIDENCE/chaos" 2>&1 | tee "$STRESS_EVIDENCE/chaos/chaos.log"
         timeout-minutes: 60
       - name: Keep the evidence
         if: always()

@@ -36,27 +36,6 @@
     "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only turns steps use"
   },
   {
-    "path": "verification/agents/golden-capture.mjs",
-    "kind": "runner",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns golden capture story"
-  },
-  {
-    "path": "verification/desktop/fixtures/approval-deadline/state.ts",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/approval-deadline-state.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "deleted with approval-deadline fixture state; re-home assertion as eval/turns story or eval core self-test"
-  },
-  {
     "path": "verification/desktop/scripts/lib/stress-close.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
@@ -70,69 +49,5 @@
     "phase": "A1",
     "replacement": "helper in eval/turns",
     "note": "split out of its parent file: stress helpers only turns files use"
-  },
-  {
-    "path": "verification/hook-behavior/.gitignore",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "deleted with verification/hook-behavior/",
-    "note": "added to the census list: the hook-behavior runners' ignore file"
-  },
-  {
-    "path": "verification/hook-behavior/README.md",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns helper"
-  },
-  {
-    "path": "verification/hook-behavior/evidence.py",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns helper"
-  },
-  {
-    "path": "verification/hook-behavior/lib.sh",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns helper"
-  },
-  {
-    "path": "verification/hook-behavior/opencode_plugin.mjs",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns fixture"
-  },
-  {
-    "path": "verification/hook-behavior/run-claude.sh",
-    "kind": "runner",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "live-lane story in eval/turns (real harness hooks)"
-  },
-  {
-    "path": "verification/hook-behavior/run-codex.sh",
-    "kind": "runner",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "live-lane story in eval/turns (real harness hooks)"
-  },
-  {
-    "path": "verification/hook-behavior/run-opencode.sh",
-    "kind": "runner",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "live-lane story in eval/turns (real harness hooks)"
-  },
-  {
-    "path": "verification/hook-behavior/scripted_openai.py",
-    "kind": "fake",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "eval/turns fake"
   }
 ]

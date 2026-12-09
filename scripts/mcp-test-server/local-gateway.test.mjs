@@ -348,51 +348,6 @@ test("a gateway that fails to start leaves its output on the error", async (t) =
   await assert.rejects(start(), (error) => error.gatewayLog === "could not bind\n")
 })
 
-/**
- * `live-check.mjs claude` against the stand-in, which speaks no WebSocket, so
- * the check fails just after the gateway starts — or, with `fail`, as it
- * starts. Returns the `gateway.log` it wrote to its evidence.
- */
-async function liveCheckLog(fail) {
-  // The harness need only exist: the stand-in never starts it.
-  const harnesses = join(scratch, "harnesses")
-  const entry = join(
-    harnesses,
-    "claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-  )
-  mkdirSync(dirname(entry), { recursive: true })
-  writeFileSync(entry, "")
-  const out = mkdtempSync(join(scratch, "evidence-"))
-  const here = dirname(fileURLToPath(import.meta.url))
-  const run = spawnSync(
-    join(here, "../../node_modules/.bin/tsx"),
-    [join(here, "live-check.mjs"), "claude", out],
-    {
-      encoding: "utf8",
-      timeout: 60_000,
-      env: {
-        ...process.env,
-        MCP_LIVE_NESSA: nessa,
-        MCP_LIVE_HARNESSES: harnesses,
-        MCP_LIVE_PORT: String(await freePort()),
-        ...(fail ? { FAKE_NESSA_FAIL: "1" } : {}),
-      },
-    },
-  )
-  assert.equal(run.status, 1, run.stderr)
-  return readFileSync(join(out, "claude", "gateway.log"), "utf8")
-}
-
-test("the live check's gateway.log is read after the stop, so it holds the gateway's last words", async () => {
-  const log = await liveCheckLog(false)
-  assert.ok(log.startsWith("started\n"), log)
-  assert.ok(log.endsWith("\nlast words\n"), log)
-})
-
-test("the live check's gateway.log holds the output of a gateway that failed to start", async () => {
-  assert.equal(await liveCheckLog(true), "could not bind\n")
-})
-
 test("a signed-out gateway is started with no credential and a home of its own", async (t) => {
   const planted = ["OPENAI_API_KEY", "CODEX_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]
   t.after(() => {

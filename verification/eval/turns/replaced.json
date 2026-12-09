@@ -845,6 +845,196 @@
           "tier": "nightly"
         }
       ]
+    },
+    {
+      "path": "scripts/agent-launch/pinned-agents.test.mjs",
+      "cases": [
+        {
+          "rule": "TTOKEN-006",
+          "scenario": "pinned-agent-token-helper",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/live-check.mjs",
+      "cases": [
+        {
+          "rule": "AGENT-008",
+          "scenario": "mcp-live-check-widgets",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/agents/golden-capture.mjs",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "golden-launch-boundaries",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/conversation-chaos.mjs",
+      "cases": [
+        {
+          "rule": "TURN-011",
+          "scenario": "no-chat-left-at-work",
+          "tier": "merge"
+        },
+        {
+          "rule": "MIDTURN-003",
+          "scenario": "every-message-ended-once",
+          "tier": "merge"
+        },
+        {
+          "rule": "MIDTURN-004",
+          "scenario": "transcript-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/approval-deadline/state.ts",
+      "cases": [
+        {
+          "rule": "REVIEW-003",
+          "scenario": "review-deadline-auto-settles",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/approval-deadline-state.test.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-003",
+          "scenario": "review-deadline-auto-settles",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/.gitignore",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/README.md",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/evidence.py",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/lib.sh",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/opencode_plugin.mjs",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/run-claude.sh",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/run-codex.sh",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/run-opencode.sh",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/scripted_openai.py",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/hook-behavior/hook_cmd.py",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-cli-hook-behavior",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/approval-deadline/index.html",
+      "cases": [
+        {
+          "rule": "REVIEW-003",
+          "scenario": "review-deadline-auto-settles",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/approval-deadline/main.tsx",
+      "cases": [
+        {
+          "rule": "REVIEW-003",
+          "scenario": "review-deadline-auto-settles",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }

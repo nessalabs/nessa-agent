@@ -1,0 +1,109 @@
+import assert from "node:assert/strict"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { repoRoot } from "../../src/capabilities.ts"
+import { gateway, realCli, story, waitFor } from "../../src/index.ts"
+import { replyText } from "../turns.ts"
+
+const HOOK_CMD = join(
+  repoRoot,
+  "crates/nessa-sdk/tests/infrastructure/acp/contracts/hook_cmd.py",
+)
+
+function readHookEvents(logPath: string): readonly Record<string, unknown>[] {
+  if (!existsSync(logPath)) return []
+  return readFileSync(logPath, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+}
+
+export default story(
+  {
+    rule: "AGENT-003",
+    scenario: "real-cli-hook-behavior",
+    needs: ["world.local", "agent.realCli"],
+    world: {
+      gateway: gateway.local(),
+      agents: { claude: realCli.claude() },
+    },
+  },
+  async ({ world, people, abort }) => {
+    assert.ok(world.gateway)
+    assert.ok(existsSync(HOOK_CMD), `missing hook_cmd.py at ${HOOK_CMD}`)
+
+    const workspace = join(world.gateway.directory, "workspace")
+    const claudeDir = join(workspace, ".claude")
+    const logPath = join(world.server.directory, "hook-events.jsonl")
+    const sentinelPath = join(world.server.directory, "hook-sentinel")
+    mkdirSync(claudeDir, { recursive: true })
+    writeFileSync(
+      join(claudeDir, "settings.json"),
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: ".*",
+              hooks: [
+                {
+                  type: "command",
+                  command: `python3 ${JSON.stringify(HOOK_CMD)} --source project ${JSON.stringify(logPath)} record ${JSON.stringify(sentinelPath)}`,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+
+    const client = await people.owner.connect()
+    try {
+      const runClaudeTurn = async (prompt: string) => {
+        const { conversationId } = await client.conversation.create({
+          agent: "claude",
+          approvalMode: "full",
+        })
+        await client.conversation.submit(
+          client.conversation.prepare(conversationId, prompt),
+        )
+        const turn = await waitFor(
+          async () => {
+            const view = await client.conversation.read(conversationId)
+            const match = view.messages.find((each) => each.userText === prompt)
+            if (match?.status === "failed" || match?.status === "cancelled") {
+              throw new Error(
+                `real CLI hook turn ${match.status}: ${match.error ?? "unknown error"}`,
+              )
+            }
+            return match
+          },
+          (match) => match?.status === "completed",
+          abort,
+          "real CLI hook behavior turn to complete",
+        )
+        assert.ok(turn)
+        assert.ok(replyText(turn).trim().length > 0)
+      }
+
+      await runClaudeTurn("Run echo suppressed-probe using bash and reply done.")
+      assert.deepEqual(
+        readHookEvents(logPath),
+        [],
+        "default launch must suppress project PreToolUse hooks",
+      )
+
+      await client.agents.setNativeHooks("claude", true, "eval-native-hooks-on")
+
+      await runClaudeTurn("Run echo native-hooks-probe using bash and reply done.")
+      const events = readHookEvents(logPath)
+      assert.ok(
+        events.some(
+          (event) => event.hook_source === "project" && event.event === "PreToolUse",
+        ),
+        `expected project PreToolUse hook event in ${logPath}, got ${JSON.stringify(events)}`,
+      )
+    } finally {
+      client.close()
+    }
+  },
+)

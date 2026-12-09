@@ -18,7 +18,7 @@ sources:
   - src/conversation/adapters/store/prepared-operation-table.ts
   - src/conversation/adapters/gateway/effects.ts
   - verification/desktop/scripts/conversation-stress.mjs
-  - verification/desktop/scripts/conversation-chaos.mjs
+  - verification/eval/turns/stories/turns-under-restarts.ts
 diagramLinks:
   Start: host-startup
   Chat: desktop-chat

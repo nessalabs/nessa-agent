@@ -217,6 +217,9 @@ describe("the changed files come through the process adapter", () => {
     spawn: () => {
       throw new Error("not used")
     },
+    openJsonRpc: () => {
+      throw new Error("not used")
+    },
     signalGroup: () => false,
     groupMembers: () => [],
     runUntil: async () => ({ status: null, stdout: "", stderr: "" }),

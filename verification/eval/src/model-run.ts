@@ -40,6 +40,7 @@ export type ModelRunSpec = {
   readonly actions: readonly Action[]
   readonly invariants: readonly Invariant[]
   readonly atEnd?: readonly Invariant[]
+  readonly settle?: (context: CheckContext) => Promise<void>
   readonly envelope: Envelope
   readonly steps?: number
 }
@@ -91,6 +92,7 @@ export function modelRun(spec: ModelRunSpec): ModelRun {
     actions: spec.actions,
     invariants: spec.invariants,
     atEnd: spec.atEnd ?? [],
+    ...(spec.settle ? { settle: spec.settle } : {}),
     envelope: spec.envelope,
     steps: spec.steps ?? 50,
   }
@@ -344,6 +346,8 @@ async function drive(run: ModelRun, context: CheckContext, plan: Plan): Promise<
       if (trace.violation) return trace
     }
   }
+  if (context.abort.aborted) return trace
+  if (run.settle !== undefined) await run.settle(context)
   if (context.abort.aborted) return trace
   trace.violation = await checkAll(run.atEnd, context, run.steps, trace)
   return trace

@@ -50,46 +50,22 @@ gateway's `config.json`:
 
 ## The live check
 
-`live-check.mjs` starts a real gateway in a temporary `ci` namespace, with one
-agent whose harness is wrapped by `acp-recorder.mjs` and the test server
-configured as `mcptest` (also wrapped, so its own traffic is recorded). The
-harness is given a stand-in, `nessa mcp-relay`, in its place, and for each
-harness session that starts it the gateway starts the server and holds the
-connection to it (ADR 344). It
-sends one message asking for five of the server's tools, each once, and writes
-what happened. The message is `toolPrompt` in `local-gateway.mjs`, which the
-desktop's `mcp-apps-gateway.mjs` asks with too: it lets the agent use its own
-tool search, since Codex reaches MCP tools only through it (#500), and forbids
-only other tools of the server.
+`verification/eval/turns/stories/agent-mcp-live-check-widgets.ts` (`AGENT-008`)
+runs the real-CLI MCP live check against a real gateway configured with the
+`mcptest` server, asking for five of the server's tools (`report_rows`,
+`link_resources`, `rows.get`, `always_fails`, `show_chart`) and verifying that
+the turn completes and `show_chart` yields an MCP widget `resourceUri` in the
+conversation view:
 
 ```sh
 cargo build -p nessa-server
-pnpm exec tsx scripts/mcp-test-server/live-check.mjs claude <out-dir>
-pnpm exec tsx scripts/mcp-test-server/live-check.mjs codex <out-dir>
-MCP_LIVE_OPENCODE=/path/to/opencode-1.18.31 \
-  pnpm exec tsx scripts/mcp-test-server/live-check.mjs opencode <out-dir>
+NESSA_EVAL_REAL_CLI=1 pnpm eval --only AGENT-008
 ```
 
-| File | Contents |
-| --- | --- |
-| `acp.jsonl` | every ACP frame between the gateway and the harness, both directions |
-| `mcp.jsonl` | every MCP frame between the gateway and the test server, the harness's forwarded calls among them |
-| `view.json` | the conversation view the window reads at the end of the turn |
-| `summary.json` | the tool frames' shapes, the view's MCP tools with their `resourceUri`, every `ui://` the harness sent, the MCP calls made, the servers the harness was given (stand-ins), and the widget parts the desktop transcript makes of the view |
-| `gateway.log` | the gateway's own log, read once it has stopped (or, if it failed to start, what it said then) |
-
-It uses the sign-in each agent already has on this machine — Claude's
-credential from the keychain the gateway reads, Codex's own home, OpenCode's
-from Nessa's credential store — and creates none. A gateway that has no
-credential for an agent refuses the conversation, and the check stops there.
-Which permission requests it answers, and what it checks, is stated once, in
-`live-check.mjs`'s header. It exits
-non-zero unless the turn completed and `show_chart` yielded a widget part,
-and removes the gateway's own data
-directory (its owner token among it) at the end. Recordings and
-`gateway.log` hold the prompt, tool arguments and results, and Codex's
-`_auth/status_update` names the signed-in account (its email): review them,
-and check in only extracted frames, never a whole recording. The frames the SDK's
+It uses the sign-in each agent already has on this machine and creates none.
+Recordings and gateway logs hold the prompt, tool arguments and results: review
+them, and check in only extracted frames, never a whole recording. The frames
+the SDK's
 parser tests replay (`crates/nessa-sdk/tests/infrastructure/{claude_acp,codex_acp}/tools/fixtures/mcp_live_frames.json`)
 were extracted from such a run. The Codex fixture's `toolSearchTurn` is one
 turn asked with `toolPrompt`'s single-tool wording, which

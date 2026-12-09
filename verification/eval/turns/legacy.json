@@ -3,16 +3,9 @@
   "stress": ["reply"],
   "stressArgs": {},
   "pair": [],
-  "checks": [
-    "scripts/agent-launch/pinned-agents.test.mjs",
-    "scripts/mcp-test-server/live-check.mjs",
-    "verification/agents/golden-capture.mjs",
-    "verification/hook-behavior/run-claude.sh",
-    "verification/hook-behavior/run-codex.sh",
-    "verification/hook-behavior/run-opencode.sh"
-  ],
+  "checks": [],
   "runAll": {},
-  "chaos": ["conversation"],
+  "chaos": [],
   "nested": [],
   "placeholders": []
 }

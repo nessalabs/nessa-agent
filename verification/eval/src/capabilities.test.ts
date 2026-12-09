@@ -564,6 +564,7 @@ describe("capability registry", () => {
     const calls: string[][] = []
     const port = (status: number, stdout: string, stderr: string): ProcessPort => ({
       spawn: () => assert.fail("metadata does not spawn"),
+      openJsonRpc: () => assert.fail("metadata does not open json-rpc"),
       signalGroup: () => false,
       groupMembers: () => [],
       runUntil: async () => ({ status: null, stdout: "", stderr: "" }),
