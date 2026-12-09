@@ -15,13 +15,11 @@ sources:
   - "src/desktop/workspace/application/usecases/navigation.test.ts"
   - "src/desktop/model/edge-peek.test.ts"
   - "src/desktop/adapters/use-edge-peek.test.tsx"
-  - "verification/desktop/scripts/responsive.mjs"
   - src/desktop/model/side-column.ts
   - src/desktop/model/side-column.test.ts
   - src/desktop/ui/cover.ts
   - src/desktop/split-panes/adapters/dom/flip.tsx
   - src/desktop/adapters/motion-preference.ts
-  - verification/desktop/scripts/lib/see-through.mjs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/fold-reveal-and-resize-side-columns.tla

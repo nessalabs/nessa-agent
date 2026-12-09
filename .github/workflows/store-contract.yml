@@ -1,7 +1,6 @@
 # One logical gateway per organization (ADR 1705), phase P2-2: the deployment
-# ports' contract suites against a real Postgres, and the two-replica check
-# (verification/desktop/scripts/two-replica.mjs) with both replicas sharing
-# that database: the leader killed mid-turn, then paused and woken as a zombie.
+# ports' contract suites against a real Postgres. Two-replica failover checks
+# run in the eval suite (verification/eval/enterprise/stories/pair-*.ts).
 name: Shared store contract
 on:
   pull_request:

@@ -59,8 +59,6 @@ sources:
   - protocol/product/v1.json
   - protocol/product/manifest.json
   - packages/nessa-client/src/presentation/conversation-api.ts
-  - verification/desktop/scripts/conversation-stress.mjs
-  - verification/desktop/scripts/lib/gateway-stack.mjs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/fact.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/retention.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/cleanup.rs

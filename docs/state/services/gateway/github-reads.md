@@ -17,7 +17,6 @@ sources:
   - crates/nessa-gateway/src/github/infrastructure/api.rs
   - crates/nessa-gateway/tests/github/reads.rs
   - crates/nessa-gateway/tests/github/read_http.rs
-  - verification/desktop/scripts/conversation-stress.mjs
 diagramLinks: {}
 diagramDetails: []
 model:

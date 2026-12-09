@@ -17,7 +17,6 @@ sources:
   - src/desktop/workspace/adapters/gateway/review-notices.ts
   - src/desktop/workspace/adapters/gateway/review-notices.test.ts
   - verification/eval/desktop/stories/settings-action-owners.ts
-  - verification/desktop/fixtures/settings-action-owners/main.tsx
 diagramLinks: {}
 diagramDetails:
   - diagram: 0

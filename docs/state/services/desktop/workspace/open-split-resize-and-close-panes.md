@@ -21,10 +21,6 @@ sources:
   - "src/desktop/split-panes/model/pane-layout.test.ts"
   - "src/desktop/split-panes/model/pane-sizing.test.ts"
   - "src/desktop/workspace/model/window-fit.test.ts"
-  - "verification/desktop/scripts/responsive.mjs"
-  - "verification/desktop/scripts/safe-area.mjs"
-  - "verification/desktop/scripts/columns.mjs"
-  - "verification/desktop/scripts/conversation-stress.mjs"
   - "docs/adr/done/253-split-panes-component.md"
 diagramLinks: {}
 model:

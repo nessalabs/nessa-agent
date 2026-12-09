@@ -1184,5 +1184,8 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
     assert.equal(workflow.split(check).length - 1, 1, check)
   assert.doesNotMatch(checks, /--devices\b/)
   assert.ok(checks.includes("pnpm test:e2e:chaos"))
-  assert.match(evalWorld, /shared-key: conversation-stress\r?\n\s+save-if: false/)
+  assert.match(
+    evalWorld,
+    /shared-key: conversation-stress\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/,
+  )
 })

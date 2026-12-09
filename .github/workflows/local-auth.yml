@@ -362,11 +362,10 @@ jobs:
       - uses: ./.github/actions/pnpm-install
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
-      # `frontend:check` owns the repository's top-level script tests, including
-      # `scripts/mcp-test-server` through `pnpm scripts:test` (#476). They are
-      # not run again from another job. Two of the script tests execute the
-      # public launch recipes, so install their real command boundary here
-      # before the aggregate runs.
+      # `frontend:check` owns the repository's top-level script tests through
+      # `pnpm scripts:test` (#476). They are not run again from another job.
+      # Two of the script tests execute the public launch recipes, so install
+      # their real command boundary here before the aggregate runs.
       - uses: taiki-e/install-action@just
       - name: Fetch the base branch for the old-places comparison
         uses: ./.github/actions/fetch-base
@@ -959,9 +958,6 @@ jobs:
           shutil.copy2('.github/harnesses/local-auth/package-lock.json', root / 'package-lock.json')
       - run: npm ci --ignore-scripts
         working-directory: .ci-auth
-      - run: node --test scripts/conversation-smoke/*.test.mjs
-        working-directory: .ci-auth
-        if: runner.os == 'Linux'
       - name: Install workspace dependencies for auth and private-file evals
         uses: ./.github/actions/pnpm-install
         with:
