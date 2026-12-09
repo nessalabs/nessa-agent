@@ -1,5 +1,5 @@
 import type { PersonClient } from "../src/api.ts"
-import { realTimer } from "../src/time.ts"
+import { waitFor } from "../src/index.ts"
 
 export async function refusal(promise: Promise<unknown>): Promise<string> {
   try {
@@ -18,10 +18,6 @@ export async function refusal(promise: Promise<unknown>): Promise<string> {
   }
 }
 
-const timer = realTimer()
-
-const POLL_MS = 200
-
 const ENDED: readonly string[] = ["completed", "failed", "cancelled"]
 
 export async function settled(
@@ -29,13 +25,15 @@ export async function settled(
   conversationId: string,
   text: string,
   abort: AbortSignal,
-  attempts = 300,
 ): Promise<string | undefined> {
-  for (let attempt = 0; attempt < attempts && !abort.aborted; attempt += 1) {
-    const view = await client.conversation.read(conversationId)
-    const turn = view.messages.find((each) => each.userText === text)
-    if (turn?.status && ENDED.includes(turn.status)) return turn.status
-    await timer.sleep(POLL_MS, abort)
-  }
-  return undefined
+  const turn = await waitFor(
+    async () =>
+      (await client.conversation.read(conversationId)).messages.find(
+        (each) => each.userText === text,
+      ),
+    (found) => found?.status !== undefined && ENDED.includes(found.status),
+    abort,
+    `the turn ${JSON.stringify(text)} in ${conversationId} to end`,
+  )
+  return turn?.status
 }
