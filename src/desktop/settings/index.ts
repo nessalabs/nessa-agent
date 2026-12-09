@@ -79,6 +79,7 @@ export {
   LinkedDevicesProvider,
   McpServersProvider,
   NativeHooksProvider,
+  NessaCloudProvider,
   PermissionRulesProvider,
   TerminalResumeProvider,
   useAutoPickWords,
@@ -126,3 +127,8 @@ export {
   type PermissionRulesClient,
   type PermissionRulesGateway,
 } from "./adapters/permission-rules-gateway"
+export {
+  nessaCloudGateway,
+  type NessaCloudClient,
+  type NessaCloudGateway,
+} from "./adapters/nessa-cloud-gateway"

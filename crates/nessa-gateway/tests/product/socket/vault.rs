@@ -937,3 +937,279 @@ async fn change_wire_preserves_each_publication_fact_independently_of_audit_fail
         assert_eq!(vault.status(), Ok(Status::Locked));
     }
 }
+
+#[tokio::test]
+async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() {
+    use crate::nessa_cloud::{
+        application::{
+            AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditRecord,
+            CloudCallbackListener, CloudConnectionStore, CloudEndpoint, CloudTokenVerifier,
+            NessaCloudConnections, PendingCloudCallback, StoreUnavailable,
+        },
+        domain::{
+            AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, SignInProvider,
+            VerifiedCloudConnection,
+        },
+    };
+    use async_trait::async_trait;
+    use nessa_auth::application::ports::Clock;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use tokio::sync::Notify;
+
+    struct ZeroAuthClock;
+    impl Clock for ZeroAuthClock {
+        fn unix_milliseconds(&self) -> u64 {
+            1_750_000_000_000
+        }
+    }
+
+    struct AtomicGeneration(AtomicU64);
+    impl CloudAccess for AtomicGeneration {
+        fn generation(&self) -> Option<u64> {
+            let gen = self.0.load(Ordering::SeqCst);
+            (gen != 0).then_some(gen)
+        }
+    }
+
+    struct GatedStore {
+        saved: std::sync::Mutex<Option<VerifiedCloudConnection>>,
+        entered_load: Notify,
+        release_load: Notify,
+        block_next_load: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait]
+    impl CloudConnectionStore for GatedStore {
+        async fn load(
+            &self,
+            _generation: u64,
+        ) -> Result<Option<VerifiedCloudConnection>, StoreUnavailable> {
+            if self
+                .block_next_load
+                .swap(false, Ordering::SeqCst)
+            {
+                self.entered_load.notify_one();
+                self.release_load.notified().await;
+            }
+            Ok(self.saved.lock().unwrap().clone())
+        }
+
+        async fn save(
+            &self,
+            _generation: u64,
+            connection: &VerifiedCloudConnection,
+        ) -> Result<(), StoreUnavailable> {
+            *self.saved.lock().unwrap() = Some(connection.clone());
+            Ok(())
+        }
+
+        async fn delete(&self, _generation: u64) -> Result<(), StoreUnavailable> {
+            *self.saved.lock().unwrap() = None;
+            Ok(())
+        }
+    }
+
+    struct StaticEndpoint(GatewayPublicKey);
+    impl CloudEndpoint for StaticEndpoint {
+        fn gateway_public_key(&self) -> GatewayPublicKey {
+            self.0
+        }
+        fn enroll_url(
+            &self,
+            redirect_uri: &str,
+            state: &str,
+            provider: Option<SignInProvider>,
+        ) -> String {
+            let suffix = provider
+                .map(|item| format!("&provider={}", item.as_str()))
+                .unwrap_or_default();
+            format!("https://cloud.nessalabs.ai/desktop/enroll?redirect_uri={redirect_uri}&state={state}{suffix}")
+        }
+    }
+
+    struct RejectingVerifier;
+    impl CloudTokenVerifier for RejectingVerifier {
+        fn verify_callback_bundle(
+            &self,
+            _encoded_bundle: &str,
+            _expected_gateway: GatewayPublicKey,
+            _now_seconds: u64,
+        ) -> Result<VerifiedCloudConnection, BundleProblem> {
+            Err(BundleProblem::MalformedJson)
+        }
+    }
+
+    struct IdlePending;
+    #[async_trait]
+    impl PendingCloudCallback for IdlePending {
+        fn redirect_uri(&self) -> String {
+            "http://localhost:43123/nessa-cloud/callback".into()
+        }
+        async fn arrived(
+            &mut self,
+        ) -> Option<(
+            crate::nessa_cloud::application::CloudCallbackQuery,
+            tokio::sync::oneshot::Sender<crate::nessa_cloud::application::CloudCallbackPage>,
+        )> {
+            std::future::pending().await
+        }
+    }
+
+    struct StaticCallbacks;
+    #[async_trait]
+    impl CloudCallbackListener for StaticCallbacks {
+        async fn open(&self) -> std::io::Result<Box<dyn PendingCloudCallback>> {
+            Ok(Box::new(IdlePending))
+        }
+    }
+
+    struct CountingAudit(AtomicU64);
+    #[async_trait]
+    impl CloudAudit for CountingAudit {
+        async fn record(&self, _record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    let gateway_key = GatewayPublicKey::from_bytes([7u8; 32]);
+    let sample_connection = VerifiedCloudConnection::new(
+        CloudAccount::new(
+            "user_socket_1".into(),
+            Some("octo".into()),
+            Some("octo@example.com".into()),
+            CloudTier::Free,
+            1_800_000_000,
+        )
+        .unwrap(),
+        gateway_key,
+        "https://eu1.hooks.nessalabs.ai".into(),
+        "relay.nessalabs.ai:443".into(),
+        AdmissionToken::new("a.b".into()).unwrap(),
+    )
+    .unwrap();
+
+    let access = Arc::new(AtomicGeneration(AtomicU64::new(1)));
+    let store = Arc::new(GatedStore {
+        saved: std::sync::Mutex::new(Some(sample_connection.clone())),
+        entered_load: Notify::new(),
+        release_load: Notify::new(),
+        block_next_load: std::sync::atomic::AtomicBool::new(false),
+    });
+    let audit = Arc::new(CountingAudit(AtomicU64::new(0)));
+    let connections = Arc::new(NessaCloudConnections::new(
+        access.clone(),
+        store.clone(),
+        Arc::new(StaticEndpoint(gateway_key)),
+        Arc::new(RejectingVerifier),
+        Arc::new(StaticCallbacks),
+        audit.clone(),
+        Arc::new(ZeroAuthClock),
+    ));
+
+    let (unconfigured_state, _) = fixture(MembershipRole::Admin);
+    let admin_session = authenticate(&unconfigured_state).await;
+    let unconfigured_reply = serde_json::to_value(
+        crate::product::nessa_cloud::dispatch(
+            &unconfigured_state,
+            &admin_session,
+            RequestFrame::new("u1", "nessaCloud.status", &json!({})).unwrap(),
+        )
+        .await,
+    )
+    .unwrap();
+    assert_eq!(
+        unconfigured_reply["error"]["code"],
+        "nessa_cloud_not_configured"
+    );
+
+    let state = unconfigured_state.with_nessa_cloud(connections.clone());
+    let bad_null = serde_json::to_value(
+        crate::product::nessa_cloud::dispatch(
+            &state,
+            &admin_session,
+            RequestFrame::new("bad1", "nessaCloud.signIn", &Value::Null).unwrap(),
+        )
+        .await,
+    )
+    .unwrap();
+    assert_eq!(bad_null["error"]["code"], "invalid_request");
+
+    let bad_extra = serde_json::to_value(
+        crate::product::nessa_cloud::dispatch(
+            &state,
+            &admin_session,
+            RequestFrame::new("bad2", "nessaCloud.signIn", &json!({"extra": true})).unwrap(),
+        )
+        .await,
+    )
+    .unwrap();
+    assert_eq!(bad_extra["error"]["code"], "invalid_request");
+
+    let sign_in_reply = serde_json::to_value(
+        crate::product::nessa_cloud::dispatch(
+            &state,
+            &admin_session,
+            RequestFrame::new("s1", "nessaCloud.signIn", &json!({"provider": "github"})).unwrap(),
+        )
+        .await,
+    )
+    .unwrap();
+    assert_eq!(sign_in_reply["payload"]["state"], "connected");
+    assert_eq!(sign_in_reply["payload"]["signIn"]["state"], "waiting");
+    assert_eq!(sign_in_reply["payload"]["signIn"]["provider"], "github");
+
+    let cancel_reply = serde_json::to_value(
+        crate::product::nessa_cloud::dispatch(
+            &state,
+            &admin_session,
+            RequestFrame::new("c1", "nessaCloud.cancelSignIn", &json!({})).unwrap(),
+        )
+        .await,
+    )
+    .unwrap();
+    assert!(cancel_reply["payload"]["signIn"].is_null());
+
+    store.block_next_load.store(true, Ordering::SeqCst);
+    let state_for_status = state.clone();
+    let session_for_status = admin_session.clone();
+    let status_task = tokio::spawn(async move {
+        crate::product::nessa_cloud::dispatch(
+            &state_for_status,
+            &session_for_status,
+            RequestFrame::new("hold", "nessaCloud.status", &json!({})).unwrap(),
+        )
+        .await
+    });
+    store.entered_load.notified().await;
+
+    let audit_before_queued = audit.0.load(Ordering::SeqCst);
+    let mut queued_disconnect = Box::pin(crate::product::nessa_cloud::dispatch(
+        &state,
+        &admin_session,
+        RequestFrame::new("old-gen", "nessaCloud.disconnect", &json!({})).unwrap(),
+    ));
+    assert!(futures_util::poll!(queued_disconnect.as_mut()).is_pending());
+
+    access.0.store(2, Ordering::SeqCst);
+    store.release_load.notify_one();
+    let _ = status_task.await.unwrap();
+
+    let disconnect_reply = serde_json::to_value(queued_disconnect.await).unwrap();
+    assert_eq!(disconnect_reply["error"]["code"], "vault_locked");
+    assert_eq!(audit.0.load(Ordering::SeqCst), audit_before_queued);
+    assert_eq!(
+        store.saved.lock().unwrap().clone(),
+        Some(sample_connection)
+    );
+
+    let (member_state, _) = fixture(MembershipRole::Member);
+    let member_state = member_state.with_nessa_cloud(connections);
+    let member_session = authenticate(&member_state).await;
+    let (socket, mut peer) = test_socket(None);
+    let member_task = tokio::spawn(run_authenticated(socket, member_state, member_session));
+    let denied = ask(&mut peer, "m1", "nessaCloud.status", json!({})).await;
+    assert_eq!(denied["error"]["code"], "forbidden");
+    drop(peer);
+    let _ = member_task.await;
+}

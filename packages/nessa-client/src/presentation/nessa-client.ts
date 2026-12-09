@@ -3,6 +3,7 @@ import { createPreviewApi } from "./preview-api.js"
 import { createAppsApi, type AppsApi } from "./apps-api.js"
 import { createAgent37Api, type Agent37Api } from "./agent37-api.js"
 import { createBoatApi, type BoatApi } from "./boat-api.js"
+import { createNessaCloudApi, type NessaCloudApi } from "./nessa-cloud-api.js"
 import { createCloudApi, type CloudApi } from "./cloud-api.js"
 import { createDevicesApi, type DevicesApi } from "./devices-api.js"
 import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
@@ -108,6 +109,8 @@ export class NessaClient {
 
   /** Encrypted Boat connection setup for cloud workspaces. */
   readonly boat: BoatApi
+  /** Encrypted Nessa Cloud account enrollment for hosted relay and webhooks. */
+  readonly nessaCloud: NessaCloudApi
   /** Encrypted Agent37 connection setup for cloud workspaces. */
   readonly agent37: Agent37Api
   /** The cloud new thread VMs are made on: Boat or Agent37. */
@@ -199,6 +202,7 @@ export class NessaClient {
     this.server = createServerApi(wire)
     this.remote = createRemoteApi(wire)
     this.boat = createBoatApi(wire)
+    this.nessaCloud = createNessaCloudApi(wire)
     this.agent37 = createAgent37Api(wire)
     this.cloud = createCloudApi(wire)
     this.awsSetup = createAwsSetupApi(wire)

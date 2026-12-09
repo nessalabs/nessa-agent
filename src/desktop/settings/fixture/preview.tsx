@@ -6,13 +6,33 @@ import "../../styles.css"
 import { ClockProvider } from "../../../clock"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
+import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import SettingsSurface from "../ui/settings-surface"
-import { LinkedDevicesProvider, McpServersProvider } from "../ui/settings-wiring"
+import {
+  LinkedDevicesProvider,
+  McpServersProvider,
+  NessaCloudProvider,
+} from "../ui/settings-wiring"
 
 const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
 
 const pending = () => new Promise<never>(() => {})
+const nessaCloudFixture: NessaCloudGateway = {
+  pollMs: 2000,
+  read: async () => ({ state: "disconnected" }),
+  signIn: async (provider) => ({
+    state: "disconnected",
+    signIn: {
+      state: "waiting",
+      url: `https://cloud.nessalabs.ai/desktop/enroll?state=preview${provider ? `&provider=${provider}` : ""}`,
+      ...(provider ? { provider } : {}),
+    },
+  }),
+  cancelSignIn: async () => ({ state: "disconnected" }),
+  disconnect: async () => ({ state: "disconnected" }),
+  open: () => {},
+}
 const gateway: McpServersGateway = {
   limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
   follow(handler) {
@@ -71,12 +91,20 @@ createRoot(document.getElementById("root") as HTMLElement).render(
       <LinkedDevicesProvider
         gateway={view === "linked-devices" ? linkedGateway : undefined}
       >
-        <SettingsSurface
-          hostKind="browser"
-          browserSurface
-          tab={view === "linked-devices" ? "devices" : "integrations"}
-          onClose={() => {}}
-        />
+        <NessaCloudProvider gateway={view === "accounts" ? nessaCloudFixture : undefined}>
+          <SettingsSurface
+            hostKind="browser"
+            browserSurface
+            tab={
+              view === "linked-devices"
+                ? "devices"
+                : view === "accounts"
+                  ? "accounts"
+                  : "integrations"
+            }
+            onClose={() => {}}
+          />
+        </NessaCloudProvider>
       </LinkedDevicesProvider>
     </McpServersProvider>
   </ClockProvider>,

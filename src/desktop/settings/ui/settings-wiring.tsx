@@ -8,6 +8,7 @@ import type { GithubGateway } from "../adapters/github-gateway"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
+import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { LaunchSourcesGateway } from "../adapters/launch-sources-gateway"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
@@ -218,6 +219,20 @@ export function SshHostsProvider({
   children: ReactNode
 }) {
   return <SshHostsContext.Provider value={hosts}>{children}</SshHostsContext.Provider>
+}
+
+export const NessaCloudContext = createContext<NessaCloudGateway | undefined>(undefined)
+
+export function NessaCloudProvider({
+  gateway,
+  children,
+}: {
+  gateway: NessaCloudGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <NessaCloudContext.Provider value={gateway}>{children}</NessaCloudContext.Provider>
+  )
 }
 
 /**

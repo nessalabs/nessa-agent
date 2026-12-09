@@ -284,6 +284,14 @@ export const settingsEntries = [
     keywords: "saved records forget",
   },
   {
+    id: "nessa-cloud",
+    tab: "accounts",
+    label: "Nessa Cloud",
+    detail: "Encrypted webhooks and hosted relay on your Nessa account.",
+    keywords:
+      "nessa cloud account sign in google apple github email passkey webhooks relay",
+  },
+  {
     id: "github",
     tab: "accounts",
     label: "GitHub",

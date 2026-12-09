@@ -7733,6 +7733,83 @@ export interface UsageSummaryResult {
   /** Present when more rows follow: pass it as cursor to read them. Absent on the last page. */
   next?: string
 }
+/** The authentication provider hint chosen in the Nessa sign-in modal. */
+export const NessaCloudProvider = {
+  Google: "google",
+  Apple: "apple",
+  Github: "github",
+  Email: "email",
+} as const
+export type NessaCloudProvider =
+  (typeof NessaCloudProvider)[keyof typeof NessaCloudProvider]
+/** The Nessa Cloud account plan tier carried in the signed admission token. */
+export const NessaCloudTier = {
+  Free: "free",
+  Pro: "pro",
+  Max: "max",
+  Custom: "custom",
+} as const
+export type NessaCloudTier = (typeof NessaCloudTier)[keyof typeof NessaCloudTier]
+/** Start a Nessa Cloud sign-in attempt on a local loopback callback. */
+export interface NessaCloudSignInParams {
+  /** Optional provider hint passed to cloud.nessalabs.ai/desktop/enroll. */
+  provider?: NessaCloudProvider
+}
+/** Typed Nessa Cloud account management refusals. No code or diagnostic contains credential values. */
+export const NessaCloudErrorCode = {
+  VaultLocked: "vault_locked",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  InvalidRequest: "invalid_request",
+  NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
+  NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
+  NessaCloudCallbackUnavailable: "nessa_cloud_callback_unavailable",
+} as const
+export type NessaCloudErrorCode =
+  (typeof NessaCloudErrorCode)[keyof typeof NessaCloudErrorCode]
+/** Secret-free Nessa Cloud account summary. */
+export interface NessaCloudAccount {
+  /** Stable Nessa Cloud user identifier from the signed admission token. */
+  userId: string
+  /** Optional Nessa Cloud handle. */
+  username?: string
+  /** Optional primary email address shown in Settings. */
+  email?: string
+  /** Plan tier from the signed admission token. */
+  tier: NessaCloudTier
+  /** Unix timestamp in seconds when the saved admission token expires. */
+  expiresAt: number
+}
+/** Why the last Nessa Cloud sign-in attempt ended without saving a connection. */
+export const NessaCloudSignInCause = {
+  Denied: "denied",
+  Expired: "expired",
+  Rejected: "rejected",
+  VaultLocked: "vault_locked",
+  NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
+  NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
+} as const
+export type NessaCloudSignInCause =
+  (typeof NessaCloudSignInCause)[keyof typeof NessaCloudSignInCause]
+/** State of the gateway's active or last-failed Nessa Cloud sign-in attempt. */
+export interface NessaCloudSignInState {
+  /** Waiting for the browser to return to the local callback, or failed on the last attempt. */
+  state: "waiting" | "failed"
+  /** While waiting: the Nessa Cloud enrollment URL to open in the external browser. */
+  url?: string
+  /** While waiting: the provider chosen in the Nessa sign-in modal, when one was selected. */
+  provider?: NessaCloudProvider
+  /** When failed: why the attempt ended without saving a connection. */
+  cause?: NessaCloudSignInCause
+}
+/** Secret-free Nessa Cloud account status. */
+export interface NessaCloudStatus {
+  /** Locked when the vault is locked, disconnected when no Nessa Cloud account is saved, or connected. */
+  state: "locked" | "disconnected" | "connected"
+  /** Present when state is connected. */
+  account?: NessaCloudAccount
+  /** Present when a sign-in is waiting for the browser or last ended in failure. */
+  signIn?: NessaCloudSignInState
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -7806,7 +7883,7 @@ export const bounds = {
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 284,
+  maxReadyMethods: 288,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8321,6 +8398,10 @@ export const ProductMethod = {
   ConnectorRevoke: "connector.revoke",
   GithubAppRead: "githubApp.read",
   GithubAppRegister: "githubApp.register",
+  NessaCloudStatus: "nessaCloud.status",
+  NessaCloudSignIn: "nessaCloud.signIn",
+  NessaCloudCancelSignIn: "nessaCloud.cancelSignIn",
+  NessaCloudDisconnect: "nessaCloud.disconnect",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -8628,6 +8709,10 @@ export const productReadyMethods = [
   "connector.revoke",
   "githubApp.read",
   "githubApp.register",
+  "nessaCloud.status",
+  "nessaCloud.signIn",
+  "nessaCloud.cancelSignIn",
+  "nessaCloud.disconnect",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -8916,4 +9001,8 @@ export const productMethodGrants = {
   "connector.revoke": "conversation.write",
   "githubApp.read": "conversation.write",
   "githubApp.register": "conversation.write",
+  "nessaCloud.status": "credential.manage",
+  "nessaCloud.signIn": "credential.manage",
+  "nessaCloud.cancelSignIn": "credential.manage",
+  "nessaCloud.disconnect": "credential.manage",
 } as const

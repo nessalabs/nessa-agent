@@ -87,6 +87,7 @@ mod managed_adapter;
 #[cfg(unix)]
 mod native_linking;
 mod native_pairing;
+mod nessa_cloud;
 mod peer_discovery;
 mod relay_command;
 mod remote_gateways;

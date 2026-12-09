@@ -3143,6 +3143,12 @@ async fn dispatch_authorized(
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
         | ProductMethod::VoiceStartCall => super::voice::dispatch(state, session, frame).await,
+        ProductMethod::NessaCloudStatus
+        | ProductMethod::NessaCloudSignIn
+        | ProductMethod::NessaCloudCancelSignIn
+        | ProductMethod::NessaCloudDisconnect => {
+            super::nessa_cloud::dispatch(state, session, frame).await
+        }
         ProductMethod::PairingSetLinking => {
             super::pairing::set_linking(state, session, frame).await
         }

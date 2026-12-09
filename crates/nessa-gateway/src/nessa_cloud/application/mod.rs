@@ -1,0 +1,22 @@
+//! Application use cases and ports for Nessa Cloud account sign-in and storage.
+//!
+//! ```text
+//! NessaCloudConnections ──► CloudAccess (vault unlock generation)
+//!                       ──► CloudConnectionStore (generation-fenced vault entry)
+//!                       ──► CloudCallbackListener (ephemeral loopback listener)
+//!                       ──► CloudTokenVerifier (offline Ed25519 + claim checks)
+//!                       ──► CloudAudit (durable private audit sink)
+//! ```
+//! Arrows point from the application coordinator to the ports it owns.
+mod connections;
+mod ports;
+
+pub use connections::{
+    CloudError, CloudSignInView, CloudStatusView, NessaCloudConnections, SIGN_IN_DEADLINE,
+};
+pub use ports::{
+    AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord,
+    CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery, CloudCaller,
+    CloudConnectionStore, CloudEndCause, CloudEndpoint, CloudTokenVerifier, PendingCloudCallback,
+    StoreUnavailable,
+};

@@ -568,6 +568,7 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
+    let nessa_cloud = super::nessa_cloud::compose(namespace, vault.vault.clone());
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     // A leftover plaintext sign-in is removed before agents start, whether or
@@ -928,6 +929,9 @@ pub(super) async fn product_state(
     }
     if let Some(voice) = voice {
         product = product.with_voice(voice);
+    }
+    if let Some(nessa_cloud) = nessa_cloud {
+        product = product.with_nessa_cloud(nessa_cloud.connections);
     }
     product = product.with_remote_gateways(remote_gateways);
     if let Some(apps) = apps {

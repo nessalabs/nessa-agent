@@ -29,6 +29,7 @@ pub mod leader_relay;
 pub mod limits;
 pub mod local_team;
 pub mod mcp_servers;
+pub mod nessa_cloud;
 pub mod org_attest;
 pub mod product;
 pub mod relay;

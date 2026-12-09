@@ -221,6 +221,31 @@ export const screens = [
     sources: ["src/desktop/settings/ui/tunnel-group.tsx"],
   },
   {
+    name: "settings-accounts",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-nessa-cloud="sign-in"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/nessa-cloud-row.tsx",
+      "src/desktop/settings/ui/nessa-cloud-row.css",
+      "src/desktop/settings/ui/settings-wiring.tsx",
+    ],
+  },
+  {
+    name: "settings-nessa-cloud-sign-in",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-nessa-cloud="sign-in"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-nessa-cloud="sign-in"]').click()
+      await page.locator('[data-nessa-cloud="dialog"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/nessa-cloud-sign-in-dialog.tsx",
+      "src/desktop/settings/ui/nessa-cloud-row.css",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,
