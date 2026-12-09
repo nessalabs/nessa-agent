@@ -265,13 +265,30 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         return {
           ok: true,
           payload: {
+            defaultAgent: "claude",
+            nativeHooks: { claude: "off", codex: "off" },
+            launchSources: [],
             agents: [
               {
-                agent: "codex",
-                installed: true,
-                available: true,
-                defaultModel: "mock-model",
-                models: [{ modelId: "mock-model", displayName: "Mock" }],
+                agent: "claude",
+                launchSource: "default",
+                defaultModel: "claude-sonnet-5",
+                models: [
+                  {
+                    modelId: "claude-sonnet-5",
+                    displayName: "Claude Sonnet 5",
+                    maxContextWindowTokens: 200000,
+                    reasoning: true,
+                    imageInput: true,
+                    approvalModes: [
+                      {
+                        id: "ask",
+                        name: "Provider asks",
+                        description: "The provider requests approval where required.",
+                      },
+                    ],
+                  },
+                ],
               },
             ],
           },

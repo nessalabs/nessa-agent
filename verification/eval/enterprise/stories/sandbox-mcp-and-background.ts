@@ -76,7 +76,7 @@ export default story(
           steps: [
             ...TRACE_CALLS.map((call) => ({
               do: "tool",
-              ...("title" in call ? { title: call.title } : {}),
+              title: "title" in call ? call.title : call.tool,
               call: {
                 server: MCP_SERVER,
                 tool: call.tool,
@@ -118,6 +118,7 @@ export default story(
         steps: [
           {
             do: "tool",
+            title: "start",
             call: {
               server: "nessa-background",
               tool: "start",

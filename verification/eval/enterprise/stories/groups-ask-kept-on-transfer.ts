@@ -66,6 +66,7 @@ export default story(
       steps: [
         {
           do: "tool",
+          title: "ask_owner",
           call: {
             server: "nessa-agents",
             tool: "ask_owner",
