@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { asImageAttachment, permissionTargets } from "@nessa/client"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { replyText, waitForTurn } from "../turns.ts"
 
@@ -17,6 +16,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
   },
   async ({ world, people, abort }) => {
+    const { asImageAttachment, permissionTargets } = await import("@nessa/client")
     const client = await people.owner.app()
     const claude = world.agent("claude")
     const { conversationId } = await client.conversation.create({
