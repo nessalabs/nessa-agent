@@ -63,6 +63,7 @@ export type GatewayEndpoint = {
   readonly directory: string
   readonly namespace: string
   readonly appTokenFile: string
+  readonly replicas?: Readonly<Record<string, string>>
 }
 
 export type ClientGateway = GatewayEndpoint & {
@@ -167,7 +168,7 @@ export type Person = {
   readonly principalId: string
   readonly membershipId: string | undefined
   request(path: string, init?: RequestInit): Promise<Response>
-  client(): Promise<PersonClient>
+  client(options?: { readonly replica?: string }): Promise<PersonClient>
   connect(): Promise<PersonClient>
   app(): Promise<PersonClient>
   window(engine?: WindowEngine): Promise<Window>
@@ -348,6 +349,8 @@ export type Faults = {
   readonly flags: FaultFlags
   processes(): readonly string[]
   kill(process: string, signal?: NodeJS.Signals): Promise<ExitStatus>
+  pause(process: string): void
+  resume(process: string): void
   restart(process: string): Promise<void>
 }
 

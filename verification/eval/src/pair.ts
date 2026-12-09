@@ -29,6 +29,7 @@ import { EVAL_LOG_VARIABLE } from "./process.ts"
 import { realTimer } from "./time.ts"
 
 export const TERM_ENDED_EXIT = 75
+export const REPLICA_PROCESS = "replica-"
 export const LEASE_TTL_MS = "1500"
 const ORG_KEY = "alias/nessa-stress-org"
 const CELL_KEY = "alias/nessa-stress-cell"
@@ -51,6 +52,11 @@ export function replicaRole(log: string): ReplicaRole {
   if (latest === stopping) return "stopping"
   if (latest === leading) return "leader"
   return "standby"
+}
+
+export function replicaEpoch(log: string): number | null {
+  const found = [...log.matchAll(/leading the deployment.*?epoch[=:" ]+(\d+)/g)].at(-1)
+  return found === undefined ? null : Number(found[1])
 }
 
 export async function waitForSingleLeader(
@@ -233,16 +239,20 @@ function pairRecords(primary: string, replicas: readonly ReplicaLog[]): RecordSo
     async rows(record) {
       if (record === "gateway.health") return health.rows(record)
       if (record !== "pair.replicas") return []
-      return replicas.map((replica) => ({
-        record,
-        key: [replica.slot],
-        value: {
-          slot: replica.slot,
-          url: replica.url,
-          role: replicaRole(readLog(replica.logFile)),
-          ...(replica.storePort === undefined ? {} : { storePort: replica.storePort }),
-        },
-      }))
+      return replicas.map((replica) => {
+        const log = readLog(replica.logFile)
+        return {
+          record,
+          key: [replica.slot],
+          value: {
+            slot: replica.slot,
+            url: replica.url,
+            role: replicaRole(log),
+            epoch: replicaEpoch(log),
+            ...(replica.storePort === undefined ? {} : { storePort: replica.storePort }),
+          },
+        }
+      })
     },
   }
 }
@@ -422,7 +432,7 @@ async function prepare(
       const launch = sourcedLaunch(envFile, executable, serverArgs)
       const needs = ["kms", ...(throughLink ? [`link-${slot.slot}`] : [])]
       processes.push({
-        name: slots.length === 1 ? "gateway" : `replica-${slot.slot}`,
+        name: slots.length === 1 ? "gateway" : `${REPLICA_PROCESS}${slot.slot}`,
         needs,
         command: launch.command,
         args: launch.args,
@@ -443,7 +453,8 @@ async function prepare(
       })
     }
     const primary = replicas[0] as ReplicaLog
-    const primaryName = slots.length === 1 ? "gateway" : `replica-${primary.slot}`
+    const primaryName =
+      slots.length === 1 ? "gateway" : `${REPLICA_PROCESS}${primary.slot}`
     const primaryEnv = processes.find((spec) => spec.name === primaryName)?.env
     const oneShot =
       primaryEnv === undefined
@@ -458,6 +469,13 @@ async function prepare(
         appTokenFile,
         directory,
         namespace,
+        ...(slots.length === 1
+          ? {}
+          : {
+              replicas: Object.fromEntries(
+                replicas.map((replica) => [replica.slot, replica.url]),
+              ),
+            }),
       },
       records:
         slots.length === 1

@@ -13,6 +13,7 @@ import {
   kmsEnvironment,
   kmsLaunch,
   replicaDns,
+  replicaEpoch,
   replicaRole,
   TERM_ENDED_EXIT,
   waitForSingleLeader,
@@ -37,6 +38,21 @@ test("a replica that is stopping is not still the leader, even when the lead lin
   )
   assert.equal(replicaRole("stopping\nleading the deployment"), "leader")
   assert.equal(replicaRole(""), "unknown")
+})
+
+test("a replica's epoch is the one it last said it leads at, in text or JSON logs", () => {
+  assert.equal(replicaEpoch(""), null)
+  assert.equal(replicaEpoch("standing by: relaying sockets to the leader"), null)
+  assert.equal(
+    replicaEpoch(
+      "INFO leading the deployment epoch=3\nstopping\nINFO leading the deployment epoch=5",
+    ),
+    5,
+  )
+  assert.equal(
+    replicaEpoch('{"fields":{"message":"leading the deployment","epoch":12}}'),
+    12,
+  )
 })
 
 test("the fake KMS is the binary itself, with its stdin held open rather than fed forever", () => {

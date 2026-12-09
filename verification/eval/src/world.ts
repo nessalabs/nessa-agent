@@ -1,3 +1,4 @@
+import { REPLICA_PROCESS } from "./pair.ts"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { tmpdir } from "node:os"
@@ -390,6 +391,8 @@ export async function startWorld(
   const people = crowd.people
   supervisor.watch((event) => {
     if (event.kind === "exited" && event.name === gatewayProcess) crowd.gatewayExited()
+    if (event.kind === "exited" && event.name.startsWith(REPLICA_PROCESS))
+      crowd.replicaExited(event.name.slice(REPLICA_PROCESS.length))
   })
   const runs = new Set<AbortController>()
   let ending = false
@@ -488,6 +491,8 @@ export async function startWorld(
         .names()
         .filter((name) => !windowSpecs.some((spec) => spec.name === name)),
     kill: async (name, signal) => supervisor.kill(owned(name), signal),
+    pause: (name) => supervisor.pause(owned(name)),
+    resume: (name) => supervisor.resume(owned(name)),
     restart: async (name) => supervisor.restart(owned(name)),
   }
   let stopping: Promise<WorldReport> | undefined
