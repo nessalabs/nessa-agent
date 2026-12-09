@@ -176,9 +176,6 @@ async function switchTunnel(run, enabled, failures) {
     }
     await run.page.locator(css.tunnelSwitch).click()
     const shown = await waitFor(async () => {
-      if (!enabled && (await run.page.locator(css.tunnelMore).count()) > 0) {
-        return true
-      }
       const group = run.page.locator(css.tunnel)
       return (
         (await group.getAttribute("data-tunnel-enabled")) === String(enabled) &&

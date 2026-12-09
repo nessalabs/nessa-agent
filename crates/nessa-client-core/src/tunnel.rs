@@ -321,11 +321,16 @@ pub fn published_address(
     bound(&stream)?;
     nessa_protocol::relay::write_frame(&mut stream, &RelayFrame::Lookup { key: *gateway })?;
     bound(&stream)?;
-    let RelayFrame::Challenge { nonce } = nessa_protocol::relay::read_frame(&mut stream)? else {
-        return Err(Error::new(
-            ErrorKind::PermissionDenied,
-            "the relay did not ask for a seal",
-        ));
+    let nonce = match nessa_protocol::relay::read_frame(&mut stream)? {
+        RelayFrame::Challenge { nonce } => nonce,
+        RelayFrame::Unlisted => return Ok(OriginLookup::Unlisted),
+        RelayFrame::Offline => return Ok(OriginLookup::Offline),
+        _ => {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "the relay answered the lookup with something else",
+            ))
+        }
     };
     let mac = tunnel_lookup_mac(secret.expose(), gateway, &nonce);
     bound(&stream)?;

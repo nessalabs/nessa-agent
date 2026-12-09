@@ -489,7 +489,6 @@ async fn a_hung_lan_dial_and_a_stale_address_still_connect_in_time() {
     drop(held);
 }
 
-/// Paired device store whose tunnel secret may be present or absent.
 struct PairedOptionalSecret {
     pin: [u8; 44],
     secret: Option<[u8; 32]>,
@@ -546,8 +545,6 @@ impl nessa_auth::application::pairing::ClientPendingStore for PairedOptionalSecr
     }
 }
 
-/// A relay that serves both `Lookup{K}` (answering empty `Located`, i.e. no
-/// Cloudflare web tunnel configured) and `Connect{K}` (joining to `serve`).
 fn relay_without_tunnel(
     expected_key: nessa_protocol::relay::GatewayKey,
     serve: fn(TcpStream),
@@ -557,13 +554,21 @@ fn relay_without_tunnel(
         || nessa_protocol::relay::RelayFrame::Located {
             origin: Box::new(nessa_protocol::relay::PublishedOrigin::clear()),
         },
+        Lookup::AfterSeal,
         Some(serve),
     )
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Lookup {
+    BeforeChallenge,
+    AfterSeal,
 }
 
 fn relay_answering(
     expected_key: nessa_protocol::relay::GatewayKey,
     lookup: fn() -> nessa_protocol::relay::RelayFrame,
+    when: Lookup,
     serve: Option<fn(TcpStream)>,
 ) -> nessa_protocol::relay::RelayAddress {
     use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
@@ -576,6 +581,10 @@ fn relay_answering(
             };
             std::thread::spawn(move || match read_frame(&mut stream) {
                 Ok(RelayFrame::Lookup { key }) if key == expected_key => {
+                    if matches!(when, Lookup::BeforeChallenge) {
+                        let _ = write_frame(&mut stream, &lookup());
+                        return;
+                    }
                     if write_frame(&mut stream, &RelayFrame::Challenge { nonce: [3; 32] }).is_err()
                     {
                         return;
@@ -604,9 +613,6 @@ fn relay_answering(
     nessa_protocol::relay::RelayAddress::try_from(format!("127.0.0.1:{port}")).unwrap()
 }
 
-/// When direct LAN fails and the gateway is registered at the relay with no
-/// Cloudflare web tunnel (or when the device holds no tunnel secret), the
-/// product connection joins `Connect{K}` directly over the relay.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_product_connection_falls_back_to_connect_over_the_relay_without_a_tunnel() {
     use crate::product::{LocalProductConnector, ProductConnector};
@@ -661,26 +667,57 @@ async fn every_unsigned_lookup_answer_falls_back_to_connect_over_the_relay() {
 
     type Row = (
         fn() -> RelayFrame,
+        Lookup,
         Option<fn(TcpStream)>,
         Option<[u8; 32]>,
         Option<RelayRefusal>,
     );
-    let rows: [Row; 4] = [
-        (|| RelayFrame::Unlisted, Some(echo), Some([9; 32]), None),
+    let rows: [Row; 7] = [
+        (
+            || RelayFrame::Unlisted,
+            Lookup::AfterSeal,
+            Some(echo),
+            Some([9; 32]),
+            None,
+        ),
+        (
+            || RelayFrame::Unlisted,
+            Lookup::BeforeChallenge,
+            Some(echo),
+            Some([9; 32]),
+            None,
+        ),
         (
             || RelayFrame::Offline,
+            Lookup::AfterSeal,
+            None,
+            Some([9; 32]),
+            Some(RelayRefusal::Offline),
+        ),
+        (
+            || RelayFrame::Offline,
+            Lookup::BeforeChallenge,
             None,
             Some([9; 32]),
             Some(RelayRefusal::Offline),
         ),
         (
             || RelayFrame::Unlisted,
+            Lookup::AfterSeal,
+            None,
+            Some([9; 32]),
+            Some(RelayRefusal::Offline),
+        ),
+        (
+            || RelayFrame::Unlisted,
+            Lookup::BeforeChallenge,
             None,
             Some([9; 32]),
             Some(RelayRefusal::Offline),
         ),
         (
             || RelayFrame::Offline,
+            Lookup::AfterSeal,
             None,
             None,
             Some(RelayRefusal::Offline),
@@ -691,8 +728,8 @@ async fn every_unsigned_lookup_answer_falls_back_to_connect_over_the_relay() {
         .unwrap()
         .local_addr()
         .unwrap();
-    for (lookup, serve, secret, refused) in rows {
-        let relay = relay_answering(identity.public_key(), lookup, serve);
+    for (lookup, when, serve, secret, refused) in rows {
+        let relay = relay_answering(identity.public_key(), lookup, when, serve);
         let store = Arc::new(PairedOptionalSecret {
             pin: identity.public_spki(),
             secret,

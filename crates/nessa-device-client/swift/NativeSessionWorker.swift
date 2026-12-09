@@ -54,7 +54,9 @@ public final class NativeSessionWorker: @unchecked Sendable {
                     let session = try NativeDeviceSession.open(
                         root: root, directory: directory, address: address, tunnel: tunnel)
                     if let relay {
-                        _ = try? session.rememberRelay(relay: relay)
+                        do {
+                            try session.rememberRelay(relay: relay)
+                        } catch NativeCallError.InvalidArgument {}
                     }
                     continuation.resume(returning: NativeSessionWorker(session: session, queue: workerQueue))
                 } catch { continuation.resume(throwing: error) }
