@@ -35,7 +35,9 @@ Sources, each quoted where a rule below rests on it:
   capabilities changed, as Settings does once its dialog is answered Install,
   and connect the app with `@nessa/client` using the issued credential.
 - A long turn is the mock agent's `wait-cancel` step, queued before each
-  send; a reply is its default.
+  send; a reply is its default. A story acts on a long turn (Stop, revoke)
+  only once the mock's frames show it received that prompt; the mock takes
+  its queued turn a moment after, which the stories accept.
 - The app's limits (`app_use.limits`: 10,000 kept, 32 running) are held by
   the Cedar policy tests, not here; a story only shows that three runs at
   once are not held back.

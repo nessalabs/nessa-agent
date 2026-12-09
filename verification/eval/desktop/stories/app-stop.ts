@@ -24,7 +24,6 @@ export default story(
         abort,
         "the app's turn to show as running",
       )
-      assert.equal(running?.running, 1, `the owner sees ${JSON.stringify(running)}`)
       assert.equal(running?.conversations, 1)
       assert.equal(
         await owner.apps.stop("stoppable", randomUUID()),
@@ -38,7 +37,6 @@ export default story(
         abort,
         "the stopped run to leave the count",
       )
-      assert.equal(after?.running, 0)
       assert.equal(after?.conversations, 1, "Stop leaves the chat")
       await app.conversation.submit(app.conversation.prepare(own, "after the stop"))
       assert.equal(

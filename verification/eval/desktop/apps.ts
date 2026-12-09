@@ -92,6 +92,15 @@ export function appWorld() {
 
 export const LONG_TURN = { steps: [{ do: "wait-cancel" }] }
 
+function promptTexts(frame: unknown): readonly string[] {
+  const prompt = (frame as { params?: { prompt?: unknown } }).params?.prompt
+  return Array.isArray(prompt)
+    ? prompt.flatMap((block: { type?: unknown; text?: unknown }) =>
+        block.type === "text" && typeof block.text === "string" ? [block.text] : [],
+      )
+    : []
+}
+
 export async function startLongTurn(
   world: World,
   client: PersonClient,
@@ -100,17 +109,20 @@ export async function startLongTurn(
   abort: AbortSignal,
 ): Promise<void> {
   const agent = world.agent(AGENT)
+  const from = (await agent.frames()).length
   await agent.queueTurn(LONG_TURN)
   await client.conversation.submit(client.conversation.prepare(conversationId, text))
   await waitFor(
     () => agent.frames(),
     (frames) =>
-      frames.some(
-        ({ direction, frame }) =>
-          direction === "received" &&
-          (frame as { method?: unknown }).method === "session/prompt" &&
-          JSON.stringify(frame).includes(text),
-      ),
+      frames
+        .slice(from)
+        .some(
+          ({ direction, frame }) =>
+            direction === "received" &&
+            (frame as { method?: unknown }).method === "session/prompt" &&
+            promptTexts(frame).includes(text),
+        ),
     abort,
     `the mock agent to take the long turn ${JSON.stringify(text)}`,
   )

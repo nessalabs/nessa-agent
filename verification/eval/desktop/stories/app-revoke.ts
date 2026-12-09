@@ -45,13 +45,12 @@ export default story(
         "a call while they run is not held back",
       )
       await owner.apps.revokeCredentials("busy", randomUUID())
-      const after = await waitFor(
+      await waitFor(
         () => activity(owner, "busy"),
         (seen) => seen?.running === 0,
         abort,
         "revoking to stop the app's runs",
       )
-      assert.equal(after?.running, 0, "revoking stops what the app left running")
       assert.ok(await audited(world, "busy", "app_conversations", "stopped"))
       assert.notEqual(
         await refusal(app.conversation.list({})),
