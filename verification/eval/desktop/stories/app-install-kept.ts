@@ -4,6 +4,7 @@ import { gateway, story, waitFor } from "../../src/index.ts"
 import { auditRecords } from "../records/audit.ts"
 import { audited } from "../apps.ts"
 import { createApp, hostWindow } from "../pages/apps.ts"
+import { settingsPanel } from "../../src/window-settings.ts"
 
 export default story(
   {
@@ -16,8 +17,21 @@ export default story(
     const owner = await people.owner.client()
     const { window, host } = await hostWindow(people.owner, abort)
     const appId = `kept-${randomUUID().slice(0, 8)}`
+    const cancelled = await createApp(window.page, host, appId, false, abort)
+    await window.page.locator("[data-create-app]:enabled").waitFor()
     const digest = await createApp(window.page, host, appId, true, abort)
+    assert.equal(digest, cancelled, "the dialog names the same package after a Cancel")
     await window.page.locator(`[data-installed-app="${appId}"]`).waitFor()
+    assert.equal(
+      await window.page.locator(`${settingsPanel} [data-create-app]`).count(),
+      1,
+      "the Apps tab is inside the Settings panel the iframe count looks in",
+    )
+    assert.equal(
+      await window.page.locator(`${settingsPanel} iframe`).count(),
+      0,
+      "Settings draws no app it installs",
+    )
     assert.equal((await owner.apps.read(appId)).review.digest, digest)
     for (const phase of ["requested", "installed"])
       assert.ok(

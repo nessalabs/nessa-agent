@@ -24,7 +24,7 @@ export default story(
     const name = `outside ${randomUUID().slice(0, 8)}`
     await openSettingsTab(page, abort, "Workspace", "Apps")
     await page.locator("[data-outside-key-open]").click({ timeout: STEP_MS })
-    await page.locator("[data-outside-key-name]").fill(name)
+    await page.locator("[data-outside-key-name]").fill(`${name} ${"🦊".repeat(60)}`)
     await page.locator("[data-outside-key-make]").click()
     const shown = page.locator("[data-outside-key-secret]")
     const secret = (await shown.innerText({ timeout: STEP_MS })).trim()

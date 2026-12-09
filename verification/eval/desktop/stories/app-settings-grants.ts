@@ -33,6 +33,10 @@ export default story(
       requested: ["notifications", "tray"],
       granted: [],
     })
+    assert.ok(
+      !(await host.asked()).appConfirms.some((each) => each.appId === appId),
+      "Open asks no dialog",
+    )
 
     await switches.nth(0).click()
     await waitFor(

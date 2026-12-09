@@ -334,11 +334,13 @@ const world = await World.start({
   faked desktop host stands in for: `person.window(engine, { host: "desktop" })`
   (needs `world.window.host` beside an engine; asking for it undeclared is a
   mistake in the check) opens `desktop.html` with the fake host
-  (`src/desktop-host.mjs`, the one owner) installed before the page's
+  (`src/desktop-host.mjs`, the one owner; its contract is
+  [the faked desktop host](eval-suite/desktop-host.md)) installed before the page's
   scripts, as Tauri installs its IPC, signed in with the desktop window's own
   credential. Its `host` handle reads what the fake host itself recorded
   (`asked()`: app dialogs, launchers placed, opened and removed, app
-  credentials and grants, pickers, zooms, setup replays) and what it holds
+  credentials and grants, pickers, zooms, setup replays asked from
+  Settings) and what it holds
   for an app (`appGrants`, `appHasCredential`), queues the
   answers a person gives the system's dialogs (`answerApps`, `queuePicks`)
   and sends host events (`emit`). The records live in the page, so a
@@ -463,7 +465,7 @@ alone leaves them absent.
 |---|---|---|
 | `world.local` | E0 | a local gateway owned by the world |
 | `world.window.chromium`, `world.window.webkit` | E4 | a desktop window in a Playwright page |
-| `world.window.host` | E4 | that window under the faked desktop host: installed apps, pickers, zoom, setup |
+| `world.window.host` | E4 | that window under the faked desktop host: installed apps, pickers, zoom |
 | `world.pair` | E4 | two replicas on one Postgres; the check starts once one leads |
 | `world.postgres` | E4 | a gateway on Postgres (URL, gateway, fake KMS, openssl) |
 | `world.hosted` | E4 | the hosted gateway |

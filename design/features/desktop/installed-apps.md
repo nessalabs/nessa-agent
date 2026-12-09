@@ -18,6 +18,11 @@ Sources, each quoted where a rule below rests on it:
   nothing"; "Stop and uninstall; verify the second app and normal Nessa still
   work"; "bind approval to the exact verified package and consume it once".
 
+- [`keepOnlyInstalledApps`, the window's host seam](../../../src/host/window.ts):
+  "Stops and removes every launcher whose app is not in `appIds`, the
+  gateway's list read after the last change, so an uninstall that failed
+  halfway or one made from another client leaves no app behind."
+
 ## Observations and assumptions
 
 - The system's dialog and the launchers are the desktop host's. The check

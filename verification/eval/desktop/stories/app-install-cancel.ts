@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, story } from "../../src/index.ts"
 import { APPS_AUDIT, auditRecords } from "../records/audit.ts"
 import { createApp, hostWindow } from "../pages/apps.ts"
+import { settingsPanel } from "../../src/window-settings.ts"
 
 export default story(
   {
@@ -19,7 +20,12 @@ export default story(
     assert.match(digest, /^[0-9a-f]{64}$/, "the dialog names the package's digest")
     await window.page.locator("[data-create-app]:enabled").waitFor()
     assert.equal(
-      await window.page.locator("[data-settings-layers] iframe").count(),
+      await window.page.locator(`${settingsPanel} [data-create-app]`).count(),
+      1,
+      "the Apps tab is inside the Settings panel the iframe count looks in",
+    )
+    assert.equal(
+      await window.page.locator(`${settingsPanel} iframe`).count(),
       0,
       "Settings draws no app",
     )

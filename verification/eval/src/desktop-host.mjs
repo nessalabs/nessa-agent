@@ -435,10 +435,10 @@ export function gatewayHost({
       state.syncs++
       try {
         sessionStorage.setItem(KEPT, JSON.stringify(state.up))
+        return Promise.resolve(null)
       } catch {
-        state.unsaved = true
+        return Promise.resolve(null)
       }
-      return Promise.resolve(null)
     }
     if (command === "plugin:event|listen" && args?.event === OPENED) {
       state.opened.push(args.handler)

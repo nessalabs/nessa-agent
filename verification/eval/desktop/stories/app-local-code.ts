@@ -29,6 +29,10 @@ export default story(
       "installed from elsewhere, it may not run",
     )
     assert.equal(await handed(), 0, "Open hands no credential")
+    assert.ok(
+      !(await host.asked()).appConfirms.some((each) => each.appId === appId),
+      "Open asks no dialog",
+    )
 
     const asked = (await host.asked()).appConfirms.length
     await host.answerApps([false])
@@ -39,6 +43,9 @@ export default story(
       abort,
       "the program's own dialog to be asked",
     )
+    await page
+      .locator(`[data-installed-app-grants="${appId}"] [role="switch"]:enabled`)
+      .waitFor()
     assert.deepEqual((await host.asked()).appConfirms.at(-1), {
       appId,
       localCode: true,
