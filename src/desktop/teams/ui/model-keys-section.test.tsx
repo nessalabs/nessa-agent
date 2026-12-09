@@ -110,7 +110,21 @@ describe("model keys section", () => {
   it("removes a key the team holds", async () => {
     const onChange = vi.fn((_: KeyChange) => Promise.resolve())
     shown({ revision: 1, keys: ["anthropic"], fallsBackToOrganization: false }, onChange)
-    press("Remove the Anthropic key")
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for the Anthropic key"]',
+    )
+    if (!trigger) throw new Error("no key actions")
+    await act(async () => {
+      trigger.focus()
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      )
+    })
+    const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (each) => each.textContent === "Remove",
+    )
+    if (!remove) throw new Error("no Remove item")
+    await act(async () => remove.click())
     await flush()
     expect(onChange.mock.calls).toEqual([[{ kind: "clear", provider: "anthropic" }]])
   })

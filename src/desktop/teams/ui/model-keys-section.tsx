@@ -4,6 +4,13 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
+import { DesktopIcon } from "../../ui/icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../ui/menu"
 import {
   initialModelKeys,
   keyReady,
@@ -55,12 +62,12 @@ export function ModelKeysSection({
     <div className="teams-section" data-model-keys="">
       <div className="teams-section-head">
         <h3>Model keys</h3>
+        {read?.fallsBackToOrganization ? (
+          <span className="teams-quiet" data-model-keys-fallback="">
+            The organization’s key pays where this team has none
+          </span>
+        ) : null}
       </div>
-      {read?.fallsBackToOrganization ? (
-        <p className="teams-quiet" data-model-keys-fallback="">
-          The organization’s key pays where this team has none.
-        </p>
-      ) : null}
       <p className="teams-refusal" role="status">
         {state.kind === "idle" && state.refusal ? keyRefusalText(state.refusal) : null}
       </p>
@@ -91,26 +98,23 @@ export function ModelKeysSection({
                   <span className="teams-row-side">
                     <span>{held ? "Key added" : "No key"}</span>
                     {held ? (
+                      <KeyActions
+                        name={name}
+                        disabled={busy}
+                        onReplace={() => dispatch({ type: "add", provider })}
+                        onRemove={() => dispatch({ type: "clear", provider })}
+                      />
+                    ) : (
                       <button
                         type="button"
                         className="teams-text-button"
-                        data-quiet=""
-                        aria-label={`Remove the ${name} key`}
+                        aria-label={`Add the ${name} key`}
                         disabled={busy}
-                        onClick={() => dispatch({ type: "clear", provider })}
+                        onClick={() => dispatch({ type: "add", provider })}
                       >
-                        Remove
+                        Add
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="teams-text-button"
-                      aria-label={`${held ? "Replace" : "Add"} the ${name} key`}
-                      disabled={busy}
-                      onClick={() => dispatch({ type: "add", provider })}
-                    >
-                      {held ? "Replace" : "Add"}
-                    </button>
+                    )}
                   </span>
                 </div>
               )
@@ -129,6 +133,42 @@ export function ModelKeysSection({
         />
       ) : null}
     </div>
+  )
+}
+
+function KeyActions({
+  name,
+  disabled,
+  onReplace,
+  onRemove,
+}: {
+  name: string
+  disabled: boolean
+  onReplace: () => void
+  onRemove: () => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="plain"
+          size="icon-sm"
+          className="teams-person-actions"
+          aria-label={`Actions for the ${name} key`}
+          disabled={disabled}
+        >
+          <DesktopIcon name="moreHorizontal" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <MenuItem data-close-immediately onSelect={onReplace}>
+          Replace
+        </MenuItem>
+        <MenuItem data-close-immediately onSelect={onRemove}>
+          Remove
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -184,6 +224,7 @@ function KeySheet({
         }}
       >
         <Input
+          className="teams-profile-name"
           type="password"
           aria-label={`${name} API key`}
           placeholder="API key"
