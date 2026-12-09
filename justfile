@@ -222,8 +222,3 @@ spec_test_source := "git+https://github.com/Varuas37/spec-test@41c3c587ede8ef4ec
 # Run the requirement checks with the reviewed spec-test revision in an isolated uv environment.
 specs:
     uvx --from {{spec_test_source}} spec-test verify --specs verification/specs --tests verification
-
-# Check visible browser navigation on macOS, including opening the default browser.
-[macos]
-browser-specs:
-    NESSA_VERIFY_NATIVE_BROWSER=1 uvx --from {{spec_test_source}} spec-test verify --specs verification/specs/browser --tests verification/desktop/specs

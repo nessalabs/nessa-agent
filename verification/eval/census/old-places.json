@@ -1370,6 +1370,20 @@
     "replacement": "story in eval/turns (deleted in final: files other areas delete still import it)"
   },
   {
+    "path": "verification/desktop/scripts/lib/coherence-screens.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (used by verification/eval/desktop/coherence.ts until final)"
+  },
+  {
+    "path": "verification/desktop/scripts/lib/seeded-load.mjs",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "final",
+    "replacement": "helper in eval/desktop (used by coherence-screens.mjs until final)"
+  },
+  {
     "path": "verification/desktop/scripts/two-replica.mjs",
     "kind": "runner",
     "area": "enterprise",

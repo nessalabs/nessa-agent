@@ -13,7 +13,7 @@ rules and the questions; this file is only how you run them.
 1. Read `.claude/skills/emil-design-eng/SKILL.md`.
 2. Start the dev server if nothing answers on 127.0.0.1:1438
    (`pnpm desktop:dev`, in the background), then run
-   `node verification/desktop/scripts/coherence.mjs --shots <dir> --base <base>`
+   `node verification/eval/desktop/coherence.ts --shots <dir> --base <base>`
    (add `--channel bundled` where Google Chrome is not installed). Read
    `<dir>/coherence.json`. Every finding in it is a blocker. A file it reports
    as shown by no screen: shoot that screen yourself with `--page <path>`

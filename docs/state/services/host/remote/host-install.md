@@ -18,7 +18,7 @@ sources:
   - crates/nessa-gateway/src/env/namespace_lock.rs
   - crates/nessa-gateway/src/server/listen_record.rs
   - crates/nessa-gateway/tests/host_install/service.rs
-  - verification/host-service/host-service.mjs
+  - verification/eval/desktop/stories/host-service.ts
 diagramLinks: {}
 diagramDetails:
   - diagram: 0

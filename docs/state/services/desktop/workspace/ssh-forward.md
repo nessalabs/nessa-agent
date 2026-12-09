@@ -24,7 +24,7 @@ sources:
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts
   - src/desktop/workspace/model/gateway-entry.ts
   - src/desktop/settings/ui/ssh-hosts-group.tsx
-  - verification/host-service/remote-host.mjs
+  - verification/eval/desktop/stories/remote-host.ts
   - verification/eval/desktop/stories/remote-ssh-host.ts
   - crates/nessa-gateway/src/product/socket.rs
   - docs/design/auth/tunnel.md

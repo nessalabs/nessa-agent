@@ -14,6 +14,8 @@ export type SpawnRequest = {
   readonly holdStdin?: boolean
   readonly stdin?: string
   readonly onStdoutLine?: (line: string) => void
+  readonly onStdout?: (chunk: Buffer) => void
+  readonly onStderr?: (chunk: Buffer) => void
 }
 
 export type TaggedProcess = {

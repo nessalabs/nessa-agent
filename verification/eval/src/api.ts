@@ -103,7 +103,7 @@ export type ChildProcessHandle = {
   readonly exited: Promise<ExitStatus>
   exitStatus(): ExitStatus | undefined
   output(): string
-  writeStdin?(chunk: string): void
+  writeStdin?(chunk: string | Uint8Array): void
   endStdin?(): void
 }
 

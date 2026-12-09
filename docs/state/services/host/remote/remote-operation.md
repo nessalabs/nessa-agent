@@ -18,7 +18,7 @@ sources:
   - crates/nessa-gateway/src/remote_gateways/application/service.rs
   - crates/nessa-ssh-forward/src/infrastructure/master.rs
   - crates/nessa-host-core/tests/client/operation.rs
-  - verification/host-service/remote-host.mjs
+  - verification/eval/desktop/stories/remote-host.ts
   - verification/eval/desktop/stories/remote-ssh-host.ts
 diagramLinks:
   Activating: host-remote-host-install

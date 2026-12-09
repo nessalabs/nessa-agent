@@ -59,7 +59,6 @@ You can use Nessa completely locally without signing in or creating an account.
 | `just web` | Run the UI in a browser without Tauri |
 | `just release` | Build a shipping desktop bundle |
 | `just specs` | Check written requirements against executed evidence with spec-test (requires uv) |
-| `just browser-specs` | Verify the pane and default browser on macOS with a temporary local server (requires screen recording access) |
 | `pnpm check` | Run formatting, lint, and test suites |
 
 ## Learn more
