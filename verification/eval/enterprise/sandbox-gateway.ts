@@ -171,6 +171,15 @@ export function processesUnderFolder(folder: string): readonly number[] {
   return found
 }
 
+function controlDirOf(argv: readonly string[]): string | undefined {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]!
+    if (arg === "--control" && index + 1 < argv.length) return argv[index + 1]
+    if (arg.startsWith("--control=")) return arg.slice("--control=".length)
+  }
+  return undefined
+}
+
 function writeRunnerWrapper(options: {
   readonly scratch: string
   readonly runner: string
@@ -183,6 +192,7 @@ function writeRunnerWrapper(options: {
   writeFileSync(agent, `#!/bin/sh\nexec ${agentArgv.map(shellQuote).join(" ")}\n`)
   chmodSync(agent, 0o755)
 
+  const controlDir = controlDirOf(agentArgv)
   const wrapper = join(scratch, "runner")
   const root = process.getuid?.() === 0
   const enter = root
@@ -193,10 +203,17 @@ function writeRunnerWrapper(options: {
         "unset NESSA_EVAL_SANDBOX_ENTERED",
       ]
     : []
+  const controlMount = controlDir
+    ? [
+        `chown -R ${NOBODY}:${NOBODY} ${shellQuote(controlDir)}`,
+        `shown="$shown\n"${shellQuote(controlDir)}`,
+      ]
+    : []
   const drop = root
     ? [
         'shown="$(dirname "$root")"',
         `chown -R ${NOBODY}:${NOBODY} "$shown"`,
+        ...controlMount,
         'if [ -n "$out" ]; then',
         `  chown ${NOBODY}:${NOBODY} "$(dirname "$out")"`,
         '  shown="$shown\n$(dirname "$out")"',

@@ -141,3 +141,71 @@ test("a world log file receives the child's output and the child is not told the
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test("alive reports live processes, rejects exited ones, and ignores invalid pids", async () => {
+  const processes = systemProcesses()
+  assert.equal(processes.alive(0), false)
+  assert.equal(processes.alive(-1), false)
+  assert.equal(processes.alive(1.5), false)
+  assert.equal(processes.alive(process.pid), true)
+
+  const child = processes.spawn({
+    command: process.execPath,
+    args: ["-e", "setTimeout(() => {}, 5000)"],
+    env: { PATH: process.env.PATH ?? "" },
+    tag: "process-alive",
+  })
+  try {
+    assert.equal(processes.alive(child.pid), true)
+    processes.signalGroup(child.pid, "SIGKILL")
+    await child.exited
+    assert.equal(processes.alive(child.pid), false)
+  } finally {
+    processes.signalGroup(child.pid, "SIGKILL")
+  }
+})
+
+test("onStdoutLine handles chunked lines, CRLF, and trailing lines without newline", async () => {
+  const processes = systemProcesses()
+  const lines: string[] = []
+  const child = processes.spawn({
+    command: process.execPath,
+    args: [
+      "-e",
+      'process.stdout.write("hel"); setTimeout(() => { process.stdout.write("lo\\r\\nsecond\\ntrailing"); }, 30)',
+    ],
+    env: { PATH: process.env.PATH ?? "" },
+    tag: "process-stdout-lines",
+    onStdoutLine: (line) => lines.push(line),
+  })
+  const status = await child.exited
+  assert.equal(status.code, 0)
+  assert.deepEqual(lines, ["hello", "second", "trailing"])
+})
+
+test("writeStdin and endStdin exchange lines and remain safe after exit", async () => {
+  const processes = systemProcesses()
+  const lines: string[] = []
+  const child = processes.spawn({
+    command: process.execPath,
+    args: [
+      "-e",
+      'const rl = require("readline").createInterface({ input: process.stdin }); rl.on("line", (l) => console.log("echo:" + l));',
+    ],
+    env: { PATH: process.env.PATH ?? "" },
+    tag: "process-interactive-stdin",
+    holdStdin: true,
+    onStdoutLine: (line) => lines.push(line),
+  })
+  try {
+    child.writeStdin?.("one\ntwo\n")
+    child.endStdin?.()
+    const status = await child.exited
+    assert.equal(status.code, 0)
+    assert.deepEqual(lines, ["echo:one", "echo:two"])
+    child.writeStdin?.("after-exit\n")
+    child.endStdin?.()
+  } finally {
+    processes.signalGroup(child.pid, "SIGKILL")
+  }
+})

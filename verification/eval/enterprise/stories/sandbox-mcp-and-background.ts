@@ -120,7 +120,7 @@ export default story(
             tool: "start",
             arguments: {
               taskId: "${prompt.id}",
-              command: "sleep 1; printf background-stress-output",
+              command: "sleep 3; printf background-stress-output",
               timeoutSeconds: 30,
             },
             save: "background",
@@ -129,11 +129,14 @@ export default story(
           { do: "end" },
         ],
       })
+
+      await stack.typeInChat(conversationId, bgPrompt, abort)
+      const startedTurn = await stack.waitTurnSettled(conversationId, bgPrompt, abort)
+      assert.equal(startedTurn.status, "completed", "background start turn completed")
+
       await claude.queueTurn({
         steps: [{ do: "text", chunks: [bgFinishedReply] }, { do: "end" }],
       })
-
-      await stack.typeInChat(conversationId, bgPrompt, abort)
       const task = await waitFor(
         async () => {
           const view = await stack.client.conversation.read(conversationId)

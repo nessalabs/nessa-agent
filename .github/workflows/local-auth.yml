@@ -497,7 +497,7 @@ jobs:
           cargo build -p nessa-terminal-helper --features engine
           scripts/terminal/assert-server-omits-ghostty.sh
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
-          # The local sandbox host and runner (stress step sandboxLifecycle).
+          # The local sandbox host and runner (enterprise sandbox eval stories).
           cargo build -p nessa-sandbox --features contract-tests --bins
           cargo build -p nessa-sandbox-runner --bins
           # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
@@ -621,7 +621,7 @@ jobs:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
       - id: fixture-builds
         run: |
-          # The local sandbox host and runner (stress step sandboxLifecycle).
+          # The local sandbox host and runner (enterprise sandbox eval stories).
           cargo build -p nessa-sandbox --features contract-tests --bins
           cargo build -p nessa-sandbox-runner --bins
           # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).

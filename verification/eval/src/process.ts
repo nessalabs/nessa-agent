@@ -223,6 +223,13 @@ export function systemProcesses(): ProcessPort {
         text = (text + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
         if (logFile !== undefined) appendFileSync(logFile, chunk)
       }
+      const flushStdoutLine = () => {
+        if (request.onStdoutLine !== undefined && stdoutBuffer.length > 0) {
+          const trailing = stdoutBuffer.replace(/\r$/, "")
+          stdoutBuffer = ""
+          request.onStdoutLine(trailing)
+        }
+      }
       child.stdout?.on("data", (chunk: Buffer) => {
         keep(chunk)
         if (request.onStdoutLine !== undefined) {
@@ -236,14 +243,28 @@ export function systemProcesses(): ProcessPort {
           }
         }
       })
+      child.stdout?.once("end", flushStdoutLine)
+      child.stdout?.once("close", flushStdoutLine)
       child.stderr?.on("data", keep)
       let status: ExitStatus | undefined
       const exited = new Promise<ExitStatus>((resolve) => {
         child.once("exit", (code, signal) => {
           status = { code, signal }
-          child.stdout?.destroy()
+          if (request.onStdoutLine === undefined) {
+            child.stdout?.destroy()
+          }
           child.stderr?.destroy()
-          resolve(status)
+          if (
+            request.onStdoutLine !== undefined &&
+            child.stdout &&
+            !child.stdout.readableEnded
+          ) {
+            child.stdout.once("end", () => resolve(status!))
+            child.stdout.once("close", () => resolve(status!))
+          } else {
+            flushStdoutLine()
+            resolve(status)
+          }
         })
         child.once("error", (error) => {
           text += `\n${error.message}\n`
@@ -257,10 +278,14 @@ export function systemProcesses(): ProcessPort {
         exitStatus: () => status,
         output: () => text,
         writeStdin: (chunk) => {
-          child.stdin?.write(chunk)
+          if (status === undefined && child.stdin && !child.stdin.destroyed) {
+            child.stdin.write(chunk)
+          }
         },
         endStdin: () => {
-          child.stdin?.end()
+          if (status === undefined && child.stdin && !child.stdin.destroyed) {
+            child.stdin.end()
+          }
         },
       }
     },

@@ -84,7 +84,12 @@ async function verifyProviderLifecycle(seed: number, abort: AbortSignal): Promis
       "start keeps g1 workspace disk",
     )
 
-    const shot = await host.call<string>("snapshot", g1, abort)
+    const shot = await host.call<{
+      readonly id: string
+      readonly generation: number
+      readonly bytes: number
+      readonly sha256: string
+    }>("snapshot", g1, abort)
     assert.ok(shot.ok, `snapshot failed: ${JSON.stringify(shot)}`)
     const restored = await host.call<{ readonly name: string }>(
       "restore",

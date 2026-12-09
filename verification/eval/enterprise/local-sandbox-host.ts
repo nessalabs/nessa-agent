@@ -76,7 +76,12 @@ export async function startLocalSandboxHost(
     tag: "eval-local-sandbox-host",
     onStdoutLine(line) {
       if (!line.trim()) return
-      const answer = JSON.parse(line) as SandboxHostAnswer
+      let answer: SandboxHostAnswer
+      try {
+        answer = JSON.parse(line) as SandboxHostAnswer
+      } catch {
+        return
+      }
       if (typeof answer.id === "number") {
         const settle = waiting.get(answer.id)
         if (settle) {
@@ -125,6 +130,9 @@ export async function startLocalSandboxHost(
     fields: Readonly<Record<string, unknown>>,
     abort: AbortSignal,
   ): Promise<SandboxHostAnswer<T>> => {
+    if (child.exitStatus() !== undefined) {
+      return { error: "the host exited" }
+    }
     const id = ++nextId
     const limit = AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)])
     return new Promise<SandboxHostAnswer<T>>((resolve, reject) => {
