@@ -1300,7 +1300,7 @@ test("the mock-agents pin is at the seam when it names the seam or a commit afte
 test("new stress steps stay open until the repo ships mock agents that handle turns and a Chromium window", () => {
   const marked = { absence: () => undefined }
   const entries = (overrides) => ({ ...registry, ...overrides })
-  const unshipped = registry["world.cells"]
+  const unshipped = registry["agent.mock.native"]
   const window = entries({
     "world.window.chromium": marked,
     "world.window.webkit": unshipped,

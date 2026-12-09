@@ -69,18 +69,10 @@ jobs:
           if [ -z "$only" ]; then exit 0; fi
           node verification/desktop/scripts/two-replica.mjs --only "$only" --rounds 3 --out "${{ runner.temp }}/two-replica.json"
         timeout-minutes: 10
-      - name: Run sandbox chaos on two replicas
-        run: |
-          set -euo pipefail
-          only="$(jq -r '.chaosActions // [] | join(",")' verification/eval/enterprise/legacy.json)"
-          if [ -z "$only" ]; then exit 0; fi
-          node verification/desktop/scripts/enterprise-chaos.mjs --only "$only" --waves 12 --seed "${{ github.run_number }}" --out "${{ runner.temp }}/sandbox-chaos.json"
-        timeout-minutes: 10
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: two-replica-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/two-replica.json
-            ${{ runner.temp }}/sandbox-chaos.json
           if-no-files-found: ignore

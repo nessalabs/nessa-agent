@@ -1,10 +1,11 @@
 name: Gateway scale
 
 # Many conversations and sockets on one release gateway, with no window and no
-# model (scripts/scale/gateway-scale.mjs). Nightly at the numbers below, or by
-# hand with any of them changed; the same numbers run locally:
+# model (verification/eval/enterprise/stories/enterprise-gateway-scale.ts).
+# Nightly at the numbers below, or by hand with any of them changed; the same
+# numbers run locally:
 #
-#   pnpm test:scale -- --conversations <n> --sockets <n> --rounds <n>
+#   NESSA_SCALE_CONVERSATIONS=<n> NESSA_SCALE_SOCKETS=<n> pnpm test:scale
 #
 # A hosted runner has 4 cores and 16 GB; each conversation keeps its agent
 # running, so a few thousand is what fits. Ten thousand needs a bigger runner
@@ -69,7 +70,7 @@ jobs:
           set -o pipefail
           mkdir -p "$SCALE_EVIDENCE"
           ulimit -n "$(ulimit -Hn)"
-          pnpm test:scale -- --evidence "$SCALE_EVIDENCE" 2>&1 | tee "$SCALE_EVIDENCE/scale.log"
+          pnpm test:scale -- --out "$SCALE_EVIDENCE" 2>&1 | tee "$SCALE_EVIDENCE/scale.log"
         timeout-minutes: 80
       - name: Keep the evidence
         if: always()

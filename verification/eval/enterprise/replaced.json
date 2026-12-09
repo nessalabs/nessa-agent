@@ -870,6 +870,606 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "scripts/mcp-test-server/scenarios/stress/enterprise.mjs",
+      "cases": [
+        {
+          "rule": "SBXACC-002",
+          "scenario": "isolated-sandbox-egress-and-tokens",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/scale/client-worker.mjs",
+      "cases": [
+        {
+          "rule": "ENTSCALE-001",
+          "scenario": "gateway-concurrent-sockets-and-conversations",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/scale/gateway-scale.mjs",
+      "cases": [
+        {
+          "rule": "ENTSCALE-001",
+          "scenario": "gateway-concurrent-sockets-and-conversations",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chaos-actions/egressRestart.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chaos-actions/leaderKill.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chaos-actions/lostStart.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chaos-actions/runnerZombie.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chaos-actions/sandboxCrash.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/gateway-viewer-load.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-001",
+          "scenario": "gateway-multi-viewer-delivery-under-load",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-carrier-witness.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-carrier-witness.test.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-delivery-workloads.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-link.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-link.test.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-paint.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-paint.test.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-record-route.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/chat-retained-receipt.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/egress-process.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/enterprise-chaos-plan.test.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/enterprise-org.mjs",
+      "cases": [
+        {
+          "rule": "TTOKEN-010",
+          "scenario": "local-team-egress-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fake-model-provider.test.mjs",
+      "cases": [
+        {
+          "rule": "TTOKEN-010",
+          "scenario": "local-team-egress-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fake-oauth-rotating.mjs",
+      "cases": [
+        {
+          "rule": "CONN-005",
+          "scenario": "consent-prompt",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fake-slack.mjs",
+      "cases": [
+        {
+          "rule": "CONN-005",
+          "scenario": "consent-prompt",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fake-team-oauth.mjs",
+      "cases": [
+        {
+          "rule": "CONN-005",
+          "scenario": "consent-prompt",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/grant-chat.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/sandbox-cost-model.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-003",
+          "scenario": "sandbox-wake-and-sleep-cost-measures",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/sandbox-cost-model.test.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-003",
+          "scenario": "sandbox-wake-and-sleep-cost-measures",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/sandbox-gateway.mjs",
+      "cases": [
+        {
+          "rule": "SBXACC-002",
+          "scenario": "isolated-sandbox-egress-and-tokens",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/sandbox-netns-inside.mjs",
+      "cases": [
+        {
+          "rule": "SBXACC-002",
+          "scenario": "isolated-sandbox-egress-and-tokens",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/sandbox-wake-costs.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-003",
+          "scenario": "sandbox-wake-and-sleep-cost-measures",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/connectorHost.mjs",
+      "cases": [
+        {
+          "rule": "CONN-005",
+          "scenario": "consent-prompt",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/egressProxy.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
+      "cases": [
+        {
+          "rule": "TTOKEN-010",
+          "scenario": "local-team-egress-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/modelProvider.mjs",
+      "cases": [
+        {
+          "rule": "USAGE-007",
+          "scenario": "chat-wire",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs",
+      "cases": [
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/teamOAuth.mjs",
+      "cases": [
+        {
+          "rule": "CONN-005",
+          "scenario": "consent-prompt",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
+      "cases": [
+        {
+          "rule": "USAGE-007",
+          "scenario": "chat-wire",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs",
+      "cases": [
+        {
+          "rule": "USAGE-007",
+          "scenario": "chat-wire",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
+      "cases": [
+        {
+          "rule": "USAGE-007",
+          "scenario": "chat-wire",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/egressFailover.mjs",
+      "cases": [
+        {
+          "rule": "SBXACC-002",
+          "scenario": "isolated-sandbox-egress-and-tokens",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/egressLedger.mjs",
+      "cases": [
+        {
+          "rule": "SBXACC-002",
+          "scenario": "isolated-sandbox-egress-and-tokens",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
+      "cases": [
+        {
+          "rule": "SBXACC-002",
+          "scenario": "isolated-sandbox-egress-and-tokens",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-004",
+          "scenario": "two-org-isolation-and-process-replace",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/orgRouting.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-004",
+          "scenario": "two-org-isolation-and-process-replace",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-010",
+          "scenario": "sandbox-leader-failover-adopt",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-010",
+          "scenario": "sandbox-leader-failover-adopt",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-004",
+          "scenario": "two-org-isolation-and-process-replace",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-004",
+          "scenario": "two-org-isolation-and-process-replace",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-004",
+          "scenario": "two-org-isolation-and-process-replace",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/two-window-chat.mjs",
+      "cases": [
+        {
+          "rule": "ENTLOAD-002",
+          "scenario": "two-window-live-chat-sync-and-reconnect",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

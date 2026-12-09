@@ -3,30 +3,10 @@
   "stress": [],
   "stressArgs": {},
   "pair": [],
-  "checks": [
-    "scripts/scale/gateway-scale.mjs",
-    "verification/desktop/scripts/aws-setup-shots.mjs",
-    "verification/desktop/scripts/gateway-viewer-load.mjs",
-    "verification/desktop/scripts/sandbox-wake-costs.mjs",
-    "verification/desktop/scripts/two-window-chat.mjs"
-  ],
+  "checks": [],
   "runAll": {},
-  "chaos": ["enterprise"],
-  "chaosActions": ["leaderKill", "sandboxCrash", "runnerZombie", "lostStart"],
+  "chaos": [],
+  "chaosActions": [],
   "nested": [],
-  "placeholders": [
-    "costLimitHard",
-    "costLimitLateUsage",
-    "costLimitLowered",
-    "egressFailover",
-    "egressLedger",
-    "egressTokenRefused",
-    "nativeRouting",
-    "orgRouting",
-    "ownerTransferVsCreate",
-    "replicaDrain",
-    "routerStalePlacement",
-    "twoOrgAgents",
-    "twoOrgTelemetry"
-  ]
+  "placeholders": []
 }
