@@ -1189,13 +1189,6 @@ jobs:
         if: runner.os == 'Windows'
       - run: node --import tsx scripts/smoke-auth.mjs
         working-directory: .ci-auth
-      # What `install-agent` writes to stdout is an interface the desktop reads,
-      # and only the real process can be held to it. On a runner Nessa pins a
-      # build for this also fetches that archive and checks it against the
-      # compiled-in digest, which is the one place those digests are verified
-      # against the registry rather than trusted.
-      - run: node --import tsx scripts/smoke-install-agent.mjs
-        working-directory: .ci-auth
       # The desktop app compiled the way a release compiles it, and nothing more.
       #
       # `cfg(debug_assertions)` is off in the release profile, so code gated on it

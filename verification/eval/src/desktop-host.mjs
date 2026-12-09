@@ -13,6 +13,7 @@ export function gatewayHost({
   setup = false,
   panel = false,
   zoomSteps = null,
+  runtimeCopy = null,
 }) {
   const started = setup || panel
   const APPS_CHANGED = "nessa://installed-apps-changed"
@@ -336,6 +337,7 @@ export function gatewayHost({
         return Promise.resolve({ width: innerWidth, height: innerHeight })
       if (panel && command === "chosen_agent") return Promise.resolve(null)
       if (setup && command === "reveal_setup_window") return Promise.resolve(null)
+      if (setup && command === "runtime_copy") return Promise.resolve(runtimeCopy)
       if (setup && command === "linger_status")
         return Promise.resolve({ shown: "not-applicable" })
       if (setup && command === "setup_tray_point") {

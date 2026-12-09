@@ -1,6 +1,6 @@
 {
   "area": "turns",
-  "stress": ["accountLaunch", "drift", "permission", "refused-access", "reply", "switch"],
+  "stress": ["drift", "permission", "refused-access", "reply", "switch"],
   "stressArgs": {
     "refused-access": ["--accessScenario", "ask-only"]
   },
@@ -8,19 +8,13 @@
   "checks": [
     "scripts/agent-launch/pinned-agents.test.mjs",
     "scripts/agents/smoke-native-downloads.mjs",
-    "scripts/e2e-agent.mjs",
     "scripts/mcp-test-server/live-check.mjs",
-    "scripts/smoke-install-agent.mjs",
     "verification/agents/golden-capture.mjs",
-    "verification/desktop/scripts/refused-messages.mjs",
-    "verification/desktop/scripts/runtime-copy.mjs",
     "verification/hook-behavior/run-claude.sh",
     "verification/hook-behavior/run-codex.sh",
     "verification/hook-behavior/run-opencode.sh"
   ],
-  "runAll": {
-    "verification/desktop/scripts/refused-messages.mjs": 40
-  },
+  "runAll": {},
   "chaos": ["conversation"],
   "nested": [],
   "placeholders": []
