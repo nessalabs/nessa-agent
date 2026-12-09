@@ -63,6 +63,7 @@ export type FakeKmsHandle = {
 export type PostgresDeployment = {
   readonly deployment: string
   readonly postgres: string
+  readonly directory: string
   readonly ttlMs: number
   readonly kms: FakeKmsHandle
   provision(abort: AbortSignal): Promise<DeploymentCommandResult>
@@ -88,6 +89,9 @@ export type PostgresDeployment = {
   connect(replica: DeploymentReplica): Promise<PersonClient>
   signIn(replica: DeploymentReplica, abort: AbortSignal): Promise<number>
   sql(database: string, statement: string, abort: AbortSignal): Promise<string>
+  dump(abort: AbortSignal): Promise<string>
+  logs(): string
+  configureClaude(agentArgv: readonly string[], model: string): void
   close(): Promise<void>
 }
 
@@ -498,6 +502,52 @@ export async function startPostgresDeployment(options: {
     return result.stdout.trim()
   }
 
+  const dump: PostgresDeployment["dump"] = async (abort) => {
+    const suffix = deployment.replaceAll("-", "_")
+    const result = await processes.runUntil(
+      {
+        command: "pg_dump",
+        args: ["--no-owner", "-n", `*_${suffix}`, postgres],
+        env: { PATH: process.env.PATH ?? "" },
+        tag: "eval-pg-dump",
+      },
+      AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
+    )
+    if (result.status !== 0) {
+      throw new Error(`pg_dump failed (${result.status}): ${result.stderr}`)
+    }
+    return result.stdout
+  }
+
+  const configureClaude: PostgresDeployment["configureClaude"] = (agentArgv, model) => {
+    const namespace = join(data, "ci", "instances", deployment)
+    mkdirSync(namespace, { recursive: true, mode: 0o700 })
+    const workspace = join(root, "workspace")
+    mkdirSync(workspace, { recursive: true, mode: 0o700 })
+    const [commandPath, ...args] = agentArgv
+    writeFileSync(
+      join(namespace, "config.json"),
+      JSON.stringify({
+        agents: {
+          catalog: join(repoRoot, "crates/nessa-sdk/data/models.json"),
+          workspace,
+          selected: "claude",
+          mcpServers: [],
+          runtimes: {
+            claude: {
+              command: commandPath,
+              stagedRuntime: [],
+              args,
+              model,
+              toolsEnabled: true,
+            },
+          },
+        },
+      }),
+      { mode: 0o600 },
+    )
+  }
+
   const close = async () => {
     try {
       for (const replica of started) {
@@ -515,6 +565,7 @@ export async function startPostgresDeployment(options: {
   return {
     deployment,
     postgres,
+    directory: data,
     ttlMs: Number(LEASE_TTL_MS),
     kms: activeKms,
     provision,
@@ -525,6 +576,9 @@ export async function startPostgresDeployment(options: {
     connect,
     signIn,
     sql,
+    dump,
+    logs: () => started.map((replica) => replica.log()).join("\n"),
+    configureClaude,
     close,
   }
 }

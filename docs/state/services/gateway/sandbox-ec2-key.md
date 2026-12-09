@@ -20,7 +20,7 @@ sources:
   - crates/nessa-sandbox/src/infrastructure/ec2/boot.rs
   - crates/nessa-sandbox/src/infrastructure/ec2/fake.rs
   - crates/nessa-sandbox/tests/ec2.rs
-  - verification/desktop/scripts/stress-steps/sandboxEc2.mjs
+  - verification/eval/enterprise/stories/sandbox-ec2-provider-play.ts
   - deploy/aws/README.md
 diagramLinks: {}
 model:

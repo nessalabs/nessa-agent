@@ -27,16 +27,16 @@ in Rust (`turn_running`), not by Cedar.
 - **SBXACC-001**: Only someone in a chat's owner resets its sandbox, in the chat's organization, and never once the chat is deleted.
   Required scenarios: owner-resets, nobody-else-resets
 - **SBXACC-002**: A sandbox reaches a host only when its organization lists it by default or through a connector, and only while its chat is not deleted.
-  Required scenarios: listed-host-reached, unlisted-host-refused
+  Required scenarios: listed-host-reached, unlisted-host-refused, isolated-sandbox-egress-and-tokens
 
 ## Plan
 
 - [x] `policy-table` Table tests over `CedarConversationAccessPolicy::from_sources`
   with `sandboxes.cedar` mutated (`nessa-policy-table`).
-- [ ] `eval` `sandboxTurn` and `sandboxLifecycle` moved to
-  `verification/eval/enterprise/stories/`; `sandboxEgress` remains to move under
-  `world.sandbox.root`.
+- [x] `eval` `sandboxTurn`, `sandboxLifecycle`, and `sandboxEgress` moved to
+  `verification/eval/enterprise/stories/`.
 
 ## Verification
 
 - `crates/nessa-conversation/tests/conversation/sandboxes_policy.rs`
+- `verification/eval/enterprise/stories/sandbox-egress-isolation.ts`

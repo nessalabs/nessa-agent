@@ -184,27 +184,6 @@
     "replacement": "helper in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/lib/hosted-cell.mjs",
-    "kind": "starter",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/local-sandbox-host.mjs",
-    "kind": "fake",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/sandbox-cloud-play.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "helper in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/lib/sandbox-cost-model.mjs",
     "kind": "helper",
     "area": "enterprise",
@@ -240,21 +219,7 @@
     "replacement": "measurement story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-fixtures/boatHost.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-fixtures/connectorHost.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-fixtures/ec2Host.mjs",
     "kind": "fixture",
     "area": "enterprise",
     "phase": "A2",
@@ -382,58 +347,6 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxBoat.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxEc2.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxHostedBoat.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
