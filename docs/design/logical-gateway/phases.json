@@ -347,7 +347,6 @@
         "github",
         "attach",
         "restore",
-        "delete",
         "channel",
         "groupChannel",
         "sharedChat",

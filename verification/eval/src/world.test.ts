@@ -317,12 +317,12 @@ describe("eval world", { skip: worldless }, () => {
         {
           needs: [],
           gateway: variant([], disposed),
-          agents: { a: { kind: "claude", native: false } },
+          agents: { a: { kind: "opencode", native: false } },
         },
         withLocal,
       ),
       (error) =>
-        error instanceof NotReachedError && error.missing.includes("agent.mock.claude"),
+        error instanceof NotReachedError && error.missing.includes("agent.mock.opencode"),
     )
     assert.equal(disposed.contexts.length, 0)
   })

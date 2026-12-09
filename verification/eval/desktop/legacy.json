@@ -1,7 +1,6 @@
 {
   "area": "desktop",
   "stress": [
-    "appCredentials",
     "appDesktop",
     "appMode",
     "apps",
@@ -12,7 +11,6 @@
     "cloudbox",
     "composer",
     "control",
-    "delete",
     "dynamicApps",
     "gatewayPairing",
     "github",
@@ -35,7 +33,6 @@
     "projectPlace",
     "publish",
     "remoteHost",
-    "rename",
     "restore",
     "resume",
     "run",

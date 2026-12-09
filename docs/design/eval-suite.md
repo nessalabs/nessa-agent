@@ -295,8 +295,10 @@ const world = await World.start({
   `fault.partition` kills that link. The cut replica loses the lease and stops
   itself, and the replica whose link is still open takes the lead. These
   capabilities are present only when the URL is set and the gateway,
-  `nessa-fake-kms`, `openssl` and `psql` are available. Otherwise the check is not
-  reached.
+  `nessa-fake-kms`, `openssl` and `psql` are available. Otherwise the check is
+  not reached. A core test that prepares a pair follows that absence for the
+  gateway, the fake key service and openssl, and supplies its own URL, so a
+  missing one skips the test.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
   `member`. E4 changed this signature from E0's `person({ admin })`, because
   a world needs to name its one owner; `Person` carries `role` only. A world has exactly one owner, signed in with the gateway's owner
