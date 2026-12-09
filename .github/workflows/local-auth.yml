@@ -751,25 +751,14 @@ jobs:
           mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'asks') console.log('--' + k + '\n0')")
           node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --asks 1 --evidence "$STRESS_EVIDENCE/ask-webkit" 2>&1 | tee "$STRESS_EVIDENCE/ask-webkit.log"
         timeout-minutes: 10
-      # The sidebar's views ship in WKWebView too: nessa's mark flips the
-      # sidebar to Places and back, the place's page covers what is beside
-      # it, and a panel toggle or a workspace key turns it back to Tasks.
-      - name: Run the sidebar view stress step in WebKit
-        shell: bash
-        run: |
-          set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'sidebarViews') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --sidebarViews 1 --evidence "$STRESS_EVIDENCE/sidebar-view-webkit" 2>&1 | tee "$STRESS_EVIDENCE/sidebar-view-webkit.log"
-        timeout-minutes: 10
       # The model picker ships in WKWebView too: a star, a sideways swipe
-      # over a row that steps its thinking level, and a press of a bar. Simple
-      # mode's + opens the same picker and must hand focus back to +.
-      - name: Run the model picker and app mode stress steps in WebKit
+      # over a row that steps its thinking level, and a press of a bar.
+      - name: Run the model picker stress step in WebKit
         shell: bash
         run: |
           set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'pickers' && k !== 'appModes') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --pickers 1 --appModes 1 --evidence "$STRESS_EVIDENCE/picker-webkit" 2>&1 | tee "$STRESS_EVIDENCE/picker-webkit.log"
+          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'pickers') console.log('--' + k + '\n0')")
+          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --pickers 1 --evidence "$STRESS_EVIDENCE/picker-webkit" 2>&1 | tee "$STRESS_EVIDENCE/picker-webkit.log"
         timeout-minutes: 10
       # The composer's row and a call's rim ship in WKWebView too: the short
       # model name, the row's order, and the rim on the composer's edge (the

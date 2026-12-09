@@ -75,16 +75,12 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("mcp"), knobs.mcpServers)
-  assert.equal(count("sidebarView"), knobs.sidebarViews)
-  assert.equal(count("zoom"), knobs.zooms)
   assert.equal(count("browserTab"), knobs.browserTabs)
   assert.equal(count("panel"), knobs.panels)
   assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("chatDetails"), knobs.chatDetails)
-  assert.equal(count("seeThrough"), knobs.seeThroughs)
   assert.equal(count("menu"), knobs.menus)
   assert.equal(count("composer"), knobs.composers)
-  assert.equal(count("appMode"), knobs.appModes)
   assert.equal(count("waitingRow"), knobs.waitingRows)
   assert.equal(count("stream"), knobs.streams)
   assert.equal(count("onboarding"), knobs.onboardings)
@@ -206,14 +202,9 @@ test("positive model steps retain default and raised counts, run last but for ha
         steps
           .slice(first)
           .every((step) =>
-            [
-              "model",
-              "picker",
-              "appMode",
-              "failedControl",
-              "handoff",
-              "unsigned",
-            ].includes(step.kind),
+            ["model", "picker", "failedControl", "handoff", "unsigned"].includes(
+              step.kind,
+            ),
           ),
       )
       let mode = "ask"
@@ -617,7 +608,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "retryRow",
     "reviews",
     "run",
-    "sidebarView",
     "signIn",
     "stop",
     "stream",

@@ -1,7 +1,6 @@
 {
   "area": "desktop",
   "stress": [
-    "appMode",
     "aside",
     "attach",
     "browserTab",
@@ -33,8 +32,6 @@
     "restore",
     "resume",
     "run",
-    "seeThrough",
-    "sidebarView",
     "swipe",
     "table",
     "teamGithubApp",
@@ -47,8 +44,7 @@
     "webLogin",
     "webhook",
     "wideIndex",
-    "window",
-    "zoom"
+    "window"
   ],
   "stressArgs": {},
   "pair": [],

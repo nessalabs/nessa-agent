@@ -185,6 +185,46 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/zoom.mjs",
+      "cases": [
+        {
+          "rule": "ZOOM-001",
+          "scenario": "zoom-steps-persist-and-fit",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/seeThrough.mjs",
+      "cases": [
+        {
+          "rule": "COVER-001",
+          "scenario": "covers-opaque-across-motion-and-fold",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sidebarView.mjs",
+      "cases": [
+        {
+          "rule": "SIDEBAR-001",
+          "scenario": "sidebar-flips-between-tasks-and-places",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/appMode.mjs",
+      "cases": [
+        {
+          "rule": "APPMODE-001",
+          "scenario": "simple-and-advanced-composer-modes",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
