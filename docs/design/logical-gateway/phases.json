@@ -211,7 +211,7 @@
         "ChangeNotify",
         "RegistryStore"
       ],
-      "stress": ["two-replica", "restart", "resume"],
+      "stress": ["two-replica", "resume"],
       "done": true
     },
     "P2-3": {
@@ -376,15 +376,7 @@
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3"],
       "provides": ["IdentityVerifier", "DirectoryFeed"],
-      "stress": [
-        "signIn",
-        "signInRefusal",
-        "webLogin",
-        "refused-access",
-        "unsigned",
-        "hostedSignIn",
-        "two-replica"
-      ],
+      "stress": ["webLogin", "refused-access", "unsigned", "hostedSignIn", "two-replica"],
       "done": false
     },
     "P2-5": {

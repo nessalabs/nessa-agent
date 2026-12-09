@@ -226,13 +226,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/agentPlan.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/ask.mjs",
     "kind": "step",
     "area": "turns",
@@ -240,28 +233,7 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/background.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/changes.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/channel.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/close.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",
@@ -296,13 +268,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/model.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/notice.mjs",
     "kind": "step",
     "area": "turns",
@@ -310,21 +275,7 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/park.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/permission.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/provenance.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",
@@ -345,34 +296,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/restart.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/signIn.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/style.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/switch.mjs",
     "kind": "step",
     "area": "turns",
@@ -381,13 +304,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/unsigned.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/watch.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",

@@ -2,30 +2,19 @@
   "area": "turns",
   "stress": [
     "accountLaunch",
-    "agentPlan",
     "ask",
-    "background",
-    "changes",
     "channel",
-    "close",
     "drift",
     "failedControl",
     "long",
     "mockAgents",
-    "model",
     "notice",
-    "park",
     "permission",
-    "provenance",
     "providerConversation",
     "refused-access",
     "reply",
-    "restart",
-    "signIn",
-    "style",
     "switch",
-    "unsigned",
-    "watch"
+    "unsigned"
   ],
   "stressArgs": {
     "refused-access": ["--accessScenario", "ask-only"]
@@ -62,6 +51,6 @@
     "verification/desktop/scripts/refused-messages.mjs": 40
   },
   "chaos": ["conversation"],
-  "nested": ["signInRefusal"],
+  "nested": [],
   "placeholders": []
 }

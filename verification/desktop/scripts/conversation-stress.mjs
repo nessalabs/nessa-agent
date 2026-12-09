@@ -108,7 +108,6 @@ import {
   LONG_CHUNKS,
   LONG_CHUNK_BYTES,
   OVERSIZED_CHUNKS,
-  PARK_IDLE_SECONDS,
   atRest,
   ended,
   escapeRegExp,
@@ -564,7 +563,7 @@ async function startStack(options) {
       nativeContext,
       model: profile.model,
       evidence: recordingDirectory,
-      limits: { agentIdleSeconds: knobs.parks > 0 ? PARK_IDLE_SECONDS : 0 },
+      limits: { agentIdleSeconds: 0 },
       // Where the `unsigned` and `failedControl` steps ask the scripted agents
       // to refuse a call (`scripted-agent.mjs` `--refusals`).
       refusals,

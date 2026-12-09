@@ -101,7 +101,8 @@ read Claude's field, and let signing in retire the card. Each breaks its rule.
   each wire against each frame.
 - `scripts/mcp-test-server/scripted-scenario.test.mjs`: the scripted harness
   sends each harness's real expired-login frame.
-- The conversation stress `signIn` step alternates the harness's own frame and
-  `-32000`, and checks one failure, no resume, and the card with Try again.
+- `verification/eval/turns/stories/agentsel-sign-in-card-then-try-again.ts`:
+  checks expired-login and `-32000` refusals, one failure, no resume, and the
+  sign-in card with Try again and follow-up retirement.
 - `verification/desktop/scripts/provider-sign-in.mjs`: the card's layout,
   Sign in and Try again in the real transcript.
