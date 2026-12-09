@@ -8,7 +8,8 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { entry } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
 import type { TurnMessage } from "../../model/transcript"
-import { failureCopy, resendable, unsentLabel } from "../failure-copy"
+import { parseQualifiedId } from "../../model/gateway-id"
+import { failureCopy, offersModelKeys, resendable, unsentLabel } from "../failure-copy"
 
 /**
  * Why the person's message did not go, right under it, in two or three
@@ -50,7 +51,7 @@ export function UnsentRow({
   return (
     <div className="workspace-unsent" role="status" data-unsent="">
       <span className="workspace-unsent-why">{label}</span>
-      {teams && diagnostic?.code === "model_account_missing" ? (
+      {offersModelKeys(diagnostic?.code, parseQualifiedId(sessionId).gatewayId, teams) ? (
         <button
           type="button"
           className="workspace-unsent-action"

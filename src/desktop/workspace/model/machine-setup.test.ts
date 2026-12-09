@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { resendable, unsentLabel } from "../ui/failure-copy"
+import { offersModelKeys, resendable, unsentLabel } from "../ui/failure-copy"
+import { LOCAL_GATEWAY_ID } from "./gateway-id"
 import { atWork, emptyTranscript } from "./transcript"
 import {
   SETUP_WORTH_A_LINE_MS,
@@ -46,6 +47,15 @@ describe("a cloud machine's setup", () => {
     expect(setupFailedFor([failed], "m1")).toBe(true)
     expect(setupFailedFor([failed], "m2")).toBe(false)
     expect(setupFailedFor(undefined, "m1")).toBe(false)
+  })
+})
+
+describe("[MACC-006|test|no-key-says-where-to-add-one] where a missing model key is added", () => {
+  it("offers Settings › Teams only for a chat of the local gateway, with Teams on", () => {
+    expect(offersModelKeys("model_account_missing", LOCAL_GATEWAY_ID, true)).toBe(true)
+    expect(offersModelKeys("model_account_missing", "gw_remote", true)).toBe(false)
+    expect(offersModelKeys("model_account_missing", LOCAL_GATEWAY_ID, false)).toBe(false)
+    expect(offersModelKeys("agent_sign_in_required", LOCAL_GATEWAY_ID, true)).toBe(false)
   })
 })
 

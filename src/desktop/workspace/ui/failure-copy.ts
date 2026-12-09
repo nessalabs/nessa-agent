@@ -9,6 +9,7 @@ import {
   type StageMismatch,
 } from "../../../host/startup-refusals"
 import type { WorkspaceFailureReason } from "../model/failure"
+import { LOCAL_GATEWAY_ID } from "../model/gateway-id"
 
 const copy: Record<WorkspaceFailureReason, string> = {
   unavailable: "Nessa couldn’t confirm this just now.",
@@ -75,6 +76,12 @@ export function readFailureCopy(
  * `setupFailed` when its cloud machine did not start, else the gateway's
  * code where it names one a person can act on, else the reason.
  */
+export const offersModelKeys = (
+  code: string | undefined,
+  gatewayId: string,
+  teams: boolean,
+): boolean => teams && code === "model_account_missing" && gatewayId === LOCAL_GATEWAY_ID
+
 /** Whether a message that did not go may be sent again from its row. */
 export const resendable = (code: string | undefined): boolean =>
   code !== "steering_unconfirmed"
