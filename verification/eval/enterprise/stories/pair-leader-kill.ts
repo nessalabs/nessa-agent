@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { lastMessage, leader, processOf, standingBy } from "../pair-leader.ts"
+import { lastMessage, leader, processOf, sentPrompt, standingBy } from "../pair-leader.ts"
+
+const HOLD_MS = 15_000
 
 export default story(
   {
@@ -15,7 +17,7 @@ export default story(
     await agents.codex.queueTurn({
       steps: [
         { do: "text", chunks: ["working"] },
-        { do: "pause", ms: 600_000 },
+        { do: "pause", ms: HOLD_MS },
         { do: "end" },
       ],
     })
@@ -46,5 +48,13 @@ export default story(
     )
     assert.equal(carried?.retried, true, "the carried turn is marked retried")
     assert.equal(carried?.userText, "carry this turn on")
+    const resent = (await agents.codex.frames())
+      .flatMap((frame) => sentPrompt(frame.frame))
+      .at(-1)
+    assert.match(
+      resent ?? "",
+      /^\[Nessa restarted before this message reached you[^\n]*\]\n\ncarry this turn on$/,
+      "the next leader's agent was asked the cut-off turn again, told it was resent",
+    )
   },
 )

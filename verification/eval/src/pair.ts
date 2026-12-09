@@ -239,7 +239,8 @@ function pairRecords(primary: string, replicas: readonly ReplicaLog[]): RecordSo
     async rows(record) {
       if (record === "gateway.health") return health.rows(record)
       if (record !== "pair.replicas") return []
-      return replicas.map((replica) => {
+      const serving = await Promise.all(replicas.map((replica) => answers(replica.url)))
+      return replicas.map((replica, index) => {
         const log = readLog(replica.logFile)
         return {
           record,
@@ -249,11 +250,26 @@ function pairRecords(primary: string, replicas: readonly ReplicaLog[]): RecordSo
             url: replica.url,
             role: replicaRole(log),
             epoch: replicaEpoch(log),
+            serving: serving[index],
             ...(replica.storePort === undefined ? {} : { storePort: replica.storePort }),
           },
         }
       })
     },
+  }
+}
+
+const SERVING_LOOK_MS = 1_000
+
+async function answers(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${url}/health`, {
+      signal: AbortSignal.timeout(SERVING_LOOK_MS),
+    })
+    await response.body?.cancel()
+    return response.ok
+  } catch {
+    return false
   }
 }
 

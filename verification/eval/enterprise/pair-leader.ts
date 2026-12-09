@@ -6,6 +6,7 @@ export type Replica = {
   readonly slot: string
   readonly role: string
   readonly epoch: number | null
+  readonly serving: boolean
 }
 
 const replicas = async (world: World) =>
@@ -21,7 +22,7 @@ export async function leader(
   const read = await waitFor(
     () => replicas(world),
     (now) => {
-      const leading = now.filter((each) => each.role === "leader")
+      const leading = now.filter((each) => each.role === "leader" && each.serving)
       if (leading.length !== 1 || leading[0].epoch === null) return false
       return (
         after === undefined ||
@@ -33,7 +34,7 @@ export async function leader(
       ? "one replica to lead at a known epoch"
       : `the other replica to lead above epoch ${after.epoch}`,
   )
-  const found = read.find((each) => each.role === "leader")
+  const found = read.find((each) => each.role === "leader" && each.serving)
   assert.ok(found)
   return found
 }
@@ -41,7 +42,8 @@ export async function leader(
 export async function standingBy(world: World, abort: AbortSignal, slot: string) {
   await waitFor(
     () => replicas(world),
-    (now) => now.some((each) => each.slot === slot && each.role === "standby"),
+    (now) =>
+      now.some((each) => each.slot === slot && each.role === "standby" && each.serving),
     abort,
     `replica ${slot} to stand by`,
   )
@@ -50,3 +52,31 @@ export async function standingBy(world: World, abort: AbortSignal, slot: string)
 export async function lastMessage(client: PersonClient, conversationId: string) {
   return (await client.conversation.read(conversationId)).messages.at(-1)
 }
+
+export function sentPrompt(frame: unknown): string[] {
+  if (typeof frame !== "object" || frame === null) return []
+  const call = frame as { method?: unknown; params?: { prompt?: unknown } }
+  if (call.method !== "session/prompt" || !Array.isArray(call.params?.prompt)) return []
+  return call.params.prompt.flatMap((part: unknown) =>
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: unknown }).type === "text" &&
+    typeof (part as { text?: unknown }).text === "string"
+      ? [(part as { text: string }).text]
+      : [],
+  )
+}
+
+export async function stopped(world: World, abort: AbortSignal, slot: string) {
+  await waitFor(
+    () => replicas(world),
+    (now) =>
+      now.some((each) => each.slot === slot && each.role === "stopping" && !each.serving),
+    abort,
+    `replica ${slot} to say it stops and stop serving`,
+  )
+}
+
+export const holdTurn = (ms: number) => ({
+  steps: [{ do: "text", chunks: ["working"] }, { do: "pause", ms }, { do: "end" }],
+})
