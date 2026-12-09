@@ -1420,10 +1420,27 @@ async fn spec_nchook_003_lifecycle_stream_idleness_audit_rollback_and_schema_bou
         .fail_delivery_audit
         .store(false, Ordering::SeqCst);
     wait_until(|| harness.server.acked_seqs().contains(&ctrl_dead_seq)).await;
+
+    let slash_dead_seq = harness.server.enqueue_with_key(
+        "whk_bad/path",
+        &hook2_pk,
+        compute_key_id(&hook2_pk),
+        1_750_000_201,
+        &SealedRequestEnvelope {
+            method: "POST".into(),
+            path: "/hooks/whk_bad".into(),
+            headers: vec![],
+            body: b"{}".to_vec(),
+        },
+    );
+    wait_until(|| harness.server.acked_seqs().contains(&slash_dead_seq)).await;
     let dls = harness.webhooks.dead_letters().await.unwrap();
-    assert!(dls
-        .iter()
-        .any(|d| d.hook_id() == "whk_invalid" && d.reason() == DeadLetterReason::UnknownHook));
+    assert_eq!(
+        dls.iter()
+            .filter(|d| d.hook_id() == "whk_invalid" && d.reason() == DeadLetterReason::UnknownHook)
+            .count(),
+        2
+    );
 
     harness.connections.disconnect(caller()).await.unwrap();
     wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Idle).await;

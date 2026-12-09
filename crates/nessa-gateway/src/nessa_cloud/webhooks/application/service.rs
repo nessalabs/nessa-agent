@@ -15,7 +15,7 @@ use crate::nessa_cloud::domain::{VerifiedCloudConnection, MAX_EXPIRES_AT_SECONDS
 use crate::nessa_cloud::webhooks::domain::{
     DeadLetterEntry, DeadLetterReason, HookCreator, HookId, HookLabel, HookProblem, HookProvider,
     HookRecord, HooksStateSnapshot, HooksStreamState, InboxKeyRing, QuotaSummary, TurnBudget,
-    HOOK_MAX_WAKE_DRAIN, MAX_CLOUD_HOOKS, MAX_HOOK_ID_BYTES,
+    HOOK_MAX_WAKE_DRAIN, MAX_CLOUD_HOOKS,
 };
 
 use super::ports::{
@@ -78,6 +78,9 @@ impl ActiveHooksOwner {
 }
 
 struct WorkerState {
+    active_id: Option<u64>,
+    next_id: u64,
+    wake_epoch: u64,
     stream_state: HooksStreamState,
     task: Option<tokio::task::AbortHandle>,
 }
@@ -153,6 +156,9 @@ impl NessaCloudWebhooks {
             clock,
             changes: Arc::new(tokio::sync::Mutex::new(())),
             worker: Arc::new(StdMutex::new(WorkerState {
+                active_id: None,
+                next_id: 0,
+                wake_epoch: 0,
                 stream_state: HooksStreamState::Idle,
                 task: None,
             })),
@@ -455,6 +461,26 @@ impl NessaCloudWebhooks {
             .await
             .map_err(|_| WebhooksError::AuditUnavailable)?;
 
+        if let Err(err) = self.verify_same_owner(&owner).await {
+            let cause = if err == WebhooksError::VaultLocked {
+                "vault_locked"
+            } else {
+                "not_connected"
+            };
+            let _ = self
+                .audit
+                .record(&CloudAuditRecord {
+                    operation_id,
+                    caller,
+                    event: CloudAuditEvent::HookRevokeFailed {
+                        hook_id: hook_id.as_str().to_owned(),
+                        cause,
+                    },
+                })
+                .await;
+            return Err(err);
+        }
+
         if let Err(control_err) = self
             .control
             .revoke_hook(connection.hooks_url(), &hook_id)
@@ -589,6 +615,7 @@ impl NessaCloudWebhooks {
 
     pub fn stop_worker(&self) {
         let mut guard = lock_worker(&self.worker);
+        guard.active_id = None;
         if let Some(handle) = guard.task.take() {
             handle.abort();
         }
@@ -597,18 +624,54 @@ impl NessaCloudWebhooks {
 
     pub fn ensure_worker_running(self: &Arc<Self>) {
         let mut guard = lock_worker(&self.worker);
-        if let Some(ref handle) = guard.task {
-            if !handle.is_finished() {
-                self.wake.notify_one();
-                return;
+        guard.wake_epoch = guard.wake_epoch.wrapping_add(1);
+        if guard.active_id.is_some() {
+            if let Some(ref handle) = guard.task {
+                if !handle.is_finished() {
+                    self.wake.notify_one();
+                    return;
+                }
             }
         }
+        guard.next_id = guard.next_id.wrapping_add(1);
+        let worker_id = guard.next_id;
+        guard.active_id = Some(worker_id);
         guard.stream_state = HooksStreamState::Connecting;
         let this = Arc::clone(self);
         let joined = tokio::spawn(async move {
-            this.run_stream_supervisor().await;
+            this.run_stream_supervisor(worker_id).await;
         });
         guard.task = Some(joined.abort_handle());
+    }
+
+    fn snapshot_wake_epoch(&self, worker_id: u64) -> Option<u64> {
+        let guard = lock_worker(&self.worker);
+        if guard.active_id == Some(worker_id) {
+            Some(guard.wake_epoch)
+        } else {
+            None
+        }
+    }
+
+    fn try_retire_idle(&self, worker_id: u64, checked_epoch: u64) -> bool {
+        let mut guard = lock_worker(&self.worker);
+        if guard.active_id != Some(worker_id) {
+            return true;
+        }
+        if guard.wake_epoch != checked_epoch {
+            return false;
+        }
+        guard.active_id = None;
+        guard.stream_state = HooksStreamState::Idle;
+        guard.task = None;
+        true
+    }
+
+    fn set_owned_worker_state(&self, worker_id: u64, next: HooksStreamState) {
+        let mut guard = lock_worker(&self.worker);
+        if guard.active_id == Some(worker_id) {
+            guard.stream_state = next;
+        }
     }
 
     async fn verify_same_owner(
@@ -720,18 +783,21 @@ impl NessaCloudWebhooks {
             .await;
     }
 
-    async fn run_stream_supervisor(self: Arc<Self>) {
+    async fn run_stream_supervisor(self: Arc<Self>, worker_id: u64) {
         let mut backoff = self.backoff_initial;
         loop {
-            let Some((active_owner, connection, after_seq)) = self.stream_prerequisite().await
-            else {
-                let mut guard = lock_worker(&self.worker);
-                guard.stream_state = HooksStreamState::Idle;
-                guard.task = None;
+            let Some(checked_epoch) = self.snapshot_wake_epoch(worker_id) else {
                 return;
             };
+            let Some((active_owner, connection, after_seq)) = self.stream_prerequisite().await
+            else {
+                if self.try_retire_idle(worker_id, checked_epoch) {
+                    return;
+                }
+                continue;
+            };
 
-            set_worker_state(&self.worker, HooksStreamState::Connecting);
+            self.set_owned_worker_state(worker_id, HooksStreamState::Connecting);
             let connect_attempt = tokio::select! {
                 outcome = self.connector.connect(connection.hooks_url(), after_seq) => Some(outcome),
                 () = self.wake.notified() => None,
@@ -739,6 +805,9 @@ impl NessaCloudWebhooks {
             let mut stream = match connect_attempt {
                 None => continue,
                 Some(Ok(stream)) => {
+                    let Some(post_connect_epoch) = self.snapshot_wake_epoch(worker_id) else {
+                        return;
+                    };
                     match self.stream_prerequisite().await {
                         Some((now_owner, _, _)) if now_owner == active_owner => {}
                         Some(_) => {
@@ -746,24 +815,27 @@ impl NessaCloudWebhooks {
                             continue;
                         }
                         None => {
-                            let mut guard = lock_worker(&self.worker);
-                            guard.stream_state = HooksStreamState::Idle;
-                            guard.task = None;
-                            return;
+                            if self.try_retire_idle(worker_id, post_connect_epoch) {
+                                return;
+                            }
+                            continue;
                         }
                     }
                     backoff = self.backoff_initial;
-                    set_worker_state(&self.worker, HooksStreamState::Live);
+                    self.set_owned_worker_state(worker_id, HooksStreamState::Live);
                     stream
                 }
                 Some(Err(_)) => {
-                    if self.stream_prerequisite().await.is_none() {
-                        let mut guard = lock_worker(&self.worker);
-                        guard.stream_state = HooksStreamState::Idle;
-                        guard.task = None;
+                    let Some(err_epoch) = self.snapshot_wake_epoch(worker_id) else {
                         return;
+                    };
+                    if self.stream_prerequisite().await.is_none() {
+                        if self.try_retire_idle(worker_id, err_epoch) {
+                            return;
+                        }
+                        continue;
                     }
-                    set_worker_state(&self.worker, HooksStreamState::Reconnecting);
+                    self.set_owned_worker_state(worker_id, HooksStreamState::Reconnecting);
                     tokio::select! {
                         () = nessa_timer::clock::sleep(backoff) => {}
                         () = self.wake.notified() => {}
@@ -776,7 +848,9 @@ impl NessaCloudWebhooks {
             let mut acked_window = BTreeSet::new();
             let mut wake_drained = 0usize;
             loop {
-                if self.access.generation() != Some(active_owner.generation) {
+                if self.snapshot_wake_epoch(worker_id).is_none()
+                    || self.access.generation() != Some(active_owner.generation)
+                {
                     break;
                 }
                 let delivery = tokio::select! {
@@ -785,12 +859,15 @@ impl NessaCloudWebhooks {
                         Err(_) => break,
                     },
                     () = self.wake.notified() => {
+                        let Some(wake_epoch) = self.snapshot_wake_epoch(worker_id) else {
+                            return;
+                        };
                         match self.stream_prerequisite().await {
                             None => {
-                                let mut guard = lock_worker(&self.worker);
-                                guard.stream_state = HooksStreamState::Idle;
-                                guard.task = None;
-                                return;
+                                if self.try_retire_idle(worker_id, wake_epoch) {
+                                    return;
+                                }
+                                break;
                             }
                             Some((now_owner, _, _)) if now_owner != active_owner => {
                                 backoff = self.backoff_initial;
@@ -821,12 +898,15 @@ impl NessaCloudWebhooks {
                 }
             }
 
+            let Some(end_epoch) = self.snapshot_wake_epoch(worker_id) else {
+                return;
+            };
             match self.stream_prerequisite().await {
                 None => {
-                    let mut guard = lock_worker(&self.worker);
-                    guard.stream_state = HooksStreamState::Idle;
-                    guard.task = None;
-                    return;
+                    if self.try_retire_idle(worker_id, end_epoch) {
+                        return;
+                    }
+                    continue;
                 }
                 Some((now_owner, _, _)) if now_owner != active_owner => {
                     backoff = self.backoff_initial;
@@ -834,7 +914,7 @@ impl NessaCloudWebhooks {
                 }
                 Some(_) => {}
             }
-            set_worker_state(&self.worker, HooksStreamState::Reconnecting);
+            self.set_owned_worker_state(worker_id, HooksStreamState::Reconnecting);
             tokio::select! {
                 () = nessa_timer::clock::sleep(backoff) => {}
                 () = self.wake.notified() => {}
@@ -1122,14 +1202,9 @@ impl NessaCloudWebhooks {
         let safe_seq = delivery.seq.clamp(1, MAX_EXPIRES_AT_SECONDS);
         let safe_received_at = delivery.received_at_seconds.min(MAX_EXPIRES_AT_SECONDS);
         let entry_id = format!("dl_{safe_seq}");
-        let safe_hook_id = if delivery.hook_id.is_empty()
-            || delivery.hook_id.len() > MAX_HOOK_ID_BYTES
-            || delivery.hook_id.chars().any(char::is_control)
-        {
-            "whk_invalid".to_owned()
-        } else {
-            delivery.hook_id.clone()
-        };
+        let safe_hook_id = HookId::new(delivery.hook_id.clone())
+            .map(|id| id.as_str().to_owned())
+            .unwrap_or_else(|_| "whk_invalid".to_owned());
         if self
             .audit
             .record(&CloudAuditRecord {
@@ -1198,8 +1273,12 @@ fn advance_contiguous_cursor(
         return;
     }
     acked_window.insert(seq);
-    while acked_window.remove(&(state.after_seq + 1)) {
-        state.after_seq += 1;
+    while let Some(next) = state.after_seq.checked_add(1) {
+        if acked_window.remove(&next) {
+            state.after_seq = next;
+        } else {
+            break;
+        }
     }
     while acked_window.len() > 512 {
         let Some(&lowest) = acked_window.iter().next() else {
@@ -1209,8 +1288,12 @@ fn advance_contiguous_cursor(
         if lowest > state.after_seq {
             state.after_seq = lowest;
         }
-        while acked_window.remove(&(state.after_seq + 1)) {
-            state.after_seq += 1;
+        while let Some(next) = state.after_seq.checked_add(1) {
+            if acked_window.remove(&next) {
+                state.after_seq = next;
+            } else {
+                break;
+            }
         }
     }
 }
@@ -1252,10 +1335,6 @@ fn lock_worker(mutex: &StdMutex<WorkerState>) -> std::sync::MutexGuard<'_, Worke
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-fn set_worker_state(mutex: &StdMutex<WorkerState>, next: HooksStreamState) {
-    lock_worker(mutex).stream_state = next;
 }
 
 fn random_id(byte_len: usize) -> Result<String, ()> {

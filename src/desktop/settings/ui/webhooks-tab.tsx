@@ -308,10 +308,13 @@ export function WebhooksTab() {
 
   const handleRevoke = (hookId: string) =>
     act(async (active, isCurrent) => {
-      const listed = await active.revoke(hookId)
-      if (!isCurrent()) return
-      setListResult(listed)
-      setConfirmRevoke(undefined)
+      try {
+        const listed = await active.revoke(hookId)
+        if (!isCurrent()) return
+        setListResult(listed)
+      } finally {
+        if (isCurrent()) setConfirmRevoke(undefined)
+      }
     }, "Could not revoke webhook. Try again.")
 
   const handleDismissDeadLetter = (id: string) =>

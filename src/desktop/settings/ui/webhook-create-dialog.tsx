@@ -65,6 +65,7 @@ export function WebhookCreateDialog({
   const wasOpenRef = useRef(false)
   const mountedRef = useRef(true)
   const openSessionRef = useRef(0)
+  const copyAttemptRef = useRef(0)
 
   const [label, setLabel] = useState("")
   const [provider, setProvider] = useState<NessaCloudHookProvider>(
@@ -143,9 +144,14 @@ export function WebhookCreateDialog({
 
   const copyField = async (which: "url" | "secret", value: string) => {
     const startedSession = openSessionRef.current
+    const startedCopy = ++copyAttemptRef.current
     try {
       await onCopy(value)
-      if (mountedRef.current && openSessionRef.current === startedSession) {
+      if (
+        mountedRef.current &&
+        openSessionRef.current === startedSession &&
+        copyAttemptRef.current === startedCopy
+      ) {
         setCopiedField(which)
       }
     } catch {

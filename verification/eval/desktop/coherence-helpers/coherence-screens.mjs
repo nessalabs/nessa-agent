@@ -256,7 +256,7 @@ export const screens = [
         for (const group of document.querySelectorAll(
           '[data-setting="webhooks"] .settings-group',
         )) {
-          const title = group.querySelector(".settings-group-title")
+          const title = group.querySelector('[data-slot="settings-group-title"]')
           const rowLabel = group.querySelector('[data-slot="settings-row-label"]')
           const hasLeading = group.querySelector(
             ".settings-row-leading, .settings-row-icon",

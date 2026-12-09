@@ -496,4 +496,77 @@ describe("WebhooksTab", () => {
     expect(host.textContent).not.toContain("Stale hook")
     expect(document.querySelector('[data-webhooks="created-secret"]')).toBeNull()
   })
+
+  it("closes revoke confirmation dialog and surfaces refusal text when revoke fails", async () => {
+    const existing: NessaCloudHookSummary = {
+      hookId: "whk_fail_revoke",
+      label: "Fail revoke hook",
+      provider: NessaCloudHookProvider.Github,
+      conversationId: CONVERSATION_ID,
+      url: "https://eu1.hooks.nessalabs.ai/hooks/whk_fail_revoke",
+      createdAt: 1_750_000_000,
+      deliveredCount: 1,
+    }
+    const webhooksGateway: NessaCloudWebhooksGateway = {
+      list: async () => ({
+        state: "connected",
+        streamState: NessaCloudHooksStreamState.Live,
+        hooks: [existing],
+      }),
+      create: vi.fn(),
+      revoke: async () => {
+        throw new NessaCloudHooksError(
+          new NessaRpcError("nessa_cloud_upstream_unavailable", "down"),
+        )
+      },
+      quota: async () => ({
+        tier: NessaCloudTier.Free,
+        dailyIngestUsed: 0,
+        dailyIngestLimit: 1000,
+        dailyEgressUsedBytes: 0,
+        dailyEgressLimitBytes: 52_428_800,
+        queuedEvents: 0,
+        queuedEventsLimit: 250,
+        queuedBytes: 0,
+        queuedBytesLimit: 10_485_760,
+      }),
+      deadLetters: async () => ({ items: [] }),
+      dismissDeadLetter: vi.fn(),
+    }
+
+    await act(async () =>
+      root.render(
+        <ClipboardProvider write={async () => {}}>
+          <NessaCloudProvider gateway={cloudDisconnected}>
+            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+              <WebhooksTab />
+            </NessaCloudWebhooksProvider>
+          </NessaCloudProvider>
+        </ClipboardProvider>,
+      ),
+    )
+
+    const more = document.querySelector<HTMLButtonElement>(
+      '[data-webhooks="more-whk_fail_revoke"]',
+    )
+    await act(async () => more?.focus())
+    await act(async () => {
+      more?.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+      )
+    })
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>('[data-webhooks="revoke-whk_fail_revoke"]')
+        ?.click()
+    })
+    expect(document.querySelector('[data-webhooks="revoke-dialog"]')).not.toBeNull()
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-webhooks="confirm-revoke"]')
+        ?.click()
+    })
+    expect(document.querySelector('[data-webhooks="revoke-dialog"]')).toBeNull()
+    expect(host.textContent).toContain("webhook service could not be reached")
+  })
 })
