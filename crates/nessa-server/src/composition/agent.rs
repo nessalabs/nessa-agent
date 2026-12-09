@@ -862,6 +862,7 @@ pub(super) fn providers(
 
 /// What a keyed launch signs in with: its credential variables, and the
 /// agent's own login folder when it runs on that login instead.
+#[cfg(unix)]
 pub(super) struct KeyedLaunchSignIn {
     pub(super) environment: BTreeMap<OsString, OsString>,
     pub(super) sign_in_folder: Option<PathBuf>,

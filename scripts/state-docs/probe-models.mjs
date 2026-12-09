@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Negative controls run in memory through the same canonical checker as normal
 // checks. They never edit a model/page or save deliberately broken evidence.
+import { availableParallelism } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { probes as desktop } from "./probes/desktop.mjs"
@@ -228,23 +229,92 @@ const probes = [
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
 ]
-async function main() {
-  const install = process.argv.includes("--install")
-  const args = process.argv.slice(2).filter((arg) => arg !== "--install")
+const USAGE =
+  "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"
+
+export function defaultConcurrency(parallelism = availableParallelism()) {
+  return Math.max(1, Math.min(4, parallelism))
+}
+
+export function parseProbeArgs(argv, fallbackJobs = defaultConcurrency()) {
+  let install = false
+  let registered = false
+  let jobs
+  const requested = new Set()
   const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
-  const registered = args.length === 1 && args[0] === "--registered"
-  const requested = registered
-    ? new Set(probes.map((probe) => probe.document))
-    : new Set(args.flatMap((arg) => arg.match(selectPage)?.[1] ?? []))
-  if (!registered && requested.size !== args.length) {
+  const positiveInt = /^[1-9]\d*$/
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === "--install") {
+      if (install) return null
+      install = true
+      continue
+    }
+    if (arg === "--registered") {
+      if (registered) return null
+      registered = true
+      continue
+    }
+    if (arg === "--jobs") {
+      if (jobs !== undefined || i + 1 >= argv.length) return null
+      const next = argv[i + 1]
+      if (!positiveInt.test(next)) return null
+      jobs = Number(next)
+      i += 1
+      continue
+    }
+    if (arg.startsWith("--jobs=")) {
+      const value = arg.slice("--jobs=".length)
+      if (jobs !== undefined || !positiveInt.test(value)) return null
+      jobs = Number(value)
+      continue
+    }
+    const match = arg.match(selectPage)
+    if (!match || requested.has(match[1])) return null
+    requested.add(match[1])
+  }
+  if (registered && requested.size > 0) return null
+  return {
+    install,
+    registered,
+    jobs: jobs ?? fallbackJobs,
+    requested,
+  }
+}
+
+export async function runBounded(items, limit, signal, work) {
+  if (items.length === 0) return []
+  const workers = Math.max(1, Math.min(limit, items.length))
+  const slots = new Array(items.length)
+  const completed = new Array(items.length).fill(false)
+  let next = 0
+  const worker = async () => {
+    while (!signal.aborted) {
+      const index = next
+      next += 1
+      if (index >= items.length) return
+      slots[index] = await work(items[index], index)
+      completed[index] = true
+    }
+  }
+  await Promise.all(Array.from({ length: workers }, worker))
+  return slots.filter((_, index) => completed[index])
+}
+
+async function main() {
+  const parsed = parseProbeArgs(process.argv.slice(2))
+  if (!parsed) {
     process.exitCode = 2
     return {
       ok: false,
       error: "invalid-arguments",
-      usage:
-        "node scripts/state-docs/probe-models.mjs [--install] [--registered | --page=<id>...]",
+      usage: USAGE,
     }
   }
+  const { install, registered, jobs } = parsed
+  const requested = registered
+    ? new Set(probes.map((probe) => probe.document))
+    : parsed.requested
   if (!process.env.NESSA_DOCS_ROOT) {
     process.exitCode = 2
     return {
@@ -302,7 +372,6 @@ async function main() {
     process.exitCode = 2
     return { ok: false, checker: status }
   }
-  const results = []
   try {
     const service = createModelCheckService({
       files,
@@ -312,7 +381,6 @@ async function main() {
       install: (signal) => checker.install(signal),
     })
     const inputs = new Map()
-    const baselines = []
     for (const [id, page] of models) {
       const model = page.summary.model
       const boundary = join(root, "docs/state")
@@ -332,29 +400,48 @@ async function main() {
       })
     }
     // A negative control is meaningful only if the same unmodified bytes pass.
-    for (const [id, input] of inputs) {
-      const run = await service.checkText(input, abort.signal)
-      baselines.push({
-        document: id,
-        state: run.state,
-        states: run.result?.states,
-        modelDigest: run.result?.modelDigest,
-        held: run.result?.held,
-      })
-      if (run.state !== "passed") {
-        process.exitCode = run.state === "broke" ? 1 : 2
-        return {
-          ok: false,
-          error: "baseline-did-not-pass",
-          baselines,
-          message: run.message,
-        }
+    const baselineAbort = new AbortController()
+    const onParentAbort = () => baselineAbort.abort()
+    abort.signal.addEventListener("abort", onParentAbort, { once: true })
+    let baselineRuns
+    try {
+      baselineRuns = await runBounded(
+        [...inputs.entries()],
+        jobs,
+        baselineAbort.signal,
+        async ([id, input]) => {
+          const run = await service.checkText(input, baselineAbort.signal)
+          if (run.state === "passed") {
+            process.stderr.write(`baseline ${id}: passed\n`)
+          } else {
+            baselineAbort.abort()
+          }
+          return {
+            document: id,
+            state: run.state,
+            states: run.result?.states,
+            modelDigest: run.result?.modelDigest,
+            held: run.result?.held,
+            message: run.message,
+          }
+        },
+      )
+    } finally {
+      abort.signal.removeEventListener("abort", onParentAbort)
+    }
+    const baselines = baselineRuns.map(({ message: _message, ...entry }) => entry)
+    const failedBaseline = baselineRuns.find((entry) => entry.state !== "passed")
+    if (failedBaseline || baselineRuns.length !== inputs.size) {
+      process.exitCode = failedBaseline?.state === "broke" ? 1 : 2
+      return {
+        ok: false,
+        error: "baseline-did-not-pass",
+        baselines,
+        message: failedBaseline?.message ?? "Baseline checks were interrupted",
       }
-      process.stderr.write(`baseline ${id}: passed\n`)
     }
     const selected = probes.filter((probe) => models.has(probe.document))
-    for (const probe of selected) {
-      if (abort.signal.aborted) break
+    const results = await runBounded(selected, jobs, abort.signal, async (probe) => {
       let result
       try {
         const input = inputs.get(probe.document)
@@ -388,11 +475,11 @@ async function main() {
           message: error instanceof Error ? error.message : String(error),
         }
       }
-      results.push(result)
       process.stderr.write(
         `${result.ok ? "caught" : "FAIL"} ${probe.document}: ${probe.name}\n`,
       )
-    }
+      return result
+    })
     const ok = results.length === selected.length && results.every((result) => result.ok)
     process.exitCode = ok ? 0 : abort.signal.aborted ? 2 : 1
     return {
@@ -410,11 +497,15 @@ async function main() {
     process.removeListener("SIGTERM", cancel)
   }
 }
-try {
-  process.stdout.write(`${JSON.stringify(await main())}\n`)
-} catch (error) {
-  process.exitCode = 2
-  process.stdout.write(
-    `${JSON.stringify({ ok: false, error: "probe-unavailable", message: error instanceof Error ? error.message : String(error) })}\n`,
-  )
+
+const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
+if (invoked) {
+  try {
+    process.stdout.write(`${JSON.stringify(await main())}\n`)
+  } catch (error) {
+    process.exitCode = 2
+    process.stdout.write(
+      `${JSON.stringify({ ok: false, error: "probe-unavailable", message: error instanceof Error ? error.message : String(error) })}\n`,
+    )
+  }
 }
