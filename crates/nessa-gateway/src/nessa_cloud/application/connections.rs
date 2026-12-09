@@ -117,8 +117,8 @@ impl NessaCloudConnections {
     pub async fn status(&self) -> Result<CloudStatusView, CloudError> {
         let admitted_generation = self.access.generation();
         let _guard = self.changes.lock().await;
+        self.retire_stale_attempt(self.access.generation()).await;
         let current_generation = self.access.generation();
-        self.retire_stale_attempt(current_generation).await;
         let Some(admitted) = admitted_generation else {
             return Ok(CloudStatusView::Locked);
         };
@@ -133,9 +133,8 @@ impl NessaCloudConnections {
     ) -> Result<Option<(u64, VerifiedCloudConnection)>, CloudError> {
         let admitted_generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        let current_generation = self.access.generation();
-        self.retire_stale_attempt(current_generation).await;
-        if current_generation != Some(admitted_generation) {
+        self.retire_stale_attempt(self.access.generation()).await;
+        if self.access.generation() != Some(admitted_generation) {
             return Err(CloudError::VaultLocked);
         }
         let loaded = self
@@ -153,9 +152,8 @@ impl NessaCloudConnections {
     ) -> Result<CloudStatusView, CloudError> {
         let generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        let current_generation = self.access.generation();
-        self.retire_stale_attempt(current_generation).await;
-        if current_generation != Some(generation) {
+        self.retire_stale_attempt(self.access.generation()).await;
+        if self.access.generation() != Some(generation) {
             return Err(CloudError::VaultLocked);
         }
 
@@ -300,9 +298,8 @@ impl NessaCloudConnections {
     pub async fn cancel_sign_in(&self, caller: CloudCaller) -> Result<CloudStatusView, CloudError> {
         let admitted_generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        let current_generation = self.access.generation();
-        self.retire_stale_attempt(current_generation).await;
-        if current_generation != Some(admitted_generation) {
+        self.retire_stale_attempt(self.access.generation()).await;
+        if self.access.generation() != Some(admitted_generation) {
             return Err(CloudError::VaultLocked);
         }
 
@@ -328,9 +325,8 @@ impl NessaCloudConnections {
     pub async fn disconnect(&self, caller: CloudCaller) -> Result<CloudStatusView, CloudError> {
         let generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
         let _guard = self.changes.lock().await;
-        let current_generation = self.access.generation();
-        self.retire_stale_attempt(current_generation).await;
-        if current_generation != Some(generation) {
+        self.retire_stale_attempt(self.access.generation()).await;
+        if self.access.generation() != Some(generation) {
             return Err(CloudError::VaultLocked);
         }
 

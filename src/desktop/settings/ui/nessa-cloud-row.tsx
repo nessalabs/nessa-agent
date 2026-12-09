@@ -39,9 +39,11 @@ export function useNessaCloudConnection(
   const ensure = useVaultUnlock()
   const settled = useVaultSettled()
   const reads = useRef(0)
+  const actions = useRef(0)
   const acting = useRef(false)
   const reading = useRef(false)
   const mounted = useRef(true)
+  const prevGatewayRef = useRef(gateway)
   const activeGatewayRef = useRef(gateway)
   activeGatewayRef.current = gateway
   const readNow = useRef<() => void>(() => undefined)
@@ -62,6 +64,19 @@ export function useNessaCloudConnection(
       mounted.current = false
     }
   }, [])
+
+  useEffect(() => {
+    if (prevGatewayRef.current === gateway) return
+    prevGatewayRef.current = gateway
+    actions.current += 1
+    acting.current = false
+    reading.current = false
+    setBusy(false)
+    setStatus(undefined)
+    setError("")
+    setReadFailed(false)
+    setDialogOpen(false)
+  }, [gateway])
 
   useEffect(() => {
     if (!gateway) {
@@ -139,22 +154,38 @@ export function useNessaCloudConnection(
   ) => {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
+    const actionId = ++actions.current
     acting.current = true
+    reading.current = false
     reads.current += 1
     setBusy(true)
     setError("")
     try {
       if (!(await ensure())) return
-      if (!mounted.current || activeGatewayRef.current !== startedGateway) return
+      if (
+        !mounted.current ||
+        activeGatewayRef.current !== startedGateway ||
+        actionId !== actions.current
+      ) {
+        return
+      }
       await work(startedGateway)
     } catch (cause) {
-      if (!mounted.current || activeGatewayRef.current !== startedGateway) return
+      if (
+        !mounted.current ||
+        activeGatewayRef.current !== startedGateway ||
+        actionId !== actions.current
+      ) {
+        return
+      }
       const refusal = cause instanceof NessaCloudAccountError ? cause.refusal : undefined
       setError(nessaCloudErrorText(refusal, fallbackError))
     } finally {
-      acting.current = false
-      if (mounted.current && activeGatewayRef.current === startedGateway) {
-        setBusy(false)
+      if (actionId === actions.current) {
+        acting.current = false
+        if (mounted.current && activeGatewayRef.current === startedGateway) {
+          setBusy(false)
+        }
       }
     }
   }

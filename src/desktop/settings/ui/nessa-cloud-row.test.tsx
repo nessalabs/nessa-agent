@@ -265,6 +265,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
   it("does not launch the browser if unmounted or if the gateway owner changes while signIn is in flight", async () => {
     let resolveFirst: ((status: NessaCloudStatus) => void) | undefined
     const opened: string[] = []
+    let secondReads = 0
     const firstGateway: NessaCloudGateway = {
       read: async () => ({ state: "disconnected" }),
       signIn: () =>
@@ -277,7 +278,10 @@ describe("NessaCloudRow and native sign-in modal", () => {
       pollMs: 2000,
     }
     const secondGateway: NessaCloudGateway = {
-      read: async () => ({ state: "disconnected" }),
+      read: async () => {
+        secondReads += 1
+        return { state: "disconnected" }
+      },
       signIn: async () => ({ state: "disconnected" }),
       cancelSignIn: async () => ({ state: "disconnected" }),
       disconnect: async () => ({ state: "disconnected" }),
@@ -306,6 +310,9 @@ describe("NessaCloudRow and native sign-in modal", () => {
         </NessaCloudProvider>,
       ),
     )
+    expect(secondReads).toBe(1)
+    expect(findButton('[data-nessa-cloud="sign-in"]')?.disabled).toBe(false)
+
     await act(async () => {
       resolveFirst?.({
         state: "disconnected",
@@ -317,5 +324,87 @@ describe("NessaCloudRow and native sign-in modal", () => {
       })
     })
     expect(opened).toEqual([])
+    expect(findButton('[data-nessa-cloud="sign-in"]')?.disabled).toBe(false)
+  })
+
+  it("keeps polling alive when an action supersedes an in-flight read", async () => {
+    vi.useFakeTimers()
+    let resolveSlowRead: ((status: NessaCloudStatus) => void) | undefined
+    let readCount = 0
+    const gateway: NessaCloudGateway = {
+      read: () => {
+        readCount += 1
+        if (readCount === 1) {
+          return Promise.resolve({ state: "disconnected" })
+        }
+        if (readCount === 2) {
+          return new Promise<NessaCloudStatus>((resolve) => {
+            resolveSlowRead = resolve
+          })
+        }
+        return Promise.resolve({
+          state: "connected",
+          account: {
+            userId: "user_after_overlap",
+            username: "octo",
+            tier: "pro",
+            expiresAt: 1_900_000_000,
+          },
+        })
+      },
+      signIn: async (provider) => ({
+        state: "disconnected",
+        signIn: {
+          state: "waiting",
+          url: enrollUrl(provider ?? "google"),
+          provider: provider ?? "google",
+        },
+      }),
+      cancelSignIn: async () => ({ state: "disconnected" }),
+      disconnect: async () => ({ state: "disconnected" }),
+      open: () => undefined,
+      pollMs: 2000,
+    }
+
+    await act(async () =>
+      root.render(
+        <NessaCloudProvider gateway={gateway}>
+          <NessaCloudRow />
+        </NessaCloudProvider>,
+      ),
+    )
+    await act(async () => {
+      findButton('[data-nessa-cloud="sign-in"]')?.click()
+    })
+    await act(async () => {
+      findButton('[data-nessa-cloud-provider="google"]')?.click()
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(readCount).toBe(2)
+
+    await act(async () => {
+      findButton('[data-nessa-cloud="switch-method"]')?.click()
+    })
+    await act(async () => {
+      resolveSlowRead?.({
+        state: "disconnected",
+        signIn: {
+          state: "waiting",
+          url: enrollUrl("google"),
+          provider: "google",
+        },
+      })
+    })
+    await act(async () => {
+      findButton('[data-nessa-cloud-provider="github"]')?.click()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(readCount).toBe(3)
+    expect(rowText()).toContain("Connected as octo · Pro")
   })
 })
