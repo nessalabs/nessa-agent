@@ -28,14 +28,18 @@ import {
 import { useWorkspaceSelector } from "./hooks"
 import { selectDraft, selectSession, selectTranscript } from "./selectors"
 
-export function useRememberedSession(sessionId: string): SessionSummary | undefined {
-  const live = useWorkspaceSelector((state) => selectSession(state, sessionId))
+function useLastRecord(sessionId: string) {
+  const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
   const draft = useWorkspaceSelector(
     (state) => selectDraft(state, sessionId) !== undefined,
   )
   const record = useRef<LastRecord<SessionSummary> | null>(null)
-  record.current = lastRecord(record.current, sessionId, { session: live, draft })
-  return rememberedSession(record.current, sessionId)
+  record.current = lastRecord(record.current, sessionId, { session, draft })
+  return { record: record.current, draft }
+}
+
+export function useRememberedSession(sessionId: string): SessionSummary | undefined {
+  return rememberedSession(useLastRecord(sessionId).record, sessionId)
 }
 
 export function useRememberedTranscript(sessionId: string): Transcript | undefined {
@@ -59,15 +63,10 @@ export function usePaneRecord(
   sessionId: string,
   liveSession: string,
 ): { session: SessionSummary | undefined; home: boolean } {
-  const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
-  const draft = useWorkspaceSelector(
-    (state) => selectDraft(state, sessionId) !== undefined,
-  )
-  const record = useRef<LastRecord<SessionSummary> | null>(null)
-  record.current = lastRecord(record.current, sessionId, { session, draft })
+  const { record, draft } = useLastRecord(sessionId)
   return {
-    session: rememberedSession(record.current, sessionId),
-    home: homeShown(record.current, sessionId, { draft, paneSession: liveSession }),
+    session: rememberedSession(record, sessionId),
+    home: homeShown(record, sessionId, { draft, paneSession: liveSession }),
   }
 }
 

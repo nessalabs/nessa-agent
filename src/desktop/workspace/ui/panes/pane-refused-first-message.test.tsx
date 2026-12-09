@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   discardUnsent,
   loadWorkspace,
@@ -12,7 +12,7 @@ import {
 } from "../../adapters/store/commands"
 import { paneFrame } from "../../../split-panes/testing"
 import { placements as placementsOf } from "../../../split-panes/model/pane-sizing"
-import { selectPanes } from "../../adapters/store/selectors"
+import { selectPanes, selectPaneSession } from "../../adapters/store/selectors"
 import { ClockProvider } from "../../../../clock"
 import { fakeSource, settle, testStore } from "../../testing"
 import { Pane } from "./pane"
@@ -54,7 +54,8 @@ it("shows only the home again once a refused first message is let go", async () 
   await settle()
   const panes = selectPanes(store.getState())
   const [placement] = panes ? placementsOf(panes.columns).panes : []
-  const draftId = Object.keys(store.getState().workspace.drafts)[0]
+  const draftId = selectPaneSession(store.getState(), placement.key) ?? ""
+  expect(store.getState().workspace.drafts[draftId]).toBeDefined()
   await act(async () =>
     root.render(
       <Provider store={store}>
@@ -64,7 +65,9 @@ it("shows only the home again once a refused first message is let go", async () 
       </Provider>,
     ),
   )
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+  await vi.waitFor(() =>
+    expect(host.querySelector(".workspace-pane-home")).not.toBeNull(),
+  )
   await act(async () => {
     store.dispatch(setComposerText({ sessionId: draftId, text: "Hey" }))
   })
