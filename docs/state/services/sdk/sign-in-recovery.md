@@ -104,5 +104,5 @@ read Claude's field, and let signing in retire the card. Each breaks its rule.
 - `verification/eval/turns/stories/agentsel-sign-in-card-then-try-again.ts`:
   checks expired-login and `-32000` refusals, one failure, no resume, and the
   sign-in card with Try again and follow-up retirement.
-- `verification/desktop/scripts/provider-sign-in.mjs`: the card's layout,
-  Sign in and Try again in the real transcript.
+- `verification/eval/turns/stories/agentsel-provider-sign-in-card-layout-and-retry.ts`:
+  the card's layout, Sign in and Try again in the real transcript.

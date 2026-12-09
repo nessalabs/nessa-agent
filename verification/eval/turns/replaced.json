@@ -635,6 +635,46 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/usage-limit.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-007",
+          "scenario": "usage-limit-card-layout-and-toggle",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/provider-sign-in.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-006",
+          "scenario": "provider-sign-in-card-layout-and-retry",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/scripted-scenarios.mjs",
+      "cases": [
+        {
+          "rule": "TURN-003",
+          "scenario": "scripted-permission-fail-and-cancel",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/smoke-conversation.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "conversation-lifecycle-and-attachments",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }

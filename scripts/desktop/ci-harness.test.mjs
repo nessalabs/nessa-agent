@@ -1204,7 +1204,6 @@ test("the stress check and its companion checks run on two runners with the same
   for (const check of [
     "pnpm test:e2e:scripted",
     "github-live-events.mjs",
-    "usage-limit.mjs",
     "drag.mjs",
     "--webhooks 3",
     "--voices 1",

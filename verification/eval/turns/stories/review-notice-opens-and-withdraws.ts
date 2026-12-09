@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { permissionTargets } from "@nessa/client"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import {
   answerReviewCard,
@@ -21,6 +20,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
+    const { permissionTargets } = await import("@nessa/client")
     const client = await people.owner.app()
     const codex = world.agent("codex")
 
