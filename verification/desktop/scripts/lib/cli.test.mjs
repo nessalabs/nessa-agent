@@ -301,26 +301,26 @@ describe("resultOfThrown", () => {
 })
 
 describe("run-all's sum", () => {
-  it("routes production Settings to its fixture preview owner", () => {
-    assert.equal(ownsPreview("settings-page", "prod"), true)
-    assert.equal(ownsPreview("settings-page", "dev"), false)
+  it("routes production fixtures to their fixture preview owner", () => {
+    assert.equal(ownsPreview("committed-transcript", "prod"), true)
+    assert.equal(ownsPreview("committed-transcript", "dev"), false)
     assert.equal(ownsPreview("smoke", "prod"), false)
     assert.deepEqual(
       argsForCheck(
-        "settings-page",
+        "committed-transcript",
         {},
         {
-          out: "settings.json",
+          out: "committed.json",
           page: undefined,
           sharesPage: false,
         },
       ),
-      ["--out", "settings.json", "--mode", "prod"],
+      ["--out", "committed.json", "--mode", "prod"],
     )
   })
-  it("keeps explicit Settings URLs externally owned and perf runs out of functional arguments", () => {
+  it("keeps explicit production fixture URLs externally owned and perf runs out of functional arguments", () => {
     const url = "http://127.0.0.1:9000/desktop.html"
-    for (const check of ["settings-page", "committed-transcript"])
+    for (const check of ["committed-transcript"])
       assert.deepEqual(
         argsForCheck(
           check,
@@ -436,7 +436,6 @@ describe("run-all's sum", () => {
       "local-tab-lifetimes",
       "lease-details",
       "app-review",
-      "gateway-states",
       "published-files",
       "transcript-notes",
       "transcript-unreadable",

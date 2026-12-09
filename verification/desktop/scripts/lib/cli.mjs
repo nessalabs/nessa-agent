@@ -155,7 +155,6 @@ export const devServerOnlyChecks = [
   "local-tab-lifetimes",
   "lease-details",
   "app-review",
-  "gateway-states",
   "published-files",
   "transcript-notes",
   "transcript-unreadable",
