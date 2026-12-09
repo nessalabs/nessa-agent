@@ -56,7 +56,11 @@ function keptKey(choice: AgentChoice): boolean {
 }
 
 function keptKeyOnly(choice: AgentChoice): boolean {
-  return keptKey(choice) && !choice.description.accountKinds.includes("folder")
+  return (
+    keptKey(choice) &&
+    !choice.description.ownSignIn &&
+    !choice.description.accountKinds.includes("folder")
+  )
 }
 
 /** A setup action never resends the message whose refusal opened this view. */
@@ -103,6 +107,7 @@ function SelectedSetup({
   const [loginAvailable, setLoginAvailable] = React.useState<boolean>()
   const [signingIn, setSigningIn] = React.useState(false)
   const [loginFailed, setLoginFailed] = React.useState(false)
+  const [closed, setClosed] = React.useState(false)
   const loginWorking = React.useRef(false)
   const generation = React.useRef(0)
   const revision = React.useRef(0)
@@ -143,6 +148,7 @@ function SelectedSetup({
   const retainedResult =
     downloads.outcome?.status === "failed" ||
     (downloads.outcome?.status === "installed" && downloads.outcome.cleanupPending)
+  if (closed) return null
   if (
     !recovery &&
     readiness !== "not-installed" &&
@@ -155,7 +161,10 @@ function SelectedSetup({
     return null
   const keyOnly = keptKeyOnly(choice)
   const keyAgent: ApiKeyAgent | undefined =
-    keyOnly || (keptKey(choice) && loginAvailable === false) ? agent : undefined
+    keyOnly ||
+    (keptKey(choice) && (choice.description.ownSignIn || loginAvailable === false))
+      ? agent
+      : undefined
   const primary =
     readiness === "not-installed" && offer && !offer.installed ? (
       <AgentActionButton
@@ -216,6 +225,9 @@ function SelectedSetup({
               }}
             >
               Retry
+            </AgentActionButton>
+            <AgentActionButton quiet onClick={() => setClosed(true)}>
+              Close
             </AgentActionButton>
           </>
         }

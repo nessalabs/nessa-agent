@@ -149,6 +149,7 @@ fn request(
         approval_mode: ApprovalMode::Ask,
         native_hooks: NativeHooksSwitch::off(),
         state_directory: root.join("claude"),
+        sign_in_folder: None,
         admission: None,
     }
 }

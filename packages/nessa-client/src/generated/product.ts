@@ -3248,6 +3248,8 @@ export interface AgentDescription {
   nativeHooks: boolean
   /** Whether a mock agent exists for it. */
   hasMock: boolean
+  /** Whether, when Nessa keeps no key for it, it runs on the login its terminal sign-in command makes. */
+  ownSignIn: boolean
   /** The command a person types in a terminal to sign the agent in. */
   terminalSignIn: string
   /** Whether its turns can fail on a usage limit it reports. */

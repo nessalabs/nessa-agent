@@ -35,6 +35,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             output_tokens: 4096,
             model_per_conversation: false,
             warm_up_at_start: true,
+            own_sign_in: false,
         }),
         remembers_rules: false,
         lease_login_variables: &[named("OPENCODE_API_KEY")],

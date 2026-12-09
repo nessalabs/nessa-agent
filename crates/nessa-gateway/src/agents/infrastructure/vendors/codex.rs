@@ -30,16 +30,12 @@
 // owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 
-#[cfg(unix)]
-use crate::timer::clock;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::ErrorKind;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
-use std::process::{Child, ExitStatus};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -133,7 +129,7 @@ pub(in crate::agents) fn sign_in_status(
         Err(_) => return Err(ProbeFailure::Unanswered),
     };
     #[cfg(unix)]
-    let status = wait_status_group(&mut child, SIGN_IN_DEADLINE)?;
+    let status = credentials::wait_status_group(&mut child, SIGN_IN_DEADLINE)?;
     #[cfg(not(unix))]
     let status = credentials::wait_or_kill(&mut child, SIGN_IN_DEADLINE);
     match status {
@@ -166,65 +162,3 @@ pub(crate) fn sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFai
 #[cfg(test)]
 #[path = "../../../../tests/agents/codex.rs"]
 mod tests;
-
-/// Keep the root unreaped until signaling its restricted, non-detaching group.
-/// WNOWAIT prevents the group ID being recycled before that single signal.
-/// Unknown cleanup does not authorize release of a managed runtime.
-#[cfg(unix)]
-fn wait_status_group(
-    child: &mut Child,
-    limit: Duration,
-) -> Result<Option<ExitStatus>, ProbeFailure> {
-    let group = child.id();
-    let deadline = clock::os::now() + limit;
-    let answered = loop {
-        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-        let result = unsafe {
-            libc::waitid(
-                libc::P_PID,
-                group,
-                &mut info,
-                libc::WEXITED | libc::WNOWAIT | libc::WNOHANG,
-            )
-        };
-        if result != 0 {
-            return Err(ProbeFailure::CleanupUnconfirmed);
-        }
-        if unsafe { info.si_pid() } != 0 {
-            break true;
-        }
-        if clock::os::now() >= deadline {
-            break false;
-        }
-        clock::os::sleep(Duration::from_millis(20));
-    };
-    let killed = unsafe { libc::kill(-(group as i32), libc::SIGKILL) };
-    // macOS may return EPERM for a group containing only its zombie root.
-    // If waitid confirmed exit, reap it and judge the remaining group below.
-    if killed != 0
-        && !answered
-        && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
-    {
-        return Err(ProbeFailure::CleanupUnconfirmed);
-    }
-    let deadline = clock::os::now() + Duration::from_millis(500);
-    let mut status = None;
-    loop {
-        if status.is_none() {
-            status = child
-                .try_wait()
-                .map_err(|_| ProbeFailure::CleanupUnconfirmed)?;
-        }
-        let result = unsafe { libc::kill(-(group as i32), 0) };
-        if status.is_some()
-            && result == -1
-            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
-        {
-            return Ok(if answered { status } else { None });
-        }
-        if clock::os::now() >= deadline {
-            return Err(ProbeFailure::CleanupUnconfirmed);
-        }
-        clock::os::sleep(Duration::from_millis(20));
-    }
-}

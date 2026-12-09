@@ -6,6 +6,9 @@ import {
 } from "../../../../src/onboarding/ui/selected-agent-setup"
 /** Real conversation/overview recovery controls over a source that certainly refuses sends. */
 import { createRoot } from "react-dom/client"
+import type { AgentsDescribeResult } from "@nessa/client"
+import described from "../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../../src/onboarding/model/onboarding"
 import { Provider } from "react-redux"
 import { ClipboardProvider } from "../../../../src/conversation"
 import { writeClipboardText } from "../../../../src/host/window"
@@ -18,6 +21,8 @@ import {
   openSession,
   sendMessage,
 } from "../../../../src/desktop/workspace"
+import { changeModel } from "../../../../src/desktop/workspace/adapters/store/commands"
+import { astra, opus } from "../../../../src/desktop/workspace/testing"
 import { WorkspaceSourceError } from "../../../../src/desktop/workspace/application/ports"
 import { Conversation } from "../../../../src/desktop/workspace/ui/panes/conversation"
 import { ReplyPill } from "../../../../src/desktop/workspace/ui/overview/reply-pill"
@@ -26,15 +31,22 @@ import "../../../../src/desktop/styles.css"
 import "../../../../src/desktop/workspace/ui/chrome/chrome.css"
 import "../../../../src/desktop/workspace/ui/panes/panes.css"
 
+learnAgents(described as AgentsDescribeResult)
 const params = new URLSearchParams(location.search)
 const surface = params.get("surface")
 const firstUse = surface === "first-use"
 const downloads = surface === "downloads"
-const setupCase = surface === "setup" || firstUse || downloads
+const switching = surface === "switch"
+const kiro = surface === "kiro"
+const setupCase = surface === "setup" || firstUse || downloads || switching || kiro
 // `offers=failed`: the gateway could not list downloads.
 const offersFail = params.get("offers") === "failed"
 let readiness: "not-installed" | "not-configured" | "needs-authentication" | "ready" =
-  params.get("readiness") === "not-configured" ? "not-configured" : "not-installed"
+  switching || kiro
+    ? "needs-authentication"
+    : params.get("readiness") === "not-configured"
+      ? "not-configured"
+      : "not-installed"
 const state = {
   attempts: 0,
   copied: "",
@@ -44,7 +56,9 @@ const state = {
   installed: false,
   installs: [] as string[],
   signIns: 0,
+  keys: [] as string[],
   releaseInstall: () => {},
+  switchTo: (provider: "anthropic" | "openai"): unknown => provider,
 }
 Object.assign(window, { __sendFailure: state })
 const source = fakeSource()
@@ -63,7 +77,18 @@ source.send = async (message) => {
 }
 const setup: AgentSetupSource | undefined = setupCase
   ? {
-      readiness: { read: async () => ({ ok: true, agents: { claude: readiness } }) },
+      readiness: {
+        read: async () => ({
+          ok: true,
+          agents: { claude: readiness, codex: "ready", kiro: readiness },
+        }),
+      },
+      apiKeys: {
+        save: async (agent, key) => {
+          state.keys.push(`${agent}:${key.length}`)
+          return { status: "saved" }
+        },
+      },
       installations: {
         subscribe: () => () => {},
         offers: async () => {
@@ -94,9 +119,13 @@ const store = makeDesktopStore(
 )
 await store.dispatch(loadWorkspace())
 store.dispatch(openSession({ sessionId: "b" }))
-if (!firstUse && !downloads)
+if (!firstUse && !downloads && !kiro)
   await store.dispatch(
     sendMessage({ sessionId: "b", text: "Hello", initiator: "person" }),
+  )
+state.switchTo = (provider) =>
+  store.dispatch(
+    changeModel({ sessionId: "b", model: provider === "openai" ? astra : opus }),
   )
 const root = document.getElementById("root")
 if (!root) throw new Error("missing root")
@@ -125,6 +154,8 @@ createRoot(root).render(
                   <AgentDownloads source={setup.installations} />
                 ) : firstUse ? (
                   <SelectedAgentSetup agent="claude" />
+                ) : kiro ? (
+                  <SelectedAgentSetup agent="kiro" />
                 ) : overview ? (
                   <div style={{ marginTop: "auto", padding: 20 }}>
                     <ReplyPill sessionId="b" agent="Claude" onLeave={() => {}} />

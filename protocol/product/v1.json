@@ -8487,6 +8487,10 @@
           "type": "boolean",
           "description": "Whether a mock agent exists for it."
         },
+        "ownSignIn": {
+          "type": "boolean",
+          "description": "Whether, when Nessa keeps no key for it, it runs on the login its terminal sign-in command makes."
+        },
         "terminalSignIn": {
           "type": "string",
           "minLength": 1,
@@ -8590,6 +8594,7 @@
         "credential",
         "nativeHooks",
         "hasMock",
+        "ownSignIn",
         "terminalSignIn",
         "usageLimits",
         "offeredAtSetup",

@@ -2770,6 +2770,15 @@ Its visible spinner animates with ordinary motion preferences and stops with
 reduced motion.
 The fixture’s `?clipboard=native` path uses the real host writer for isolated
 native window Copy verification rather than the browser test capture.
+At 360px and 1000px in Chromium and WebKit, the setup card's **Close** is its
+last action, on **Retry**'s row and to its right, inside the card within 1 pixel.
+Switching the refused chat to a ready agent's model removes the card. Switching
+back restores it, and **Close** removes it. Neither sends the message again
+([KIROSI-005, KIROSI-006](../../design/features/agents/kiro-sign-in.md)). At
+360px, Kiro's setup offers **Sign in to Kiro** first, with its API key form
+beneath it in the card, and a click opens sign-in once (KIROSI-004). The fixture
+learns the gateway's default agent descriptions before it renders, as the
+window does.
 
 ## Pane placement ownership (#914)
 
