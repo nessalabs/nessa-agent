@@ -656,9 +656,6 @@ test("apt installs and every CI job are bounded", () => {
   // release build is 120 because 65 + 25.7 does too.
   // windows-server-tests is 95 because its test step is 90 and setup is at
   // most 4 minutes. Run 41947356093 was still inside server-other at 70.
-  // frontend is 60 because that job also compiles the gateway and the fake
-  // key service before the eval core tests. The 5.8 minute frontend:check
-  // sample is the part that was already there.
   const bounds = {
     "local-auth.yml": {
       workflows: 10,

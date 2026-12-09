@@ -2,12 +2,6 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-// The pair prepare tests skip when the gateway, the fake key service, or
-// openssl is absent. The frontend job is where `pnpm eval:test` runs, so
-// that job has to put the two binaries on disk before the tests start.
-// The full eval-world action also installs a browser and the web window,
-// which these tests do not start.
-
 test("the eval core job builds the gateway and the fake key service before the tests", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
