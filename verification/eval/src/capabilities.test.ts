@@ -180,6 +180,15 @@ describe("capability registry", () => {
     }
   })
 
+  test("world.hosted, people.window, and people.many are present exactly when world.local is", () => {
+    for (const gateway of [true, false]) {
+      const present = detect(fakeEnv({}, { gateway }))
+      assert.equal(present("world.hosted"), gateway)
+      assert.equal(present("people.window"), gateway)
+      assert.equal(present("people.many"), gateway)
+    }
+  })
+
   test("agent capabilities need the mock-agents manifest and the world's agent handles", () => {
     const manifests = {
       "/mock/capabilities/eval.json": JSON.stringify({ capabilities: ["agent.mock"] }),

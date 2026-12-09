@@ -217,3 +217,35 @@ describe("a person's client on one replica", () => {
     )
   })
 })
+
+describe("non-owner windows (people.window)", () => {
+  test("a non-owner window or app without people.window declared throws UndeclaredError", async () => {
+    const { UndeclaredError } = await import("./api.ts")
+    const crowd = createPeople({
+      worldId: "w",
+      gateway: {
+        url: "http://127.0.0.1:1",
+        ownerTokenFile: "/nonexistent/owner.token",
+        appTokenFile: "/nonexistent/app.token",
+        directory: "/nonexistent",
+        namespace: "/nonexistent/ns",
+      },
+      specs: { owner: person({ role: "owner" }), ada: person() },
+      windows: undefined as never,
+      engines: ["chromium"],
+      peopleWindow: false,
+      loginLink: async () => "",
+      timer: realTimer(),
+    })
+    await assert.rejects(
+      crowd.people.ada.window("chromium"),
+      (error: unknown) =>
+        error instanceof UndeclaredError && error.capability === "people.window",
+    )
+    await assert.rejects(
+      crowd.people.ada.app(),
+      (error: unknown) =>
+        error instanceof UndeclaredError && error.capability === "people.window",
+    )
+  })
+})

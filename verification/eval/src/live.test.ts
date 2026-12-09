@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
 import type { Page } from "playwright"
-import { NotReachedError, UndeclaredError, type Person } from "./api.ts"
+import { UndeclaredError, type Person } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
@@ -149,13 +149,63 @@ describe("a live world", { skip: noGateway }, () => {
         await assert.rejects(
           world.person("ada").window(),
           (error) =>
-            error instanceof NotReachedError && error.missing.includes("people.window"),
+            error instanceof UndeclaredError && error.capability === "people.window",
         )
         await assert.rejects(
           world.person("ada").app(),
           (error) =>
-            error instanceof NotReachedError && error.missing.includes("people.window"),
+            error instanceof UndeclaredError && error.capability === "people.window",
         )
+      } finally {
+        const report = await world.stop()
+        assert.deepEqual(report.problems, [])
+      }
+    },
+  )
+
+  test(
+    "a hosted world signs in an admin and a member, survives gateway restart, and opens a non-owner window",
+    { skip: noWindow },
+    async () => {
+      const world = await startWorld(
+        {
+          needs: [
+            "world.hosted",
+            "people.many",
+            "people.window",
+            "world.window.chromium",
+          ],
+          gateway: gateway.hosted(),
+          people: {
+            owner: person({ role: "owner" }),
+            ada: person({ role: "admin" }),
+            bea: person({ role: "member" }),
+          },
+        },
+        systemWorldDependencies(),
+      )
+      try {
+        const ada = world.person("ada")
+        assert.match(ada.principalId, /^ext_principal_/)
+        assert.equal(ada.role, "admin")
+        const bea = world.person("bea")
+        assert.match(bea.principalId, /^ext_principal_/)
+        assert.notEqual(ada.principalId, bea.principalId)
+
+        const adaApp = await ada.app()
+        assert.equal((await adaApp.auth.session()).principalId, ada.principalId)
+
+        const adaWindow = await ada.window("chromium")
+        try {
+          assert.equal(await browserSignedIn(adaWindow.page), 204)
+          assert.deepEqual(adaWindow.errors(), [])
+        } finally {
+          await adaWindow.close()
+        }
+
+        await world.server.restart({ env: { RUST_LOG: "warn" } })
+        const afterRestart = await ada.client()
+        assert.equal((await afterRestart.auth.session()).principalId, ada.principalId)
       } finally {
         const report = await world.stop()
         assert.deepEqual(report.problems, [])
