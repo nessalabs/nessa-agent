@@ -31,7 +31,6 @@ function shown(value: ModelKeys, onChange: (change: KeyChange) => Promise<void>)
     root.render(
       <ModelKeysSection
         keys={{ kind: "read", value }}
-        forbidden={false}
         refusalCode={(error) => modelAccountRefusal(error)}
         onChange={onChange}
       />,

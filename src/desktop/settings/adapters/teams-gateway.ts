@@ -12,6 +12,7 @@ import {
   personRefusal,
   type ChannelApi,
   type GroupApi,
+  ModelProviderName,
   type ModelAccountApi,
   type PeopleApi,
   type TeamApi,
@@ -64,6 +65,12 @@ export interface TeamsGateway {
 }
 
 const INVITE_PAGES = 16
+
+function wireProvider(provider: string): ModelProviderName {
+  const known: readonly string[] = Object.values(ModelProviderName)
+  if (!known.includes(provider)) throw new Error(`No model provider ${provider}`)
+  return provider as ModelProviderName
+}
 
 async function modelAccountApi(connected: () => Promise<TeamsClient>) {
   const { modelAccounts } = await connected()
@@ -216,17 +223,12 @@ export function teamsGateway({
     },
     async changeKey(revision, teamId, change) {
       const accounts = await modelAccountApi(connected)
+      const provider = wireProvider(change.provider)
       const requestId = newId()
       const saved =
         change.kind === "set"
-          ? await accounts.setKey(
-              requestId,
-              revision,
-              teamId,
-              change.provider,
-              change.key,
-            )
-          : await accounts.clearKey(requestId, revision, teamId, change.provider)
+          ? await accounts.setKey(requestId, revision, teamId, provider, change.key)
+          : await accounts.clearKey(requestId, revision, teamId, provider)
       return saved.revision
     },
   }

@@ -1,13 +1,4 @@
-import { ModelProviderName } from "@nessa/client"
-
-export type KeyProvider = ModelProviderName
-
-export const keyProviders: readonly KeyProvider[] = Object.values(ModelProviderName)
-
-export const providerNames: Readonly<Record<KeyProvider, string>> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-}
+export type KeyProvider = string
 
 export interface ModelKeys {
   readonly revision: number

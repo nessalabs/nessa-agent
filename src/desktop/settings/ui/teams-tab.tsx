@@ -174,10 +174,6 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     },
     [gateway, open, keysRead, keysRevision, rereadModelKeys],
   )
-  const keysForbidden =
-    modelKeys.kind === "failed" &&
-    modelKeys.error instanceof NessaRpcError &&
-    modelKeys.error.code === "forbidden"
   const atRoot = open !== undefined && open.id === rootId
   const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
@@ -225,7 +221,6 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         modelKeys={
           <ModelKeysSection
             keys={modelKeys}
-            forbidden={keysForbidden}
             refusalCode={keyRefusalCode}
             onChange={changeKey}
           />

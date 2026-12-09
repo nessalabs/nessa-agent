@@ -2,7 +2,8 @@ import { NessaRpcError, type GroupErrorCode, type PersonErrorCode } from "@nessa
 import type { InviteRefusal } from "../model/team-invites"
 import type { TeamRefusal } from "../model/team-page"
 import type { ProfileRefusal } from "../model/team-profiles"
-import { providerNames, type KeyRefusal } from "../model/model-keys"
+import type { KeyRefusal } from "../model/model-keys"
+import { providerName } from "./provider-names"
 
 const retry = "That didn't go through. Try again."
 
@@ -88,7 +89,7 @@ export function profileRefusalText({ code, change }: ProfileRefusal): string {
 }
 
 export function keyRefusalText({ code, change, provider }: KeyRefusal): string {
-  const name = providerNames[provider]
+  const name = providerName(provider)
   switch (code) {
     case "model_key_rejected":
       return `${name} didn’t accept that key.`

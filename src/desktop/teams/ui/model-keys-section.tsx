@@ -1,36 +1,30 @@
 import { useEffect, useReducer, useRef } from "react"
+import { ModelProviderName } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
-import type { AgentId } from "../../../onboarding/model/onboarding"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import {
   initialModelKeys,
-  keyProviders,
   keyReady,
   modelKeysReducer,
-  providerNames,
   type KeyChange,
   type KeyProvider,
   type ModelKeys,
 } from "../model/model-keys"
 import type { Shown } from "../model/team-reads"
 import { ReadFailure } from "./read-failure"
+import { chatsOf, providerName } from "./provider-names"
 import { keyRefusalText } from "./refusal-text"
 
-const chatsOf: Readonly<Record<KeyProvider, { agent: AgentId; words: string }>> = {
-  anthropic: { agent: "claude", words: "Claude chats" },
-  openai: { agent: "codex", words: "Codex chats" },
-}
+const keyProviders: readonly ModelProviderName[] = Object.values(ModelProviderName)
 
 export function ModelKeysSection({
   keys,
-  forbidden,
   refusalCode,
   onChange,
 }: {
   keys: Shown<ModelKeys>
-  forbidden: boolean
   refusalCode: (error: unknown) => string | undefined
   onChange: (change: KeyChange) => Promise<void>
 }) {
@@ -71,11 +65,7 @@ export function ModelKeysSection({
         {state.kind === "idle" && state.refusal ? keyRefusalText(state.refusal) : null}
       </p>
       <div className="teams-card">
-        {forbidden ? (
-          <p className="teams-empty">
-            Only an admin of this organization adds model keys.
-          </p>
-        ) : keys.kind === "failed" ? (
+        {keys.kind === "failed" ? (
           <ReadFailure text="Model keys couldn’t be read." retry={keys.retry} />
         ) : stale ? (
           <ReadFailure text="Model keys couldn’t be read again." retry={stale.retry} />
@@ -83,7 +73,7 @@ export function ModelKeysSection({
         {read
           ? keyProviders.map((provider) => {
               const held = read.keys.includes(provider)
-              const name = providerNames[provider]
+              const name = providerName(provider)
               return (
                 <div
                   key={provider}
@@ -92,11 +82,11 @@ export function ModelKeysSection({
                   data-key-held={held || undefined}
                 >
                   <span className="teams-profile-mark">
-                    <AgentMark id={chatsOf[provider].agent} name={name} />
+                    <AgentMark id={chatsOf(provider).agent} name={name} />
                   </span>
                   <span className="teams-row-text">
                     <span className="teams-row-name">{name}</span>
-                    <span className="teams-row-detail">{chatsOf[provider].words}</span>
+                    <span className="teams-row-detail">{chatsOf(provider).words}</span>
                   </span>
                   <span className="teams-row-side">
                     <span>{held ? "Key added" : "No key"}</span>
@@ -159,7 +149,7 @@ function KeySheet({
   onSave: () => void
   onCancel: () => void
 }) {
-  const name = providerNames[provider]
+  const name = providerName(provider)
   return (
     <Dialog
       open
@@ -205,7 +195,7 @@ function KeySheet({
           onChange={(event) => onKey(event.target.value)}
         />
         <p className="teams-quiet">
-          {chatsOf[provider].words} use it. {name} checks it before it’s saved, and it
+          {chatsOf(provider).words} use it. {name} checks it before it’s saved, and it
           isn’t shown again.
         </p>
         {refusal ? (

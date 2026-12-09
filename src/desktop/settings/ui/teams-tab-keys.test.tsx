@@ -96,18 +96,25 @@ const typeKey = async (value: string) => {
   })
 }
 
-it("[MACC-006|test|no-key-says-where-to-add-one] a member refused the keys read is told an admin adds them, with no rows", async () => {
-  await openDesign(
-    teamsWith(async () => {
-      throw new NessaRpcError("forbidden", "admins only")
-    }),
+it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is told only an admin manages teams", async () => {
+  const forbidden = async (): Promise<never> => {
+    throw new NessaRpcError("forbidden", "admins only")
+  }
+  const member = { ...teamsWith(forbidden), list: forbidden } as unknown as TeamsGateway
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <ClockProvider now={() => 0} elapsed={() => 0}>
+          <TeamsProvider gateway={member}>
+            <TeamsTab />
+          </TeamsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
   )
-  expect(host.querySelector(".teams-title")?.textContent).toBe("Design")
-  const section = host.querySelector("[data-model-keys]")
-  expect(section?.textContent).toContain(
-    "Only an admin of this organization adds model keys.",
-  )
-  expect(section?.querySelector("[data-model-key]")).toBeNull()
+  await settle()
+  expect(host.textContent).toContain("Only an admin of this organization manages teams.")
+  expect(host.querySelector("[data-model-keys]")).toBeNull()
 })
 
 it("[MACC-006|test|no-key-says-where-to-add-one] keys that cannot be read again after a change are not shown as they were", async () => {
