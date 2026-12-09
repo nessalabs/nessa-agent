@@ -4,6 +4,7 @@ import {
   advancedMode,
   gateway,
   LOOK_MS,
+  mock,
   within,
   openSettingsTab,
   story,
@@ -39,8 +40,11 @@ export default story(
   {
     rule: "USAGE-003",
     scenario: "quiet-limit-cell",
-    needs: ["world.local", "world.window.chromium"],
-    world: { gateway: gateway.local() },
+    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    world: {
+      gateway: gateway.local(),
+      agents: { codex: mock.codex() },
+    },
   },
   async ({ world, people, seed, abort }) => {
     const admin = await people.owner.client()

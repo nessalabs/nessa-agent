@@ -86,6 +86,7 @@ export default story(
         }
         hidden = false
         await world.server.restart()
+        await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 })
 
         await openTeams(page, abort)
         await selectTeam(page, teamName)

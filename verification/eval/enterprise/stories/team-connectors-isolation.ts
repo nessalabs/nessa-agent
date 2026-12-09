@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
+import { startModelProvider } from "../fake-model-probe.ts"
 import { FormBrowser, startFakeTeamOAuth } from "../fake-team-oauth.ts"
 import { settleTurn, setupTeamWithMembers } from "../group-turns.ts"
 
@@ -15,9 +16,12 @@ const CONNECTOR_TURN = {
   steps: [
     {
       do: "tool",
-      server: TEAM_CONNECTOR_NAME,
-      tool: "whoami",
-      arguments: {},
+      title: "whoami",
+      call: {
+        server: TEAM_CONNECTOR_NAME,
+        tool: "whoami",
+        arguments: {},
+      },
       save: "who",
     },
     { do: "text", chunks: [SAID_CONNECTOR, "${who.account}"] },
@@ -30,9 +34,12 @@ const LATE_CONNECTOR_TURN = {
     { do: "pause", ms: LATE_PAUSE_MS },
     {
       do: "tool",
-      server: TEAM_CONNECTOR_NAME,
-      tool: "whoami",
-      arguments: {},
+      title: "whoami",
+      call: {
+        server: TEAM_CONNECTOR_NAME,
+        tool: "whoami",
+        arguments: {},
+      },
       save: "who",
     },
     { do: "text", chunks: [SAID_CONNECTOR, "${who.account}"] },
@@ -92,212 +99,230 @@ export default story(
   async ({ world, people, agents, seed, abort }) => {
     const provider = await startFakeTeamOAuth(() => world.clock.wallNow())
     try {
-      await world.server.restart({ env: provider.environment })
-      assert.ok(world.gateway, "world has a gateway")
-
-      const admin = await people.owner.client()
-      const member = await people.member.client()
-      const team = await setupTeamWithMembers({
-        admin,
-        members: [people.member],
-        agent: agents.codex,
-        name: "tc",
-        seed,
-      })
-
-      const created = await admin.team.createConnector(
-        (await admin.team.connectors()).revision,
-        {
-          ownerId: team.groupId,
-          kind: "remote_mcp",
-          name: TEAM_CONNECTOR_NAME,
-          url: provider.resource,
-        },
-      )
-      const connectorId = created.connectorId
-
-      provider.consentAs(TEAM_ACCOUNT)
-      const authorized = await admin.team.authorizeConnector(
-        (await admin.team.connectors()).revision,
-        connectorId,
-      )
-      assert.equal(authorized.status, "pending_consent")
-      assert.ok(authorized.consentUrl, "pending_consent includes consentUrl")
-      const browser = new FormBrowser()
-      const startPage = await browser.get(authorized.consentUrl)
-      assert.equal(startPage.status, 200)
-      const continued = await browser.get(authorized.consentUrl, {
-        method: "POST",
-        body: "action=confirm",
-      })
-      assert.equal(continued.status, 303)
-      assert.ok(continued.location)
-      const callbackUrl = provider.approve(continued.location)
-      assert.ok(callbackUrl)
-      const callback = await browser.get(callbackUrl)
-      assert.equal(callback.status, 303)
-      assert.ok(callback.location)
-      const confirmUrl = new URL(callback.location, world.gateway.url).href
-      const confirmPage = await browser.get(confirmUrl)
-      assert.equal(confirmPage.status, 200)
-      const attemptField = /name=attempt value="([^"]+)"/.exec(confirmPage.text)?.[1]
-      const confirmField = /name=confirm value="([^"]+)"/.exec(confirmPage.text)?.[1]
-      assert.ok(
-        attemptField && confirmField,
-        "confirm page includes attempt and confirm tokens",
-      )
-      const confirmed = await browser.get(
-        new URL("/oauth/confirm", callbackUrl).toString(),
-        {
-          method: "POST",
-          body: new URLSearchParams({
-            attempt: attemptField,
-            confirm: confirmField,
-            action: "confirm",
-          }).toString(),
-        },
-      )
-      assert.equal(confirmed.status, 200)
-
-      await admin.team.attachConnector(
-        (await admin.team.profiles()).revision,
-        team.profileId,
-        connectorId,
-      )
-
-      const personalChat = randomUUID()
-      await member.conversation.create({
-        conversationId: personalChat,
-        agent: agents.codex.kind,
-      })
-
-      const teamChannel = await member.channels.create({
-        requestId: `tc-channel-${seed}`,
-        name: `tc-connectors-${seed}`,
-        agent: agents.codex.kind,
-        model: team.model,
-        coordinator: false,
-      })
-      await member.channels.transfer({
-        requestId: `tc-transfer-${seed}`,
-        channelId: teamChannel.channelId,
-        to: team.owner,
-        profileId: team.profileId,
-      })
-
-      const teamChat = randomUUID()
-      await member.conversation.create({
-        conversationId: teamChat,
-        agent: agents.codex.kind,
-        channelId: teamChannel.channelId,
-      })
-
-      const window = await people.member.window()
+      const modelProvider = await startModelProvider()
       try {
-        const page = window.page
-        const sendInWindow = async (conversationId: string, prompt: string) => {
-          const row = page.locator(`[data-session-row="${conversationId}"]`).first()
-          await row.waitFor({ timeout: 30_000 })
-          await row.click()
-          const composer = page
-            .locator("[data-pane-key][data-pane-focused] textarea")
-            .first()
-          await composer.waitFor({ timeout: 15_000 })
-          await composer.fill(prompt)
-          await composer.press("Enter")
-        }
-
-        const crossedFrom = provider.requests().length
-        const crossedPrompt = `personal chat connector check ${seed}`
-        await agents.codex.queueTurn(CONNECTOR_TURN)
-        await sendInWindow(personalChat, crossedPrompt)
-        assert.equal(
-          await settleTurn(member, personalChat, crossedPrompt, abort),
-          "failed",
-        )
-        assert.equal(
-          provider.requests().length,
-          crossedFrom,
-          "personal chat turn never reached the team connector provider",
-        )
-
-        const beforeCalls = provider.calls().length
-        const firstPrompt = `team connector whoami ${seed}`
-        await agents.codex.queueTurn(CONNECTOR_TURN)
-        await sendInWindow(teamChat, firstPrompt)
-        assert.equal(await settleTurn(member, teamChat, firstPrompt, abort), "completed")
-        const firstView = await member.conversation.read(teamChat)
-        const answered = firstView.messages.find((each) => each.userText === firstPrompt)
-        assert.ok(
-          saidText(answered).includes(`${SAID_CONNECTOR}${TEAM_ACCOUNT}`),
-          `team chat answered for ${TEAM_ACCOUNT}`,
-        )
-        const made = provider.calls().slice(beforeCalls)
-        assert.equal(made.length, 1)
-        assert.equal(made[0]?.account, TEAM_ACCOUNT)
-
-        const decisions = connectorDecisions(world.gateway.namespace, teamChat)
-        const allowed = decisions.find((each) => each.decision?.allowed)
-        assert.ok(allowed, "allowed connector call audited")
-        assert.equal(allowed.connectorId, connectorId)
-        assert.equal(allowed.method, "tools/call")
-        assert.ok(allowed.executionId)
-        assert.equal(allowed.initiator?.principalId, people.member.principalId)
-        assert.ok(allowed.decision?.policies?.includes("connector.use"))
-
-        const latePrompt = `team connector late detach ${seed}`
-        await agents.codex.queueTurn(LATE_CONNECTOR_TURN)
-        const sentAt = world.clock.wallNow()
-        await sendInWindow(teamChat, latePrompt)
-        await waitFor(
-          async () => {
-            const view = await member.conversation.read(teamChat)
-            return view.messages.some(
-              (each) => each.userText === latePrompt && each.status === "running",
-            )
+        await world.server.restart({
+          env: {
+            ...provider.environment,
+            NESSA_EGRESS_ANTHROPIC_URL: modelProvider.anthropicUrl,
+            NESSA_EGRESS_OPENAI_URL: modelProvider.openaiUrl,
+            NESSA_EGRESS_REPORT_ACCOUNTS: modelProvider.reportAccountsPath,
           },
-          (running) => running,
-          AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
-          "late connector turn to enter running state",
-        )
+        })
+        assert.ok(world.gateway, "world has a gateway")
 
-        await admin.team.detachConnector(
+        const admin = await people.owner.client()
+        const member = await people.member.client()
+        const team = await setupTeamWithMembers({
+          admin,
+          members: [people.member],
+          agent: agents.codex,
+          name: "tc",
+          seed,
+        })
+
+        const created = await admin.team.createConnector(
+          (await admin.team.connectors()).revision,
+          {
+            ownerId: team.groupId,
+            kind: "remote_mcp",
+            name: TEAM_CONNECTOR_NAME,
+            url: provider.resource,
+          },
+        )
+        const connectorId = created.connectorId
+
+        provider.consentAs(TEAM_ACCOUNT)
+        const authorized = await admin.team.authorizeConnector(
+          (await admin.team.connectors()).revision,
+          connectorId,
+        )
+        assert.equal(authorized.status, "pending_consent")
+        assert.ok(authorized.consentUrl, "pending_consent includes consentUrl")
+        const browser = new FormBrowser()
+        const startPage = await browser.get(authorized.consentUrl)
+        assert.equal(startPage.status, 200)
+        const continued = await browser.get(authorized.consentUrl, {
+          method: "POST",
+          body: "action=confirm",
+        })
+        assert.equal(continued.status, 303)
+        assert.ok(continued.location)
+        const callbackUrl = provider.approve(continued.location)
+        assert.ok(callbackUrl)
+        const callback = await browser.get(callbackUrl)
+        assert.equal(callback.status, 303)
+        assert.ok(callback.location)
+        const confirmUrl = new URL(callback.location, world.gateway.url).href
+        const confirmPage = await browser.get(confirmUrl)
+        assert.equal(confirmPage.status, 200)
+        const attemptField = /name=attempt value="([^"]+)"/.exec(confirmPage.text)?.[1]
+        const confirmField = /name=confirm value="([^"]+)"/.exec(confirmPage.text)?.[1]
+        assert.ok(
+          attemptField && confirmField,
+          "confirm page includes attempt and confirm tokens",
+        )
+        const confirmed = await browser.get(
+          new URL("/oauth/confirm", callbackUrl).toString(),
+          {
+            method: "POST",
+            body: new URLSearchParams({
+              attempt: attemptField,
+              confirm: confirmField,
+              action: "confirm",
+            }).toString(),
+          },
+        )
+        assert.equal(confirmed.status, 200)
+
+        await admin.team.attachConnector(
           (await admin.team.profiles()).revision,
           team.profileId,
           connectorId,
         )
-        assert.ok(
-          world.clock.wallNow() - sentAt < LATE_PAUSE_MS,
-          "connector detached before the late turn's pause elapsed",
-        )
 
-        const detachedFrom = provider.calls().length
-        assert.equal(await settleTurn(member, teamChat, latePrompt, abort), "failed")
-        const lateView = await member.conversation.read(teamChat)
-        const refused = lateView.messages.find((each) => each.userText === latePrompt)
-        assert.equal(saidText(refused).includes(SAID_CONNECTOR), false)
-        assert.ok(JSON.stringify(refused ?? {}).includes("connector_use_denied"))
-        assert.equal(provider.calls().length, detachedFrom)
+        const personalChat = randomUUID()
+        await member.conversation.create({
+          conversationId: personalChat,
+          agent: agents.codex.kind,
+        })
 
-        const refusedRecord = connectorDecisions(world.gateway.namespace, teamChat).find(
-          (each) => each.decision?.allowed === false && Boolean(each.executionId),
-        )
-        assert.ok(refusedRecord)
-        assert.equal(refusedRecord.initiator?.principalId, people.member.principalId)
+        const teamChannel = await member.channels.create({
+          requestId: `tc-channel-${seed}`,
+          name: `tc-connectors-${seed}`,
+          agent: agents.codex.kind,
+          model: team.model,
+          coordinator: false,
+        })
+        await member.channels.transfer({
+          requestId: `tc-transfer-${seed}`,
+          channelId: teamChannel.channelId,
+          to: team.owner,
+          profileId: team.profileId,
+        })
 
-        const afterPrompt = `team connector after detach ${seed}`
-        await agents.codex.queueTurn(CONNECTOR_TURN)
-        await sendInWindow(teamChat, afterPrompt)
-        assert.equal(await settleTurn(member, teamChat, afterPrompt, abort), "failed")
-        const nextView = await member.conversation.read(teamChat)
-        const nextTurn = nextView.messages.find((each) => each.userText === afterPrompt)
-        assert.equal(saidText(nextTurn).includes(SAID_CONNECTOR), false)
-        assert.equal(
-          JSON.stringify(nextTurn ?? {}).includes("connector_use_denied"),
-          false,
-        )
+        const teamChat = randomUUID()
+        await member.conversation.create({
+          conversationId: teamChat,
+          agent: agents.codex.kind,
+          channelId: teamChannel.channelId,
+        })
+
+        const window = await people.member.window()
+        try {
+          const page = window.page
+          const sendInWindow = async (conversationId: string, prompt: string) => {
+            const row = page.locator(`[data-session-row="${conversationId}"]`).first()
+            await row.waitFor({ timeout: 30_000 })
+            await row.click()
+            const composer = page
+              .locator("[data-pane-key][data-pane-focused] textarea")
+              .first()
+            await composer.waitFor({ timeout: 15_000 })
+            await composer.fill(prompt)
+            await composer.press("Enter")
+          }
+
+          const crossedFrom = provider.requests().length
+          const crossedPrompt = `personal chat connector check ${seed}`
+          await agents.codex.queueTurn(CONNECTOR_TURN)
+          await sendInWindow(personalChat, crossedPrompt)
+          assert.equal(
+            await settleTurn(member, personalChat, crossedPrompt, abort),
+            "failed",
+          )
+          assert.equal(
+            provider.requests().length,
+            crossedFrom,
+            "personal chat turn never reached the team connector provider",
+          )
+
+          const beforeCalls = provider.calls().length
+          const firstPrompt = `team connector whoami ${seed}`
+          await agents.codex.queueTurn(CONNECTOR_TURN)
+          await sendInWindow(teamChat, firstPrompt)
+          assert.equal(
+            await settleTurn(member, teamChat, firstPrompt, abort),
+            "completed",
+          )
+          const firstView = await member.conversation.read(teamChat)
+          const answered = firstView.messages.find(
+            (each) => each.userText === firstPrompt,
+          )
+          assert.ok(
+            saidText(answered).includes(`${SAID_CONNECTOR}${TEAM_ACCOUNT}`),
+            `team chat answered for ${TEAM_ACCOUNT}`,
+          )
+          const made = provider.calls().slice(beforeCalls)
+          assert.equal(made.length, 1)
+          assert.equal(made[0]?.account, TEAM_ACCOUNT)
+
+          const decisions = connectorDecisions(world.gateway.namespace, teamChat)
+          const allowed = decisions.find((each) => each.decision?.allowed)
+          assert.ok(allowed, "allowed connector call audited")
+          assert.equal(allowed.connectorId, connectorId)
+          assert.equal(allowed.method, "tools/call")
+          assert.ok(allowed.executionId)
+          assert.equal(allowed.initiator?.principalId, people.member.principalId)
+          assert.ok(allowed.decision?.policies?.includes("connector.use"))
+
+          const latePrompt = `team connector late detach ${seed}`
+          await agents.codex.queueTurn(LATE_CONNECTOR_TURN)
+          const sentAt = world.clock.wallNow()
+          await sendInWindow(teamChat, latePrompt)
+          await waitFor(
+            async () => {
+              const view = await member.conversation.read(teamChat)
+              return view.messages.some(
+                (each) => each.userText === latePrompt && each.status === "running",
+              )
+            },
+            (running) => running,
+            AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+            "late connector turn to enter running state",
+          )
+
+          await admin.team.detachConnector(
+            (await admin.team.profiles()).revision,
+            team.profileId,
+            connectorId,
+          )
+          assert.ok(
+            world.clock.wallNow() - sentAt < LATE_PAUSE_MS,
+            "connector detached before the late turn's pause elapsed",
+          )
+
+          const detachedFrom = provider.calls().length
+          assert.equal(await settleTurn(member, teamChat, latePrompt, abort), "failed")
+          const lateView = await member.conversation.read(teamChat)
+          const refused = lateView.messages.find((each) => each.userText === latePrompt)
+          assert.equal(saidText(refused).includes(SAID_CONNECTOR), false)
+          assert.ok(JSON.stringify(refused ?? {}).includes("connector_use_denied"))
+          assert.equal(provider.calls().length, detachedFrom)
+
+          const refusedRecord = connectorDecisions(
+            world.gateway.namespace,
+            teamChat,
+          ).find((each) => each.decision?.allowed === false && Boolean(each.executionId))
+          assert.ok(refusedRecord)
+          assert.equal(refusedRecord.initiator?.principalId, people.member.principalId)
+
+          const afterPrompt = `team connector after detach ${seed}`
+          await agents.codex.queueTurn(CONNECTOR_TURN)
+          await sendInWindow(teamChat, afterPrompt)
+          assert.equal(await settleTurn(member, teamChat, afterPrompt, abort), "failed")
+          const nextView = await member.conversation.read(teamChat)
+          const nextTurn = nextView.messages.find((each) => each.userText === afterPrompt)
+          assert.equal(saidText(nextTurn).includes(SAID_CONNECTOR), false)
+          assert.equal(
+            JSON.stringify(nextTurn ?? {}).includes("connector_use_denied"),
+            false,
+          )
+        } finally {
+          await window.close()
+        }
       } finally {
-        await window.close()
+        await modelProvider.close()
       }
     } finally {
       await provider.close()

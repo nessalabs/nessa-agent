@@ -38,6 +38,13 @@ export default story(
         const appFile = boat.app(join(dir, "boat-app.json"))
         await world.server.restart({ env: { NESSA_BOAT_APP: appFile } })
         const owner = await people.owner.client()
+        const vault = await owner.vault.status()
+        const passphrase = "eval-boat-vault-passphrase"
+        if (vault.state === "unconfigured") {
+          await owner.vault.setup(passphrase)
+        } else if (vault.state === "locked") {
+          await owner.vault.unlock(passphrase)
+        }
 
         const window = await people.owner.window()
         try {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { renameSync, writeFileSync } from "node:fs"
-import { gateway, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { withModelProvider } from "../fake-model-probe.ts"
 
 const DAY_MS = 86_400_000
@@ -12,9 +12,10 @@ export default story(
   {
     rule: "USESUM-005",
     scenario: "unattributed-cost-and-the-day-reconciled-through",
-    needs: ["world.local"],
+    needs: ["world.local", "agent.mock"],
     world: {
       gateway: gateway.local(),
+      agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, seed, abort }) => {

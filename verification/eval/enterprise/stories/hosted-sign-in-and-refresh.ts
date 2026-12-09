@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   gateway,
+  mock,
   nessaClient,
   person,
   story,
@@ -57,7 +58,7 @@ export default story(
   {
     rule: "HOSTED-003",
     scenario: "hosted-sign-in-workos-surfaces-and-removal",
-    needs: ["world.hosted", "world.window.chromium", "world.window.host"],
+    needs: ["world.hosted", "world.window.chromium", "world.window.host", "agent.mock"],
     world: {
       gateway: gateway.hosted({
         onIdp: (handle) => {
@@ -65,6 +66,7 @@ export default story(
         },
       }),
       people: { owner: person({ role: "owner" }) },
+      agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, abort }) => {

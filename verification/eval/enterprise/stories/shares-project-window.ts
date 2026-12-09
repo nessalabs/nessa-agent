@@ -1,7 +1,15 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { Locator, Page } from "playwright"
-import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  person,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { defaultModelOf, replyTurn } from "../group-turns.ts"
 
 const UI_TIMEOUT_MS = 45_000
@@ -147,6 +155,8 @@ export default story(
     const readerWindow = await people.reader.window("chromium")
     const { page } = readerWindow
     try {
+      await advancedMode(page, abort)
+      await closeSettings(page, abort)
       const opened = await openSharedProject(page, project.channelId, abort)
       assert.equal(
         (await opened.count()) > 0 ? await opened.getAttribute("data-access") : null,

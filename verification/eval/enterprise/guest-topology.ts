@@ -210,12 +210,12 @@ export async function startPersonalGateway(
         processes.run(command, args, runEnv, `eval-init-${options.instance}`),
     )
     const namespace = join(directory, env.NESSA_STAGE, "instances", env.NESSA_INSTANCE)
-    mkdirSync(namespace, { recursive: true })
+    mkdirSync(namespace, { recursive: true, mode: 0o700 })
     if (options.configPath && existsSync(options.configPath)) {
       writeFileSync(
         join(namespace, "config.json"),
         readFileSync(options.configPath, "utf8"),
-        "utf8",
+        { encoding: "utf8", mode: 0o600 },
       )
     }
 
@@ -235,7 +235,7 @@ export async function startPersonalGateway(
       const { NessaClient } = await loadClient()
       return NessaClient.connect({
         stage: "ci",
-        url: url.replace(/^http/, "ws"),
+        url: `${url.replace(/^http/, "ws")}/session`,
         role: "surface",
         surface: { kind: "panel", instance: options.instance },
         client: { id: options.instance, version: "0.1.0", platform: "node" },

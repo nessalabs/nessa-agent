@@ -1,7 +1,5 @@
 import assert from "node:assert/strict"
 import { createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
 import { gateway, person, story } from "../../src/index.ts"
 import { refusalCode } from "../group-turns.ts"
 
@@ -78,28 +76,18 @@ function signedBy(statement: string, keyHex: string): boolean {
   )
 }
 
-function enableNativeLinking(namespace: string): void {
-  const configPath = join(namespace, "config.json")
-  const existing = existsSync(configPath)
-    ? (JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>)
-    : {}
-  const updated = {
-    ...existing,
-    native: {
-      enabled: true,
-      listenAddress: "127.0.0.1:0",
-    },
-  }
-  writeFileSync(configPath, `${JSON.stringify(updated, null, 2)}\n`)
-}
-
 export default story(
   {
     rule: "GUEST-005",
     scenario: "org-offers-attest-and-withdraw",
     needs: ["world.local", "people.many"],
     world: {
-      gateway: gateway.local(),
+      gateway: gateway.local({
+        environment: {
+          NESSA_NATIVE_ENABLED: "1",
+          NESSA_NATIVE_LISTEN_ADDRESS: "127.0.0.1:0",
+        },
+      }),
       people: {
         owner: person({ role: "owner" }),
         sender: person(),
@@ -109,8 +97,6 @@ export default story(
   },
   async ({ world, people, seed }) => {
     assert.ok(world.gateway, "world has a gateway")
-    enableNativeLinking(world.gateway.namespace)
-    await world.server.restart()
 
     const admin = await people.owner.client()
     const sender = await people.sender.client()

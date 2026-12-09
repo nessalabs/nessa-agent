@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import {
   advancedMode,
+  closeSettings,
   gateway,
   mock,
   person,
@@ -35,14 +36,16 @@ async function createTeamProjectInWindow(
     .getByRole("radio", { name: new RegExp(`^${escapeRegex(teamName)}`) })
     .click({ timeout: 10_000 })
 
-  await flow
-    .locator('.new-channel-asked[data-step="folder"]')
-    .waitFor({ timeout: 10_000 })
-  await flow.getByRole("button", { name: "Make one for me" }).click({ timeout: 10_000 })
-
-  await flow
-    .locator('.new-channel-asked[data-step="coordinator"]')
-    .waitFor({ timeout: 10_000 })
+  const nextAfterOwner = flow.locator(
+    '.new-channel-asked[data-step="folder"], .new-channel-asked[data-step="coordinator"]',
+  )
+  await nextAfterOwner.waitFor({ timeout: 10_000 })
+  if ((await nextAfterOwner.getAttribute("data-step")) === "folder") {
+    await flow.getByRole("button", { name: "Make one for me" }).click({ timeout: 10_000 })
+    await flow
+      .locator('.new-channel-asked[data-step="coordinator"]')
+      .waitFor({ timeout: 10_000 })
+  }
   await flow.locator(".new-channel-placement").focus()
   await page.keyboard.press("Enter")
 
@@ -58,9 +61,6 @@ async function createTeamProjectInWindow(
   await flow.locator('.new-channel-asked[data-step="notes"]').waitFor({ timeout: 10_000 })
   await page.keyboard.press("Enter")
 
-  await flow
-    .locator('.new-channel-asked[data-step="resources"]')
-    .waitFor({ timeout: 10_000 })
   await flow.getByRole("button", { name: /^Create channel/ }).click({ timeout: 10_000 })
 }
 
@@ -147,6 +147,7 @@ export default story(
       const { page } = window
       try {
         await advancedMode(page, abort)
+        await closeSettings(page, abort)
         const projectName = `${base} project`
         await createTeamProjectInWindow(page, projectName, teamName)
         const channel = await waitFor(

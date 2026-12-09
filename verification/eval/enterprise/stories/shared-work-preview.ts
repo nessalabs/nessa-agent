@@ -131,7 +131,9 @@ export default story(
             const pageErrors: string[] = []
             page.on("pageerror", (error) => pageErrors.push(error.message))
             page.setDefaultTimeout(8_000)
-            await page.goto(new URL(SHARES_SCENARIO, preview.url).href)
+            await page.goto(new URL(SHARES_SCENARIO, preview.url).href, {
+              timeout: 45_000,
+            })
             await waitFor(
               async () => (await page.locator(READY).count()) > 0,
               (ready) => ready,

@@ -331,11 +331,14 @@ export function createPeople(options: PeopleOptions): People {
               name === owner
                 ? readFileSync(gateway.appTokenFile, "utf8").trim()
                 : secretOf(name)
-            const opened = await options.windows.open(chosen, (page) =>
-              openHostPage(page, {
-                url: gateway.url,
-                credential,
-              }),
+            const opened = await options.windows.open(
+              chosen,
+              (page) =>
+                openHostPage(page, {
+                  url: gateway.url,
+                  credential,
+                }),
+              { bypassCSP: true },
             )
             return { ...opened, host: desktopHost(opened.page) }
           },

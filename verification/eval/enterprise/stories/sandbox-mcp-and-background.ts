@@ -76,10 +76,12 @@ export default story(
           steps: [
             ...TRACE_CALLS.map((call) => ({
               do: "tool",
-              server: MCP_SERVER,
-              tool: call.tool,
-              ...("title" in call ? { title: call.title } : {}),
-              arguments: call.arguments,
+              title: "title" in call ? call.title : call.tool,
+              call: {
+                server: MCP_SERVER,
+                tool: call.tool,
+                arguments: call.arguments,
+              },
             })),
             { do: "text", chunks: [replyPrefix, "${prompt.text}"] },
             { do: "end" },
@@ -116,12 +118,15 @@ export default story(
         steps: [
           {
             do: "tool",
-            server: "nessa-background",
-            tool: "start",
-            arguments: {
-              taskId: "${prompt.id}",
-              command: "sleep 3; printf background-stress-output",
-              timeoutSeconds: 30,
+            title: "start",
+            call: {
+              server: "nessa-background",
+              tool: "start",
+              arguments: {
+                taskId: "${prompt.id}",
+                command: "sleep 3; printf background-stress-output",
+                timeoutSeconds: 30,
+              },
             },
             save: "background",
           },

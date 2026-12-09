@@ -51,7 +51,7 @@ function readBody(req: IncomingMessage): Promise<string> {
   })
 }
 
-async function startModelProvider(): Promise<ModelProviderHandle> {
+export async function startModelProvider(): Promise<ModelProviderHandle> {
   const keys = new Map<string, { readonly account: string; revoked: boolean }>()
   const reportedCosts = new Map<string, Map<string, Record<string, string>>>()
   const records: ModelCallRecord[] = []

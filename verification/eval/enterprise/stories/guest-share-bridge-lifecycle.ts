@@ -41,6 +41,7 @@ export default story(
     needs: ["world.hosted", "agent.mock"],
     world: {
       gateway: gateway.hosted({
+        environment: { NESSA_NATIVE_ENABLED: "1" },
         onIdp: (handle) => {
           currentIdp = handle
         },

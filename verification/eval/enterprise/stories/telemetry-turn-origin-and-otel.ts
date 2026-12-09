@@ -40,7 +40,7 @@ function configureOtelTelemetry(namespace: string, endpoint: string): void {
       },
     },
   }
-  writeFileSync(configPath, `${JSON.stringify(updated, null, 2)}\n`)
+  writeFileSync(configPath, `${JSON.stringify(updated, null, 2)}\n`, { mode: 0o600 })
 }
 
 export default story(
@@ -63,7 +63,7 @@ export default story(
       configureOtelTelemetry(world.gateway.namespace, collector.endpoint)
       await world.server.restart()
 
-      const owner = await people.owner.client()
+      const owner = await people.owner.app()
       const window = await people.owner.window("chromium")
       const { page } = window
       try {

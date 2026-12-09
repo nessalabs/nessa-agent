@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { advancedMode, gateway, person, story, waitFor } from "../../src/index.ts"
-import { deleteSelectedTeam, openTeams, selectTeam, teamsUi } from "../teams-window.ts"
+import { deleteSelectedTeam, openTeams, teamsUi } from "../teams-window.ts"
 
 export default story(
   {
@@ -47,7 +47,9 @@ export default story(
         `hosted team ${teamName} in groups.list`,
       )
       assert.ok(team)
-      await selectTeam(page, teamName)
+      await page
+        .locator(teamsUi.title, { hasText: teamName })
+        .waitFor({ timeout: 10_000 })
 
       const beaOffered = async () =>
         (await bea.channels.ownerChoices()).owners.some(

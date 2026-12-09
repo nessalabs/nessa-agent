@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, person, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
 import { FormBrowser, startFakeTeamOAuth } from "../fake-team-oauth.ts"
 import { refusalCode } from "../group-turns.ts"
 
@@ -12,12 +12,13 @@ export default story(
   {
     rule: "CONN-005",
     scenario: "consent-prompt",
-    needs: ["world.local", "people.window", "world.window.chromium"],
+    needs: ["world.local", "people.window", "world.window.chromium", "agent.mock"],
     world: {
       gateway: gateway.local(),
       people: {
         owner: person({ role: "owner" }),
       },
+      agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, seed, abort }) => {

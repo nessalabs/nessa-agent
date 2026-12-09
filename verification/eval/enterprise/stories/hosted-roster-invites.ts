@@ -110,7 +110,7 @@ export default story(
       }
       assert.equal(discovery.issuer, idp.issuer)
       assert.equal(discovery.clientId, HOSTED_OIDC_CLIENT)
-      assert.deepEqual(discovery.scopes, ["openid", "email", "profile"])
+      assert.deepEqual(discovery.scopes, ["openid", "profile", "email", "offline_access"])
       assert.equal(discovery.authorizeParameters?.length ?? 0, 0)
 
       const expectRefused = async (user: string, label: string) => {

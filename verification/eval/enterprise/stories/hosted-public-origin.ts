@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import {
   gateway,
+  mock,
   person,
   story,
   waitFor,
@@ -46,7 +47,7 @@ export default story(
   {
     rule: "HOSTED-002",
     scenario: "public-origin-tls-cookies-and-window",
-    needs: ["world.hosted", "people.window", "world.window.chromium"],
+    needs: ["world.hosted", "people.window", "world.window.chromium", "agent.mock"],
     world: {
       gateway: gateway.hosted({
         onIdp: (handle) => {
@@ -56,6 +57,7 @@ export default story(
       people: {
         owner: person({ role: "owner" }),
       },
+      agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, abort }) => {
