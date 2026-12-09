@@ -16,6 +16,7 @@ import {
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
+import { RowAction } from "./settings-controls"
 import {
   canApply,
   canChange,
@@ -25,6 +26,7 @@ import {
   initialTunnelState,
   tunnelDetail,
   tunnelFootnote,
+  tunnelGroupOpen,
   tunnelReducer,
   tunnelSentences,
   tunnelShown,
@@ -92,12 +94,39 @@ export function TunnelGroup({ gateway }: { gateway: LinkedDevicesGateway }) {
   useRequests(gateway, state, dispatch)
   usePoll(gateway, state, dispatch)
   useSwitchWait(gateway, state, dispatch)
-  const ids = { hostname: useId(), token: useId() }
+  const ids = { hostname: useId(), token: useId(), group: useId() }
+  const group = useRef<HTMLElement>(null)
+  const focusOnOpen = useRef(false)
+  const open = tunnelGroupOpen(state)
+  useEffect(() => {
+    if (!open || !focusOnOpen.current) return
+    focusOnOpen.current = false
+    group.current?.focus()
+  }, [open])
   const read = state.read
+  if (!open)
+    return (
+      <div className="settings-advanced">
+        <RowAction
+          onClick={() => {
+            focusOnOpen.current = true
+            dispatch({ type: "disclose" })
+          }}
+          aria-expanded={false}
+          aria-controls={ids.group}
+          data-tunnel-more=""
+        >
+          {tunnelSentences.moreOptions}
+        </RowAction>
+      </div>
+    )
   const editable = canChange(state)
   const named = state.draft.mode === "named"
   return (
     <SettingsGroup
+      ref={group}
+      id={ids.group}
+      tabIndex={-1}
       surface="flat"
       title={tunnelSentences.title}
       footnote={tunnelFootnote(state)}

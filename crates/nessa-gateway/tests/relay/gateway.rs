@@ -523,7 +523,7 @@ async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
     use crate::relay::gateway::infrastructure::TcpRelayDial;
     use crate::relay::infrastructure::serve_tcp;
     use crate::timer::TokioTimer;
-    use nessa_client_core::tunnel::published_address;
+    use nessa_client_core::tunnel::{published_address, OriginLookup};
     use nessa_device_pairing::tunnel::application::MemoryDeviceSecrets;
     use nessa_protocol::relay::{PublishedOrigin, RelayAddress};
     use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
@@ -577,9 +577,13 @@ async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
         .await
         .unwrap()
         {
-            Ok(origin) => {
-                heard = origin;
+            Ok(OriginLookup::Signed(origin)) => {
+                heard = Some(origin);
                 break;
+            }
+            Ok(other) => {
+                last_error = Some(std::io::Error::other(format!("{other:?}")));
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
             Err(error) => {
                 last_error = Some(error);
@@ -602,7 +606,9 @@ async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
         .await
         .unwrap()
         {
-            Ok(Some(origin)) if origin.as_str() == "https://new.trycloudflare.com" => {
+            Ok(OriginLookup::Signed(origin))
+                if origin.as_str() == "https://new.trycloudflare.com" =>
+            {
                 heard = Some(origin);
                 break;
             }
@@ -618,9 +624,10 @@ async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
     })
     .await
     .unwrap();
-    assert!(
-        refused.is_err(),
-        "a stranger is not told the address: {refused:?}"
+    assert_eq!(
+        refused.ok(),
+        Some(OriginLookup::Unlisted),
+        "a stranger is not told the address"
     );
     stop.send_replace(true);
     tokio::time::timeout(REAL, task).await.unwrap().unwrap();

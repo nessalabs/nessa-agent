@@ -255,24 +255,38 @@ pub(crate) async fn platform_tls(
         .await
 }
 
+/// What a relay answered a paired device's lookup of its gateway's origin.
+/// An origin signed by any key but the gateway's is not an answer here: it
+/// is an error, and nothing is dialed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OriginLookup {
+    /// The gateway signed this origin.
+    Signed(TunnelAddress),
+    /// The gateway is registered and published no origin.
+    NoTunnel,
+    /// The relay did not tell this device: its table was full, the seal was
+    /// stale, or the gateway refused the device.
+    Unlisted,
+    /// The gateway is not registered with the relay.
+    Offline,
+}
+
 /// Ask `relay` for the tunnel origin the gateway `gateway` has published.
 /// `secret` proves this is a paired device; the relay learns the mac, not
 /// the secret. The origin is returned only when `gateway` signed it. An
 /// unsigned origin, or one signed by any other key, is an error, and the
-/// caller does not dial it. `Ok(None)` is a paired device and no origin. A
-/// refusal or a gateway that is not registered is an error, so a saved
-/// address is not replaced with nothing. Every step shares `timeout`.
+/// caller does not dial it. Every step shares `timeout`.
 ///
 /// # Errors
-/// The relay could not be reached, the device was not allowed to read the
-/// origin, the origin was not signed by `gateway`, or the answer was not a
-/// tunnel origin.
+/// The relay could not be reached, it answered with something other than a
+/// lookup's answer, the origin was not signed by `gateway`, or the signed
+/// text is not a tunnel origin.
 pub fn published_address(
     relay: &RelayAddress,
     gateway: &GatewayKey,
     secret: &TunnelSecret,
     timeout: Duration,
-) -> IoResult<Option<TunnelAddress>> {
+) -> IoResult<OriginLookup> {
     use std::net::ToSocketAddrs;
     let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
@@ -307,11 +321,16 @@ pub fn published_address(
     bound(&stream)?;
     nessa_protocol::relay::write_frame(&mut stream, &RelayFrame::Lookup { key: *gateway })?;
     bound(&stream)?;
-    let RelayFrame::Challenge { nonce } = nessa_protocol::relay::read_frame(&mut stream)? else {
-        return Err(Error::new(
-            ErrorKind::PermissionDenied,
-            "the relay did not ask for a seal",
-        ));
+    let nonce = match nessa_protocol::relay::read_frame(&mut stream)? {
+        RelayFrame::Challenge { nonce } => nonce,
+        RelayFrame::Unlisted => return Ok(OriginLookup::Unlisted),
+        RelayFrame::Offline => return Ok(OriginLookup::Offline),
+        _ => {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "the relay answered the lookup with something else",
+            ))
+        }
     };
     let mac = tunnel_lookup_mac(secret.expose(), gateway, &nonce);
     bound(&stream)?;
@@ -319,10 +338,8 @@ pub fn published_address(
     bound(&stream)?;
     match nessa_protocol::relay::read_frame(&mut stream)? {
         RelayFrame::Located { origin } => verified_origin(gateway, &origin),
-        RelayFrame::Unlisted | RelayFrame::Offline => Err(Error::new(
-            ErrorKind::PermissionDenied,
-            "the tunnel address was not published to this device",
-        )),
+        RelayFrame::Unlisted => Ok(OriginLookup::Unlisted),
+        RelayFrame::Offline => Ok(OriginLookup::Offline),
         _ => Err(Error::new(
             ErrorKind::InvalidData,
             "the relay answered the lookup with something else",
@@ -332,12 +349,9 @@ pub fn published_address(
 
 /// The origin text, once `gateway` is shown to have signed it. Empty is no
 /// origin. Anything else is refused, and is not dialed.
-fn verified_origin(
-    gateway: &GatewayKey,
-    origin: &PublishedOrigin,
-) -> IoResult<Option<TunnelAddress>> {
+fn verified_origin(gateway: &GatewayKey, origin: &PublishedOrigin) -> IoResult<OriginLookup> {
     if origin.as_bytes().is_empty() {
-        return Ok(None);
+        return Ok(OriginLookup::NoTunnel);
     }
     let Some((signature, text)) = origin.signature_and_text() else {
         return Err(Error::new(
@@ -352,7 +366,7 @@ fn verified_origin(
         ));
     }
     TunnelAddress::try_from(text.to_owned())
-        .map(Some)
+        .map(OriginLookup::Signed)
         .map_err(|error| Error::new(ErrorKind::InvalidData, error))
 }
 

@@ -12,6 +12,7 @@ import {
   initialTunnelState,
   tunnelDetail,
   tunnelFootnote,
+  tunnelGroupOpen,
   tunnelReducer,
   tunnelShown,
   type TunnelEvent,
@@ -58,7 +59,8 @@ describe("web tunnel", () => {
     expect(tunnelDetail(initialTunnelState())).toContain("Checking")
     const state = connectedWith(off)
     expect(state.read).toEqual(off)
-    expect(tunnelDetail(state)).toContain("same network")
+    expect(tunnelDetail(state)).toContain("only on the same network")
+    expect(tunnelDetail(state)).not.toContain("relay")
     expect(canToggle(state)).toBe(true)
     expect(tunnelFootnote(state)).toContain("changes whenever cloudflared")
   })
@@ -250,5 +252,49 @@ describe("web tunnel", () => {
         outcome: { ok: true, value: ready },
       }),
     ).toBe(state)
+  })
+
+  it("an off tunnel names the relay this run serves through, and none when it serves none", () => {
+    expect(tunnelDetail(connectedWith({ ...off, relay: { kind: "nessa" } }))).toContain(
+      "through the Nessa relay",
+    )
+    const other = tunnelDetail(
+      connectedWith({ ...off, relay: { kind: "other", address: "relay.example:7444" } }),
+    )
+    expect(other).toContain("through the relay at relay.example:7444")
+    expect(other).not.toContain("Nessa")
+    const none = tunnelDetail(connectedWith(off))
+    expect(none).not.toContain("relay")
+    expect(none).toContain("only on the same network")
+  })
+
+  it("the group is folded while off, open while on, moving or speaking, and stays open once shown", () => {
+    const folded = connectedWith(off)
+    expect(tunnelGroupOpen(initialTunnelState())).toBe(false)
+    expect(tunnelGroupOpen(folded)).toBe(false)
+    expect(tunnelGroupOpen(connectedWith(ready))).toBe(true)
+    const opened = run(folded, { type: "disclose" })
+    expect(tunnelGroupOpen(opened)).toBe(true)
+    let switching = run(folded, { type: "toggle", enabled: true })
+    switching = answer(
+      switching,
+      saved({ enabled: true, mode: "quick", applies: "restarting" }),
+    )
+    expect(switching.switching).not.toBeNull()
+    expect(tunnelGroupOpen(switching)).toBe(true)
+    const refused = answer(run(folded, { type: "toggle", enabled: true }), {
+      ok: false,
+      failure: { kind: "busy" },
+    })
+    expect(refused.notice).toBe("tunnelBusy")
+    expect(tunnelGroupOpen(refused)).toBe(true)
+    let on = connectedWith(ready)
+    on = run(on, { type: "toggle", enabled: false })
+    on = answer(on, saved({ enabled: false, mode: "quick", applies: "unchanged" }))
+    on = answer(on, { ok: true, value: off })
+    expect(on.read?.enabled).toBe(false)
+    expect(on.switching).toBeNull()
+    expect(on.notice).toBeNull()
+    expect(tunnelGroupOpen(on)).toBe(true)
   })
 })

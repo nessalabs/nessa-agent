@@ -32,6 +32,9 @@ export type TunnelFailure =
   | "notReady"
   | "other"
 
+export type ServedRelay =
+  { readonly kind: "nessa" } | { readonly kind: "other"; readonly address: string }
+
 /** What `pairing.tunnel` answered: the saved setting and the running tunnel. */
 export interface TunnelRead {
   readonly enabled: boolean
@@ -43,6 +46,7 @@ export interface TunnelRead {
   readonly status: TunnelStatus
   readonly address?: string
   readonly failure?: TunnelFailure
+  readonly relay?: ServedRelay
 }
 
 /** A change to send. A field left out keeps what is saved. */
@@ -85,6 +89,7 @@ export interface TunnelState {
   /** Set while the gateway starts again to apply a change. */
   readonly switching: Switching | null
   readonly notice: TunnelNoticeKind | null
+  readonly disclosed: boolean
 }
 
 export type TunnelEvent =
@@ -105,6 +110,7 @@ export type TunnelEvent =
   | { readonly type: "poll" }
   /** A restart has not been seen through within its wait. */
   | { readonly type: "switchStalled" }
+  | { readonly type: "disclose" }
 
 const emptyDraft: TunnelDraft = { mode: "quick", hostname: "", token: "" }
 
@@ -117,6 +123,7 @@ export function initialTunnelState(): TunnelState {
     seq: 0,
     switching: null,
     notice: null,
+    disclosed: false,
   }
 }
 
@@ -124,8 +131,13 @@ export function initialTunnelState(): TunnelState {
 
 export const tunnelSentences = {
   title: "Web tunnel",
+  moreOptions: "More options…",
   checking: "Checking the tunnel.",
   off: "Your phone reaches this gateway only on the same network.",
+  offRelayed: (relay: string) =>
+    `Off. Paired devices already connect through ${relay}; turn on to also expose a Cloudflare web tunnel.`,
+  nessaRelay: "the Nessa relay",
+  otherRelay: (address: string) => `the relay at ${address}`,
   savedOn: "The tunnel is on and starts with the gateway.",
   starting: "Starting the tunnel.",
   ready: "Your paired phone reaches this gateway from anywhere.",
@@ -185,7 +197,7 @@ export function tunnelDetail(state: TunnelState): string {
   const read = state.read
   if (!read)
     return state.notice ? tunnelNoticeText[state.notice] : tunnelSentences.checking
-  if (!read.enabled) return tunnelSentences.off
+  if (!read.enabled) return offDetail(read.relay)
   switch (read.status) {
     case "off":
       return tunnelSentences.savedOn
@@ -196,6 +208,15 @@ export function tunnelDetail(state: TunnelState): string {
     case "failed":
       return `${tunnelFailureText[read.failure ?? "other"]} ${tunnelSentences.retried}`
   }
+}
+
+function offDetail(relay: ServedRelay | undefined): string {
+  if (!relay) return tunnelSentences.off
+  return tunnelSentences.offRelayed(
+    relay.kind === "nessa"
+      ? tunnelSentences.nessaRelay
+      : tunnelSentences.otherRelay(relay.address),
+  )
 }
 
 /** The footnote under the group: the last change's notice, else the mode's note. */
@@ -262,6 +283,15 @@ export function canApply(state: TunnelState): boolean {
 /** Where the switch stands: the value a restart is moving to, else the gateway's. */
 export function tunnelShown(state: TunnelState): boolean {
   return state.switching ? state.switching.enabled : state.read?.enabled === true
+}
+
+export function tunnelGroupOpen(state: TunnelState): boolean {
+  return (
+    state.disclosed ||
+    state.read?.enabled === true ||
+    state.switching !== null ||
+    state.notice !== null
+  )
 }
 
 /** A tunnel that is on is read again now and then: its address appears, or moves. */
@@ -363,7 +393,14 @@ function answeredSet(
 }
 
 export function tunnelReducer(state: TunnelState, event: TunnelEvent): TunnelState {
+  const next = step(state, event)
+  return next.disclosed || !tunnelGroupOpen(next) ? next : { ...next, disclosed: true }
+}
+
+function step(state: TunnelState, event: TunnelEvent): TunnelState {
   switch (event.type) {
+    case "disclose":
+      return state.disclosed ? state : { ...state, disclosed: true }
     case "connected": {
       // A gateway back after a stalled restart has its own answer to give.
       const back =

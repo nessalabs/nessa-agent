@@ -1818,3 +1818,84 @@ impl nessa_auth::application::pairing::OwnerPhoneEnrollmentStore for FailedStore
             .adopt_owner_phone(original, digest, consent, issued)
     }
 }
+
+#[test]
+fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
+    use nessa_auth::adapters::pairing::NativeTransport;
+    use nessa_protocol::pairing::{
+        wire::{decode_request, NativePairingRequest},
+        EnrollmentChannel,
+    };
+    use nessa_protocol::relay::{read_frame, write_frame, RelayAddress, RelayFrame};
+
+    let root = fixtures::root(true);
+    let session = NativeSession::open(
+        root.path(),
+        Path::new("private"),
+        "127.0.0.1:9".parse().unwrap(),
+        None,
+    )
+    .unwrap();
+    {
+        let mut operation = session.enter(None).unwrap();
+        let configured = operation
+            .driver()
+            .product
+            .relay
+            .lock()
+            .unwrap()
+            .clone()
+            .map(|relay| relay.as_str().to_owned());
+        assert_eq!(configured, None);
+    }
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let relay_addr = listener.local_addr().unwrap();
+    let expected_key = fixtures::identity(8).public_key();
+    let relay_peer = std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        socket
+            .set_write_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        assert_eq!(
+            read_frame(&mut socket).unwrap(),
+            RelayFrame::Connect { key: expected_key }
+        );
+        write_frame(&mut socket, &RelayFrame::Joined).unwrap();
+        let transport = NativeTransport::accept(socket, &fixtures::identity(8)).unwrap();
+        let mut selector = EnrollmentChannel::new(transport);
+        assert!(matches!(
+            decode_request(&selector.receive_envelope().unwrap()).unwrap(),
+            NativePairingRequest::OpenProduct
+        ));
+        let mut wire = fixtures::protected_wire(selector.into_transport());
+        assert!(wire.request().is_none());
+    });
+
+    session
+        .remember_relay(Some(
+            RelayAddress::try_from(relay_addr.to_string()).unwrap(),
+        ))
+        .unwrap();
+    let closed_lan = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    {
+        let mut operation = session.enter(None).unwrap();
+        operation.driver().address = closed_lan;
+    }
+    let child = session.open_product("phone-instance".into()).unwrap();
+    let ready = child.session().wait_ready().unwrap();
+    assert_eq!(ready.credential_id, "issued");
+    session.remember_relay(None).unwrap();
+    {
+        let mut operation = session.enter(None).unwrap();
+        assert!(operation.driver().product.relay.lock().unwrap().is_none());
+    }
+    session.close().unwrap();
+    relay_peer.join().unwrap();
+}

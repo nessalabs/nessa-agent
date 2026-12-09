@@ -150,7 +150,7 @@ The orb is drawn only for an open code whose deadline the window's injected cloc
 
 The active list is built from current credential metadata, excluding the session credential and revoked credentials. `linkedDeviceOf` recognizes an exact grant-action shape: read alone, or read/write/server-read in the issued order; the row labels the latter as full access. The current metadata has no device marker or consent class, so it does not establish whether a row is a PeerRead gateway, a legacy DeviceRead credential, or a manually issued credential with the same actions. DeviceRead names the owner; PeerRead names the gateway principal. The gateway decides admission and share eligibility from its authoritative records. Creating a code here requests owner-phone enrollment; approval still names the displayed device key.
 
-Web-tunnel controls share the adapter and Settings surface but have a separate [connectivity owner](../../gateway/tunnel-connectivity.md). Their lifecycle is outside these charts.
+Web-tunnel controls share the adapter and Settings surface (folded behind `More options…` while off, shown while on, changing or reporting a notice, and kept open once shown) but have a separate [connectivity owner](../../gateway/tunnel-connectivity.md). Their lifecycle is outside these charts.
 
 ```mermaid
 stateDiagram-v2

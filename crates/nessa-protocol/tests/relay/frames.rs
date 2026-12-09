@@ -166,4 +166,8 @@ fn host_port_is_the_one_shape_of_a_dialed_address() {
     assert!(RelayAddress::try_from("relay.example:7444".to_owned()).is_ok());
     assert!(RelayAddress::try_from("relay.example:0".to_owned()).is_err());
     assert!(RelayAddress::try_from("::1:7444".to_owned()).is_err());
+    assert_eq!(
+        RelayAddress::default_hosted().as_str(),
+        DEFAULT_NATIVE_RELAY
+    );
 }

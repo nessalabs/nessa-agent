@@ -235,6 +235,7 @@ export function pairingTunnelResult(value: unknown): PairingTunnelResult {
   const hostname = optionalText(item, "hostname")
   const address = optionalText(item, "address")
   const failure = optionalText(item, "failure")
+  const relay = optionalText(item, "relay")
   if ((address !== undefined) !== (status === PairingTunnelStatus.Ready))
     invalid("address")
   if (failure !== undefined && status !== PairingTunnelStatus.Failed) invalid("failure")
@@ -247,5 +248,6 @@ export function pairingTunnelResult(value: unknown): PairingTunnelResult {
     ...(hostname !== undefined ? { hostname } : {}),
     ...(address !== undefined ? { address } : {}),
     ...(failure !== undefined ? { failure } : {}),
+    ...(relay !== undefined ? { relay } : {}),
   }
 }

@@ -84,10 +84,10 @@ use nessa_sync::replication::{
     },
     domain::{Id, Limits, Scope},
 };
-pub(crate) use relay::race;
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) use relay::TokioJoinedDial;
-use relay::{connect_any, dial_with_relay, relay_leg, RelayRoute};
+use relay::{connect_any, dial_with_relay};
+pub(crate) use relay::{race, relay_leg, RelayRoute};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Result as IoResult, Write};

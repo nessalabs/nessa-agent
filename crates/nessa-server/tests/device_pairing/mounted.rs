@@ -62,6 +62,14 @@ impl Gateway {
     /// listener only when `native` is set. The process binds port 0 itself
     /// and reports the address it got.
     fn new(native: bool) -> Self {
+        let config = if native {
+            json!({"native": {"listenAddress": "127.0.0.1:0"}})
+        } else {
+            json!({})
+        };
+        Self::configured(config, native)
+    }
+    fn configured(config: Value, native: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         // The data directory is private, as an installation's is.
         nessa_local_storage::create_directory(&root.path().join("data")).unwrap();
@@ -80,11 +88,6 @@ impl Gateway {
             .unwrap()
             .trim()
             .to_owned();
-        let config = if native {
-            json!({"native": {"listenAddress": "127.0.0.1:0"}})
-        } else {
-            json!({})
-        };
         let mut file = nessa_local_storage::open(
             &root.path().join("data/ci/config.json"),
             nessa_local_storage::OpenMode::CreateNew,
@@ -713,6 +716,53 @@ async fn a_missing_journal_stops_a_gateway_that_still_owes_cleanup() {
 
 /// Row S1: without a native section the gateway opens no private state and
 /// binds no native socket, and the pairing methods are not configured.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_composed_gateway_names_only_the_relay_this_run_serves() {
+    let rows = [
+        (
+            json!({"native": {"listenAddress": "127.0.0.1:0", "relay": "127.0.0.1:9"}}),
+            true,
+            Some("127.0.0.1:9"),
+        ),
+        (
+            json!({"native": {"listenAddress": "127.0.0.1:0", "relay": null}}),
+            true,
+            None,
+        ),
+        (
+            json!({"native": {"listenAddress": "127.0.0.1:0"}}),
+            true,
+            None,
+        ),
+        (
+            json!({"native": {"enabled": false, "listenAddress": "127.0.0.1:0", "relay": "127.0.0.1:9"}}),
+            false,
+            None,
+        ),
+    ];
+    for (config, native, served) in rows {
+        let mut gateway = Gateway::configured(config.clone(), native);
+        let server = tokio::task::block_in_place(|| gateway.start());
+        let reach = tokio::task::block_in_place(|| gateway.owner().ok("server.reach", json!({})));
+        assert_eq!(
+            reach.get("relay").and_then(Value::as_str),
+            served,
+            "{config}: {reach}"
+        );
+        if native {
+            let tunnel =
+                tokio::task::block_in_place(|| gateway.owner().ok("pairing.tunnel", json!({})));
+            assert_eq!(
+                tunnel.get("relay").and_then(Value::as_str),
+                served,
+                "{config}: {tunnel}"
+            );
+        }
+        let stopped = tokio::task::block_in_place(|| server.stop());
+        assert!(stopped.success(), "{config}: {stopped}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_disabled_has_no_native_effect() {
     let mut gateway = Gateway::new(false);

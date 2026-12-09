@@ -549,3 +549,241 @@ fn a_local_match_reports_the_session_clock() {
     assert_eq!(connector.calls.load(Ordering::SeqCst), 0);
     session.close().unwrap();
 }
+
+#[test]
+fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offline_and_dial_none_once_forgotten(
+) {
+    use nessa_auth::domain::pairing::{
+        ConsentIntent, PairingEvent, PairingInitiator, PairingPolicy, PairingRecord,
+    };
+    use nessa_auth::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
+    use nessa_protocol::{
+        pairing::{
+            wire::{self, NativePairingRequest},
+            DevicePairingStatus, EnrollmentChannel,
+        },
+        relay::{read_frame, write_frame, RelayAddress, RelayFrame},
+        tunnel::TunnelSecret,
+    };
+    use std::net::TcpListener;
+    use std::thread;
+
+    let root = PrivateFixture::new();
+    create_directory_beneath(root.path(), Path::new("private")).unwrap();
+    let state = Arc::new(FilePairingState::open(root.path(), Path::new("private")).unwrap());
+
+    let public = PublicIntent::new(
+        InvitationId::new([1; 16]),
+        AttemptId::new([2; 16]),
+        ConsentIntentId::new([3; 16]),
+        1,
+        600_000,
+        ConsentClass::DeviceRead,
+    )
+    .unwrap();
+    let consent_intent = ConsentIntent::new(
+        public.consent(),
+        public.generation(),
+        AudienceId::new("gateway").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+        MembershipId::new("member").unwrap(),
+        Resource::new(
+            OrganizationId::new("org").unwrap(),
+            ResourceId::new("gateway").unwrap(),
+        ),
+        ConsentClass::DeviceRead,
+    )
+    .unwrap();
+    let device = identity(7).device_key();
+    let owner = PairingInitiator::Principal(PrincipalId::new("owner").unwrap());
+    let credential = CredentialId::new("issued-a").unwrap();
+    let stage_request = AttemptId::new([6; AttemptId::LENGTH]);
+    let step = |record: PairingRecord, event: PairingEvent, actor: PairingInitiator, at: u64| {
+        record.transition(event, actor, at).unwrap().after().clone()
+    };
+    let initial = PairingRecord::new(
+        public.invitation(),
+        consent_intent,
+        0,
+        PairingPolicy::initial(),
+    )
+    .unwrap();
+    let reserved = step(
+        initial,
+        PairingEvent::reserve(public.attempt(), device, [5; 32]),
+        PairingInitiator::Device(device),
+        1,
+    );
+    let claimed = step(
+        reserved,
+        PairingEvent::claim(public.attempt(), device),
+        PairingInitiator::Device(device),
+        2,
+    );
+    let approved = step(
+        claimed,
+        PairingEvent::approve(device, public.generation()),
+        owner.clone(),
+        3,
+    );
+    let staged = step(
+        approved,
+        PairingEvent::stage(credential.clone(), stage_request, public.generation()),
+        owner.clone(),
+        4,
+    );
+    let received = step(
+        staged,
+        PairingEvent::receiver(
+            credential.clone(),
+            stage_request,
+            ResourceId::new("receiver-a").unwrap(),
+            1,
+            public.generation(),
+        ),
+        PairingInitiator::System,
+        5,
+    );
+    let record = step(
+        received,
+        PairingEvent::activate(public.generation()),
+        owner,
+        6,
+    );
+    state
+        .save_pending(
+            identity(7).key_material(),
+            &identity(8).public_spki(),
+            public,
+            None,
+        )
+        .unwrap();
+    state
+        .save_credential(&credential, &ResourceId::new("receiver-a").unwrap(), public)
+        .unwrap();
+
+    let closed_lan_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let closed_lan_addr = closed_lan_listener.local_addr().unwrap();
+    drop(closed_lan_listener);
+
+    let status_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let status_addr = status_listener.local_addr().unwrap();
+    struct StatusPeer(SocketAddr);
+    impl EnrollmentConnector for StatusPeer {
+        fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+            TcpStream::connect_timeout(&self.0, Duration::from_secs(3))
+                .map_err(|error| NativeClientError::Io(error.kind()))
+        }
+    }
+
+    let status_peer = thread::spawn(move || {
+        let status = DevicePairingStatus::Active {
+            record: Box::new(record),
+            access_epoch: 1,
+            tunnel_secret: TunnelSecret::new([9; 32]),
+        };
+        let encoded = wire::encode_status(public, &status).unwrap();
+        for _ in 0..5 {
+            let (socket, _) = status_listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let transport =
+                nessa_auth::adapters::pairing::NativeTransport::accept(socket, &identity(8))
+                    .unwrap();
+            let mut channel = EnrollmentChannel::new(transport);
+            let NativePairingRequest::Status(seen) =
+                wire::decode_request(&channel.receive_envelope().unwrap()).unwrap()
+            else {
+                panic!("expected status request");
+            };
+            assert_eq!(seen, public);
+            channel.send_envelope(&encoded).unwrap();
+        }
+    });
+
+    let relay_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let relay_addr = relay_listener.local_addr().unwrap();
+    let expected_key = identity(8).public_key();
+    let offline_relay = thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut socket, _) = relay_listener.accept().unwrap();
+            assert_eq!(
+                read_frame(&mut socket).unwrap(),
+                RelayFrame::Connect { key: expected_key }
+            );
+            write_frame(&mut socket, &RelayFrame::Offline).unwrap();
+        }
+        relay_listener
+    });
+
+    let session = NativeSession::compose(Dependencies {
+        state,
+        path: root.path().join("private/cache.sqlite"),
+        address: closed_lan_addr,
+        connector: Arc::new(StatusPeer(status_addr)),
+        entropy: Arc::new(OsEntropyFactory),
+        files: Arc::new(OsCacheFiles),
+        artifacts: Arc::new(DiskArtifactFiles),
+        wall: Arc::new(Wall),
+        clock: Arc::new(Monotonic::new()),
+        pause: Arc::new(ThreadPause),
+        runtime: Builder::new_current_thread().enable_all().build().unwrap(),
+        product: ProductDependencies::default(),
+    })
+    .unwrap();
+    session
+        .remember_relay(Some(
+            RelayAddress::try_from(relay_addr.to_string()).unwrap(),
+        ))
+        .unwrap();
+
+    let status = session.status().unwrap();
+    assert!(status.settled_status().is_some());
+    let stamp = session.publication().unwrap();
+
+    let refreshed = session.refresh(ReadStop::new()).unwrap();
+    assert_eq!(refreshed.read().unwrap().result(), &Err(ReadFailure::Away));
+
+    let conversation = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
+    let followed = session
+        .follow(&conversation, None, ReadStop::new())
+        .unwrap();
+    assert_eq!(followed.followed(), Some(&Err(ReadFailure::Away)));
+
+    let output = root.path().join("private/away.bin");
+    let request = ArtifactRequest::new(
+        &conversation,
+        "sha256:fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603",
+        "application/octet-stream",
+        2,
+        &output,
+    );
+    let artifact = session
+        .fetch_artifact(&stamp, &request, ReadStop::new())
+        .unwrap();
+    assert_eq!(
+        artifact.fetched().unwrap().as_ref().unwrap_err(),
+        &ReadFailure::Away
+    );
+
+    let relay_listener = offline_relay.join().unwrap();
+    session.remember_relay(None).unwrap();
+    let unrelayed = session.refresh(ReadStop::new()).unwrap();
+    assert_eq!(
+        unrelayed.read().unwrap().result(),
+        &Err(ReadFailure::Unreachable)
+    );
+    relay_listener.set_nonblocking(true).unwrap();
+    assert_eq!(
+        relay_listener.accept().map(|_| ()).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock,
+        "a session that forgot its relay dials none"
+    );
+
+    session.close().unwrap();
+    status_peer.join().unwrap();
+}

@@ -189,6 +189,24 @@ export const screens = [
     ],
   },
   {
+    name: "settings-linked-devices",
+    page: "/settings-preview.html?view=linked-devices",
+    ready: '[data-linked="on"] [data-tunnel-more]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/tunnel-group.tsx"],
+  },
+  {
+    name: "settings-linked-devices-tunnel",
+    page: "/settings-preview.html?view=linked-devices",
+    ready: '[data-linked="on"] [data-tunnel-more]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(css.tunnelMore).click()
+      await page.locator(css.tunnel).waitFor()
+    },
+    sources: ["src/desktop/settings/ui/tunnel-group.tsx"],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,

@@ -14,8 +14,10 @@
 //! Turning it on keeps a listen address already in the file, or names
 //! [`DEFAULT_NATIVE_LISTEN`]; the loopback address Settings itself used to
 //! name ([`SUPERSEDED_NATIVE_LISTEN`]) is replaced by it, since no phone
-//! could reach it. Turning it off writes `"enabled": false` and
-//! keeps the addresses, so on again finds them. An address this machine cannot
+//! could reach it. With no `relay` key in `native` yet, turning it on also
+//! names [`DEFAULT_NATIVE_RELAY`]; an existing `relay` (a custom `host:port`
+//! or explicit `null` opt-out) is left untouched. Turning it off writes
+//! `"enabled": false` and keeps the addresses, so on again finds them. An address this machine cannot
 //! bind is refused before anything is saved: a saved one would leave a gateway
 //! that cannot start (design row S10 stops startup on a native bind failure).
 //! A change is refused busy while a restart is held or the gateway is
@@ -43,6 +45,7 @@ use nessa_device_pairing::tunnel::application::{
     DEFAULT_TUNNEL_INGRESS,
 };
 use nessa_device_pairing::tunnel::infrastructure::files::TunnelFiles;
+use nessa_protocol::relay::RelayAddress;
 use serde_json::{Map, Value};
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::watch;
@@ -187,6 +190,7 @@ impl ConfigLinking {
             written,
             moved,
             ref tunnel,
+            ref relay_named,
             ..
         } = saved;
         // Recorded before it is answered or applied: a change whose outcome
@@ -199,7 +203,8 @@ impl ConfigLinking {
                 applies,
                 written,
                 moved,
-                tunnel: tunnel.clone(),
+                tunnel: tunnel.clone().map(Box::new),
+                relay_named: relay_named.clone(),
             },
         )
         .await?;
@@ -263,6 +268,7 @@ impl ConfigLinking {
             document,
             listen,
             moved,
+            relay_named,
         } = tokio::task::spawn_blocking(move || {
             config
                 .document()
@@ -279,9 +285,7 @@ impl ConfigLinking {
         if let (Some(address), false) = (listen, self.running) {
             bindable(address).await?;
         }
-        // A moved address applies only by starting again, even when the run
-        // already serves native pairing (at the old address).
-        let applies = if enabled == self.running && moved.is_none() {
+        let applies = if enabled == self.running && moved.is_none() && relay_named.is_none() {
             LinkingApply::Unchanged
         } else {
             LinkingApply::Restarting
@@ -293,6 +297,7 @@ impl ConfigLinking {
                 moved,
                 mode: None,
                 tunnel: None,
+                relay_named,
             });
         };
         let config = self.config.clone();
@@ -309,6 +314,7 @@ impl ConfigLinking {
             moved,
             mode: None,
             tunnel: None,
+            relay_named,
         })
     }
 
@@ -394,6 +400,7 @@ impl ConfigLinking {
             moved: None,
             mode: Some(edited.mode),
             tunnel: Some(edited.replaced),
+            relay_named: None,
         })
     }
 
@@ -517,6 +524,7 @@ struct Edited {
     listen: Option<SocketAddr>,
     /// The listen address it replaced, if any.
     moved: Option<ListenMoved>,
+    relay_named: Option<RelayAddress>,
 }
 
 /// What a save did: how it applies, whether the file was written, the
@@ -528,6 +536,7 @@ struct Saved {
     mode: Option<TunnelMode>,
     /// A tunnel change's setting before and after, for its audit record.
     tunnel: Option<TunnelReplaced>,
+    relay_named: Option<RelayAddress>,
 }
 
 /// What a tunnel edit makes of `config.json`.
@@ -688,6 +697,7 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
     // network instead. An address the person wrote is theirs and is kept.
     let mut native = native;
     let mut moved = None;
+    let mut relay_named = None;
     if let Some(section) = native
         .as_deref_mut()
         .and_then(Value::as_object_mut)
@@ -707,8 +717,13 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
                 to: DEFAULT_NATIVE_LISTEN,
             });
         }
+        if !section.contains_key("relay") {
+            let relay = RelayAddress::default_hosted();
+            section.insert("relay".into(), Value::String(relay.as_str().to_owned()));
+            relay_named = Some(relay);
+        }
     }
-    let changed = saved_on != enabled || moved.is_some();
+    let changed = saved_on != enabled || moved.is_some() || relay_named.is_some();
     if changed {
         match (native, enabled) {
             (Some(Value::Object(section)), true) => {
@@ -719,10 +734,15 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
             }
             (_, false) => {}
             (_, true) => {
+                let relay = RelayAddress::default_hosted();
                 document.insert(
                     "native".into(),
-                    serde_json::json!({ "listenAddress": DEFAULT_NATIVE_LISTEN.to_string() }),
+                    serde_json::json!({
+                        "listenAddress": DEFAULT_NATIVE_LISTEN.to_string(),
+                        "relay": relay.as_str(),
+                    }),
                 );
+                relay_named = Some(relay);
             }
         }
     }
@@ -744,6 +764,7 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
         document: publish.then_some(document),
         listen,
         moved,
+        relay_named,
     }
 }
 
@@ -766,6 +787,7 @@ mod tests {
     use crate::mcp_servers::application::StoreLock;
     use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigFiles};
     use nessa_device_pairing::application::LinkingAuditUnavailable;
+    use nessa_protocol::relay::DEFAULT_NATIVE_RELAY;
     use nessa_sdk::infrastructure::clock::RuntimeClock;
     use std::sync::Mutex;
 
@@ -886,7 +908,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn on_names_the_default_address_and_keeps_the_rest() {
+    async fn on_names_the_default_address_and_relay_and_keeps_the_rest() {
         let files = files(Some(r#"{"session":{"handshakeTimeoutMs":1000}}"#));
         // A run that listens already holds its address, so nothing is bound
         // here: the edit is what is checked, whoever has the default port.
@@ -895,24 +917,33 @@ mod tests {
             linking.set(true).await,
             Ok(LinkingChange {
                 enabled: true,
-                applies: LinkingApply::Unchanged
+                applies: LinkingApply::Restarting
             })
         );
         assert_eq!(
             native(&files),
-            Some(serde_json::json!({ "listenAddress": "0.0.0.0:47650" }))
+            Some(serde_json::json!({
+                "listenAddress": "0.0.0.0:47650",
+                "relay": DEFAULT_NATIVE_RELAY,
+            }))
         );
         let bytes = files.bytes.lock().unwrap().clone().unwrap();
-        assert!(RuntimeConfig::parse(&bytes).unwrap().session().is_ok());
+        let parsed = RuntimeConfig::parse(&bytes).unwrap();
+        assert!(parsed.session().is_ok());
+        assert_eq!(
+            parsed.native.unwrap().relay.unwrap().as_str(),
+            DEFAULT_NATIVE_RELAY
+        );
         assert_eq!(
             linking.records(),
             [
                 LinkingAuditPhase::Requested,
                 LinkingAuditPhase::Applied {
-                    applies: LinkingApply::Unchanged,
+                    applies: LinkingApply::Restarting,
                     written: true,
                     moved: None,
-                    tunnel: None
+                    tunnel: None,
+                    relay_named: Some(RelayAddress::default_hosted()),
                 }
             ]
         );
@@ -935,7 +966,10 @@ mod tests {
         assert!(started.elapsed() >= ANSWER_GRACE);
         assert_eq!(
             native(&files),
-            Some(serde_json::json!({ "listenAddress": address }))
+            Some(serde_json::json!({
+                "listenAddress": address,
+                "relay": DEFAULT_NATIVE_RELAY,
+            }))
         );
         assert_eq!(
             linking.records(),
@@ -945,7 +979,8 @@ mod tests {
                     applies: LinkingApply::Restarting,
                     written: true,
                     moved: None,
-                    tunnel: None
+                    tunnel: None,
+                    relay_named: Some(RelayAddress::default_hosted()),
                 }
             ]
         );
@@ -996,7 +1031,10 @@ mod tests {
         );
         assert_eq!(
             native(&files),
-            Some(serde_json::json!({ "listenAddress": "0.0.0.0:47650" }))
+            Some(serde_json::json!({
+                "listenAddress": "0.0.0.0:47650",
+                "relay": DEFAULT_NATIVE_RELAY,
+            }))
         );
         assert_eq!(
             linking.records().last(),
@@ -1007,7 +1045,8 @@ mod tests {
                     from: SUPERSEDED_NATIVE_LISTEN,
                     to: DEFAULT_NATIVE_LISTEN,
                 }),
-                tunnel: None
+                tunnel: None,
+                relay_named: Some(RelayAddress::default_hosted()),
             })
         );
         // Another loopback port is the person's own choice.
@@ -1015,11 +1054,67 @@ mod tests {
         let linking = self::linking(files.clone(), true);
         assert_eq!(
             linking.set(true).await.unwrap().applies,
-            LinkingApply::Unchanged
+            LinkingApply::Restarting
+        );
+        assert_eq!(
+            linking.records().last(),
+            Some(&LinkingAuditPhase::Applied {
+                applies: LinkingApply::Restarting,
+                written: true,
+                moved: None,
+                tunnel: None,
+                relay_named: Some(RelayAddress::default_hosted()),
+            })
         );
         assert_eq!(
             native(&files),
-            Some(serde_json::json!({ "listenAddress": "127.0.0.1:47651" }))
+            Some(serde_json::json!({
+                "listenAddress": "127.0.0.1:47651",
+                "relay": DEFAULT_NATIVE_RELAY,
+            }))
+        );
+        let files = self::files(Some(
+            r#"{"native":{"enabled":false,"listenAddress":"127.0.0.1:47651","relay":null}}"#,
+        ));
+        let linking = self::linking(files.clone(), true);
+        assert_eq!(
+            linking.set(true).await.unwrap().applies,
+            LinkingApply::Unchanged
+        );
+        assert_eq!(
+            linking.records().last(),
+            Some(&LinkingAuditPhase::Applied {
+                applies: LinkingApply::Unchanged,
+                written: true,
+                moved: None,
+                tunnel: None,
+                relay_named: None,
+            })
+        );
+        assert_eq!(
+            native(&files),
+            Some(serde_json::json!({
+                "listenAddress": "127.0.0.1:47651",
+                "relay": null,
+            }))
+        );
+        let bytes = files.bytes.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            RuntimeConfig::parse(&bytes).unwrap().native.unwrap().relay,
+            None
+        );
+        let files = self::files(Some(r#"{"native":{"listenAddress":"127.0.0.1:47651"}}"#));
+        let linking = self::linking(files.clone(), true);
+        assert_eq!(
+            linking.set(true).await.unwrap().applies,
+            LinkingApply::Restarting
+        );
+        assert_eq!(
+            native(&files),
+            Some(serde_json::json!({
+                "listenAddress": "127.0.0.1:47651",
+                "relay": DEFAULT_NATIVE_RELAY,
+            }))
         );
     }
 
@@ -1053,7 +1148,10 @@ mod tests {
         assert_eq!(linking.set(false).await, Err(LinkingError::Busy));
         assert_eq!(
             native(&files),
-            Some(serde_json::json!({ "listenAddress": address }))
+            Some(serde_json::json!({
+                "listenAddress": address,
+                "relay": DEFAULT_NATIVE_RELAY,
+            }))
         );
         assert_eq!(
             linking.records().last(),
@@ -1148,7 +1246,10 @@ mod tests {
         assert_eq!(linking.set(true).await, Err(LinkingError::AuditUnavailable));
         assert_eq!(
             native(&files),
-            Some(serde_json::json!({ "listenAddress": address }))
+            Some(serde_json::json!({
+                "listenAddress": address,
+                "relay": DEFAULT_NATIVE_RELAY,
+            }))
         );
         tokio::time::sleep(ANSWER_GRACE * 2).await;
         assert!(linking.restart.serving(), "nothing restarts unrecorded");
@@ -1173,7 +1274,7 @@ mod tests {
         // this run does not listen: the restart would fail on a taken port.
         let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let written = format!(
-            r#"{{"native":{{"listenAddress":"{}"}}}}"#,
+            r#"{{"native":{{"listenAddress":"{}","relay":"{DEFAULT_NATIVE_RELAY}"}}}}"#,
             taken.local_addr().unwrap()
         );
         let files = files(Some(&written));
@@ -1195,7 +1296,8 @@ mod tests {
                 applies: LinkingApply::Restarting,
                 written: false,
                 moved: None,
-                tunnel: None
+                tunnel: None,
+                relay_named: None,
             })
         );
     }
@@ -1279,7 +1381,7 @@ mod tests {
                     applies: LinkingApply::Restarting,
                     written: true,
                     moved: None,
-                    tunnel: Some(TunnelReplaced {
+                    tunnel: Some(Box::new(TunnelReplaced {
                         // The fixture's section, off.
                         before: Some(TunnelSnapshot {
                             enabled: false,
@@ -1293,7 +1395,8 @@ mod tests {
                             hostname: None,
                             token: None,
                         },
-                    }),
+                    })),
+                    relay_named: None,
                 }
             ]
         );
@@ -1453,10 +1556,11 @@ mod tests {
                 applies: LinkingApply::Restarting,
                 written: false,
                 moved: None,
-                tunnel: Some(TunnelReplaced {
+                tunnel: Some(Box::new(TunnelReplaced {
                     before: Some(named(&first)),
                     after: named(&second),
-                }),
+                })),
+                relay_named: None,
             })
         );
         assert_ne!(first.fingerprint(), second.fingerprint());

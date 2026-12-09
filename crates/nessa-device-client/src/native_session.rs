@@ -1098,6 +1098,7 @@ impl NativeDeviceSession {
     /// status and product dials fall back on when the direct one does not
     /// connect. One this build cannot read is left out rather than refused:
     /// the local network still works, and the next `server.reach` replaces it.
+    /// The relay `server.reach` names is given separately, by `remember_relay`.
     #[uniffi::constructor]
     pub fn open(
         root: String,
@@ -1117,10 +1118,21 @@ impl NativeDeviceSession {
             })
             .map_err(Into::into)
     }
-    /// The relay this phone already uses to look the gateway up by its key.
-    /// A later product dial whose saved tunnel address fails asks the relay
-    /// for the address the gateway has published.
+    /// Remember the relay the paired gateway's `server.reach` last named, or
+    /// forget it when `relay` is empty because the answer named none. The
+    /// session opens with none and dials no relay until one is remembered;
+    /// the host calls this after each `server.reach`, as it keeps `tunnel`.
+    /// A relay this build cannot read is an invalid argument and changes
+    /// nothing.
     pub fn remember_relay(&self, relay: String) -> Result<(), NativeCallError> {
+        let relay = if relay.is_empty() {
+            None
+        } else {
+            Some(
+                nessa_protocol::relay::RelayAddress::try_from(relay)
+                    .map_err(|_| NativeCallError::InvalidArgument)?,
+            )
+        };
         self.value.remember_relay(relay).map_err(Into::into)
     }
     /// Pair using the existing code decoder and physical enrollment worker.

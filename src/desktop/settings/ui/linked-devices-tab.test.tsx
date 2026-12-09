@@ -780,6 +780,7 @@ describe("Web tunnel", () => {
     ok: true as const,
     value: { kind: "on" as const, enrollments: [], devices: [] },
   })
+  const tunnelMore = () => host.querySelector<HTMLButtonElement>("[data-tunnel-more]")
   const tunnelSwitch = () =>
     host.querySelector<HTMLButtonElement>("[data-tunnel] [role='switch']")
 
@@ -791,6 +792,28 @@ describe("Web tunnel", () => {
       </LinkedDevicesProvider>,
     )
     expect(host.querySelector("[data-tunnel]")).toBeNull()
+    expect(tunnelMore()).toBeNull()
+  })
+
+  it("folds an off tunnel under More options and shows an active tunnel automatically", async () => {
+    const active = gateway(linkedOn, async () => ({
+      ok: true,
+      value: {
+        ...tunnelOff,
+        enabled: true,
+        status: "ready",
+        address: "https://already-on.trycloudflare.com",
+      },
+    }))
+    await mount(
+      <LinkedDevicesProvider gateway={active}>
+        <LinkedDevicesTab />
+      </LinkedDevicesProvider>,
+    )
+    expect(tunnelMore()).toBeNull()
+    expect(host.querySelector("[data-tunnel-address]")?.textContent).toBe(
+      "https://already-on.trycloudflare.com",
+    )
   })
 
   it("turns a quick tunnel on with one change and shows its address once ready", async () => {
@@ -801,6 +824,13 @@ describe("Web tunnel", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
+    expect(host.querySelector("[data-tunnel]")).toBeNull()
+    expect(tunnelMore()?.textContent).toBe("More options…")
+    expect(tunnelMore()?.getAttribute("aria-expanded")).toBe("false")
+    const controls = tunnelMore()?.getAttribute("aria-controls")
+    await act(async () => tunnelMore()?.click())
+    expect(host.querySelector("[data-tunnel]")?.id).toBe(controls)
+    expect(document.activeElement).toBe(host.querySelector("[data-tunnel]"))
     expect(host.querySelector("[data-tunnel]")?.getAttribute("data-tunnel-status")).toBe(
       "off",
     )
@@ -826,6 +856,33 @@ describe("Web tunnel", () => {
     expect(host.textContent).not.toContain("Restarting the gateway")
   })
 
+  it("keeps an open tunnel's switch in place after the person turns the tunnel off", async () => {
+    let read: TunnelRead = {
+      ...tunnelOff,
+      enabled: true,
+      status: "ready",
+      address: "https://a-b.trycloudflare.com",
+    }
+    const gate = gateway(linkedOn, async () => ({ ok: true, value: read }))
+    await mount(
+      <LinkedDevicesProvider gateway={gate}>
+        <LinkedDevicesTab />
+      </LinkedDevicesProvider>,
+    )
+    expect(tunnelMore()).toBeNull()
+    await act(async () => tunnelSwitch()?.click())
+    expect(gate.tunnels).toEqual([{ enabled: false }])
+    read = { ...tunnelOff, relay: { kind: "nessa" } }
+    await act(async () => gate.tell({ type: "unreachable" }))
+    await act(async () => gate.tell({ type: "connected" }))
+    expect(host.querySelector("[data-tunnel]")?.getAttribute("data-tunnel-enabled")).toBe(
+      "false",
+    )
+    expect(tunnelSwitch()?.getAttribute("aria-checked")).toBe("false")
+    expect(tunnelMore()).toBeNull()
+    expect(host.textContent).toContain("through the Nessa relay")
+  })
+
   it("a named tunnel takes a hostname and a token, shows where to route it, and never shows the token back", async () => {
     const gate = gateway(linkedOn, async () => ({
       ok: true,
@@ -841,6 +898,7 @@ describe("Web tunnel", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
+    await act(async () => tunnelMore()?.click())
     const field = (name: string) =>
       host.querySelector<HTMLInputElement>(`[data-tunnel-field='${name}']`)
     expect(field("hostname")?.value).toBe("https://n.example")

@@ -630,6 +630,10 @@ mod tests {
             relay(br#"{"native":{"listenAddress":"127.0.0.1:1"}}"#).unwrap(),
             None
         );
+        assert_eq!(
+            relay(br#"{"native":{"listenAddress":"127.0.0.1:1","relay":null}}"#).unwrap(),
+            None
+        );
         for address in [
             "relay.example:443",
             "203.0.113.7:47651",

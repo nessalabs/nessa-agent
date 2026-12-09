@@ -24,9 +24,9 @@ use super::STOP_SLICE;
 /// Where a reader asks for its gateway when the direct dial does not
 /// connect: the relay's `host:port`, and the pinned gateway key it asks for.
 #[derive(Clone)]
-pub(super) struct RelayRoute {
-    pub(super) address: RelayAddress,
-    pub(super) key: GatewayKey,
+pub(crate) struct RelayRoute {
+    pub(crate) address: RelayAddress,
+    pub(crate) key: GatewayKey,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -145,7 +145,7 @@ fn spawn<T: Send + 'static>(
 /// key within `timeout`. The lookup itself waits as long as the system
 /// resolver does; the race above bounds the caller. `Joined` returns the
 /// stream with the gateway's own bytes next on it.
-pub(super) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpStream> {
+pub(crate) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpStream> {
     let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
         .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;

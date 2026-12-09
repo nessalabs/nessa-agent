@@ -256,6 +256,14 @@ const channelRules = {}
   }
 }
 
+const nessaRelay = schema["x-nessaRelay"]
+{
+  const source = readFileSync(resolve(root, "crates/nessa-protocol/src/relay.rs"), "utf8")
+  const owned = source.match(/pub const DEFAULT_NATIVE_RELAY: &str = "([^"]+)";/)?.[1]
+  if (typeof nessaRelay !== "string" || owned === undefined || nessaRelay !== owned)
+    throw new Error("x-nessaRelay drifted from the protocol's DEFAULT_NATIVE_RELAY")
+}
+
 // The domain admits finite lifetimes. Schema/client bounds are its publication,
 // checked before any generated artifact is written.
 {
@@ -507,6 +515,7 @@ if (
   throw new Error("Invalid issue counts bound")
 rs += `pub const MAX_ISSUE_COUNTS_PROJECTS: usize = ${maxIssueCountsProjects};\n`
 ts += `export const maxIssueCountsProjects = ${maxIssueCountsProjects} as const\n`
+ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
 // Subscription capacity and delivery deadline are product policy too: the
 // server reads these constants, and the desktop keeps within the same limit.
 const subscriptionLimits = schema["x-subscriptionLimits"]

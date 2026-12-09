@@ -46,6 +46,7 @@ fn stored(record: &LinkingAuditRecord) -> Value {
             written,
             moved,
             tunnel,
+            relay_named,
         } => (
             "outcome",
             json!({
@@ -63,6 +64,7 @@ fn stored(record: &LinkingAuditRecord) -> Value {
                     "before": tunnel.before.as_ref().map(snapshot),
                     "after": snapshot(&tunnel.after),
                 })),
+                "relayNamed": relay_named.as_ref().map(|relay| relay.as_str()),
             }),
         ),
         LinkingAuditPhase::Restart(end) => (
@@ -197,6 +199,7 @@ mod tests {
                 to: "0.0.0.0:47650".parse().unwrap(),
             }),
             tunnel: None,
+            relay_named: Some(nessa_protocol::relay::RelayAddress::default_hosted()),
         };
         audit.record(&record).unwrap();
         assert_eq!(
@@ -219,6 +222,10 @@ mod tests {
         assert_eq!(outcome["outcome"]["written"], true);
         assert_eq!(outcome["outcome"]["listenMoved"]["from"], "127.0.0.1:47650");
         assert_eq!(outcome["outcome"]["listenMoved"]["to"], "0.0.0.0:47650");
+        assert_eq!(
+            outcome["outcome"]["relayNamed"],
+            nessa_protocol::relay::DEFAULT_NATIVE_RELAY
+        );
         record.phase = LinkingAuditPhase::Restart(LinkingRestart::Exec);
         audit.record(&record).unwrap();
         assert_eq!(
@@ -282,10 +289,11 @@ mod tests {
                 applies: LinkingApply::Restarting,
                 written: true,
                 moved: None,
-                tunnel: Some(TunnelReplaced {
+                tunnel: Some(Box::new(TunnelReplaced {
                     before: Some(snapshot("https://old.example.com", "0011223344556677")),
                     after: snapshot("https://new.example.com", "8899aabbccddeeff"),
-                }),
+                })),
+                relay_named: None,
             },
         };
         audit.record(&record).unwrap();

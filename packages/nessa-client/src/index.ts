@@ -213,6 +213,7 @@ export {
   ConversationSubscriptionEndReason,
   ConversationSubscriptionErrorCode,
   subscriptionLimits,
+  nessaRelay,
 } from "./generated/product.js"
 export type { ConversationViewCursor } from "./generated/product.js"
 

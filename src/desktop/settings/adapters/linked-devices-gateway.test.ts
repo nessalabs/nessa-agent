@@ -4,6 +4,7 @@ import {
   NessaRpcError,
   PairingEnrollee,
   PairingRefusalCode,
+  nessaRelay,
   type ConnectionState,
 } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
@@ -221,6 +222,32 @@ describe("linkedDevicesGateway", () => {
     expect(await gatewayFor(current).tunnel()).toMatchObject({
       value: { failure: "other" },
     })
+  })
+
+  it("tells the Nessa relay from another relay the gateway serves through", async () => {
+    const current = client()
+    const answer = {
+      enabled: false,
+      mode: "quick" as const,
+      hasToken: false,
+      ingress: "127.0.0.1:47651",
+      status: "off" as const,
+    }
+    vi.mocked(current.pairing.tunnel).mockResolvedValue({ ...answer, relay: nessaRelay })
+    expect(await gatewayFor(current).tunnel()).toEqual({
+      ok: true,
+      value: { ...answer, relay: { kind: "nessa" } },
+    })
+    vi.mocked(current.pairing.tunnel).mockResolvedValue({
+      ...answer,
+      relay: "relay.example:7444",
+    })
+    expect(await gatewayFor(current).tunnel()).toEqual({
+      ok: true,
+      value: { ...answer, relay: { kind: "other", address: "relay.example:7444" } },
+    })
+    vi.mocked(current.pairing.tunnel).mockResolvedValue(answer)
+    expect(await gatewayFor(current).tunnel()).toEqual({ ok: true, value: answer })
   })
 
   it("sends a tunnel change as given, and a refusal is one of the model's", async () => {

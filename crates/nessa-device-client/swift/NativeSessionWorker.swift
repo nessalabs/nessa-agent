@@ -27,19 +27,24 @@ public final class NativeSessionWorker: @unchecked Sendable {
     /// Compose a session off the caller's executor. Cancellation before this call
     /// refuses construction; once queued, await its result and close its owner.
     /// `tunnel` is the origin `server.reach` last named; status and product
-    /// dials fall back on it when the direct one does not connect.
+    /// dials fall back on it when the direct one does not connect. `relay` is
+    /// the relay `server.reach` last named (`host:port`); product dials and
+    /// retained reads fall back on it when the direct one does not connect.
+    /// With none, the session dials no relay. Like `tunnel`, one this build
+    /// cannot read is left out rather than refused.
     public static func open(
-        root: String, directory: String, address: String, tunnel: String? = nil
+        root: String, directory: String, address: String, tunnel: String? = nil,
+        relay: String? = nil
     ) async throws -> NativeSessionWorker {
         try await open(root: root, directory: directory, address: address, tunnel: tunnel,
-                       queue: DispatchQueue(label: "nessa.native.session"))
+                       relay: relay, queue: DispatchQueue(label: "nessa.native.session"))
     }
 
     // Queue substitution stays inside this adapter/its verification module;
     // consuming UI cannot target physical native calls at the main queue.
     static func open(
         root: String, directory: String, address: String, tunnel: String? = nil,
-        queue: DispatchQueue
+        relay: String? = nil, queue: DispatchQueue
     ) async throws -> NativeSessionWorker {
         try Task.checkCancellation()
         let workerQueue = DispatchQueue(label: "nessa.native.session.worker", target: queue)
@@ -48,6 +53,11 @@ public final class NativeSessionWorker: @unchecked Sendable {
                 do {
                     let session = try NativeDeviceSession.open(
                         root: root, directory: directory, address: address, tunnel: tunnel)
+                    if let relay {
+                        do {
+                            try session.rememberRelay(relay: relay)
+                        } catch NativeCallError.InvalidArgument {}
+                    }
                     continuation.resume(returning: NativeSessionWorker(session: session, queue: workerQueue))
                 } catch { continuation.resume(throwing: error) }
             }
