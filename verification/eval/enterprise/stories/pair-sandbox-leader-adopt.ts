@@ -135,11 +135,14 @@ export default story(
         await waitFor(
           async () =>
             (await client!.conversation.read(conversationId)).messages.some(
-              (each) => each.userText === cutPrompt && each.status === "running",
+              (each) =>
+                each.userText === cutPrompt &&
+                each.status === "running" &&
+                JSON.stringify(each.parts).includes("Working..."),
             ),
           (running) => running,
           AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
-          "cut turn to enter running state",
+          "cut turn to start streaming Working... before leader kill",
         )
 
         await claude.queueTurn({

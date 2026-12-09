@@ -4,8 +4,8 @@ import type { IncomingMessage } from "node:http"
 import { createServer, request as httpsRequest } from "node:https"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
-import { repoRoot } from "../src/capabilities.ts"
 import { systemProcesses } from "../src/index.ts"
+import { sandboxHostBinaries } from "./local-sandbox-host.ts"
 import { createTlsAuthority } from "./tls-ca.ts"
 
 export const CELL = {
@@ -114,7 +114,10 @@ function authorized(
   }
   if (Math.abs(now() - instant(amzDate)) > 15 * 60_000) return "the clock is skewed"
   const headers = names
-    .map((name) => `${name}:${String(req.headers[name] ?? "").trim()}\n`)
+    .map((name) => {
+      const value = Object.hasOwn(req.headers, name) ? req.headers[name] : ""
+      return `${name}:${String(value ?? "").trim()}\n`
+    })
     .join("")
   const { scope, hex } = signature(
     amzDate,
@@ -303,7 +306,7 @@ export async function startHostedCell(options: {
   readonly abort: AbortSignal
 }): Promise<HostedCellHandle> {
   const { scratch, runner, cloud = "ec2", now, abort } = options
-  const host = join(repoRoot, "target/debug/nessa-local-sandbox-host")
+  const { host } = sandboxHostBinaries(process.env)
   if (!existsSync(host)) {
     throw new Error(
       `nessa-local-sandbox-host is not built (cargo build -p nessa-sandbox --features contract-tests --bins): ${host}`,
