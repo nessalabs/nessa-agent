@@ -3,7 +3,7 @@ id: tooling-eval-pair
 title: Eval pair
 kind: statechart
 status: proposed
-sourceRevision: "c7dc68fb72d12b9d5e64bc9620ff02a55d516fcb"
+sourceRevision: "a5ba36ca11a6143143562fa96de4fd5ce7e5002a"
 summary: "A pair world starts two gateway replicas on one Postgres. One of them
   leads. Cutting a replica's link to the store drops its lead, and that
   replica's own stop is not a crash. A death during start is could not start. An
@@ -21,7 +21,7 @@ model:
   spec: tla/services/tooling/EvalPair.tla
   config: tla/services/tooling/EvalPair.cfg
 modelCheck:
-  sourceRevision: "c7dc68fb72d12b9d5e64bc9620ff02a55d516fcb"
+  sourceRevision: "a5ba36ca11a6143143562fa96de4fd5ce7e5002a"
   checker: tlc-1.7.4
   date: 2026-12-09T00:33:01.918Z
   config: tla/services/tooling/EvalPair.cfg
