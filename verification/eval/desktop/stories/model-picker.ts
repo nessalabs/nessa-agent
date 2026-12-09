@@ -293,14 +293,20 @@ export default story(
 
     await starButton().click()
     await waitFor(
-      async () => starButton().getAttribute("aria-pressed"),
+      async () =>
+        (await starButton().count()) > 0
+          ? starButton().getAttribute("aria-pressed")
+          : null,
       (pressed) => pressed === "true",
       abort,
       "re-starring model on Starred tab",
     )
     await starButton().click()
     await waitFor(
-      async () => starButton().getAttribute("aria-pressed"),
+      async () =>
+        (await starButton().count()) > 0
+          ? starButton().getAttribute("aria-pressed")
+          : null,
       (pressed) => pressed === "false",
       abort,
       "unstarring model a second time",

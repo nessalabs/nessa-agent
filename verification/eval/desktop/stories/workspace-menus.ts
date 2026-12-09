@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
+import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -221,8 +222,12 @@ export default story(
     ] as const) {
       await pickByKey(key)
       await waitFor(
-        async () => (await filter.textContent())?.trim() ?? "",
-        (text) => (label ? text.endsWith(`· ${label}`) : !text.includes("·")),
+        async () =>
+          (await filter.count()) > 0
+            ? ((await filter.textContent())?.trim() ?? "")
+            : null,
+        (text) =>
+          text !== null && (label ? text.endsWith(`· ${label}`) : !text.includes("·")),
         abort,
         `filter key ${key} to select ${label ?? "Any time"}`,
       )
@@ -243,7 +248,7 @@ export default story(
       "Escape to close Agents overview",
     )
 
-    await page.locator(`[data-session-id="${chatId}"]`).first().click()
+    await chatRow(page, chatId).first().click()
     await sendAndExpectReply(
       page,
       agent,

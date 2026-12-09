@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
@@ -115,8 +116,8 @@ export default story(
     const homeInert = await home.evaluate((node) => node.closest("[inert]") !== null)
     assert.equal(homeInert, false, "new session opens visible and not inert")
 
-    const chatRow = page.locator(`[data-session-id="${chatId}"]`).first()
-    await chatRow.click()
+    const row = chatRow(page, chatId).first()
+    await row.click()
     await waitFor(
       () => page.getByText("answered beside open panel").count(),
       (count) => count > 0,

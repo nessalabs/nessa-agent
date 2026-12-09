@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
@@ -154,7 +155,7 @@ export default story(
     )
 
     await page.reload()
-    const row = page.locator(`[data-session-id="${chatId}"]`).first()
+    const row = chatRow(page, chatId).first()
     await waitFor(
       () => row.count(),
       (count) => count > 0,

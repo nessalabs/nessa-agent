@@ -247,9 +247,12 @@ export default story(
         await page.locator(`[data-pane-key="${homeKey}"] ${PANE_HEADER}`).click()
         await waitFor(
           () =>
-            page
-              .locator(FOCUSED_PANE)
-              .evaluate((pane) => (pane as HTMLElement).dataset.paneKey ?? null),
+            page.evaluate(
+              (selector) =>
+                (document.querySelector(selector) as HTMLElement | null)?.dataset
+                  .paneKey ?? null,
+              FOCUSED_PANE,
+            ),
           (key) => key === homeKey,
           abort,
           "original pane to regain focus",

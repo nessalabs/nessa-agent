@@ -168,9 +168,7 @@ test("positive model steps retain default and raised counts, run last but for un
       assert.ok(
         steps
           .slice(first)
-          .every((step) =>
-            ["model", "failedControl", "unsigned"].includes(step.kind),
-          ),
+          .every((step) => ["model", "failedControl", "unsigned"].includes(step.kind)),
       )
       let mode = "ask"
       for (const step of steps) {

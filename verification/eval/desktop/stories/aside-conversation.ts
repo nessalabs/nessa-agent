@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
 export default story(
@@ -47,7 +48,7 @@ export default story(
       "aside conversation stored its follow-up reply",
     )
 
-    const mainRow = page.locator(`[data-session-id="${mainId}"]`).first()
+    const mainRow = chatRow(page, mainId).first()
     await waitFor(
       () => mainRow.count(),
       (count) => count > 0,

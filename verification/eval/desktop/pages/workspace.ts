@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import type { AgentHandle, PersonClient } from "../../src/api.ts"
 import { waitFor } from "../../src/index.ts"
+import { chatRow } from "./rows.ts"
 
 export const LIGHTS_END = 76
 
@@ -110,7 +111,7 @@ export async function createChatInWindow(
     abort,
     `chat ${created.conversationId} to complete with ${replyText}`,
   )
-  const row = page.locator(`[data-session-id="${created.conversationId}"]`).first()
+  const row = chatRow(page, created.conversationId).first()
   await waitFor(
     () => row.count(),
     (count) => count > 0,
