@@ -3,7 +3,7 @@ id: tooling-eval-sandbox
 title: Eval sandbox
 kind: statechart
 status: proposed
-sourceRevision: "25bedb206c990ec76425d7961eeb1e37c76e055e"
+sourceRevision: "ac0ec733f02cecd7e5094f6bd6f97bf3a242cf6e"
 summary: "A root sandbox world starts host Unix-domain forward bridges before
   the gateway, runs isolated netns sandbox runners recorded under runner.pid,
   reaps orphaned runners via leaves on stop, and closes bridges last."

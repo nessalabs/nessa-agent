@@ -3,7 +3,7 @@ id: tooling-eval-cells
 title: Eval cells
 kind: statechart
 status: proposed
-sourceRevision: "25bedb206c990ec76425d7961eeb1e37c76e055e"
+sourceRevision: "ac0ec733f02cecd7e5094f6bd6f97bf3a242cf6e"
 summary: "A cell world provisions per-deployment directories and credentials,
   starts nessa cell serve, manages tenancy rows and forked tenant gateways, and
   stops the cell and all forked gateways on teardown."
