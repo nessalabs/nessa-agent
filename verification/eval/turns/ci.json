@@ -14,6 +14,7 @@
         "world.local",
         "records.read",
         "agent.mock",
+        "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
         "world.window.chromium"
@@ -26,6 +27,7 @@
         "world.local",
         "records.read",
         "agent.mock",
+        "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
         "world.window.chromium"
@@ -37,6 +39,7 @@
         "world.local",
         "records.read",
         "agent.mock",
+        "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
         "world.window.chromium"
@@ -53,6 +56,7 @@
         "world.local",
         "records.read",
         "agent.mock",
+        "agent.mock.claude",
         "agent.mock.opencode",
         "agent.mock.kiro",
         "world.window.chromium"

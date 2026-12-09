@@ -160,7 +160,7 @@ Options:
   --agent claude|codex|opencode|kiro|antigravity
                         the harness protocol (default: claude); OpenCode and
                         Kiro run only providerConversation with Ask-only access,
-                        Antigravity that and usageLimit with ask-auto
+                        Antigravity runs only providerConversation with ask-auto
   --model <id>          explicit scripted model; defaults to the shared agent fixture
   --accessScenario full|ask-only|ask-auto
                         full requires advertised Ask/Auto/Full; ask-only requires
@@ -343,10 +343,7 @@ async function startStack(options) {
   const ownScenario = { opencode: "ask-only", kiro: "ask-only", antigravity: "ask-auto" }[
     profile.agent
   ]
-  const ownSteps =
-    profile.agent === "antigravity"
-      ? ["providerConversation", "usageLimit"]
-      : ["providerConversation"]
+  const ownSteps = ["providerConversation"]
   if (
     ownScenario &&
     (profile.scenario !== ownScenario ||
@@ -390,7 +387,6 @@ async function startStack(options) {
     JSON.stringify(
       stressScenario({
         agent: profile.agent,
-        reviews: knobs.reviews,
         longChunks: LONG_CHUNKS,
         longChunkBytes: LONG_CHUNK_BYTES,
         oversizedChunks: OVERSIZED_CHUNKS,

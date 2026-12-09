@@ -1,7 +1,22 @@
+import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
-import { waitFor } from "../../src/index.ts"
+import { waitFor, type PersonClient } from "../../src/index.ts"
 
 const STEP_MS = 30_000
+
+const ACCESS_ITEMS = {
+  ask: "Ask for approval",
+  auto: "Auto approval",
+  full: "Full access",
+} as const
+
+export const ACCESS_VALUES = {
+  ask: "ask-approval",
+  auto: "auto-approval",
+  full: "full-access",
+} as const
+
+export type AccessMode = keyof typeof ACCESS_ITEMS
 
 export const chat = {
   row: (id: string) => `[data-session-row="${id}"]`,
@@ -17,6 +32,12 @@ export const chat = {
   handoffLine: '[data-role="handoff"]',
   threadReport: '[data-role="thread-report"]',
   chatPill: (id: string) => `[data-chat-pill="${id}"]`,
+  approvalCard: ".workspace-approval",
+  reviewCard: (review: string) => `.workspace-approval[data-review="${review}"]`,
+  needsYou: '[data-list-group="needs-you"]',
+  accessShield: '[data-slot="composer-access-mode"]',
+  accessMenu: '[data-slot="composer-access-mode-content"]',
+  decisionsView: "[data-decisions-view]",
 }
 
 export async function openChat(page: Page, id: string): Promise<Locator> {
@@ -81,4 +102,93 @@ export async function chooseRowAction(
   await page
     .getByRole("menuitem", { name: label, exact: true })
     .click({ timeout: STEP_MS })
+}
+
+export async function findReviewByTitle(
+  client: PersonClient,
+  conversationId: string,
+  expectedTitle: string,
+): Promise<string | undefined> {
+  const view = await client.conversation.read(conversationId)
+  for (const entry of view.permissions ?? []) {
+    const detail = await client.conversation
+      .permissionReview(conversationId, entry.review)
+      .catch(() => undefined)
+    if (detail?.title === expectedTitle) return entry.review
+  }
+  return undefined
+}
+
+export async function answerReviewCard(
+  client: PersonClient,
+  page: Page,
+  conversationId: string,
+  answer: "allow" | "deny",
+  abort: AbortSignal,
+  expectedTitle?: string,
+): Promise<string> {
+  const review = await waitFor(
+    async () => {
+      if (expectedTitle !== undefined) {
+        return findReviewByTitle(client, conversationId, expectedTitle)
+      }
+      const view = await client.conversation.read(conversationId)
+      return view.permissions?.[0]?.review
+    },
+    (found) => found !== undefined,
+    abort,
+    `review ${expectedTitle ?? "card"} to open`,
+  )
+  assert.ok(review, `an open review must exist for ${expectedTitle ?? conversationId}`)
+
+  const card = page.locator(chat.reviewCard(review)).first()
+  await card.waitFor({ state: "visible", timeout: STEP_MS })
+  const label = answer === "allow" ? "Allow once" : "Deny"
+  await card.getByRole("button", { name: label, exact: true }).click({ timeout: STEP_MS })
+
+  await waitFor(
+    async () => {
+      const view = await client.conversation.read(conversationId)
+      return !(view.permissions ?? []).some((each) => each.review === review)
+    },
+    (cleared) => cleared,
+    abort,
+    `review ${review} to clear after ${label}`,
+  )
+  return review
+}
+
+export async function pickAccessMode(
+  page: Page,
+  dock: Locator,
+  mode: AccessMode,
+  abort: AbortSignal,
+): Promise<void> {
+  const shield = dock.locator(chat.accessShield)
+  await shield.click({ timeout: STEP_MS })
+  const menu = page.locator(chat.accessMenu)
+  await menu.waitFor({ state: "visible", timeout: STEP_MS })
+  await menu
+    .getByRole("menuitemradio", { name: ACCESS_ITEMS[mode], exact: true })
+    .click({ timeout: STEP_MS })
+  await waitFor(
+    () => shield.evaluate((node) => node === document.activeElement),
+    (focused) => focused,
+    abort,
+    `focus to return to the access shield after picking ${mode}`,
+  )
+}
+
+export async function waitForAccessMode(
+  client: PersonClient,
+  conversationId: string,
+  mode: AccessMode,
+  abort: AbortSignal,
+): Promise<void> {
+  await waitFor(
+    async () => (await client.conversation.read(conversationId)).approvalMode,
+    (current) => current === mode,
+    abort,
+    `gateway approvalMode to become ${mode}`,
+  )
 }

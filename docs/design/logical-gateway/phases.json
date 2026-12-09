@@ -473,7 +473,6 @@
         "teamConnectorsOnly",
         "enterpriseSmoke",
         "budgetExhausted",
-        "usageLimit",
         "mcp",
         "github",
         "two-replica",

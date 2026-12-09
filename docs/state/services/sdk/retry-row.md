@@ -151,8 +151,9 @@ that did not end owing work. Each breaks its rule.
   every ending, owed or not.
 - `src/desktop/workspace/adapters/gateway/gateway-views.test.ts`: the fold
   into one message, the hidden failure while owed, and Try again once spent.
-- The conversation stress `retryRow` step: a scripted overload that recovers
-  on its second try, checked in the window.
-- The conversation stress `retrySpent` step: a scripted overload on every
-  try, still "Failed after 4 tries" in the gateway's view and in the window
-  after the loop has taken the spent chain up.
+- `verification/eval/turns/stories/turn-retried-once-shown-once.ts`: a scripted
+  overload that recovers on its second try, checked in the window.
+- `verification/eval/turns/stories/turn-spent-retries-stay-failed.ts`: a
+  scripted overload on every try, still "Failed after 4 tries" in the gateway's
+  view and in the window after the gateway restarts and runs its exhaustion
+  pass.
