@@ -12,6 +12,7 @@ export type SpawnRequest = {
   readonly cwd?: string
   readonly tag: string
   readonly holdStdin?: boolean
+  readonly stdin?: string
 }
 
 export type TaggedProcess = {
@@ -188,8 +189,13 @@ export function systemProcesses(): ProcessPort {
         cwd: request.cwd,
         env,
         detached: true,
-        stdio: [request.holdStdin ? "pipe" : "ignore", "pipe", "pipe"],
+        stdio: [
+          request.holdStdin || request.stdin !== undefined ? "pipe" : "ignore",
+          "pipe",
+          "pipe",
+        ],
       })
+      if (request.stdin !== undefined) child.stdin?.end(request.stdin)
       child.once("exit", () => child.stdin?.destroy())
       let text = ""
       const keep = (chunk: Buffer) => {

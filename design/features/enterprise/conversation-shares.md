@@ -57,7 +57,7 @@ Sources, each quoted where a rule below rests on it:
 - **SHARE-007**: A turn a share started calls Nessa's own turn tools on its person's use share on an API key, never on the owner's name, and never the tools only an owner's own turn may call; a turn has no app of its own, since its person's app was checked when the drive that started it was allowed.
   Required scenarios: turn-tools-follow-the-share
 - **SHARE-008**: The owner shares a live chat with a reader paired by themselves in their organization that holds `conversation.read` on this gateway, and with no other party.
-  Required scenarios: paired-reader-share
+  Required scenarios: paired-reader-share, shared-chat-follower-window, peer-grant-comment-drive-and-folder
 - **SHARE-009**: Sharing a single issue lets the sharee find its board in `share.received`, read it while shared, and comment only under a comment share (never editing, listing the board or project, resharing, or self-sharing); sharing its project lets the sharee list and read its issues until the end time passes (`docs/state/services/auth/auth-resource-shares.md`).
   Required scenarios: issue-and-project-shares
 - **SHARE-010**: `share.chats` lists only the project chats a share reaches (dropping archived chats and empty for unknown projects); in the sharee's window, Shared with you opens the project read-only with only Chats and Tasks tabs, opens chats read-only, closes its board and shows the ended notice when shares stop, and restores Tasks cleanly when re-shared (`docs/state/services/desktop/workspace/shared-project.md`).
@@ -90,7 +90,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
   in `tests/conversation/shares_policy.rs`, one per scenario, and a mutation
   test that every `shares.cedar` mutant breaks at least one row.
 - [x] `sign` D1 to D9 decided 2026-12-08 for Saurav by delegation; all keep the policy's answer.
-- [x] `eval` `shares-conversation-lifecycle.ts`, `shares-issue-and-project.ts`, `shares-project-window.ts`, and `shares-comment-and-use-window.ts` in `verification/eval/enterprise/stories/` replace `resourceShare`, `issueShare`, `projectShare`, and `resourceShareUse`.
+- [x] `eval` `shares-conversation-lifecycle.ts`, `shares-issue-and-project.ts`, `shares-project-window.ts`, `shares-comment-and-use-window.ts`, `shared-chat-follower-window.ts`, and `peer-grant-and-folder-drive.ts` in `verification/eval/enterprise/stories/` replace `resourceShare`, `issueShare`, `projectShare`, `resourceShareUse`, `sharedChat`, and `peer`.
 
 ## Verification
 
@@ -99,5 +99,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
   Cedar by `every_share_state_answers_as_resource_share_tla_says`.
 - Eval stories: `verification/eval/enterprise/stories/shares-conversation-lifecycle.ts`,
   `verification/eval/enterprise/stories/shares-issue-and-project.ts`,
-  `verification/eval/enterprise/stories/shares-project-window.ts`, and
-  `verification/eval/enterprise/stories/shares-comment-and-use-window.ts`.
+  `verification/eval/enterprise/stories/shares-project-window.ts`,
+  `verification/eval/enterprise/stories/shares-comment-and-use-window.ts`,
+  `verification/eval/enterprise/stories/shared-chat-follower-window.ts`, and
+  `verification/eval/enterprise/stories/peer-grant-and-folder-drive.ts`.

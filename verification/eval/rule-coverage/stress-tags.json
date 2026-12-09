@@ -1,14 +1,1 @@
-{
-  "budgetExhausted": [
-    {
-      "rule": "USAGE-007",
-      "scenario": "chat-wire",
-      "says": "the refused turn names ${exhausted.scope} ${exhausted.period}, not team day"
-    },
-    {
-      "rule": "USAGE-007",
-      "scenario": "chat-line",
-      "says": "the window's cost limit line does not name the team"
-    }
-  ]
-}
+{}

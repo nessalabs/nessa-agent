@@ -1,11 +1,18 @@
 import assert from "node:assert/strict"
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { PersonClient, World } from "../src/index.ts"
+
+export type ModelCallRecord = {
+  readonly providerRequestId: string
+  readonly credential: "known" | "unknown" | "missing"
+  readonly account: string | null
+  readonly fingerprint: string | null
+}
 
 export type ModelProviderHandle = {
   readonly url: string
@@ -14,6 +21,7 @@ export type ModelProviderHandle = {
   readonly reportAccountsPath: string
   key(account: string): string
   revoke(key: string): void
+  seen(): readonly ModelCallRecord[]
   reportCosts(
     api: "anthropic" | "openai",
     scope: string,
@@ -34,9 +42,20 @@ function credentialOf(
   return bearer?.[1] ?? null
 }
 
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on("data", (chunk: Buffer) => chunks.push(chunk))
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")))
+    req.on("error", reject)
+  })
+}
+
 async function startModelProvider(): Promise<ModelProviderHandle> {
   const keys = new Map<string, { readonly account: string; revoked: boolean }>()
   const reportedCosts = new Map<string, Map<string, Record<string, string>>>()
+  const records: ModelCallRecord[] = []
+  let sequence = 0
   const directory = mkdtempSync(join(tmpdir(), "nessa-eval-model-provider-"))
   const reportAccountsPath = join(directory, "report-accounts.json")
   writeFileSync(
@@ -46,80 +65,163 @@ async function startModelProvider(): Promise<ModelProviderHandle> {
   )
 
   const server: Server = createServer((req, res) => {
-    const url = new URL(req.url ?? "/", "http://127.0.0.1")
-    if (
-      req.method === "GET" &&
-      (url.pathname === "/v1/models" ||
-        url.pathname === "/anthropic/v1/models" ||
-        url.pathname === "/openai/v1/models")
-    ) {
-      const api: "anthropic" | "openai" =
-        url.pathname === "/anthropic/v1/models" ||
-        (url.pathname === "/v1/models" && typeof req.headers["x-api-key"] === "string")
+    void (async () => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1")
+      if (
+        req.method === "POST" &&
+        (url.pathname === "/v1/messages" ||
+          url.pathname === "/anthropic/v1/messages" ||
+          url.pathname === "/v1/responses" ||
+          url.pathname === "/openai/v1/responses")
+      ) {
+        const api: "anthropic" | "openai" = url.pathname.includes("messages")
           ? "anthropic"
           : "openai"
-      const presented = credentialOf(api, req.headers)
-      if (presented !== null && keys.get(presented)?.revoked) {
-        res.writeHead(401, { "content-type": "application/json" })
+        const raw = await readBody(req)
+        const parsed = raw
+          ? (JSON.parse(raw) as { model?: string; stream?: boolean })
+          : {}
+        const presented = credentialOf(api, req.headers)
+        const entry = presented !== null ? keys.get(presented) : undefined
+        sequence += 1
+        const providerRequestId = `req_fake_${sequence}`
+        const fingerprint =
+          presented === null
+            ? null
+            : createHash("sha256").update(presented).digest("hex").slice(0, 16)
+        records.push({
+          providerRequestId,
+          credential:
+            presented === null
+              ? "missing"
+              : entry && !entry.revoked
+                ? "known"
+                : "unknown",
+          account: entry && !entry.revoked ? entry.account : null,
+          fingerprint,
+        })
+        if (presented === null || (entry && entry.revoked)) {
+          res.writeHead(401, {
+            "content-type": "application/json",
+            "x-request-id": providerRequestId,
+          })
+          res.end(JSON.stringify({ error: { type: "authentication_error" } }))
+          return
+        }
+        const model =
+          parsed.model ?? (api === "anthropic" ? "claude-fake-1" : "gpt-fake-1")
+        if (parsed.stream) {
+          res.writeHead(200, {
+            "content-type": "text/event-stream",
+            "x-request-id": providerRequestId,
+          })
+          const payload =
+            api === "anthropic"
+              ? `event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { id: providerRequestId, type: "message", role: "assistant", model, content: [], usage: { input_tokens: 10, output_tokens: 1 } } })}\n\nevent: message_delta\ndata: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } })}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n`
+              : `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: providerRequestId, status: "completed", model, usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } } })}\n\n`
+          res.end(payload)
+          return
+        }
+        res.writeHead(200, {
+          "content-type": "application/json",
+          "x-request-id": providerRequestId,
+        })
         res.end(
-          JSON.stringify({
-            error: { type: "authentication_error", message: "revoked fake key" },
-          }),
+          JSON.stringify(
+            api === "anthropic"
+              ? {
+                  id: providerRequestId,
+                  type: "message",
+                  role: "assistant",
+                  model,
+                  content: [{ type: "text", text: "ok" }],
+                  usage: { input_tokens: 10, output_tokens: 5 },
+                }
+              : {
+                  id: providerRequestId,
+                  status: "completed",
+                  model,
+                  output: [],
+                  usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+                },
+          ),
         )
         return
       }
-      res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ data: [] }))
-      return
-    }
-    if (
-      req.method === "GET" &&
-      (url.pathname === "/v1/organizations/cost_report" ||
-        url.pathname === "/anthropic/v1/organizations/cost_report")
-    ) {
-      const presented = credentialOf("anthropic", req.headers)
-      const entry = presented !== null ? keys.get(presented) : undefined
-      if (!entry || entry.revoked) {
-        res.writeHead(401, { "content-type": "application/json" })
-        res.end(JSON.stringify({ error: { type: "authentication_error" } }))
+      if (
+        req.method === "GET" &&
+        (url.pathname === "/v1/models" ||
+          url.pathname === "/anthropic/v1/models" ||
+          url.pathname === "/openai/v1/models")
+      ) {
+        const api: "anthropic" | "openai" =
+          url.pathname === "/anthropic/v1/models" ||
+          (url.pathname === "/v1/models" && typeof req.headers["x-api-key"] === "string")
+            ? "anthropic"
+            : "openai"
+        const presented = credentialOf(api, req.headers)
+        if (presented !== null && keys.get(presented)?.revoked) {
+          res.writeHead(401, { "content-type": "application/json" })
+          res.end(
+            JSON.stringify({
+              error: { type: "authentication_error", message: "revoked fake key" },
+            }),
+          )
+          return
+        }
+        res.writeHead(200, { "content-type": "application/json" })
+        res.end(JSON.stringify({ data: [] }))
         return
       }
-      const from = url.searchParams.get("starting_at") ?? ""
-      const day = from.slice(0, 10)
-      const results: {
-        readonly amount: string
-        readonly currency: string
-        readonly workspace_id: string | null
-        readonly description: null
-      }[] = []
-      for (const [scope, days] of reportedCosts.get("anthropic") ?? []) {
-        results.push({
-          amount: Object.hasOwn(days, day) ? days[day]! : "0",
-          currency: "USD",
-          workspace_id: scope === "" ? null : scope,
-          description: null,
-        })
+      if (
+        req.method === "GET" &&
+        (url.pathname === "/v1/organizations/cost_report" ||
+          url.pathname === "/anthropic/v1/organizations/cost_report")
+      ) {
+        const presented = credentialOf("anthropic", req.headers)
+        const entry = presented !== null ? keys.get(presented) : undefined
+        if (!entry || entry.revoked) {
+          res.writeHead(401, { "content-type": "application/json" })
+          res.end(JSON.stringify({ error: { type: "authentication_error" } }))
+          return
+        }
+        const from = url.searchParams.get("starting_at") ?? ""
+        const day = from.slice(0, 10)
+        const results: {
+          readonly amount: string
+          readonly currency: string
+          readonly workspace_id: string | null
+          readonly description: null
+        }[] = []
+        for (const [scope, days] of reportedCosts.get("anthropic") ?? []) {
+          results.push({
+            amount: Object.hasOwn(days, day) ? days[day]! : "0",
+            currency: "USD",
+            workspace_id: scope === "" ? null : scope,
+            description: null,
+          })
+        }
+        const body =
+          results.length === 0
+            ? { data: [], has_more: false, next_page: null }
+            : {
+                data: [
+                  {
+                    starting_at: from,
+                    ending_at: url.searchParams.get("ending_at"),
+                    results,
+                  },
+                ],
+                has_more: false,
+                next_page: null,
+              }
+        res.writeHead(200, { "content-type": "application/json" })
+        res.end(JSON.stringify(body))
+        return
       }
-      const body =
-        results.length === 0
-          ? { data: [], has_more: false, next_page: null }
-          : {
-              data: [
-                {
-                  starting_at: from,
-                  ending_at: url.searchParams.get("ending_at"),
-                  results,
-                },
-              ],
-              has_more: false,
-              next_page: null,
-            }
-      res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify(body))
-      return
-    }
-    res.writeHead(404)
-    res.end()
+      res.writeHead(404)
+      res.end()
+    })()
   })
 
   try {
@@ -152,6 +254,7 @@ async function startModelProvider(): Promise<ModelProviderHandle> {
       const entry = keys.get(key)
       if (entry) entry.revoked = true
     },
+    seen: () => [...records],
     reportCosts(api, scope, days) {
       let byScope = reportedCosts.get(api)
       if (!byScope) {

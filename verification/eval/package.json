@@ -12,7 +12,7 @@
   },
   "scripts": {
     "eval": "node src/run.ts",
-    "test": "node --test src/*.test.ts legacy/*.test.ts census/*.test.mjs",
+    "test": "node --test src/*.test.ts enterprise/*.test.ts legacy/*.test.ts census/*.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "web": "node src/web-build.ts"
   },
