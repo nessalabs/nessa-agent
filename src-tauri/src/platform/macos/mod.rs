@@ -1,6 +1,7 @@
 //! macOS host: accessory app, native frost, WKWebView pin, AppKit live resize,
 //! the desktop window's traffic lights.
 
+mod desktop_viewport;
 mod install;
 mod live_resize;
 mod overlay;
@@ -81,6 +82,10 @@ impl Host for Macos {
 
     fn zoom_window_controls(&self, window: &WebviewWindow, zoom: f64) -> Result<(), String> {
         window_controls::zoom(window, zoom)
+    }
+
+    fn sync_desktop_viewport(&self, window: &WebviewWindow) -> Result<(), String> {
+        desktop_viewport::watch(window)
     }
 
     fn float_beside_fullscreen(&self, window: &WebviewWindow) {

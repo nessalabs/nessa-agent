@@ -52,7 +52,7 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "theme": "Dark",
-        "backgroundColor": "#111111",
+        "backgroundColor": "#0a0a0a",
         "visible": false
       },
       {

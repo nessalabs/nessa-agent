@@ -29,6 +29,9 @@ pub fn open(app: &AppHandle) {
     if let Err(error) = platform::current().hold_window_controls(&window) {
         crate::host_log::warn(format!("could not place the window controls: {error}"));
     }
+    if let Err(error) = platform::current().sync_desktop_viewport(&window) {
+        crate::host_log::warn(format!("could not watch the desktop viewport: {error}"));
+    }
     let _ = window.unminimize();
     let _ = window.set_focus();
 }
