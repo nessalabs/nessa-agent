@@ -271,6 +271,7 @@
   );
 }
 
+.project-page .project-chat .desktop-header[data-sliver],
 .project-page .project-chat .workspace-pane-name,
 .project-page .project-chat .workspace-pane-actions [aria-label^="Close Pane"] {
   display: none;

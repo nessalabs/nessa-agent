@@ -75,8 +75,8 @@ pub const SETUP_WINDOW: &str = "setup";
 /// do that. Where it cannot, this *is* the window somebody gets — centred by the
 /// same call — so it has to be a window rather than whatever default the window
 /// system hands out for a size nobody asked for.
-const SETUP_WIDTH: f64 = 960.0;
-const SETUP_HEIGHT: f64 = 640.0;
+const SETUP_WIDTH: f64 = 860.0;
+const SETUP_HEIGHT: f64 = 600.0;
 
 /// The one place the setup window's shape is written down.
 ///
@@ -112,10 +112,6 @@ fn build_setup_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     .transparent(true)
     .decorations(false)
     .shadow(false)
-    .always_on_top(true)
-    // Deliberately not maximized: `place_overlay` gives it the whole screen,
-    // menu bar included, and maximizing fits a window to the *visible* frame —
-    // which is the screen minus exactly the parts this needs to cover.
     .skip_taskbar(true)
     .visible(false)
     .build()
@@ -132,8 +128,6 @@ pub fn open_setup_window(app: &AppHandle) {
     match build_setup_window(app) {
         Ok(window) => {
             platform::current().place_overlay(&window);
-            #[cfg(debug_assertions)]
-            reveal_setup_window(window);
         }
         Err(error) => crate::host_log::warn(format!("could not open setup: {error}")),
     }

@@ -69,6 +69,21 @@ fn inline(shape: &Value, defs: &Value) -> Value {
             Value::Object(
                 fields
                     .iter()
+                    .filter(|(key, value)| {
+                        if key.as_str() == "x-utf8MaxBytes" {
+                            return false;
+                        }
+                        if key.as_str() == "pattern"
+                            && value.as_str().is_some_and(|pattern| {
+                                pattern.contains("(?!")
+                                    || pattern.contains("(?=")
+                                    || pattern.contains("(?<")
+                            })
+                        {
+                            return false;
+                        }
+                        true
+                    })
                     .map(|(key, value)| (key.clone(), inline(value, defs)))
                     .collect(),
             )

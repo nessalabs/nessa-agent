@@ -307,22 +307,56 @@ export const screens = [
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.keyboard.press(keys.settings)
-      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
-      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
-      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
-      await page.locator(css.settings).waitFor({ state: "detached" })
-      await page.locator(css.issuesProjectRow).first().click()
-      await page.locator(css.projectPage).waitFor()
-      await page.keyboard.press(keys.newTab)
-      await page.locator(".project-new-tab-field input").waitFor()
-    },
+    open: openProjectNewTab,
     sources: [
       "src/desktop/issues/ui/new-tab.",
       "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/tab-keys.ts",
+    ],
+  },
+  {
+    name: "project-browser-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await answerBrowserPane(page)
+      await page.locator(".project-new-tab-field input").fill("example.com")
+      await page.keyboard.press("Enter")
+      const address = page.locator('.project-browser input[aria-label="Web address"]')
+      await address.waitFor()
+      await page.waitForFunction(
+        (input) => input?.value === "https://example.com/",
+        await address.elementHandle(),
+      )
+    },
+    sources: [
+      "src/desktop/browser/browser-surface.tsx",
+      "src/desktop/browser/browser-view.css",
+      "src/desktop/browser/browser-view.tsx",
+    ],
+  },
+  {
+    name: "setup-agent-picker",
+    page: "/setup-preview.html",
+    ready: ".nessa-setup-window",
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await page.getByRole("button", { name: "Get started" }).click()
+      await page.getByRole("heading", { name: "Choose an agent" }).waitFor()
+      await page
+        .locator('[data-agent-download="codex"][data-download-state="offer"]')
+        .waitFor()
+      await page.getByRole("button", { name: "Antigravity", exact: true }).click()
+    },
+    sources: [
+      "setup-preview.html",
+      "src/onboarding/fixture/preview.tsx",
+      "src/onboarding/ui/agent-mark.tsx",
+      "src/onboarding/ui/onboarding.tsx",
+      "src/onboarding/ui/setup-chrome.tsx",
+      "src/onboarding/ui/setup-gate.tsx",
     ],
   },
   {
@@ -569,6 +603,50 @@ export const screens = [
     ],
   },
 ]
+
+/** The Issues layout's first project, with a new tab open on it. */
+async function openProjectNewTab(page) {
+  await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
+  await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+  await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+  await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+  await page.locator(css.settings).waitFor({ state: "detached" })
+  await page.locator(css.issuesProjectRow).first().click()
+  await page.locator(css.projectPage).waitFor()
+  await page.keyboard.press(keys.newTab)
+  await page.locator(".project-new-tab-field input").waitFor()
+}
+
+/**
+ * Stands in for the desktop host's native browser pane, which a plain browser
+ * does not have: every page it is asked for is example.com, loaded. Set after
+ * the app has loaded, so only the browser surface's own calls reach it.
+ */
+async function answerBrowserPane(page) {
+  await page.evaluate(() => {
+    let callbacks = 0
+    window.__TAURI_INTERNALS__ = {
+      transformCallback: () => ++callbacks,
+      invoke: (command, args) => {
+        if (command !== "preview_pane")
+          return Promise.reject(new Error(`no host for ${command}`))
+        if (args.action.kind === "close" || args.action.kind === "place")
+          return Promise.resolve(null)
+        return Promise.resolve({
+          url: "https://example.com/",
+          favicon: null,
+          faviconSettled: true,
+          title: "Example Domain",
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+        })
+      },
+    }
+  })
+}
 
 const usageColumns = ["", "Cost", "Limit", ""]
 const usageCounts = /Chats started|Tasks created|Tasks closed/

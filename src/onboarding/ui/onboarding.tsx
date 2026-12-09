@@ -16,7 +16,6 @@ import {
   Download,
   KeyRound,
   LoaderCircle,
-  Cpu,
   Settings,
   Unplug,
 } from "lucide-react"
@@ -113,7 +112,7 @@ const SetupPane = React.forwardRef<
         count={DOTTED_STEPS.length}
         current={dotFor(step)}
       />
-      <div className="my-auto flex flex-col gap-5 pt-4">{children}</div>
+      <div className="my-auto flex flex-col gap-4 pt-3">{children}</div>
     </div>
   )
 })
@@ -259,20 +258,15 @@ function AgentOption({
       </span>
       <span className="nessa-text-4 font-medium text-foreground">{name}</span>
       {note ? (
-        // The words come up beside the mark whenever the row is pointed at or
-        // focused — by a click or by a key — so the reason is on screen for
-        // anyone who asks for it, not only for a pointer that can hover or a
-        // screen reader that reads the name. Hidden from assistive technology
-        // because the option's name already says it.
         <span
           aria-hidden="true"
-          className="ml-auto hidden nessa-text-2 whitespace-nowrap text-muted-foreground group-hover:inline group-focus:inline"
+          className="ml-auto nessa-text-2 whitespace-nowrap text-muted-foreground"
         >
           {note.text}
         </span>
       ) : null}
       <span
-        className={`${note ? "group-hover:ml-0 group-focus:ml-0 " : ""}ml-auto flex size-5 shrink-0 items-center justify-center`}
+        className={`${note ? "" : "ml-auto "}flex size-5 shrink-0 items-center justify-center`}
       >
         {note ? (
           <note.Icon
@@ -280,8 +274,14 @@ function AgentOption({
             className={`size-4 text-muted-foreground${note.spin ? " animate-spin" : ""}`}
           />
         ) : (
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border">
-            {selected ? <Check aria-hidden className="size-3.5" /> : null}
+          <span
+            className={
+              selected
+                ? "flex size-5 shrink-0 items-center justify-center rounded-full border border-foreground bg-foreground text-background transition-colors"
+                : "flex size-5 shrink-0 items-center justify-center rounded-full border border-border transition-colors"
+            }
+          >
+            {selected ? <Check aria-hidden className="size-3.5 stroke-[2.5]" /> : null}
           </span>
         )}
       </span>
@@ -403,19 +403,16 @@ export function showsPicker(
   )
 }
 
-/** The Local AI's figure, which stands beside the described agents' own. */
-const LOCAL_FIGURE: FigureId = "local"
-
 /** The figure a described agent names, when the design system draws it. */
 function figureOf(agent: AgentId | undefined): FigureId | undefined {
   const figure = agent === undefined ? undefined : agentChoice(agent)?.description.figure
   return agentFigureKinds.find((kind) => kind === figure)
 }
 
-/** The figures the picture shows: each setup agent's, then the Local AI's. */
+/** The figures the picture shows: each setup agent's figure. */
 function showcase(): readonly FigureId[] {
   const figures = setupAgents().flatMap((choice) => figureOf(choice.id) ?? [])
-  return [...new Set([...figures, LOCAL_FIGURE])]
+  return [...new Set(figures)]
 }
 
 /** How long a figure plays once its agent is chosen, before it rests again. */
@@ -654,13 +651,19 @@ function AgentDownloadCard({
           : card.kind === "offer"
             ? `Download ${name} · ${megabytes} MB`
             : "Check again"
+  const canAct = card.kind === "check" || (card.kind === "offer" && !busy)
+  const trigger = () => {
+    if (card.kind === "check") downloads.refresh()
+    else if (card.kind === "offer" && !busy) downloads.install(card.offer.agent)
+  }
   return (
     <div
       role="group"
       aria-label={`Download ${name}`}
       data-agent-download={id}
       data-download-state={card.kind}
-      className="flex w-full items-center gap-3 rounded-xl border border-dashed border-border bg-card/35 px-3 py-2.5"
+      onClick={canAct ? trigger : undefined}
+      className={`flex w-full items-center gap-3 rounded-xl border border-dashed border-border bg-card/35 px-3 py-2.5 transition-colors${canAct ? " cursor-pointer hover:bg-card/65" : ""}`}
     >
       <span className="flex size-8 shrink-0 items-center justify-center text-foreground">
         <AgentMark id={id} name={name} />
@@ -690,9 +693,9 @@ function AgentDownloadCard({
         }
         onFocus={() => onFocusChange(id)}
         onBlur={() => onFocusChange(undefined)}
-        onClick={() => {
-          if (card.kind === "check") downloads.refresh()
-          else if (card.kind === "offer" && !busy) downloads.install(card.offer.agent)
+        onClick={(event) => {
+          event.stopPropagation()
+          trigger()
         }}
       >
         {card.kind === "fetching" || card.kind === "reading" ? (
@@ -709,31 +712,6 @@ function AgentDownloadCard({
         )}
       </Button>
     </div>
-  )
-}
-
-/** The Local AI row: listed so the picker says it is coming, and never
- * choosable. Named with what it is waiting on, like any agent that cannot be
- * picked, and still focusable so a keyboard reaches that reason. */
-function LocalAiOption() {
-  return (
-    <button
-      type="button"
-      aria-disabled
-      aria-label="Local AI, coming soon"
-      className={`${OPTION} aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-card/55`}
-    >
-      <span className="flex size-8 shrink-0 items-center justify-center text-foreground">
-        <Cpu aria-hidden className="size-5" />
-      </span>
-      <span className="nessa-text-4 font-medium text-foreground">Local AI</span>
-      <span
-        aria-hidden="true"
-        className="ml-auto nessa-text-2 whitespace-nowrap text-muted-foreground"
-      >
-        Coming soon
-      </span>
-    </button>
   )
 }
 
@@ -982,7 +960,6 @@ export function Onboarding({
                   </React.Fragment>
                 )
               })}
-              <LocalAiOption />
             </div>
             {/* An install that left an older runtime behind still needs
             somebody, after its card has become a row; said once, under the

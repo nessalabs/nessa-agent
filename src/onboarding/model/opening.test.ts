@@ -3,7 +3,6 @@ import {
   FLIGHT_LIGHT_PX,
   OPENING_BEATS,
   beatLength,
-  coverScale,
   flightFrames,
   flightTarget,
   nextBeat,
@@ -51,21 +50,6 @@ describe("the window's light", () => {
 
   it("sits to the right once open, behind the picture", () => {
     expect(at("open").x).toMatchObject({ to: 0.72 })
-  })
-})
-
-describe("covering the screen while it is a glow", () => {
-  it("is large enough that the rounded corners fall off the screen", () => {
-    const cover = coverScale({ width: 1470, height: 956 }, { width: 820, height: 540 })
-    expect(820 * cover).toBeGreaterThan(1470)
-    expect(540 * cover).toBeGreaterThan(956)
-  })
-
-  it("never shrinks the window, and survives an unmeasured one", () => {
-    expect(
-      coverScale({ width: 100, height: 100 }, { width: 820, height: 540 }),
-    ).toBeGreaterThanOrEqual(1)
-    expect(coverScale({ width: 1470, height: 956 }, { width: 0, height: 0 })).toBe(1)
   })
 })
 

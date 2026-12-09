@@ -26,7 +26,7 @@ export function SetupChrome({
   onClose?: () => void
 }) {
   return (
-    <div className="nessa-setup-chrome">
+    <div className="nessa-setup-chrome" data-tauri-drag-region>
       {/* Each corner keeps its place whether or not it holds a button, so the
         close never slides over when Back comes and goes. */}
       <div className="nessa-setup-corner">

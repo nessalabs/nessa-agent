@@ -36,25 +36,26 @@ function keyTarget() {
 }
 
 describe("the keys that leave setup", () => {
-  it.each([{ key: "Escape" }, { key: "q", metaKey: true }, { key: "Q", ctrlKey: true }])(
-    "takes %j while setup is showing",
-    (press) => {
-      const keys = keyTarget()
-      const dismiss = vi.fn()
-      listenForDismiss(keys.target, true, dismiss)
-      const event = keys.press(press)
-      expect(event.preventDefault).toHaveBeenCalled()
-      expect(dismiss).toHaveBeenCalledTimes(1)
-    },
-  )
+  it.each([
+    { key: "q", metaKey: true },
+    { key: "Q", ctrlKey: true },
+  ])("takes %j while setup is showing", (press) => {
+    const keys = keyTarget()
+    const dismiss = vi.fn()
+    listenForDismiss(keys.target, true, dismiss)
+    const event = keys.press(press)
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(dismiss).toHaveBeenCalledTimes(1)
+  })
 
-  it("leaves other keys alone", () => {
+  it("leaves Escape and other keys alone", () => {
     const keys = keyTarget()
     const dismiss = vi.fn()
     listenForDismiss(keys.target, true, dismiss)
     for (const press of [
+      { key: "Escape" },
       { key: "q" },
-      { key: "Escape", repeat: true },
+      { key: "q", metaKey: true, repeat: true },
       { key: "Enter", metaKey: true },
     ]) {
       expect(keys.press(press).preventDefault).not.toHaveBeenCalled()
@@ -71,7 +72,7 @@ describe("the keys that leave setup", () => {
     const dismiss = vi.fn()
     const stop = listenForDismiss(keys.target, false, dismiss)
     expect(keys.listening).toBe(0)
-    const event = keys.press({ key: "Escape" })
+    const event = keys.press({ key: "q", metaKey: true })
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(dismiss).not.toHaveBeenCalled()
     stop()
@@ -85,7 +86,7 @@ describe("the keys that leave setup", () => {
     expect(keys.listening).toBe(1)
     stop()
     expect(keys.listening).toBe(0)
-    expect(keys.press({ key: "Escape" }).preventDefault).not.toHaveBeenCalled()
+    expect(keys.press({ key: "q", metaKey: true }).preventDefault).not.toHaveBeenCalled()
     expect(dismiss).not.toHaveBeenCalled()
   })
 })

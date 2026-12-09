@@ -28,10 +28,9 @@ export interface DismissKeyTarget {
   removeEventListener(type: "keydown", handler: (event: DismissKeyPress) => void): void
 }
 
-/** Whether this press is one of the two ways out. */
+/** Whether this press closes setup (`⌘Q` / `Ctrl+Q`). Escape stays inert. */
 function dismissesSetup(event: DismissKeyPress): boolean {
   if (event.repeat) return false
-  if (event.key === "Escape") return true
   return event.key.toLowerCase() === "q" && (event.metaKey || event.ctrlKey)
 }
 

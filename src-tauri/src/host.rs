@@ -9,6 +9,21 @@
 /// Raised when the tray item is chosen; the frontend flips its own surface
 /// state and calls back through `set_frosted`.
 pub const TOGGLE_SURFACE: &str = "nessa://toggle-surface";
+/// A native macOS menu shortcut (`⌘T`, `⌘L`, `⌘W`) pressed while the desktop
+/// window or panel was focused. Delivered through the app menu so `⌘W` closes
+/// a tab rather than the whole window and shortcuts still fire when an
+/// embedded browser's child webview holds keyboard focus.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const MENU_SHORTCUT: &str = "nessa://menu-shortcut";
+
+/// The physical key a native menu shortcut represents, matching the
+/// `KeyboardEvent` fields (`code`, `key`) the shell's key-binding layer reads.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct MenuShortcut {
+    pub code: &'static str,
+    pub key: &'static str,
+}
 /// Raised whenever the panel is summoned, so the composer takes the caret
 /// without the reader having to click into it first.
 pub const FOCUS_COMPOSER: &str = "nessa://focus-composer";

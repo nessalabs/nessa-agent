@@ -19,6 +19,7 @@ import { createDependencies } from "./composition/dependencies"
 import { BrowserApplication } from "./composition/browser"
 import {
   hasNativeHost,
+  installMenuShortcuts,
   signInToProvider,
   providerLoginAvailable,
   hostStartup,
@@ -40,6 +41,7 @@ import { installDevConsoleForwarding } from "./diagnostics/dev-console"
 document.documentElement.dataset.nessaModule = "started"
 
 if (import.meta.env.DEV) installDevConsoleForwarding()
+void installMenuShortcuts()
 
 const environment = environmentFromVite()
 const dependencies = createDependencies({ environment })

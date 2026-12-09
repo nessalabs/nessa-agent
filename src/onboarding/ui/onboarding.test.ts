@@ -115,18 +115,16 @@ describe("the managed gateway while setup is open", () => {
 })
 
 describe("an agent that cannot be picked", () => {
-  it("names its reason, and keeps the words ready for hover and focus", () => {
+  it("names its reason and keeps the words visible inline", () => {
     const markup = picker(recordReadiness(asking, { claude: "not-installed" }))
     expect(markup).toContain('aria-label="Claude, not installed"')
-    // On screen when the row is hovered or focused, not only through a
-    // tooltip a keyboard cannot open.
-    expect(markup).toMatch(/group-focus:inline"[^>]*>Not installed</)
+    expect(markup).toMatch(/text-muted-foreground"[^>]*>Not installed</)
     expect(markup).not.toContain("title=")
   })
 })
 
 describe("the agent picker's rows", () => {
-  it("shows each agent's real mark, and Local AI as coming rather than OpenCode", () => {
+  it("shows each supported setup agent's real mark and omits OpenCode and Local AI", () => {
     // Every agent ready, so no readiness mark adds paths of its own.
     const markup = picker(
       recordReadiness(asking, { claude: "ready", codex: "ready", opencode: "ready" }),
@@ -134,8 +132,7 @@ describe("the agent picker's rows", () => {
     // Claude's and Codex's marks, and nothing drawn for anyone else.
     expect(markup.match(/<path /g)?.length).toBeGreaterThanOrEqual(2)
     expect(markup).not.toContain("OpenCode")
-    expect(markup).toContain('aria-label="Local AI, coming soon"')
-    expect(markup).toContain('aria-disabled="true"')
+    expect(markup).not.toContain("Local AI")
   })
 })
 
