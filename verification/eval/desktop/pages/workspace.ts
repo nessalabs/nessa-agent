@@ -1,0 +1,155 @@
+import assert from "node:assert/strict"
+import type { Page } from "playwright"
+import type { AgentHandle, PersonClient } from "../../src/api.ts"
+import { waitFor } from "../../src/index.ts"
+
+export const LIGHTS_END = 76
+
+export async function titlebarStart(
+  page: Page,
+): Promise<{ readonly inset: number; readonly control: number }> {
+  return page.evaluate(() => {
+    const frame = document.querySelector(".workspace-window")
+    if (!frame) return { inset: Number.NaN, control: Number.NaN }
+    const probe = document.createElement("div")
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;width:var(--desktop-window-controls-inset)"
+    frame.append(probe)
+    const inset = probe.getBoundingClientRect().width
+    probe.remove()
+    const control =
+      document.querySelector(".workspace-titlebar button")?.getBoundingClientRect()
+        .left ?? Number.NaN
+    return { inset, control }
+  })
+}
+
+export async function assertSidebarOnTheRow(page: Page, when: string): Promise<void> {
+  const read = await page.evaluate(() => {
+    const side = document.querySelector(".workspace-sidebar")
+    if (!side) return null
+    const probe = document.createElement("div")
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;height:var(--desktop-row-height);" +
+      "width:var(--desktop-row-icon);font-size:var(--desktop-row-text)"
+    side.append(probe)
+    const row = {
+      height: probe.getBoundingClientRect().height,
+      icon: probe.getBoundingClientRect().width,
+      text: Number.parseFloat(getComputedStyle(probe).fontSize),
+    }
+    probe.remove()
+    const shown = (element: Element) => element.getBoundingClientRect().height > 0
+    const rows = Array.from(
+      side.querySelectorAll(
+        '[data-slot="sidebar-menu-item-row"] > [data-size], .workspace-section-head',
+      ),
+    ).filter(shown)
+    const controls = Array.from(
+      side.querySelectorAll('[data-slot="sidebar-menu-item-row"] > [data-size]'),
+    ).filter(shown)
+    const icons = Array.from(side.querySelectorAll(".workspace-row-icon svg")).filter(
+      shown,
+    )
+    return {
+      row,
+      heights: [...new Set(rows.map((each) => each.getBoundingClientRect().height))],
+      texts: [
+        ...new Set(
+          controls.map((each) => Number.parseFloat(getComputedStyle(each).fontSize)),
+        ),
+      ],
+      icons: [
+        ...new Set(
+          icons.flatMap((each) => {
+            const box = each.getBoundingClientRect()
+            return [box.width, box.height]
+          }),
+        ),
+      ],
+    }
+  })
+  const only = (list: readonly number[], value: number) =>
+    list.length > 0 && list.every((each) => Math.abs(each - value) <= 0.01)
+  assert.ok(
+    read !== null &&
+      read.row.height >= 32 &&
+      read.row.icon >= 16 &&
+      read.row.text >= 14 &&
+      only(read.heights, read.row.height) &&
+      only(read.texts, read.row.text) &&
+      only(read.icons, read.row.icon),
+    `${when} the sidebar's rows are not the one row: ${JSON.stringify(read)}`,
+  )
+}
+
+export async function createChatInWindow(
+  page: Page,
+  client: PersonClient,
+  agent: AgentHandle,
+  promptText: string,
+  replyText: string,
+  abort: AbortSignal,
+): Promise<string> {
+  await agent.queueTurn({
+    steps: [{ do: "text", chunks: [replyText] }, { do: "end" }],
+  })
+  const created = await client.conversation.create({ agent: agent.kind })
+  await client.conversation.submit(
+    client.conversation.prepare(created.conversationId, promptText),
+  )
+  await waitFor(
+    async () => {
+      const view = await client.conversation.read(created.conversationId)
+      return (
+        view.messages.at(-1)?.status === "completed" &&
+        JSON.stringify(view.messages).includes(replyText)
+      )
+    },
+    (done) => done,
+    abort,
+    `chat ${created.conversationId} to complete with ${replyText}`,
+  )
+  const row = page.locator(`[data-session-id="${created.conversationId}"]`).first()
+  await waitFor(
+    () => row.count(),
+    (count) => count > 0,
+    abort,
+    `chat row ${created.conversationId} to appear`,
+  )
+  await row.click()
+  await waitFor(
+    () => page.getByText(replyText).count(),
+    (count) => count > 0,
+    abort,
+    `reply "${replyText}" to show in window`,
+  )
+  return created.conversationId
+}
+
+export async function sendAndExpectReply(
+  page: Page,
+  agent: AgentHandle,
+  promptText: string,
+  replyText: string,
+  abort: AbortSignal,
+): Promise<void> {
+  await agent.queueTurn({
+    steps: [{ do: "text", chunks: [replyText] }, { do: "end" }],
+  })
+  const field = page.getByRole("textbox", { name: "Message" }).first()
+  await waitFor(
+    () => field.isVisible(),
+    (visible) => visible,
+    abort,
+    "composer field to be visible",
+  )
+  await field.fill(promptText)
+  await page.getByRole("button", { name: "Send" }).first().click()
+  await waitFor(
+    () => page.getByText(replyText).count(),
+    (count) => count > 0,
+    abort,
+    `reply "${replyText}" to appear in window`,
+  )
+}
