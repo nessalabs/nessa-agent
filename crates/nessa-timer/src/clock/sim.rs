@@ -136,6 +136,7 @@ impl Armed {
         self.stretch
     }
 
+    #[allow(clippy::disallowed_methods)]
     pub(crate) fn real_deadline(&self, deadline: Instant) -> Instant {
         super::later(deadline, self.stretch)
             .checked_sub(self.used)

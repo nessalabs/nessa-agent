@@ -139,6 +139,7 @@ const BURN_DOWN = {
 const OPT_OUTS = {
   // The clock itself.
   "crates/nessa-timer/src/clock.rs": ["disallowed_methods"],
+  "crates/nessa-timer/src/clock/sim.rs": ["disallowed_methods"],
   ...Object.fromEntries(PROCESS_ADAPTERS.map((file) => [file, ["disallowed_types"]])),
   ...BURN_DOWN,
 }

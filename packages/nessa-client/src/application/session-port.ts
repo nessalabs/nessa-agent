@@ -1,17 +1,12 @@
 import type { NessaConnectionClosedError } from "./connection-closed-error.js"
 
 /**
- * How one request's deadline differs from the connection's configured default.
- *
- * Both directions are real, and neither may quietly replace the caller's own
- * setting: authentication must not outlive the challenge it answers, and a
+ * How long one request waits beyond the connection's configured default: a
  * conversation command must not be abandoned while the gateway is still
- * launching an agent. A bound is therefore applied to the configured value
- * rather than instead of it.
+ * launching an agent. The floor raises the configured value rather than
+ * replacing it.
  */
 export type RequestDeadline = {
-  /** Never wait longer than this, however long the connection is configured for. */
-  atMostMs?: number
   /** Wait at least this long, even if the connection is configured for less. */
   atLeastMs?: number
 }

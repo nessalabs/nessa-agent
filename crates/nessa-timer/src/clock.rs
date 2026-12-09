@@ -21,7 +21,6 @@
 //! with no async runtime still reads the time through this module.
 // This module is the clock: the only production code that calls what
 // clippy.toml's `disallowed-methods` lists.
-#![allow(clippy::disallowed_methods)]
 use std::time::SystemTime;
 #[cfg(feature = "runtime")]
 use std::{
@@ -58,6 +57,7 @@ type Armed = ();
 
 #[cfg(feature = "runtime")]
 impl Sleep {
+    #[allow(clippy::disallowed_methods)]
     fn until(deadline: Instant) -> Self {
         #[cfg(feature = "sim-clock")]
         {
@@ -320,6 +320,7 @@ impl Interval {
 
 /// The current moment on the runtime's clock.
 #[cfg(feature = "runtime")]
+#[allow(clippy::disallowed_methods)]
 pub fn now() -> Instant {
     #[cfg(feature = "sim-clock")]
     {
@@ -375,6 +376,7 @@ pub fn interval_at(start: Instant, period: Duration) -> Interval {
 }
 
 /// The wall-clock time now.
+#[allow(clippy::disallowed_methods)]
 pub fn wall_now() -> SystemTime {
     #[cfg(feature = "sim-clock")]
     {
@@ -392,11 +394,13 @@ pub mod os {
     use std::time::{Duration, Instant};
 
     /// The current moment on the operating system's monotonic clock.
+    #[allow(clippy::disallowed_methods)]
     pub fn now() -> Instant {
         Instant::now()
     }
 
     /// Blocks this thread for `period`.
+    #[allow(clippy::disallowed_methods)]
     pub fn sleep(period: Duration) {
         std::thread::sleep(period)
     }

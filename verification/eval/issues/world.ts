@@ -7,7 +7,7 @@ export const GATEWAY_ONLY: readonly Capability[] = ["world.local", "records.read
 
 export const WITH_PROJECTS: readonly Capability[] = [...GATEWAY_ONLY, "agent.mock"]
 
-export const LEAD_AGENT = "claude"
+export const LEAD_AGENT = "codex"
 
 export const gatewayWorld = (): WorldShape => ({
   gateway: gateway.local(),
@@ -16,5 +16,5 @@ export const gatewayWorld = (): WorldShape => ({
 
 export const agentWorld = (): WorldShape => ({
   ...gatewayWorld(),
-  agents: { [LEAD_AGENT]: mock.claude() },
+  agents: { [LEAD_AGENT]: mock.codex() },
 })

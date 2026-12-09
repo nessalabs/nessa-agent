@@ -1,0 +1,21 @@
+name: Fetch the base this run compares against
+description: >-
+  Points origin/<base> at the base the checked-out commit was made from. On a
+  pull request the checkout is the merge of the branch into its base as it was
+  when the run started, so that merge's first parent is the base; the branch's
+  tip on the server may have moved on since, and comparing against it would
+  report another pull request's change as this one's. Elsewhere the base is
+  the branch's tip.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        base="${GITHUB_BASE_REF:-main}"
+        if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git update-ref "refs/remotes/origin/$base" "$GITHUB_SHA^1"
+        else
+          git fetch --no-tags --depth=1 origin "+refs/heads/$base:refs/remotes/origin/$base"
+        fi

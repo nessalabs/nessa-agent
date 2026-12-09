@@ -115,21 +115,20 @@ export async function issueCredential(
   return { principalId, membershipId, secret: result.secret }
 }
 
+export async function browserSignedIn(page: Page): Promise<number> {
+  const at = new URL(page.url())
+  const response = await page.request.post(new URL("/browser/check", at).href, {
+    headers: { "x-nessa-browser": "1", origin: at.origin },
+  })
+  return response.status()
+}
+
 export async function signInPage(page: Page, link: string, timer: Timer): Promise<void> {
   await page.goto(link, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   })
-  const checked = () =>
-    page.evaluate(
-      async () =>
-        (
-          await fetch("/browser/check", {
-            method: "POST",
-            headers: { "x-nessa-browser": "1" },
-          })
-        ).status,
-    )
+  const checked = () => browserSignedIn(page)
   const deadline = timer.now() + 30_000
   while ((await checked()) !== 204) {
     if (timer.now() > deadline)
