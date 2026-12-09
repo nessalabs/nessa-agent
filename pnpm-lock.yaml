@@ -151,8 +151,8 @@ importers:
   verification/eval:
     devDependencies:
       '@nessalabs/mock-agents':
-        specifier: git+https://github.com/nessalabs/mock-agents.git#7b61ad2b1175ebf499c60f2d0306afeeeb8d6207
-        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/7b61ad2b1175ebf499c60f2d0306afeeeb8d6207
+        specifier: git+https://github.com/nessalabs/mock-agents.git#fa8ad652535a22837b6bf853c51e402994f9b6dc
+        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/fa8ad652535a22837b6bf853c51e402994f9b6dc
 
 packages:
 
@@ -956,8 +956,8 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/7b61ad2b1175ebf499c60f2d0306afeeeb8d6207':
-    resolution: {gitHosted: true, integrity: sha512-nv5XMMDw1E0oN8aytCq+dgj2vpvZImT6wLO1EYaindvKVZoObAFSHG62br14KCKRWxr/6HrPxBTCIzm+JCRLyg==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/7b61ad2b1175ebf499c60f2d0306afeeeb8d6207}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/fa8ad652535a22837b6bf853c51e402994f9b6dc':
+    resolution: {gitHosted: true, integrity: sha512-hKzMIjUA8pxkp6ddyUp9KX1/5ekHfeeMuFRvmk/AsGpv5ONwX9xqoEimHd1bbkPT5qNK0r0XFx8mGKSZ/n7rJg==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/fa8ad652535a22837b6bf853c51e402994f9b6dc}
     version: 0.1.0
     engines: {node: '>=22'}
     hasBin: true
@@ -3127,7 +3127,7 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/7b61ad2b1175ebf499c60f2d0306afeeeb8d6207': {}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/fa8ad652535a22837b6bf853c51e402994f9b6dc': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:

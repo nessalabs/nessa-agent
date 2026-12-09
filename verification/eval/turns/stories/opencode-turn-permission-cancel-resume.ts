@@ -67,6 +67,22 @@ export default story(
     )
     assert.match(JSON.stringify(afterAllow.messages), /opencode allowed/)
 
+    const waitSettled = async (beforeCount: number, what: string) =>
+      waitFor(
+        () => client.conversation.read(conversationId),
+        (view) => {
+          const status = view.messages.at(-1)?.status
+          return (
+            view.messages.length > beforeCount &&
+            sdk.executionTargets(view).length === 0 &&
+            status !== "running" &&
+            status !== "queued"
+          )
+        },
+        abort,
+        what,
+      )
+
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["working"] }, { do: "wait-cancel" }],
     })
@@ -82,24 +98,10 @@ export default story(
     )
     const [running] = sdk.executionTargets(runningView)
     await client.conversation.stop(running)
-    const afterCancel = await waitFor(
-      () => client.conversation.read(conversationId),
-      (view) => {
-        const status = view.messages.at(-1)?.status
-        return (
-          view.messages.length > beforeCancel &&
-          sdk.executionTargets(view).length === 0 &&
-          status !== "running" &&
-          status !== "queued"
-        )
-      },
-      abort,
-      "opencode turn 2 to settle after cancel",
-    )
+    let latest = await waitSettled(beforeCancel, "opencode turn 2 to settle after cancel")
 
-    const crashOnce = (seed >>> 0) % 2 === 0
-    const beforeFault = afterCancel.messages.length
-    if (crashOnce) {
+    const runCrash = async () => {
+      const before = latest.messages.length
       await agent.queueTurn({
         steps: [
           { do: "text", chunks: ["before crash"] },
@@ -109,21 +111,11 @@ export default story(
       await client.conversation.submit(
         client.conversation.prepare(conversationId, "trigger crash"),
       )
-      await waitFor(
-        () => client.conversation.read(conversationId),
-        (view) => {
-          const status = view.messages.at(-1)?.status
-          return (
-            view.messages.length > beforeFault &&
-            sdk.executionTargets(view).length === 0 &&
-            status !== "running" &&
-            status !== "queued"
-          )
-        },
-        abort,
-        "opencode crashed turn to settle",
-      )
-    } else {
+      latest = await waitSettled(before, "opencode crashed turn to settle")
+    }
+
+    const runHang = async () => {
+      const before = latest.messages.length
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["before hang"] }, { do: "hang" }],
       })
@@ -138,21 +130,11 @@ export default story(
       )
       const [hung] = sdk.executionTargets(hungView)
       await client.conversation.stop(hung)
-      await waitFor(
-        () => client.conversation.read(conversationId),
-        (view) => {
-          const status = view.messages.at(-1)?.status
-          return (
-            view.messages.length > beforeFault &&
-            sdk.executionTargets(view).length === 0 &&
-            status !== "running" &&
-            status !== "queued"
-          )
-        },
-        abort,
-        "opencode hung turn to settle after stop",
-      )
+      latest = await waitSettled(before, "opencode hung turn to settle after stop")
     }
+
+    const order = (seed >>> 0) % 2 === 0 ? [runCrash, runHang] : [runHang, runCrash]
+    for (const fault of order) await fault()
 
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["opencode resumed"] }, { do: "end" }],
@@ -169,5 +151,16 @@ export default story(
       "opencode resumed turn to complete",
     )
     assert.match(JSON.stringify(resumed.messages), /opencode resumed/)
+    const frames = await agent.frames()
+    assert.ok(
+      frames.some(
+        (entry) =>
+          entry.direction === "received" &&
+          typeof entry.frame === "object" &&
+          entry.frame !== null &&
+          (entry.frame as { method?: unknown }).method === "session/resume",
+      ),
+      "expected session/resume frame after mock-opencode crash recovery",
+    )
   },
 )
