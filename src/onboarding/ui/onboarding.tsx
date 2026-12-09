@@ -20,7 +20,6 @@ import {
   Unplug,
 } from "lucide-react"
 import { AgentMark } from "./agent-mark"
-import { VENDOR_SHOWCASE_FIGURES } from "../../agents/vendors/showcase-figures"
 import { Keycaps } from "./keycaps"
 import { useHeldKeys } from "./use-held-keys"
 import type { RuntimeCopy } from "../../host"
@@ -431,14 +430,8 @@ const CHOSEN_PLAY_MS = 2_400
  */
 export function AgentShowcase({ chosen }: { chosen: AgentId | undefined }) {
   const figures = showcase()
-  const vendorKey =
-    chosen !== undefined && Object.hasOwn(VENDOR_SHOWCASE_FIGURES, chosen)
-      ? chosen
-      : undefined
-  const vendor = vendorKey ? VENDOR_SHOWCASE_FIGURES[vendorKey] : undefined
   const shown: FigureId = figureOf(chosen) ?? figures[0]
-  const activeKey = vendorKey ?? shown
-  const lively = usePlayOnChange(activeKey)
+  const lively = usePlayOnChange(shown)
   return (
     <>
       {figures.map((id) => (
@@ -446,26 +439,15 @@ export function AgentShowcase({ chosen }: { chosen: AgentId | undefined }) {
           key={id}
           agent={id}
           className="nessa-setup-backdrop"
-          data-shown={!vendor && id === shown ? "" : undefined}
+          data-shown={id === shown ? "" : undefined}
         />
       ))}
-      {Object.entries(VENDOR_SHOWCASE_FIGURES).map(([id, entry]) => (
-        <div
-          key={id}
-          className={`nessa-setup-backdrop ${entry.backdropClassName}`}
-          data-shown={vendorKey === id ? "" : undefined}
-        />
-      ))}
-      {vendor ? (
-        <React.Fragment key={vendorKey}>{vendor.render(lively)}</React.Fragment>
-      ) : (
-        <AgentFigure
-          key={shown}
-          agent={shown}
-          lively={lively}
-          className="nessa-setup-figure"
-        />
-      )}
+      <AgentFigure
+        key={shown}
+        agent={shown}
+        lively={lively}
+        className="nessa-setup-figure"
+      />
     </>
   )
 }

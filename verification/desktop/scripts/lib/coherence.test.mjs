@@ -150,3 +150,20 @@ test("a view a screen never opens is unshown, not covered by its folder", async 
     "src/desktop/ui/connecting-splash.tsx",
   ])
 })
+
+test("the setup picker and a browser tab are shown by their own screens", async () => {
+  const { screens } = await import("./coherence-screens.mjs")
+  const found = screensFor(
+    [
+      "src/onboarding/ui/onboarding.tsx",
+      "src/onboarding/ui/setup-gate.tsx",
+      "src/desktop/browser/browser-surface.tsx",
+    ],
+    screens,
+  )
+  assert.deepEqual(
+    found.screens.map((screen) => screen.name),
+    ["project-browser-tab", "setup-agent-picker"],
+  )
+  assert.deepEqual(found.unshown, [])
+})

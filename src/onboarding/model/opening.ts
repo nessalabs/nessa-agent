@@ -116,21 +116,6 @@ export function setupField(beat: OpeningBeat): SetupField {
 }
 
 /**
- * How much larger than itself the window has to be drawn to cover the screen,
- * corners and all, while it is still a glow.
- *
- * The window is rounded, so covering the screen edge to edge is not enough:
- * its corners would show. The margin carries them past the screen's own.
- */
-export function coverScale(
-  screen: { width: number; height: number },
-  window: { width: number; height: number },
-): number {
-  if (window.width <= 0 || window.height <= 0) return 1
-  return 1.3 * Math.max(screen.width / window.width, screen.height / window.height, 1)
-}
-
-/**
  * Where the finished window flies to, in the window's own coordinates.
  *
  * `tray` is the menu bar icon's centre as the host reports it, already in the

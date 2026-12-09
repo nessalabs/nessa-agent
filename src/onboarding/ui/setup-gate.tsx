@@ -12,7 +12,7 @@ import { useSetupFlight } from "./use-setup-flight"
 import type { AgentApiKeySink, AgentReadinessSource } from "../application/ports"
 import type { SetupRecovery } from "../application/setup-recovery"
 import { isOnboardingCompleted, type OnboardingState } from "../model/onboarding"
-import { FIELD_COLORS, FIELD_GROUND, coverScale, setupField } from "../model/opening"
+import { FIELD_COLORS, FIELD_GROUND, setupField } from "../model/opening"
 
 /** The buttons on the handoff-failure screen, which are the whole point of it:
  * a window with nothing in it but a sentence is a window someone has to kill. */
@@ -192,7 +192,6 @@ export function SetupGate({
   const shown = lastShown.current
 
   const beat = useOpening()
-  const cover = useCoverScale(shell)
   const picking = showsPicker(shown, onboarding.gatewayStartup)
   const field = setupField(beat)
 
@@ -239,7 +238,6 @@ export function SetupGate({
         // In flight the window is on its way out: nothing in it takes focus
         // or is read out, as the step it shows is already over.
         inert={flying}
-        style={{ "--nessa-setup-cover": cover } as React.CSSProperties}
       >
         <BloomField
           aria-hidden="true"
@@ -290,28 +288,4 @@ export function SetupGate({
       </div>
     </div>
   )
-}
-
-/**
- * How much larger than itself the window is drawn while it is still a glow,
- * kept to the screen it is on (`coverScale`). Measured from the window's own
- * box, which a transform does not change.
- */
-function useCoverScale(shell: React.RefObject<HTMLElement | null>): number {
-  const [cover, setCover] = React.useState(3)
-  React.useLayoutEffect(() => {
-    const element = shell.current
-    if (!element) return
-    const measure = () =>
-      setCover(
-        coverScale(
-          { width: innerWidth, height: innerHeight },
-          { width: element.offsetWidth, height: element.offsetHeight },
-        ),
-      )
-    measure()
-    addEventListener("resize", measure)
-    return () => removeEventListener("resize", measure)
-  }, [shell])
-  return cover
 }

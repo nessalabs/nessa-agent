@@ -1443,16 +1443,16 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
  *
  * The page is a transparent sheet over the whole screen, menu bar included, so
  * the opening can happen on the desktop itself. Nothing dims it. A glow gathers
- * there, floods past every edge, then draws itself in until it is the window,
- * and only then does the pane come in. The beats are the model's
+ * there, fills the window's own box, then draws itself in until it is the
+ * window, and only then does the pane come in. The beats are the model's
  * (`model/opening.ts`), carried here as `data-beat` on the window: the light
  * inside it is told where to go by the same beats, so the shape and the light
  * cannot drift apart.
  *
- * While it is still a glow the window is drawn much larger than itself
- * (`--nessa-setup-cover`, measured against the screen by the page), with a
- * see-through light and no shadow, so all that shows is colour on the desktop.
- * Forming is the window coming back to its own size, with its shadow.
+ * While it is still a glow the window keeps its own size, with no shadow and a
+ * slightly see-through light, so all that shows is colour on the desktop. It is
+ * not scaled past itself: the window is small and draggable, and a glow drawn
+ * past its box showed its square edges. Forming gives it its shadow.
  *
  * Under a reduced-motion preference the window is simply open: no glow, no
  * flight, the same end state with none of the movement.
@@ -1558,46 +1558,6 @@ html:has(.nessa-panel[data-compositor="layout"]) .nessa-composer-model-content {
 
 .nessa-setup-art[data-showing] .nessa-setup-backdrop[data-shown] {
   opacity: 1;
-}
-
-.nessa-setup-backdrop-antigravity {
-  background:
-    radial-gradient(64% 56% at 28% 22%, rgb(49 134 255 / 0.22), transparent 72%),
-    radial-gradient(52% 48% at 74% 26%, rgb(252 65 61 / 0.12), transparent 70%),
-    radial-gradient(58% 54% at 48% 82%, rgb(0 185 92 / 0.12), transparent 74%),
-    linear-gradient(155deg, #212839 0%, #161b26 52%, #10141d 100%);
-}
-
-.nessa-setup-antigravity-figure {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: min(56%, 240px);
-  height: auto;
-  aspect-ratio: 1;
-}
-
-.nessa-setup-antigravity-figure[data-lively] > svg {
-  animation: nessa-setup-antigravity-float 2.2s cubic-bezier(0.37, 0, 0.63, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nessa-setup-antigravity-figure[data-lively] > svg {
-    animation: none;
-  }
-}
-
-@keyframes nessa-setup-antigravity-float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  40% {
-    transform: translateY(-9px) rotate(-1.5deg);
-  }
-  70% {
-    transform: translateY(-3px) rotate(1deg);
-  }
 }
 
 /* The shown agent's figure, standing on its background. A new agent's figure
