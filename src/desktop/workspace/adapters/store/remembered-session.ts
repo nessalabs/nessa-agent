@@ -19,17 +19,27 @@
 import { useRef } from "react"
 import type { Transcript } from "../../model/transcript"
 import type { SessionSummary } from "../../model/workspace-index"
+import {
+  homeShown,
+  lastRecord,
+  rememberedSession,
+  type LastRecord,
+} from "../../model/last-record"
 import { useWorkspaceSelector } from "./hooks"
 import { selectDraft, selectSession, selectTranscript } from "./selectors"
 
-export function useRememberedSession(sessionId: string): SessionSummary | undefined {
-  const live = useWorkspaceSelector((state) => selectSession(state, sessionId))
-  const remembered = useRef<{ id: string; session: SessionSummary } | null>(null)
-  if (live) remembered.current = { id: sessionId, session: live }
-  return (
-    live ??
-    (remembered.current?.id === sessionId ? remembered.current.session : undefined)
+function useLastRecord(sessionId: string) {
+  const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
+  const draft = useWorkspaceSelector(
+    (state) => selectDraft(state, sessionId) !== undefined,
   )
+  const record = useRef<LastRecord<SessionSummary> | null>(null)
+  record.current = lastRecord(record.current, sessionId, { session, draft })
+  return { record: record.current, draft }
+}
+
+export function useRememberedSession(sessionId: string): SessionSummary | undefined {
+  return rememberedSession(useLastRecord(sessionId).record, sessionId)
 }
 
 export function useRememberedTranscript(sessionId: string): Transcript | undefined {
@@ -43,25 +53,21 @@ export function useRememberedTranscript(sessionId: string): Transcript | undefin
 }
 
 /**
- * Whether this pane shows a new session's home. The live draft does. So
- * does a draft the close already let go, while its box stays and no listed
- * session has taken the id: the layout drops the record at once. A session
- * this pane started is listed, so the home goes with the record.
+ * What a pane shows of `sessionId`: the session it lists, or a new session's
+ * home. The live draft shows the home. So does a draft the close already let
+ * go, while its box stays and nothing newer took the id: the layout drops the
+ * record at once. A session this pane started is listed, so the home goes
+ * with the record.
  */
-export function useShownDraft(
+export function usePaneRecord(
   sessionId: string,
   liveSession: string,
-  listed: boolean,
-): boolean {
-  const live = useWorkspaceSelector(
-    (state) => selectDraft(state, sessionId) !== undefined,
-  )
-  const remembered = useRef<string | null>(null)
-  if (live) remembered.current = sessionId
-  if (live) return true
-  return (
-    liveSession === "" && !listed && remembered.current === sessionId && sessionId !== ""
-  )
+): { session: SessionSummary | undefined; home: boolean } {
+  const { record, draft } = useLastRecord(sessionId)
+  return {
+    session: rememberedSession(record, sessionId),
+    home: homeShown(record, sessionId, { draft, paneSession: liveSession }),
+  }
 }
 
 /**

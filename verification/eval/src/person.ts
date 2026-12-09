@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs"
+import { readFileSync, realpathSync } from "node:fs"
+import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
 import type { Page } from "playwright"
 import type {
   GatewayEndpoint,
@@ -9,9 +11,10 @@ import type {
   Window,
   WindowEngine,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
+import { NotReachedError, UndeclaredError } from "./api.ts"
 import { personClients, type PersonClients } from "./people.ts"
 import type { Timer } from "./time.ts"
+import { desktopHost, openHostPage } from "./host-window.ts"
 import type { Windows } from "./window.ts"
 
 export const MEMBER_GRANTS = ["server.read", "conversation.read", "conversation.write"]
@@ -37,7 +40,10 @@ let clientPackage: Promise<typeof import("@nessa/client")> | undefined
 
 export async function loadClient() {
   clientPackage ??= (async () => {
-    const { register } = await import("tsx/esm/api")
+    const tsx = realpathSync(createRequire(import.meta.url).resolve("tsx/esm/api"))
+    const { register } = (await import(
+      pathToFileURL(tsx).href
+    )) as typeof import("tsx/esm/api")
     register()
     return import("@nessa/client")
   })()
@@ -138,6 +144,7 @@ export type PeopleOptions = {
   readonly specs: Readonly<Record<string, PersonSpec>>
   readonly windows: Windows
   readonly engines: readonly WindowEngine[]
+  readonly host?: boolean
   readonly loginLink: () => Promise<string>
   readonly timer: Timer
 }
@@ -258,13 +265,23 @@ export function createPeople(options: PeopleOptions): People {
             if (name !== owner) throw new NotReachedError(["people.window"])
             return apps.client(name)
           },
-          async window(engine): Promise<Window> {
+          async window(engine, windowOptions = {}): Promise<Window> {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
             const chosen = engineFor(engine)
+            if (windowOptions.host === "desktop" && !options.host)
+              throw new UndeclaredError("world.window.host")
             if (name !== owner) throw new NotReachedError(["people.window"])
-            return options.windows.open(chosen, async (page) =>
-              signInPage(page, await options.loginLink(), options.timer),
+            if (windowOptions.host !== "desktop")
+              return options.windows.open(chosen, async (page) =>
+                signInPage(page, await options.loginLink(), options.timer),
+              )
+            const opened = await options.windows.open(chosen, (page) =>
+              openHostPage(page, {
+                url: gateway.url,
+                credential: readFileSync(gateway.appTokenFile, "utf8").trim(),
+              }),
             )
+            return { ...opened, host: desktopHost(opened.page) }
           },
         },
       ]

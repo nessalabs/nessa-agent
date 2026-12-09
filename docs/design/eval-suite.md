@@ -298,7 +298,9 @@ const world = await World.start({
   `nessa-fake-kms`, `openssl` and `psql` are available. Otherwise the check is
   not reached. A core test that prepares a pair follows that absence for the
   gateway, the fake key service and openssl, and supplies its own URL, so a
-  missing one skips the test.
+  missing one skips the test. The job that runs those tests builds the
+  gateway binary and the fake key service first, and that runner has openssl,
+  so the tests run. The skip is the fallback when one of them is still absent.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
   `member`. E4 changed this signature from E0's `person({ admin })`, because
   a world needs to name its one owner; `Person` carries `role` only. A world has exactly one owner, signed in with the gateway's owner
@@ -343,7 +345,22 @@ const world = await World.start({
   `page`, `errors()` (page errors and console errors) and `close()`. Picking a
   layout or a place is app state, so an area does it through the page or the
   client. Behaviour that only the native host has (the vault, the tray, the
-  window's own controls) is outside the served window.
+  window's own controls) is outside the served window, except what the
+  faked desktop host stands in for: `person.window(engine, { host: "desktop" })`
+  (needs `world.window.host` beside an engine; asking for it undeclared is a
+  mistake in the check) opens `desktop.html` with the fake host
+  (`src/desktop-host.mjs`, the one owner; its contract is
+  [the faked desktop host](eval-suite/desktop-host.md)) installed before the page's
+  scripts, as Tauri installs its IPC, signed in with the desktop window's own
+  credential. Its `host` handle reads what the fake host itself recorded
+  (`asked()`: app dialogs, launchers placed, opened and removed, app
+  credentials and grants, pickers, zooms, setup replays asked from
+  Settings) and what it holds
+  for an app (`appGrants`, `appHasCredential`), queues the
+  answers a person gives the system's dialogs (`answerApps`, `queuePicks`)
+  and sends host events (`emit`). The records live in the page, so a
+  reload or a navigation starts them again: a story that reloads reads
+  `asked()` before it.
 - **Gateway control.** `world.server` holds the gateway's `directory` (to
   prepare a store), `restart({ args, env })` (a planned stop, then a start
   with the extra server arguments and environment on top of the first ones),
@@ -384,7 +401,7 @@ const world = await World.start({
   check's `abort`, and a stop names `what` and the last value read. A check
   has no sleeps and no counted retries of its own.
 - **Window Settings.** `openSettings(page, abort, category)`,
-  `openSettingsTab(page, abort, category, tab)` and `advancedMode(page, abort)`
+  `openSettingsTab(page, abort, category, tab)`, `closeSettings(page, abort)` and `advancedMode(page, abort)`
   (`src/window-settings.ts`) open the window's Settings and wait on
   `waitFor` until the category, the tab or the switch says it is shown;
   `settingsPanel` is the shown page's selector. Categories and tabs match
@@ -463,6 +480,7 @@ alone leaves them absent.
 |---|---|---|
 | `world.local` | E0 | a local gateway owned by the world |
 | `world.window.chromium`, `world.window.webkit` | E4 | a desktop window in a Playwright page |
+| `world.window.host` | E4 | that window under the faked desktop host: installed apps, pickers, zoom |
 | `world.pair` | E4 | two replicas on one Postgres; the check starts once one leads |
 | `world.postgres` | E4 | a gateway on Postgres (URL, gateway, fake KMS, openssl) |
 | `world.hosted` | E4 | the hosted gateway |

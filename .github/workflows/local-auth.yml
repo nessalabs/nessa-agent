@@ -346,8 +346,13 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     # `pnpm frontend:check` finished in at most 5.8 minutes in that sample.
-    # Thirty minutes covers a cold install in front of it.
-    timeout-minutes: 30
+    # The eval core tests need the gateway binary and the fake key service
+    # built first, or they skip. The cache keeps those workspace crates, so
+    # a later run with the same lockfile does not compile them again. The
+    # first run of this key compiles `nessa-server` from scratch, in front
+    # of the checks that were already here. Sixty lets that compile finish
+    # and still ends a hang.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -368,6 +373,42 @@ jobs:
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
         run: pnpm scripts:cloud:test
+      # The pair prepare tests look for `target/debug/nessa`,
+      # `target/debug/nessa-fake-kms` and `openssl` before they assert
+      # anything. They skip when one is absent (#2031). This job is where
+      # those tests run, so the two bins are built here, before the tests,
+      # and openssl is the runner's. The full eval-world action also installs
+      # a browser and the web window, which these tests do not start.
+      # `save-if` is main only: a pull request reads the cache and does not
+      # write it. The bins are the default `nessa` and the `fake` feature of
+      # the key service; the terminals feature pulls in Ghostty, which these
+      # tests never execute.
+      - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !cancelled() }}
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold') }}
+        with:
+          shared-key: eval-core
+          # Without this the action keeps dependencies only, and every run
+          # compiles the two bins again.
+          cache-workspace-crates: "true"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+      - name: Build the gateway and the fake key service
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          # The hosted image already has openssl. The install is the miss.
+          # A silent mirror must fail this step, not hold it until the job
+          # cancels the tests that follow.
+          if ! command -v openssl >/dev/null; then
+            sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 2m apt-get update
+            sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 2m apt-get install -y openssl
+          fi
+          cargo build -p nessa-server --bin nessa
+          cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms
+          test -x target/debug/nessa
+          test -x target/debug/nessa-fake-kms
       - name: Test the evaluation suite's core
         if: ${{ !cancelled() }}
         run: pnpm eval:test
