@@ -120,6 +120,116 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/delegate.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-001",
+          "scenario": "report-wakes-the-sender",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/await.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-002",
+          "scenario": "subscribe-takes-the-reply",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/parent-stop.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-006",
+          "scenario": "stop-reaches-child-and-grandchild",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/parent-stop.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-006",
+          "scenario": "stop-reaches-child-and-grandchild",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-parent-stop.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-006",
+          "scenario": "stop-reaches-child-and-grandchild",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-parent-stop.test.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-006",
+          "scenario": "stop-reaches-child-and-grandchild",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/coordinator.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-007",
+          "scenario": "coordinator-on-off-on",
+          "tier": "merge"
+        },
+        {
+          "rule": "THREAD-007",
+          "scenario": "made-with-coordinator-off",
+          "tier": "merge"
+        },
+        {
+          "rule": "THREAD-007",
+          "scenario": "conversations-channel-coordinator",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/subagents.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-011",
+          "scenario": "subagents-listed-and-opened",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/handoff.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-004",
+          "scenario": "switch-from-the-picker",
+          "tier": "merge"
+        },
+        {
+          "rule": "AGENTSEL-004",
+          "scenario": "fork-from-the-row",
+          "tier": "merge"
+        },
+        {
+          "rule": "AGENTSEL-004",
+          "scenario": "racing-forks-make-one",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }

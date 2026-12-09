@@ -59,16 +59,12 @@ test("every required step appears as often as its number says", () => {
     steps.find((step) => step.kind === "pairedCatalogue").cycles,
     knobs.pairedCatalogues,
   )
-  assert.equal(count("parent-stop"), knobs.parentstops)
   assert.equal(count("usageLimit"), knobs.usageLimits)
   assert.equal(count("restart"), knobs.restarts)
-  assert.equal(count("delegate"), knobs.threads)
-  assert.equal(count("await"), knobs.awaits)
   assert.equal(count("aside"), knobs.asides)
   assert.equal(count("large"), knobs.large)
   assert.equal(count("park"), knobs.parks)
   assert.equal(count("close"), knobs.closes)
-  assert.equal(count("handoff"), knobs.handoffs)
   assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("mcp"), knobs.mcpServers)
@@ -95,7 +91,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("swipe"), knobs.swipes)
   assert.equal(count("touchId"), knobs.touchIds)
   assert.equal(count("style"), knobs.styles)
-  assert.equal(count("coordinator"), knobs.coordinators)
   assert.equal(count("accessRequest"), knobs.accessRequests)
   assert.equal(count("huddle"), knobs.huddles)
   assert.equal(count("webhook"), knobs.webhooks)
@@ -167,27 +162,7 @@ test("numbers come from flags, then NESSA_STRESS_*, then defaults, and a bad one
   assert.match(describe(plan(knobsFrom({}, {}))), /^1\. /)
 })
 
-test("parent Stop appears once by default and at the raised flag or environment count", () => {
-  const count = (knobs) =>
-    plan(knobs).filter((step) => step.kind === "parent-stop").length
-  assert.equal(count(knobsFrom({}, {})), 1)
-  assert.equal(count(knobsFrom({ parentstops: "3" }, {})), 3)
-  assert.equal(count(knobsFrom({}, { NESSA_STRESS_PARENTSTOPS: "4" })), 4)
-  assert.equal(count(knobsFrom({ parentstops: "0" }, {})), 0)
-})
-
-test("handoffs, refused ones too, run last of all, whatever the seed", () => {
-  for (let seed = 0; seed < 50; seed += 1) {
-    const steps = plan(knobsFrom({ seed: String(seed), handoffs: "2" }, {}))
-    const first = steps.findIndex((step) => step.kind === "handoff")
-    assert.equal(steps.filter((step) => step.kind === "handoff").length, 2)
-    assert.ok(
-      steps.slice(first).every((step) => ["handoff", "unsigned"].includes(step.kind)),
-    )
-  }
-})
-
-test("positive model steps retain default and raised counts, run last but for handoffs, and enter Ask", () => {
+test("positive model steps retain default and raised counts, run last but for unsigned, and enter Ask", () => {
   for (let seed = 0; seed < 50; seed += 1) {
     for (const count of [1, 6]) {
       const steps = plan(
@@ -199,9 +174,7 @@ test("positive model steps retain default and raised counts, run last but for ha
         steps
           .slice(first)
           .every((step) =>
-            ["model", "picker", "failedControl", "handoff", "unsigned"].includes(
-              step.kind,
-            ),
+            ["model", "picker", "failedControl", "unsigned"].includes(step.kind),
           ),
       )
       let mode = "ask"
@@ -229,7 +202,6 @@ const LEGACY_KNOBS = [
   "issueComments",
   "restores",
   "restarts",
-  "threads",
   "watches",
   "switches",
   "modelSwitches",
@@ -269,21 +241,21 @@ test("the legacy seed preserves the existing non-model work's relative order", (
     [
       "switch",
       "permission",
+      "aside",
+      "reply",
       "reviews",
-      "long",
-      "delegate",
-      "watch",
       "restart",
+      "aside",
+      "switch",
       "permission",
+      "watch",
+      "permission",
+      "permission",
+      "long",
       "park",
       "large",
       "switch",
       "permission",
-      "aside",
-      "aside",
-      "switch",
-      "permission",
-      "reply",
       "permission",
       "restore",
     ],
@@ -343,15 +315,13 @@ test("selected stress preserves the full plan, knobs and step identities", () =>
 
 test("selected Ask-only qualification filters that profile's plan without admitting Full", () => {
   for (const seed of [1, 9, 42]) {
-    const knobs = knobsFrom({ seed: String(seed), switches: "9", parentstops: "3" }, {})
+    const knobs = knobsFrom({ seed: String(seed), switches: "9" }, {})
     const before = structuredClone(knobs)
     const complete = plan(knobs, "ask-only")
     assert.deepEqual(selectedPlan(knobs, undefined, "ask-only"), complete)
     assert.deepEqual(
-      selectedPlan(knobs, "refused-access,parent-stop,permission", "ask-only"),
-      complete.filter((step) =>
-        ["refused-access", "parent-stop", "permission"].includes(step.kind),
-      ),
+      selectedPlan(knobs, "refused-access,permission", "ask-only"),
+      complete.filter((step) => ["refused-access", "permission"].includes(step.kind)),
     )
     assert.equal(selectedPlan(knobs, "refused-access", "ask-only").length, 9)
     assert.throws(
@@ -361,7 +331,7 @@ test("selected Ask-only qualification filters that profile's plan without admitt
     assert.deepEqual(knobs, before)
   }
   assert.throws(
-    () => selectedPlan(knobsFrom({}, {}), "parent-stop", "unknown"),
+    () => selectedPlan(knobsFrom({}, {}), "permission", "unknown"),
     /scenario/,
   )
 })
@@ -512,7 +482,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
   assert.deepEqual(shuffled, [
     "aside",
     "attach",
-    "await",
     "background",
     "boatSignIn",
     "channel",
@@ -520,12 +489,10 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "cloudbox",
     "composer",
     "control",
-    "delegate",
     "drift",
     "failedControl",
     "gatewayPairing",
     "github",
-    "handoff",
     "huddle",
     "inputFiles",
     "large",
@@ -539,7 +506,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "notice",
     "onboarding",
     "panel",
-    "parent-stop",
     "park",
     "passphrase",
     "paste",

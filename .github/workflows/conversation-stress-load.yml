@@ -35,9 +35,6 @@ on:
       switches:
         description: Access mode changes from the composer.
         default: "12"
-      parentstops:
-        description: Parent turns stopped with owned children and grandchildren running.
-        default: "4"
       reviews:
         description: Reviews one turn asks in a row.
         default: "64"
@@ -50,9 +47,6 @@ on:
       provider-conversations:
         description: New provider conversations run through first reply, tool settlement and cold reopen.
         default: "3"
-      threads:
-        description: Turns that hand work to another thread and wait for its report.
-        default: "6"
       chaos-runs:
         description: Chaos check seeds, each on a gateway of its own.
         default: "8"
@@ -86,12 +80,10 @@ jobs:
       NESSA_STRESS_TURNS: ${{ inputs.turns || '8' }}
       NESSA_STRESS_ASIDES: ${{ inputs.asides || '8' }}
       NESSA_STRESS_SWITCHES: ${{ inputs.switches || '12' }}
-      NESSA_STRESS_PARENTSTOPS: ${{ inputs.parentstops || '4' }}
       NESSA_STRESS_REVIEWS: ${{ inputs.reviews || '64' }}
       NESSA_STRESS_LARGE: ${{ inputs.large || '3' }}
       NESSA_STRESS_RESTARTS: ${{ inputs.restarts || '4' }}
       NESSA_STRESS_PROVIDERCONVERSATIONS: ${{ inputs.provider-conversations || '3' }}
-      NESSA_STRESS_THREADS: ${{ inputs.threads || '6' }}
       NESSA_STRESS_RESTORES: "2"
       # The chaos check's numbers; its seed is the stress seed.
       NESSA_CHAOS_RUNS: ${{ inputs.chaos-runs || '8' }}

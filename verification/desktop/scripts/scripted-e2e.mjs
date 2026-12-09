@@ -92,7 +92,6 @@ const checks = [
   { name: "gateway-window", args: ["--scripted"] },
   { name: "gateway-pairing", layout: "columns,sidebar", args: [] },
   { name: "scripted-scenarios", args: [] },
-  { name: "parent-stop", args: [] },
 ]
 
 let values
