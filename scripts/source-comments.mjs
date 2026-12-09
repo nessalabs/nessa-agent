@@ -769,9 +769,15 @@ function main(argv) {
       const keep = base ? addedLines(base, path) : null
       const ranges = commentRanges(text, path)
       const keepDoc = keepsDocumentation(path, text)
+      const required =
+        keepDoc || !path.endsWith(".rs") ? null : outerMissingDocs(text).docs
       const next = strip(
         text,
-        keep ? ranges.filter((range) => !(keepDoc && isDoc(text, range))) : ranges,
+        keep
+          ? ranges.filter(
+              (range) => !(isDoc(text, range) && (keepDoc || required?.has(range[0]))),
+            )
+          : ranges,
         keep ? (line) => keep.has(line) : undefined,
       )
       if (next !== text) writeFileSync(path, next)
