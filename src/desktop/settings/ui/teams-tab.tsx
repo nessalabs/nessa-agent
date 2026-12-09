@@ -156,16 +156,23 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     ),
     open && rootId ? `${open.id}:${rootId}` : "",
   )
+  const [learnedKeys, setLearnedKeys] = useState(0)
+  const keysRevision = Math.max(
+    modelKeys.kind === "read" ? modelKeys.value.revision : 0,
+    learnedKeys,
+  )
+  const keysRead = modelKeys.kind === "read"
   const changeKey = useCallback(
     async (change: KeyChange) => {
-      if (!open || modelKeys.kind !== "read") return
+      if (!open || !keysRead) throw new Error("Model keys were not read")
       try {
-        await gateway.changeKey(modelKeys.value.revision, open.id, change)
+        const left = await gateway.changeKey(keysRevision, open.id, change)
+        setLearnedKeys((was) => Math.max(was, left))
       } finally {
         rereadModelKeys()
       }
     },
-    [gateway, open, modelKeys, rereadModelKeys],
+    [gateway, open, keysRead, keysRevision, rereadModelKeys],
   )
   const keysForbidden =
     modelKeys.kind === "failed" &&

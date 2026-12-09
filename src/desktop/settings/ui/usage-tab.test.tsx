@@ -51,6 +51,7 @@ const teams = {
     { principalId: "mira", membershipId: "m-mira", name: "Mira", revision: 1 },
   ],
   profiles: async () => ({ revision: 1, profiles: [] }),
+  modelKeys: async () => ({ revision: 1, keys: [] }),
 } as unknown as TeamsGateway
 
 function summaryOf(cost: number): UsageSummary {

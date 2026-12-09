@@ -59,7 +59,6 @@ export interface TeamsGateway {
   removeProfile(revision: number, profileId: string): Promise<number>
   invited(): Promise<Invited>
   sendInvite(sent: InviteSent): Promise<void>
-  /** A team's model keys; for a team that is not the organization, the organization's too. */
   modelKeys(teamId: string, rootId: string): Promise<ModelKeys>
   changeKey(revision: number, teamId: string, change: KeyChange): Promise<number>
 }

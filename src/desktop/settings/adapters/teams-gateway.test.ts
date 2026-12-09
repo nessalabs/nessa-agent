@@ -104,3 +104,59 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
     expect(withdrawn.mock.calls).toEqual([["inv_9"]])
   })
 })
+
+describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings reads and changes them", () => {
+  function keysGateway() {
+    const get = vi.fn((groupId: string) =>
+      Promise.resolve({
+        groupId,
+        revision: 7,
+        keys: groupId === "org" ? ["anthropic" as const] : ["openai" as const],
+        fallsBackToOrganization: groupId !== "org",
+      }),
+    )
+    const setKey = vi.fn(() =>
+      Promise.resolve({ requestId: "x", applied: true, revision: 8 }),
+    )
+    const clearKey = vi.fn(() =>
+      Promise.resolve({ requestId: "x", applied: true, revision: 9 }),
+    )
+    let ids = 0
+    const client = { modelAccounts: { get, setKey, clearKey } } as unknown as TeamsClient
+    const gateway = teamsGateway({
+      connected: () => Promise.resolve(client),
+      newId: () => `req-${++ids}`,
+    })
+    return { gateway, get, setKey, clearKey }
+  }
+
+  it("reads the organization's keys beside a team's, and only its own for the organization", async () => {
+    const { gateway, get } = keysGateway()
+    expect(await gateway.modelKeys("design", "org")).toEqual({
+      revision: 7,
+      keys: ["openai"],
+      organizationKeys: ["anthropic"],
+    })
+    expect(await gateway.modelKeys("org", "org")).toEqual({
+      revision: 7,
+      keys: ["anthropic"],
+    })
+    expect(get.mock.calls).toEqual([["design"], ["org"], ["org"]])
+  })
+
+  it("sends each change at the revision given, under a request id of its own, and answers the saved revision", async () => {
+    const { gateway, setKey, clearKey } = keysGateway()
+    expect(
+      await gateway.changeKey(7, "design", {
+        kind: "set",
+        provider: "openai",
+        key: "sk-one",
+      }),
+    ).toBe(8)
+    expect(
+      await gateway.changeKey(8, "design", { kind: "clear", provider: "openai" }),
+    ).toBe(9)
+    expect(setKey.mock.calls).toEqual([["req-1", 7, "design", "openai", "sk-one"]])
+    expect(clearKey.mock.calls).toEqual([["req-2", 8, "design", "openai"]])
+  })
+})
