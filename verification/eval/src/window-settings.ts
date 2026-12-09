@@ -1,4 +1,4 @@
-import { errors, type Locator, type Page } from "playwright"
+import type { Locator, Page } from "playwright"
 import { waitFor } from "./wait.ts"
 
 const CATEGORY = ".settings-nav-item:not(.settings-result)"
@@ -15,7 +15,7 @@ export async function within<T>(look: Promise<T>, otherwise: T): Promise<T> {
   try {
     return await look
   } catch (error) {
-    if (error instanceof errors.TimeoutError) return otherwise
+    if (error instanceof Error && error.name === "TimeoutError") return otherwise
     throw error
   }
 }

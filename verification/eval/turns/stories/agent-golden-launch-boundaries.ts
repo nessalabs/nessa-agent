@@ -13,8 +13,11 @@ type GoldenFile = {
   readonly agent: string
   readonly steps: readonly {
     readonly step: string
-    readonly launches?: readonly {
-      readonly frames?: readonly { readonly method?: string }[]
+    readonly processes?: readonly {
+      readonly frames?: readonly {
+        readonly method?: string
+        readonly frame?: { readonly method?: string }
+      }[]
     }[]
   }[]
 }
@@ -64,7 +67,7 @@ export default story(
 
     const goldens = new Map<string, GoldenFile>()
     for (const agent of GOLDEN_AGENTS) {
-      const goldenPath = join(GOLDEN_DIR, `${agent}.json`)
+      const goldenPath = join(GOLDEN_DIR, `process-${agent}.json`)
       assert.ok(existsSync(goldenPath), `missing golden capture ${goldenPath}`)
       const parsed = JSON.parse(readFileSync(goldenPath, "utf8")) as GoldenFile
       assert.equal(parsed.agent, agent)
@@ -135,9 +138,9 @@ export default story(
         assert.ok(golden)
         const goldenMethods = new Set(
           golden.steps.flatMap((step) =>
-            (step.launches ?? []).flatMap((launch) =>
-              (launch.frames ?? [])
-                .map((frame) => frame.method)
+            (step.processes ?? []).flatMap((proc) =>
+              (proc.frames ?? [])
+                .map((frame) => frame.frame?.method ?? frame.method)
                 .filter((method): method is string => typeof method === "string"),
             ),
           ),

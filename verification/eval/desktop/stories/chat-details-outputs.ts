@@ -147,13 +147,14 @@ export default story(
     )
 
     await button.click()
+    const outputOpen = page.locator(".chat-context-output-open")
     await waitFor(
-      () => page.locator('[data-chat-context-open="outputs"]').count(),
-      (count) => count === 1,
+      () => outputOpen.count(),
+      (count) => count >= 1,
       abort,
-      "View all outputs action to appear in chat details card",
+      "published output row to appear in chat details card",
     )
-    await page.locator('[data-chat-context-open="outputs"]').click()
+    await outputOpen.first().click()
     const view = page.locator(OUTPUTS_VIEW)
     await waitFor(
       () => view.count(),

@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::ffi::OsString;
 use std::path::PathBuf;
 

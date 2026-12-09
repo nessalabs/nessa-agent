@@ -280,6 +280,7 @@ export default story(
               do: "permission" as const,
               title: "Report the rows",
               kind: "execute" as const,
+              rawInput: { command: "echo rows" },
               allow: [{ do: "text" as const, chunks: ["Tool ran after allow."] }],
               deny: [{ do: "text" as const, chunks: ["Tool was denied."] }],
             },

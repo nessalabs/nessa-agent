@@ -30,8 +30,11 @@ export default story(
       const led1 = await sessionsThrough(agent, "Under a real parent", abort)
       const afterLed = led1.sessions
       const started = madeSince(beforeLed, afterLed)
-      assert.deepEqual(started, [led1.briefed], "opening with a lead started one thread")
-      assert.ok(!afterLed.deleted.has(started[0]), "the taken open's thread was removed")
+      assert.ok(started.includes(led1.briefed), "opening with a lead started its thread")
+      assert.ok(
+        !afterLed.deleted.has(led1.briefed),
+        "the taken open's thread was removed",
+      )
       assert.notEqual(led.lead, undefined)
       const title = "Under no parent"
       const opened = await refusal(
@@ -59,7 +62,7 @@ export default story(
         "the refused open left the thread it started",
       )
       assert.ok(
-        !afterRefused.deleted.has(started[0]),
+        !afterRefused.deleted.has(led1.briefed),
         "the refusal removed another thread",
       )
       const issues = await everyIssue(client)

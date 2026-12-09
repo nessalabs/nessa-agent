@@ -312,7 +312,7 @@ function mcpClient({ command, args, env }) {
 }
 
 const mcpHandshake = JSON.parse(
-  readFileSync(new URL("../agents/mcp-clients.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../agents/mcp-clients.json", import.meta.url), "utf8"),
 ).agents[agent]
 
 async function connect(server) {

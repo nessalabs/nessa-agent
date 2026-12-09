@@ -3,7 +3,14 @@ import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { ConversationView, ConversationViewCursor } from "@nessa/client"
 import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { assertComposerSaysNothing, chat, openChat } from "../pages/chat.ts"
 import {
   STEP_MS,
@@ -47,6 +54,8 @@ export default story(
 
     const window = await people.owner.window("chromium")
     try {
+      await advancedMode(window.page, abort)
+      await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
 
       let latest: ConversationView | null = null

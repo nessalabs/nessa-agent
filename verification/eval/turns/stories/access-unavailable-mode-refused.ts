@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { ACCESS_VALUES, chat, openChat, pickAccessMode } from "../pages/chat.ts"
 import { seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
 
@@ -72,6 +79,8 @@ export default story(
         "workspace to reconnect through WebSocket interceptor",
       )
 
+      await advancedMode(window.page, abort)
+      await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
       const shield = dock.locator(chat.accessShield)
       const before = await client.conversation.read(conversationId)

@@ -61,6 +61,7 @@ export default story(
             do: "permission",
             title: "Report the rows",
             kind: "execute",
+            rawInput: { command: "echo rows" },
             allow: [{ do: "text", chunks: ["Allowed before model switch."] }],
             deny: [{ do: "text", chunks: ["Denied."] }],
           },

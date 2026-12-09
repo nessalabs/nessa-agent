@@ -1,5 +1,13 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor, type AgentFrame } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+  type AgentFrame,
+} from "../../src/index.ts"
 import {
   ACCESS_VALUES,
   chat,
@@ -110,6 +118,8 @@ export default story(
     )
 
     const window = await people.owner.window("chromium")
+    await advancedMode(window.page, abort)
+    await closeSettings(window.page, abort)
     const dock = await openChat(window.page, conversationId)
     await waitForAccessMode(client, conversationId, "ask", abort)
 
@@ -120,6 +130,7 @@ export default story(
           do: "permission",
           title: `Raise ${index + 1} of ${RAISE_REVIEWS}`,
           kind: "execute",
+          rawInput: { command: `echo raise-${index + 1}` },
           allow: [{ do: "text", chunks: [`Raised ${index + 1}. `] }],
           deny: [{ do: "text", chunks: [`Denied ${index + 1}. `] }],
         })),

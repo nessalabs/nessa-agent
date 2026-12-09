@@ -6,7 +6,7 @@ import {
   closeSettings,
   gateway,
   mock,
-  openSettings,
+  openSettingsTab,
   person,
   story,
   waitFor,
@@ -46,7 +46,7 @@ export default story(
           const state = async () =>
             (await row.count()) > 0 ? row.getAttribute("data-boat-state") : null
 
-          await openSettings(page, abort, "Accounts")
+          await openSettingsTab(page, abort, "Connections", "Accounts")
           await waitFor(
             async () => (await state()) === "disconnected",
             (ready) => ready,
@@ -125,7 +125,7 @@ export default story(
             )
           }
 
-          await openSettings(page, abort, "Accounts")
+          await openSettingsTab(page, abort, "Connections", "Accounts")
           await row.getByRole("button", { name: "Disconnect" }).click()
           await waitFor(
             async () => (await state()) === "disconnected",
