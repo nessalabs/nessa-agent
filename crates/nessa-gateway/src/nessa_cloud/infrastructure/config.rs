@@ -95,7 +95,7 @@ impl CloudEndpoint for ConfiguredCloudEndpoint {
     }
 }
 
-pub(crate) fn parse_service_base(value: &str) -> Result<Url, NessaCloudConfigProblem> {
+pub fn parse_service_base(value: &str) -> Result<Url, NessaCloudConfigProblem> {
     let mut url = Url::parse(value).map_err(|_| NessaCloudConfigProblem::Url)?;
     let loopback = match url.host() {
         Some(url::Host::Ipv4(address)) => address.is_loopback(),

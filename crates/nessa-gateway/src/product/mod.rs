@@ -105,6 +105,7 @@ mod mcp_apps;
 pub mod mcp_servers;
 mod native;
 mod nessa_cloud;
+mod nessa_cloud_hooks;
 mod org_attest;
 mod org_link;
 mod owners;

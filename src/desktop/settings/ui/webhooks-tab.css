@@ -1,0 +1,64 @@
+.webhooks-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  color: var(--foreground);
+}
+
+.webhooks-hint {
+  margin: 0;
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.45;
+  color: var(--desktop-muted);
+}
+
+.webhooks-secret-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--desktop-radius-md);
+  border: 1px solid var(--settings-hairline);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.webhooks-secret-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.webhooks-secret-title {
+  margin: 0;
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.webhooks-code {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--desktop-radius-sm);
+  border: 1px solid var(--settings-hairline);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--desktop-text-caption);
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.webhooks-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--desktop-radius-sm);
+  border: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  color: var(--foreground);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.4;
+}

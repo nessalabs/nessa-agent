@@ -4297,6 +4297,7 @@ dependencies = [
  "url",
  "uuid",
  "workspace_sdk",
+ "x25519-dalek",
  "zeroize",
 ]
 

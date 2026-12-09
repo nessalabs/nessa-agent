@@ -72,6 +72,11 @@ export const settingsCategories = [
         label: "Gateways",
         keywords: "remote server cloud box devbox wss connect multi gateway",
       },
+      {
+        id: "webhooks",
+        label: "Webhooks",
+        keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
+      },
     ],
   },
   {
@@ -360,6 +365,14 @@ export const settingsEntries = [
     label: "Gateways",
     detail: "Connect additional remote or cloud nessa-server gateways over wss://.",
     keywords: "remote server cloud box devbox wss connect multi gateway",
+  },
+  {
+    id: "webhooks",
+    tab: "webhooks",
+    label: "Webhooks",
+    detail:
+      "Receive encrypted incoming webhook events in a conversation without opening inbound ports.",
+    keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
   },
   {
     id: "teams",

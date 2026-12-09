@@ -749,12 +749,27 @@ export {
 export { NessaBoatError } from "./presentation/boat-api.js"
 export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
 export { NessaCloudAccountError } from "./presentation/nessa-cloud-api.js"
+export type { NessaCloudHooksApi } from "./presentation/nessa-cloud-hooks-api.js"
+export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
 export {
+  NessaCloudDeadLetterReason,
   NessaCloudErrorCode,
+  NessaCloudHookProvider,
+  NessaCloudHooksErrorCode,
+  NessaCloudHooksStreamState,
   NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
   type NessaCloudAccount,
+  type NessaCloudDeadLetter,
+  type NessaCloudDeadLettersResult,
+  type NessaCloudDismissDeadLetterParams,
+  type NessaCloudHookCreateParams,
+  type NessaCloudHookCreateResult,
+  type NessaCloudHookRevokeParams,
+  type NessaCloudHookSummary,
+  type NessaCloudHooksListResult,
+  type NessaCloudHooksQuotaResult,
   type NessaCloudSignInParams,
   type NessaCloudSignInState,
   type NessaCloudStatus,

@@ -9,6 +9,7 @@ import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
+import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
 import type { LaunchSourcesGateway } from "../adapters/launch-sources-gateway"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
@@ -232,6 +233,24 @@ export function NessaCloudProvider({
 }) {
   return (
     <NessaCloudContext.Provider value={gateway}>{children}</NessaCloudContext.Provider>
+  )
+}
+
+export const NessaCloudWebhooksContext = createContext<
+  NessaCloudWebhooksGateway | undefined
+>(undefined)
+
+export function NessaCloudWebhooksProvider({
+  gateway,
+  children,
+}: {
+  gateway: NessaCloudWebhooksGateway | undefined
+  children: ReactNode
+}) {
+  return (
+    <NessaCloudWebhooksContext.Provider value={gateway}>
+      {children}
+    </NessaCloudWebhooksContext.Provider>
   )
 }
 

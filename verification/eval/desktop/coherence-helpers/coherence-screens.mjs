@@ -246,6 +246,78 @@ export const screens = [
     ],
   },
   {
+    name: "settings-webhooks",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    check: async (page) =>
+      page.evaluate(() => {
+        const failures = []
+        for (const group of document.querySelectorAll(
+          '[data-setting="webhooks"] .settings-group',
+        )) {
+          const title = group.querySelector('[data-slot="settings-group-title"]')
+          const rowLabel = group.querySelector('[data-slot="settings-row-label"]')
+          const hasLeading = group.querySelector(
+            ".settings-row-leading, .settings-row-icon",
+          )
+          if (!title || !rowLabel || hasLeading) continue
+          const titleX = Math.round(title.getBoundingClientRect().left)
+          const labelX = Math.round(rowLabel.getBoundingClientRect().left)
+          if (Math.abs(titleX - labelX) > 2) {
+            failures.push(
+              `group title ${JSON.stringify(title.textContent?.trim())} starts at ${titleX}px while row label starts at ${labelX}px`,
+            )
+          }
+        }
+        return failures
+      }),
+    sources: [
+      "src/desktop/settings/ui/webhooks-tab.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+      "src/desktop/settings/ui/settings-wiring.tsx",
+    ],
+  },
+  {
+    name: "settings-webhooks-disconnected",
+    page: "/settings-preview.html?view=webhooks-disconnected",
+    ready: '[data-webhooks="sign-in"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/webhooks-tab.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
+    name: "settings-webhook-create",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-webhooks="open-create"]').click()
+      await page.locator('[data-webhooks="create-dialog"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/webhook-create-dialog.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
+    name: "settings-webhook-revoke",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="more-whk_preview_github"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-webhooks="more-whk_preview_github"]').click()
+      await page.locator('[data-webhooks="revoke-whk_preview_github"]').click()
+      await page.locator('[data-webhooks="revoke-dialog"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/webhooks-tab.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,

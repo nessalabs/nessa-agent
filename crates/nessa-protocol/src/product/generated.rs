@@ -8817,6 +8817,219 @@ pub struct NessaCloudStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<NessaCloudSignInState>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudHookProvider {
+    #[serde(rename = "github")]
+    Github,
+    #[serde(rename = "linear")]
+    Linear,
+    #[serde(rename = "stripe")]
+    Stripe,
+    #[serde(rename = "sentry")]
+    Sentry,
+    #[serde(rename = "custom")]
+    Custom,
+}
+impl NessaCloudHookProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Github => "github",
+            Self::Linear => "linear",
+            Self::Stripe => "stripe",
+            Self::Sentry => "sentry",
+            Self::Custom => "custom",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudHooksStreamState {
+    #[serde(rename = "idle")]
+    Idle,
+    #[serde(rename = "connecting")]
+    Connecting,
+    #[serde(rename = "live")]
+    Live,
+    #[serde(rename = "reconnecting")]
+    Reconnecting,
+}
+impl NessaCloudHooksStreamState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Connecting => "connecting",
+            Self::Live => "live",
+            Self::Reconnecting => "reconnecting",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudDeadLetterReason {
+    #[serde(rename = "unknown_hook")]
+    UnknownHook,
+    #[serde(rename = "unknown_key")]
+    UnknownKey,
+    #[serde(rename = "decryption_failed")]
+    DecryptionFailed,
+    #[serde(rename = "invalid_envelope")]
+    InvalidEnvelope,
+    #[serde(rename = "missing_signature")]
+    MissingSignature,
+    #[serde(rename = "duplicate_signature")]
+    DuplicateSignature,
+    #[serde(rename = "invalid_signature")]
+    InvalidSignature,
+    #[serde(rename = "stale_timestamp")]
+    StaleTimestamp,
+    #[serde(rename = "budget_exceeded")]
+    BudgetExceeded,
+    #[serde(rename = "unauthorized_creator")]
+    UnauthorizedCreator,
+    #[serde(rename = "conversation_unavailable")]
+    ConversationUnavailable,
+}
+impl NessaCloudDeadLetterReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UnknownHook => "unknown_hook",
+            Self::UnknownKey => "unknown_key",
+            Self::DecryptionFailed => "decryption_failed",
+            Self::InvalidEnvelope => "invalid_envelope",
+            Self::MissingSignature => "missing_signature",
+            Self::DuplicateSignature => "duplicate_signature",
+            Self::InvalidSignature => "invalid_signature",
+            Self::StaleTimestamp => "stale_timestamp",
+            Self::BudgetExceeded => "budget_exceeded",
+            Self::UnauthorizedCreator => "unauthorized_creator",
+            Self::ConversationUnavailable => "conversation_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudHooksErrorCode {
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_token_expired")]
+    NessaCloudTokenExpired,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "hook_limit_reached")]
+    HookLimitReached,
+    #[serde(rename = "hook_not_found")]
+    HookNotFound,
+    #[serde(rename = "dead_letter_not_found")]
+    DeadLetterNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "conversation_forbidden")]
+    ConversationForbidden,
+    #[serde(rename = "nessa_cloud_quota_exceeded")]
+    NessaCloudQuotaExceeded,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "nessa_cloud_storage_unavailable")]
+    NessaCloudStorageUnavailable,
+    #[serde(rename = "nessa_cloud_audit_unavailable")]
+    NessaCloudAuditUnavailable,
+}
+impl NessaCloudHooksErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudTokenExpired => "nessa_cloud_token_expired",
+            Self::InvalidRequest => "invalid_request",
+            Self::HookLimitReached => "hook_limit_reached",
+            Self::HookNotFound => "hook_not_found",
+            Self::DeadLetterNotFound => "dead_letter_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationForbidden => "conversation_forbidden",
+            Self::NessaCloudQuotaExceeded => "nessa_cloud_quota_exceeded",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudHookSummary {
+    pub hook_id: String,
+    pub label: String,
+    pub provider: NessaCloudHookProvider,
+    pub conversation_id: String,
+    pub url: String,
+    pub created_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_delivered_at: Option<u64>,
+    pub delivered_count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudHooksListResult {
+    pub state: String,
+    pub stream_state: NessaCloudHooksStreamState,
+    pub hooks: Vec<NessaCloudHookSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudHookCreateParams {
+    pub label: String,
+    pub provider: NessaCloudHookProvider,
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudHookCreateResult {
+    pub hook: NessaCloudHookSummary,
+    pub signing_secret: String,
+    pub signature_header: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudHookRevokeParams {
+    pub hook_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudHooksQuotaResult {
+    pub tier: NessaCloudTier,
+    pub daily_ingest_used: u64,
+    pub daily_ingest_limit: u64,
+    pub daily_egress_used_bytes: u64,
+    pub daily_egress_limit_bytes: u64,
+    pub queued_events: u64,
+    pub queued_events_limit: u64,
+    pub queued_bytes: u64,
+    pub queued_bytes_limit: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudDeadLetter {
+    pub id: String,
+    pub hook_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<NessaCloudHookProvider>,
+    pub seq: u64,
+    pub received_at: u64,
+    pub reason: NessaCloudDeadLetterReason,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudDeadLettersResult {
+    pub items: Vec<NessaCloudDeadLetter>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudDismissDeadLetterParams {
+    pub id: String,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -9198,6 +9411,12 @@ pub mod product_method {
     pub const NESSA_CLOUD_SIGN_IN: &str = "nessaCloud.signIn";
     pub const NESSA_CLOUD_CANCEL_SIGN_IN: &str = "nessaCloud.cancelSignIn";
     pub const NESSA_CLOUD_DISCONNECT: &str = "nessaCloud.disconnect";
+    pub const NESSA_CLOUD_HOOKS_LIST: &str = "nessaCloudHooks.list";
+    pub const NESSA_CLOUD_HOOKS_CREATE: &str = "nessaCloudHooks.create";
+    pub const NESSA_CLOUD_HOOKS_REVOKE: &str = "nessaCloudHooks.revoke";
+    pub const NESSA_CLOUD_HOOKS_QUOTA: &str = "nessaCloudHooks.quota";
+    pub const NESSA_CLOUD_HOOKS_DEAD_LETTERS: &str = "nessaCloudHooks.deadLetters";
+    pub const NESSA_CLOUD_HOOKS_DISMISS_DEAD_LETTER: &str = "nessaCloudHooks.dismissDeadLetter";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -9406,7 +9625,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 288
+                items.len() <= 294
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9721,6 +9940,12 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "nessaCloud.signIn",
     "nessaCloud.cancelSignIn",
     "nessaCloud.disconnect",
+    "nessaCloudHooks.list",
+    "nessaCloudHooks.create",
+    "nessaCloudHooks.revoke",
+    "nessaCloudHooks.quota",
+    "nessaCloudHooks.deadLetters",
+    "nessaCloudHooks.dismissDeadLetter",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -10366,6 +10591,18 @@ pub enum ProductMethod {
     NessaCloudCancelSignIn,
     /// `nessaCloud.disconnect`
     NessaCloudDisconnect,
+    /// `nessaCloudHooks.list`
+    NessaCloudHooksList,
+    /// `nessaCloudHooks.create`
+    NessaCloudHooksCreate,
+    /// `nessaCloudHooks.revoke`
+    NessaCloudHooksRevoke,
+    /// `nessaCloudHooks.quota`
+    NessaCloudHooksQuota,
+    /// `nessaCloudHooks.deadLetters`
+    NessaCloudHooksDeadLetters,
+    /// `nessaCloudHooks.dismissDeadLetter`
+    NessaCloudHooksDismissDeadLetter,
 }
 
 impl ProductMethod {
@@ -10660,6 +10897,12 @@ impl ProductMethod {
         ProductMethod::NessaCloudSignIn,
         ProductMethod::NessaCloudCancelSignIn,
         ProductMethod::NessaCloudDisconnect,
+        ProductMethod::NessaCloudHooksList,
+        ProductMethod::NessaCloudHooksCreate,
+        ProductMethod::NessaCloudHooksRevoke,
+        ProductMethod::NessaCloudHooksQuota,
+        ProductMethod::NessaCloudHooksDeadLetters,
+        ProductMethod::NessaCloudHooksDismissDeadLetter,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -10961,6 +11204,14 @@ impl ProductMethod {
             "nessaCloud.signIn" => Some(ProductMethod::NessaCloudSignIn),
             "nessaCloud.cancelSignIn" => Some(ProductMethod::NessaCloudCancelSignIn),
             "nessaCloud.disconnect" => Some(ProductMethod::NessaCloudDisconnect),
+            "nessaCloudHooks.list" => Some(ProductMethod::NessaCloudHooksList),
+            "nessaCloudHooks.create" => Some(ProductMethod::NessaCloudHooksCreate),
+            "nessaCloudHooks.revoke" => Some(ProductMethod::NessaCloudHooksRevoke),
+            "nessaCloudHooks.quota" => Some(ProductMethod::NessaCloudHooksQuota),
+            "nessaCloudHooks.deadLetters" => Some(ProductMethod::NessaCloudHooksDeadLetters),
+            "nessaCloudHooks.dismissDeadLetter" => {
+                Some(ProductMethod::NessaCloudHooksDismissDeadLetter)
+            }
             _ => None,
         }
     }
@@ -11259,6 +11510,12 @@ impl ProductMethod {
             ProductMethod::NessaCloudSignIn => "nessaCloud.signIn",
             ProductMethod::NessaCloudCancelSignIn => "nessaCloud.cancelSignIn",
             ProductMethod::NessaCloudDisconnect => "nessaCloud.disconnect",
+            ProductMethod::NessaCloudHooksList => "nessaCloudHooks.list",
+            ProductMethod::NessaCloudHooksCreate => "nessaCloudHooks.create",
+            ProductMethod::NessaCloudHooksRevoke => "nessaCloudHooks.revoke",
+            ProductMethod::NessaCloudHooksQuota => "nessaCloudHooks.quota",
+            ProductMethod::NessaCloudHooksDeadLetters => "nessaCloudHooks.deadLetters",
+            ProductMethod::NessaCloudHooksDismissDeadLetter => "nessaCloudHooks.dismissDeadLetter",
         }
     }
 
@@ -11555,6 +11812,12 @@ impl ProductMethod {
             ProductMethod::NessaCloudSignIn => Some("credential.manage"),
             ProductMethod::NessaCloudCancelSignIn => Some("credential.manage"),
             ProductMethod::NessaCloudDisconnect => Some("credential.manage"),
+            ProductMethod::NessaCloudHooksList => Some("credential.manage"),
+            ProductMethod::NessaCloudHooksCreate => Some("credential.manage"),
+            ProductMethod::NessaCloudHooksRevoke => Some("credential.manage"),
+            ProductMethod::NessaCloudHooksQuota => Some("credential.manage"),
+            ProductMethod::NessaCloudHooksDeadLetters => Some("credential.manage"),
+            ProductMethod::NessaCloudHooksDismissDeadLetter => Some("credential.manage"),
         }
     }
 
@@ -11852,6 +12115,12 @@ impl ProductMethod {
             ProductMethod::NessaCloudSignIn => false,
             ProductMethod::NessaCloudCancelSignIn => false,
             ProductMethod::NessaCloudDisconnect => false,
+            ProductMethod::NessaCloudHooksList => false,
+            ProductMethod::NessaCloudHooksCreate => false,
+            ProductMethod::NessaCloudHooksRevoke => false,
+            ProductMethod::NessaCloudHooksQuota => false,
+            ProductMethod::NessaCloudHooksDeadLetters => false,
+            ProductMethod::NessaCloudHooksDismissDeadLetter => false,
         }
     }
 
@@ -12147,6 +12416,12 @@ impl ProductMethod {
             ProductMethod::NessaCloudSignIn => ProductLane::Requests,
             ProductMethod::NessaCloudCancelSignIn => ProductLane::Requests,
             ProductMethod::NessaCloudDisconnect => ProductLane::Requests,
+            ProductMethod::NessaCloudHooksList => ProductLane::Requests,
+            ProductMethod::NessaCloudHooksCreate => ProductLane::Requests,
+            ProductMethod::NessaCloudHooksRevoke => ProductLane::Requests,
+            ProductMethod::NessaCloudHooksQuota => ProductLane::Requests,
+            ProductMethod::NessaCloudHooksDeadLetters => ProductLane::Requests,
+            ProductMethod::NessaCloudHooksDismissDeadLetter => ProductLane::Requests,
         }
     }
 
@@ -12461,6 +12736,14 @@ impl ProductMethod {
             ProductMethod::NessaCloudSignIn => Some(&["NessaCloudStatus"]),
             ProductMethod::NessaCloudCancelSignIn => Some(&["NessaCloudStatus"]),
             ProductMethod::NessaCloudDisconnect => Some(&["NessaCloudStatus"]),
+            ProductMethod::NessaCloudHooksList => Some(&["NessaCloudHooksListResult"]),
+            ProductMethod::NessaCloudHooksCreate => Some(&["NessaCloudHookCreateResult"]),
+            ProductMethod::NessaCloudHooksRevoke => Some(&["NessaCloudHooksListResult"]),
+            ProductMethod::NessaCloudHooksQuota => Some(&["NessaCloudHooksQuotaResult"]),
+            ProductMethod::NessaCloudHooksDeadLetters => Some(&["NessaCloudDeadLettersResult"]),
+            ProductMethod::NessaCloudHooksDismissDeadLetter => {
+                Some(&["NessaCloudDeadLettersResult"])
+            }
         }
     }
 
@@ -13407,6 +13690,31 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudDisconnect,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::NessaCloudHooksList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudHooksList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::NessaCloudHooksCreate => ProductParams::NessaCloudHooksCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::NessaCloudHooksRevoke => ProductParams::NessaCloudHooksRevoke(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::NessaCloudHooksQuota => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudHooksQuota,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::NessaCloudHooksDeadLetters => match params {
+                Value::Object(fields) if fields.is_empty() => {
+                    ProductParams::NessaCloudHooksDeadLetters
+                }
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::NessaCloudHooksDismissDeadLetter => {
+                ProductParams::NessaCloudHooksDismissDeadLetter(
+                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                )
+            }
         })
     }
 }
@@ -13706,6 +14014,12 @@ pub enum ProductParams {
     NessaCloudSignIn(NessaCloudSignInParams),
     NessaCloudCancelSignIn,
     NessaCloudDisconnect,
+    NessaCloudHooksList,
+    NessaCloudHooksCreate(NessaCloudHookCreateParams),
+    NessaCloudHooksRevoke(NessaCloudHookRevokeParams),
+    NessaCloudHooksQuota,
+    NessaCloudHooksDeadLetters,
+    NessaCloudHooksDismissDeadLetter(NessaCloudDismissDeadLetterParams),
 }
 
 impl ProductParams {
@@ -14025,6 +14339,14 @@ impl ProductParams {
             ProductParams::NessaCloudSignIn(_) => ProductMethod::NessaCloudSignIn,
             ProductParams::NessaCloudCancelSignIn => ProductMethod::NessaCloudCancelSignIn,
             ProductParams::NessaCloudDisconnect => ProductMethod::NessaCloudDisconnect,
+            ProductParams::NessaCloudHooksList => ProductMethod::NessaCloudHooksList,
+            ProductParams::NessaCloudHooksCreate(_) => ProductMethod::NessaCloudHooksCreate,
+            ProductParams::NessaCloudHooksRevoke(_) => ProductMethod::NessaCloudHooksRevoke,
+            ProductParams::NessaCloudHooksQuota => ProductMethod::NessaCloudHooksQuota,
+            ProductParams::NessaCloudHooksDeadLetters => ProductMethod::NessaCloudHooksDeadLetters,
+            ProductParams::NessaCloudHooksDismissDeadLetter(_) => {
+                ProductMethod::NessaCloudHooksDismissDeadLetter
+            }
         }
     }
 }

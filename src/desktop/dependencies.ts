@@ -128,6 +128,7 @@ import {
   launchSourcesGateway,
   nativeHooksGateway,
   nessaCloudGateway,
+  nessaCloudWebhooksGateway,
   permissionRulesGateway,
   terminalResumeGateway,
   type DecisionSettingsClient,
@@ -145,6 +146,8 @@ import {
   type NativeHooksGateway,
   type NessaCloudClient,
   type NessaCloudGateway,
+  type NessaCloudWebhooksClient,
+  type NessaCloudWebhooksGateway,
   type PermissionRulesClient,
   type PermissionRulesGateway,
 } from "./settings"
@@ -231,6 +234,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   /** The gateway's GitHub sign-in, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly boat: BoatGateway | undefined
   readonly nessaCloud: NessaCloudGateway | undefined
+  readonly nessaCloudWebhooks: NessaCloudWebhooksGateway | undefined
   /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
   readonly replyStyle: ReplyStyleGateway | undefined
   /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
@@ -573,6 +577,9 @@ export function createDesktopDependencies(
           options.openInBrowser ?? openInBrowser(false),
         )
       : undefined,
+    nessaCloudWebhooks: source
+      ? nessaCloudWebhooksGateway(() => source.connected())
+      : undefined,
     replyStyle: source ? replyStyleGateway(() => source.connected()) : undefined,
     cloudPlaces:
       source && gatewayRegistry
@@ -779,6 +786,7 @@ type WindowGatewayClient = {
     readonly apps: AppsApi
   } & McpServersClient &
   NessaCloudClient &
+  NessaCloudWebhooksClient &
   LinkedDevicesClient &
   NativeHooksClient &
   LaunchSourcesClient &

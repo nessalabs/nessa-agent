@@ -125,6 +125,7 @@ cedar-policy = { version = "=4.12.0", default-features = false }
 # so a stand-in's arguments say nothing about its variables' values.
 hmac = "0.12"
 subtle = "2.6"
+x25519-dalek = { version = "2.0.1", default-features = false, features = ["alloc", "static_secrets", "zeroize"] }
 flate2 = "1"
 tar = "0.4"
 ruzstd = "0.9"

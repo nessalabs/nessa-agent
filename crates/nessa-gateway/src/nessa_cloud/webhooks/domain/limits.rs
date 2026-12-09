@@ -1,0 +1,11 @@
+pub const MAX_CLOUD_HOOKS: usize = 100;
+pub const MAX_CLOUD_DEAD_LETTERS: usize = 64;
+pub const MAX_HOOK_LABEL_BYTES: usize = 80;
+pub const MAX_HOOK_ID_BYTES: usize = 64;
+pub const MAX_HOOK_URL_BYTES: usize = 512;
+pub const MAX_DEAD_LETTER_ID_BYTES: usize = 64;
+pub const MAX_EXTRACTED_EVENT_BYTES: usize = 16_384;
+pub const HOOK_TURN_WINDOW_SECONDS: u64 = 900;
+pub const HOOK_MAX_TURNS_PER_WINDOW: usize = 10;
+pub const HOOK_MAX_WAKE_DRAIN: usize = 20;
+pub const INBOX_KEY_ROTATION_SECONDS: u64 = 2_592_000;

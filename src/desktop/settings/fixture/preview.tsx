@@ -7,11 +7,13 @@ import { ClockProvider } from "../../../clock"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
+import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
 import SettingsSurface from "../ui/settings-surface"
 import {
   LinkedDevicesProvider,
   McpServersProvider,
   NessaCloudProvider,
+  NessaCloudWebhooksProvider,
 } from "../ui/settings-wiring"
 
 const params = new URLSearchParams(window.location.search)
@@ -32,6 +34,75 @@ const nessaCloudFixture: NessaCloudGateway = {
   cancelSignIn: async () => ({ state: "disconnected" }),
   disconnect: async () => ({ state: "disconnected" }),
   open: () => {},
+}
+const webhooksFixture: NessaCloudWebhooksGateway = {
+  list: async () => ({
+    state: "connected",
+    streamState: "live",
+    hooks: [
+      {
+        hookId: "whk_preview_github",
+        label: "GitHub PR alerts",
+        provider: "github",
+        conversationId: "11111111-1111-4111-8111-111111111111",
+        url: "https://eu1.hooks.nessalabs.ai/hooks/whk_preview_github",
+        createdAt: 1_750_000_000,
+        deliveredCount: 4,
+      },
+    ],
+  }),
+  create: async (input) => ({
+    hook: {
+      hookId: "whk_preview_created",
+      label: input.label,
+      provider: input.provider,
+      conversationId: input.conversationId,
+      url: "https://eu1.hooks.nessalabs.ai/hooks/whk_preview_created",
+      createdAt: 1_750_000_100,
+      deliveredCount: 0,
+    },
+    signingSecret: "4a8b1c9d0e2f3a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b",
+    signatureHeader: "x-hub-signature-256",
+  }),
+  revoke: async () => ({
+    state: "connected",
+    streamState: "idle",
+    hooks: [],
+  }),
+  quota: async () => ({
+    tier: "free",
+    dailyIngestUsed: 18,
+    dailyIngestLimit: 1_000,
+    dailyEgressUsedBytes: 12_288,
+    dailyEgressLimitBytes: 52_428_800,
+    queuedEvents: 0,
+    queuedEventsLimit: 250,
+    queuedBytes: 0,
+    queuedBytesLimit: 10_485_760,
+  }),
+  deadLetters: async () => ({
+    items: [
+      {
+        id: "dl_1",
+        hookId: "whk_preview_github",
+        hookLabel: "GitHub PR alerts",
+        provider: "github",
+        seq: 5,
+        receivedAt: 1_750_000_060,
+        reason: "invalid_signature",
+      },
+    ],
+  }),
+  dismissDeadLetter: async () => ({ items: [] }),
+}
+const webhooksDisconnectedFixture: NessaCloudWebhooksGateway = {
+  ...webhooksFixture,
+  list: async () => ({
+    state: "disconnected",
+    streamState: "idle",
+    hooks: [],
+  }),
+  deadLetters: async () => ({ items: [] }),
 }
 const gateway: McpServersGateway = {
   limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
@@ -91,19 +162,37 @@ createRoot(document.getElementById("root") as HTMLElement).render(
       <LinkedDevicesProvider
         gateway={view === "linked-devices" ? linkedGateway : undefined}
       >
-        <NessaCloudProvider gateway={view === "accounts" ? nessaCloudFixture : undefined}>
-          <SettingsSurface
-            hostKind="browser"
-            browserSurface
-            tab={
-              view === "linked-devices"
-                ? "devices"
-                : view === "accounts"
-                  ? "accounts"
-                  : "integrations"
+        <NessaCloudProvider
+          gateway={
+            view === "accounts" || view === "webhooks" || view === "webhooks-disconnected"
+              ? nessaCloudFixture
+              : undefined
+          }
+        >
+          <NessaCloudWebhooksProvider
+            gateway={
+              view === "webhooks"
+                ? webhooksFixture
+                : view === "webhooks-disconnected"
+                  ? webhooksDisconnectedFixture
+                  : undefined
             }
-            onClose={() => {}}
-          />
+          >
+            <SettingsSurface
+              hostKind="browser"
+              browserSurface
+              tab={
+                view === "linked-devices"
+                  ? "devices"
+                  : view === "accounts"
+                    ? "accounts"
+                    : view === "webhooks" || view === "webhooks-disconnected"
+                      ? "webhooks"
+                      : "integrations"
+              }
+              onClose={() => {}}
+            />
+          </NessaCloudWebhooksProvider>
         </NessaCloudProvider>
       </LinkedDevicesProvider>
     </McpServersProvider>

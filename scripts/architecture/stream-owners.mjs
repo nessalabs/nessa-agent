@@ -108,6 +108,19 @@ export const streamOwners = [
       /\{[^}]*\bsubscriptions\b[^}]*\}\s*=/,
     ],
   },
+  {
+    stream: "Nessa Cloud encrypted webhooks",
+    owners: {
+      "src/desktop/": "src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      /\bnessaCloudHooks\s*\.\s*(?:list|create|revoke|quota|deadLetters|dismissDeadLetter)\s*\(/,
+      /\bNessaCloudHooksApi\b/,
+      /["'`]nessaCloudHooks\.(?:list|create|revoke|quota|deadLetters|dismissDeadLetter)["'`]/,
+    ],
+  },
 ]
 
 function ownersFor(owners, path) {

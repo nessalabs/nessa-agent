@@ -64,6 +64,14 @@ fn event_slug(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::DisconnectRequested { .. } => "disconnect-requested",
         CloudAuditEvent::Disconnected => "disconnected",
         CloudAuditEvent::DisconnectFailed => "disconnect-failed",
+        CloudAuditEvent::HookCreateRequested { .. } => "hook-create-requested",
+        CloudAuditEvent::HookCreated { .. } => "hook-created",
+        CloudAuditEvent::HookCreateFailed { .. } => "hook-create-failed",
+        CloudAuditEvent::HookRevokeRequested { .. } => "hook-revoke-requested",
+        CloudAuditEvent::HookRevoked { .. } => "hook-revoked",
+        CloudAuditEvent::HookRevokeFailed { .. } => "hook-revoke-failed",
+        CloudAuditEvent::HookDeliveryAdmitted { .. } => "hook-delivery-admitted",
+        CloudAuditEvent::HookDeliveryDeadLettered { .. } => "hook-delivery-dead-lettered",
     }
 }
 
@@ -100,7 +108,15 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::ConnectCancelled { .. }
         | CloudAuditEvent::DisconnectRequested { .. }
         | CloudAuditEvent::Disconnected
-        | CloudAuditEvent::DisconnectFailed => "caller_requested",
+        | CloudAuditEvent::DisconnectFailed
+        | CloudAuditEvent::HookCreateRequested { .. }
+        | CloudAuditEvent::HookCreated { .. }
+        | CloudAuditEvent::HookCreateFailed { .. }
+        | CloudAuditEvent::HookRevokeRequested { .. }
+        | CloudAuditEvent::HookRevoked { .. }
+        | CloudAuditEvent::HookRevokeFailed { .. } => "caller_requested",
+        CloudAuditEvent::HookDeliveryAdmitted { .. }
+        | CloudAuditEvent::HookDeliveryDeadLettered { .. } => "webhook_delivered",
     }
 }
 
@@ -125,6 +141,57 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             json!({ "account": account_json(account) })
         }
         CloudAuditEvent::Disconnected | CloudAuditEvent::DisconnectFailed => json!({}),
+        CloudAuditEvent::HookCreateRequested {
+            provider,
+            conversation_id,
+        } => json!({
+            "provider": provider.as_str(),
+            "conversationId": conversation_id,
+        }),
+        CloudAuditEvent::HookCreated {
+            hook_id,
+            provider,
+            conversation_id,
+        } => json!({
+            "hookId": hook_id,
+            "provider": provider.as_str(),
+            "conversationId": conversation_id,
+        }),
+        CloudAuditEvent::HookCreateFailed {
+            provider,
+            conversation_id,
+            cause,
+        } => json!({
+            "provider": provider.as_str(),
+            "conversationId": conversation_id,
+            "failure": cause,
+        }),
+        CloudAuditEvent::HookRevokeRequested { hook_id }
+        | CloudAuditEvent::HookRevoked { hook_id } => json!({
+            "hookId": hook_id,
+        }),
+        CloudAuditEvent::HookRevokeFailed { hook_id, cause } => json!({
+            "hookId": hook_id,
+            "failure": cause,
+        }),
+        CloudAuditEvent::HookDeliveryAdmitted {
+            hook_id,
+            seq,
+            execution_id,
+        } => json!({
+            "hookId": hook_id,
+            "seq": seq,
+            "executionId": execution_id,
+        }),
+        CloudAuditEvent::HookDeliveryDeadLettered {
+            hook_id,
+            seq,
+            reason,
+        } => json!({
+            "hookId": hook_id,
+            "seq": seq,
+            "reason": reason.as_str(),
+        }),
     };
 
     json!({
