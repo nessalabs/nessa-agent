@@ -39,7 +39,7 @@ async function loadRegistry(): Promise<{
   )) as { readonly isUiSource: (path: string) => boolean }
   const screensModule = (await import(
     pathToFileURL(
-      join(repoRoot, "verification/desktop/scripts/lib/coherence-screens.mjs"),
+      join(repoRoot, "verification/eval/desktop/coherence-helpers/coherence-screens.mjs"),
     ).href
   )) as { readonly screens: readonly CoherenceScreen[] }
   return {

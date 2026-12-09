@@ -50,8 +50,6 @@ export const cleanRust = [
 export const cleanCss = ["src/desktop/issues/", "src/desktop/teams/"]
 
 export const cleanScripts = [
-  "verification/desktop/scripts/lib/replica-pair.mjs",
-  "verification/desktop/scripts/two-replica.mjs",
   "src/desktop/issues/",
   "src/desktop/teams/",
   "src/desktop/settings/model/settings-catalogue.ts",
@@ -89,21 +87,9 @@ export const cleanScripts = [
   "scripts/state-docs/probes/sandbox-lifecycle.mjs",
   "scripts/state-docs/probes/sandbox-runner.mjs",
   "scripts/state-docs/probes/team-profile.mjs",
-  "verification/desktop/scripts/enterprise-chaos.mjs",
-  "scripts/mcp-test-server/scenarios/enterprise.mjs",
-  "scripts/mcp-test-server/scenarios/enterprise/",
-  "scripts/mcp-test-server/scripted-model.mjs",
-  "scripts/mcp-test-server/scripted-model.test.mjs",
-  "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
-  "verification/desktop/scripts/lib/fake-model-provider.mjs",
-  "verification/desktop/scripts/lib/stress-fixtures.mjs",
-  "verification/desktop/scripts/lib/stress-fixtures.test.mjs",
   "verification/eval/",
   "scripts/architecture/eval-old-places.mjs",
   "scripts/architecture/eval-old-places.test.mjs",
-  "scripts/mcp-test-server/scenarios/stress/",
-  "verification/desktop/scripts/lib/stress-shared/",
-  "verification/desktop/scripts/lib/selectors/",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>

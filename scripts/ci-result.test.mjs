@@ -357,7 +357,6 @@ test("a merge queue entry passes with only the long suites other than the platfo
   )
   assert.deepEqual(skippable.toSorted(), [
     "conversation-checks",
-    "conversation-stress",
     "linux-desktop",
     "sdk-domain-coverage",
     "windows-server-tests",
@@ -429,7 +428,6 @@ test("a main run that a newer main commit replaced plans nothing and still repor
     "gateway-contract": skipped,
     frontend: skipped,
     "local-auth": skipped,
-    "conversation-stress": skipped,
     "conversation-checks": skipped,
     "linux-desktop": skipped,
     "windows-server-tests": skipped,

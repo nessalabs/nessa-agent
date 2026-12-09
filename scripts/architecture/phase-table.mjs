@@ -13,8 +13,9 @@ export const SPECIAL_STEPS = {
   "es-contract-suite": "the event-stream contract suite, run in that repository's CI",
 }
 export const SPECIAL_STEP_PATHS = {
-  "two-replica": "verification/desktop/scripts/two-replica.mjs",
-  "enterprise-chaos": "verification/desktop/scripts/enterprise-chaos.mjs",
+  "two-replica": "verification/eval/enterprise/stories/pair-leader-zombie.ts",
+  "enterprise-chaos":
+    "verification/eval/enterprise/stories/enterprise-chaos-under-faults.ts",
 }
 
 const isDir = (entry) => entry.endsWith("/")

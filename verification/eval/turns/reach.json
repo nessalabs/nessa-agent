@@ -14,7 +14,6 @@
     "src/desktop/workspace/**",
     "src/desktop/model/**",
     "src/desktop/usage/**",
-    "scripts/mcp-test-server/**",
     "src/desktop/ui/**",
     "desktop.html",
     "output.html",

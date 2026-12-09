@@ -1035,6 +1035,86 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "scripts/conversation-smoke/claude-acp-fixture.test.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "conversation-lifecycle-and-attachments",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/conversation-smoke/evidence.test.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "conversation-lifecycle-and-attachments",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/conversation-smoke/runtime.test.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "conversation-lifecycle-and-attachments",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/conversation-smoke/tiny-png.test.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "conversation-lifecycle-and-attachments",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/scenarios/stress/turns.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "first-message-from-a-new-session",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-close.test.mjs",
+      "cases": [
+        {
+          "rule": "TURN-005",
+          "scenario": "closed-thread-parked-then-answered",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-shared/turns.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "first-message-from-a-new-session",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/reply.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "first-message-from-a-new-session",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

@@ -902,16 +902,12 @@ test("a folder a file sits in, and a Rust path a later join extends, are not fol
 
 test("a folder named as a pointer passes while it exists and fails once it is gone", () => {
   const walkers = {
-    "src/desktop/styles.test.ts": 'walk(join(root, "verification/desktop/scripts"))',
+    "scripts/check-desktop.mjs": 'readdirSync("scripts/desktop")',
     justfile: "spec:\n    spec-test verify --specs verification/example-walk/lib",
     "tsconfig.json": '{ "include": ["src", "verification/example-walk/lib"] }',
   }
   assert.ok(isPointer("justfile") && isPointer("tsconfig.json"))
-  assert.ok(
-    FOLDER_POINTERS["src/desktop/styles.test.ts"].includes(
-      "verification/desktop/scripts",
-    ),
-  )
+  assert.ok(FOLDER_POINTERS["scripts/check-desktop.mjs"].includes("scripts/desktop"))
   assert.deepEqual(withFolder(walkers, { files: Object.keys(walkers) }), [])
   assert.deepEqual(
     withFolder(
@@ -931,11 +927,11 @@ test("a folder named as a pointer passes while it exists and fails once it is go
       ...base,
       lists: [],
       legacyLists: [],
-      files: ["src/desktop/styles.test.ts"],
-      sources: { "src/desktop/styles.test.ts": walkers["src/desktop/styles.test.ts"] },
+      files: ["scripts/check-desktop.mjs"],
+      sources: { "scripts/check-desktop.mjs": walkers["scripts/check-desktop.mjs"] },
     }),
     [
-      "src/desktop/styles.test.ts names verification/desktop/scripts, which no longer exists; the pull request that deleted it removes this line",
+      "scripts/check-desktop.mjs names scripts/desktop, which no longer exists; the pull request that deleted it removes this line",
     ],
   )
 })

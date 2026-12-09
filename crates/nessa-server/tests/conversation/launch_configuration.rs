@@ -801,8 +801,9 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
 #[cfg(feature = "fixture-agent")]
 #[tokio::test]
 async fn spec_agent_002_fixture_agent_runs() {
-    let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/mcp-test-server");
-    fixture_turn(&scripts.join("scenarios/text-reply.json"), |_| None).await;
+    let scripts =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fixtures/scripted-agent");
+    fixture_turn(&scripts.join("text-reply.json"), |_| None).await;
 }
 
 /// The environment a launch of `agent` starts from with a sign-in of the
@@ -1003,7 +1004,8 @@ async fn fixture_turn(
     use nessa_types::agents::vendors::named_back;
     let agent = AgentId::FIXTURE;
     let adapter = bundled_launch(agent).expect("the fixture agent is bundled");
-    let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/mcp-test-server");
+    let scripts =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fixtures/scripted-agent");
     let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|directory| directory.join(named_back(adapter.command)))
         .find(|candidate| candidate.is_file())

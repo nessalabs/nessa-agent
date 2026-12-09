@@ -86,8 +86,7 @@
         "crates/nessa-agent-launch/Cargo.toml",
         "crates/nessa-agent-launch/src/lib.rs",
         "crates/nessa-agent-launch/src/spec.rs",
-        "crates/nessa-agent-launch/src/protocol.rs",
-        "verification/desktop/scripts/enterprise-chaos.mjs"
+        "crates/nessa-agent-launch/src/protocol.rs"
       ],
       "consumes": [],
       "provides": [
@@ -150,17 +149,14 @@
         "crates/nessa-gateway/src/product/wire.rs",
         "crates/nessa-gateway/src/env/namespace_lock.rs",
         "packages/nessa-client/src/application/managed-session.ts",
-        "packages/nessa-client/src/application/connection-closed-error.ts",
-        "verification/desktop/scripts/lib/stress-shared.mjs"
+        "packages/nessa-client/src/application/connection-closed-error.ts"
       ],
       "creates": [
         "crates/nessa-postgres/",
         "crates/nessa-auth/src/adapters/store/",
         "crates/nessa-server/src/composition/leader.rs",
         "crates/nessa-server/src/composition/stores/mod.rs",
-        ".github/workflows/store-contract.yml",
-        "verification/desktop/scripts/lib/replica-pair.mjs",
-        "verification/desktop/scripts/two-replica.mjs"
+        ".github/workflows/store-contract.yml"
       ],
       "stubs": [
         "crates/nessa-server/src/composition/stores/conversations.rs",
@@ -307,15 +303,7 @@
         "BackupCut",
         "AuditSink"
       ],
-      "stress": [
-        "webhook",
-        "issue",
-        "issueDelivery",
-        "github",
-        "attach",
-        "restore",
-        "two-replica"
-      ],
+      "stress": ["webhook", "github", "attach", "restore", "two-replica"],
       "done": false
     },
     "P2-4": {
@@ -359,7 +347,6 @@
         "crates/nessa-deployment/src/infrastructure/incarnation.rs",
         "scripts/agent-launch/",
         ".github/workflows/agent-launch.yml",
-        "verification/desktop/scripts/lib/gateway-namespace.mjs",
         "crates/nessa-conversation/src/application/model_accounts.rs",
         "crates/nessa-conversation/src/infrastructure/model_accounts/",
         "crates/nessa-conversation/src/application/agent_profiles.rs",
@@ -370,14 +357,7 @@
         "crates/nessa-gateway/src/github/infrastructure/installation_tokens.rs",
         "crates/nessa-server/src/composition/egress.rs",
         "crates/nessa-server/src/composition/profiles.rs",
-        "protocol/defaults/model-prices.json",
-        "scripts/mcp-test-server/scripted-model.mjs",
-        "scripts/mcp-test-server/scenarios/enterprise.mjs",
-        "scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs",
-        "verification/desktop/scripts/lib/fake-model-provider.mjs",
-        "verification/desktop/scripts/lib/stress-fixtures.mjs",
-        "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
-        "verification/desktop/scripts/enterprise-chaos.mjs"
+        "protocol/defaults/model-prices.json"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-4"],
@@ -418,8 +398,7 @@
         "crates/nessa-gateway/src/sandbox_runner/",
         "crates/nessa-server/src/composition/sandboxes.rs",
         "deploy/sandbox-image/",
-        "deploy/cloudflare/sandbox-shim/",
-        "scripts/mcp-test-server/scenarios/enterprise/P2-6.mjs"
+        "deploy/cloudflare/sandbox-shim/"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-5"],
@@ -440,8 +419,7 @@
         "crates/nessa-deployment/src/application/administration.rs",
         "crates/nessa-postgres/src/administration.rs",
         "crates/nessa-kms-aws/",
-        "crates/nessa-aws/",
-        "verification/desktop/scripts/lib/run-authority.mjs"
+        "crates/nessa-aws/"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6"],
@@ -462,10 +440,7 @@
         "crates/nessa-gateway/tests/two_tenant/",
         "protocol/cell/v1.json",
         "scripts/architecture/tenant-globals.mjs",
-        "scripts/architecture/tenant-globals.test.mjs",
-        "verification/desktop/scripts/two-tenant-cell.mjs",
-        "verification/desktop/scripts/stress-fixtures/secondOrg.mjs",
-        "scripts/mcp-test-server/scenarios/enterprise/P3-1.mjs"
+        "scripts/architecture/tenant-globals.test.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-3", "P2-5", "P2-6", "P2-H"],
@@ -485,8 +460,7 @@
         "crates/nessa-gateway/src/router/",
         "deploy/router-worker/",
         "protocol/router/v1.json",
-        "protocol/router/vectors.json",
-        "verification/desktop/scripts/stress-fixtures/router.mjs"
+        "protocol/router/vectors.json"
       ],
       "stubs": [],
       "consumes": ["P3-1", "P2-2"],

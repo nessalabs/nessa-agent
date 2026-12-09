@@ -1,6 +1,6 @@
 {
   "area": "turns",
-  "stress": ["reply"],
+  "stress": [],
   "stressArgs": {},
   "pair": [],
   "checks": [],

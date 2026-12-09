@@ -16,9 +16,9 @@ const files = [
   "scripts/subagent-contracts/evidence.mjs",
   "scripts/subagent-contracts/metadata.mjs",
   "crates/nessa-sdk/harnesses/codex-acp/package-lock.json",
-  "scripts/mcp-test-server/server.mjs",
-  "scripts/mcp-test-server/http-server.mjs",
-  "scripts/mcp-test-server/capture-http.mjs",
+  "verification/eval/fixtures/mcp-server/server.mjs",
+  "verification/eval/fixtures/mcp-server/http-server.mjs",
+  "verification/eval/fixtures/mcp-server/capture-http.mjs",
 ]
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex")
 

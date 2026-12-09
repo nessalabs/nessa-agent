@@ -65,7 +65,7 @@ jobs:
           node verification/eval/src/run.ts --only SETPAGE-001 --out "$BROWSER_EVIDENCE/settings-action-owners"
         timeout-minutes: 5
       - name: Run the canonical signed-out suite in both engines
-        run: pnpm test:e2e:scripted -- --channel bundled --evidence "$BROWSER_EVIDENCE" 2>&1 | tee "$BROWSER_EVIDENCE/canonical.log"
+        run: pnpm eval --tier pr --out "$BROWSER_EVIDENCE/eval" 2>&1 | tee "$BROWSER_EVIDENCE/canonical.log"
         timeout-minutes: 35
       - name: Preserve provenance and complete browser evidence
         if: always()

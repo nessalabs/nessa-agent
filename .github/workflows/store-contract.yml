@@ -62,17 +62,3 @@ jobs:
           cargo build -p nessa-sandbox --features contract-tests --bins
       - name: Build the tenancy race example
         run: cargo build -p nessa-postgres --example tenancy_chaos
-      - name: Run the two-replica check
-        run: |
-          set -euo pipefail
-          only="$(jq -r '.pair // [] | join(",")' verification/eval/enterprise/legacy.json)"
-          if [ -z "$only" ]; then exit 0; fi
-          node verification/desktop/scripts/two-replica.mjs --only "$only" --rounds 3 --out "${{ runner.temp }}/two-replica.json"
-        timeout-minutes: 10
-      - if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: two-replica-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/two-replica.json
-          if-no-files-found: ignore

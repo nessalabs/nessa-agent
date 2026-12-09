@@ -170,10 +170,10 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 7)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 6)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    7,
+    6,
     "a cold measurement skips the cache and nothing else",
   )
   assert.equal(
@@ -662,7 +662,6 @@ test("apt installs and every CI job are bounded", () => {
       changes: 10,
       "gateway-contract": 45,
       frontend: 60,
-      "conversation-stress": 160,
       "conversation-checks": 110,
       "linux-desktop": 120,
       "local-auth": 140,
@@ -671,7 +670,6 @@ test("apt installs and every CI job are bounded", () => {
       "state-models": 50,
       "required-checks": 15,
     },
-    "conversation-stress-load.yml": { load: 210 },
     "release.yml": {
       version: 10,
       "updater-key": 30,
@@ -729,16 +727,11 @@ test("apt installs and every CI job are bounded", () => {
     }
   }
 
-  // The stress job's browser install is apt too. Run 42079903038 was still
-  // fetching when a 30 minute step ended. 45 is the moving-install ceiling
-  // above, and it has to finish while the job is still alive.
-  assert.match(localAuth, /Acquire::Retries "3"/)
-  assert.match(localAuth, /Acquire::https::Timeout "30"/)
-  assert.match(
-    localAuth,
-    /pnpm exec playwright install --with-deps chromium webkit\r?\n(?:\s+#.*\r?\n)*\s+timeout-minutes: 45\r?\n/,
-  )
-  assert.ok(45 < bounds["local-auth.yml"]["conversation-stress"])
+  const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
+  assert.match(evalWorld, /Acquire::Retries "3"/)
+  assert.match(evalWorld, /Acquire::https::Timeout "30"/)
+  assert.match(evalWorld, /pnpm exec playwright install --with-deps chromium webkit/)
+  assert.ok(45 < bounds["local-auth.yml"]["conversation-checks"])
 })
 
 test("an underscore or uppercase job with no timeout is not absorbed by the previous job", () => {
@@ -1009,7 +1002,7 @@ test("the frontend job owns top-level script and verification-script tests, and 
 
   assert.equal(
     root.scripts["scripts:test"],
-    "node --test scripts/*.test.mjs scripts/mcp-test-server/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
+    "node --test scripts/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
   )
   assert.ok(root.scripts["frontend:check"].includes("pnpm scripts:test"))
   assert.equal(
@@ -1023,13 +1016,6 @@ test("the frontend job owns top-level script and verification-script tests, and 
     frontend,
     /if: \$\{\{ !cancelled\(\) \}\}\r?\n\s+run: pnpm scripts:cloud:test/,
   )
-  // Every verification-script test under verification/desktop/scripts/lib,
-  // #384's design table among them.
-  assert.equal(
-    root.scripts["verify:desktop:test"],
-    "node --test verification/desktop/scripts/lib/*.test.mjs",
-  )
-  assert.ok(root.scripts["frontend:check"].includes("pnpm verify:desktop:test"))
   assert.doesNotMatch(workflow, /run: node --test scripts\/\*\.test\.mjs/)
   assert.doesNotMatch(gateway, /node --test scripts\/\*\.test\.mjs/)
   assert.doesNotMatch(gateway, /install-action@just/)
@@ -1162,14 +1148,16 @@ test("publication names the tagged or checked commit and states the channel", ()
   assert.match(workflow, /gh release edit "\$TAG" --prerelease=/)
 })
 
-test("the stress check and its companion checks run on two runners with the same setup", () => {
+test("the eval checks job uses the shared eval-world setup and runs each check once", () => {
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   const jobs = Object.fromEntries(workflowJobs(workflow))
-  const stress = jobs["conversation-stress"]
   const checks = jobs["conversation-checks"]
-  assert.ok(stress && checks, "both stress jobs exist")
-  // Each builds the same gateway, with terminals, and installs the same browsers, so a check
-  // moved from one to the other runs against what it did before.
+  assert.ok(checks, "conversation-checks job exists")
+  assert.equal(
+    jobs["conversation-stress"],
+    undefined,
+    "legacy conversation-stress job is gone",
+  )
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
   const gatewayBuild = (indent) =>
     new RegExp(
@@ -1181,34 +1169,20 @@ test("the stress check and its companion checks run on two runners with the same
         "cargo build -p nessa-server --features nessa-server\\/terminals -p nessa-mcp",
       ].join(`\\r?\\n${indent}`),
     )
-  assert.match(stress, /- id: gateway-build\r?\n\s+run: \|\r?\n/)
-  assert.match(stress, gatewayBuild(" {10}"))
   assert.match(evalWorld, gatewayBuild(" {8}"))
   assert.match(
     checks,
     /- id: gateway-build\r?\n\s+uses: \.\/\.github\/actions\/eval-world\r?\n/,
   )
   const browsers = /pnpm exec playwright install --with-deps chromium webkit/
-  assert.match(stress, browsers)
   assert.match(evalWorld, browsers)
   assert.doesNotMatch(checks, browsers)
-  for (const job of [stress, checks]) {
-    assert.match(job, /needs: changes\r?\n/)
-    assert.match(job, /run: cargo build -p nessa-client-core --example read_only_sync/)
-  }
-  // The default stress run stays in its own job; everything else that used
-  // to queue behind it is in the companion job, each once.
-  assert.match(stress, /pnpm test:e2e:stress -- /)
-  assert.doesNotMatch(stress, /test:e2e:scripted|test:e2e:chaos|--engine webkit/)
+  assert.match(checks, /needs: changes\r?\n/)
+  assert.match(checks, /run: cargo build -p nessa-client-core --example read_only_sync/)
   assert.doesNotMatch(checks, /pnpm test:e2e:stress -- /)
-  for (const check of [
-    "pnpm test:e2e:scripted",
-    "--only GHACCT-001",
-    "pnpm test:e2e:chaos",
-  ])
+  for (const check of ["--only GHACCT-001", "pnpm test:e2e:chaos"])
     assert.equal(workflow.split(check).length - 1, 1, check)
   assert.doesNotMatch(checks, /--devices\b/)
   assert.ok(checks.includes("pnpm test:e2e:chaos"))
-  // One cache writer: the companion job reads the stress job's cache.
   assert.match(evalWorld, /shared-key: conversation-stress\r?\n\s+save-if: false/)
 })

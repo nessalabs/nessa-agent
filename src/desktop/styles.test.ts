@@ -157,7 +157,7 @@ it("spells every split-panes name a host uses as split-panes publishes it", () =
       if (statSync(path).isDirectory()) return name === "split-panes" ? [] : walk(path)
       return /\.(css|tsx?|mjs)$/.test(name) ? [path] : []
     })
-  const files = [...walk(desktop), ...walk(join(root, "verification/desktop/scripts"))]
+  const files = [...walk(desktop), ...walk(join(root, "verification/eval/desktop"))]
   const unpublished = files.flatMap((path) =>
     [
       ...[...readFileSync(path, "utf8").matchAll(family)].map((match) => match[0]),
