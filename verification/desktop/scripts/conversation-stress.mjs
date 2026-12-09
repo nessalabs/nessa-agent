@@ -574,12 +574,9 @@ async function startStack(options) {
       // Where the `unsigned` and `failedControl` steps ask the scripted agents
       // to refuse a call (`scripted-agent.mjs` `--refusals`).
       refusals,
-      // The agent a `handoff` step switches its conversation to.
       others: [
         ...new Set([
-          ...(knobs.handoffs > 0 || knobs.unsigned > 0
-            ? [otherAgent(options.agent)]
-            : []),
+          ...(knobs.unsigned > 0 ? [otherAgent(options.agent)] : []),
           ...(nativeContext && options.agent !== "claude" ? ["claude"] : []),
         ]),
       ],

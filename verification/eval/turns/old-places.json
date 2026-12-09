@@ -183,20 +183,6 @@
     "replacement": "deleted with lib/stress-native-context.mjs (eval/turns self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/lib/stress-parent-stop.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "helper in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-parent-stop.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "deleted with lib/stress-parent-stop.mjs (eval/turns self-test if logic survives)"
-  },
-  {
     "path": "verification/desktop/scripts/lib/stress-shared/turns.mjs",
     "kind": "helper",
     "area": "turns",
@@ -210,13 +196,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/parent-stop.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (merge with stress step parent-stop)"
   },
   {
     "path": "verification/desktop/scripts/provider-sign-in.mjs",
@@ -282,13 +261,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/await.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/background.mjs",
     "kind": "step",
     "area": "turns",
@@ -317,20 +289,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/coordinator.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/delegate.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/drift.mjs",
     "kind": "step",
     "area": "turns",
@@ -339,13 +297,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/failedControl.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/handoff.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",
@@ -381,13 +332,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/notice.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/parent-stop.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",
@@ -539,13 +483,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "story in eval/turns (channel style writer)"
-  },
-  {
-    "path": "verification/desktop/scripts/subagents.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
   },
   {
     "path": "verification/desktop/scripts/usage-limit.mjs",

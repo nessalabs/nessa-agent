@@ -92,7 +92,6 @@ test("Ask-only stress keeps all counted work and witnesses each refusal with an 
         {
           seed: String(seed),
           switches: String(switches),
-          parentstops: "3",
           reviews: "30",
           rounds: "66",
         },
@@ -103,7 +102,6 @@ test("Ask-only stress keeps all counted work and witnesses each refusal with an 
         steps.filter((step) => step.kind === "refused-access").length,
         switches,
       )
-      assert.equal(steps.filter((step) => step.kind === "parent-stop").length, 3)
       assert.equal(
         steps.filter((step) => step.kind === "model").length,
         knobs.modelSwitches,
