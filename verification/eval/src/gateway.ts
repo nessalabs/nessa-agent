@@ -14,9 +14,11 @@ import {
   keptByGateway,
   writeAgentConfig,
 } from "./gateway-env.ts"
+import { cells } from "./cells.ts"
 import { healthRecords, waitHealthy } from "./gateway-health.ts"
 import { hosted } from "./hosted.ts"
 import { pair, postgres } from "./pair.ts"
+import { sandbox } from "./sandbox.ts"
 
 export type LocalGatewayOptions = {
   readonly executable?: string
@@ -115,4 +117,4 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
   }
 }
 
-export const gateway = { local, postgres, pair, hosted }
+export const gateway = { local, postgres, pair, hosted, cells, sandbox }

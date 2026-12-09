@@ -25,6 +25,11 @@ export const mock = {
   kiro: agent("kiro"),
 }
 
+export const realCli = {
+  claude: (): AgentSpec => ({ kind: "claude", native: false, realCli: true }),
+  codex: (): AgentSpec => ({ kind: "codex", native: false, realCli: true }),
+}
+
 export const clock = {
   real: (): ClockSpec => ({ kind: "real" }),
   sim: (options: {

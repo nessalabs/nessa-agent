@@ -113,12 +113,14 @@ export function stopWorldsOnInterrupt(
 
 export function impliedNeeds(options: WorldOptions): readonly Capability[] {
   const needs: Capability[] = [...options.needs]
-  if (options.agents && Object.keys(options.agents).length > 0) needs.push("agent.mock")
-  if (options.agents && Object.values(options.agents).some((agent) => agent.native))
-    needs.push("agent.mock.native")
-  for (const agent of Object.values(options.agents ?? {}))
+  const agentSpecs = Object.values(options.agents ?? {})
+  const mockSpecs = agentSpecs.filter((agent) => agent.realCli !== true)
+  if (mockSpecs.length > 0) needs.push("agent.mock")
+  if (mockSpecs.some((agent) => agent.native)) needs.push("agent.mock.native")
+  for (const agent of mockSpecs)
     if (agent.kind !== "codex" && Object.hasOwn(AGENT_MODELS, agent.kind))
       needs.push(`agent.mock.${agent.kind}`)
+  if (agentSpecs.some((agent) => agent.realCli === true)) needs.push("agent.realCli")
   if (options.people && Object.keys(options.people).length > 1) needs.push("people.many")
   if (
     options.people &&
@@ -327,7 +329,11 @@ export async function startWorld(
   let launches: readonly AgentLaunch[]
   let handles: ReadonlyMap<string, AgentHandle>
   try {
-    launches = await agentLaunches(options.agents ?? {}, root)
+    launches = await agentLaunches(
+      options.agents ?? {},
+      root,
+      dependencies.capabilities.repoRoot,
+    )
     handles = new Map(
       await Promise.all(
         launches.map(async (launch): Promise<[string, AgentHandle]> => [

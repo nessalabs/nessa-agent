@@ -258,6 +258,7 @@ export type AgentKind = "claude" | "codex" | "opencode" | "kiro"
 export type AgentSpec = {
   readonly kind: AgentKind
   readonly native: boolean
+  readonly realCli?: boolean
 }
 
 export type ModelCall = {
@@ -288,6 +289,7 @@ export type AgentLaunch = {
   readonly stagedRuntime: readonly string[]
   readonly args: readonly string[]
   readonly model: string
+  readonly realCli?: boolean
 }
 
 export type AgentHandle = {

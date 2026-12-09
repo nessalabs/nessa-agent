@@ -58,6 +58,8 @@ import { probes as personClients } from "./probes/person-clients.mjs"
 import { probes as shrinkLoop } from "./probes/shrink-loop.mjs"
 import { probes as evalPair } from "./probes/eval-pair.mjs"
 import { probes as evalHosted } from "./probes/eval-hosted.mjs"
+import { probes as evalCells } from "./probes/eval-cells.mjs"
+import { probes as evalSandbox } from "./probes/eval-sandbox.mjs"
 import { probes as swarmAccess } from "./probes/swarm-access.mjs"
 import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
@@ -167,6 +169,8 @@ const probes = [
   ...shrinkLoop,
   ...evalPair,
   ...evalHosted,
+  ...evalCells,
+  ...evalSandbox,
   ...swarmAccess,
   ...swarmDelivery,
   ...teamOwners,

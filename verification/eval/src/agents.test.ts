@@ -86,5 +86,46 @@ describe("agent handles over the mock's control folder", () => {
       () => checkAgents({ a: { kind: "gemini" as "codex", native: false } }),
       /no agent kind/,
     )
+    assert.throws(
+      () => checkAgents({ a: { kind: "kiro", native: false, realCli: true } }),
+      /no pinned real CLI/,
+    )
+  })
+
+  test("realCli launches resolve pinned binaries, refuse missing binaries, and refuse mock-only handle methods", async () => {
+    const { mkdirSync } = await import("node:fs")
+    const { agentLaunches, REAL_CLI_BINARIES } = await import("./agents.ts")
+    const fakeRepo = mkdtempSync(join(tmpdir(), "eval-realcli-repo-"))
+    const workRoot = mkdtempSync(join(tmpdir(), "eval-realcli-work-"))
+    try {
+      await assert.rejects(
+        agentLaunches(
+          { claude: { kind: "claude", native: false, realCli: true } },
+          workRoot,
+          fakeRepo,
+        ),
+        /pinned real CLI binary not found/,
+      )
+      const bin = join(fakeRepo, REAL_CLI_BINARIES.claude as string)
+      mkdirSync(join(bin, ".."), { recursive: true })
+      writeFileSync(bin, "#!/bin/sh\n")
+      const launches = await agentLaunches(
+        { claude: { kind: "claude", native: false, realCli: true } },
+        workRoot,
+        fakeRepo,
+      )
+      assert.equal(launches.length, 1)
+      assert.equal(launches[0].command, bin)
+      assert.equal(launches[0].realCli, true)
+      const handle = await agentHandle(launches[0], () => true)
+      await assert.rejects(handle.calls(), /real CLI agent/)
+      await assert.rejects(handle.frames(), /real CLI agent/)
+      await assert.rejects(handle.queueTurn({ steps: [] }), /real CLI agent/)
+      await assert.rejects(handle.holdTool("Read"), /real CLI agent/)
+      await assert.rejects(handle.adversarial({ kind: "x" }), /real CLI agent/)
+    } finally {
+      rmSync(fakeRepo, { recursive: true, force: true })
+      rmSync(workRoot, { recursive: true, force: true })
+    }
   })
 })

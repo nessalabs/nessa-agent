@@ -28,6 +28,11 @@ export const AGENT_MODELS: Readonly<Record<AgentKind, string>> = {
   kiro: "kiro_planner",
 }
 
+export const REAL_CLI_BINARIES: Readonly<Partial<Record<AgentKind, string>>> = {
+  claude: "crates/nessa-sdk/harnesses/claude-acp/node_modules/.bin/claude-agent-acp",
+  codex: "crates/nessa-sdk/harnesses/codex-acp/node_modules/.bin/codex-acp",
+}
+
 const STAGED_ENTRY: ReadonlySet<AgentKind> = new Set(["claude", "codex"])
 
 type MockAgents = typeof import("@nessalabs/mock-agents")
@@ -47,6 +52,10 @@ export function checkAgents(agents: Readonly<Record<string, AgentSpec>>) {
       )
     if (!Object.hasOwn(AGENT_MODELS, spec.kind))
       throw new Error(`${name} has no agent kind ${JSON.stringify(spec.kind)}`)
+    if (spec.realCli === true && !Object.hasOwn(REAL_CLI_BINARIES, spec.kind))
+      throw new Error(
+        `${name} has no pinned real CLI for agent kind ${JSON.stringify(spec.kind)}`,
+      )
     const other = kinds.get(spec.kind)
     if (other !== undefined)
       throw new Error(
@@ -59,14 +68,39 @@ export function checkAgents(agents: Readonly<Record<string, AgentSpec>>) {
 export async function agentLaunches(
   agents: Readonly<Record<string, AgentSpec>>,
   root: string,
+  repositoryRoot: string = "",
 ): Promise<readonly AgentLaunch[]> {
   const entries = Object.entries(agents)
   if (entries.length === 0) return []
-  const mock = await mockAgents()
+  const needsMock = entries.some(([, spec]) => spec.realCli !== true)
+  const mock = needsMock ? await mockAgents() : undefined
   return entries.map(([name, spec]) => {
     const control = join(root, "agents", name)
     mkdirSync(control, { recursive: true })
-    const launched = mock.mockAgent(spec.kind, { control, assumeSignedIn: true })
+    if (spec.realCli === true) {
+      const relative = Object.hasOwn(REAL_CLI_BINARIES, spec.kind)
+        ? REAL_CLI_BINARIES[spec.kind]
+        : undefined
+      if (relative === undefined)
+        throw new Error(`no pinned real CLI binary for ${spec.kind}`)
+      const command = join(repositoryRoot, relative)
+      if (!existsSync(command))
+        throw new Error(`pinned real CLI binary not found at ${command}`)
+      return {
+        name,
+        kind: spec.kind,
+        control,
+        command,
+        stagedRuntime: [],
+        args: [],
+        model: AGENT_MODELS[spec.kind],
+        realCli: true,
+      }
+    }
+    const launched = (mock as MockAgents).mockAgent(spec.kind, {
+      control,
+      assumeSignedIn: true,
+    })
     const staged = STAGED_ENTRY.has(spec.kind)
     return {
       name,
@@ -109,6 +143,23 @@ export async function agentHandle(
   launch: AgentLaunch,
   declared: (capability: "agent.adversarial" | "agent.hold") => boolean,
 ): Promise<AgentHandle> {
+  if (launch.realCli === true) {
+    const unsupported = (method: string) => async (): Promise<never> => {
+      throw new Error(
+        `${launch.name} is a real CLI agent and does not support mock control method ${method}()`,
+      )
+    }
+    return {
+      name: launch.name,
+      kind: launch.kind,
+      queueTurn: unsupported("queueTurn"),
+      holdTool: unsupported("holdTool"),
+      releaseTool: unsupported("releaseTool"),
+      calls: unsupported("calls"),
+      frames: unsupported("frames"),
+      adversarial: unsupported("adversarial"),
+    }
+  }
   const { ControlFile } = await mockAgents()
   const at = (file: string) => join(launch.control, file)
   const undeclared = (capability: "agent.adversarial" | "agent.hold"): never => {
