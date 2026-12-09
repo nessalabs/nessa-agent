@@ -24,7 +24,7 @@ sources:
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts
   - src/desktop/workspace/model/gateway-entry.ts
   - src/desktop/settings/ui/ssh-hosts-group.tsx
-  - verification/host-service/remote-host.mjs
+  - verification/eval/desktop/stories/remote-host.ts
   - verification/eval/desktop/stories/remote-ssh-host.ts
   - crates/nessa-gateway/src/product/socket.rs
   - docs/design/auth/tunnel.md
@@ -326,7 +326,7 @@ ready, and one that spawns without waiting for the exit) each break a rule.
   terminal and Retry; `unreachable` offers Retry; `authRefused` and
   `wrongGateway` offer Add again. Update shows when the host's build is older
   than this Mac's gateway's (D11).
-- `verification/host-service/remote-host.mjs` runs the real forward (the
+- `verification/eval/desktop/stories/remote-host.ts` runs the real forward (the
   `hold` example) against fake ssh: up on the kept port, a dead master backed
   off and replaced on the same port, `needsAuth` holding until Retry, a start
   stuck in `nessa service status` ended by Remove with no master left, and the

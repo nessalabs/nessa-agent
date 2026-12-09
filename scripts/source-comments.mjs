@@ -90,7 +90,6 @@ export const cleanScripts = [
   "scripts/state-docs/probes/sandbox-runner.mjs",
   "scripts/state-docs/probes/team-profile.mjs",
   "verification/desktop/scripts/enterprise-chaos.mjs",
-  "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
   "scripts/mcp-test-server/scenarios/enterprise.mjs",
   "scripts/mcp-test-server/scenarios/enterprise/",
   "scripts/mcp-test-server/scripted-model.mjs",

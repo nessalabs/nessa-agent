@@ -8,7 +8,8 @@ import {
   nearMisses,
   screenFindings,
   screensFor,
-} from "./coherence.mjs"
+} from "../../../eval/desktop/coherence-measure.ts"
+import { isUiSource } from "../../../../scripts/visual-review/ui-sources.mjs"
 
 const row = (key, left, extra = {}) => ({
   key,
@@ -121,6 +122,7 @@ test("changed UI files pick the screens that show them and name the rest", () =>
       "README.md",
     ],
     screens,
+    isUiSource,
   )
   assert.deepEqual(
     found.screens.map((screen) => screen.name),
@@ -139,6 +141,7 @@ test("a view a screen never opens is unshown, not covered by its folder", async 
       "src/desktop/ui/connecting-splash.tsx",
     ],
     screens,
+    isUiSource,
   )
   assert.deepEqual(
     found.screens.map((screen) => screen.name),
@@ -160,6 +163,7 @@ test("the setup picker and a browser tab are shown by their own screens", async 
       "src/desktop/browser/browser-surface.tsx",
     ],
     screens,
+    isUiSource,
   )
   assert.deepEqual(
     found.screens.map((screen) => screen.name),

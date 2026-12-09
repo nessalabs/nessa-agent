@@ -2769,7 +2769,7 @@ issued selectors. `tests/session/local_enrollment.rs` covers records, failures,
 reopen/retry and private admission/drain; Auth's TLS adapter owns the shared key
 representation conversion. The server's
 `tests/composition/read_only_online/native_session.rs` drives the actual paired
-gateway and the optional generated Swift probe under `verification/native-device`.
+gateway and the optional generated Swift probe under `crates/nessa-device-client/tests/swift`.
 Its `native_session/clock.rs` holds controlled elapsed time and a failing wall-time
 watchdog for refusal and budget ordering; the contract is in
 `docs/design/native-session-verification-997.md`. `NativeSession::open_with_clock`

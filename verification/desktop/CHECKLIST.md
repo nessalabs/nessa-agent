@@ -1350,7 +1350,7 @@ _Check:_ `shared-work.mjs` drives all four in Chromium and WebKit.
 - [ ] **Usage & limits shows cost and limit only (USAGE-005).** The teams and
   people tables have four columns (name, Cost, Limit, chevron) on every row,
   "No team" included; no chat or task count shows anywhere on the tab; the
-  table does not overflow at a 760 px window. _Check:_ `coherence.mjs`
+  table does not overflow at a 760 px window. _Check:_ `pnpm eval:coherence`
   (`usage-and-limits` screen check).
 - [ ] **Kept terminal programs.** The `settings-terminal-overflow` coherence screen
   shows the notice above the newest page when older programs were omitted.
@@ -1644,11 +1644,11 @@ publish, and refuses nothing the gateway would judge.
 Every screen a branch changes looks like the rest of the window. Rule:
 [Visual coherence review](../../CODING_STANDARDS.md#visual-coherence-review).
 
-- [ ] **Rows in one column share their text and icon edges.** _Check:_ `coherence.mjs` (each screen, dark).
+- [ ] **Rows in one column share their text and icon edges.** _Check:_ `pnpm eval:coherence` (each screen, dark).
 - [ ] **A two-line row keeps its icon on the first line.** _Check:_
-  `coherence.mjs`.
+  `pnpm eval:coherence`.
 - [ ] **A row shows at most one action, its ⋯ menu, at rest and on hover.**
-  _Check:_ `coherence.mjs`.
+  _Check:_ `pnpm eval:coherence`.
 - [ ] **Each changed screen matches its nearest existing screen and its mock.**
   _Manual:_ the `visual-coherence-review` agent reads the shots.
 

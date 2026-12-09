@@ -309,7 +309,7 @@ own workload and evidence; model state counts are not throughput measurements.
 
 ## Native device and integration checks
 
-The [native-device guide](../../../../verification/native-device/README.md)
+The [native-device guide](../../../../crates/nessa-device-client/tests/swift/README.md)
 owns the focused Swift queue and product-request probes introduced on main.
 They compile production wrapper/lane code with narrow test stand-ins. Their
 result is separate from a phone app, generated native package, TLS listener or

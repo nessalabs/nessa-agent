@@ -209,3 +209,26 @@ test("writeStdin and endStdin exchange lines and remain safe after exit", async 
     processes.signalGroup(child.pid, "SIGKILL")
   }
 })
+
+test("onStdout and onStderr receive all chunks and drain before exited resolves", async () => {
+  const processes = systemProcesses()
+  const outChunks: Buffer[] = []
+  const errChunks: Buffer[] = []
+  const child = processes.spawn({
+    command: process.execPath,
+    args: [
+      "-e",
+      'process.stdout.write("out-1:" + "a".repeat(32768)); process.stderr.write("err-1:" + "b".repeat(32768));',
+    ],
+    env: { PATH: process.env.PATH ?? "" },
+    tag: "process-stdout-stderr-drain",
+    onStdout: (chunk) => outChunks.push(chunk),
+    onStderr: (chunk) => errChunks.push(chunk),
+  })
+  const status = await child.exited
+  assert.equal(status.code, 0)
+  const out = Buffer.concat(outChunks).toString("utf8")
+  const err = Buffer.concat(errChunks).toString("utf8")
+  assert.equal(out, `out-1:${"a".repeat(32768)}`)
+  assert.equal(err, `err-1:${"b".repeat(32768)}`)
+})

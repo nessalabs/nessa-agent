@@ -293,7 +293,7 @@ for Claude Code, the same brief for any other agent. Give it the base and
 head, what the change is for, the agreed mock if there is one, and this
 section, but not your view of how it looks.
 
-1. **Shoot the screens.** `node verification/desktop/scripts/coherence.mjs
+1. **Shoot the screens.** `node verification/eval/desktop/coherence.ts
    --shots <dir>` shoots every screen the branch changes, in dark and light,
    with a row hovered, and measures their rows. Each finding it prints is a
    blocker: near-miss edges (text or icons of rows in one column that start
@@ -338,7 +338,7 @@ for the first, or whose reviewed head is not the pull request's head: every
 push after the review needs the review again, so a green check never carries
 over to code nobody looked at. When a person or a later review still finds a
 visual inconsistency, the fix adds a probe to
-`verification/desktop/scripts/lib/coherence.mjs` or a screen to
+`verification/eval/desktop/coherence-measure.ts` or a screen to
 `coherence-screens.mjs` in the same change, so the next branch meets the check
 before the person.
 

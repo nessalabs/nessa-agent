@@ -1,35 +1,79 @@
-import { isUiSource } from "../../../../scripts/visual-review/ui-sources.mjs"
-
 export const EDGE_SAME = 0.5
 export const EDGE_NEAR = 6
 export const LINE_SLACK = 2
 
-const round = (value) => Math.round(value * 2) / 2
+export type Box = {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
 
-export function nearMisses(points, { same = EDGE_SAME, near = EDGE_NEAR } = {}) {
-  const byEdge = new Map()
+export type LabelBox = Box & {
+  readonly lines: number
+}
+
+export type RowAction = {
+  readonly name: string
+}
+
+export type MeasuredRow = {
+  readonly key: number
+  readonly box: Box
+  readonly text: string
+  readonly label: LabelBox
+  readonly mark: Box | null
+  readonly actions: readonly RowAction[]
+}
+
+export type NearMiss = {
+  readonly left: { readonly x: number; readonly text: string }
+  readonly right: { readonly x: number; readonly text: string }
+  readonly gap: number
+}
+
+export type CoherenceScreen = {
+  readonly name: string
+  readonly page: string
+  readonly ready: string
+  readonly size: { readonly width: number; readonly height: number }
+  readonly scope?: string
+  readonly sources?: readonly string[]
+  readonly open?: (page: import("playwright").Page) => Promise<void>
+  readonly check?: (page: import("playwright").Page) => Promise<readonly string[]>
+}
+
+const round = (value: number): number => Math.round(value * 2) / 2
+const quoted = (text: string): string => JSON.stringify(text)
+
+export function nearMisses(
+  points: readonly { readonly x: number; readonly text: string }[],
+  { same = EDGE_SAME, near = EDGE_NEAR }: { same?: number; near?: number } = {},
+): readonly NearMiss[] {
+  const byEdge = new Map<number, string>()
   for (const point of points) {
     const edge = round(point.x)
     if (!byEdge.has(edge)) byEdge.set(edge, point.text)
   }
   const edges = [...byEdge.keys()].sort((a, b) => a - b)
-  const misses = []
+  const misses: NearMiss[] = []
   for (let at = 1; at < edges.length; at += 1) {
     const gap = edges[at] - edges[at - 1]
-    if (gap > same && gap <= near)
+    if (gap > same && gap <= near) {
       misses.push({
-        left: { x: edges[at - 1], text: byEdge.get(edges[at - 1]) },
-        right: { x: edges[at], text: byEdge.get(edges[at]) },
+        left: { x: edges[at - 1], text: byEdge.get(edges[at - 1]) ?? "" },
+        right: { x: edges[at], text: byEdge.get(edges[at]) ?? "" },
         gap,
       })
+    }
   }
   return misses
 }
 
-const quoted = (text) => JSON.stringify(text)
-
-export function columns(rows) {
-  const groups = []
+export function columns(
+  rows: readonly MeasuredRow[],
+): readonly (readonly MeasuredRow[])[] {
+  const groups: MeasuredRow[][] = []
   for (const row of [...rows].sort((a, b) => a.box.left - b.box.left)) {
     const group = groups.find((each) =>
       each.some(
@@ -42,26 +86,31 @@ export function columns(rows) {
   return groups
 }
 
-export function alignmentFindings(rows) {
-  return columns(rows).flatMap(columnAlignment)
-}
-
-function columnAlignment(rows) {
-  const say = (what) => (miss) =>
+function columnAlignment(rows: readonly MeasuredRow[]): readonly string[] {
+  const say = (what: string) => (miss: NearMiss) =>
     `${what} of ${quoted(miss.left.text)} starts at ${miss.left.x} px and of ${quoted(miss.right.text)} at ${miss.right.x} px: ${miss.gap} px apart, so they read as misaligned rather than as two columns`
   return [
     ...nearMisses(rows.map((row) => ({ x: row.label.left, text: row.text }))).map(
       say("the text"),
     ),
     ...nearMisses(
-      rows.filter((row) => row.mark).map((row) => ({ x: row.mark.left, text: row.text })),
+      rows
+        .filter((row): row is MeasuredRow & { readonly mark: Box } => row.mark !== null)
+        .map((row) => ({ x: row.mark.left, text: row.text })),
     ).map(say("the leading icon")),
   ]
 }
 
-export function markFindings(rows) {
+export function alignmentFindings(rows: readonly MeasuredRow[]): readonly string[] {
+  return columns(rows).flatMap(columnAlignment)
+}
+
+export function markFindings(rows: readonly MeasuredRow[]): readonly string[] {
   return rows
-    .filter((row) => row.mark && row.label.lines > 1)
+    .filter(
+      (row): row is MeasuredRow & { readonly mark: Box } =>
+        row.mark !== null && row.label.lines > 1,
+    )
     .flatMap((row) => {
       const mark = (row.mark.top + row.mark.bottom) / 2
       const line = (row.label.top + row.label.bottom) / 2
@@ -74,8 +123,11 @@ export function markFindings(rows) {
     })
 }
 
-export function actionFindings(rows, when = "at rest") {
-  const groups = new Map()
+export function actionFindings(
+  rows: readonly MeasuredRow[],
+  when = "at rest",
+): readonly string[] {
+  const groups = new Map<string, string[]>()
   for (const row of rows) {
     if (row.actions.length < 2) continue
     const names = row.actions.map((action) => action.name).join(", ")
@@ -89,7 +141,13 @@ export function actionFindings(rows, when = "at rest") {
   )
 }
 
-export function screenFindings({ rest, hovered = [] }) {
+export function screenFindings({
+  rest,
+  hovered = [],
+}: {
+  readonly rest: readonly MeasuredRow[]
+  readonly hovered?: readonly MeasuredRow[]
+}): readonly string[] {
   return [
     ...new Set([
       ...alignmentFindings(rest),
@@ -107,57 +165,72 @@ export function screenFindings({ rest, hovered = [] }) {
   ]
 }
 
-export function screensFor(changed, screens) {
+export function screensFor(
+  changed: readonly string[],
+  screens: readonly CoherenceScreen[],
+  isUiSource: (path: string) => boolean,
+): { readonly screens: readonly CoherenceScreen[]; readonly unshown: readonly string[] } {
   const ui = changed.filter(isUiSource)
-  const owns = (screen, path) => screen.sources.some((source) => path.startsWith(source))
+  const owns = (screen: CoherenceScreen, path: string) =>
+    (screen.sources ?? []).some((source) => path.startsWith(source))
   return {
     screens: screens.filter((screen) => ui.some((path) => owns(screen, path))),
     unshown: ui.filter((path) => !screens.some((screen) => owns(screen, path))),
   }
 }
 
-export function collectRows({ scope = null, kept = false } = {}) {
+export function collectRows({
+  scope = null,
+  kept = false,
+}: { readonly scope?: string | null; readonly kept?: boolean } = {}): MeasuredRow[] {
   const ROW =
     "[role=listitem], [role=option], [role=treeitem], [role=row], li, [data-row]"
   const CONTROL = "button, a[href], [role=button], input, select, textarea"
   const root = scope ? document.querySelector(scope) : document.body
   if (!root) return []
-  const shown = (element, until) => {
-    for (let at = element; at && at !== until.parentElement; at = at.parentElement) {
+  const shown = (element: Element, until: Element): boolean => {
+    for (
+      let at: Element | null = element;
+      at && at !== until.parentElement;
+      at = at.parentElement
+    ) {
       const style = getComputedStyle(at)
       if (style.visibility === "hidden" || style.display === "none") return false
       if (Number(style.opacity) < 0.05) return false
     }
-    const box = element.getBoundingClientRect()
-    return box.width >= 4 && box.height >= 4
+    const rect = element.getBoundingClientRect()
+    return rect.width >= 4 && rect.height >= 4
   }
-  const disclosure = (control) =>
+  const disclosure = (control: Element): boolean =>
     control.hasAttribute("aria-expanded") && !control.hasAttribute("aria-haspopup")
-  const box = (rect) => ({
+  const box = (rect: DOMRect): Box => ({
     left: +rect.left.toFixed(1),
     top: +rect.top.toFixed(1),
     right: +rect.right.toFixed(1),
     bottom: +rect.bottom.toFixed(1),
   })
   const viewport = { width: innerWidth, height: innerHeight }
-  const rowLike = (element) => {
+  const rowLike = (element: Element): boolean => {
     const rect = element.getBoundingClientRect()
     return rect.height >= 20 && rect.height <= 96 && rect.width >= rect.height * 3
   }
-  const repeated = new Set()
-  for (const parent of root.querySelectorAll("*")) {
-    const kinds = new Map()
-    for (const child of parent.children) {
+  const repeated = new Set<Element>()
+  for (const parent of Array.from(root.querySelectorAll("*"))) {
+    const kinds = new Map<string, Element[]>()
+    for (const child of Array.from(parent.children)) {
       if (!child.className || typeof child.className !== "string") continue
       const kind = `${child.tagName}.${child.className}`
-      if (!kinds.has(kind)) kinds.set(kind, [])
-      kinds.get(kind).push(child)
+      const bucket = kinds.get(kind) ?? []
+      bucket.push(child)
+      kinds.set(kind, bucket)
     }
-    for (const same of kinds.values())
-      if (same.length >= 2 && same.every(rowLike))
-        same.forEach((child) => repeated.add(child))
+    for (const same of kinds.values()) {
+      if (same.length >= 2 && same.every(rowLike)) {
+        for (const child of same) repeated.add(child)
+      }
+    }
   }
-  const on = (row, rect) => {
+  const on = (row: Element, rect: DOMRect): boolean => {
     const x = Math.min(Math.max(rect.left + 12, 0), viewport.width - 1)
     const y = Math.min(Math.max((rect.top + rect.bottom) / 2, 0), viewport.height - 1)
     const hit = document.elementFromPoint(x, y)
@@ -166,39 +239,43 @@ export function collectRows({ scope = null, kept = false } = {}) {
   const ROLE_ROW = "[role=listitem], [role=option], [role=treeitem], [role=row]"
   const found = kept
     ? []
-    : [...new Set([...root.querySelectorAll(ROW), ...repeated])].filter((row) => {
-        const rect = row.getBoundingClientRect()
-        return (
-          shown(row, root) &&
-          rect.bottom > 0 &&
-          rect.top < viewport.height &&
-          rect.right > 0 &&
-          rect.left < viewport.width &&
-          !row.closest("[role=menu]") &&
-          (row.matches(ROLE_ROW) || rowLike(row)) &&
-          on(row, rect)
-        )
-      })
+    : [...new Set([...Array.from(root.querySelectorAll(ROW)), ...repeated])].filter(
+        (row) => {
+          const rect = row.getBoundingClientRect()
+          return (
+            shown(row, root) &&
+            rect.bottom > 0 &&
+            rect.top < viewport.height &&
+            rect.right > 0 &&
+            rect.left < viewport.width &&
+            !row.closest("[role=menu]") &&
+            (row.matches(ROLE_ROW) || rowLike(row)) &&
+            on(row, rect)
+          )
+        },
+      )
   if (!kept) {
-    for (const old of document.querySelectorAll("[data-coherence-row]"))
+    for (const old of Array.from(document.querySelectorAll("[data-coherence-row]")))
       old.removeAttribute("data-coherence-row")
     found.forEach((row, index) => row.setAttribute("data-coherence-row", String(index)))
   }
-  const rows = [...document.querySelectorAll("[data-coherence-row]")].sort(
-    (a, b) => Number(a.dataset.coherenceRow) - Number(b.dataset.coherenceRow),
+  const rows = Array.from(document.querySelectorAll("[data-coherence-row]")).sort(
+    (a, b) =>
+      Number((a as HTMLElement).dataset.coherenceRow) -
+      Number((b as HTMLElement).dataset.coherenceRow),
   )
   const rowSet = new Set(rows)
-  const rowOf = (element) => {
+  const rowOf = (element: Element | null): Element | null => {
     for (let at = element; at; at = at.parentElement) if (rowSet.has(at)) return at
     return null
   }
-  const own = (row, element) => rowOf(element) === row
-  return rows.flatMap((row) => {
-    const index = Number(row.dataset.coherenceRow)
+  const own = (row: Element, element: Element): boolean => rowOf(element) === row
+  return rows.flatMap((row): MeasuredRow[] => {
+    const index = Number((row as HTMLElement).dataset.coherenceRow)
     const width = row.getBoundingClientRect().width
     const controls = [
       ...new Set(
-        [...row.querySelectorAll(CONTROL)]
+        Array.from(row.querySelectorAll(CONTROL))
           .filter((control) => own(row, control) && shown(control, row))
           .map((control) => {
             const segmented = control.closest('[data-slot="segmented-control"]')
@@ -206,18 +283,19 @@ export function collectRows({ scope = null, kept = false } = {}) {
           }),
       ),
     ]
-    const main = (control) => control.getBoundingClientRect().width >= width * 0.5
+    const main = (control: Element) =>
+      control.getBoundingClientRect().width >= width * 0.5
     const actions = controls.filter((control) => !main(control) && !disclosure(control))
-    const skipped = (node) =>
+    const skipped = (node: Node) =>
       actions.some((control) => control.contains(node)) ||
       controls.some((control) => disclosure(control) && control.contains(node))
-    const markish = [...row.querySelectorAll("*")].find((element) => {
+    const markish = Array.from(row.querySelectorAll("*")).find((element) => {
       const rect = element.getBoundingClientRect()
       if (rect.width > 40 || rect.height > 40 || rect.width < 8 || rect.height < 8)
         return false
       if (!own(row, element) || skipped(element) || !shown(element, row)) return false
       if (element.matches("svg, img, canvas, [role=img], [data-slot=avatar]")) return true
-      const text = element.textContent.trim()
+      const text = (element.textContent ?? "").trim()
       const style = getComputedStyle(element)
       return (
         element.children.length === 0 &&
@@ -229,15 +307,15 @@ export function collectRows({ scope = null, kept = false } = {}) {
       )
     })
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
-    const texts = []
+    const texts: { readonly node: Node; readonly rects: readonly DOMRect[] }[] = []
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement
       if (!parent || !own(row, parent) || skipped(parent)) continue
       if (markish && markish.contains(parent)) continue
-      if (node.textContent.trim().length < 2 || !shown(parent, row)) continue
+      if ((node.textContent ?? "").trim().length < 2 || !shown(parent, row)) continue
       const range = document.createRange()
       range.selectNodeContents(node)
-      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
+      const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0)
       if (rects.length) texts.push({ node, rects })
     }
     if (!texts.length) return []
@@ -252,11 +330,15 @@ export function collectRows({ scope = null, kept = false } = {}) {
       {
         key: index,
         box: box(row.getBoundingClientRect()),
-        text: first.node.textContent.trim().slice(0, 40),
+        text: (first.node.textContent ?? "").trim().slice(0, 40),
         label: { ...box(label), lines: tops.size },
         mark: mark && mark.right <= label.left + 1 ? box(mark) : null,
         actions: actions.map((control) => ({
-          name: (control.textContent.trim() || control.getAttribute("aria-label") || "")
+          name: (
+            (control.textContent ?? "").trim() ||
+            control.getAttribute("aria-label") ||
+            ""
+          )
             .trim()
             .slice(0, 30),
         })),

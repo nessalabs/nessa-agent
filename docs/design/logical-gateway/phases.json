@@ -285,8 +285,7 @@
         "crates/nessa-server/src/composition/stores/attachments.rs",
         "crates/nessa-server/src/composition/stores/secrets.rs",
         "crates/nessa-server/src/composition/stores/apps.rs",
-        "crates/nessa-server/src/composition/stores/backup.rs",
-        "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs"
+        "crates/nessa-server/src/composition/stores/backup.rs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-1"],
@@ -315,7 +314,6 @@
         "github",
         "attach",
         "restore",
-        "attachmentGcVsHold",
         "two-replica"
       ],
       "done": false

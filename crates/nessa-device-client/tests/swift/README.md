@@ -66,7 +66,7 @@ package and does not claim simulator execution.
 It compiles `NativeWorkerError.swift` and `ProductSubmitLane.swift` only. A held
 hand-off, eight waiters, a cancel in the middle, shutdown, and a cancel after
 close of a body that has started are the cases in
-[ADR 1138](../../docs/adr/done/1138-queue-product-submissions.md). The queue under
+[ADR 1138](../../../../docs/adr/done/1138-queue-product-submissions.md). The queue under
 test is concurrent, so a second start cannot hide behind a serial queue.
 
 `check-product-request.swift` compiles those files plus `NativeProductWorker.swift`

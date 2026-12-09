@@ -1445,6 +1445,176 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/coherence.mjs",
+      "cases": [
+        {
+          "rule": "COHERENCE-001",
+          "scenario": "coherence-workspace-and-settings-rows-aligned-and-clean",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/specs/test_preview_capabilities.py",
+      "cases": [
+        {
+          "rule": "PREVIEW-008",
+          "scenario": "desktop-capability-manifests-forbid-remote",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
+      "cases": [
+        {
+          "rule": "ATTACH-001",
+          "scenario": "composer-attachment-isolation-and-retention",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/host-service/host-service.mjs",
+      "cases": [
+        {
+          "rule": "HOSTSVC-001",
+          "scenario": "host-service-install-rollback-repair-and-purge",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/host-service/remote-host.mjs",
+      "cases": [
+        {
+          "rule": "HOSTREM-001",
+          "scenario": "remote-host-add-update-forward-open-and-remove",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/host-service/fake-hosts.mjs",
+      "cases": [
+        {
+          "rule": "HOSTREM-001",
+          "scenario": "remote-host-add-update-forward-open-and-remove",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/host-service/fake-ssh.mjs",
+      "cases": [
+        {
+          "rule": "HOSTREM-001",
+          "scenario": "remote-host-add-update-forward-open-and-remove",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/host-service/fake-systemctl.mjs",
+      "cases": [
+        {
+          "rule": "HOSTSVC-001",
+          "scenario": "host-service-install-rollback-repair-and-purge",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/check-joined-record.swift",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/check-paired.swift",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/check-product-request.swift",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/check-saved.swift",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/check-simulator.swift",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/check-submit-lane.swift",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/check-worker.swift",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/native-device/README.md",
+      "cases": [
+        {
+          "rule": "NATDEV-001",
+          "scenario": "native-device-swift-harnesses-and-bindings-contract",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/coherence.mjs",
+      "cases": [
+        {
+          "rule": "COHERENCE-001",
+          "scenario": "coherence-workspace-and-settings-rows-aligned-and-clean",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

@@ -3,21 +3,9 @@
   "stress": [],
   "stressArgs": {},
   "pair": [],
-  "checks": [
-    "verification/desktop/scripts/coherence.mjs",
-    "verification/desktop/specs/test_preview_capabilities.py",
-    "verification/host-service/host-service.mjs",
-    "verification/host-service/remote-host.mjs",
-    "verification/native-device/check-joined-record.swift",
-    "verification/native-device/check-paired.swift",
-    "verification/native-device/check-product-request.swift",
-    "verification/native-device/check-saved.swift",
-    "verification/native-device/check-simulator.swift",
-    "verification/native-device/check-submit-lane.swift",
-    "verification/native-device/check-worker.swift"
-  ],
+  "checks": [],
   "runAll": {},
   "chaos": [],
   "nested": [],
-  "placeholders": ["attachmentGcVsHold"]
+  "placeholders": []
 }

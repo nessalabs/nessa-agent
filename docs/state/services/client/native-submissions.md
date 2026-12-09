@@ -14,8 +14,9 @@ sources:
   - crates/nessa-device-client/src/native_product.rs
   - crates/nessa-client-core/src/product/session.rs
   - crates/nessa-client-core/src/product/worker.rs
-  - verification/native-device/check-submit-lane.swift
-  - verification/native-device/check-product-request.swift
+  - crates/nessa-device-client/tests/swift/check-submit-lane.swift
+  - crates/nessa-device-client/tests/swift/check-product-request.swift
+  - verification/eval/desktop/stories/native-device-swift.ts
   - docs/adr/done/1138-queue-product-submissions.md
 diagramLinks: {}
 diagramDetails:

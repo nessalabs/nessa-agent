@@ -1461,13 +1461,6 @@
     "replacement": "story/fixture in eval/desktop (cloud preview forward)"
   },
   {
-    "path": "verification/desktop/scripts/coherence.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval/desktop shot runner (keep CLI for visual-coherence-review agent)"
-  },
-  {
     "path": "verification/desktop/scripts/demo.mjs",
     "kind": "runner",
     "area": "desktop",
@@ -1515,20 +1508,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/apps.mjs (eval/desktop self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/coherence-screens.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "helper in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/coherence.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "helper in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/lib/coherence.test.mjs",
@@ -1678,13 +1657,6 @@
     "replacement": "deleted with lib/review-notices.mjs (eval/desktop self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/lib/seeded-load.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "helper in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/lib/seeded-load.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -1761,121 +1733,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/voice-fixture-evidence.mjs (eval/desktop self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (placeholder P2-3: build there or drop)",
-    "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/specs/test_preview_capabilities.py",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (spec-test linked)",
-    "note": "AMBIGUOUS: spec-test native checks (justfile:229)"
-  },
-  {
-    "path": "verification/host-service/fake-hosts.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "World fixture in eval/desktop"
-  },
-  {
-    "path": "verification/host-service/fake-ssh.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "World fixture in eval/desktop"
-  },
-  {
-    "path": "verification/host-service/fake-systemctl.mjs",
-    "kind": "fake",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "World fixture in eval/desktop"
-  },
-  {
-    "path": "verification/host-service/host-service.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/host-service/remote-host.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/native-device/check-joined-record.swift",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-paired.swift",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-product-request.swift",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-saved.swift",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-simulator.swift",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-submit-lane.swift",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/check-worker.swift",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
-    "path": "verification/native-device/README.md",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
   },
   {
     "path": "verification/specs/browser/browser.md",

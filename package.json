@@ -76,6 +76,7 @@
     "desktop:dev": "vite --host 127.0.0.1 --port 1438 --strictPort",
     "eval": "node verification/eval/src/run.ts",
     "eval:web": "node verification/eval/src/web-build.ts",
+    "eval:coherence": "node verification/eval/desktop/coherence.ts",
     "eval:test": "node --test verification/eval/src/*.test.ts verification/eval/legacy/*.test.ts verification/eval/census/*.test.mjs && tsc --noEmit -p verification/eval",
     "test:e2e:scripted": "node verification/desktop/scripts/scripted-e2e.mjs",
     "test:e2e:stress": "node verification/desktop/scripts/conversation-stress.mjs",
