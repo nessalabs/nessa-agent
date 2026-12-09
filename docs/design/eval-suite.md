@@ -286,9 +286,10 @@ const world = await World.start({
   states, and `serving`, whether its `/health` answers). A person's client on
   one replica is `person.client({ replica: slot })`; it is not reached in a
   world of one gateway. `world.faults.pause(process)` stops a process group
-  (SIGSTOP) and `resume` wakes it. A paused replica counts as having lost its
-  lease, so `resume` refuses one until the lease row has moved past the epoch
-  read at the pause.
+  (SIGSTOP) and `resume` wakes it. A paused lease holder counts as having
+  lost its lease, so `resume` refuses it until the lease row has moved past
+  the epoch read at the pause; a paused standby resumes freely. That rule is
+  the pair harness's (`PreparedHarness.pausing`); the world only asks it.
   Each replica reaches
   Postgres through a store link the world owns (`link-<slot>`).
   `fault.partition` kills that link. The cut replica loses the lease and stops

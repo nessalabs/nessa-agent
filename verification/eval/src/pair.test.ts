@@ -13,8 +13,10 @@ import {
   kmsEnvironment,
   kmsLaunch,
   replicaDns,
+  leaseGuard,
   leaseQuery,
   leaseRow,
+  readLease,
   replicaRole,
   TERM_ENDED_EXIT,
   writeWorkloadIdentity,
@@ -196,6 +198,7 @@ test("a pair's HTTP port and store link are different, and both worlds keep the 
     controlDir: join(root, "control"),
     build: "stress" as const,
     run,
+    runUntil: async () => ({ status: 0, stdout: "", stderr: "" }),
   }
   const prepared = await gateway.pair({ host }).prepare(context)
   mkdirSync(join(root, "single"))
@@ -243,10 +246,12 @@ test("a pair replica stays unready until the lease is held by the one replica wh
     worldId: "w",
     controlDir: join(root, "control"),
     build: "stress",
-    run: (command, args, env) =>
-      command === "psql"
-        ? { status: 0, stdout: leaseOutput, stderr: "" }
-        : processes.run(command, args, env, "pair-ready"),
+    run: (command, args, env) => processes.run(command, args, env, "pair-ready"),
+    runUntil: async (command) => ({
+      status: command === "psql" ? 0 : 1,
+      stdout: leaseOutput,
+      stderr: "",
+    }),
   })
   const replica = prepared.processes.find((spec) => spec.name === "replica-b")
   assert.ok(replica)
@@ -305,8 +310,49 @@ test("preparing a deployment world without a Postgres URL is not reached", async
       controlDir: join(tmpdir(), "nessa-eval-missing", "control"),
       build: "stress",
       run: () => ({ status: 0, stdout: "", stderr: "" }),
+      runUntil: async () => ({ status: 0, stdout: "", stderr: "" }),
     }),
     (error: unknown) =>
       error instanceof NotReachedError && error.missing.includes("world.postgres"),
   )
+})
+
+test("a lease read that cannot finish fails with what it waited for, and a missing schema is no row", async () => {
+  const answer = (result: { status: number | null; stdout: string; stderr: string }) =>
+    readLease(async () => result, "postgres://db", "evalx", "")
+  assert.equal(
+    await answer({
+      status: 1,
+      stdout: "",
+      stderr: 'ERROR: schema "d_evalx" does not exist',
+    }),
+    undefined,
+  )
+  assert.deepEqual(await answer({ status: 0, stdout: "2|a|t\n", stderr: "" }), {
+    epoch: 2,
+    slot: "a",
+    held: true,
+  })
+  await assert.rejects(
+    answer({ status: null, stdout: "", stderr: "" }),
+    /could not read the deployment lease within 5000 ms: psql ended null/,
+  )
+})
+
+test("only the replica holding the lease is guarded when paused, and it resumes only past that epoch", async () => {
+  let now: { epoch: number; slot: string | null; held: boolean } | undefined = {
+    epoch: 3,
+    slot: "a",
+    held: true,
+  }
+  const pausing = leaseGuard(async () => now)
+  assert.equal(await pausing("replica-b"), undefined, "a standby never held the lease")
+  assert.equal(await pausing("link-a"), undefined)
+  const guard = await pausing("replica-a")
+  assert.ok(guard)
+  await assert.rejects(guard(), /held the lease at epoch 3/)
+  now = { epoch: 4, slot: "b", held: true }
+  await guard()
+  now = undefined
+  await assert.rejects(pausing("replica-a"), /before the deployment has a lease row/)
 })

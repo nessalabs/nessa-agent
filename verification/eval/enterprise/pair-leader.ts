@@ -1,18 +1,12 @@
 import assert from "node:assert/strict"
-import type { PersonClient, World } from "../src/index.ts"
-import { waitFor } from "../src/index.ts"
+import type { AgentHandle, Lease, PersonClient, World } from "../src/index.ts"
+import { LEASE_RECORD, waitFor } from "../src/index.ts"
 
 export type Replica = {
   readonly slot: string
   readonly process: string
   readonly role: string
   readonly serving: boolean
-}
-
-export type Lease = {
-  readonly epoch: number
-  readonly slot: string | null
-  readonly held: boolean
 }
 
 export type Leader = {
@@ -30,7 +24,7 @@ const replicas = async (world: World) =>
   (await world.records.read<Replica>("pair.replicas")).map((row) => row.value)
 
 export const lease = async (world: World) =>
-  (await world.records.read<Lease>("deployment.lease")).at(0)?.value
+  (await world.records.read<Lease>(LEASE_RECORD)).at(0)?.value
 
 const standing = async (world: World): Promise<Standing> => ({
   lease: await lease(world),
@@ -102,6 +96,15 @@ export function sentPrompt(frame: unknown): string[] {
     typeof (part as { text?: unknown }).text === "string"
       ? [(part as { text: string }).text]
       : [],
+  )
+}
+
+export async function handedOver(agent: AgentHandle, abort: AbortSignal, text: string) {
+  await waitFor(
+    async () => (await agent.frames()).flatMap((frame) => sentPrompt(frame.frame)),
+    (prompts) => prompts.includes(text),
+    abort,
+    `the agent to be handed "${text}"`,
   )
 }
 

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, TERM_ENDED_EXIT, waitFor } from "../../src/index.ts"
-import { holdTurn, lastMessage, leader, roleOf, standingBy } from "../pair-leader.ts"
+import {
+  handedOver,
+  holdTurn,
+  lastMessage,
+  leader,
+  roleOf,
+  standingBy,
+} from "../pair-leader.ts"
 
 const HOLD_MS = 15_000
 
@@ -23,12 +30,13 @@ export default story(
       () => lastMessage(client, conversationId),
       (message) => message?.status === "running",
       abort,
-      "the turn to run on the leader, so the leader owes it a write",
+      "the turn to run on the leader",
     )
+    await handedOver(agents.codex, abort, "outlive the pause")
     await world.faults.pause(zombie.process)
     await assert.rejects(
       world.faults.resume(zombie.process),
-      /may resume only once another replica took the lease/,
+      /may resume only once another replica took the lease past that epoch/,
       "a pause stands for a lost lease, so it may not end before the takeover",
     )
     const next = await leader(world, abort, zombie)
@@ -40,10 +48,9 @@ export default story(
       abort,
       "the next leader to carry the paused leader's turn to its end",
     )
-    const exit = world.faults.exited(zombie.process, abort)
     await world.faults.resume(zombie.process)
     assert.deepEqual(
-      await exit,
+      await world.faults.exited(zombie.process, abort),
       { status: { code: TERM_ENDED_EXIT, signal: null }, planned: true },
       "the woken old leader stops itself with the lease-ended exit",
     )

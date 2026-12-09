@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { lastMessage, leader, standingBy } from "../pair-leader.ts"
+import { handedOver, lastMessage, leader, standingBy } from "../pair-leader.ts"
 
 const CHATS = 6
 const KILLS = 3
@@ -33,20 +33,7 @@ export default story(
     for (let kill = 0; kill < KILLS; kill += 1) {
       const client = await people.owner.client({ replica: current.slot })
       for (let chat = 0; chat < CHATS; chat += 1) {
-        await waitFor(
-          () =>
-            agents.codex.queueTurn(streamingTurn).then(
-              () => true,
-              (error: unknown) => {
-                if (String(error).includes("has not played the turn queued before"))
-                  return false
-                throw error
-              },
-            ),
-          (queued) => queued,
-          abort,
-          `the agent to take the turn queued before chat ${kill}.${chat}`,
-        )
+        await agents.codex.queueTurn(streamingTurn)
         const { conversationId } = await client.conversation.create({ agent: "codex" })
         await client.conversation.submit(
           client.conversation.prepare(conversationId, `mid save ${kill}.${chat}`),
@@ -55,8 +42,9 @@ export default story(
           () => lastMessage(client, conversationId),
           (message) => message?.status === "running",
           abort,
-          `chat ${kill}.${chat} to stream on the leader`,
+          `chat ${kill}.${chat} to run on the leader`,
         )
+        await handedOver(agents.codex, abort, `mid save ${kill}.${chat}`)
         chats.push(conversationId)
       }
       const streaming = await lastMessage(client, chats.at(-1) as string)

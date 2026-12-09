@@ -350,13 +350,14 @@ replica pair ([deployment leader rules](../../../../design/features/gateway/depl
 - LEAD-001 `kills-mid-save-leave-every-chat-readable`
   (`pair-leader-kill-mid-save.ts`): the leader dies while six chats save,
   three times in a row. After each takeover the new leader must read every
-  chat within 20 s. A streaming save spans several 64-event commits, so a
+  chat. A streaming save spans several 64-event commits, so a
   kill can cut it between them; the new leader's replay completes its sealed
   units ([save takeover](../sdk/save-takeover.md)).
 - LEAD-002 `paused-leader-late-writes-dropped` (`pair-leader-zombie.ts`): the
   leader is paused (SIGSTOP) in the middle of a turn and woken after it lost
-  the lease. Its late writes are refused by the fence, it exits 75, and the
-  new leader keeps serving.
+  the lease. Once woken it exits 75, the records are exactly what the new
+  leader wrote, and the new leader keeps serving. The story sees the records,
+  not the fence refusing the late write itself.
 
 ### Record store rules kept outside the code
 

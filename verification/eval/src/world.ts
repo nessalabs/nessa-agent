@@ -1,4 +1,4 @@
-import { LEASE_RECORD, REPLICA_PROCESS } from "./pair.ts"
+import { REPLICA_PROCESS } from "./pair.ts"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { tmpdir } from "node:os"
@@ -7,6 +7,7 @@ import type {
   AgentHandle,
   AgentLaunch,
   Build,
+  PauseGuard,
   Capability,
   ClientGateway,
   ClockHandle,
@@ -319,6 +320,8 @@ export async function startWorld(
       ...(launches.length > 0 ? { agents: launches } : {}),
       ...(engines.length > 0 ? { webWindow: dependencies.capabilities.webWindow() } : {}),
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
+      runUntil: (command, args, env, abort) =>
+        dependencies.processes.runUntil({ command, args, env, tag: id }, abort),
     })
     if (prepared && needs.includes("fault.proxy")) {
       const target = new URL(prepared.gateway.url)
@@ -389,9 +392,9 @@ export async function startWorld(
     timer: dependencies.timer,
   })
   const people = crowd.people
-  const pausedAtEpoch = new Map<string, number>()
+  const pauseGuards = new Map<string, PauseGuard>()
   supervisor.watch((event) => {
-    if (event.kind === "exited") pausedAtEpoch.delete(event.name)
+    if (event.kind === "exited") pauseGuards.delete(event.name)
     if (event.kind === "exited" && event.name === gatewayProcess) crowd.gatewayExited()
     if (event.kind === "exited" && event.name.startsWith(REPLICA_PROCESS))
       crowd.replicaExited(event.name.slice(REPLICA_PROCESS.length))
@@ -445,12 +448,6 @@ export async function startWorld(
       )
     return name
   }
-  const leaseEpoch = async (): Promise<number | undefined> => {
-    if (!records.records.includes(LEASE_RECORD)) return undefined
-    const [row] = await records.rows(LEASE_RECORD)
-    const epoch = (row?.value as { epoch?: unknown } | undefined)?.epoch
-    return typeof epoch === "number" ? epoch : undefined
-  }
   const faults: Faults = {
     proxy: proxy?.controls ?? {
       delay: undeclared("fault.proxy"),
@@ -501,22 +498,15 @@ export async function startWorld(
     kill: async (name, signal) => supervisor.kill(owned(name), signal),
     pause: async (name) => {
       const target = owned(name)
-      const lease = target.startsWith(REPLICA_PROCESS) ? await leaseEpoch() : undefined
+      const guard = await prepared?.pausing?.(target)
       supervisor.pause(target)
-      if (lease !== undefined) pausedAtEpoch.set(target, lease)
+      if (guard !== undefined) pauseGuards.set(target, guard)
     },
     resume: async (name) => {
       const target = owned(name)
-      const at = pausedAtEpoch.get(target)
-      if (at !== undefined) {
-        const now = await leaseEpoch()
-        if (now === undefined || now <= at)
-          throw new Error(
-            `${target} may resume only once another replica took the lease past epoch ${at}: a pause counts as losing it`,
-          )
-      }
+      await pauseGuards.get(target)?.()
       supervisor.resume(target)
-      pausedAtEpoch.delete(target)
+      pauseGuards.delete(target)
     },
     exited: (name, abort) => supervisor.exited(owned(name), abort),
     restart: async (name) => supervisor.restart(owned(name)),

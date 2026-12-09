@@ -1,6 +1,13 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { holdTurn, lastMessage, leader, sentPrompt, standingBy } from "../pair-leader.ts"
+import {
+  handedOver,
+  holdTurn,
+  lastMessage,
+  leader,
+  sentPrompt,
+  standingBy,
+} from "../pair-leader.ts"
 
 const HOLD_MS = 15_000
 
@@ -25,6 +32,7 @@ export default story(
       abort,
       "the turn to run on the leader",
     )
+    await handedOver(agents.codex, abort, "carry this turn on")
     await world.faults.kill(first.process, "SIGKILL")
     const next = await leader(world, abort, first)
     assert.ok(next.epoch > first.epoch, "the lease moved to a higher epoch")

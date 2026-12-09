@@ -89,6 +89,12 @@ export type ProcessContext = {
     args: readonly string[],
     env: Readonly<Record<string, string>>,
   ): RunResult
+  runUntil(
+    command: string,
+    args: readonly string[],
+    env: Readonly<Record<string, string>>,
+    abort: AbortSignal,
+  ): Promise<RunResult>
 }
 
 export type ChildProcessHandle = {
@@ -135,8 +141,11 @@ export type PreparedHarness = {
   readonly gateway: GatewayEndpoint
   readonly records: RecordSource
   readonly command?: GatewayCommand
+  pausing?(process: string): Promise<PauseGuard | undefined>
   dispose(): Promise<void>
 }
+
+export type PauseGuard = () => Promise<void>
 
 export type HarnessVariant = {
   readonly name: "local" | "postgres" | "pair" | "hosted" | "cells" | "sandbox"

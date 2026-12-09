@@ -99,9 +99,10 @@ world has cut that replica's link or paused it, and only once the world is
 checking. A paused replica cannot renew its lease, so another replica can take
 the lead while it sleeps; once resumed it finds the lease gone and exits 75.
 The world makes that true rather than hoping for it: `world.faults.resume`
-refuses a paused replica until the deployment's lease row (`deployment.lease`)
-has moved past the epoch it read at the pause, so a pause always ends after a
-takeover, as the model's `Pause` step assumes.
+refuses a paused lease holder until the deployment's lease row
+(`deployment.lease`) has moved past the epoch it read at the pause, so a
+leader's pause always ends after a takeover, as the model's `Pause` step
+assumes. A paused standby held nothing and resumes freely.
 An exit 75 from a replica whose link is open and that was never paused fails
 the run. Stopping or killing a paused replica sends SIGCONT right after the
 signal, so it takes the signal itself instead of being escalated to SIGKILL. During start the same
@@ -221,7 +222,8 @@ A death on an open link is its unplanned crash. The supervisor applies that
 same split to exit 75: the code is a planned stop only after the world has
 cut that replica's link or paused it, and an exit 75 from a replica that was
 neither fails the run. Also excluded: how a replica decides
-it leads (the product's lease; the harness reads the log the leader writes),
+it leads (the product's lease; the harness reads the deployment's lease row
+and each replica's own log),
 the lease TTL, and Postgres itself, which the world does not start.
 The harness in `verification/eval/src/pair.ts` is the first implementation of
 this design; this page checks the design, not that code.
