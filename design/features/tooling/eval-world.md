@@ -60,8 +60,8 @@ and the TLA+ models.
 - **EVALWORLD-017**: Two replicas share one Postgres and one of them leads before the check starts. Killing a replica's store link closes that link; a partition that leaves it open fails the check. The cut replica's later exit 75 is a planned stop, an exit 75 while its link is still open fails the run, and the replica whose link is open becomes the leader. A death during start is "could not start".
   Required scenarios: link-cut-drops-the-connection, deposed-exit-is-planned, death-during-start-could-not-start, one-leader, partition-moves-the-lead, partition-is-a-split
   Tier: pr
-- **EVALWORLD-018**: A Postgres URL, the gateway, the fake KMS and openssl make `world.postgres`, `world.pair` and `fault.partition` present, and the gateway those worlds start keeps its stores in that database. Without the URL the three stay absent and a check that needs them is not reached.
-  Required scenarios: postgres-url-makes-them-present, postgres-gateway-healthy
+- **EVALWORLD-018**: A Postgres URL, the gateway, the fake KMS and openssl make `world.postgres`, `world.pair` and `fault.partition` present, and the gateway those worlds start keeps its stores in that database. Without any one of them the three stay absent and a check that needs them is not reached. A core test that prepares a pair follows that absence for the gateway, the fake KMS and openssl, and supplies its own URL.
+  Required scenarios: postgres-url-makes-them-present, prepare-follows-absence, postgres-gateway-healthy
   Tier: pr
 
 ## Plan
