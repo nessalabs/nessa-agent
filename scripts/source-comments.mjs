@@ -51,8 +51,6 @@ export const cleanCss = ["src/desktop/issues/", "src/desktop/teams/"]
 
 export const cleanScripts = [
   "verification/desktop/scripts/lib/replica-pair.mjs",
-  "verification/desktop/scripts/stress-steps/leaderKill.mjs",
-  "verification/desktop/scripts/stress-steps/leaderZombie.mjs",
   "verification/desktop/scripts/two-replica.mjs",
   "src/desktop/issues/",
   "src/desktop/teams/",

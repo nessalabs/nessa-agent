@@ -50,10 +50,6 @@
     "sandboxEgress": ["--sandboxEgresses", "1"]
   },
   "pair": [
-    "leaderKill",
-    "leaderKillMidSave",
-    "leaderRelay",
-    "leaderZombie",
     "hostedFailover",
     "schemaRefusal",
     "hostedRestore",

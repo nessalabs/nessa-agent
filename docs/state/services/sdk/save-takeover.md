@@ -14,7 +14,7 @@ sources:
   - crates/nessa-sdk/src/infrastructure/session_storage/save_group.rs
   - crates/nessa-sdk/src/infrastructure/session_storage/record.rs
   - crates/nessa-server/src/composition/leader.rs
-  - verification/desktop/scripts/stress-steps/leaderKillMidSave.mjs
+  - verification/eval/enterprise/stories/pair-leader-kill-mid-save.ts
 diagramLinks: {}
 model:
   spec: tla/services/sdk/SaveTakeover.tla
@@ -124,5 +124,5 @@ position before the takeover. Each breaks its rule.
 - `crates/nessa-sdk/tests/application/agent_execution/agents/initialization.rs`:
   the next opening completes `prepare`'s sealed unit, and fails while the store
   refuses appends.
-- The two-replica `leaderKillMidSave` step: the leader is killed while six
+- The eval story LEAD-001 `kills-mid-save-leave-every-chat-readable`: the leader is killed while six
   chats save, and the next leader reads every chat within 20 s.

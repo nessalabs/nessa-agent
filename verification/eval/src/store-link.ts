@@ -21,7 +21,8 @@ export function startStoreLink(
       client.destroy()
       return
     }
-    const remote = connect(upstream.port, upstream.host)
+    const remote = connect({ port: upstream.port, host: upstream.host, noDelay: true })
+    client.setNoDelay(true)
     const drop = (socket: Socket) => {
       sockets.delete(socket)
       socket.destroy()

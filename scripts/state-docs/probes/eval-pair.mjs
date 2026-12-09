@@ -60,8 +60,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "/\\ deposed' = deposed \\cup {r}\n  /\\ UNCHANGED <<phase, link, crashed, verdict>>\n",
-        "/\\ deposed' = deposed \\cup {r}\n  /\\ crashed' = TRUE\n  /\\ UNCHANGED <<phase, link, verdict>>\n",
+        "/\\ crashed' = (crashed \\/ r \\notin starved)\n",
+        "/\\ crashed' = TRUE\n",
       ),
   },
   {
@@ -84,5 +84,49 @@ export const probes = [
         ["  \\/ Finish\n", ""],
         ["  /\\ WF_vars(Finish)\n", ""],
       ]),
+  },
+  {
+    document: "tooling-eval-pair",
+    name: "A paused replica is not starved of its lease",
+    expectedRules: ["DeposedStopIsPlanned"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "/\\ starved' = starved \\cup {r}\n  /\\ UNCHANGED <<phase, up, link, crashed, deposed, verdict>>\n",
+        "/\\ UNCHANGED <<phase, up, link, crashed, deposed, verdict, starved>>\n",
+      ),
+  },
+  {
+    document: "tooling-eval-pair",
+    name: "A paused replica takes the lead",
+    expectedRules: ["PausedNeverLeads"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        '/\\ up[r]\n  /\\ ~paused[r]\n  /\\ link[r] = "open"\n  /\\ role[r] = "standby"\n',
+        '/\\ up[r]\n  /\\ link[r] = "open"\n  /\\ role[r] = "standby"\n',
+      ),
+  },
+  {
+    document: "tooling-eval-pair",
+    name: "A world ends with a replica still paused",
+    expectedRules: ["NothingLeftPaused"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "/\\ paused' = [paused EXCEPT ![r] = FALSE]\n  /\\ UNCHANGED <<phase, link, crashed, deposed, verdict, stalled, starved>>\n",
+        "/\\ UNCHANGED <<phase, link, crashed, deposed, verdict, paused, stalled, starved>>\n",
+      ),
+  },
+  {
+    document: "tooling-eval-pair",
+    name: "A paused leader keeps the lead",
+    expectedRules: ["PausedNeverLeads"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        '/\\ role\' = [role EXCEPT ![r] = IF @ = "leader" THEN "standby" ELSE @]\n',
+        "/\\ role' = role\n",
+      ),
   },
 ]

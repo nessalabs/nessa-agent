@@ -29,6 +29,8 @@ import { EVAL_LOG_VARIABLE } from "./process.ts"
 import { realTimer } from "./time.ts"
 
 export const TERM_ENDED_EXIT = 75
+export const REPLICA_PROCESS = "replica-"
+export const LEASE_RECORD = "deployment.lease"
 export const LEASE_TTL_MS = "1500"
 const ORG_KEY = "alias/nessa-stress-org"
 const CELL_KEY = "alias/nessa-stress-cell"
@@ -42,10 +44,19 @@ const SHARED: readonly Capability[] = [
 
 export type ReplicaRole = "leader" | "standby" | "stopping" | "unknown"
 
+const STOPPING =
+  /another replica leads the deployment; stopping|the deployment lease could not be renewed in time; stopping/g
+const LEADING = /leading the deployment(?!; stopping)/g
+const STANDING = /standing by: relaying sockets to the leader/g
+
+function lastAt(log: string, pattern: RegExp): number {
+  return [...log.matchAll(pattern)].at(-1)?.index ?? -1
+}
+
 export function replicaRole(log: string): ReplicaRole {
-  const stopping = log.lastIndexOf("stopping")
-  const leading = log.lastIndexOf("leading the deployment")
-  const standing = log.lastIndexOf("standing by")
+  const stopping = lastAt(log, STOPPING)
+  const leading = lastAt(log, LEADING)
+  const standing = lastAt(log, STANDING)
   const latest = Math.max(stopping, leading, standing)
   if (latest < 0) return "unknown"
   if (latest === stopping) return "stopping"
@@ -53,13 +64,93 @@ export function replicaRole(log: string): ReplicaRole {
   return "standby"
 }
 
-export async function waitForSingleLeader(
-  roles: () => readonly ReplicaRole[],
+export const replicaProcess = (slot: string) => `${REPLICA_PROCESS}${slot}`
+
+export type Lease = {
+  readonly epoch: number
+  readonly slot: string | null
+  readonly held: boolean
+}
+
+const SCHEMA_NAME_LIMIT = 63
+
+export function leaseTable(deployment: string): string {
+  const schema = `d_${deployment.replaceAll("-", "_")}`
+  if (schema.length > SCHEMA_NAME_LIMIT || !/^[a-z0-9_]+$/.test(schema))
+    throw new Error(`deployment id ${deployment} does not name its schema directly`)
+  return `"${schema}".deployment_lease`
+}
+
+export function leaseQuery(deployment: string): string {
+  return `SELECT epoch, coalesce(slot, ''), deadline >= clock_timestamp() FROM ${leaseTable(deployment)}`
+}
+
+export function leaseRow(output: string): Lease | undefined {
+  const line = output.trim()
+  if (line === "") return undefined
+  const [epoch, slot, held, ...rest] = line.split("|")
+  if (rest.length > 0 || !/^\d+$/.test(epoch ?? "") || (held !== "t" && held !== "f"))
+    throw new Error(`the deployment lease row reads ${JSON.stringify(line)}`)
+  return {
+    epoch: Number(epoch),
+    slot: slot === "" ? null : (slot ?? null),
+    held: held === "t",
+  }
+}
+
+const LEASE_LOOK_MS = 5_000
+
+export async function readLease(
+  runUntil: ProcessContext["runUntil"],
+  database: string,
+  deployment: string,
+  path: string,
+): Promise<Lease | undefined> {
+  const result = await runUntil(
+    "psql",
+    [database, "-XAtq", "-F", "|", "-v", "ON_ERROR_STOP=1", "-c", leaseQuery(deployment)],
+    { PATH: path, PGCONNECT_TIMEOUT: "3" },
+    AbortSignal.timeout(LEASE_LOOK_MS),
+  )
+  if (result.status === 0) return leaseRow(result.stdout)
+  if (/relation .* does not exist|schema .* does not exist/.test(result.stderr))
+    return undefined
+  throw new Error(
+    `could not read the deployment lease within ${LEASE_LOOK_MS} ms: ${result.stderr || result.stdout || `psql ended ${result.status}`}`,
+  )
+}
+
+export function leaseGuard(
+  lease: () => Promise<Lease | undefined>,
+): (process: string) => Promise<(() => Promise<void>) | undefined> {
+  return async (process) => {
+    if (!process.startsWith(REPLICA_PROCESS)) return undefined
+    const slot = process.slice(REPLICA_PROCESS.length)
+    const at = await lease()
+    if (at === undefined)
+      throw new Error(`${process} cannot be paused before the deployment has a lease row`)
+    if (!at.held || at.slot !== slot) return undefined
+    return async () => {
+      const now = await lease()
+      if (now === undefined || now.epoch <= at.epoch)
+        throw new Error(
+          `${process} held the lease at epoch ${at.epoch} when it was paused; it may resume only once another replica took the lease past that epoch, since a pause counts as losing it`,
+        )
+    }
+  }
+}
+
+export async function waitForLeaseHolder(
+  lease: () => Promise<Lease | undefined>,
+  roles: () => readonly { readonly slot: string; readonly role: ReplicaRole }[],
   abort: AbortSignal,
 ): Promise<void> {
   const timer = realTimer()
   while (!abort.aborted) {
-    if (roles().filter((role) => role === "leader").length === 1) return
+    const now = await lease()
+    const believers = roles().filter((each) => each.role === "leader")
+    if (now?.held === true && believers.length === 1 && believers[0]?.slot === now.slot)
+      return
     await timer.sleep(20, abort)
   }
 }
@@ -226,24 +317,52 @@ type ReplicaLog = {
   readonly storePort?: number
 }
 
-function pairRecords(primary: string, replicas: readonly ReplicaLog[]): RecordSource {
+function pairRecords(
+  primary: string,
+  replicas: readonly ReplicaLog[],
+  lease: () => Promise<Lease | undefined>,
+): RecordSource {
   const health = healthRecords(primary)
   return {
-    records: ["gateway.health", "pair.replicas"],
+    records: ["gateway.health", "pair.replicas", LEASE_RECORD],
     async rows(record) {
       if (record === "gateway.health") return health.rows(record)
+      if (record === LEASE_RECORD) {
+        const now = await lease()
+        return now === undefined ? [] : [{ record, key: [1], value: now }]
+      }
       if (record !== "pair.replicas") return []
-      return replicas.map((replica) => ({
-        record,
-        key: [replica.slot],
-        value: {
-          slot: replica.slot,
-          url: replica.url,
-          role: replicaRole(readLog(replica.logFile)),
-          ...(replica.storePort === undefined ? {} : { storePort: replica.storePort }),
-        },
-      }))
+      const serving = await Promise.all(replicas.map((replica) => answers(replica.url)))
+      return replicas.map((replica, index) => {
+        const log = readLog(replica.logFile)
+        return {
+          record,
+          key: [replica.slot],
+          value: {
+            slot: replica.slot,
+            url: replica.url,
+            process: replicaProcess(replica.slot),
+            role: replicaRole(log),
+            serving: serving[index],
+            ...(replica.storePort === undefined ? {} : { storePort: replica.storePort }),
+          },
+        }
+      })
     },
+  }
+}
+
+const SERVING_LOOK_MS = 1_000
+
+async function answers(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${url}/health`, {
+      signal: AbortSignal.timeout(SERVING_LOOK_MS),
+    })
+    await response.body?.cancel()
+    return response.ok
+  } catch {
+    return false
   }
 }
 
@@ -407,6 +526,7 @@ async function prepare(
           linkProcess(slot.slot, requirePort(slot.store), upstream, host.PATH ?? ""),
         )
     const lastSlot = linked[linked.length - 1]?.slot
+    const lease = () => readLease(context.runUntil, database, deployment, host.PATH ?? "")
     for (const slot of linked) {
       const log = replicas.find((replica) => replica.slot === slot.slot) as ReplicaLog
       const stored =
@@ -422,7 +542,7 @@ async function prepare(
       const launch = sourcedLaunch(envFile, executable, serverArgs)
       const needs = ["kms", ...(throughLink ? [`link-${slot.slot}`] : [])]
       processes.push({
-        name: slots.length === 1 ? "gateway" : `replica-${slot.slot}`,
+        name: slots.length === 1 ? "gateway" : replicaProcess(slot.slot),
         needs,
         command: launch.command,
         args: launch.args,
@@ -435,15 +555,20 @@ async function prepare(
         ready: async (_child, abort) => {
           await waitHealthy(log.url, abort)
           if (!throughLink || slot.slot !== lastSlot) return
-          await waitForSingleLeader(
-            () => replicas.map((replica) => replicaRole(readLog(replica.logFile))),
+          await waitForLeaseHolder(
+            lease,
+            () =>
+              replicas.map((replica) => ({
+                slot: replica.slot,
+                role: replicaRole(readLog(replica.logFile)),
+              })),
             abort,
           )
         },
       })
     }
     const primary = replicas[0] as ReplicaLog
-    const primaryName = slots.length === 1 ? "gateway" : `replica-${primary.slot}`
+    const primaryName = slots.length === 1 ? "gateway" : replicaProcess(primary.slot)
     const primaryEnv = processes.find((spec) => spec.name === primaryName)?.env
     const oneShot =
       primaryEnv === undefined
@@ -458,11 +583,19 @@ async function prepare(
         appTokenFile,
         directory,
         namespace,
+        ...(slots.length === 1
+          ? {}
+          : {
+              replicas: Object.fromEntries(
+                replicas.map((replica) => [replica.slot, replica.url]),
+              ),
+            }),
       },
       records:
         slots.length === 1
           ? healthRecords(primary.url)
-          : pairRecords(primary.url, replicas),
+          : pairRecords(primary.url, replicas, lease),
+      ...(throughLink ? { pausing: leaseGuard(lease) } : {}),
       command:
         oneShot === undefined
           ? undefined
