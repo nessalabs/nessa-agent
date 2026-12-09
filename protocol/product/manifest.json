@@ -1740,6 +1740,30 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "GithubAppRegisterResult"
+    },
+    "nessaCloud.status": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
+    },
+    "nessaCloud.signIn": {
+      "params": "NessaCloudSignInParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
+    },
+    "nessaCloud.cancelSignIn": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
+    },
+    "nessaCloud.disconnect": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
     }
   },
   "events": {

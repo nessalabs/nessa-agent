@@ -8684,6 +8684,139 @@ pub struct UsageSummaryResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudProvider {
+    #[serde(rename = "google")]
+    Google,
+    #[serde(rename = "apple")]
+    Apple,
+    #[serde(rename = "github")]
+    Github,
+    #[serde(rename = "email")]
+    Email,
+}
+impl NessaCloudProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Google => "google",
+            Self::Apple => "apple",
+            Self::Github => "github",
+            Self::Email => "email",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudTier {
+    #[serde(rename = "free")]
+    Free,
+    #[serde(rename = "pro")]
+    Pro,
+    #[serde(rename = "max")]
+    Max,
+    #[serde(rename = "custom")]
+    Custom,
+}
+impl NessaCloudTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Free => "free",
+            Self::Pro => "pro",
+            Self::Max => "max",
+            Self::Custom => "custom",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudSignInParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<NessaCloudProvider>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudErrorCode {
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "nessa_cloud_storage_unavailable")]
+    NessaCloudStorageUnavailable,
+    #[serde(rename = "nessa_cloud_audit_unavailable")]
+    NessaCloudAuditUnavailable,
+    #[serde(rename = "nessa_cloud_callback_unavailable")]
+    NessaCloudCallbackUnavailable,
+}
+impl NessaCloudErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::InvalidRequest => "invalid_request",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::NessaCloudCallbackUnavailable => "nessa_cloud_callback_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudAccount {
+    pub user_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    pub tier: NessaCloudTier,
+    pub expires_at: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum NessaCloudSignInCause {
+    #[serde(rename = "denied")]
+    Denied,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "nessa_cloud_storage_unavailable")]
+    NessaCloudStorageUnavailable,
+    #[serde(rename = "nessa_cloud_audit_unavailable")]
+    NessaCloudAuditUnavailable,
+}
+impl NessaCloudSignInCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Denied => "denied",
+            Self::Expired => "expired",
+            Self::Rejected => "rejected",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
+            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudSignInState {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<NessaCloudProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<NessaCloudSignInCause>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudStatus {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<NessaCloudAccount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<NessaCloudSignInState>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -9061,6 +9194,10 @@ pub mod product_method {
     pub const CONNECTOR_REVOKE: &str = "connector.revoke";
     pub const GITHUB_APP_READ: &str = "githubApp.read";
     pub const GITHUB_APP_REGISTER: &str = "githubApp.register";
+    pub const NESSA_CLOUD_STATUS: &str = "nessaCloud.status";
+    pub const NESSA_CLOUD_SIGN_IN: &str = "nessaCloud.signIn";
+    pub const NESSA_CLOUD_CANCEL_SIGN_IN: &str = "nessaCloud.cancelSignIn";
+    pub const NESSA_CLOUD_DISCONNECT: &str = "nessaCloud.disconnect";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -9269,7 +9406,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 284
+                items.len() <= 288
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9580,6 +9717,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "connector.revoke",
     "githubApp.read",
     "githubApp.register",
+    "nessaCloud.status",
+    "nessaCloud.signIn",
+    "nessaCloud.cancelSignIn",
+    "nessaCloud.disconnect",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -10217,6 +10358,14 @@ pub enum ProductMethod {
     GithubAppRead,
     /// `githubApp.register`
     GithubAppRegister,
+    /// `nessaCloud.status`
+    NessaCloudStatus,
+    /// `nessaCloud.signIn`
+    NessaCloudSignIn,
+    /// `nessaCloud.cancelSignIn`
+    NessaCloudCancelSignIn,
+    /// `nessaCloud.disconnect`
+    NessaCloudDisconnect,
 }
 
 impl ProductMethod {
@@ -10507,6 +10656,10 @@ impl ProductMethod {
         ProductMethod::ConnectorRevoke,
         ProductMethod::GithubAppRead,
         ProductMethod::GithubAppRegister,
+        ProductMethod::NessaCloudStatus,
+        ProductMethod::NessaCloudSignIn,
+        ProductMethod::NessaCloudCancelSignIn,
+        ProductMethod::NessaCloudDisconnect,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -10804,6 +10957,10 @@ impl ProductMethod {
             "connector.revoke" => Some(ProductMethod::ConnectorRevoke),
             "githubApp.read" => Some(ProductMethod::GithubAppRead),
             "githubApp.register" => Some(ProductMethod::GithubAppRegister),
+            "nessaCloud.status" => Some(ProductMethod::NessaCloudStatus),
+            "nessaCloud.signIn" => Some(ProductMethod::NessaCloudSignIn),
+            "nessaCloud.cancelSignIn" => Some(ProductMethod::NessaCloudCancelSignIn),
+            "nessaCloud.disconnect" => Some(ProductMethod::NessaCloudDisconnect),
             _ => None,
         }
     }
@@ -11098,6 +11255,10 @@ impl ProductMethod {
             ProductMethod::ConnectorRevoke => "connector.revoke",
             ProductMethod::GithubAppRead => "githubApp.read",
             ProductMethod::GithubAppRegister => "githubApp.register",
+            ProductMethod::NessaCloudStatus => "nessaCloud.status",
+            ProductMethod::NessaCloudSignIn => "nessaCloud.signIn",
+            ProductMethod::NessaCloudCancelSignIn => "nessaCloud.cancelSignIn",
+            ProductMethod::NessaCloudDisconnect => "nessaCloud.disconnect",
         }
     }
 
@@ -11390,6 +11551,10 @@ impl ProductMethod {
             ProductMethod::ConnectorRevoke => Some("conversation.write"),
             ProductMethod::GithubAppRead => Some("conversation.write"),
             ProductMethod::GithubAppRegister => Some("conversation.write"),
+            ProductMethod::NessaCloudStatus => Some("credential.manage"),
+            ProductMethod::NessaCloudSignIn => Some("credential.manage"),
+            ProductMethod::NessaCloudCancelSignIn => Some("credential.manage"),
+            ProductMethod::NessaCloudDisconnect => Some("credential.manage"),
         }
     }
 
@@ -11683,6 +11848,10 @@ impl ProductMethod {
             ProductMethod::ConnectorRevoke => false,
             ProductMethod::GithubAppRead => false,
             ProductMethod::GithubAppRegister => false,
+            ProductMethod::NessaCloudStatus => false,
+            ProductMethod::NessaCloudSignIn => false,
+            ProductMethod::NessaCloudCancelSignIn => false,
+            ProductMethod::NessaCloudDisconnect => false,
         }
     }
 
@@ -11974,6 +12143,10 @@ impl ProductMethod {
             ProductMethod::ConnectorRevoke => ProductLane::Requests,
             ProductMethod::GithubAppRead => ProductLane::Requests,
             ProductMethod::GithubAppRegister => ProductLane::Requests,
+            ProductMethod::NessaCloudStatus => ProductLane::Requests,
+            ProductMethod::NessaCloudSignIn => ProductLane::Requests,
+            ProductMethod::NessaCloudCancelSignIn => ProductLane::Requests,
+            ProductMethod::NessaCloudDisconnect => ProductLane::Requests,
         }
     }
 
@@ -12284,6 +12457,10 @@ impl ProductMethod {
             ProductMethod::ConnectorRevoke => Some(&["ConnectorChangeResult"]),
             ProductMethod::GithubAppRead => Some(&["GithubAppReadResult"]),
             ProductMethod::GithubAppRegister => Some(&["GithubAppRegisterResult"]),
+            ProductMethod::NessaCloudStatus => Some(&["NessaCloudStatus"]),
+            ProductMethod::NessaCloudSignIn => Some(&["NessaCloudStatus"]),
+            ProductMethod::NessaCloudCancelSignIn => Some(&["NessaCloudStatus"]),
+            ProductMethod::NessaCloudDisconnect => Some(&["NessaCloudStatus"]),
         }
     }
 
@@ -13215,6 +13392,21 @@ impl ProductMethod {
             ProductMethod::GithubAppRegister => ProductParams::GithubAppRegister(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::NessaCloudStatus => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudStatus,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::NessaCloudSignIn => ProductParams::NessaCloudSignIn(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::NessaCloudCancelSignIn => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudCancelSignIn,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::NessaCloudDisconnect => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudDisconnect,
+                _ => return Err(ParamsRefused),
+            },
         })
     }
 }
@@ -13510,6 +13702,10 @@ pub enum ProductParams {
     ConnectorRevoke(ConnectorRefParams),
     GithubAppRead(GithubAppReadParams),
     GithubAppRegister(GithubAppRegisterParams),
+    NessaCloudStatus,
+    NessaCloudSignIn(NessaCloudSignInParams),
+    NessaCloudCancelSignIn,
+    NessaCloudDisconnect,
 }
 
 impl ProductParams {
@@ -13825,6 +14021,10 @@ impl ProductParams {
             ProductParams::ConnectorRevoke(_) => ProductMethod::ConnectorRevoke,
             ProductParams::GithubAppRead(_) => ProductMethod::GithubAppRead,
             ProductParams::GithubAppRegister(_) => ProductMethod::GithubAppRegister,
+            ProductParams::NessaCloudStatus => ProductMethod::NessaCloudStatus,
+            ProductParams::NessaCloudSignIn(_) => ProductMethod::NessaCloudSignIn,
+            ProductParams::NessaCloudCancelSignIn => ProductMethod::NessaCloudCancelSignIn,
+            ProductParams::NessaCloudDisconnect => ProductMethod::NessaCloudDisconnect,
         }
     }
 }

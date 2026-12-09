@@ -327,6 +327,7 @@ pub struct AccountRoutes {
     /// The voice key and calls (`voice.*`). `None` answers
     /// `voice_not_configured`.
     pub voice: Option<Arc<crate::voice::application::VoiceCalls>>,
+    pub nessa_cloud: Option<Arc<crate::nessa_cloud::application::NessaCloudConnections>>,
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
     /// `None` answers `apps_not_configured`.
     pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
@@ -887,6 +888,14 @@ impl ProductRouteState {
     /// Register the voice key and calls the voice methods answer for.
     pub fn with_voice(mut self, voice: Arc<crate::voice::application::VoiceCalls>) -> Self {
         self.accounts.voice = Some(voice);
+        self
+    }
+
+    pub fn with_nessa_cloud(
+        mut self,
+        nessa_cloud: Arc<crate::nessa_cloud::application::NessaCloudConnections>,
+    ) -> Self {
+        self.accounts.nessa_cloud = Some(nessa_cloud);
         self
     }
 

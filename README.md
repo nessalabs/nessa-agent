@@ -30,6 +30,26 @@ just dev
 
 Open the desktop app’s right sidebar and choose **+** to add a browser tab, or choose **Pane Actions → Open Browser Tab** from a conversation. Enter an address such as `localhost:3000` and press Return. **Open in browser** opens the current URL in your default browser. Tabs show the site’s favicon when available. Hiding the sidebar or switching tabs keeps the page live for up to five minutes. With more than ten live views, the least recently hidden ones park first. Returning to a parked tab reloads its last URL with fresh page state and history. Closing a tab releases its webview immediately.
 
+## Optional Nessa Cloud sign-in (free, zero telemetry)
+
+You can use Nessa completely locally without signing in or creating an account.
+
+**Nessa Cloud** (`Settings › Connections › Accounts › Nessa Cloud`) is an optional, free sign-in provided so you can get a seamless, zero-setup experience when:
+
+- **Connecting your phone or paired devices across networks** over the hosted relay (`relay.nessalabs.ai:443`) without port forwarding or manual tunnels (you can also self-host a relay or opt out with `"relay": null`).
+- **Receiving incoming webhook events** (`eu1.hooks.nessalabs.ai`) so your local agents can react and respond to GitHub, Linear, Stripe, Sentry, or custom HTTP webhooks—even if your Mac was temporarily asleep—without exposing a public port.
+
+**Privacy & why sign-in is asked:**
+
+- **Zero telemetry:** Nessa sends no usage analytics, telemetry, prompts, file contents, or conversation data to Nessa Cloud. Signing in only mints an offline-verifiable 30-day Ed25519 admission token bound to your local gateway's public key, stored encrypted in your local Nessa vault.
+- **End-to-end sealed:** Paired device traffic is end-to-end encrypted between your devices, and incoming webhooks are HPKE-sealed immediately at the edge to your Mac's local X25519 keypair (zero plaintext stored at rest; deleted upon delivery acknowledgement or TTL expiry).
+- **Per-account limits to prevent fraud and abuse:** Sign-in is asked on hosted endpoints solely to enforce sensible per-user limits on shared infrastructure. The free tier includes (per account):
+  - **10** active webhooks per gateway
+  - **1,000** incoming webhook events/day (**60** events/min burst per webhook)
+  - **256 KiB** max body and **8 KiB** max headers per webhook delivery
+  - **50 MiB/day** encrypted webhook egress
+  - **250** queued offline events (**10 MiB** max) retained for up to **48 hours** while your Mac is offline
+
 ## Useful commands
 
 | Command | What it does |

@@ -1882,6 +1882,34 @@
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "nessaCloud.status",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloud.signIn",
+      "params": "NessaCloudSignInParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloud.cancelSignIn",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloud.disconnect",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
     }
   ]
 }

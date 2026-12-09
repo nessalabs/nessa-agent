@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from "vitest"
+import {
+  NessaCloudErrorCode,
+  NessaCloudProvider,
+  NessaCloudSignInCause,
+  NessaCloudTier,
+  type NessaCloudApi,
+  type NessaCloudStatus,
+} from "@nessa/client"
+import {
+  NESSA_CLOUD_PROVIDERS,
+  accountLabel,
+  nessaCloudDetail,
+  nessaCloudErrorText,
+  nessaCloudGateway,
+  nessaCloudSignInFailureText,
+  tierLabel,
+} from "./nessa-cloud-gateway"
+
+describe("nessaCloudGateway and presentation mappings", () => {
+  it("forwards status, provider-scoped signIn, cancelSignIn, disconnect, and external open", async () => {
+    const disconnected: NessaCloudStatus = { state: "disconnected" }
+    const api: NessaCloudApi = {
+      status: vi.fn(async () => disconnected),
+      signIn: vi.fn(async () => disconnected),
+      cancelSignIn: vi.fn(async () => disconnected),
+      disconnect: vi.fn(async () => disconnected),
+    }
+    const open = vi.fn()
+    const gateway = nessaCloudGateway(async () => ({ nessaCloud: api }), open, 1500)
+
+    expect(gateway.pollMs).toBe(1500)
+    await gateway.read()
+    await gateway.signIn("apple")
+    await gateway.signIn()
+    await gateway.cancelSignIn()
+    await gateway.disconnect()
+    gateway.open("https://cloud.nessalabs.ai/desktop/enroll?state=1")
+
+    expect(api.status).toHaveBeenCalledTimes(1)
+    expect(api.signIn).toHaveBeenNthCalledWith(1, { provider: "apple" })
+    expect(api.signIn).toHaveBeenNthCalledWith(2, undefined)
+    expect(api.cancelSignIn).toHaveBeenCalledTimes(1)
+    expect(api.disconnect).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledWith("https://cloud.nessalabs.ai/desktop/enroll?state=1")
+  })
+
+  it("lists Google, Apple, GitHub, and email sign-in providers in order", () => {
+    expect(NESSA_CLOUD_PROVIDERS.map((entry) => entry.id)).toEqual([
+      NessaCloudProvider.Google,
+      NessaCloudProvider.Apple,
+      NessaCloudProvider.Github,
+      NessaCloudProvider.Email,
+    ])
+  })
+
+  it("formats connected account labels preferring username, then email, then userId", () => {
+    expect(
+      accountLabel({
+        userId: "user_1",
+        username: "octo",
+        email: "octo@example.com",
+        tier: NessaCloudTier.Pro,
+        expiresAt: 1_900_000_000,
+      }),
+    ).toBe("octo")
+    expect(
+      accountLabel({
+        userId: "user_1",
+        email: "octo@example.com",
+        tier: NessaCloudTier.Free,
+        expiresAt: 1_900_000_000,
+      }),
+    ).toBe("octo@example.com")
+    expect(
+      accountLabel({
+        userId: "user_1",
+        tier: NessaCloudTier.Max,
+        expiresAt: 1_900_000_000,
+      }),
+    ).toBe("user_1")
+    expect(tierLabel(NessaCloudTier.Custom)).toBe("Custom")
+  })
+
+  it("maps waiting, locked, connected, and failure states to clear sentences", () => {
+    const fallback = "Encrypted webhooks and hosted relay on your Nessa account."
+    expect(nessaCloudDetail(undefined, false, fallback)).toBe("Checking…")
+    expect(nessaCloudDetail(undefined, true, fallback)).toBe(fallback)
+    expect(nessaCloudDetail({ state: "locked" }, false, fallback)).toBe(
+      "Unlock Nessa to read or change this connection.",
+    )
+    expect(
+      nessaCloudDetail(
+        {
+          state: "disconnected",
+          signIn: {
+            state: "waiting",
+            url: "https://cloud.nessalabs.ai/desktop/enroll?state=abc",
+            provider: NessaCloudProvider.Google,
+          },
+        },
+        false,
+        fallback,
+      ),
+    ).toBe("Finish signing in with Google in your browser.")
+    expect(
+      nessaCloudDetail(
+        {
+          state: "connected",
+          account: {
+            userId: "user_1",
+            email: "dev@nessalabs.ai",
+            tier: NessaCloudTier.Pro,
+            expiresAt: 1_900_000_000,
+          },
+        },
+        false,
+        fallback,
+      ),
+    ).toBe("Connected as dev@nessalabs.ai · Pro")
+    expect(nessaCloudSignInFailureText(NessaCloudSignInCause.Denied)).toContain(
+      "cancelled",
+    )
+    expect(nessaCloudErrorText(NessaCloudErrorCode.VaultLocked, "Fallback")).toContain(
+      "Unlock Nessa",
+    )
+  })
+})

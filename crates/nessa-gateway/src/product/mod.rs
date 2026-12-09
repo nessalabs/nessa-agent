@@ -104,6 +104,7 @@ mod guest_dial;
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;
+mod nessa_cloud;
 mod org_attest;
 mod org_link;
 mod owners;

@@ -614,7 +614,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 284,
+          "maxItems": 288,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -19759,6 +19759,140 @@
           "description": "Present when more rows follow: pass it as cursor to read them. Absent on the last page."
         }
       }
+    },
+    "NessaCloudProvider": {
+      "type": "string",
+      "enum": ["google", "apple", "github", "email"],
+      "description": "The authentication provider hint chosen in the Nessa sign-in modal."
+    },
+    "NessaCloudTier": {
+      "type": "string",
+      "enum": ["free", "pro", "max", "custom"],
+      "description": "The Nessa Cloud account plan tier carried in the signed admission token."
+    },
+    "NessaCloudSignInParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/NessaCloudProvider",
+          "description": "Optional provider hint passed to cloud.nessalabs.ai/desktop/enroll."
+        }
+      },
+      "description": "Start a Nessa Cloud sign-in attempt on a local loopback callback."
+    },
+    "NessaCloudErrorCode": {
+      "type": "string",
+      "enum": [
+        "vault_locked",
+        "nessa_cloud_not_configured",
+        "invalid_request",
+        "nessa_cloud_storage_unavailable",
+        "nessa_cloud_audit_unavailable",
+        "nessa_cloud_callback_unavailable"
+      ],
+      "description": "Typed Nessa Cloud account management refusals. No code or diagnostic contains credential values."
+    },
+    "NessaCloudAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["userId", "tier", "expiresAt"],
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Stable Nessa Cloud user identifier from the signed admission token."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Optional Nessa Cloud handle."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320,
+          "x-utf8MaxBytes": 320,
+          "description": "Optional primary email address shown in Settings."
+        },
+        "tier": {
+          "$ref": "#/$defs/NessaCloudTier",
+          "description": "Plan tier from the signed admission token."
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Unix timestamp in seconds when the saved admission token expires."
+        }
+      },
+      "description": "Secret-free Nessa Cloud account summary."
+    },
+    "NessaCloudSignInCause": {
+      "type": "string",
+      "enum": [
+        "denied",
+        "expired",
+        "rejected",
+        "vault_locked",
+        "nessa_cloud_storage_unavailable",
+        "nessa_cloud_audit_unavailable"
+      ],
+      "description": "Why the last Nessa Cloud sign-in attempt ended without saving a connection."
+    },
+    "NessaCloudSignInState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["waiting", "failed"],
+          "description": "Waiting for the browser to return to the local callback, or failed on the last attempt."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "While waiting: the Nessa Cloud enrollment URL to open in the external browser."
+        },
+        "provider": {
+          "$ref": "#/$defs/NessaCloudProvider",
+          "description": "While waiting: the provider chosen in the Nessa sign-in modal, when one was selected."
+        },
+        "cause": {
+          "$ref": "#/$defs/NessaCloudSignInCause",
+          "description": "When failed: why the attempt ended without saving a connection."
+        }
+      },
+      "description": "State of the gateway's active or last-failed Nessa Cloud sign-in attempt."
+    },
+    "NessaCloudStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["locked", "disconnected", "connected"],
+          "description": "Locked when the vault is locked, disconnected when no Nessa Cloud account is saved, or connected."
+        },
+        "account": {
+          "$ref": "#/$defs/NessaCloudAccount",
+          "description": "Present when state is connected."
+        },
+        "signIn": {
+          "$ref": "#/$defs/NessaCloudSignInState",
+          "description": "Present when a sign-in is waiting for the browser or last ended in failure."
+        }
+      },
+      "description": "Secret-free Nessa Cloud account status."
     }
   }
 }

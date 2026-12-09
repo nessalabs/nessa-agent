@@ -747,4 +747,16 @@ export {
 } from "./generated/product.js"
 
 export { NessaBoatError } from "./presentation/boat-api.js"
+export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
+export { NessaCloudAccountError } from "./presentation/nessa-cloud-api.js"
+export {
+  NessaCloudErrorCode,
+  NessaCloudProvider,
+  NessaCloudSignInCause,
+  NessaCloudTier,
+  type NessaCloudAccount,
+  type NessaCloudSignInParams,
+  type NessaCloudSignInState,
+  type NessaCloudStatus,
+} from "./generated/product.js"
 export { conversationWorkspaceTimeoutMs } from "./application/agent-budgets.js"

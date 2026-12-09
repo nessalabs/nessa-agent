@@ -881,5 +881,9 @@
   "connector.revoke": { "readOnly": false, "destructive": true },
   "conversation.setProfile": { "readOnly": false, "destructive": false },
   "githubApp.read": { "readOnly": true, "destructive": false },
-  "githubApp.register": { "readOnly": false, "destructive": false }
+  "githubApp.register": { "readOnly": false, "destructive": false },
+  "nessaCloud.status": { "readOnly": true, "destructive": false },
+  "nessaCloud.signIn": { "readOnly": false, "destructive": false },
+  "nessaCloud.cancelSignIn": { "readOnly": false, "destructive": false },
+  "nessaCloud.disconnect": { "readOnly": false, "destructive": true }
 }

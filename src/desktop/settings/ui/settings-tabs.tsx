@@ -1,6 +1,7 @@
 import { Agent37Row } from "./agent37-row"
 import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
+import { NessaCloudRow } from "./nessa-cloud-row"
 import { TeamsTab } from "./teams-tab"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
@@ -352,6 +353,7 @@ function AccountsTab() {
   return (
     <>
       <Group>
+        <NessaCloudRow />
         <GithubRow />
         <VoiceKeyRow />
         <BoatRow onChange={changed} />
