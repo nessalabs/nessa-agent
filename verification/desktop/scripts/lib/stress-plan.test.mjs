@@ -70,9 +70,7 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("large"), knobs.large)
   assert.equal(count("park"), knobs.parks)
   assert.equal(count("close"), knobs.closes)
-  assert.equal(count("rename"), knobs.renames)
   assert.equal(count("handoff"), knobs.handoffs)
-  assert.equal(count("delete"), knobs.deletes)
   assert.equal(count("fresh"), knobs.fresh)
   assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
@@ -584,7 +582,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "composer",
     "control",
     "delegate",
-    "delete",
     "drift",
     "fail",
     "failedControl",
@@ -617,7 +614,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "projectChats",
     "projectPlace",
     "projectTabs",
-    "rename",
     "restart",
     "retryRow",
     "reviews",

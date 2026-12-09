@@ -1,0 +1,133 @@
+import { randomUUID } from "node:crypto"
+import type { PersonClient, World } from "../src/api.ts"
+import { gateway, mock, waitFor } from "../src/index.ts"
+import { connectPerson } from "../src/person.ts"
+import {
+  APPS_AUDIT,
+  auditRecords,
+  SESSION_JOURNAL,
+  type AuditRecord,
+} from "./records/audit.ts"
+
+export const AGENT = "claude"
+
+export async function audited(
+  world: World,
+  appId: string,
+  kind: string,
+  phase: string,
+): Promise<boolean> {
+  return (await world.records.read<AuditRecord>(APPS_AUDIT)).some(
+    ({ value }) => value.kind === kind && value.appId === appId && value.phase === phase,
+  )
+}
+
+export async function journaled(
+  world: World,
+  principalId: string,
+  event: string,
+): Promise<readonly AuditRecord[]> {
+  return (await world.records.read<AuditRecord>(SESSION_JOURNAL))
+    .map(({ value }) => value)
+    .filter(
+      (value) =>
+        value.kind === "session" &&
+        value.sessionKind === "app" &&
+        value.principalId === principalId &&
+        value.event === event,
+    )
+}
+
+export async function install(
+  owner: PersonClient,
+  appId: string,
+  capabilities: readonly string[],
+): Promise<{ readonly requestedCapabilities: readonly string[] }> {
+  const made = await owner.apps.starter(appId, "1.0.0")
+  const manifest = JSON.parse(Buffer.from(made.package.manifest, "base64").toString())
+  manifest.requestedCapabilities = capabilities
+  const pkg = {
+    ...made.package,
+    manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+  }
+  const review = await owner.apps.review(pkg)
+  await owner.apps.install(pkg, review.digest, randomUUID())
+  return review
+}
+
+export async function connectApp(
+  world: World,
+  credential: string,
+): Promise<PersonClient> {
+  const gateway = world.gateway
+  if (gateway === undefined) throw new Error("an app connects to the world's gateway")
+  return connectPerson(gateway, `app-${randomUUID()}`, credential)
+}
+
+export const FULL = ["send", "stop", "list", "read", "create"] as const
+
+export async function installedApp(
+  world: World,
+  owner: PersonClient,
+  appId: string,
+  capabilities: readonly string[] = FULL,
+): Promise<{
+  readonly app: PersonClient
+  readonly credential: string
+  readonly principal: string
+}> {
+  await install(owner, appId, capabilities)
+  const issued = await owner.apps.issueCredential(appId, randomUUID())
+  const app = await connectApp(world, issued.credential)
+  return { app, credential: issued.credential, principal: app.productSession.principalId }
+}
+
+export function appWorld() {
+  return {
+    gateway: gateway.local(),
+    agents: { [AGENT]: mock.claude() },
+    records: [auditRecords],
+  }
+}
+
+export const LONG_TURN = { steps: [{ do: "wait-cancel" }] }
+
+function promptTexts(frame: unknown): readonly string[] {
+  const prompt = (frame as { params?: { prompt?: unknown } }).params?.prompt
+  return Array.isArray(prompt)
+    ? prompt.flatMap((block: { type?: unknown; text?: unknown }) =>
+        block.type === "text" && typeof block.text === "string" ? [block.text] : [],
+      )
+    : []
+}
+
+export async function startLongTurn(
+  world: World,
+  client: PersonClient,
+  conversationId: string,
+  text: string,
+  abort: AbortSignal,
+): Promise<void> {
+  const agent = world.agent(AGENT)
+  const from = (await agent.frames()).length
+  await agent.queueTurn(LONG_TURN)
+  await client.conversation.submit(client.conversation.prepare(conversationId, text))
+  await waitFor(
+    () => agent.frames(),
+    (frames) =>
+      frames
+        .slice(from)
+        .some(
+          ({ direction, frame }) =>
+            direction === "received" &&
+            (frame as { method?: unknown }).method === "session/prompt" &&
+            promptTexts(frame).includes(text),
+        ),
+    abort,
+    `the mock agent to take the long turn ${JSON.stringify(text)}`,
+  )
+}
+
+export async function activity(owner: PersonClient, appId: string) {
+  return (await owner.apps.installed()).find((each) => each.appId === appId)
+}

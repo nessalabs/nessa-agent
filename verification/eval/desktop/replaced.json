@@ -75,6 +75,71 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/appCredentials.mjs",
+      "cases": [
+        {
+          "rule": "APPCRED-001",
+          "scenario": "exact-capabilities",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPCRED-002",
+          "scenario": "owners-chats-refused",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPCRED-002",
+          "scenario": "own-chat-in-auto",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPCRED-002",
+          "scenario": "apps-isolated",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPCRED-003",
+          "scenario": "outside-capabilities-forbidden",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPCRED-004",
+          "scenario": "stop-ends-runs",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPCRED-004",
+          "scenario": "revoke-stops-runs",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPCRED-004",
+          "scenario": "uninstall-erases",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/delete.mjs",
+      "cases": [
+        {
+          "rule": "CHATROW-001",
+          "scenario": "delete-asked-once",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/rename.mjs",
+      "cases": [
+        {
+          "rule": "CHATROW-002",
+          "scenario": "rename-kept",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
