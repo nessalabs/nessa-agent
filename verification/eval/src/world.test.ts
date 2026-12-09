@@ -314,6 +314,13 @@ describe("eval world", { skip: worldless }, () => {
     )
     await assert.rejects(
       startWorld(
+        { needs: ["world.local", "world.window.host"], gateway: variant([], disposed) },
+        withLocal,
+      ),
+      /a desktop host is a window's/,
+    )
+    await assert.rejects(
+      startWorld(
         {
           needs: [],
           gateway: variant([], disposed),

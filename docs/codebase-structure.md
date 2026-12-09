@@ -288,7 +288,8 @@ against a private scripted gateway.
   `src/conversation/model/history.ts` — how the window fits the side columns, failures, retention,
   session groups, the new-session lifecycle, and what a pane shows —
   `pane-item.ts`, a session or a widget, with the one codec to split panes'
-  opaque key), `application/` (the
+  opaque key, and `last-record.ts`, the newest record of an id, which decides
+  whether a pane shows a session or a new session's home), `application/` (the
   `WorkspaceSource` port and pure use cases over the workspace's state, including
   each chat's right-panel tabs in `usecases/chat-panel.ts`),
   `adapters/` (the Redux slice, commands — one list in `store/commands.ts`,

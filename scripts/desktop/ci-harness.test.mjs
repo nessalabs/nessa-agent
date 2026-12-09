@@ -170,10 +170,10 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 6)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 7)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    6,
+    7,
     "a cold measurement skips the cache and nothing else",
   )
   assert.equal(
@@ -661,7 +661,7 @@ test("apt installs and every CI job are bounded", () => {
       workflows: 10,
       changes: 10,
       "gateway-contract": 45,
-      frontend: 30,
+      frontend: 60,
       "conversation-stress": 160,
       "conversation-checks": 110,
       "linux-desktop": 120,

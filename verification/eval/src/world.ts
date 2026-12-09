@@ -239,6 +239,13 @@ export function checkDeclaration(options: WorldOptions): void {
     )
   if (!gateway && impliedNeeds(options).some((need) => need.startsWith("world.window.")))
     throw new Error("a window opens on a gateway, and the world starts none")
+  if (
+    options.needs.includes("world.window.host") &&
+    !WINDOW_ENGINES.some((engine) => options.needs.includes(`world.window.${engine}`))
+  )
+    throw new Error(
+      'a desktop host is a window\'s: declare needs: ["world.window.chromium"] (or webkit) beside "world.window.host"',
+    )
   if (Object.keys(options.agents ?? {}).length > 0 && !gateway)
     throw new Error("agents run on a gateway, and the world starts none")
   checkAgents(options.agents ?? {})
@@ -376,6 +383,7 @@ export async function startWorld(
     specs,
     windows: opened,
     engines,
+    host: needs.includes("world.window.host"),
     loginLink: async () => {
       const gateway = prepared?.gateway
       if (gateway === undefined) throw new NotReachedError(["world.local"])
