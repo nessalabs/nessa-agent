@@ -86,6 +86,7 @@ export default story(
         "mid-turn failure to settle",
       )
       assert.equal(failTurn.status, "failed")
+      assert.ok(replyText(failTurn).includes("Spoke before failure."))
       const failedRow = pane.locator("[data-message-failed]").first()
       await waitFor(
         async () =>
@@ -101,14 +102,17 @@ export default story(
                   (await failedRow
                     .getAttribute("title", { timeout: 1_000 })
                     .catch(() => "")) ?? "",
+                paneText:
+                  (await pane.textContent({ timeout: 1_000 }).catch(() => "")) ?? "",
               }
             : null,
         (seen) =>
           seen !== null &&
           seen.word.includes("Failed") &&
-          seen.title.includes("Mid-turn harness error"),
+          seen.title.includes("Mid-turn harness error") &&
+          seen.paneText.includes("Spoke before failure."),
         abort,
-        "mid-turn failure row to show Failed and diagnostic",
+        "mid-turn failure row to show Failed, diagnostic, and partial text",
       )
 
       const { conversationId: cancelId } = await seedConversation(
@@ -149,15 +153,23 @@ export default story(
         "stopped turn to settle as cancelled",
       )
       assert.equal(cancelTurn.status, "cancelled")
+      assert.ok(replyText(cancelTurn).includes("Waiting to be stopped."))
       const cancelled = pane.locator('[data-turn-terminal="cancelled"]').first()
       await waitFor(
         async () =>
           (await cancelled.count()) > 0
-            ? await cancelled.isVisible().catch(() => false)
-            : false,
-        (visible) => visible,
+            ? {
+                visible: await cancelled.isVisible().catch(() => false),
+                paneText:
+                  (await pane.textContent({ timeout: 1_000 }).catch(() => "")) ?? "",
+              }
+            : null,
+        (seen) =>
+          seen !== null &&
+          seen.visible &&
+          seen.paneText.includes("Waiting to be stopped."),
         abort,
-        "cancelled turn terminal row to appear",
+        "cancelled turn terminal row and partial text to remain visible",
       )
       assert.deepEqual(window.errors(), [])
     } finally {

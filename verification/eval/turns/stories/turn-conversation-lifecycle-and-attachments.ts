@@ -97,6 +97,7 @@ export default story(
     assert.equal(turn.status, "completed")
     assert.equal(view.permissions.length, 0)
     assert.ok(replyText(turn).includes("Attachment accepted:"))
+    assert.ok(replyText(turn).includes(`image/png ${TINY_PNG.length} bytes`))
     assert.equal(turn.attachments.length, 1)
 
     await world.server.restart()
