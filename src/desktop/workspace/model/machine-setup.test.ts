@@ -63,6 +63,9 @@ describe("why a message did not go, in two or three words", () => {
     expect(unsentLabel("unavailable", "environment_unreachable", false)).toBe(
       "Machine unreachable",
     )
+    expect(unsentLabel("not-supported", "model_account_missing", false)).toBe(
+      "No model key",
+    )
     expect(unsentLabel("unavailable", "steering_unconfirmed", false)).toBe(
       "May not have reached the agent",
     )

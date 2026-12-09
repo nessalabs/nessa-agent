@@ -12,12 +12,15 @@ import {
   personRefusal,
   type ChannelApi,
   type GroupApi,
+  type ModelAccountApi,
   type PeopleApi,
   type TeamApi,
 } from "@nessa/client"
 import {
   sendTeamChange,
   type InviteSent,
+  type KeyChange,
+  type ModelKeys,
   type Invited,
   type ProfileDraft,
   type Team,
@@ -32,6 +35,7 @@ export interface TeamsClient {
   readonly people: PeopleApi
   readonly channels: Partial<Pick<ChannelApi, "ownerPeople">>
   readonly team?: TeamApi
+  readonly modelAccounts?: ModelAccountApi
 }
 
 /** The teams at one registry revision, the root first. */
@@ -55,9 +59,18 @@ export interface TeamsGateway {
   removeProfile(revision: number, profileId: string): Promise<number>
   invited(): Promise<Invited>
   sendInvite(sent: InviteSent): Promise<void>
+  /** A team's model keys; for a team that is not the organization, the organization's too. */
+  modelKeys(teamId: string, rootId: string): Promise<ModelKeys>
+  changeKey(revision: number, teamId: string, change: KeyChange): Promise<number>
 }
 
 const INVITE_PAGES = 16
+
+async function modelAccountApi(connected: () => Promise<TeamsClient>) {
+  const { modelAccounts } = await connected()
+  if (!modelAccounts) throw new Error("This gateway has no model accounts")
+  return modelAccounts
+}
 
 async function teamApi(connected: () => Promise<TeamsClient>) {
   const { team } = await connected()
@@ -67,8 +80,10 @@ async function teamApi(connected: () => Promise<TeamsClient>) {
 
 export function teamsGateway({
   connected,
+  newId,
 }: {
   connected: () => Promise<TeamsClient>
+  newId: () => string
 }): TeamsGateway {
   return {
     async list() {
@@ -193,6 +208,33 @@ export function teamsGateway({
       if (sent.kind === "withdraw") return people.withdrawInvite(sent.id)
       const { email, role, name } = sent.invite
       await people.invite(email, role, name)
+    },
+    async modelKeys(teamId, rootId) {
+      const accounts = await modelAccountApi(connected)
+      const [team, root] = await Promise.all([
+        accounts.get(teamId),
+        teamId === rootId ? undefined : accounts.get(rootId),
+      ])
+      return {
+        revision: team.revision,
+        keys: team.keys,
+        ...(root ? { organizationKeys: root.keys } : {}),
+      }
+    },
+    async changeKey(revision, teamId, change) {
+      const accounts = await modelAccountApi(connected)
+      const requestId = newId()
+      const saved =
+        change.kind === "set"
+          ? await accounts.setKey(
+              requestId,
+              revision,
+              teamId,
+              change.provider,
+              change.key,
+            )
+          : await accounts.clearKey(requestId, revision, teamId, change.provider)
+      return saved.revision
     },
   }
 }

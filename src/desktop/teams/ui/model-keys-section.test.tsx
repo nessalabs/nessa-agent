@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { modelAccountRefusal, NessaRpcError } from "@nessa/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { KeyChange, ModelKeys } from "../model/model-keys"
+import { ModelKeysSection } from "./model-keys-section"
+
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  document.body.innerHTML = ""
+})
+
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await act(async () => Promise.resolve())
+}
+
+function shown(value: ModelKeys, onChange: (change: KeyChange) => Promise<void>) {
+  act(() =>
+    root.render(
+      <ModelKeysSection
+        keys={{ kind: "read", value }}
+        refusalCode={(error) => modelAccountRefusal(error)}
+        onChange={onChange}
+      />,
+    ),
+  )
+}
+
+const typeKey = (value: string) => {
+  const field = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Anthropic API key"]',
+  )
+  if (!field) throw new Error("no key field")
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(field, value)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+const press = (label: string) => {
+  const button = [...document.querySelectorAll("button")].find(
+    (each) => each.textContent === label || each.getAttribute("aria-label") === label,
+  )
+  if (!button) throw new Error(`no ${label} button`)
+  act(() => button.click())
+}
+
+const holders = () =>
+  [...host.querySelectorAll("[data-model-key]")].map((row) => [
+    row.getAttribute("data-model-key"),
+    row.querySelector(".teams-row-side > span")?.textContent,
+  ])
+
+describe("model keys section", () => {
+  it("shows each provider with who pays for its chats", () => {
+    shown({ revision: 1, keys: ["openai"], organizationKeys: ["anthropic"] }, vi.fn())
+    expect(holders()).toEqual([
+      ["anthropic", "Organization’s key"],
+      ["openai", "Key added"],
+    ])
+    shown({ revision: 1, keys: [] }, vi.fn())
+    expect(holders()).toEqual([
+      ["anthropic", "No key"],
+      ["openai", "No key"],
+    ])
+  })
+
+  it("adds a key from its sheet and closes it once saved", async () => {
+    const onChange = vi.fn((_: KeyChange) => Promise.resolve())
+    shown({ revision: 1, keys: [] }, onChange)
+    press("Add the Anthropic key")
+    typeKey(" sk-ant-one ")
+    press("Save")
+    await flush()
+    expect(onChange.mock.calls).toEqual([
+      [{ kind: "set", provider: "anthropic", key: "sk-ant-one" }],
+    ])
+    expect(document.querySelector("[data-model-key-sheet]")).toBeNull()
+  })
+
+  it("keeps the sheet open and says the provider refused the key", async () => {
+    const onChange = vi.fn(() =>
+      Promise.reject(new NessaRpcError("model_key_rejected", "no")),
+    )
+    shown({ revision: 1, keys: [] }, onChange)
+    press("Add the Anthropic key")
+    typeKey("sk-ant-bad")
+    press("Save")
+    await flush()
+    expect(
+      document.querySelector("[data-model-key-sheet] .teams-refusal")?.textContent,
+    ).toBe("Anthropic didn’t accept that key.")
+  })
+
+  it("removes a key the team holds", async () => {
+    const onChange = vi.fn((_: KeyChange) => Promise.resolve())
+    shown({ revision: 1, keys: ["anthropic"] }, onChange)
+    press("Remove the Anthropic key")
+    await flush()
+    expect(onChange.mock.calls).toEqual([[{ kind: "clear", provider: "anthropic" }]])
+  })
+})

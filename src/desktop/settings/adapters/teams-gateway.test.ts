@@ -14,7 +14,7 @@ const invite = (at: number): PersonInvite => ({
 
 function gatewayWith(people: Partial<TeamsClient["people"]>) {
   const client = { people } as unknown as TeamsClient
-  return teamsGateway({ connected: () => Promise.resolve(client) })
+  return teamsGateway({ connected: () => Promise.resolve(client), newId: () => "req-1" })
 }
 
 describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Settings reads them", () => {

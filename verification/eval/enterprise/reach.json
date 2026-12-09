@@ -23,6 +23,7 @@
     "src/desktop/settings/ui/use-settings-surface.ts",
     "src/desktop/settings/ui/teams-context.tsx",
     "src/desktop/settings/ui/teams-tab.tsx",
+    "src/desktop/settings/adapters/teams-gateway.ts",
     "src/desktop/settings/adapters/usage-gateway.ts",
     "src/desktop/shares/**",
     "src/desktop/org-link/**",

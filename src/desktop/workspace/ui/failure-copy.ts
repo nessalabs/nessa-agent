@@ -92,6 +92,8 @@ export function unsentLabel(
       return "Not signed in"
     case "environment_not_configured":
       return "Boat not connected"
+    case "model_account_missing":
+      return "No model key"
   }
   if (setupFailed) return "Container didn’t start"
   switch (code) {

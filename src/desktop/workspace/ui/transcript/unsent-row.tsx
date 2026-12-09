@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { useClipboardWrite } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
+import { openSettings } from "../../../settings"
+import { useFeature } from "../../../app-mode"
 import { discardUnsent, resendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { entry } from "../../application/workspace-state"
@@ -33,6 +35,7 @@ export function UnsentRow({
         (each) => each.role === "user" && each.delivery === undefined,
       ) ?? false,
   )
+  const teams = useFeature("teams")
   const [copied, setCopied] = useState<"done" | "failed" | null>(null)
   if (message.delivery?.state !== "failed") return null
   const { reason, diagnostic } = message.delivery
@@ -47,6 +50,16 @@ export function UnsentRow({
   return (
     <div className="workspace-unsent" role="status" data-unsent="">
       <span className="workspace-unsent-why">{label}</span>
+      {teams && diagnostic?.code === "model_account_missing" ? (
+        <button
+          type="button"
+          className="workspace-unsent-action"
+          data-unsent-model-keys=""
+          onClick={() => openSettings("teams")}
+        >
+          Add a key
+        </button>
+      ) : null}
       {resendable(diagnostic?.code) ? (
         <button
           type="button"

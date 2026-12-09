@@ -2,6 +2,7 @@ import { NessaRpcError, type GroupErrorCode, type PersonErrorCode } from "@nessa
 import type { InviteRefusal } from "../model/team-invites"
 import type { TeamRefusal } from "../model/team-page"
 import type { ProfileRefusal } from "../model/team-profiles"
+import { providerNames, type KeyRefusal } from "../model/model-keys"
 
 const retry = "That didn't go through. Try again."
 
@@ -84,4 +85,24 @@ export function profileRefusalText({ code, change }: ProfileRefusal): string {
   return code !== undefined && Object.hasOwn(profileTexts, code)
     ? (profileTexts[code] ?? retry)
     : retry
+}
+
+export function keyRefusalText({ code, change, provider }: KeyRefusal): string {
+  const name = providerNames[provider]
+  switch (code) {
+    case "model_key_rejected":
+      return `${name} didn’t accept that key.`
+    case "model_provider_unanswered":
+      return `${name} didn’t answer. Try again.`
+    case "revision_conflict":
+      return "Keys changed just now. Try again."
+    case "group_not_found":
+      return texts.group_not_found
+    case "invalid_request":
+      return change === "set" ? "That isn’t a key." : retry
+    case "forbidden":
+      return "Only an admin of this organization manages model keys."
+    default:
+      return retry
+  }
 }

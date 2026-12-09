@@ -7,6 +7,7 @@
  */
 import { useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import {
+  ModelKeysSection,
   MoveOwnerDialog,
   ProfilesSection,
   ReadFailure,
@@ -19,6 +20,7 @@ import {
   useInvites,
   useTeamRead,
   type InviteSent,
+  type KeyChange,
   type OwnedWork,
   type OwnerChoice,
   type PeopleList,
@@ -34,12 +36,16 @@ import {
 } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
-import { groupRefusal } from "@nessa/client"
+import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
 import { LimitsContext, TeamsContext } from "./teams-context"
 import type { TeamsGateway } from "../adapters/teams-gateway"
+
+const keyRefusalCode = (error: unknown): string | undefined =>
+  modelAccountRefusal(error) ??
+  (error instanceof NessaRpcError && error.code === "forbidden" ? "forbidden" : undefined)
 
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"
@@ -140,6 +146,31 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     },
     [gateway, open, profilesRevision, rereadProfiles],
   )
+  const [modelKeys, rereadModelKeys] = useTeamRead(
+    useCallback(
+      () =>
+        open && rootId
+          ? gateway.modelKeys(open.id, rootId)
+          : Promise.resolve({ revision: 0, keys: [] }),
+      [gateway, open, rootId],
+    ),
+    open && rootId ? `${open.id}:${rootId}` : "",
+  )
+  const changeKey = useCallback(
+    async (change: KeyChange) => {
+      if (!open || modelKeys.kind !== "read") return
+      try {
+        await gateway.changeKey(modelKeys.value.revision, open.id, change)
+      } finally {
+        rereadModelKeys()
+      }
+    },
+    [gateway, open, modelKeys, rereadModelKeys],
+  )
+  const keysForbidden =
+    modelKeys.kind === "failed" &&
+    modelKeys.error instanceof NessaRpcError &&
+    modelKeys.error.code === "forbidden"
   const atRoot = open !== undefined && open.id === rootId
   const limits = useContext(LimitsContext)
   const limitNameOf = useCallback(
@@ -184,6 +215,17 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         owned={owned.get(team.id) ?? []}
         startRenaming={open.made}
         profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
+        {...(keysForbidden
+          ? {}
+          : {
+              modelKeys: (
+                <ModelKeysSection
+                  keys={modelKeys}
+                  refusalCode={keyRefusalCode}
+                  onChange={changeKey}
+                />
+              ),
+            })}
         {...(invites ? { inviteAction: invites.action, invites: invites.section } : {})}
         {...(limitsShown
           ? {
