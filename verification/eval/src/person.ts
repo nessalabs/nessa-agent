@@ -144,7 +144,7 @@ export type PeopleOptions = {
   readonly specs: Readonly<Record<string, PersonSpec>>
   readonly windows: Windows
   readonly engines: readonly WindowEngine[]
-  readonly host: boolean
+  readonly host?: boolean
   readonly loginLink: () => Promise<string>
   readonly timer: Timer
 }
