@@ -1,44 +1,42 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { repoRoot } from "../src/capabilities.ts"
-import { freePort } from "../src/gateway-env.ts"
 import { systemProcesses } from "../src/process.ts"
 import { waitFor } from "../src/wait.ts"
 
-const HEALTH_TIMEOUT_MS = 15_000
+const START_TIMEOUT_MS = 15_000
 const STOP_TIMEOUT_MS = 5_000
 
-const FAKE_TEMPLATE = JSON.stringify({
-  AWSTemplateFormatVersion: "2010-09-09",
-  Description: "Nessa team gateway (eval fixture)",
-  Parameters: {
-    GatewayDomain: { Type: "String" },
-    FirstAdminEmail: { Type: "String" },
-  },
-  Resources: {
-    Vpc: { Type: "AWS::EC2::VPC" },
-    Database: { Type: "AWS::RDS::DBInstance" },
-    Bucket: { Type: "AWS::S3::Bucket" },
-    UserPool: { Type: "AWS::Cognito::UserPool" },
-    Gateway: { Type: "AWS::EC2::Instance" },
-  },
-  Outputs: {
-    GatewayUrl: { Value: "https://nessa.eval.example" },
-    LoadBalancerDns: { Value: "nessa-eval.elb.amazonaws.com" },
-    DatabaseEndpoint: { Value: "nessa-eval.rds.amazonaws.com" },
-  },
-})
+export const AWS_PROFILE = "eval-team"
+export const AWS_RELEASE = "9.9.9"
+export const AWS_ZONE = { id: "ZSTRESS0001", name: "stress.example.com" } as const
+export const AWS_PUBLIC_ADDRESS = "203.0.113.10"
+
+export type FakeAwsStack = {
+  readonly name: string
+  readonly status: string
+  readonly protected?: boolean
+  readonly tags?: Readonly<Record<string, string>>
+  readonly parameters?: Readonly<Record<string, string>>
+}
+
+export type FakeAwsState = {
+  readonly executions: number
+  readonly plans: number
+  readonly planned?: Readonly<Record<string, string>>
+  readonly stacks: readonly FakeAwsStack[]
+}
 
 export type FakeAwsAccount = {
-  readonly url: string
   readonly endpoint: string
   readonly region: string
   readonly profile: string
-  readonly account: string
   environment(): Record<string, string>
-  state(): Promise<Record<string, unknown>>
-  failNext(calls: number, message?: string): Promise<void>
+  state(): Promise<FakeAwsState>
+  settle(outcome: "done" | "undone"): Promise<boolean>
+  reset(): Promise<void>
+  point(name: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -48,98 +46,125 @@ export async function startFakeAwsAccount(abort: AbortSignal): Promise<FakeAwsAc
     join(repoRoot, "target/debug/nessa-fake-cloudformation")
   if (!existsSync(binary))
     throw new Error(
-      `build the CloudFormation stand-in first (cargo build -p nessa-aws --bin nessa-fake-cloudformation): ${binary}`,
+      `build nessa-fake-cloudformation first (cargo build -p nessa-aws-setup --features fake --bins): ${binary}`,
     )
 
   const directory = mkdtempSync(join(tmpdir(), "nessa-eval-aws-"))
   const processes = systemProcesses()
-  let childPid: number | undefined
-  let childExited: Promise<unknown> | undefined
+  const child = processes.spawn({
+    command: binary,
+    args: [
+      "--host-image",
+      "ami-0123456789abcdef0",
+      "--zone",
+      `${AWS_ZONE.id}=${AWS_ZONE.name}`,
+    ],
+    env: { PATH: process.env.PATH ?? "" },
+    tag: "eval-aws-account",
+    holdStdin: true,
+  })
 
   const stopChild = async () => {
-    if (childPid === undefined || childPid <= 0) return
-    processes.signalGroup(childPid, "SIGTERM")
-    await Promise.race([
-      childExited,
-      new Promise<void>((resolve) => setTimeout(resolve, STOP_TIMEOUT_MS)),
-    ])
-    processes.signalGroup(childPid, "SIGKILL")
-    await childExited
+    if (child.pid <= 0 || child.exitStatus() !== undefined) return
+    processes.signalGroup(child.pid, "SIGTERM")
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        child.exited,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, STOP_TIMEOUT_MS)
+        }),
+      ])
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+    }
+    if (child.exitStatus() === undefined) {
+      processes.signalGroup(child.pid, "SIGKILL")
+      await child.exited
+    }
   }
 
   try {
-    const port = await freePort()
-    const url = `http://127.0.0.1:${port}`
-    const region = "us-east-1"
-    const profile = "eval"
-    const account = "111122223333"
-
-    const configFile = join(directory, "config")
-    const credentialsFile = join(directory, "credentials")
-    const templateFile = join(directory, "template.json")
-    writeFileSync(
-      configFile,
-      `[profile ${profile}]\nregion = ${region}\n[profile bare]\n`,
-      "utf8",
-    )
-    writeFileSync(
-      credentialsFile,
-      `[${profile}]\naws_access_key_id = AKIAEVALFAKEKEY00001\naws_secret_access_key = eval-fake-aws-secret-key\n`,
-      "utf8",
-    )
-    writeFileSync(templateFile, FAKE_TEMPLATE, "utf8")
-
-    const child = processes.spawn({
-      command: binary,
-      args: ["--listen", `127.0.0.1:${port}`, "--account", account],
-      env: { PATH: process.env.PATH ?? "" },
-      tag: `eval-aws-account-${port}`,
-    })
-    childPid = child.pid
-    childExited = child.exited
-
-    await waitFor(
+    const started = await waitFor(
       async () => {
         if (child.exitStatus() !== undefined)
-          throw new Error(`fake CloudFormation exited early:\n${child.output()}`)
+          throw new Error(`nessa-fake-cloudformation exited early:\n${child.output()}`)
+        const line = child.output().split("\n")[0]?.trim() ?? ""
+        if (!line.startsWith("{") || !line.endsWith("}")) return null
         try {
-          const response = await fetch(`${url}/_fake/state`)
-          return response.ok
+          return JSON.parse(line) as {
+            readonly endpoint: string
+            readonly region: string
+            readonly accessKey: string
+            readonly secretKey: string
+          }
         } catch {
-          return false
+          return null
         }
       },
-      (ready) => ready,
-      AbortSignal.any([abort, AbortSignal.timeout(HEALTH_TIMEOUT_MS)]),
-      "fake CloudFormation server to listen",
+      (parsed) => parsed !== null,
+      AbortSignal.any([abort, AbortSignal.timeout(START_TIMEOUT_MS)]),
+      "nessa-fake-cloudformation to print its endpoint",
+    )
+    if (!started) throw new Error("nessa-fake-cloudformation printed no endpoint")
+
+    const home = join(directory, "aws")
+    mkdirSync(home, { recursive: true })
+    const config = join(home, "config")
+    const credentials = join(home, "credentials")
+    const standIn = join(home, "stand-in.json")
+    writeFileSync(
+      config,
+      `[profile ${AWS_PROFILE}]\nregion = ${started.region}\n\n[profile no-region]\n`,
+      "utf8",
+    )
+    writeFileSync(
+      credentials,
+      [AWS_PROFILE, "no-region"]
+        .map(
+          (name) =>
+            `[${name}]\naws_access_key_id = ${started.accessKey}\naws_secret_access_key = ${started.secretKey}\n`,
+        )
+        .join("\n"),
+      { mode: 0o600 },
+    )
+    writeFileSync(
+      standIn,
+      JSON.stringify({
+        endpoint: started.endpoint,
+        version: AWS_RELEASE,
+        bundleUrl: "https://example.invalid/nessa-host.tar.zst",
+        bundleSha256: "ab".repeat(32),
+      }),
+      "utf8",
     )
 
+    const control = async (path: string, body?: string) => {
+      const response = await fetch(`${started.endpoint}/__fake/${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        body,
+      })
+      if (!response.ok)
+        throw new Error(`fake CloudFormation answered ${response.status} to ${path}`)
+      return response.text()
+    }
+
     return {
-      url,
-      endpoint: url,
-      region,
-      profile,
-      account,
+      endpoint: started.endpoint,
+      region: started.region,
+      profile: AWS_PROFILE,
       environment: () => ({
-        AWS_CONFIG_FILE: configFile,
-        AWS_SHARED_CREDENTIALS_FILE: credentialsFile,
-        NESSA_AWS_ENDPOINT: url,
-        NESSA_AWS_TEMPLATE: templateFile,
+        NESSA_AWS_STAND_IN: standIn,
+        AWS_CONFIG_FILE: config,
+        AWS_SHARED_CREDENTIALS_FILE: credentials,
       }),
-      async state() {
-        const response = await fetch(`${url}/_fake/state`)
-        if (!response.ok)
-          throw new Error(`fake CloudFormation state answered ${response.status}`)
-        return (await response.json()) as Record<string, unknown>
+      state: async () => JSON.parse(await control("state")) as FakeAwsState,
+      settle: async (outcome) => (await control("settle", outcome)) === "true",
+      reset: async () => {
+        await control("reset", "")
       },
-      async failNext(calls: number, message?: string) {
-        const response = await fetch(`${url}/_fake/fail`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ calls, ...(message ? { message } : {}) }),
-        })
-        if (!response.ok)
-          throw new Error(`fake CloudFormation fail answered ${response.status}`)
+      point: async (name) => {
+        await control("point", name)
       },
       async close() {
         try {

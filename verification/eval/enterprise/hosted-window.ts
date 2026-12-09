@@ -87,16 +87,30 @@ export async function signInHostedSession(
   return session
 }
 
-export async function openDevicesView(page: Page): Promise<void> {
-  await page.keyboard.press("Escape").catch(() => {})
-  const nav = page.locator(".workspace-sidebar nav")
-  await nav.getByText("Devices", { exact: true }).first().click({ timeout: 10_000 })
+export async function openDevicesView(page: Page, abort: AbortSignal): Promise<void> {
+  if ((await page.locator("#settings-panel").count()) > 0)
+    await closeSettings(page, abort).catch(() => {})
+  const sidebar = await page.evaluate(
+    () =>
+      (document.querySelector("[data-workspace]") as HTMLElement | null)?.dataset.sidebar,
+  )
+  if (sidebar !== "open") await page.keyboard.press("ControlOrMeta+KeyB")
+  const mark = page.locator(".sidebar-view-toggle").first()
+  if ((await mark.count()) > 0 && (await mark.getAttribute("data-view")) !== "places")
+    await mark.click()
+  await page.locator(".sidebar-place", { hasText: "Devices" }).click()
+  await page.locator('[data-cover="place-view"]').waitFor({ timeout: 5_000 })
+  await page.locator('[data-devices-action="add"]').waitFor({ timeout: 15_000 })
 }
 
 export async function showTasksView(page: Page): Promise<void> {
-  await page.keyboard.press("Escape").catch(() => {})
-  const nav = page.locator(".workspace-sidebar nav")
-  await nav.getByText("Conversations", { exact: true }).first().click({ timeout: 10_000 })
+  const mark = page.locator(".sidebar-view-toggle").first()
+  if ((await mark.count()) > 0 && (await mark.getAttribute("data-view")) === "places") {
+    await mark.click()
+    await page
+      .locator('[data-cover="place-view"]')
+      .waitFor({ state: "detached", timeout: 5_000 })
+  }
 }
 
 type HeldLoopback = {
@@ -108,6 +122,15 @@ type HeldLoopback = {
 
 const loopbacks = new Map<number, HeldLoopback>()
 const installedPages = new WeakSet<Page>()
+
+function closeAllLoopbacks(): void {
+  for (const [port, held] of loopbacks) {
+    loopbacks.delete(port)
+    held.reject("aborted")
+    held.server.closeAllConnections()
+    held.server.close()
+  }
+}
 
 async function hostedSignInHost(
   command: string,
@@ -181,110 +204,114 @@ export async function desktopSignInToOrg(
   await waitForDirectorySync(idp, realTimer())
   idp.signInAs(user)
 
-  await openDevicesView(page)
-  await page.locator('[data-devices-action="add"]').click({ timeout: 15_000 })
-  await page.locator('[data-devices-kind="organization"]').waitFor({ timeout: 15_000 })
-  await page.locator('[data-devices-kind="organization"]').click()
-  await page.locator('[data-devices-organization="address"]').fill(gatewayUrl)
-  await page.getByRole("button", { name: "Continue", exact: true }).click()
-
-  const signIn = page.locator('[data-devices-organization="sign-in"]')
-  await signIn.waitFor({ timeout: 15_000 })
-  const label = (await signIn.textContent()) ?? ""
-  assert.ok(
-    label.includes(new URL(idp.issuer).host),
-    `organization sign-in names ${label}`,
-  )
-
-  await page.evaluate((base) => {
-    const win = window as unknown as {
-      __hostedHanded: string | null
-      __hostedClick: typeof HTMLAnchorElement.prototype.click
-    }
-    win.__hostedHanded = null
-    win.__hostedClick = HTMLAnchorElement.prototype.click
-    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-      if (this.href.startsWith(base)) win.__hostedHanded = this.href
-      else win.__hostedClick.call(this)
-    }
-  }, idp.issuer)
-
-  let address: string
   try {
-    await signIn.click()
-    const found = await waitFor(
-      async () =>
-        page.evaluate(
-          () => (window as unknown as { __hostedHanded: string | null }).__hostedHanded,
-        ),
-      (value) => typeof value === "string" && value.length > 0,
-      AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-      "organization sign-in to open browser URL",
+    await openDevicesView(page, abort)
+    await page.locator('[data-devices-action="add"]').click({ timeout: 15_000 })
+    await page.locator('[data-devices-add="organization"]').waitFor({ timeout: 15_000 })
+    await page.locator('[data-devices-add="organization"]').click()
+    await page.locator("[data-organization-address]").fill(gatewayUrl)
+    await page.getByRole("button", { name: "Continue", exact: true }).click()
+
+    const signIn = page.locator('[data-organization-action="sign-in"]')
+    await signIn.waitFor({ timeout: 15_000 })
+    const label = (await signIn.textContent()) ?? ""
+    assert.ok(
+      label.includes(new URL(idp.issuer).host),
+      `organization sign-in names ${label}`,
     )
-    assert.ok(found, "organization sign-in handed an authorize URL")
-    address = found
-  } finally {
-    await page
-      .evaluate(() => {
-        const win = window as unknown as {
-          __hostedClick?: typeof HTMLAnchorElement.prototype.click
-        }
-        if (win.__hostedClick) HTMLAnchorElement.prototype.click = win.__hostedClick
-      })
-      .catch(() => {})
-  }
 
-  const returnPage = await page.context().newPage()
-  try {
-    await returnPage.goto(address, { waitUntil: "domcontentloaded" }).catch(() => {})
-    await returnPage.waitForLoadState("domcontentloaded").catch(() => {})
+    await page.evaluate((base) => {
+      const win = window as unknown as {
+        __hostedHanded: string | null
+        __hostedClick: typeof HTMLAnchorElement.prototype.click
+      }
+      win.__hostedHanded = null
+      win.__hostedClick = HTMLAnchorElement.prototype.click
+      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+        if (this.href.startsWith(base)) win.__hostedHanded = this.href
+        else win.__hostedClick.call(this)
+      }
+    }, idp.issuer)
+
+    let address: string
+    try {
+      await signIn.click()
+      const found = await waitFor(
+        async () =>
+          page.evaluate(
+            () => (window as unknown as { __hostedHanded: string | null }).__hostedHanded,
+          ),
+        (value) => typeof value === "string" && value.length > 0,
+        AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+        "organization sign-in to open browser URL",
+      )
+      assert.ok(found, "organization sign-in handed an authorize URL")
+      address = found
+    } finally {
+      await page
+        .evaluate(() => {
+          const win = window as unknown as {
+            __hostedClick?: typeof HTMLAnchorElement.prototype.click
+          }
+          if (win.__hostedClick) HTMLAnchorElement.prototype.click = win.__hostedClick
+        })
+        .catch(() => {})
+    }
+
+    const returnPage = await page.context().newPage()
+    try {
+      await returnPage.goto(address, { waitUntil: "domcontentloaded" }).catch(() => {})
+      await returnPage.waitForLoadState("domcontentloaded").catch(() => {})
+      await waitFor(
+        async () =>
+          ((await returnPage.textContent("body").catch(() => "")) ?? "").includes(
+            "You are signed in",
+          ),
+        (shown) => shown,
+        AbortSignal.any([abort, AbortSignal.timeout(20_000)]),
+        "loopback return page to confirm sign-in",
+      )
+      assert.equal(
+        new URL(returnPage.url()).searchParams.has("id_token"),
+        false,
+        "provider redirect does not carry id_token in URL",
+      )
+    } finally {
+      await returnPage.close().catch(() => {})
+    }
+
     await waitFor(
       async () =>
-        ((await returnPage.textContent("body").catch(() => "")) ?? "").includes(
-          "You are signed in",
-        ),
-      (shown) => shown,
-      AbortSignal.any([abort, AbortSignal.timeout(20_000)]),
-      "loopback return page to confirm sign-in",
+        (await page.locator('[data-devices-page="add-organization"]').count()) === 0,
+      (done) => done,
+      AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+      "organization add flow to close",
     )
-    assert.equal(
-      new URL(returnPage.url()).searchParams.has("id_token"),
-      false,
-      "provider redirect does not carry id_token in URL",
+
+    await openSettings(page, abort, "Gateways")
+    const row = page.locator(
+      `[data-gateway-url^="ws://127.0.0.1:${new URL(gatewayUrl).port}"]`,
     )
-  } finally {
-    await returnPage.close().catch(() => {})
-  }
+    await waitFor(
+      async () =>
+        (await row.count()) > 0 &&
+        (await row.getAttribute("data-gateway-status")) === "connected",
+      (connected) => connected,
+      AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+      "organization gateway to show connected in Settings > Gateways",
+    )
 
-  await waitFor(
-    async () =>
-      (await page.locator('[data-devices-page="add-organization"]').count()) === 0,
-    (done) => done,
-    AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-    "organization add flow to close",
-  )
-
-  await openSettings(page, abort, "Gateways")
-  const row = page.locator(
-    `[data-gateway-url^="ws://127.0.0.1:${new URL(gatewayUrl).port}"]`,
-  )
-  await waitFor(
-    async () =>
-      (await row.count()) > 0 &&
-      (await row.getAttribute("data-gateway-status")) === "connected",
-    (connected) => connected,
-    AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-    "organization gateway to show connected in Settings > Gateways",
-  )
-
-  if (keep) {
+    if (keep) {
+      await closeSettings(page, abort)
+      return
+    }
+    const remove = row.getByRole("button", { name: "Remove" })
+    if ((await remove.count()) > 0) await remove.click().catch(() => {})
     await closeSettings(page, abort)
-    return
+    await showTasksView(page)
+  } finally {
+    closeAllLoopbacks()
   }
-  const remove = row.getByRole("button", { name: "Remove" })
-  if ((await remove.count()) > 0) await remove.click().catch(() => {})
-  await closeSettings(page, abort)
-  await showTasksView(page)
 }
 
 export async function forgetOrganizationGateway(

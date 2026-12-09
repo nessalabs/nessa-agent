@@ -24,9 +24,9 @@ async function openSharedChat(
   await lookAgain(page)
   const entry = page.locator(".shared-with-you-entry")
   await entry.waitFor({ timeout: UI_TIMEOUT_MS })
-  const chat = page.locator(".workspace-pane-focused .workspace-conversation")
+  const chat = page.locator("[data-pane-key][data-pane-focused] .workspace-conversation")
   const at = page.locator(
-    `.workspace-pane-focused .workspace-conversation[data-viewer="${access}"]`,
+    `[data-pane-key][data-pane-focused] .workspace-conversation[data-viewer="${access}"]`,
   )
   const list = page.locator("[data-shared-with-you]")
   await waitFor(
@@ -49,9 +49,9 @@ async function openSharedChat(
 }
 
 async function assertNoOwnerControls(page: Page, chat: Locator, access: string) {
-  const pane = page.locator(".workspace-pane-focused")
+  const pane = page.locator("[data-pane-key][data-pane-focused]")
   for (const [label, locator] of [
-    ["pane actions menu", pane.locator(".workspace-pane-actions-trigger")],
+    ["pane actions menu", pane.locator('[aria-label^="Pane Actions"]')],
     ["Stop button", chat.getByRole("button", { name: "Stop", exact: true })],
     ["model picker", chat.locator(".desktop-chip-model")],
     ["access shield", chat.locator("[data-access-mode]")],
@@ -113,8 +113,10 @@ export default story(
           steps: [{ do: "text", chunks: [`opening reply ${seed}`] }, { do: "end" }],
         })
         await ownerPage.keyboard.press("ControlOrMeta+KeyN")
-        const home = ownerPage.locator(".workspace-pane-focused .workspace-home")
-        const field = home.locator("textarea.composer-field")
+        const home = ownerPage.locator(
+          "[data-pane-key][data-pane-focused] .workspace-pane-home",
+        )
+        const field = home.locator("textarea")
         await field.waitFor({ timeout: 15_000 })
         await field.fill(opening)
         await home.getByRole("button", { name: "Send", exact: true }).click({
@@ -175,7 +177,7 @@ export default story(
 
         const reading = await openSharedChat(otherPage, conversationId, "read", abort)
         assert.equal(await reading.locator("[data-shared-read-only]").isVisible(), true)
-        assert.equal(await reading.locator("textarea.composer-field").count(), 0)
+        assert.equal(await reading.locator("textarea").count(), 0)
         await assertNoOwnerControls(otherPage, reading, "read")
         await waitFor(
           async () => ((await otherPage.textContent("body")) ?? "").includes(opening),
@@ -200,7 +202,7 @@ export default story(
         await assertNoOwnerControls(otherPage, commenting, "comment")
 
         const remark = `shared comment ${seed}`
-        await commenting.locator("textarea.composer-field").fill(remark)
+        await commenting.locator("textarea").fill(remark)
         await commenting.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 10_000,
         })
@@ -349,10 +351,7 @@ export default story(
           "shared issue comment Markdown to render",
         )
         assert.equal(await issueView.locator("[data-issue-menu]").count(), 0)
-        assert.equal(
-          await issueView.locator(".issue-owner, [data-issue-handoff]").count(),
-          0,
-        )
+        assert.equal(await issueView.locator(".issue-owner").count(), 0)
 
         const issueComment = `shared issue remark ${seed}`
         const commentField = issueView.locator('textarea[aria-label="Leave a comment"]')

@@ -63,16 +63,30 @@ async function stopChild(child: ChildProcessHandle): Promise<void> {
   if (child.pid <= 0 || child.exitStatus() !== undefined) return
   const processes = systemProcesses()
   processes.signalGroup(child.pid, "SIGTERM")
-  await Promise.race([
-    child.exited,
-    new Promise<void>((resolve) => setTimeout(resolve, STOP_GRACE_MS)),
-  ])
-  if (child.exitStatus() === undefined) {
-    processes.signalGroup(child.pid, "SIGKILL")
+  let graceTimer: ReturnType<typeof setTimeout> | undefined
+  try {
     await Promise.race([
       child.exited,
-      new Promise<void>((resolve) => setTimeout(resolve, STOP_KILL_MS)),
+      new Promise<void>((resolve) => {
+        graceTimer = setTimeout(resolve, STOP_GRACE_MS)
+      }),
     ])
+  } finally {
+    if (graceTimer !== undefined) clearTimeout(graceTimer)
+  }
+  if (child.exitStatus() === undefined) {
+    processes.signalGroup(child.pid, "SIGKILL")
+    let killTimer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        child.exited,
+        new Promise<void>((resolve) => {
+          killTimer = setTimeout(resolve, STOP_KILL_MS)
+        }),
+      ])
+    } finally {
+      if (killTimer !== undefined) clearTimeout(killTimer)
+    }
   }
 }
 
@@ -130,9 +144,9 @@ export async function startOrgRelay(
   try {
     await waitFor(
       () =>
-        new Promise<boolean>((resolve) => {
+        new Promise<boolean>((resolve, reject) => {
           if (child.exitStatus() !== undefined) {
-            resolve(false)
+            reject(new Error(`org relay exited early:\n${child.output()}`))
             return
           }
           const socket = connect(port, host)
@@ -254,6 +268,12 @@ export async function startPersonalGateway(
         auth: { credential: readFileSync(tokenFile, "utf8").trim() },
       }),
       async restart(whileStopped, signal) {
+        try {
+          client?.close()
+        } catch (error) {
+          void error
+        }
+        client = undefined
         if (child) await stopChild(child)
         try {
           await whileStopped()

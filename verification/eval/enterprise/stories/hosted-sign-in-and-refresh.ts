@@ -48,7 +48,7 @@ async function browserLogin(
       origin,
       "x-nessa-browser": "1",
     },
-    body: JSON.stringify({ credential: token }),
+    body: JSON.stringify({ token }),
   })
   return { status: response.status, cookie: response.headers.get("set-cookie") ?? "" }
 }
@@ -57,7 +57,7 @@ export default story(
   {
     rule: "HOSTED-003",
     scenario: "hosted-sign-in-workos-surfaces-and-removal",
-    needs: ["world.hosted", "world.window.chromium"],
+    needs: ["world.hosted", "world.window.chromium", "world.window.host"],
     world: {
       gateway: gateway.hosted({
         onIdp: (handle) => {
@@ -201,7 +201,7 @@ export default story(
       assert.ok(ends <= tokenExpiry + 2, "browser cookie does not outlive ID token")
       assert.equal((await browserLogin(origin, "not-a-token")).status, 401)
 
-      const ownerWindow = await people.owner.window()
+      const ownerWindow = await people.owner.window(undefined, { host: "desktop" })
       try {
         idp.member("user_web")
         await waitForDirectorySync(idp, timer)
@@ -237,7 +237,9 @@ export default story(
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             "hosted web window to sign in through OIDC",
           )
-          await webPage.locator(".composer").first().waitFor({ timeout: 30_000 })
+          await webPage.locator("[data-pane-key] textarea").first().waitFor({
+            timeout: 30_000,
+          })
           const at = new URL(webPage.url())
           assert.equal(at.searchParams.has("state"), false)
           assert.equal(at.search, "?gateway")
@@ -288,28 +290,35 @@ export default story(
           env: cliEnv,
           tag: "eval-hosted-cli-login",
         })
-        const authorizeUrl = await waitFor(
-          async () => {
-            const match = loginChild
-              .output()
-              .match(/https?:\/\/\S+\/oauth2\/authorize\S*/)
-            return match?.[0] ?? null
-          },
-          (value) => typeof value === "string",
-          AbortSignal.any([abort, AbortSignal.timeout(20_000)]),
-          "nessa login to print authorize URL",
-        )
-        assert.ok(authorizeUrl)
-        const at = await fetch(authorizeUrl, { redirect: "manual" })
-        const back = at.headers.get("location") ?? ""
-        assert.ok(back.startsWith("http://127.0.0.1:"))
-        await fetch(back)
-        const loginExit = await loginChild.exited
-        assert.equal(
-          loginExit.code,
-          0,
-          `nessa login exited cleanly:\n${loginChild.output()}`,
-        )
+        try {
+          const authorizeUrl = await waitFor(
+            async () => {
+              const match = loginChild
+                .output()
+                .match(/https?:\/\/\S+\/oauth2\/authorize\S*/)
+              return match?.[0] ?? null
+            },
+            (value) => typeof value === "string",
+            AbortSignal.any([abort, AbortSignal.timeout(20_000)]),
+            "nessa login to print authorize URL",
+          )
+          assert.ok(authorizeUrl)
+          const at = await fetch(authorizeUrl, { redirect: "manual" })
+          const back = at.headers.get("location") ?? ""
+          assert.ok(back.startsWith("http://127.0.0.1:"))
+          await fetch(back)
+          const loginExit = await loginChild.exited
+          assert.equal(
+            loginExit.code,
+            0,
+            `nessa login exited cleanly:\n${loginChild.output()}`,
+          )
+        } finally {
+          if (loginChild.exitStatus() === undefined && loginChild.pid > 0) {
+            processes.signalGroup(loginChild.pid, "SIGKILL")
+            await loginChild.exited
+          }
+        }
 
         const callArgs = [
           "call",

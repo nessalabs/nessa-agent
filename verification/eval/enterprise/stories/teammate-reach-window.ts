@@ -66,7 +66,7 @@ export default story(
   {
     rule: "GUEST-007",
     scenario: "teammate-reach-bridge-window",
-    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: {
       gateway: gateway.local({
         environment: { NESSA_NATIVE_ENABLED: "1" },
@@ -101,7 +101,7 @@ export default story(
       org.idp.member("user_owner")
       await waitForDirectorySync(org.idp, realTimer())
 
-      const ownerWindow = await people.owner.window()
+      const ownerWindow = await people.owner.window(undefined, { host: "desktop" })
       try {
         const page = ownerWindow.page
         await desktopSignInToOrg(
@@ -229,7 +229,7 @@ export default story(
         assert.ok(detail.includes("Can comment"))
 
         const chat = page.locator(
-          '.workspace-pane-focused .workspace-conversation[data-viewer="comment"]',
+          '[data-pane-key][data-pane-focused] .workspace-conversation[data-viewer="comment"]',
         )
         await row.click()
         await waitFor(
@@ -256,7 +256,7 @@ export default story(
         )
 
         const remark = `teammate remark ${seed}`
-        await chat.locator("textarea.composer-field").fill(remark)
+        await chat.locator("textarea").fill(remark)
         await chat.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 10_000,
         })
@@ -283,8 +283,7 @@ export default story(
         }, abort)
         await waitFor(
           async () =>
-            (await away.count()) === 0 &&
-            (await chat.locator("textarea.composer-field").count()) > 0,
+            (await away.count()) === 0 && (await chat.locator("textarea").count()) > 0,
           (back) => back,
           AbortSignal.any([abort, AbortSignal.timeout(REACH_MS)]),
           "chat to recover when colleague gateway returns",
@@ -419,7 +418,7 @@ export default story(
           .locator(`[data-chat="${chatIds[0]}"]`)
           .click({ timeout: 15_000 })
         const reading = page.locator(
-          '.workspace-pane-focused .workspace-conversation[data-viewer="read"]',
+          '[data-pane-key][data-pane-focused] .workspace-conversation[data-viewer="read"]',
         )
         await waitFor(
           async () => {

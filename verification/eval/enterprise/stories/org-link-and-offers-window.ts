@@ -29,7 +29,7 @@ export default story(
   {
     rule: "GUEST-006",
     scenario: "org-link-window-and-offer-lifecycle",
-    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: {
       gateway: gateway.local({
         environment: { NESSA_NATIVE_ENABLED: "1" },
@@ -59,7 +59,7 @@ export default story(
       org.idp.member("user_teammate")
       await waitForDirectorySync(org.idp, realTimer())
 
-      const ownerWindow = await people.owner.window()
+      const ownerWindow = await people.owner.window(undefined, { host: "desktop" })
       try {
         const page = ownerWindow.page
         await desktopSignInToOrg(
@@ -87,7 +87,7 @@ export default story(
             (offer) => offer.gatewayKey === gatewayKey,
           )
 
-        await openDevicesView(page)
+        await openDevicesView(page, abort)
         const section = page.locator("[data-mac-organization]")
         await waitFor(
           async () =>
@@ -124,8 +124,10 @@ export default story(
         })
         await showTasksView(page)
         await page.keyboard.press("ControlOrMeta+KeyN")
-        const home = page.locator(".workspace-pane-focused .workspace-home")
-        const field = home.locator("textarea.composer-field")
+        const home = page.locator(
+          "[data-pane-key][data-pane-focused] .workspace-pane-home",
+        )
+        const field = home.locator("textarea")
         await field.waitFor({ timeout: 15_000 })
         await field.fill(opening)
         await home.getByRole("button", { name: "Send", exact: true }).click({
@@ -232,7 +234,7 @@ export default story(
           "re-sharing to post offer again",
         )
 
-        await openDevicesView(page)
+        await openDevicesView(page, abort)
         await section.locator('[data-mac-organization-action="unlink"]').click()
         await page.locator('[data-mac-organization-confirm="unlink"]').click()
         await waitFor(
