@@ -44,7 +44,7 @@ const help = `test:e2e:scripted — gateway-backed checks, signed out, Chromium 
 Usage: node verification/desktop/scripts/scripted-e2e.mjs [--mode dev|prod] [--evidence <dir>] [--agent claude|codex] [--channel <name>]
 
 Builds nessa-server, then runs mcp-apps-gateway --scripted,
-gateway-window --scripted, and scripted-scenarios. stdout is one JSON verdict line. The
+gateway-pairing, and scripted-scenarios. stdout is one JSON verdict line. The
 summary is on stderr and in <evidence>/pr-summary.md.
 
 --mode prod skips mcp-apps-gateway (not run: dev server only) and runs the
@@ -88,7 +88,6 @@ const checks = [
     args: ["--scripted"],
     skipProd: "not run: dev server only",
   },
-  { name: "gateway-window", args: ["--scripted"] },
   { name: "gateway-pairing", layout: "columns,sidebar", args: [] },
   { name: "scripted-scenarios", args: [] },
 ]

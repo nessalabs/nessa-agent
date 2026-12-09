@@ -1545,13 +1545,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/conversation-unread.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/demo.mjs",
     "kind": "runner",
     "area": "desktop",
@@ -1581,13 +1574,6 @@
   },
   {
     "path": "verification/desktop/scripts/gateway-states.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/gateway-window.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",
@@ -2071,13 +2057,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/safe-area.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/send-failure.mjs",
     "kind": "check",
     "area": "desktop",
@@ -2184,20 +2163,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/mcp.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/menuPanel.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs",
     "kind": "step",
     "area": "desktop",
@@ -2268,13 +2233,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/webLogin.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
     "kind": "step",
     "area": "desktop",
@@ -2294,20 +2252,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop (voice)"
-  },
-  {
-    "path": "verification/desktop/scripts/terminal-overview.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/tool-disclosure.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/transcript-notes.mjs",

@@ -90,7 +90,6 @@
     "verify:desktop:smoke": "node verification/desktop/scripts/smoke.mjs",
     "verify:desktop:perf": "node verification/desktop/scripts/perf-budget.mjs",
     "verify:desktop:alpha": "node verification/desktop/scripts/alpha-perf.mjs",
-    "verify:desktop:safe-area": "node verification/desktop/scripts/safe-area.mjs",
     "verify:desktop:drag": "node verification/desktop/scripts/drag.mjs",
     "verify:desktop:focus": "node verification/desktop/scripts/focus.mjs",
     "verify:desktop:responsive": "node verification/desktop/scripts/responsive.mjs",
