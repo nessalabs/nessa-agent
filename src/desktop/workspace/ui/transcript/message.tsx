@@ -4,7 +4,7 @@ import { KeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { DesktopIcon } from "../../../ui/icons"
 import { openSettings, useUsageAccess } from "../../../settings"
-import { costLimitWords } from "../../../usage"
+import { costLimitWords } from "../../../usage/ui/cost-limit-line"
 import {
   PublishedFiles,
   MessageImages,

@@ -5,6 +5,8 @@
 /* `@nessa-ui/react`'s `LoadingText` reads its shimmer utilities from `lib/shimmer.ts`,
    outside the package's own `@source` list (`components`, `composites`, `lib/menu-recipe.ts`). */
 @source "../../node_modules/@nessa-ui/react/src/lib/shimmer.ts";
+@source not "../panel";
+@source not "../**/*.test.*";
 
 html,
 body,

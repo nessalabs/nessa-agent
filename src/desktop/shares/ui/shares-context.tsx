@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from "react"
 import { useFeature } from "../../app-mode"
-import { useTeamRead, type Shown } from "../../teams"
+import type { Shown } from "../../teams"
+import { useTeamRead } from "../../teams/ui/use-team-read"
 import { type SharedChatSummary, type SharesGateway } from "../adapters/shares-gateway"
 import { reachedGatewayId, type ReachedGateways } from "../application/reached-gateways"
 import { reachedAway, type Reached, type ReachedGateway } from "../model/reached"

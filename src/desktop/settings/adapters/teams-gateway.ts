@@ -17,17 +17,17 @@ import {
   type PeopleApi,
   type TeamApi,
 } from "@nessa/client"
-import {
-  sendTeamChange,
-  type InviteSent,
-  type KeyChange,
-  type ModelKeys,
-  type Invited,
-  type ProfileDraft,
-  type Team,
-  type TeamChange,
-  type TeamPerson,
-  type TeamProfiles,
+import { sendTeamChange } from "../../teams/model/team-page"
+import type {
+  InviteSent,
+  KeyChange,
+  ModelKeys,
+  Invited,
+  ProfileDraft,
+  Team,
+  TeamChange,
+  TeamPerson,
+  TeamProfiles,
 } from "../../teams"
 
 /** What Settings asks of the window's gateway client. */
