@@ -11,7 +11,6 @@ import {
 import type { ReplyStyleChoice, ReplyStyleRole, ReplyStyles } from "@nessa/client"
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import { Choice, ItemRow } from "./settings-controls"
-import "./settings.css"
 
 const ReplyStyleContext = createContext<ReplyStyleGateway | undefined>(undefined)
 export function ReplyStyleProvider({

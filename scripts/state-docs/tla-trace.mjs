@@ -377,7 +377,12 @@ export async function resolveTlcRuntime({
     }
     const tlcJar = runtime.jar ?? runtime.tlcJar
     const javaBin = runtime.java ?? runtime.javaBin
-    if (typeof tlcJar !== "string" || typeof javaBin !== "string") {
+    if (
+      typeof tlcJar !== "string" ||
+      !tlcJar ||
+      typeof javaBin !== "string" ||
+      !javaBin
+    ) {
       throw new Error(
         `TLC checker returned incomplete runtime paths: ${JSON.stringify(runtime)}`,
       )

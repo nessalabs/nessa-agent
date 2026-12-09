@@ -29,6 +29,7 @@ import {
 import { IssueSourceSetting, useIssues } from "../../../issues"
 import { useFeature } from "../../../app-mode"
 import { ProjectAccessPage } from "./project-access-page"
+import "../../../settings/ui/settings.css"
 import "./channel-settings.css"
 
 export function ChannelCoordinatorControl({ channelId }: { channelId: string }) {

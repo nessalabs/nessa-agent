@@ -185,3 +185,37 @@ test("resolveTlcRuntime maps nessa-docs cache runtime { jar, java } to { tlcJar,
     await rm(fakeDocsRoot, { recursive: true, force: true })
   }
 })
+
+test("resolveTlcRuntime rejects missing or empty runtime paths from nessa-docs cache", async () => {
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises")
+  const { tmpdir } = await import("node:os")
+  const { resolveTlcRuntime } = await import("./tla-trace.mjs")
+
+  const fakeDocsRoot = await mkdtemp(join(tmpdir(), "nessa-docs-empty-"))
+  const prevDocsRoot = process.env.NESSA_DOCS_ROOT
+  try {
+    const cacheDir = join(fakeDocsRoot, "dist/server/server/model-check")
+    await mkdir(cacheDir, { recursive: true })
+    await writeFile(
+      join(cacheDir, "cache.js"),
+      `export function createCheckerCache() {
+  return {
+    status: async () => ({ state: "ready" }),
+    install: async () => ({ state: "ready" }),
+    runtime: async () => ({ java: "", jar: "/fake/tla2tools.jar" }),
+  }
+}
+`,
+      "utf8",
+    )
+    process.env.NESSA_DOCS_ROOT = fakeDocsRoot
+    await assert.rejects(
+      () => resolveTlcRuntime({ tlcJar: undefined, install: false }),
+      /incomplete runtime paths/,
+    )
+  } finally {
+    if (prevDocsRoot === undefined) delete process.env.NESSA_DOCS_ROOT
+    else process.env.NESSA_DOCS_ROOT = prevDocsRoot
+    await rm(fakeDocsRoot, { recursive: true, force: true })
+  }
+})
