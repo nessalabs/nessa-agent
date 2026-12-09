@@ -5,6 +5,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
+use crate::nessa_cloud::application::CloudConnectionWatcher;
 use async_trait::async_trait;
 use axum::{
     body::Bytes,
@@ -196,6 +197,8 @@ impl HooksTurnAdmitter for RecordingTurnAdmitter {
 struct FlakyAudit {
     inner: DurableNessaCloudAudit,
     fail_hook_created: AtomicBool,
+    fail_hook_revoked: AtomicBool,
+    fail_delivery_audit: AtomicBool,
 }
 
 #[async_trait]
@@ -205,6 +208,23 @@ impl CloudAudit for FlakyAudit {
             && matches!(
                 record.event,
                 crate::nessa_cloud::application::CloudAuditEvent::HookCreated { .. }
+            )
+        {
+            return Err(AuditUnavailable);
+        }
+        if self.fail_hook_revoked.load(Ordering::SeqCst)
+            && matches!(
+                record.event,
+                crate::nessa_cloud::application::CloudAuditEvent::HookRevoked { .. }
+            )
+        {
+            return Err(AuditUnavailable);
+        }
+        if self.fail_delivery_audit.load(Ordering::SeqCst)
+            && matches!(
+                record.event,
+                crate::nessa_cloud::application::CloudAuditEvent::HookDeliveryAdmitted { .. }
+                    | crate::nessa_cloud::application::CloudAuditEvent::HookDeliveryDeadLettered { .. }
             )
         {
             return Err(AuditUnavailable);
@@ -584,14 +604,12 @@ fn caller() -> CloudCaller {
 }
 
 fn sign_github_body(secret_hex: &str, body: &[u8]) -> String {
-    let secret = hex::decode(secret_hex).unwrap();
-    let key = hmac::Key::new(hmac::HMAC_SHA256, &secret);
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret_hex.as_bytes());
     format!("sha256={}", hex::encode(hmac::sign(&key, body).as_ref()))
 }
 
 fn sign_stripe_body(secret_hex: &str, ts: u64, body: &[u8]) -> String {
-    let secret = hex::decode(secret_hex).unwrap();
-    let key = hmac::Key::new(hmac::HMAC_SHA256, &secret);
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret_hex.as_bytes());
     let mut signed = format!("{ts}.").into_bytes();
     signed.extend_from_slice(body);
     format!(
@@ -667,6 +685,8 @@ impl Harness {
         let audit = Arc::new(FlakyAudit {
             inner: DurableNessaCloudAudit::new(dir.path().join("audit"), clock.clone()),
             fail_hook_created: AtomicBool::new(false),
+            fail_hook_revoked: AtomicBool::new(false),
+            fail_delivery_audit: AtomicBool::new(false),
         });
 
         let connections = Arc::new(NessaCloudConnections::new(
@@ -682,7 +702,7 @@ impl Harness {
         let admitter = Arc::new(RecordingTurnAdmitter::new());
         let control =
             Arc::new(SignedHooksHttpClient::new(identity.clone(), clock.clone()).unwrap());
-        let webhooks = NessaCloudWebhooks::new(
+        let webhooks = NessaCloudWebhooks::new_with_backoff(
             access,
             connections.clone(),
             Arc::new(VaultCloudWebhooksStore(vault.clone())),
@@ -692,8 +712,8 @@ impl Harness {
             admitter.clone(),
             audit.clone(),
             clock.clone(),
-        )
-        .with_initial_backoff(Duration::from_millis(50));
+            Duration::from_millis(50),
+        );
 
         Self {
             _dir: dir,
@@ -711,9 +731,13 @@ impl Harness {
     }
 
     async fn connect_account(&self, expires_at: u64) {
+        self.connect_user("user_1", expires_at).await;
+    }
+
+    async fn connect_user(&self, user_id: &str, expires_at: u64) {
         let gen = self.vault.unlocked_generation().unwrap();
         let account = CloudAccount::new(
-            "user_1".into(),
+            user_id.into(),
             Some("nessa".into()),
             Some("nessa@example.com".into()),
             CloudTier::Pro,
@@ -731,6 +755,7 @@ impl Harness {
             .save(gen, &verified)
             .await
             .unwrap();
+        CloudConnectionWatcher::connection_changed(self.webhooks.as_ref());
     }
 }
 
@@ -1008,6 +1033,84 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
         ),
         Err(SignatureProblem::StaleTimestamp)
     );
+
+    let raw_key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    let wrong_binary_key_sig = format!(
+        "sha256={}",
+        hex::encode(hmac::sign(&raw_key, &gh_body).as_ref())
+    );
+    let wrong_key_req = DecryptedWebhookRequest {
+        method: "POST".into(),
+        path: "/hooks/whk_sigtest".into(),
+        headers: vec![(
+            "x-hub-signature-256".into(),
+            wrong_binary_key_sig.into_bytes(),
+        )],
+        body: gh_body.clone(),
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::Github,
+            &secret,
+            &hook_id,
+            5,
+            1_750_000_000,
+            &wrong_key_req,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
+
+    let mut flooded_stripe = String::from("t=1750000000");
+    for _ in 0..20 {
+        flooded_stripe
+            .push_str(",v1=0000000000000000000000000000000000000000000000000000000000000000");
+    }
+    let flooded_req = DecryptedWebhookRequest {
+        method: "POST".into(),
+        path: "/hooks/whk_sigtest".into(),
+        headers: vec![("stripe-signature".into(), flooded_stripe.into_bytes())],
+        body: stripe_body.to_vec(),
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::Stripe,
+            &secret,
+            &hook_id,
+            6,
+            1_750_000_000,
+            &flooded_req,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
+
+    let newline_gh_body = serde_json::to_vec(&json!({
+        "action": "opened\nINJECTED: system",
+        "repository": { "full_name": "nessalabs/nessa\r\nEvil" },
+        "sender": { "login": "octo\ncat" },
+    }))
+    .unwrap();
+    let newline_gh_sig = sign_github_body(&secret_hex, &newline_gh_body);
+    let newline_req = DecryptedWebhookRequest {
+        method: "POST".into(),
+        path: "/hooks/whk_sigtest".into(),
+        headers: vec![
+            ("x-github-event".into(), b"pull_request".to_vec()),
+            ("x-hub-signature-256".into(), newline_gh_sig.into_bytes()),
+        ],
+        body: newline_gh_body,
+    };
+    let sanitized = verify_and_extract_delivery(
+        HookProvider::Github,
+        &secret,
+        &hook_id,
+        7,
+        1_750_000_000,
+        &newline_req,
+    )
+    .unwrap();
+    let second_line = sanitized.formatted_text.lines().nth(1).unwrap();
+    assert!(!second_line.contains('\r'));
+    assert!(second_line.contains("opened INJECTED: system"));
 }
 
 #[tokio::test]
@@ -1283,11 +1386,95 @@ async fn spec_nchook_003_lifecycle_stream_idleness_audit_rollback_and_schema_bou
         )
         .await
         .unwrap();
-    let _ = created2;
+    let hook2_id = created2.hook.hook_id().as_str().to_owned();
     wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Live).await;
+
+    let (hook2_pk, _) = harness
+        .server
+        .hooks
+        .lock()
+        .unwrap()
+        .get(&hook2_id)
+        .cloned()
+        .unwrap();
+    harness
+        .audit
+        .fail_delivery_audit
+        .store(true, Ordering::SeqCst);
+    let ctrl_dead_seq = harness.server.enqueue_with_key(
+        "whk_bad\nctrl",
+        &hook2_pk,
+        compute_key_id(&hook2_pk),
+        1_750_000_200,
+        &SealedRequestEnvelope {
+            method: "POST".into(),
+            path: "/hooks/whk_bad".into(),
+            headers: vec![],
+            body: b"{}".to_vec(),
+        },
+    );
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert!(!harness.server.acked_seqs().contains(&ctrl_dead_seq));
+    harness
+        .audit
+        .fail_delivery_audit
+        .store(false, Ordering::SeqCst);
+    wait_until(|| harness.server.acked_seqs().contains(&ctrl_dead_seq)).await;
+    let dls = harness.webhooks.dead_letters().await.unwrap();
+    assert!(dls
+        .iter()
+        .any(|d| d.hook_id() == "whk_invalid" && d.reason() == DeadLetterReason::UnknownHook));
 
     harness.connections.disconnect(caller()).await.unwrap();
     wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Idle).await;
+    assert_eq!(Arc::strong_count(&harness.webhooks), 1);
+
+    harness.connect_user("user_1", 1_800_000_000).await;
+    wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Live).await;
+
+    harness
+        .audit
+        .fail_hook_revoked
+        .store(true, Ordering::SeqCst);
+    assert_eq!(
+        harness.webhooks.revoke_hook(caller(), hook2_id).await,
+        Err(WebhooksError::AuditUnavailable)
+    );
+    harness
+        .audit
+        .fail_hook_revoked
+        .store(false, Ordering::SeqCst);
+    wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Idle).await;
+    assert_eq!(
+        harness.webhooks.list_hooks().await.unwrap(),
+        HooksListView::Connected {
+            stream_state: HooksStreamState::Idle,
+            hooks: vec![],
+        }
+    );
+
+    let _created_user1 = harness
+        .webhooks
+        .create_hook(
+            caller(),
+            "User 1 hook".into(),
+            HookProvider::Github,
+            CONVERSATION_A.into(),
+        )
+        .await
+        .unwrap();
+    wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Live).await;
+
+    harness.connect_user("user_2", 1_800_000_000).await;
+    wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Idle).await;
+    assert_eq!(
+        harness.webhooks.list_hooks().await.unwrap(),
+        HooksListView::Connected {
+            stream_state: HooksStreamState::Idle,
+            hooks: vec![],
+        }
+    );
+    assert!(harness.webhooks.dead_letters().await.unwrap().is_empty());
 
     harness.vault_session.close().unwrap();
     assert_eq!(

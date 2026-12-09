@@ -80,7 +80,7 @@ pub struct NessaCloudConnections {
     deadline: Duration,
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
-    watchers: Arc<StdMutex<Vec<Arc<dyn CloudConnectionWatcher>>>>,
+    watchers: Arc<StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>>,
 }
 
 impl NessaCloudConnections {
@@ -112,11 +112,13 @@ impl NessaCloudConnections {
         }
     }
 
-    pub fn add_watcher(&self, watcher: Arc<dyn CloudConnectionWatcher>) {
-        self.watchers
+    pub fn add_watcher(&self, watcher: std::sync::Weak<dyn CloudConnectionWatcher>) {
+        let mut guard = self
+            .watchers
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(watcher);
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.retain(|existing| existing.strong_count() > 0);
+        guard.push(watcher);
     }
 
     pub fn with_deadline(mut self, deadline: Duration) -> Self {
@@ -543,7 +545,7 @@ struct WaitContext {
     verifier: Arc<dyn CloudTokenVerifier>,
     audit: Arc<dyn CloudAudit>,
     clock: Arc<dyn Clock>,
-    watchers: Arc<StdMutex<Vec<Arc<dyn CloudConnectionWatcher>>>>,
+    watchers: Arc<StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>>,
 }
 
 async fn run_wait_loop(ctx: WaitContext, pending: &mut dyn PendingCloudCallback) {
@@ -753,12 +755,22 @@ fn lock_tracker(mutex: &StdMutex<AttemptTracker>) -> std::sync::MutexGuard<'_, A
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn notify_watchers(watchers: &StdMutex<Vec<Arc<dyn CloudConnectionWatcher>>>) {
-    let list: Vec<Arc<dyn CloudConnectionWatcher>> = watchers
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    for watcher in list {
+fn notify_watchers(watchers: &StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>) {
+    let upgraded: Vec<Arc<dyn CloudConnectionWatcher>> = {
+        let mut guard = watchers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut live = Vec::with_capacity(guard.len());
+        guard.retain(|weak| match weak.upgrade() {
+            Some(strong) => {
+                live.push(strong);
+                true
+            }
+            None => false,
+        });
+        live
+    };
+    for watcher in upgraded {
         watcher.connection_changed();
     }
 }

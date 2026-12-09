@@ -1,16 +1,39 @@
-import { useEffect, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import {
   NessaCloudHookProvider,
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
 } from "@nessa/client"
+import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import {
   sampleCurlCommand,
   WEBHOOK_PROVIDER_PRESETS,
 } from "../adapters/nessa-cloud-webhooks-gateway"
 import "./webhooks-tab.css"
+
+const MAX_HOOK_LABEL_UTF8_BYTES = 80
+const utf8Encoder = new TextEncoder()
+
+const PROVIDER_CHOICE_OPTIONS: readonly ChoiceOption<NessaCloudHookProvider>[] =
+  WEBHOOK_PROVIDER_PRESETS.map((option) => ({
+    id: option.id,
+    label: `${option.label} (${option.signatureHeader})`,
+  }))
+
+function keepEscape(event: KeyboardEvent) {
+  if (event.key === "Escape") event.stopPropagation()
+}
 
 export interface WebhookConversationChoice {
   readonly id: string
@@ -36,6 +59,13 @@ export function WebhookCreateDialog({
   onCreate: (params: NessaCloudHookCreateParams) => Promise<void>
   onCopy: (text: string) => Promise<void>
 }) {
+  const nameId = useId()
+  const conversationInputId = useId()
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const wasOpenRef = useRef(false)
+  const mountedRef = useRef(true)
+  const openSessionRef = useRef(0)
+
   const [label, setLabel] = useState("")
   const [provider, setProvider] = useState<NessaCloudHookProvider>(
     NessaCloudHookProvider.Github,
@@ -44,16 +74,46 @@ export function WebhookCreateDialog({
   const [copiedField, setCopiedField] = useState<"" | "url" | "secret">("")
 
   useEffect(() => {
-    if (!open) return
-    setLabel("")
-    setProvider(NessaCloudHookProvider.Github)
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      openSessionRef.current += 1
+      setLabel("")
+      setProvider(NessaCloudHookProvider.Github)
+      setCopiedField("")
+      setConversationId((prev) =>
+        prev && conversations.some((item) => item.id === prev)
+          ? prev
+          : (conversations[0]?.id ?? ""),
+      )
+    } else if (!open && wasOpenRef.current) {
+      openSessionRef.current += 1
+    }
+    wasOpenRef.current = open
+  }, [open, conversations])
+
+  useEffect(() => {
+    if (!open || conversations.length === 0) return
     setConversationId((prev) =>
       prev && conversations.some((item) => item.id === prev)
         ? prev
         : (conversations[0]?.id ?? ""),
     )
-    setCopiedField("")
   }, [open, conversations])
+
+  useEffect(() => {
+    setCopiedField("")
+  }, [created?.hook.hookId])
+
+  const conversationOptions = useMemo<readonly ChoiceOption<string>[]>(
+    () => conversations.map((item) => ({ id: item.id, label: item.title })),
+    [conversations],
+  )
 
   if (!open) return null
 
@@ -61,33 +121,84 @@ export function WebhookCreateDialog({
     WEBHOOK_PROVIDER_PRESETS.find((option) => option.id === provider) ??
     WEBHOOK_PROVIDER_PRESETS[0]
 
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    const trimmed = label.trim()
-    if (!trimmed || !conversationId || busy) return
+  const trimmedLabel = label.trim()
+  const labelUtf8Bytes = utf8Encoder.encode(trimmedLabel).byteLength
+  const labelTooLong = labelUtf8Bytes > MAX_HOOK_LABEL_UTF8_BYTES
+  const canSubmit =
+    labelUtf8Bytes > 0 && !labelTooLong && conversationId.length > 0 && !busy
+
+  const submitCreate = () => {
+    if (!canSubmit) return
     void onCreate({
-      label: trimmed,
+      label: trimmedLabel,
       provider,
       conversationId,
     })
   }
 
-  const copyField = async (which: "url" | "secret", value: string) => {
-    await onCopy(value)
-    setCopiedField(which)
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    submitCreate()
   }
+
+  const copyField = async (which: "url" | "secret", value: string) => {
+    const startedSession = openSessionRef.current
+    try {
+      await onCopy(value)
+      if (mountedRef.current && openSessionRef.current === startedSession) {
+        setCopiedField(which)
+      }
+    } catch {
+      return
+    }
+  }
+
+  const problemText = labelTooLong
+    ? `Webhook name must be ${MAX_HOOK_LABEL_UTF8_BYTES} UTF-8 bytes or fewer.`
+    : error
 
   return (
     <Dialog
       open
       size="md"
+      className="settings-mcp-dialog"
       data-webhooks="create-dialog"
-      onOpenChange={onOpenChange}
+      initialFocus={created ? undefined : nameInputRef}
+      onKeyDown={keepEscape}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !busy) onOpenChange(false)
+      }}
       title={created ? "Webhook ready" : "Create encrypted webhook"}
       description={
         created
           ? "Save the signing secret now. Nessa encrypts it in your vault and never shows it again."
           : "Events are sealed with your gateway's X25519 key before queuing and verified locally."
+      }
+      footer={
+        created ? (
+          <Button type="button" data-webhooks="done" onClick={() => onOpenChange(false)}>
+            Done
+          </Button>
+        ) : (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              data-webhooks="submit-create"
+              disabled={!canSubmit}
+              onClick={submitCreate}
+            >
+              {busy ? "Creating…" : "Create webhook"}
+            </Button>
+          </>
+        )
       }
     >
       {created ? (
@@ -143,108 +254,87 @@ export function WebhookCreateDialog({
               created.hook.provider,
             )}
           </pre>
-
-          <div className="webhooks-dialog-actions">
-            <Button
-              type="button"
-              variant="default"
-              data-webhooks="done"
-              onClick={() => onOpenChange(false)}
-            >
-              Done
-            </Button>
-          </div>
         </div>
       ) : (
         <form className="webhooks-dialog" onSubmit={handleSubmit}>
-          {error ? (
+          {problemText ? (
             <p role="alert" className="webhooks-error" data-webhooks="dialog-error">
-              {error}
+              {problemText}
             </p>
           ) : null}
 
-          <label className="webhooks-field">
-            <span className="webhooks-field-label">Name</span>
-            <input
-              type="text"
-              className="webhooks-input"
-              data-webhooks="label-input"
-              maxLength={80}
-              placeholder="GitHub PR alerts"
-              value={label}
-              disabled={busy}
-              onChange={(event) => setLabel(event.target.value)}
-            />
-          </label>
-
-          <label className="webhooks-field">
-            <span className="webhooks-field-label">Provider preset</span>
-            <select
-              className="webhooks-select"
-              data-webhooks="provider-select"
-              value={provider}
-              disabled={busy}
-              onChange={(event) =>
-                setProvider(event.target.value as NessaCloudHookProvider)
-              }
-            >
-              {WEBHOOK_PROVIDER_PRESETS.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label} ({option.signatureHeader})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="webhooks-field">
-            <span className="webhooks-field-label">Target conversation</span>
-            {conversations.length > 0 ? (
-              <select
-                className="webhooks-select"
-                data-webhooks="conversation-select"
-                value={conversationId}
-                disabled={busy}
-                onChange={(event) => setConversationId(event.target.value)}
-              >
-                {conversations.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="text"
-                className="webhooks-input"
-                data-webhooks="conversation-input"
-                placeholder="Conversation UUID"
-                value={conversationId}
-                disabled={busy}
-                onChange={(event) => setConversationId(event.target.value.trim())}
+          <fieldset className="settings-form" disabled={busy}>
+            <SettingsGroup surface="flat">
+              <SettingsRow
+                label={<label htmlFor={nameId}>Name</label>}
+                control={
+                  <input
+                    ref={nameInputRef}
+                    id={nameId}
+                    type="text"
+                    className="settings-input settings-form-short"
+                    data-webhooks="label-input"
+                    placeholder="GitHub PR alerts"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={labelTooLong || undefined}
+                    value={label}
+                    onChange={(event) => setLabel(event.target.value)}
+                  />
+                }
               />
-            )}
-          </label>
+
+              <SettingsRow
+                label="Provider"
+                control={
+                  <ChoiceMenu
+                    label="Provider"
+                    value={provider}
+                    options={PROVIDER_CHOICE_OPTIONS}
+                    onChange={setProvider}
+                    disabled={busy}
+                    data-webhooks="provider-choice"
+                  />
+                }
+              />
+
+              <SettingsRow
+                label={
+                  conversations.length > 0 ? (
+                    "Target conversation"
+                  ) : (
+                    <label htmlFor={conversationInputId}>Target conversation</label>
+                  )
+                }
+                control={
+                  conversations.length > 0 ? (
+                    <ChoiceMenu
+                      label="Target conversation"
+                      value={conversationId}
+                      options={conversationOptions}
+                      onChange={setConversationId}
+                      disabled={busy}
+                      data-webhooks="conversation-choice"
+                    />
+                  ) : (
+                    <input
+                      id={conversationInputId}
+                      type="text"
+                      className="settings-input settings-form-short settings-input-mono"
+                      data-webhooks="conversation-input"
+                      placeholder="Conversation UUID"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={conversationId}
+                      onChange={(event) => setConversationId(event.target.value.trim())}
+                    />
+                  )
+                }
+              />
+            </SettingsGroup>
+          </fieldset>
 
           <p className="webhooks-hint">{preset.instructions}</p>
-
-          <div className="webhooks-dialog-actions">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="default"
-              data-webhooks="submit-create"
-              disabled={busy || label.trim() === "" || conversationId.trim() === ""}
-            >
-              {busy ? "Creating…" : "Create webhook"}
-            </Button>
-          </div>
         </form>
       )}
     </Dialog>

@@ -472,9 +472,14 @@ export default story(
         "Create webhook dialog to open",
       )
       await labelInput.fill("GitHub PR webhook")
-      const convSelect = page.locator('[data-webhooks="conversation-select"]')
-      if ((await convSelect.count()) > 0) {
-        await convSelect.selectOption(conversationId)
+      const convChoice = page.locator('[data-webhooks="conversation-choice"]')
+      if ((await convChoice.count()) > 0) {
+        if ((await convChoice.getAttribute("data-choice")) !== conversationId) {
+          await convChoice.click()
+          await page
+            .locator(`[role="menuitemradio"][data-value="${conversationId}"]`)
+            .click()
+        }
       } else {
         await page.locator('[data-webhooks="conversation-input"]').fill(conversationId)
       }
@@ -513,7 +518,7 @@ export default story(
         },
       })
       const rawBody = Buffer.from(payloadJson, "utf8")
-      const hmacHex = createHmac("sha256", Buffer.from(signingSecretHex, "hex"))
+      const hmacHex = createHmac("sha256", Buffer.from(signingSecretHex, "utf8"))
         .update(rawBody)
         .digest("hex")
 
@@ -569,6 +574,14 @@ export default story(
 
       await page.locator(`[data-webhooks="more-${hookId}"]`).click()
       await page.locator(`[data-webhooks="revoke-${hookId}"]`).click()
+      const confirmRevoke = page.locator('[data-webhooks="confirm-revoke"]')
+      await waitFor(
+        () => confirmRevoke.count(),
+        (count) => count === 1,
+        abort,
+        "Revoke confirmation dialog to open",
+      )
+      await confirmRevoke.click()
       await waitFor(
         () => page.locator(`[data-webhook-row="${hookId}"]`).count(),
         (count) => count === 0,
@@ -588,6 +601,7 @@ export default story(
     } finally {
       for (const ws of activeSockets) ws.close()
       wss.close()
+      cloudServer.closeAllConnections()
       await new Promise<void>((resolve) => cloudServer.close(() => resolve()))
     }
   },

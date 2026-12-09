@@ -56,6 +56,8 @@ fn single_header_str<'a>(
         .map_err(|_| SignatureProblem::Invalid)
 }
 
+const MAX_V1_SIGNATURES: usize = 16;
+
 fn verify_github(
     secret: &HookSigningSecret,
     request: &DecryptedWebhookRequest,
@@ -64,7 +66,8 @@ fn verify_github(
     let hex_sig = header
         .strip_prefix("sha256=")
         .ok_or(SignatureProblem::Invalid)?;
-    verify_hmac_sha256_hex(secret.as_bytes(), &request.body, hex_sig)
+    let secret_hex = secret.to_hex();
+    verify_hmac_sha256_hex(secret_hex.as_bytes(), &request.body, hex_sig)
 }
 
 fn verify_raw_hex_header(
@@ -74,7 +77,8 @@ fn verify_raw_hex_header(
 ) -> Result<(), SignatureProblem> {
     let header = single_header_str(&request.headers, header_name)?;
     let hex_sig = header.strip_prefix("sha256=").unwrap_or(header);
-    verify_hmac_sha256_hex(secret.as_bytes(), &request.body, hex_sig)
+    let secret_hex = secret.to_hex();
+    verify_hmac_sha256_hex(secret_hex.as_bytes(), &request.body, hex_sig)
 }
 
 fn verify_timestamped_v1(
@@ -85,9 +89,10 @@ fn verify_timestamped_v1(
     allow_sha256_fallback: bool,
 ) -> Result<(), SignatureProblem> {
     let header = single_header_str(&request.headers, header_name)?;
+    let secret_hex = secret.to_hex();
     if allow_sha256_fallback {
         if let Some(hex_sig) = header.strip_prefix("sha256=") {
-            return verify_hmac_sha256_hex(secret.as_bytes(), &request.body, hex_sig);
+            return verify_hmac_sha256_hex(secret_hex.as_bytes(), &request.body, hex_sig);
         }
     }
 
@@ -104,6 +109,9 @@ fn verify_timestamped_v1(
                 .map_err(|_| SignatureProblem::Invalid)?;
             timestamp = Some(parsed);
         } else if let Some(sig) = trimmed.strip_prefix("v1=") {
+            if v1_candidates.len() >= MAX_V1_SIGNATURES {
+                return Err(SignatureProblem::Invalid);
+            }
             v1_candidates.push(sig);
         }
     }
@@ -121,12 +129,21 @@ fn verify_timestamped_v1(
     signed_payload.extend_from_slice(prefix.as_bytes());
     signed_payload.extend_from_slice(&request.body);
 
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret_hex.as_bytes());
+    let computed = hmac::sign(&key, &signed_payload);
+    let mut matched = false;
     for candidate in v1_candidates {
-        if verify_hmac_sha256_hex(secret.as_bytes(), &signed_payload, candidate).is_ok() {
-            return Ok(());
+        if let Ok(provided) = hex::decode(candidate) {
+            if provided.len() == 32 && bool::from(computed.as_ref().ct_eq(&provided)) {
+                matched = true;
+            }
         }
     }
-    Err(SignatureProblem::Invalid)
+    if matched {
+        Ok(())
+    } else {
+        Err(SignatureProblem::Invalid)
+    }
 }
 
 fn verify_custom(
@@ -285,9 +302,12 @@ fn extract_github(
             raw_body_excerpt(&request.body, 8_192),
         );
     };
-    let action = json_str(doc, "/action").unwrap_or("");
-    let repo = json_str(doc, "/repository/full_name").unwrap_or("repository");
-    let sender = json_str(doc, "/sender/login").unwrap_or("unknown");
+    let action = clean_single_line(json_str(doc, "/action").unwrap_or(""), 120);
+    let repo = clean_single_line(
+        json_str(doc, "/repository/full_name").unwrap_or("repository"),
+        120,
+    );
+    let sender = clean_single_line(json_str(doc, "/sender/login").unwrap_or("unknown"), 120);
     let headline = if action.is_empty() {
         format!("Event: {event} on {repo} (by {sender})")
     } else {
@@ -339,8 +359,8 @@ fn extract_linear(
             raw_body_excerpt(&request.body, 8_192),
         );
     };
-    let action = json_str(doc, "/action").unwrap_or("event");
-    let kind = json_str(doc, "/type").unwrap_or("Entity");
+    let action = clean_single_line(json_str(doc, "/action").unwrap_or("event"), 120);
+    let kind = clean_single_line(json_str(doc, "/type").unwrap_or("Entity"), 120);
     let headline = format!("Event: {kind} {action}");
     let mut lines = Vec::new();
     if let Some(identifier) = json_str(doc, "/data/identifier") {
@@ -366,8 +386,8 @@ fn extract_stripe(json: Option<&Value>, fallback_id: &str) -> (String, String, S
             String::new(),
         );
     };
-    let id = json_str(doc, "/id").unwrap_or(fallback_id).to_owned();
-    let event_type = json_str(doc, "/type").unwrap_or("event");
+    let id = clean_single_line(json_str(doc, "/id").unwrap_or(fallback_id), 120);
+    let event_type = clean_single_line(json_str(doc, "/type").unwrap_or("event"), 120);
     let headline = format!("Event: {event_type} ({id})");
     let details = doc
         .pointer("/data/object")
@@ -392,7 +412,7 @@ fn extract_sentry(
             raw_body_excerpt(&request.body, 8_192),
         );
     };
-    let action = json_str(doc, "/action").unwrap_or("triggered");
+    let action = clean_single_line(json_str(doc, "/action").unwrap_or("triggered"), 120);
     let headline = format!("Event: {resource}.{action}");
     let mut lines = Vec::new();
     if let Some(title) =

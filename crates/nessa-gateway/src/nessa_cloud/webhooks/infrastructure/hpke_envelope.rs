@@ -61,12 +61,13 @@ pub fn build_envelope_aad(
     received_at: u64,
 ) -> Vec<u8> {
     let hook_bytes = hook_id.as_bytes();
+    let hook_len = u16::try_from(hook_bytes.len()).expect("hook_id length fits in u16");
     let mut aad =
         Vec::with_capacity(ENVELOPE_AAD_PREFIX.len() + 32 + 8 + 2 + hook_bytes.len() + 8 + 8);
     aad.extend_from_slice(ENVELOPE_AAD_PREFIX);
     aad.extend_from_slice(gateway_key);
     aad.extend_from_slice(key_id);
-    aad.extend_from_slice(&(hook_bytes.len() as u16).to_be_bytes());
+    aad.extend_from_slice(&hook_len.to_be_bytes());
     aad.extend_from_slice(hook_bytes);
     aad.extend_from_slice(&seq.to_be_bytes());
     aad.extend_from_slice(&received_at.to_be_bytes());
@@ -144,11 +145,6 @@ fn hpke_base_key_and_nonce(
     shared_secret: &[u8],
     info: &[u8],
 ) -> Result<(LessSafeKey, [u8; 12]), ()> {
-    let psk_id_hash = labeled_extract(HPKE_SUITE_ID, b"", b"psk_id_hash", b"");
-    let mut psk_id_hash_bytes = [0u8; 32];
-    labeled_expand(HPKE_SUITE_ID, &psk_id_hash, b"", b"", 0)?;
-    let _ = &mut psk_id_hash_bytes;
-
     let psk_id_prk_bytes =
         hkdf_extract_raw(b"", &build_labeled_ikm(HPKE_SUITE_ID, b"psk_id_hash", b""));
     let info_hash_bytes =

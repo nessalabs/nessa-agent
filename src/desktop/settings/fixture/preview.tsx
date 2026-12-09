@@ -95,6 +95,15 @@ const webhooksFixture: NessaCloudWebhooksGateway = {
   }),
   dismissDeadLetter: async () => ({ items: [] }),
 }
+const webhooksDisconnectedFixture: NessaCloudWebhooksGateway = {
+  ...webhooksFixture,
+  list: async () => ({
+    state: "disconnected",
+    streamState: "idle",
+    hooks: [],
+  }),
+  deadLetters: async () => ({ items: [] }),
+}
 const gateway: McpServersGateway = {
   limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
   follow(handler) {
@@ -155,11 +164,19 @@ createRoot(document.getElementById("root") as HTMLElement).render(
       >
         <NessaCloudProvider
           gateway={
-            view === "accounts" || view === "webhooks" ? nessaCloudFixture : undefined
+            view === "accounts" || view === "webhooks" || view === "webhooks-disconnected"
+              ? nessaCloudFixture
+              : undefined
           }
         >
           <NessaCloudWebhooksProvider
-            gateway={view === "webhooks" ? webhooksFixture : undefined}
+            gateway={
+              view === "webhooks"
+                ? webhooksFixture
+                : view === "webhooks-disconnected"
+                  ? webhooksDisconnectedFixture
+                  : undefined
+            }
           >
             <SettingsSurface
               hostKind="browser"
@@ -169,7 +186,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                   ? "devices"
                   : view === "accounts"
                     ? "accounts"
-                    : view === "webhooks"
+                    : view === "webhooks" || view === "webhooks-disconnected"
                       ? "webhooks"
                       : "integrations"
               }

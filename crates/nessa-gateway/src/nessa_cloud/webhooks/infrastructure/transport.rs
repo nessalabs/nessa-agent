@@ -113,20 +113,26 @@ struct RegisterHookBody<'a> {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RegisterHookResponse {
     ok: bool,
     hook_id: String,
     url: String,
+    #[serde(default)]
+    cell: Option<String>,
+    #[serde(default)]
+    tier: Option<String>,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct QuotaEnvelope {
     ok: bool,
     quota: WireQuotaSnapshot,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct WireQuotaSnapshot {
     tier: String,
     daily_ingest_used: u64,
@@ -142,7 +148,31 @@ struct WireQuotaSnapshot {
 #[derive(Deserialize)]
 struct ErrorEnvelope {
     #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
     error: String,
+}
+
+fn classify_control_refusal(status: u16, code: Option<&str>, error: &str) -> ControlPlaneError {
+    if status == 429 {
+        return ControlPlaneError::QuotaExceeded;
+    }
+    if status == 401 {
+        return ControlPlaneError::TokenRejected;
+    }
+    if status == 403 {
+        if matches!(
+            code,
+            Some("quota_exceeded" | "max_hooks_reached" | "max_gateways_reached")
+        ) || matches!(
+            error.trim(),
+            "maximum gateways reached for this account" | "maximum hooks reached for this gateway"
+        ) {
+            return ControlPlaneError::QuotaExceeded;
+        }
+        return ControlPlaneError::TokenRejected;
+    }
+    ControlPlaneError::UpstreamUnavailable
 }
 
 async fn bounded_response_bytes(
@@ -209,6 +239,7 @@ impl HooksControlClient for SignedHooksHttpClient {
         if status.as_u16() == 201 || status.is_success() {
             let parsed: RegisterHookResponse =
                 serde_json::from_slice(&body).map_err(|_| ControlPlaneError::InvalidResponse)?;
+            let _ = (&parsed.cell, &parsed.tier);
             if !parsed.ok {
                 return Err(ControlPlaneError::InvalidResponse);
             }
@@ -221,20 +252,12 @@ impl HooksControlClient for SignedHooksHttpClient {
                 url: parsed.url,
             });
         }
-        if status.as_u16() == 429 {
-            return Err(ControlPlaneError::QuotaExceeded);
-        }
-        if status.as_u16() == 401 || status.as_u16() == 403 {
-            let err_msg = serde_json::from_slice::<ErrorEnvelope>(&body)
-                .map(|e| e.error.to_ascii_lowercase())
-                .unwrap_or_default();
-            if err_msg.contains("limit") || err_msg.contains("quota") || err_msg.contains("maximum")
-            {
-                return Err(ControlPlaneError::QuotaExceeded);
-            }
-            return Err(ControlPlaneError::TokenRejected);
-        }
-        Err(ControlPlaneError::UpstreamUnavailable)
+        let parsed_err = serde_json::from_slice::<ErrorEnvelope>(&body).ok();
+        Err(classify_control_refusal(
+            status.as_u16(),
+            parsed_err.as_ref().and_then(|e| e.code.as_deref()),
+            parsed_err.as_ref().map_or("", |e| e.error.as_str()),
+        ))
     }
 
     async fn revoke_hook(
@@ -291,6 +314,22 @@ impl HooksControlClient for SignedHooksHttpClient {
             }
             let tier = CloudTier::parse(&parsed.quota.tier)
                 .map_err(|_| ControlPlaneError::InvalidResponse)?;
+            let max_safe = crate::nessa_cloud::domain::MAX_EXPIRES_AT_SECONDS;
+            if [
+                parsed.quota.daily_ingest_used,
+                parsed.quota.daily_ingest_limit,
+                parsed.quota.daily_egress_used_bytes,
+                parsed.quota.daily_egress_limit_bytes,
+                parsed.quota.queued_events,
+                parsed.quota.queued_events_limit,
+                parsed.quota.queued_bytes,
+                parsed.quota.queued_bytes_limit,
+            ]
+            .into_iter()
+            .any(|value| value > max_safe)
+            {
+                return Err(ControlPlaneError::InvalidResponse);
+            }
             return Ok(Some(QuotaSummary {
                 tier,
                 daily_ingest_used: parsed.quota.daily_ingest_used,

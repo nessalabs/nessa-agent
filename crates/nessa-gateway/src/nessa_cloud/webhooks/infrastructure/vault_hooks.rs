@@ -13,6 +13,7 @@ use crate::nessa_cloud::webhooks::application::HooksVaultStore;
 use crate::nessa_cloud::webhooks::domain::{
     DeadLetterEntry, DeadLetterReason, HookCreator, HookId, HookLabel, HookProvider, HookRecord,
     HookSigningSecret, HooksStateSnapshot, InboxKeyPair, InboxKeyRing, TurnBudget,
+    MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS,
 };
 
 use super::hpke_envelope::inbox_keypair_from_secret_bytes;
@@ -93,6 +94,10 @@ struct StoredDeadLetter {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct StoredHooksState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner_user_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner_hooks_url: Option<String>,
     #[serde(default)]
     after_seq: u64,
     #[serde(default)]
@@ -172,6 +177,11 @@ impl HooksVaultStore for VaultCloudWebhooksStore {
             let bytes = secret.into_zeroizing();
             let stored: StoredHooksState =
                 serde_json::from_slice(&bytes).map_err(|_| StoreError::Unavailable)?;
+            if stored.hooks.len() > MAX_CLOUD_HOOKS
+                || stored.dead_letters.len() > MAX_CLOUD_DEAD_LETTERS
+            {
+                return Err(StoreError::Unavailable);
+            }
             let mut hooks = Vec::with_capacity(stored.hooks.len());
             for item in stored.hooks {
                 let hook_id = HookId::new(item.hook_id).map_err(|_| StoreError::Unavailable)?;
@@ -223,6 +233,8 @@ impl HooksVaultStore for VaultCloudWebhooksStore {
                 dead_letters.push(dl);
             }
             Ok(HooksStateSnapshot {
+                owner_user_id: stored.owner_user_id,
+                owner_hooks_url: stored.owner_hooks_url,
                 after_seq: stored.after_seq,
                 hooks,
                 dead_letters,
@@ -275,6 +287,8 @@ impl HooksVaultStore for VaultCloudWebhooksStore {
                 })
                 .collect();
             let payload = StoredHooksState {
+                owner_user_id: state.owner_user_id.clone(),
+                owner_hooks_url: state.owner_hooks_url.clone(),
                 after_seq: state.after_seq,
                 hooks,
                 dead_letters,

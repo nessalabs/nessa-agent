@@ -5,7 +5,10 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent,
 } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { Dialog } from "@nessa-ui/react/dialog"
 import { ReactReduxContext } from "react-redux"
 import {
   NessaCloudHooksError,
@@ -51,6 +54,10 @@ type WorkspaceSessions = ReturnType<DesktopStore["getState"]>["workspace"]["sess
 const emptySessions: WorkspaceSessions = {}
 const noopUnsubscribe = () => () => {}
 
+function keepEscape(event: KeyboardEvent) {
+  if (event.key === "Escape") event.stopPropagation()
+}
+
 function useOptionalLocalConversations(): readonly WebhookConversationChoice[] {
   const store = (useContext(ReactReduxContext)?.store as DesktopStore | undefined) ?? null
   const sessions = useSyncExternalStore(store ? store.subscribe : noopUnsubscribe, () =>
@@ -77,6 +84,8 @@ export function WebhooksTab() {
 
   const reads = useRef(0)
   const actions = useRef(0)
+  const openAttempts = useRef(0)
+  const copyAttempts = useRef(0)
   const acting = useRef(false)
   const reading = useRef(false)
   const mounted = useRef(true)
@@ -93,6 +102,7 @@ export function WebhooksTab() {
   const [dialogError, setDialogError] = useState("")
   const [createOpen, setCreateOpen] = useState(false)
   const [createdResult, setCreatedResult] = useState<NessaCloudHookCreateResult>()
+  const [confirmRevoke, setConfirmRevoke] = useState<NessaCloudHookSummary>()
   const [copiedHookId, setCopiedHookId] = useState("")
 
   const cloud = useNessaCloudConnection()
@@ -108,6 +118,8 @@ export function WebhooksTab() {
     if (prevGatewayRef.current === gateway) return
     prevGatewayRef.current = gateway
     actions.current += 1
+    openAttempts.current += 1
+    copyAttempts.current += 1
     acting.current = false
     reading.current = false
     setBusy(false)
@@ -118,6 +130,7 @@ export function WebhooksTab() {
     setDialogError("")
     setCreateOpen(false)
     setCreatedResult(undefined)
+    setConfirmRevoke(undefined)
     setCopiedHookId("")
   }, [gateway])
 
@@ -186,13 +199,17 @@ export function WebhooksTab() {
   }
 
   const act = async (
-    work: (active: NessaCloudWebhooksGateway) => Promise<void>,
+    work: (active: NessaCloudWebhooksGateway, isCurrent: () => boolean) => Promise<void>,
     fallback: string,
     targetError: "page" | "dialog" = "page",
   ) => {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
     const actionId = ++actions.current
+    const isCurrent = () =>
+      mounted.current &&
+      activeGatewayRef.current === startedGateway &&
+      actionId === actions.current
     acting.current = true
     reading.current = false
     reads.current += 1
@@ -201,22 +218,10 @@ export function WebhooksTab() {
     if (targetError === "dialog") setDialogError("")
     try {
       if (!(await ensure())) return
-      if (
-        !mounted.current ||
-        activeGatewayRef.current !== startedGateway ||
-        actionId !== actions.current
-      ) {
-        return
-      }
-      await work(startedGateway)
+      if (!isCurrent()) return
+      await work(startedGateway, isCurrent)
     } catch (cause) {
-      if (
-        !mounted.current ||
-        activeGatewayRef.current !== startedGateway ||
-        actionId !== actions.current
-      ) {
-        return
-      }
+      if (!isCurrent()) return
       const refusal = cause instanceof NessaCloudHooksError ? cause.refusal : undefined
       const text = nessaCloudHooksErrorText(refusal, fallback)
       if (targetError === "dialog") setDialogError(text)
@@ -240,35 +245,61 @@ export function WebhooksTab() {
   }
 
   const copyHookUrl = async (hook: NessaCloudHookSummary) => {
-    await copyText(hook.url)
-    if (mounted.current) {
-      setCopiedHookId(hook.hookId)
+    const startedGateway = gateway
+    const attempt = ++copyAttempts.current
+    try {
+      await copyText(hook.url)
+      if (
+        mounted.current &&
+        activeGatewayRef.current === startedGateway &&
+        attempt === copyAttempts.current
+      ) {
+        setCopiedHookId(hook.hookId)
+      }
+    } catch {
+      return
     }
   }
 
   const openCreateDialog = async () => {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
+    const attempt = ++openAttempts.current
     setDialogError("")
     setCreatedResult(undefined)
     if (!(await ensure())) return
-    if (mounted.current && activeGatewayRef.current === startedGateway) {
+    if (
+      mounted.current &&
+      activeGatewayRef.current === startedGateway &&
+      attempt === openAttempts.current
+    ) {
       setCreateOpen(true)
     }
   }
 
   const handleCreate = (params: NessaCloudHookCreateParams) =>
     act(
-      async (active) => {
+      async (active, isCurrent) => {
         const created = await active.create(params)
-        if (!mounted.current || activeGatewayRef.current !== active) return
+        if (!isCurrent()) return
         setCreatedResult(created)
+        setListResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                hooks: [
+                  created.hook,
+                  ...prev.hooks.filter((item) => item.hookId !== created.hook.hookId),
+                ],
+              }
+            : undefined,
+        )
         const [listed, nextQuota] = await Promise.all([
-          active.list(),
+          active.list().catch(() => undefined),
           active.quota().catch(() => undefined),
         ])
-        if (!mounted.current || activeGatewayRef.current !== active) return
-        setListResult(listed)
+        if (!isCurrent()) return
+        if (listed) setListResult(listed)
         if (nextQuota) setQuota(nextQuota)
       },
       "Could not register encrypted webhook. Try again.",
@@ -276,16 +307,17 @@ export function WebhooksTab() {
     )
 
   const handleRevoke = (hookId: string) =>
-    act(async (active) => {
+    act(async (active, isCurrent) => {
       const listed = await active.revoke(hookId)
-      if (!mounted.current || activeGatewayRef.current !== active) return
+      if (!isCurrent()) return
       setListResult(listed)
+      setConfirmRevoke(undefined)
     }, "Could not revoke webhook. Try again.")
 
   const handleDismissDeadLetter = (id: string) =>
-    act(async (active) => {
+    act(async (active, isCurrent) => {
       const next = await active.dismissDeadLetter(id)
-      if (!mounted.current || activeGatewayRef.current !== active) return
+      if (!isCurrent()) return
       setDeadLetters(next.items)
     }, "Could not dismiss rejected delivery.")
 
@@ -301,7 +333,6 @@ export function WebhooksTab() {
         <Group
           title="Encrypted webhooks"
           note={error || "Unlock Nessa to view or create incoming webhooks."}
-          leading
         >
           <ItemRow
             label="Nessa is locked"
@@ -310,11 +341,18 @@ export function WebhooksTab() {
               <RowAction
                 disabled={busy}
                 data-webhooks="unlock"
-                onClick={() =>
+                onClick={() => {
+                  const startedGateway = gateway
                   void ensure().then((ok) => {
-                    if (ok && mounted.current) refreshRef.current()
+                    if (
+                      ok &&
+                      mounted.current &&
+                      activeGatewayRef.current === startedGateway
+                    ) {
+                      refreshRef.current()
+                    }
                   })
-                }
+                }}
               >
                 Unlock
               </RowAction>
@@ -329,7 +367,6 @@ export function WebhooksTab() {
               error ||
               "Nessa remains usable locally without Nessa Cloud. Sign in for free to receive external webhook events without opening inbound ports."
             }
-            leading
           >
             <ItemRow
               label="Nessa Cloud sign-in required"
@@ -370,7 +407,6 @@ export function WebhooksTab() {
                   ? webhookStreamLabel(listResult.streamState)
                   : undefined)
             }
-            leading
           >
             <ItemRow
               label="Incoming webhook endpoints"
@@ -416,10 +452,10 @@ export function WebhooksTab() {
                         variant="destructive"
                         disabled={busy}
                         data-webhooks={`revoke-${hook.hookId}`}
-                        onSelect={() => void handleRevoke(hook.hookId)}
+                        onSelect={() => setConfirmRevoke(hook)}
                       >
                         <DesktopIcon name="delete" />
-                        Revoke
+                        Revoke…
                       </MenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -469,6 +505,43 @@ export function WebhooksTab() {
             onCreate={handleCreate}
             onCopy={copyText}
           />
+
+          {confirmRevoke ? (
+            <Dialog
+              open
+              size="sm"
+              showCloseButton={false}
+              onKeyDown={keepEscape}
+              data-webhooks="revoke-dialog"
+              title={`Revoke ${confirmRevoke.label}?`}
+              description="External deliveries to this webhook URL will immediately stop and return 404 Not Found."
+              onOpenChange={(nextOpen) => {
+                if (!nextOpen && !busy) setConfirmRevoke(undefined)
+              }}
+              footer={
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    data-webhooks="cancel-revoke"
+                    onClick={() => setConfirmRevoke(undefined)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={busy}
+                    data-webhooks="confirm-revoke"
+                    onClick={() => void handleRevoke(confirmRevoke.hookId)}
+                  >
+                    Revoke
+                  </Button>
+                </>
+              }
+            />
+          ) : null}
         </>
       )}
     </div>

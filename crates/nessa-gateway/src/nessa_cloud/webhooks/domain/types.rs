@@ -471,12 +471,47 @@ impl DeadLetterEntry {
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct HooksStateSnapshot {
+    pub owner_user_id: Option<String>,
+    pub owner_hooks_url: Option<String>,
     pub after_seq: u64,
     pub hooks: Vec<HookRecord>,
     pub dead_letters: Vec<DeadLetterEntry>,
 }
 
 impl HooksStateSnapshot {
+    pub fn align_to_owner(&mut self, user_id: &str, hooks_url: &str) -> bool {
+        let switched = match (&self.owner_user_id, &self.owner_hooks_url) {
+            (None, None) => false,
+            (Some(existing_user), Some(existing_url))
+                if existing_user == user_id && existing_url == hooks_url =>
+            {
+                false
+            }
+            _ => true,
+        };
+        if switched {
+            self.after_seq = 0;
+            self.hooks.clear();
+            self.dead_letters.clear();
+        }
+        let changed = switched
+            || self.owner_user_id.as_deref() != Some(user_id)
+            || self.owner_hooks_url.as_deref() != Some(hooks_url);
+        self.owner_user_id = Some(user_id.to_owned());
+        self.owner_hooks_url = Some(hooks_url.to_owned());
+        changed
+    }
+
+    pub fn matches_owner(&self, user_id: &str, hooks_url: &str) -> bool {
+        match (&self.owner_user_id, &self.owner_hooks_url) {
+            (None, None) => true,
+            (Some(existing_user), Some(existing_url)) => {
+                existing_user == user_id && existing_url == hooks_url
+            }
+            _ => false,
+        }
+    }
+
     pub fn add_hook(&mut self, record: HookRecord) -> Result<(), HookProblem> {
         if self.hooks.len() >= MAX_CLOUD_HOOKS {
             return Err(HookProblem::LimitReached);

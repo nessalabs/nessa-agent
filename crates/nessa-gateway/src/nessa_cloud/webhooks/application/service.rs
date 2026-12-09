@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, Weak};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -11,11 +11,11 @@ use crate::nessa_cloud::application::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
     CloudConnectionWatcher, CloudError, NessaCloudConnections, StoreError,
 };
-use crate::nessa_cloud::domain::VerifiedCloudConnection;
+use crate::nessa_cloud::domain::{VerifiedCloudConnection, MAX_EXPIRES_AT_SECONDS};
 use crate::nessa_cloud::webhooks::domain::{
     DeadLetterEntry, DeadLetterReason, HookCreator, HookId, HookLabel, HookProblem, HookProvider,
     HookRecord, HooksStateSnapshot, HooksStreamState, InboxKeyRing, QuotaSummary, TurnBudget,
-    HOOK_MAX_WAKE_DRAIN, MAX_CLOUD_HOOKS,
+    HOOK_MAX_WAKE_DRAIN, MAX_CLOUD_HOOKS, MAX_HOOK_ID_BYTES,
 };
 
 use super::ports::{
@@ -60,12 +60,30 @@ pub struct CreatedHookView {
     pub signature_header: &'static str,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ActiveHooksOwner {
+    generation: u64,
+    user_id: String,
+    hooks_url: String,
+}
+
+impl ActiveHooksOwner {
+    fn from_connection(generation: u64, connection: &VerifiedCloudConnection) -> Self {
+        Self {
+            generation,
+            user_id: connection.account().user_id().to_owned(),
+            hooks_url: connection.hooks_url().to_owned(),
+        }
+    }
+}
+
 struct WorkerState {
     stream_state: HooksStreamState,
     task: Option<tokio::task::AbortHandle>,
 }
 
 pub struct NessaCloudWebhooks {
+    self_weak: Weak<Self>,
     access: Arc<dyn CloudAccess>,
     connections: Arc<NessaCloudConnections>,
     store: Arc<dyn HooksVaultStore>,
@@ -94,9 +112,38 @@ impl NessaCloudWebhooks {
         audit: Arc<dyn CloudAudit>,
         clock: Arc<dyn Clock>,
     ) -> Arc<Self> {
-        let service = Arc::new(Self {
+        Self::new_with_backoff(
             access,
-            connections: connections.clone(),
+            connections,
+            store,
+            crypto,
+            control,
+            connector,
+            admitter,
+            audit,
+            clock,
+            INITIAL_BACKOFF,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_backoff(
+        access: Arc<dyn CloudAccess>,
+        connections: Arc<NessaCloudConnections>,
+        store: Arc<dyn HooksVaultStore>,
+        crypto: Arc<dyn HooksKeyMaterial>,
+        control: Arc<dyn HooksControlClient>,
+        connector: Arc<dyn HooksStreamConnector>,
+        admitter: Arc<dyn HooksTurnAdmitter>,
+        audit: Arc<dyn CloudAudit>,
+        clock: Arc<dyn Clock>,
+        backoff_initial: Duration,
+    ) -> Arc<Self> {
+        let connections_for_watcher = connections.clone();
+        let service = Arc::new_cyclic(|weak| Self {
+            self_weak: weak.clone(),
+            access,
+            connections,
             store,
             crypto,
             control,
@@ -110,30 +157,12 @@ impl NessaCloudWebhooks {
                 task: None,
             })),
             wake: Arc::new(Notify::new()),
-            backoff_initial: INITIAL_BACKOFF,
+            backoff_initial,
         });
-        connections.add_watcher(service.clone());
+        let watcher: Weak<dyn CloudConnectionWatcher> =
+            Arc::downgrade(&service) as Weak<dyn CloudConnectionWatcher>;
+        connections_for_watcher.add_watcher(watcher);
         service
-    }
-
-    pub fn with_initial_backoff(self: &Arc<Self>, backoff: Duration) -> Arc<Self> {
-        let updated = Arc::new(Self {
-            access: self.access.clone(),
-            connections: self.connections.clone(),
-            store: self.store.clone(),
-            crypto: self.crypto.clone(),
-            control: self.control.clone(),
-            connector: self.connector.clone(),
-            admitter: self.admitter.clone(),
-            audit: self.audit.clone(),
-            clock: self.clock.clone(),
-            changes: self.changes.clone(),
-            worker: self.worker.clone(),
-            wake: self.wake.clone(),
-            backoff_initial: backoff,
-        });
-        self.connections.add_watcher(updated.clone());
-        updated
     }
 
     pub fn stream_state(&self) -> HooksStreamState {
@@ -141,6 +170,7 @@ impl NessaCloudWebhooks {
     }
 
     pub async fn list_hooks(self: &Arc<Self>) -> Result<HooksListView, WebhooksError> {
+        let _guard = self.changes.lock().await;
         let Some(generation) = self.access.generation() else {
             self.stop_worker();
             return Ok(HooksListView::Locked);
@@ -157,12 +187,12 @@ impl NessaCloudWebhooks {
             }
             Err(_) => return Err(WebhooksError::StorageUnavailable),
         };
-        let _ = connection;
-        let state = self
-            .store
-            .load_state(generation)
-            .await
-            .map_err(map_store_error)?;
+        if self.access.generation() != Some(generation) {
+            self.stop_worker();
+            return Ok(HooksListView::Locked);
+        }
+        let owner = ActiveHooksOwner::from_connection(generation, &connection);
+        let state = self.load_aligned_state(&owner).await?;
         if state.hooks.is_empty() {
             self.stop_worker();
         } else {
@@ -189,16 +219,13 @@ impl NessaCloudWebhooks {
         }
 
         let connection = self.active_connection_in(generation).await?;
+        let owner = ActiveHooksOwner::from_connection(generation, &connection);
         let now_seconds = (self.clock.unix_milliseconds() / 1000).max(1);
         if connection.account().expires_at_seconds() <= now_seconds {
             return Err(WebhooksError::TokenExpired);
         }
 
-        let mut current_state = self
-            .store
-            .load_state(generation)
-            .await
-            .map_err(map_store_error)?;
+        let mut current_state = self.load_aligned_state(&owner).await?;
         if current_state.hooks.len() >= MAX_CLOUD_HOOKS {
             return Err(WebhooksError::HookLimitReached);
         }
@@ -216,16 +243,15 @@ impl NessaCloudWebhooks {
             .await
             .map_err(|_| WebhooksError::AuditUnavailable)?;
 
-        if self.access.generation() != Some(generation) {
-            self.audit_create_failed(
-                &operation_id,
-                &caller,
-                provider,
-                &conversation_id,
-                "vault_locked",
-            )
-            .await;
-            return Err(WebhooksError::VaultLocked);
+        if let Err(err) = self.verify_same_owner(&owner).await {
+            let cause = if err == WebhooksError::VaultLocked {
+                "vault_locked"
+            } else {
+                "not_connected"
+            };
+            self.audit_create_failed(&operation_id, &caller, provider, &conversation_id, cause)
+                .await;
+            return Err(err);
         }
 
         let keys = match self.ensure_inbox_keys(generation, now_seconds).await {
@@ -283,20 +309,19 @@ impl NessaCloudWebhooks {
             }
         };
 
-        if self.access.generation() != Some(generation) {
+        if let Err(err) = self.verify_same_owner(&owner).await {
             let _ = self
                 .control
                 .revoke_hook(connection.hooks_url(), &remote.hook_id)
                 .await;
-            self.audit_create_failed(
-                &operation_id,
-                &caller,
-                provider,
-                &conversation_id,
-                "vault_locked",
-            )
-            .await;
-            return Err(WebhooksError::VaultLocked);
+            let cause = if err == WebhooksError::VaultLocked {
+                "vault_locked"
+            } else {
+                "not_connected"
+            };
+            self.audit_create_failed(&operation_id, &caller, provider, &conversation_id, cause)
+                .await;
+            return Err(err);
         }
 
         let creator = HookCreator {
@@ -336,6 +361,7 @@ impl NessaCloudWebhooks {
         };
 
         let prior_state = current_state.clone();
+        current_state.align_to_owner(&owner.user_id, &owner.hooks_url);
         if let Err(problem) = current_state.add_hook(record.clone()) {
             let _ = self
                 .control
@@ -411,11 +437,8 @@ impl NessaCloudWebhooks {
         }
 
         let connection = self.active_connection_in(generation).await?;
-        let mut current_state = self
-            .store
-            .load_state(generation)
-            .await
-            .map_err(map_store_error)?;
+        let owner = ActiveHooksOwner::from_connection(generation, &connection);
+        let mut current_state = self.load_aligned_state(&owner).await?;
         if current_state.hook(hook_id.as_str()).is_none() {
             return Err(WebhooksError::HookNotFound);
         }
@@ -451,7 +474,12 @@ impl NessaCloudWebhooks {
             return Err(map_control_error(control_err));
         }
 
-        if self.access.generation() != Some(generation) {
+        if let Err(err) = self.verify_same_owner(&owner).await {
+            let cause = if err == WebhooksError::VaultLocked {
+                "vault_locked"
+            } else {
+                "not_connected"
+            };
             let _ = self
                 .audit
                 .record(&CloudAuditRecord {
@@ -459,14 +487,14 @@ impl NessaCloudWebhooks {
                     caller,
                     event: CloudAuditEvent::HookRevokeFailed {
                         hook_id: hook_id.as_str().to_owned(),
-                        cause: "vault_locked",
+                        cause,
                     },
                 })
                 .await;
-            return Err(WebhooksError::VaultLocked);
+            return Err(err);
         }
 
-        let prior_state = current_state.clone();
+        current_state.align_to_owner(&owner.user_id, &owner.hooks_url);
         current_state.remove_hook(&hook_id);
         if let Err(store_err) = self.store.save_state(generation, &current_state).await {
             let _ = self
@@ -483,6 +511,10 @@ impl NessaCloudWebhooks {
             return Err(map_store_error(store_err));
         }
 
+        if current_state.hooks.is_empty() {
+            self.stop_worker();
+        }
+
         if self
             .audit
             .record(&CloudAuditRecord {
@@ -495,13 +527,9 @@ impl NessaCloudWebhooks {
             .await
             .is_err()
         {
-            let _ = self.store.save_state(generation, &prior_state).await;
             return Err(WebhooksError::AuditUnavailable);
         }
 
-        if current_state.hooks.is_empty() {
-            self.stop_worker();
-        }
         Ok(HooksListView::Connected {
             stream_state: self.stream_state(),
             hooks: current_state.hooks,
@@ -511,7 +539,10 @@ impl NessaCloudWebhooks {
     pub async fn quota(&self) -> Result<QuotaSummary, WebhooksError> {
         let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
         let connection = self.active_connection_in(generation).await?;
-        match self.control.fetch_quota(connection.hooks_url()).await {
+        let owner = ActiveHooksOwner::from_connection(generation, &connection);
+        let result = self.control.fetch_quota(connection.hooks_url()).await;
+        self.verify_same_owner(&owner).await?;
+        match result {
             Ok(Some(summary)) => Ok(summary),
             Ok(None) => Ok(QuotaSummary::default_for_tier(connection.account().tier())),
             Err(err) => Err(map_control_error(err)),
@@ -520,12 +551,13 @@ impl NessaCloudWebhooks {
 
     pub async fn dead_letters(&self) -> Result<Vec<DeadLetterEntry>, WebhooksError> {
         let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
-        let _ = self.active_connection_in(generation).await?;
-        let state = self
-            .store
-            .load_state(generation)
-            .await
-            .map_err(map_store_error)?;
+        let _guard = self.changes.lock().await;
+        if self.access.generation() != Some(generation) {
+            return Err(WebhooksError::VaultLocked);
+        }
+        let connection = self.active_connection_in(generation).await?;
+        let owner = ActiveHooksOwner::from_connection(generation, &connection);
+        let state = self.load_aligned_state(&owner).await?;
         Ok(state.dead_letters)
     }
 
@@ -541,15 +573,13 @@ impl NessaCloudWebhooks {
         if self.access.generation() != Some(generation) {
             return Err(WebhooksError::VaultLocked);
         }
-        let _ = self.active_connection_in(generation).await?;
-        let mut state = self
-            .store
-            .load_state(generation)
-            .await
-            .map_err(map_store_error)?;
+        let connection = self.active_connection_in(generation).await?;
+        let owner = ActiveHooksOwner::from_connection(generation, &connection);
+        let mut state = self.load_aligned_state(&owner).await?;
         if !state.dismiss_dead_letter(&id) {
             return Err(WebhooksError::DeadLetterNotFound);
         }
+        state.align_to_owner(&owner.user_id, &owner.hooks_url);
         self.store
             .save_state(generation, &state)
             .await
@@ -579,6 +609,42 @@ impl NessaCloudWebhooks {
             this.run_stream_supervisor().await;
         });
         guard.task = Some(joined.abort_handle());
+    }
+
+    async fn verify_same_owner(
+        &self,
+        expected: &ActiveHooksOwner,
+    ) -> Result<VerifiedCloudConnection, WebhooksError> {
+        if self.access.generation() != Some(expected.generation) {
+            return Err(WebhooksError::VaultLocked);
+        }
+        let connection = self.active_connection_in(expected.generation).await?;
+        if connection.account().user_id() != expected.user_id
+            || connection.hooks_url() != expected.hooks_url
+        {
+            return Err(WebhooksError::NotConnected);
+        }
+        Ok(connection)
+    }
+
+    async fn load_aligned_state(
+        &self,
+        owner: &ActiveHooksOwner,
+    ) -> Result<HooksStateSnapshot, WebhooksError> {
+        let mut state = self
+            .store
+            .load_state(owner.generation)
+            .await
+            .map_err(map_store_error)?;
+        let mismatched = !state.matches_owner(&owner.user_id, &owner.hooks_url);
+        if mismatched {
+            state.align_to_owner(&owner.user_id, &owner.hooks_url);
+            self.store
+                .save_state(owner.generation, &state)
+                .await
+                .map_err(map_store_error)?;
+        }
+        Ok(state)
     }
 
     async fn active_connection_in(
@@ -657,7 +723,8 @@ impl NessaCloudWebhooks {
     async fn run_stream_supervisor(self: Arc<Self>) {
         let mut backoff = self.backoff_initial;
         loop {
-            let Some((generation, connection, after_seq)) = self.stream_prerequisite().await else {
+            let Some((active_owner, connection, after_seq)) = self.stream_prerequisite().await
+            else {
                 let mut guard = lock_worker(&self.worker);
                 guard.stream_state = HooksStreamState::Idle;
                 guard.task = None;
@@ -665,17 +732,31 @@ impl NessaCloudWebhooks {
             };
 
             set_worker_state(&self.worker, HooksStreamState::Connecting);
-            let mut stream = match self
-                .connector
-                .connect(connection.hooks_url(), after_seq)
-                .await
-            {
-                Ok(stream) => {
+            let connect_attempt = tokio::select! {
+                outcome = self.connector.connect(connection.hooks_url(), after_seq) => Some(outcome),
+                () = self.wake.notified() => None,
+            };
+            let mut stream = match connect_attempt {
+                None => continue,
+                Some(Ok(stream)) => {
+                    match self.stream_prerequisite().await {
+                        Some((now_owner, _, _)) if now_owner == active_owner => {}
+                        Some(_) => {
+                            backoff = self.backoff_initial;
+                            continue;
+                        }
+                        None => {
+                            let mut guard = lock_worker(&self.worker);
+                            guard.stream_state = HooksStreamState::Idle;
+                            guard.task = None;
+                            return;
+                        }
+                    }
                     backoff = self.backoff_initial;
                     set_worker_state(&self.worker, HooksStreamState::Live);
                     stream
                 }
-                Err(_) => {
+                Some(Err(_)) => {
                     if self.stream_prerequisite().await.is_none() {
                         let mut guard = lock_worker(&self.worker);
                         guard.stream_state = HooksStreamState::Idle;
@@ -695,7 +776,7 @@ impl NessaCloudWebhooks {
             let mut acked_window = BTreeSet::new();
             let mut wake_drained = 0usize;
             loop {
-                if self.access.generation() != Some(generation) {
+                if self.access.generation() != Some(active_owner.generation) {
                     break;
                 }
                 let delivery = tokio::select! {
@@ -704,18 +785,24 @@ impl NessaCloudWebhooks {
                         Err(_) => break,
                     },
                     () = self.wake.notified() => {
-                        if self.stream_prerequisite().await.is_none() {
-                            let mut guard = lock_worker(&self.worker);
-                            guard.stream_state = HooksStreamState::Idle;
-                            guard.task = None;
-                            return;
+                        match self.stream_prerequisite().await {
+                            None => {
+                                let mut guard = lock_worker(&self.worker);
+                                guard.stream_state = HooksStreamState::Idle;
+                                guard.task = None;
+                                return;
+                            }
+                            Some((now_owner, _, _)) if now_owner != active_owner => {
+                                backoff = self.backoff_initial;
+                                break;
+                            }
+                            Some(_) => continue,
                         }
-                        continue;
                     }
                 };
 
                 let outcome = self
-                    .process_one_delivery(generation, &connection, delivery, &mut acked_window)
+                    .process_one_delivery(&active_owner, delivery, &mut acked_window)
                     .await;
                 match outcome {
                     DeliveryDisposition::Ack(seq) => {
@@ -734,11 +821,18 @@ impl NessaCloudWebhooks {
                 }
             }
 
-            if self.stream_prerequisite().await.is_none() {
-                let mut guard = lock_worker(&self.worker);
-                guard.stream_state = HooksStreamState::Idle;
-                guard.task = None;
-                return;
+            match self.stream_prerequisite().await {
+                None => {
+                    let mut guard = lock_worker(&self.worker);
+                    guard.stream_state = HooksStreamState::Idle;
+                    guard.task = None;
+                    return;
+                }
+                Some((now_owner, _, _)) if now_owner != active_owner => {
+                    backoff = self.backoff_initial;
+                    continue;
+                }
+                Some(_) => {}
             }
             set_worker_state(&self.worker, HooksStreamState::Reconnecting);
             tokio::select! {
@@ -749,53 +843,65 @@ impl NessaCloudWebhooks {
         }
     }
 
-    async fn stream_prerequisite(&self) -> Option<(u64, VerifiedCloudConnection, u64)> {
+    async fn stream_prerequisite(
+        &self,
+    ) -> Option<(ActiveHooksOwner, VerifiedCloudConnection, u64)> {
         let generation = self.access.generation()?;
         let (conn_gen, connection) = self.connections.current_connection().await.ok()??;
         if conn_gen != generation {
             return None;
         }
+        let owner = ActiveHooksOwner::from_connection(generation, &connection);
         let state = self.store.load_state(generation).await.ok()?;
-        if state.hooks.is_empty() {
+        if !state.matches_owner(&owner.user_id, &owner.hooks_url) || state.hooks.is_empty() {
             return None;
         }
-        Some((generation, connection, state.after_seq))
+        Some((owner, connection, state.after_seq))
     }
 
     async fn process_one_delivery(
         &self,
-        generation: u64,
-        connection: &VerifiedCloudConnection,
+        expected_owner: &ActiveHooksOwner,
         delivery: SealedInboxDelivery,
         acked_window: &mut BTreeSet<u64>,
     ) -> DeliveryDisposition {
         let _guard = self.changes.lock().await;
-        if self.access.generation() != Some(generation) {
+        let Ok(connection) = self.verify_same_owner(expected_owner).await else {
             return DeliveryDisposition::TransientPause;
-        }
+        };
+        let generation = expected_owner.generation;
         let Ok(mut state) = self.store.load_state(generation).await else {
             return DeliveryDisposition::TransientPause;
         };
+        if !state.matches_owner(&expected_owner.user_id, &expected_owner.hooks_url) {
+            return DeliveryDisposition::TransientPause;
+        }
         if delivery.seq <= state.after_seq || acked_window.contains(&delivery.seq) {
             return DeliveryDisposition::Ack(delivery.seq);
         }
 
-        let Some(keys) = self.store.load_keys(generation).await.ok().flatten() else {
-            return self
-                .record_dead_letter(
-                    generation,
-                    &mut state,
-                    acked_window,
-                    &delivery,
-                    DeadLetterReason::UnknownKey,
-                )
-                .await;
+        let keys = match self.store.load_keys(generation).await {
+            Ok(Some(keys)) => keys,
+            Ok(None) => {
+                return self
+                    .record_dead_letter(
+                        expected_owner,
+                        &mut state,
+                        acked_window,
+                        &delivery,
+                        DeadLetterReason::UnknownKey,
+                    )
+                    .await;
+            }
+            Err(StoreError::Locked | StoreError::Unavailable) => {
+                return DeliveryDisposition::TransientPause;
+            }
         };
 
         if state.hook(&delivery.hook_id).is_none() {
             return self
                 .record_dead_letter(
-                    generation,
+                    expected_owner,
                     &mut state,
                     acked_window,
                     &delivery,
@@ -812,7 +918,7 @@ impl NessaCloudWebhooks {
             Err(EnvelopeOpenError::UnknownKey) => {
                 return self
                     .record_dead_letter(
-                        generation,
+                        expected_owner,
                         &mut state,
                         acked_window,
                         &delivery,
@@ -823,7 +929,7 @@ impl NessaCloudWebhooks {
             Err(EnvelopeOpenError::DecryptionFailed) => {
                 return self
                     .record_dead_letter(
-                        generation,
+                        expected_owner,
                         &mut state,
                         acked_window,
                         &delivery,
@@ -834,7 +940,7 @@ impl NessaCloudWebhooks {
             Err(EnvelopeOpenError::InvalidEnvelope) => {
                 return self
                     .record_dead_letter(
-                        generation,
+                        expected_owner,
                         &mut state,
                         acked_window,
                         &delivery,
@@ -848,7 +954,7 @@ impl NessaCloudWebhooks {
             let Some(hook) = state.hook(&delivery.hook_id) else {
                 return self
                     .record_dead_letter(
-                        generation,
+                        expected_owner,
                         &mut state,
                         acked_window,
                         &delivery,
@@ -877,7 +983,7 @@ impl NessaCloudWebhooks {
             Err(problem) => {
                 return self
                     .record_dead_letter(
-                        generation,
+                        expected_owner,
                         &mut state,
                         acked_window,
                         &delivery,
@@ -894,7 +1000,7 @@ impl NessaCloudWebhooks {
         if !budget_ok {
             return self
                 .record_dead_letter(
-                    generation,
+                    expected_owner,
                     &mut state,
                     acked_window,
                     &delivery,
@@ -916,9 +1022,12 @@ impl NessaCloudWebhooks {
         {
             Ok(execution_id) => execution_id,
             Err(TurnAdmissionError::UnauthorizedCreator) => {
+                if self.verify_same_owner(expected_owner).await.is_err() {
+                    return DeliveryDisposition::TransientPause;
+                }
                 return self
                     .record_dead_letter(
-                        generation,
+                        expected_owner,
                         &mut state,
                         acked_window,
                         &delivery,
@@ -927,9 +1036,12 @@ impl NessaCloudWebhooks {
                     .await;
             }
             Err(TurnAdmissionError::ConversationUnavailable) => {
+                if self.verify_same_owner(expected_owner).await.is_err() {
+                    return DeliveryDisposition::TransientPause;
+                }
                 return self
                     .record_dead_letter(
-                        generation,
+                        expected_owner,
                         &mut state,
                         acked_window,
                         &delivery,
@@ -942,15 +1054,11 @@ impl NessaCloudWebhooks {
             }
         };
 
-        if let Some(hook) = state.hook_mut(&delivery.hook_id) {
-            hook.record_delivered(now_seconds);
-        }
-        advance_contiguous_cursor(&mut state, acked_window, delivery.seq);
-        if self.store.save_state(generation, &state).await.is_err() {
+        if self.verify_same_owner(expected_owner).await.is_err() {
             return DeliveryDisposition::TransientPause;
         }
 
-        let _ = self
+        if self
             .audit
             .record(&CloudAuditRecord {
                 operation_id: format!("delivery-{}-{}", hook_id.as_str(), delivery.seq),
@@ -965,14 +1073,27 @@ impl NessaCloudWebhooks {
                     execution_id,
                 },
             })
-            .await;
+            .await
+            .is_err()
+        {
+            return DeliveryDisposition::TransientPause;
+        }
+
+        state.align_to_owner(&expected_owner.user_id, &expected_owner.hooks_url);
+        if let Some(hook) = state.hook_mut(&delivery.hook_id) {
+            hook.record_delivered(now_seconds);
+        }
+        advance_contiguous_cursor(&mut state, acked_window, delivery.seq);
+        if self.store.save_state(generation, &state).await.is_err() {
+            return DeliveryDisposition::TransientPause;
+        }
 
         DeliveryDisposition::Ack(delivery.seq)
     }
 
     async fn record_dead_letter(
         &self,
-        generation: u64,
+        expected_owner: &ActiveHooksOwner,
         state: &mut HooksStateSnapshot,
         acked_window: &mut BTreeSet<u64>,
         delivery: &SealedInboxDelivery,
@@ -998,39 +1119,54 @@ impl NessaCloudWebhooks {
                 },
             ),
         };
-        let entry_id = format!("dl_{}", delivery.seq);
-        let safe_hook_id = if delivery.hook_id.is_empty() || delivery.hook_id.len() > 64 {
+        let safe_seq = delivery.seq.clamp(1, MAX_EXPIRES_AT_SECONDS);
+        let safe_received_at = delivery.received_at_seconds.min(MAX_EXPIRES_AT_SECONDS);
+        let entry_id = format!("dl_{safe_seq}");
+        let safe_hook_id = if delivery.hook_id.is_empty()
+            || delivery.hook_id.len() > MAX_HOOK_ID_BYTES
+            || delivery.hook_id.chars().any(char::is_control)
+        {
             "whk_invalid".to_owned()
         } else {
             delivery.hook_id.clone()
         };
+        if self
+            .audit
+            .record(&CloudAuditRecord {
+                operation_id: format!("deadletter-{safe_hook_id}-{safe_seq}"),
+                caller,
+                event: CloudAuditEvent::HookDeliveryDeadLettered {
+                    hook_id: safe_hook_id.clone(),
+                    seq: safe_seq,
+                    reason,
+                },
+            })
+            .await
+            .is_err()
+        {
+            return DeliveryDisposition::TransientPause;
+        }
         if let Ok(entry) = DeadLetterEntry::new(
             entry_id,
-            safe_hook_id.clone(),
+            safe_hook_id,
             hook_label,
             provider,
-            delivery.seq.max(1),
-            delivery.received_at_seconds,
+            safe_seq,
+            safe_received_at,
             reason,
         ) {
             state.push_dead_letter(entry);
         }
+        state.align_to_owner(&expected_owner.user_id, &expected_owner.hooks_url);
         advance_contiguous_cursor(state, acked_window, delivery.seq);
-        if self.store.save_state(generation, state).await.is_err() {
+        if self
+            .store
+            .save_state(expected_owner.generation, state)
+            .await
+            .is_err()
+        {
             return DeliveryDisposition::TransientPause;
         }
-        let _ = self
-            .audit
-            .record(&CloudAuditRecord {
-                operation_id: format!("deadletter-{}-{}", safe_hook_id, delivery.seq),
-                caller,
-                event: CloudAuditEvent::HookDeliveryDeadLettered {
-                    hook_id: safe_hook_id,
-                    seq: delivery.seq,
-                    reason,
-                },
-            })
-            .await;
         DeliveryDisposition::Ack(delivery.seq)
     }
 }
@@ -1038,6 +1174,13 @@ impl NessaCloudWebhooks {
 impl CloudConnectionWatcher for NessaCloudWebhooks {
     fn connection_changed(&self) {
         self.wake.notify_one();
+        if let Some(this) = self.self_weak.upgrade() {
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _ = this.list_hooks().await;
+                });
+            }
+        }
     }
 }
 
@@ -1065,6 +1208,9 @@ fn advance_contiguous_cursor(
         acked_window.remove(&lowest);
         if lowest > state.after_seq {
             state.after_seq = lowest;
+        }
+        while acked_window.remove(&(state.after_seq + 1)) {
+            state.after_seq += 1;
         }
     }
 }

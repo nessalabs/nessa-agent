@@ -9,6 +9,7 @@ import {
   NessaCloudHooksStreamState,
   NessaCloudTier,
   NessaRpcError,
+  type NessaCloudHookCreateResult,
   type NessaCloudHookSummary,
 } from "@nessa/client"
 import { ClipboardProvider } from "../../../conversation"
@@ -16,6 +17,7 @@ import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
 import { NessaCloudProvider, NessaCloudWebhooksProvider } from "./settings-wiring"
 import { WebhooksTab } from "./webhooks-tab"
+import { WebhookCreateDialog } from "./webhook-create-dialog"
 
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
 
@@ -249,6 +251,13 @@ describe("WebhooksTab", () => {
         .querySelector<HTMLElement>('[data-webhooks="revoke-whk_created_1"]')
         ?.click()
     })
+    expect(document.querySelector('[data-webhooks="revoke-dialog"]')).not.toBeNull()
+    expect(host.textContent).toContain("Repo alerts")
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-webhooks="confirm-revoke"]')
+        ?.click()
+    })
     expect(host.textContent).not.toContain("Repo alerts")
   })
 
@@ -324,5 +333,167 @@ describe("WebhooksTab", () => {
     expect(
       document.querySelector('[data-webhooks="dialog-error"]')?.textContent,
     ).toContain("plan tier")
+  })
+
+  it("preserves in-progress create dialog fields when conversations update", async () => {
+    const onCreate = vi.fn(async () => {})
+    const firstList = [{ id: CONVERSATION_ID, title: "First chat" }]
+    const secondList = [
+      { id: CONVERSATION_ID, title: "First chat (active)" },
+      { id: "22222222-2222-4222-8222-222222222222", title: "Second chat" },
+    ]
+
+    await act(async () =>
+      root.render(
+        <WebhookCreateDialog
+          open
+          conversations={firstList}
+          busy={false}
+          error=""
+          created={undefined}
+          onOpenChange={() => {}}
+          onCreate={onCreate}
+          onCopy={async () => {}}
+        />,
+      ),
+    )
+
+    const labelInput = document.querySelector<HTMLInputElement>(
+      '[data-webhooks="label-input"]',
+    )
+    if (!labelInput) throw new Error("expected label input")
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    )?.set
+    await act(async () => {
+      setter?.call(labelInput, "Keep my typed name")
+      labelInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+
+    await act(async () =>
+      root.render(
+        <WebhookCreateDialog
+          open
+          conversations={secondList}
+          busy={false}
+          error=""
+          created={undefined}
+          onOpenChange={() => {}}
+          onCreate={onCreate}
+          onCopy={async () => {}}
+        />,
+      ),
+    )
+
+    expect(
+      document.querySelector<HTMLInputElement>('[data-webhooks="label-input"]')?.value,
+    ).toBe("Keep my typed name")
+  })
+
+  it("fences stale create continuation across A -> B -> A gateway switch and ignores clipboard rejection", async () => {
+    let resolveCreate:
+      | ((val: {
+          hook: NessaCloudHookSummary
+          signingSecret: string
+          signatureHeader: string
+        }) => void)
+      | null = null
+
+    const makeGateway = (hooks: NessaCloudHookSummary[]): NessaCloudWebhooksGateway => ({
+      list: vi.fn(async () => ({
+        state: "connected" as const,
+        streamState: NessaCloudHooksStreamState.Idle,
+        hooks,
+      })),
+      create: vi.fn(
+        () =>
+          new Promise<NessaCloudHookCreateResult>((resolve) => {
+            resolveCreate = resolve
+          }),
+      ),
+      revoke: vi.fn(),
+      quota: vi.fn(async () => ({
+        tier: NessaCloudTier.Free,
+        dailyIngestUsed: 0,
+        dailyIngestLimit: 1000,
+        dailyEgressUsedBytes: 0,
+        dailyEgressLimitBytes: 52_428_800,
+        queuedEvents: 0,
+        queuedEventsLimit: 250,
+        queuedBytes: 0,
+        queuedBytesLimit: 10_485_760,
+      })),
+      deadLetters: vi.fn(async () => ({ items: [] })),
+      dismissDeadLetter: vi.fn(),
+    })
+
+    const gatewayA = makeGateway([])
+    const gatewayB = makeGateway([])
+
+    const renderWith = (gw: NessaCloudWebhooksGateway) =>
+      root.render(
+        <ClipboardProvider
+          write={async () => {
+            throw new Error("clipboard denied")
+          }}
+        >
+          <NessaCloudProvider gateway={cloudDisconnected}>
+            <NessaCloudWebhooksProvider gateway={gw}>
+              <WebhooksTab />
+            </NessaCloudWebhooksProvider>
+          </NessaCloudProvider>
+        </ClipboardProvider>,
+      )
+
+    await act(async () => renderWith(gatewayA))
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-webhooks="open-create"]')?.click()
+    })
+
+    const labelInput = document.querySelector<HTMLInputElement>(
+      '[data-webhooks="label-input"]',
+    )
+    const convInput = document.querySelector<HTMLInputElement>(
+      '[data-webhooks="conversation-input"]',
+    )
+    if (!labelInput || !convInput) throw new Error("expected inputs")
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    )?.set
+    await act(async () => {
+      setter?.call(labelInput, "Stale hook")
+      labelInput.dispatchEvent(new Event("input", { bubbles: true }))
+      setter?.call(convInput, CONVERSATION_ID)
+      convInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-webhooks="submit-create"]')
+        ?.click()
+    })
+
+    await act(async () => renderWith(gatewayB))
+    await act(async () => renderWith(gatewayA))
+
+    await act(async () => {
+      resolveCreate?.({
+        hook: {
+          hookId: "whk_stale",
+          label: "Stale hook",
+          provider: NessaCloudHookProvider.Github,
+          conversationId: CONVERSATION_ID,
+          url: "https://eu1.hooks.nessalabs.ai/hooks/whk_stale",
+          createdAt: 1_750_000_000,
+          deliveredCount: 0,
+        },
+        signingSecret: "a".repeat(64),
+        signatureHeader: "x-hub-signature-256",
+      })
+    })
+
+    expect(host.textContent).not.toContain("Stale hook")
+    expect(document.querySelector('[data-webhooks="created-secret"]')).toBeNull()
   })
 })
