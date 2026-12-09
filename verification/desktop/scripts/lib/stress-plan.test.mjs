@@ -59,9 +59,7 @@ test("every required step appears as often as its number says", () => {
     steps.find((step) => step.kind === "pairedCatalogue").cycles,
     knobs.pairedCatalogues,
   )
-  assert.equal(count("stop"), knobs.stops)
   assert.equal(count("parent-stop"), knobs.parentstops)
-  assert.equal(count("fail"), knobs.fails)
   assert.equal(count("usageLimit"), knobs.usageLimits)
   assert.equal(count("restart"), knobs.restarts)
   assert.equal(count("delegate"), knobs.threads)
@@ -71,7 +69,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("park"), knobs.parks)
   assert.equal(count("close"), knobs.closes)
   assert.equal(count("handoff"), knobs.handoffs)
-  assert.equal(count("fresh"), knobs.fresh)
   assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("mcp"), knobs.mcpServers)
@@ -82,7 +79,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("menu"), knobs.menus)
   assert.equal(count("composer"), knobs.composers)
   assert.equal(count("waitingRow"), knobs.waitingRows)
-  assert.equal(count("stream"), knobs.streams)
   assert.equal(count("onboarding"), knobs.onboardings)
   assert.equal(count("table"), knobs.tables)
   assert.equal(count("trace"), knobs.traces)
@@ -118,10 +114,11 @@ test("every required step appears as often as its number says", () => {
 
 test("a failure is always followed by a reply, and a switch never picks the mode in force", () => {
   for (let seed = 0; seed < 50; seed += 1) {
-    const steps = plan(knobsFrom({ seed: String(seed), fails: "3", switches: "6" }, {}))
+    const steps = plan(
+      knobsFrom({ seed: String(seed), usageLimits: "3", switches: "6" }, {}),
+    )
     steps.forEach((step, index) => {
-      if (step.kind === "fail" || step.kind === "usageLimit")
-        assert.equal(steps[index + 1]?.kind, "reply")
+      if (step.kind === "usageLimit") assert.equal(steps[index + 1]?.kind, "reply")
       if (step.kind === "switch") {
         assert.notEqual(step.from, step.to)
         assert.ok(
@@ -231,8 +228,6 @@ const LEGACY_KNOBS = [
   "followers",
   "issueComments",
   "restores",
-  "stops",
-  "fails",
   "restarts",
   "threads",
   "watches",
@@ -272,25 +267,24 @@ test("the legacy seed preserves the existing non-model work's relative order", (
   assert.deepEqual(
     original.map((step) => step.kind),
     [
-      "delegate",
-      "park",
-      "stop",
-      "long",
-      "watch",
-      "fail",
-      "reply",
       "switch",
       "permission",
       "reviews",
-      "switch",
-      "permission",
+      "long",
+      "delegate",
+      "watch",
       "restart",
-      "aside",
+      "permission",
+      "park",
       "large",
       "switch",
       "permission",
-      "stop",
       "aside",
+      "aside",
+      "switch",
+      "permission",
+      "reply",
+      "permission",
       "restore",
     ],
   )
@@ -418,7 +412,7 @@ test("the CI stress job's timeout grows with the largest shard it runs", async (
 test("the shards of a plan run every planned step once, in the plan's order", () => {
   for (const seed of [1, 7, 42]) {
     const knobs = knobsFrom(
-      { seed: String(seed), switches: "9", raises: "2", fails: "3" },
+      { seed: String(seed), switches: "9", raises: "2", usageLimits: "3" },
       {},
     )
     const whole = plan(knobs)
@@ -483,7 +477,7 @@ test("every step of every shard runs at the access mode the whole plan has in fo
 })
 
 test("a step that follows another runs in the same shard as it", () => {
-  const knobs = knobsFrom({ fails: "3", usageLimits: "2" }, {})
+  const knobs = knobsFrom({ usageLimits: "2" }, {})
   const whole = plan(knobs)
   const shards = shardOf(whole, 4)
   whole.forEach((step, n) => {
@@ -528,9 +522,7 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "control",
     "delegate",
     "drift",
-    "fail",
     "failedControl",
-    "fresh",
     "gatewayPairing",
     "github",
     "handoff",
@@ -558,8 +550,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "reviews",
     "run",
     "signIn",
-    "stop",
-    "stream",
     "switch",
     "table",
     "terminal",

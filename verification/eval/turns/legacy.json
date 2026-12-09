@@ -13,9 +13,7 @@
     "coordinator",
     "delegate",
     "drift",
-    "fail",
     "failedControl",
-    "fresh",
     "handoff",
     "large",
     "long",
@@ -35,18 +33,14 @@
     "retryRow",
     "retrySpent",
     "reviews",
-    "settledResubmit",
     "signIn",
     "steer",
-    "stop",
-    "stream",
     "style",
     "switch",
     "unsigned",
     "usageLimit",
     "waitingRow",
-    "watch",
-    "withdraw"
+    "watch"
   ],
   "stressArgs": {
     "refused-access": ["--accessScenario", "ask-only"]

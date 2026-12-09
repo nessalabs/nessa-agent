@@ -60,6 +60,66 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/settledResubmit.mjs",
+      "cases": [
+        {
+          "rule": "TURN-007",
+          "scenario": "resend-after-settle",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/fresh.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "first-message-from-a-new-session",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/fail.mjs",
+      "cases": [
+        {
+          "rule": "TURN-002",
+          "scenario": "failed-then-next-answered",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/stop.mjs",
+      "cases": [
+        {
+          "rule": "TURN-003",
+          "scenario": "stop-running-turn",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/withdraw.mjs",
+      "cases": [
+        {
+          "rule": "TURN-010",
+          "scenario": "withdrawn-review-then-next",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/stream.mjs",
+      "cases": [
+        {
+          "rule": "TURN-008",
+          "scenario": "reply-whole-live-and-reread",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }
