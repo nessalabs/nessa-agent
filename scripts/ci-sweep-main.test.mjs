@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { mainRunPlan } from "./ci-main-run.mjs"
-import { sweepPlan } from "./ci-sweep-main.mjs"
+import { GH_API_MAX_BUFFER, sweepPlan } from "./ci-sweep-main.mjs"
 
 const MINUTE = 60 * 1000
 const WINDOW = 60 * MINUTE
@@ -196,4 +196,11 @@ test("the sweep workflow runs this script on a schedule with permission to cance
   assert.match(workflow, /actions: write/)
   assert.match(workflow, /sparse-checkout: \|\r?\n\s+\/scripts\/ci-sweep-main\.mjs/)
   assert.match(workflow, /run: node scripts\/ci-sweep-main\.mjs/)
+})
+
+test("gh api calls allocate at least 32 MiB of stdout buffer", () => {
+  assert.ok(
+    GH_API_MAX_BUFFER >= 32 * 1024 * 1024,
+    `expected at least 32 MiB buffer, got ${GH_API_MAX_BUFFER}`,
+  )
 })

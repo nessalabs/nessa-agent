@@ -3,6 +3,13 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
+import {
+  defaultConcurrency,
+  parseProbeArgs,
+  pickBaselineFailure,
+  runBounded,
+} from "./probe-models.mjs"
+
 const script = fileURLToPath(new URL("./probe-models.mjs", import.meta.url))
 test("probe command fails clearly on bare Node when its renderer is absent", () => {
   for (const [args, error] of [
@@ -15,6 +22,13 @@ test("probe command fails clearly on bare Node when its renderer is absent", () 
     [["--page=known-page"], "renderer-required"],
     [["--registered"], "renderer-required"],
     [["--registered", "--page=known-page"], "invalid-arguments"],
+    [["--jobs=2"], "renderer-required"],
+    [["--jobs", "2"], "renderer-required"],
+    [["--jobs=0"], "invalid-arguments"],
+    [["--jobs=-1"], "invalid-arguments"],
+    [["--jobs=abc"], "invalid-arguments"],
+    [["--jobs"], "invalid-arguments"],
+    [["--jobs=2", "--jobs=3"], "invalid-arguments"],
   ]) {
     const result = spawnSync(process.execPath, [script, ...args], {
       env: { ...process.env, NESSA_DOCS_ROOT: "" },
@@ -26,4 +40,74 @@ test("probe command fails clearly on bare Node when its renderer is absent", () 
     assert.equal(result.stderr, "")
     assert.equal(JSON.parse(result.stdout).error, error)
   }
+})
+
+test("defaultConcurrency caps parallelism at 4 and floors at 1", () => {
+  assert.equal(defaultConcurrency(1), 1)
+  assert.equal(defaultConcurrency(2), 2)
+  assert.equal(defaultConcurrency(4), 4)
+  assert.equal(defaultConcurrency(16), 4)
+  assert.equal(defaultConcurrency(0), 1)
+})
+
+test("parseProbeArgs accepts --jobs overrides alongside existing flags", () => {
+  assert.deepEqual(parseProbeArgs(["--install", "--jobs=3", "--registered"], 4), {
+    install: true,
+    registered: true,
+    jobs: 3,
+    requested: new Set(),
+  })
+  assert.deepEqual(parseProbeArgs(["--jobs", "2", "--page=alpha"], 4), {
+    install: false,
+    registered: false,
+    jobs: 2,
+    requested: new Set(["alpha"]),
+  })
+  assert.equal(parseProbeArgs(["--install", "--install"], 4), null)
+})
+
+test("runBounded enforces concurrency limit and preserves deterministic output order", async () => {
+  const items = [40, 5, 25, 10, 15, 1]
+  let active = 0
+  let peak = 0
+  const results = await runBounded(
+    items,
+    2,
+    new AbortController().signal,
+    async (delay, index) => {
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      active -= 1
+      return `${index}:${delay}`
+    },
+  )
+  assert.equal(peak, 2)
+  assert.deepEqual(results, ["0:40", "1:5", "2:25", "3:10", "4:15", "5:1"])
+})
+
+test("runBounded stops dispatching remaining work after abort", async () => {
+  const abort = new AbortController()
+  const started = []
+  const results = await runBounded([0, 1, 2, 3, 4], 2, abort.signal, async (item) => {
+    started.push(item)
+    if (item === 1) abort.abort()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return item
+  })
+  assert.deepEqual(results, [0, 1])
+  assert.deepEqual(started, [0, 1])
+})
+
+test("pickBaselineFailure prefers a later broke or failed run over an earlier cancelled run", () => {
+  const broke = { document: "second", state: "broke", message: "rule broke" }
+  const cancelled = { document: "first", state: "cancelled", message: "cancelled" }
+  const failed = { document: "third", state: "failed", message: "tlc crashed" }
+  const passed = { document: "zero", state: "passed" }
+
+  assert.equal(pickBaselineFailure([passed, cancelled, broke]), broke)
+  assert.equal(pickBaselineFailure([cancelled, failed, broke]), broke)
+  assert.equal(pickBaselineFailure([cancelled, failed]), failed)
+  assert.equal(pickBaselineFailure([passed, cancelled]), cancelled)
+  assert.equal(pickBaselineFailure([passed]), undefined)
 })

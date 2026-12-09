@@ -13,7 +13,7 @@ pub const TOGGLE_SURFACE: &str = "nessa://toggle-surface";
 /// window or panel was focused. Delivered through the app menu so `⌘W` closes
 /// a tab rather than the whole window and shortcuts still fire when an
 /// embedded browser's child webview holds keyboard focus.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(target_os = "macos")]
 pub const MENU_SHORTCUT: &str = "nessa://menu-shortcut";
 
 /// The physical key a native menu shortcut represents, matching the

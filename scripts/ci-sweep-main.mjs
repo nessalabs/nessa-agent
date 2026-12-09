@@ -30,8 +30,13 @@ function isNewer(run, other) {
   return run.id > other.id
 }
 
+export const GH_API_MAX_BUFFER = 32 * 1024 * 1024
+
 function gh(args) {
-  return execFileSync("gh", ["api", ...args], { encoding: "utf8" })
+  return execFileSync("gh", ["api", ...args], {
+    encoding: "utf8",
+    maxBuffer: GH_API_MAX_BUFFER,
+  })
 }
 
 function waitingMainRuns(repository) {
