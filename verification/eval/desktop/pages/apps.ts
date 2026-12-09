@@ -1,7 +1,7 @@
 import type { Locator, Page } from "playwright"
 import type { DesktopHost, Person, Window } from "../../src/api.ts"
 import { waitFor } from "../../src/index.ts"
-import { openSettingsTab } from "../../src/window-settings.ts"
+import { openSettingsTab, settingsPanel } from "../../src/window-settings.ts"
 
 export async function hostWindow(
   person: Person,
@@ -38,7 +38,31 @@ export async function createApp(
   const confirm = asked.appConfirms[before]
   if (confirm.appId !== appId || confirm.digest === undefined)
     throw new Error(`the system's dialog was asked ${JSON.stringify(confirm)}`)
+  await settledApps(page, abort, `Create ${appId}`)
   return confirm.digest
+}
+
+export async function settledApps(
+  page: Page,
+  abort: AbortSignal,
+  what: string,
+): Promise<void> {
+  const working = page.locator(
+    `${settingsPanel} :is([data-create-app], [data-installed-app-open], [data-installed-app-stop])`,
+    { hasText: /…$/ },
+  )
+  const held = page.locator(
+    `${settingsPanel} [data-installed-app-grants] [role="switch"]:disabled`,
+  )
+  await waitFor(
+    async () => (await working.count()) + (await held.count()),
+    (count) => count === 0,
+    abort,
+    `${what} to finish`,
+  )
+  const said = page.locator('[data-installed-apps-said="problem"]')
+  if ((await said.count()) > 0)
+    throw new Error(`${what} ended in a refusal: ${await said.innerText()}`)
 }
 
 export function grantSwitches(page: Page, appId: string): Locator {

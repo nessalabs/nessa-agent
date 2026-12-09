@@ -18,7 +18,6 @@ export default story(
     const { window, host } = await hostWindow(people.owner, abort)
     const appId = `kept-${randomUUID().slice(0, 8)}`
     const cancelled = await createApp(window.page, host, appId, false, abort)
-    await window.page.locator("[data-create-app]:enabled").waitFor()
     const digest = await createApp(window.page, host, appId, true, abort)
     assert.equal(digest, cancelled, "the dialog names the same package after a Cancel")
     await window.page.locator(`[data-installed-app="${appId}"]`).waitFor()

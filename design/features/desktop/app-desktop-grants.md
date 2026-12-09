@@ -13,18 +13,13 @@ Sources, each quoted where a rule below rests on it:
   "Asking grants nothing. The person grants them by pressing Install in the
   dialog that names them"; "A host running other bytes [...] is allowed
   nothing until the person turns it on. A missing or unreadable file allows
-  nothing."
+  nothing"; "The person grants them by pressing Install in the dialog that
+  names them, and can turn either off, or on again, on the app's row in
+  Settings › Workspace › Apps."
 - [Run an installed app's own program only with this computer's yes](../../../docs/state/services/host/apps/app-local-code.md):
   "A dynamic app's program runs on this computer only while this computer
   granted local code for the exact bytes that run"; "New bytes keep nothing:
-  a grant is pinned to the digest it was given".
-
-- [Let an installed app show notifications and a tray item](../../../docs/state/services/host/apps/app-desktop-grants.md):
-  "The person grants them by pressing Install in the dialog that names them,
-  and can turn either off, or on again, on the app's row in Settings ›
-  Workspace › Apps."
-- [Run an installed app's own program only with this computer's yes](../../../docs/state/services/host/apps/app-local-code.md):
-  "Installed from elsewhere [...] this computer was never asked, so nothing
+  a grant is pinned to the digest it was given"; "Installed from elsewhere [...] this computer was never asked, so nothing
   is granted [...] No program starts and no credential is written"; "Turned
   on in Settings asks its own dialog [...] Settings then hands it a
   credential"; "Turned off: Nessa writes the grant away first, then removes

@@ -386,7 +386,7 @@ const world = await World.start({
   check's `abort`, and a stop names `what` and the last value read. A check
   has no sleeps and no counted retries of its own.
 - **Window Settings.** `openSettings(page, abort, category)`,
-  `openSettingsTab(page, abort, category, tab)` and `advancedMode(page, abort)`
+  `openSettingsTab(page, abort, category, tab)`, `closeSettings(page, abort)` and `advancedMode(page, abort)`
   (`src/window-settings.ts`) open the window's Settings and wait on
   `waitFor` until the category, the tab or the switch says it is shown;
   `settingsPanel` is the shown page's selector. Categories and tabs match

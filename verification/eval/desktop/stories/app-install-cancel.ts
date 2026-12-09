@@ -18,7 +18,6 @@ export default story(
     const appId = `cancelled-${randomUUID().slice(0, 8)}`
     const digest = await createApp(window.page, host, appId, false, abort)
     assert.match(digest, /^[0-9a-f]{64}$/, "the dialog names the package's digest")
-    await window.page.locator("[data-create-app]:enabled").waitFor()
     assert.equal(
       await window.page.locator(`${settingsPanel} [data-create-app]`).count(),
       1,

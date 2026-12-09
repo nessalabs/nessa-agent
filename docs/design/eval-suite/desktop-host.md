@@ -111,3 +111,10 @@ Opening or stopping tells the desktop window
 `nessa://installed-apps-changed`. The fake does not verify the bytes or run
 an app; the real host does, its unit tests hold the launchers, and the
 Linux native smoke runs `nessa-app-host` itself.
+
+The host's refusals are typed, as the real host's `SurfaceCommandError`
+reasons (`not-ready`, `still-starting`, `not-provisioned`): the page maps
+the reason, and a sentence would be an untyped failure. A review notice
+already up keeps the words it was posted with, as the system's does: the
+host never posts it again. The page runs `gatewayHost`'s text alone, so
+everything it uses, the event names included, lives inside that function.

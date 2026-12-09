@@ -62,7 +62,7 @@ export default story(
       "the apps audit records the uninstall",
     )
 
-    await closeSettings(page)
+    await closeSettings(page, abort)
     await owner.apps.uninstall(kept, randomUUID())
     await openAppsSettings(page, abort)
     await page.locator(`[data-installed-app="${kept}"]`).waitFor({ state: "detached" })
