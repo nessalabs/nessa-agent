@@ -38,7 +38,12 @@ export const chat = {
   accessShield: '[data-slot="composer-access-mode"]',
   accessMenu: '[data-slot="composer-access-mode-content"]',
   decisionsView: "[data-decisions-view]",
+  composerSaid:
+    ".desktop-composer > :not(.desktop-composer-body, .desktop-composer-row, .desktop-composer-wake), .desktop-composer [role=status], .desktop-composer [role=alert], .desktop-composer [aria-live]",
+  pickerNote: '.desktop-tip-anchor:has(> [data-slot="model-level-picker-trigger"])',
 }
+
+export const SIGN_IN_REQUIRED_NOTE = "isn’t signed in where this chat runs"
 
 export async function openChat(page: Page, id: string): Promise<Locator> {
   await page.locator(chat.row(id)).first().click({ timeout: STEP_MS })
@@ -190,5 +195,92 @@ export async function waitForAccessMode(
     (current) => current === mode,
     abort,
     `gateway approvalMode to become ${mode}`,
+  )
+}
+
+export async function assertComposerSaysNothing(
+  dock: Locator,
+  when: string,
+): Promise<void> {
+  const said = await dock
+    .locator(chat.composerSaid)
+    .evaluateAll((nodes) => nodes.map((node) => node.outerHTML.slice(0, 160)))
+    .catch(() => [])
+  assert.deepEqual(said, [], `composer must say nothing ${when}`)
+}
+
+export type HostNotice = {
+  readonly conversationId: string
+  readonly executionId: string
+  readonly permissionId: string
+  readonly title: string
+  readonly body: string
+}
+
+export type HostNoticeState = {
+  readonly up: readonly HostNotice[]
+  readonly posted: readonly HostNotice[]
+  readonly withdrawn: readonly HostNotice[]
+  readonly syncs: number
+}
+
+export async function hostNotices(page: Page): Promise<HostNoticeState | null> {
+  return page
+    .evaluate(() => {
+      const state = (window as unknown as { __fakeHostNotices?: HostNoticeState })
+        .__fakeHostNotices
+      return state
+        ? {
+            up: [...state.up],
+            posted: [...state.posted],
+            withdrawn: [...state.withdrawn],
+            syncs: state.syncs,
+          }
+        : null
+    })
+    .catch(() => null)
+}
+
+export function sameNotice(a: HostNotice, b: HostNotice): boolean {
+  return (
+    a.conversationId === b.conversationId &&
+    a.executionId === b.executionId &&
+    a.permissionId === b.permissionId
+  )
+}
+
+export async function openHostNotice(
+  page: Page,
+  conversationId: string,
+): Promise<number> {
+  return page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __fakeHostOpenNotice?: (conversationId: string) => number
+        }
+      ).__fakeHostOpenNotice?.(id) ?? 0,
+    conversationId,
+  )
+}
+
+export async function waitForNoticeTakenBack(
+  page: Page,
+  notice: HostNotice,
+  abort: AbortSignal,
+  what: string,
+): Promise<void> {
+  await waitFor(
+    async () => {
+      const notices = await hostNotices(page)
+      return (
+        notices !== null &&
+        !notices.up.some((each) => sameNotice(each, notice)) &&
+        notices.withdrawn.some((each) => sameNotice(each, notice))
+      )
+    },
+    (gone) => gone,
+    abort,
+    what,
   )
 }

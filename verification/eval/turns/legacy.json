@@ -1,21 +1,6 @@
 {
   "area": "turns",
-  "stress": [
-    "accountLaunch",
-    "ask",
-    "channel",
-    "drift",
-    "failedControl",
-    "long",
-    "mockAgents",
-    "notice",
-    "permission",
-    "providerConversation",
-    "refused-access",
-    "reply",
-    "switch",
-    "unsigned"
-  ],
+  "stress": ["accountLaunch", "drift", "permission", "refused-access", "reply", "switch"],
   "stressArgs": {
     "refused-access": ["--accessScenario", "ask-only"]
   },

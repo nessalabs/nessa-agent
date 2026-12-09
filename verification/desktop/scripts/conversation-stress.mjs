@@ -113,7 +113,6 @@ import {
   escapeRegExp,
   explain,
   openDialog,
-  otherAgent,
   settled,
   titleOf,
   untilTurn,
@@ -157,9 +156,7 @@ ${Object.entries(KNOBS)
 
 Options:
   --agent claude|codex|opencode|kiro|antigravity
-                        the harness protocol (default: claude); OpenCode and
-                        Kiro run only providerConversation with Ask-only access,
-                        Antigravity runs only providerConversation with ask-auto
+                        the harness protocol (default: claude)
   --model <id>          explicit scripted model; defaults to the shared agent fixture
   --accessScenario full|ask-only|ask-auto
                         full requires advertised Ask/Auto/Full; ask-only requires
@@ -339,19 +336,6 @@ async function startStack(options) {
     profile.agent,
     options.shard,
   )
-  const ownScenario = { opencode: "ask-only", kiro: "ask-only", antigravity: "ask-auto" }[
-    profile.agent
-  ]
-  const ownSteps = ["providerConversation"]
-  if (
-    ownScenario &&
-    (profile.scenario !== ownScenario ||
-      selected.some((step) => !ownSteps.includes(step.kind)) ||
-      knobs.parallel > 0)
-  )
-    throw new CannotRun(
-      `${profile.agent} requires --only ${ownSteps.join(",")} --accessScenario ${ownScenario} --parallel 0`,
-    )
   if (selected.some((step) => step.kind === "inputFiles")) phoneFilesVerifier()
   if (selected.some((step) => step.kind === "pairedCatalogue"))
     await preparePairedCatalogue()
@@ -561,14 +545,9 @@ async function startStack(options) {
       model: profile.model,
       evidence: recordingDirectory,
       limits: { agentIdleSeconds: 0 },
-      // Where the `unsigned` and `failedControl` steps ask the scripted agents
-      // to refuse a call (`scripted-agent.mjs` `--refusals`).
       refusals,
       others: [
-        ...new Set([
-          ...(knobs.unsigned > 0 ? [otherAgent(options.agent)] : []),
-          ...(nativeContext && options.agent !== "claude" ? ["claude"] : []),
-        ]),
+        ...new Set([...(nativeContext && options.agent !== "claude" ? ["claude"] : [])]),
       ],
       // Off, at a port of its own: the `linking` step turns it on from
       // Settings. Its tunnel too, at a loopback port of its own.
@@ -816,8 +795,7 @@ await main(
         await Promise.all(followers.map((each) => each.start()))
         let stopped = null
         for (const step of planned) {
-          const label = step.kind === "providerConversation" ? ` ${step.agent}` : ""
-          const name = `${String(step.index).padStart(3, "0")} ${step.kind}${label}`
+          const name = `${String(step.index).padStart(3, "0")} ${step.kind}`
           if (stopped) {
             rep.add({ name, ...base, cannotRun: true, error: `not run: ${stopped}` })
             continue

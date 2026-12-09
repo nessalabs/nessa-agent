@@ -41,22 +41,18 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("mcp"), knobs.mcpServers)
   assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("onboarding"), knobs.onboardings)
-  assert.equal(count("notice"), knobs.notices)
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
   assert.equal(count("drift"), knobs.drifts)
   assert.equal(count("launch"), knobs.launches)
   assert.equal(count("github"), knobs.githubs)
   assert.equal(count("passphrase"), knobs.passphrases)
-  assert.equal(count("channel"), knobs.channels)
   assert.equal(count("restore"), knobs.restores)
   assert.equal(count("touchId"), knobs.touchIds)
   assert.equal(count("huddle"), knobs.huddles)
   assert.equal(count("webhook"), knobs.webhooks)
   assert.equal(count("sharedChat"), knobs.sharedChats)
   assert.equal(count("peer"), knobs.peers)
-  assert.equal(count("long"), 1)
-  assert.equal(steps.find((step) => step.kind === "long").turns, knobs.long)
   assert.ok(count("switch") >= knobs.switches)
   assert.ok(steps.length >= 40)
   assert.deepEqual(
@@ -75,30 +71,6 @@ test("a switch never picks the mode in force and is followed by permission", () 
         assert.equal(steps[index + 1]?.mode, step.to)
       }
     })
-  }
-})
-
-test("no long conversation is planned when its number is 0", () => {
-  const steps = plan(knobsFrom({ long: "0" }, {}))
-  assert.ok(!steps.some((step) => step.kind === "long"))
-})
-
-test("each provider conversation runs at default and raised counts, including Ask-only", () => {
-  for (const [agent, scenario] of [
-    ["claude", "full"],
-    ["codex", "ask-only"],
-    ["opencode", "ask-only"],
-  ]) {
-    const agents = (options) =>
-      selectedPlan(knobsFrom(options, {}), "providerConversation", scenario, agent).map(
-        (step) => step.agent,
-      )
-    assert.deepEqual(agents({}), [agent])
-    assert.deepEqual(agents({ providerConversations: "2" }), [agent, agent])
-    assert.throws(
-      () => agents({ providerConversations: "0" }),
-      /No planned stress step matches/,
-    )
   }
 })
 
@@ -123,8 +95,6 @@ const LEGACY_KNOBS = [
   "switches",
   "pairedCatalogues",
   "sharedChats",
-  "providerConversations",
-  "long",
 ]
 
 test("the legacy seed preserves the existing non-model work's relative order", () => {
@@ -144,7 +114,6 @@ test("the legacy seed preserves the existing non-model work's relative order", (
     (step, index) =>
       step.kind !== "pairedCatalogue" &&
       step.kind !== "sharedChat" &&
-      step.kind !== "providerConversation" &&
       !(step.kind === "switch" && steps[index + 1]?.after !== "switch"),
   )
   assert.deepEqual(
@@ -152,22 +121,22 @@ test("the legacy seed preserves the existing non-model work's relative order", (
     [
       "permission",
       "permission",
+      "permission",
       "reply",
       "permission",
-      "permission",
-      "permission",
+      "reply",
+      "reply",
       "switch",
       "permission",
       "reply",
-      "reply",
       "permission",
+      "reply",
       "switch",
       "permission",
       "reply",
-      "reply",
-      "long",
-      "permission",
       "switch",
+      "permission",
+      "permission",
       "permission",
       "restore",
     ],
@@ -374,26 +343,21 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .map(([kind]) => kind)
     .sort()
   assert.deepEqual(shuffled, [
-    "channel",
     "cloudbox",
     "drift",
-    "failedControl",
     "gatewayPairing",
     "github",
     "huddle",
     "inputFiles",
     "launch",
     "linking",
-    "long",
     "mcp",
     "menuPanel",
-    "notice",
     "onboarding",
     "passphrase",
     "projectPlace",
     "switch",
     "tunnel",
-    "unsigned",
     "voice",
     "webLogin",
     "webhook",

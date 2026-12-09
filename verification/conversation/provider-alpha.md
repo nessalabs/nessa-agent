@@ -4,48 +4,14 @@
 both deterministic stress coverage and a separate, authorized real-provider
 run. A scripted provider response does not count toward live acceptance.
 
-## Deterministic browser stress
+## Deterministic browser eval
 
-The `providerConversation` step creates a conversation in the desktop window
-with the selected model, waits for its first completed reply, then sends a
-tool request. Codex and Claude request a review and complete that same tool
-after the person clicks Allow once. The OpenCode fixture replays the frames
-the pinned OpenCode 1.18.31 sends for a read of one MCP resource in plan
-mode: the call is announced with no input, the permission request names the
-server and URI, and the read completes only after the person clicks Allow
-once. The browser check requires the review to name that server and URI.
-The completed tool must appear
-in its own transcript turn, and the fixture must report the native session ID
-from the first reply. The window reopens the original conversation after the test gateway restarts.
-The gateway must retain the earlier turns and the ACP fixture must report the
-same native session ID from `session/resume`, not from a fresh session.
-
-The full default stress run includes Claude. Codex and OpenCode run the same
-step on isolated gateways, so OpenCode's text-only model does not change the
-image capability under test in the full suite. With the gateway built
-(`cargo build -p nessa-server --bin nessa`) and the pinned Playwright browsers
-installed, run the focused case for all three from the repository with Bash 4
-or newer:
-
-```bash
-(
-set -euo pipefail
-mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'providerConversations') console.log('--' + k + '\n0')")
-for agent in claude codex opencode; do
-  access=ask-only
-  if [[ "$agent" == claude ]]; then access=full; fi
-  node verification/desktop/scripts/conversation-stress.mjs \
-    --agent "$agent" --accessScenario "$access" --only providerConversation \
-    --engine chromium,webkit --channel bundled "${zero[@]}" \
-    --providerConversations 1
-done
-)
-```
-
-Raise `--providerConversations` to repeat the case on fresh conversations.
-Add `--evidence <private-directory>` with a separate directory per provider
-to retain scripted ACP frames, the UI review acknowledgement, and failed-step
-views. The OpenCode fixture uses a non-secret placeholder; it cannot call Zen.
+`verification/eval/turns/stories/turn-provider-conversation-lifecycle.ts`
+(`TURN-001|provider-conversation-lifecycle`) exercises `codex`, `claude`,
+`opencode`, and `kiro` in a local world against pinned mocks and Chromium:
+first reply (`session/new`), tool review and settlement (`Allow once`),
+cold gateway restart and session resume (`session/resume`), and Kiro's
+refused `mode-elsewhere` model change.
 
 ## Opt-in live procedure
 

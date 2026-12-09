@@ -1,0 +1,220 @@
+import assert from "node:assert/strict"
+import { rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { answerReviewCard, openChat } from "../pages/chat.ts"
+import {
+  STEP_MS,
+  agentControlDir,
+  replyText,
+  sendFromDock,
+  waitForTurn,
+} from "../turns.ts"
+
+const PROVIDERS = ["codex", "claude", "opencode", "kiro"] as const
+
+export default story(
+  {
+    rule: "TURN-001",
+    scenario: "provider-conversation-lifecycle",
+    needs: [
+      "world.local",
+      "agent.mock",
+      "agent.mock.claude",
+      "agent.mock.opencode",
+      "agent.mock.kiro",
+      "world.window.chromium",
+    ],
+    world: {
+      gateway: gateway.local(),
+      agents: {
+        codex: mock.codex(),
+        claude: mock.claude(),
+        opencode: mock.opencode(),
+        kiro: mock.kiro(),
+      },
+    },
+  },
+  async ({ world, people, abort }) => {
+    const client = await people.owner.app()
+    const sessions = new Map<
+      (typeof PROVIDERS)[number],
+      {
+        readonly conversationId: string
+        readonly sessionId: string
+        readonly turns: Set<string>
+      }
+    >()
+
+    const window = await people.owner.window("chromium")
+    try {
+      for (const provider of PROVIDERS) {
+        const agent = world.agent(provider)
+        const { conversationId } = await client.conversation.create({
+          agent: provider,
+          approvalMode: "ask",
+        })
+
+        await agent.queueTurn({
+          steps: [
+            { do: "text", chunks: ["provider-session:new ", "${session.id}"] },
+            { do: "end" },
+          ],
+        })
+        const startPrompt = `start ${provider} provider conversation`
+        await client.conversation.submit(
+          client.conversation.prepare(conversationId, startPrompt),
+        )
+        const { view: initial, turn: firstTurn } = await waitForTurn(
+          client,
+          conversationId,
+          new Set(),
+          startPrompt,
+          abort,
+          `${provider} initial turn to complete`,
+        )
+        assert.equal(firstTurn.status, "completed")
+        assert.equal(initial.runtime?.agent, provider)
+        assert.equal(initial.approvalMode, "ask")
+        const firstReply = replyText(firstTurn)
+        assert.ok(firstReply.startsWith("provider-session:new "))
+        const sessionId = firstReply.slice("provider-session:new ".length)
+        assert.ok(sessionId.length > 0)
+
+        const dock = await openChat(window.page, conversationId)
+        await window.page.getByText(firstReply).first().waitFor({ timeout: STEP_MS })
+
+        const reviewTitle = `${provider} provider review`
+        await agent.queueTurn({
+          steps: [
+            {
+              do: "permission",
+              title: reviewTitle,
+              kind: "execute",
+              rawInput: { command: "node --version" },
+              allow: [
+                { do: "text", chunks: ["provider-tool:", "${session.id}"] },
+                { do: "end" },
+              ],
+              deny: [{ do: "text", chunks: ["denied"] }, { do: "end" }],
+            },
+          ],
+        })
+        const toolPrompt = `run reviewed tool on ${provider}`
+        const seenBeforeTool = await sendFromDock(
+          client,
+          conversationId,
+          dock,
+          toolPrompt,
+        )
+        await answerReviewCard(
+          client,
+          window.page,
+          conversationId,
+          "allow",
+          abort,
+          reviewTitle,
+        )
+        const { view: afterTool, turn: toolTurn } = await waitForTurn(
+          client,
+          conversationId,
+          seenBeforeTool,
+          toolPrompt,
+          abort,
+          `${provider} reviewed tool turn to complete`,
+        )
+        assert.equal(toolTurn.status, "completed")
+        assert.equal(afterTool.permissions.length, 0)
+        assert.equal(replyText(toolTurn), `provider-tool:${sessionId}`)
+        await window.page
+          .getByText(`provider-tool:${sessionId}`)
+          .first()
+          .waitFor({ timeout: STEP_MS })
+
+        sessions.set(provider, {
+          conversationId,
+          sessionId,
+          turns: new Set(afterTool.messages.map((each) => each.executionId)),
+        })
+      }
+      assert.deepEqual(window.errors(), [])
+    } finally {
+      await window.close()
+    }
+
+    await world.server.restart()
+
+    for (const provider of PROVIDERS) {
+      const state = sessions.get(provider)
+      assert.ok(state)
+      const agent = world.agent(provider)
+      await agent.queueTurn({
+        steps: [
+          { do: "text", chunks: ["provider-session:resume ", "${session.id}"] },
+          { do: "end" },
+        ],
+      })
+      const reopenPrompt = `reopen ${provider} conversation after restart`
+      await client.conversation.submit(
+        client.conversation.prepare(state.conversationId, reopenPrompt),
+      )
+      const { view: afterReopen, turn: resumedTurn } = await waitForTurn(
+        client,
+        state.conversationId,
+        state.turns,
+        reopenPrompt,
+        abort,
+        `${provider} reopened turn after restart to complete`,
+      )
+      assert.equal(resumedTurn.status, "completed")
+      assert.equal(afterReopen.runtime?.agent, provider)
+      assert.equal(replyText(resumedTurn), `provider-session:resume ${state.sessionId}`)
+      for (const oldId of state.turns) {
+        assert.ok(afterReopen.messages.some((each) => each.executionId === oldId))
+      }
+    }
+
+    const kiroState = sessions.get("kiro")
+    assert.ok(kiroState)
+    const kiroView = await client.conversation.read(kiroState.conversationId)
+    const kiroCurrent = catalog.models.find(
+      (row) => row.modelId === kiroView.runtime?.model,
+    )
+    const kiroOther =
+      kiroCurrent &&
+      catalog.models.find(
+        (row) =>
+          row.provider === kiroCurrent.provider && row.modelId !== kiroCurrent.modelId,
+      )
+    assert.ok(kiroCurrent && kiroOther, "catalog must offer a second kiro model")
+
+    assert.ok(world.gateway)
+    const modeElsewhere = join(
+      agentControlDir(world.gateway.namespace, "kiro"),
+      "mode-elsewhere",
+    )
+    writeFileSync(modeElsewhere, "")
+    try {
+      const answer = await client.conversation
+        .setModel(kiroState.conversationId, kiroOther.modelId)
+        .then(
+          () => "applied",
+          (error: { readonly code?: string; readonly message?: string }) =>
+            error.code ?? error.message ?? "error",
+        )
+      assert.notEqual(answer, "applied")
+    } finally {
+      rmSync(modeElsewhere, { force: true })
+    }
+
+    await waitFor(
+      async () => (await client.conversation.read(kiroState.conversationId)).modelChange,
+      (pending) => pending === undefined,
+      abort,
+      "kiro refused mode-elsewhere change to settle",
+    )
+    const kiroAfter = await client.conversation.read(kiroState.conversationId)
+    assert.equal(kiroAfter.runtime?.model, kiroCurrent.modelId)
+  },
+)

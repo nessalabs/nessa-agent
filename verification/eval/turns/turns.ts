@@ -101,6 +101,26 @@ export function setAgentIdleSeconds(namespace: string, seconds: number): void {
   )
 }
 
+export function agentControlDir(namespace: string, agent: string): string {
+  const configPath = join(namespace, "config.json")
+  const existing = JSON.parse(readFileSync(configPath, "utf8")) as {
+    readonly agents?: {
+      readonly runtimes?: Readonly<Record<string, { readonly args?: readonly string[] }>>
+    }
+  }
+  const runtimes = existing.agents?.runtimes
+  const args =
+    runtimes !== undefined && Object.hasOwn(runtimes, agent)
+      ? runtimes[agent]?.args
+      : undefined
+  const index = args?.indexOf("--control") ?? -1
+  const dir = index >= 0 ? args?.[index + 1] : undefined
+  if (dir === undefined || dir.length === 0) {
+    throw new Error(`no --control folder configured for agent ${agent}`)
+  }
+  return dir
+}
+
 export async function followedView(
   client: PersonClient,
   conversationId: string,
