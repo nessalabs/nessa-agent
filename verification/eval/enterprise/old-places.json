@@ -247,46 +247,11 @@
     "replacement": "helper in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/lib/tenancy-race.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "helper in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/tenancy-race.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "deleted with lib/tenancy-race.mjs (eval/enterprise self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/tenant-cell.mjs",
-    "kind": "starter",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/sandbox-wake-costs.mjs",
     "kind": "check",
     "area": "enterprise",
     "phase": "A2",
     "replacement": "measurement story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/share-dialog.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/shared-work.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-fixtures/boatHost.mjs",
@@ -431,14 +396,6 @@
     "note": "STUB not built"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/orgRetire.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/orgRouting.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -581,14 +538,6 @@
     "note": "pair step (two-replica.mjs)"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/tenancyRace.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -597,27 +546,12 @@
     "note": "STUB not built"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise (two-replica pair story)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P3-1: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/teams.mjs",
-    "kind": "check",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/two-window-chat.mjs",

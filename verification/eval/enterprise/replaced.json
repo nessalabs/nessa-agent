@@ -520,6 +520,96 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/share-dialog.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-008",
+          "scenario": "share-dialog-states-focus-and-fit",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/shared-work.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-009",
+          "scenario": "shared-work-draft-chat-names-and-feed",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/teams.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-010",
+          "scenario": "teams-preview-layout-focus-and-delete",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-004",
+          "scenario": "two-org-isolation-and-process-replace",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/orgRetire.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-003",
+          "scenario": "org-suspend-resume-and-retire",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/tenancyRace.mjs",
+      "cases": [
+        {
+          "rule": "TENANCY-003",
+          "scenario": "tenancy-race-postgres-and-roles",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/tenant-cell.mjs",
+      "cases": [
+        {
+          "rule": "CELLCHILD-004",
+          "scenario": "two-org-isolation-and-process-replace",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/tenancy-race.mjs",
+      "cases": [
+        {
+          "rule": "TENANCY-003",
+          "scenario": "tenancy-race-postgres-and-roles",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/tenancy-race.test.mjs",
+      "cases": [
+        {
+          "rule": "TENANCY-003",
+          "scenario": "tenancy-race-postgres-and-roles",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }

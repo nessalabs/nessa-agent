@@ -1,7 +1,30 @@
-export function judge(attempts, last, killed) {
-  const found = []
+export type TenancyAttempt = {
+  readonly expected: number | null
+  readonly organization: string
+  readonly state: string
+  readonly epoch: number
+  readonly answer: string
+  readonly revision: number | null
+}
+
+export type TenancyRow = {
+  readonly organization: string
+  readonly state: string
+  readonly epoch: number
+  readonly revision: number
+}
+
+export function judgeTenancyHistory(
+  attempts: readonly TenancyAttempt[],
+  last: TenancyRow | null,
+  killed: number,
+): string[] {
+  const found: string[] = []
   const commits = attempts
-    .filter((each) => each.answer === "committed")
+    .filter(
+      (each): each is TenancyAttempt & { readonly revision: number } =>
+        each.answer === "committed" && typeof each.revision === "number",
+    )
     .sort((a, b) => a.revision - b.revision)
   let gaps = 0
   let at = 0
@@ -41,7 +64,7 @@ export function judge(attempts, last, killed) {
   const tail = commits.at(-1)
   if (!last || !tail) found.push("no row was committed")
   else if (last.revision === tail.revision) {
-    for (const key of ["organization", "state", "epoch"])
+    for (const key of ["organization", "state", "epoch"] as const)
       if (last[key] !== tail[key])
         found.push(`the row's ${key} is ${last[key]}, the last commit wrote ${tail[key]}`)
   } else if (!(last.revision === tail.revision + 1 && gaps < killed))

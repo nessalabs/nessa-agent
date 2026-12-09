@@ -431,7 +431,6 @@ describe("run-all's sum", () => {
     assert.equal(overallStatus([DEV_SERVER_ONLY]), 2)
     assert.equal(overallStatus(["FAILED", DEV_SERVER_ONLY]), 1)
     assert.deepEqual(devServerOnlyChecks, [
-      "shared-work",
       "panel-list-follow",
       "local-tab-lifetimes",
       "lease-details",
@@ -444,7 +443,6 @@ describe("run-all's sum", () => {
       "mcp-apps",
       "send-failure",
       "refused-messages",
-      "teams",
     ])
     assert.deepEqual(checksUnder("prod", ["smoke", ...devServerOnlyChecks]), {
       run: ["smoke"],

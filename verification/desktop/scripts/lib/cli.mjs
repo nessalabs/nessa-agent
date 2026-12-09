@@ -150,7 +150,6 @@ export const DEV_SERVER_ONLY = "not run: dev server only"
  * --mode prod` leaves them out (`checksUnder`) instead of running them.
  */
 export const devServerOnlyChecks = [
-  "shared-work",
   "panel-list-follow",
   "local-tab-lifetimes",
   "lease-details",
@@ -165,7 +164,6 @@ export const devServerOnlyChecks = [
   // Source fixtures: the production build carries only index.html and desktop.html.
   "send-failure",
   "refused-messages",
-  "teams",
 ]
 
 /**

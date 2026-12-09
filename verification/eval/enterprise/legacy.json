@@ -21,27 +21,17 @@
     "hostedRestore",
     "sandboxRootImport",
     "sandboxHostedBoat",
-    "tenancyRace",
     "secretsFailover",
-    "sandboxAdopt",
-    "twoOrgIsolation",
-    "orgRetire"
+    "sandboxAdopt"
   ],
   "checks": [
     "scripts/scale/gateway-scale.mjs",
     "verification/desktop/scripts/aws-setup-shots.mjs",
     "verification/desktop/scripts/gateway-viewer-load.mjs",
     "verification/desktop/scripts/sandbox-wake-costs.mjs",
-    "verification/desktop/scripts/share-dialog.mjs",
-    "verification/desktop/scripts/shared-work.mjs",
-    "verification/desktop/scripts/teams.mjs",
     "verification/desktop/scripts/two-window-chat.mjs"
   ],
-  "runAll": {
-    "verification/desktop/scripts/share-dialog.mjs": 21,
-    "verification/desktop/scripts/shared-work.mjs": 22,
-    "verification/desktop/scripts/teams.mjs": 41
-  },
+  "runAll": {},
   "chaos": ["enterprise"],
   "chaosActions": ["leaderKill", "sandboxCrash", "runnerZombie", "lostStart"],
   "nested": [],
