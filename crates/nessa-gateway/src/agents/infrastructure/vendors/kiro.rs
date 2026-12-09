@@ -97,7 +97,12 @@ pub(crate) fn sign_in(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
         Ok(Err(_)) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
             Err(ProbeFailure::Unanswered)
         }
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(ProbeFailure::CleanupUnconfirmed),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            tracing::warn!(
+                "Kiro's sign-in check left a process holding its output; its login is not asked again until Nessa restarts"
+            );
+            Err(ProbeFailure::CleanupUnconfirmed)
+        }
     }
 }
 

@@ -21,18 +21,17 @@ import {
 import { ConversationNotification } from "./conversation-notification"
 
 const refusedCards = vi.hoisted(() => ({
-  shown: [] as { refused: string; next: string | undefined }[],
+  shown: [] as { agent: string; recovery: boolean | undefined }[],
   mounted: 0,
 }))
 vi.mock("../../onboarding/ui/selected-agent-setup", async () => {
   const React = await import("react")
   return {
-    SelectedAgentSetup: () => null,
-    RefusedAgentSetup: (props: { refused: string; next: string | undefined }) => {
+    SelectedAgentSetup: (props: { agent: string; recovery?: boolean }) => {
       React.useEffect(() => {
         refusedCards.mounted += 1
       }, [])
-      refusedCards.shown.push({ refused: props.refused, next: props.next })
+      refusedCards.shown.push({ agent: props.agent, recovery: props.recovery })
       return null
     },
   }
@@ -252,18 +251,12 @@ it("does not bring back a refused message the person replaced and sent past", as
   expect(tab().draft).toEqual([])
 })
 
-it("[KIROSI-005|test|panel] a refused message's card follows the chat's agent, and a new refusal brings a fresh card", async () => {
+it("[KIROSI-006|test|panel] a refused message's card in the panel is its own, so a new refusal brings it back after Close", async () => {
   const { store, tab, older } = await refuseTwiceRetryNewer(() => textContent("first"))
-  const refusedAs = (id: string, agent: string | undefined): Conversation => {
+  const refusedAs = (id: string): Conversation => {
     const current = tab()
     return {
       ...current,
-      selection: agent
-        ? ({
-            ...(current.selection ?? { model: "m", approvalMode: "ask" }),
-            agent,
-          } as Conversation["selection"])
-        : undefined,
       turns: current.turns.map((turn) =>
         turn.id === older.id && turn.from === "user"
           ? {
@@ -279,11 +272,10 @@ it("[KIROSI-005|test|panel] a refused message's card follows the chat's agent, a
   const show = (conversation: Conversation) => renderNotice(store, () => conversation)
   refusedCards.shown.length = 0
   refusedCards.mounted = 0
-  await show(refusedAs(older.id, "codex"))
-  expect(refusedCards.shown.at(-1)).toEqual({ refused: "claude", next: "codex" })
-  await show(refusedAs(older.id, "claude"))
-  expect(refusedCards.shown.at(-1)).toEqual({ refused: "claude", next: "claude" })
+  await show(refusedAs(older.id))
+  expect(refusedCards.shown.at(-1)).toEqual({ agent: "claude", recovery: true })
+  await show(refusedAs(older.id))
   expect(refusedCards.mounted).toBe(1)
-  await show(refusedAs(`${older.id}-again`, "claude"))
+  await show(refusedAs(`${older.id}-again`))
   expect(refusedCards.mounted).toBe(2)
 })

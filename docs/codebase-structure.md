@@ -2171,9 +2171,9 @@ description says `ownSignIn` (it runs on the login its terminal command makes
 when no key is kept) offers that sign-in first, and its key form only behind a quiet "Use an API
 key instead" (directly, when the host cannot open the sign-in). The
 card's Close hides it in this view only. After a refused message,
-`RefusedAgentSetup` shows the card for the agent the chat runs next (the
-desktop dock's next model in `src/desktop/workspace/ui/send-failure.tsx`, the
-panel's selection), so a switch to a ready agent removes it ([Kiro sign-in](../design/features/agents/kiro-sign-in.md)). Native
+the desktop dock's `RefusedAgentSetup`
+(`src/desktop/workspace/ui/send-failure.tsx`) shows the card for the agent of
+the chat's next model, so a switch to a ready agent removes it ([Kiro sign-in](../design/features/agents/kiro-sign-in.md)). Native
 readiness resolves the host-assigned gateway endpoint within its bounded read.
 
 `composition/managed_adapter.rs` joins a verified native snapshot to the bundled
