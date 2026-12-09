@@ -4,7 +4,7 @@ title: "stop active and queued work"
 kind: "flow"
 status: "mixed"
 summary: "Stop targets the captured turn: withdraw it from the queue or cancel it if active."
-sourceRevision: "889c8428c6cecfa448d15e6c62be80fc0f3ab455"
+sourceRevision: "69b32e4d4d29ce79e3d5a7490ac0ec26e5397046"
 parent: "desktop-chat"
 sources:
   - "src/panel/ui/app.tsx"
