@@ -140,6 +140,12 @@ pub trait Host: Send + Sync {
         Ok(())
     }
 
+    /// Keep the desktop window's webview synced with its content view bounds
+    /// across resize, maximize, and full-screen transitions.
+    fn sync_desktop_viewport(&self, _window: &WebviewWindow) -> Result<(), String> {
+        Ok(())
+    }
+
     /// After the shared attach (size, frost, watches). Linux uses this to put
     /// the panel on the taskbar and show it; macOS leaves it hidden until the
     /// tray summons it.

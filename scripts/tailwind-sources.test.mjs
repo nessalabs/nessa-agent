@@ -224,6 +224,10 @@ for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
       for (const value of [8201, 8202, 8203, 8204])
         assert.ok(compiled.includes(`z-index: ${value};`), `production UI class ${value}`)
       assert.ok(
+        compiled.includes("background-clip: text;"),
+        "production compiles @nessa-ui/react shimmer utilities",
+      )
+      assert.ok(
         !compiled.includes("z-index: 8199;"),
         "production excludes backend classes",
       )

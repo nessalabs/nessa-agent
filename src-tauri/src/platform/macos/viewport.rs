@@ -217,7 +217,7 @@ pub fn watch(window: &tauri::WebviewWindow) -> Result<(), String> {
 /// It is certainly registered — wry built the view out of it — and naming the
 /// crate for one `isKindOfClass` would add two more to the build that nothing
 /// else in the binary needs.
-fn webview_in(
+pub(super) fn webview_in(
     content: &objc2_app_kit::NSView,
 ) -> Option<objc2::rc::Retained<objc2_app_kit::NSView>> {
     use objc2::runtime::{AnyClass, NSObjectProtocol};

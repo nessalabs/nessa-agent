@@ -13,6 +13,7 @@
  */
 @import "@nessa-ui/react/app.css" source(none);
 @source "./";
+@source "../node_modules/@nessa-ui/react/src/lib/shimmer.ts";
 
 html,
 body,
