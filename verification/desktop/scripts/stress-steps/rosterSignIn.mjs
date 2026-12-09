@@ -7,8 +7,7 @@ import { FAKE_OIDC_CLIENT } from "../lib/fake-oidc.mjs"
 import { waitFor } from "../lib/gateway-stack.mjs"
 import { refusalOf, startHostedGateway } from "../lib/hosted-gateway.mjs"
 import { css, storage } from "../lib/selectors.mjs"
-import { explain, prompt, turnText } from "../lib/stress-shared.mjs"
-import { openTeams } from "./teams.mjs"
+import { explain, openTeams, prompt, turnText } from "../lib/stress-shared.mjs"
 
 export const plan = {
   knob: "rosterSignIns",

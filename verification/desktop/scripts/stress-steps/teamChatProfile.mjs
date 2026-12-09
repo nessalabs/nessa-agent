@@ -13,10 +13,10 @@ import {
   INSTANCE,
   leaveTerminalSettings,
   makeChannel,
+  openTeams,
   prompt,
   settled,
 } from "../lib/stress-shared.mjs"
-import { openTeams } from "./teams.mjs"
 import { organizationPays } from "../lib/stress-groups.mjs"
 
 export const plan = {

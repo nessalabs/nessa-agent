@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { connectClient, waitFor } from "../lib/gateway-stack.mjs"
 import { css } from "../lib/selectors.mjs"
-import { INSTANCE, leaveTerminalSettings } from "../lib/stress-shared.mjs"
-import { openTeams } from "./teams.mjs"
+import { INSTANCE, leaveTerminalSettings, openTeams } from "../lib/stress-shared.mjs"
 
 export const plan = {
   knob: "usageTabs",

@@ -28,18 +28,35 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
   goes to" and "`owner.transfer` of one conversation is refused
   `invalid_request` [...] for a person's Conversations coordinator, which never
   leaves its person" (Give to a group row).
+- "a project's issues live on its channel owner's board: an issue or source for
+  a channel goes on that owner's board or is refused, so a channel holding
+  issues is never moved away from them" (Give to a group row).
+- "Reads the closure fresh before each page. The route ends the stream when a
+  revision drops the group" (Stream page row, rule `NoAccessAfterRemoval`).
+- "A question, approval or decision from a group's turn goes to the person who
+  started the turn, never to the group. Cedar decides who a question is for
+  (`ask.answer`, with the person it was asked of): the list row, the decisions
+  list and the answer a new message gives all ask it, so another member's
+  message leaves the question waiting" (Ask row, rule `AskToInitiator`).
+- "`conversation.observe` walks the same owners one catalogue at a time: the
+  person's own, then each group in id order" (List and walk row).
+- "`OwnerWorkStores` (group delete) and `ChannelWorkStores` (channel transfer)
+  have one field per store; a store that did not open is `NotOpened`, which
+  answers unavailable" (Where the types hold these rules).
 
 ## Observations and assumptions
 
 - Each person in a story signs in with their own credential (the eval
   core's people). A local gateway takes no admin other than its owner, so two
-  admins need a hosted world; until then two edits sent together from the same
-  revision by the owner's client and the window's own client, on two sockets,
-  hold the same rule.
+  admins and non-owner hosted admins use `gateway.hosted()`; in `two-edits-one-revision`
+  the owner's client and the window's own client race on a local gateway too.
 - A person in a team is offered that team as an owner of new work
   (`channels.ownerChoices`); that offer is how the person sees the change.
 - A group owns work once a member makes a channel owned by it; the story
   world runs a mock Codex so the gateway has a conversation service.
+- A team conversation needs a model payer on the organization (`modelAccounts.setKey`)
+  before a turn runs; the story restarts the gateway against a local probe
+  endpoint (`NESSA_EGRESS_OPENAI_URL`) so no network call leaves the host.
 - Ada is not the organization's owner and not in a second group, so moving
   the team's channel to either is a move to an owner ada is not in; moving it
   to ada herself, from the same team, is the control that the leaving side
@@ -50,6 +67,8 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - A person's Conversations coordinator is a conversation in their own default
   channel; it is started before the move is asked so the refusal is about the
   move, not a missing conversation.
+- Moving a personal chat or project to or from `"Just you"` runs on a local
+  gateway because a hosted gateway refuses personal ownership (`TPROF-006`).
 
 ## Requirements
 
@@ -68,6 +87,21 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - **GROUP-005**: A person moves a group's channel only to an owner they are in (another person or a group they are not in is refused `forbidden`, and the channel stays the group's), and their own Conversations coordinator is never given to a group (`invalid_request`) while an ordinary conversation of theirs is.
   Required scenarios: given-only-within, own-coordinator-kept
   Tier: pr
+- **GROUP-006**: A channel a group owns is shared by its members: one makes it and a conversation in it, another lists both, talks in the same conversation, and files issues for the channel on the group's board (filing on their own board is refused `issue_not_permitted`), while a person not in the group lists neither.
+  Required scenarios: members-share-channel-and-board
+  Tier: pr
+- **GROUP-007**: A person taken out of a group loses its work at once: the list subscription they follow drops the group's conversation on its next page, the view subscription they follow ends, and a message they send next is refused, while a member still in the group goes on.
+  Required scenarios: removed-member-loses-live-access
+  Tier: pr
+- **GROUP-008**: A decision asked in a group conversation belongs to the person who started the turn (their list row and decisions carry it, walking the catalogue reaches the conversation, and another group member sees no ask, cannot pause its auto-pick, and leaves it waiting when they send a message); a question in a person's own chat stays theirs when the chat is given to the group.
+  Required scenarios: ask-belongs-to-turn-initiator, ask-stays-with-asker-after-transfer
+  Tier: pr
+- **GROUP-009**: Deleting an empty team from Settings › Teams while the gateway's issue store did not open is refused ("Try again") and keeps the team; once the store opens again, the same Delete removes the team.
+  Required scenarios: offline-issue-store-keeps-team
+  Tier: full
+- **GROUP-010**: Settings › Teams in Advanced creates teams (offered by New project only after the person is added), adds and removes people, renames a person against the registry, shows team ownership in project Access, refuses deleting a team that owns work with a Move… flow to return it, and deletes the empty team; a non-owner hosted admin manages teams in Settings › Teams the same way.
+  Required scenarios: teams-settings-manages-team-and-work, hosted-admin-manages-teams-in-window
+  Tier: full
 
 ## Plan
 
@@ -76,11 +110,14 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
   `verification/eval/enterprise/replaced.json`. The window's own client
   (`person.app()`) races the owner's in `two-edits-one-revision` and puts its
   person in a group in `admin-puts-self-in`, as `groups` did.
-- [ ] `eval` `groupRemoval`, `groupChannel` and `groupAsk` move in next.
+- [x] `eval` `verification/eval/enterprise/stories/groups-*.ts` and
+  `teams-*.ts` replace `groupChannel`, `groupRemoval`, `groupAsk`,
+  `groupStoreOffline`, and `teams`, all deleted with receipts in
+  `verification/eval/enterprise/replaced.json`.
 
 ## Verification
 
-- `verification/eval/enterprise/stories/groups-two-admins.ts` (not reached until `world.hosted`)
+- `verification/eval/enterprise/stories/groups-two-admins.ts`
 - `verification/eval/enterprise/stories/groups-two-edits.ts`
 - `verification/eval/enterprise/stories/groups-delete.ts`
 - `verification/eval/enterprise/stories/groups-delete-empty.ts`
@@ -89,4 +126,11 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - `verification/eval/enterprise/stories/groups-owned-work.ts`
 - `verification/eval/enterprise/stories/groups-give-within.ts`
 - `verification/eval/enterprise/stories/groups-own-coordinator.ts`
+- `verification/eval/enterprise/stories/groups-channel-shared.ts`
+- `verification/eval/enterprise/stories/groups-removal-ends-access.ts`
+- `verification/eval/enterprise/stories/groups-ask-for-initiator.ts`
+- `verification/eval/enterprise/stories/groups-ask-kept-on-transfer.ts`
+- `verification/eval/enterprise/stories/groups-store-offline-refuses-delete.ts`
+- `verification/eval/enterprise/stories/teams-settings-lifecycle.ts`
+- `verification/eval/enterprise/stories/teams-hosted-admin-settings.ts`
 - Registry tests: `crates/nessa-auth/src/adapters/local/registry/groups_tests.rs`.

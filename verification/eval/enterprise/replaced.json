@@ -110,6 +110,66 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/groupChannel.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-006",
+          "scenario": "members-share-channel-and-board",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-007",
+          "scenario": "removed-member-loses-live-access",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/groupAsk.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-008",
+          "scenario": "ask-belongs-to-turn-initiator",
+          "tier": "pr"
+        },
+        {
+          "rule": "GROUP-008",
+          "scenario": "ask-stays-with-asker-after-transfer",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-009",
+          "scenario": "offline-issue-store-keeps-team",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/teams.mjs",
+      "cases": [
+        {
+          "rule": "GROUP-010",
+          "scenario": "teams-settings-manages-team-and-work",
+          "tier": "full"
+        },
+        {
+          "rule": "GROUP-010",
+          "scenario": "hosted-admin-manages-teams-in-window",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }

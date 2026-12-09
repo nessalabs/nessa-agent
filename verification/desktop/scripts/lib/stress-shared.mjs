@@ -1257,3 +1257,10 @@ export async function openDialog(page) {
     )
     .catch(() => "unnamed")
 }
+
+export async function openTeams(page) {
+  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+  await page
+    .locator(css.settingsCategory, { hasText: names.teams })
+    .click({ timeout: 10_000 })
+}
