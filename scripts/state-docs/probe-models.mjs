@@ -57,6 +57,7 @@ import { probes as faultProxy } from "./probes/fault-proxy.mjs"
 import { probes as personClients } from "./probes/person-clients.mjs"
 import { probes as shrinkLoop } from "./probes/shrink-loop.mjs"
 import { probes as evalPair } from "./probes/eval-pair.mjs"
+import { probes as evalHosted } from "./probes/eval-hosted.mjs"
 import { probes as swarmAccess } from "./probes/swarm-access.mjs"
 import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
@@ -165,6 +166,7 @@ const probes = [
   ...personClients,
   ...shrinkLoop,
   ...evalPair,
+  ...evalHosted,
   ...swarmAccess,
   ...swarmDelivery,
   ...teamOwners,

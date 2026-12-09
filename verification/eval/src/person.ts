@@ -137,6 +137,34 @@ export async function signInPage(page: Page, link: string, timer: Timer): Promis
   }
 }
 
+export async function signInWithToken(
+  page: Page,
+  origin: string,
+  token: string,
+  timer: Timer,
+): Promise<void> {
+  const response = await page.request.post(new URL("/browser/login", origin).href, {
+    headers: {
+      "x-nessa-browser": "1",
+      origin,
+      "content-type": "application/json",
+    },
+    data: { token },
+  })
+  if (response.status() !== 204)
+    throw new Error(`browser login with token answered ${response.status()}`)
+  await page.goto(new URL("/?gateway", origin).href, {
+    waitUntil: "domcontentloaded",
+    timeout: 60_000,
+  })
+  const deadline = timer.now() + 30_000
+  while ((await browserSignedIn(page)) !== 204) {
+    if (timer.now() > deadline)
+      throw new Error("the token did not sign the window in within 30 s")
+    await timer.sleep(100)
+  }
+}
+
 export type PeopleOptions = {
   readonly worldId: string
   readonly gateway: GatewayEndpoint | undefined
@@ -144,6 +172,17 @@ export type PeopleOptions = {
   readonly windows: Windows
   readonly engines: readonly WindowEngine[]
   readonly host?: boolean
+  readonly peopleWindow?: boolean
+  readonly issuePerson?: (
+    name: string,
+    role: Exclude<PersonRole, "owner">,
+  ) => Promise<{ readonly secret: string }>
+  readonly connect?: (
+    gateway: GatewayEndpoint,
+    instance: string,
+    credential: string,
+    surface?: "panel" | "desktop",
+  ) => Promise<PersonClient>
   readonly loginLink: () => Promise<string>
   readonly timer: Timer
 }
@@ -159,6 +198,7 @@ export type People = {
 
 export function createPeople(options: PeopleOptions): People {
   const { gateway, specs } = options
+  const connect = options.connect ?? connectPerson
   const issued = new Map<string, Issued>()
   const owner = gateway === undefined ? undefined : ownerOf(specs)
   const ownerSecret = () => {
@@ -175,11 +215,7 @@ export function createPeople(options: PeopleOptions): People {
   }
   const clients: PersonClients<PersonClient> = personClients((name, connection) => {
     if (gateway === undefined) throw new NotReachedError(["world.local"])
-    return connectPerson(
-      gateway,
-      `${options.worldId}-${name}-${connection}`,
-      secretOf(name),
-    )
+    return connect(gateway, `${options.worldId}-${name}-${connection}`, secretOf(name))
   })
   const onReplicas = new Map<string, PersonClients<PersonClient>>()
   const onReplica = (slot: string): PersonClients<PersonClient> => {
@@ -204,10 +240,12 @@ export function createPeople(options: PeopleOptions): People {
   }
   const apps: PersonClients<PersonClient> = personClients((name, connection) => {
     if (gateway === undefined) throw new NotReachedError(["world.local"])
+    const credential =
+      name === owner ? readFileSync(gateway.appTokenFile, "utf8").trim() : secretOf(name)
     return connectPerson(
       gateway,
       `${options.worldId}-${name}-app-${connection}`,
-      readFileSync(gateway.appTokenFile, "utf8").trim(),
+      credential,
       "desktop",
     )
   })
@@ -261,7 +299,8 @@ export function createPeople(options: PeopleOptions): People {
           connect: () => clients.another(name),
           async app() {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
-            if (name !== owner) throw new NotReachedError(["people.window"])
+            if (name !== owner && !options.peopleWindow)
+              throw new UndeclaredError("people.window")
             return apps.client(name)
           },
           async window(engine, windowOptions = {}): Promise<Window> {
@@ -269,15 +308,27 @@ export function createPeople(options: PeopleOptions): People {
             const chosen = engineFor(engine)
             if (windowOptions.host === "desktop" && !options.host)
               throw new UndeclaredError("world.window.host")
-            if (name !== owner) throw new NotReachedError(["people.window"])
+            if (name !== owner && !options.peopleWindow)
+              throw new UndeclaredError("people.window")
             if (windowOptions.host !== "desktop")
               return options.windows.open(chosen, async (page) =>
-                signInPage(page, await options.loginLink(), options.timer),
+                name === owner
+                  ? signInPage(page, await options.loginLink(), options.timer)
+                  : signInWithToken(
+                      page,
+                      new URL(gateway.url).origin,
+                      secretOf(name),
+                      options.timer,
+                    ),
               )
+            const credential =
+              name === owner
+                ? readFileSync(gateway.appTokenFile, "utf8").trim()
+                : secretOf(name)
             const opened = await options.windows.open(chosen, (page) =>
               openHostPage(page, {
                 url: gateway.url,
-                credential: readFileSync(gateway.appTokenFile, "utf8").trim(),
+                credential,
               }),
             )
             return { ...opened, host: desktopHost(opened.page) }
@@ -301,7 +352,24 @@ export function createPeople(options: PeopleOptions): People {
         if (name === owner) continue
         const role = roleOf(spec)
         if (role === "owner") throw new Error(`${name} cannot be a second owner`)
-        issued.set(name, await issueCredential(ownerClient, session, name, role))
+        if (options.issuePerson !== undefined) {
+          const { secret } = await options.issuePerson(name, role)
+          issued.set(name, { principalId: "", membershipId: undefined, secret })
+          try {
+            const personClient = await clients.client(name)
+            const personSession = await personClient.auth.session()
+            issued.set(name, {
+              principalId: personSession.principalId,
+              membershipId: personSession.membershipId,
+              secret,
+            })
+          } catch (error) {
+            issued.delete(name)
+            throw error
+          }
+        } else {
+          issued.set(name, await issueCredential(ownerClient, session, name, role))
+        }
       }
     },
     gatewayExited: () => {

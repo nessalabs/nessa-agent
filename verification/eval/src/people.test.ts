@@ -217,3 +217,139 @@ describe("a person's client on one replica", () => {
     )
   })
 })
+
+describe("non-owner windows (people.window)", () => {
+  test("a non-owner window or app without people.window declared throws UndeclaredError", async () => {
+    const { UndeclaredError } = await import("./api.ts")
+    const crowd = createPeople({
+      worldId: "w",
+      gateway: {
+        url: "http://127.0.0.1:1",
+        ownerTokenFile: "/nonexistent/owner.token",
+        appTokenFile: "/nonexistent/app.token",
+        directory: "/nonexistent",
+        namespace: "/nonexistent/ns",
+      },
+      specs: { owner: person({ role: "owner" }), ada: person() },
+      windows: undefined as never,
+      engines: ["chromium"],
+      peopleWindow: false,
+      loginLink: async () => "",
+      timer: realTimer(),
+    })
+    await assert.rejects(
+      crowd.people.ada.window("chromium"),
+      (error: unknown) =>
+        error instanceof UndeclaredError && error.capability === "people.window",
+    )
+    await assert.rejects(
+      crowd.people.ada.app(),
+      (error: unknown) =>
+        error instanceof UndeclaredError && error.capability === "people.window",
+    )
+  })
+
+  test("issuePerson records hosted principalId and membershipId on success and rolls back placeholder on failure", async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs")
+    const { tmpdir } = await import("node:os")
+    const { join } = await import("node:path")
+    const dir = mkdtempSync(join(tmpdir(), "eval-people-issue-"))
+    const ownerTokenFile = join(dir, "owner.token")
+    writeFileSync(ownerTokenFile, "owner-secret")
+    const gateway = {
+      url: "http://127.0.0.1:1",
+      ownerTokenFile,
+      appTokenFile: join(dir, "app.token"),
+      directory: dir,
+      namespace: dir,
+    }
+    const fakeClient = (principalId: string, membershipId: string, failSession = false) =>
+      ({
+        auth: {
+          session: async () => {
+            if (failSession) throw new Error("session lookup failed")
+            return {
+              principalId,
+              membershipId,
+              gatewayId: "gw-1",
+              organizationId: "org-1",
+            }
+          },
+        },
+        close() {},
+      }) as never
+
+    try {
+      const ok = createPeople({
+        worldId: "w",
+        gateway,
+        specs: { owner: person({ role: "owner" }), ada: person({ role: "admin" }) },
+        windows: undefined as never,
+        engines: [],
+        issuePerson: async () => ({ secret: "hosted-token-ada" }),
+        connect: async (_gw, _instance, credential) =>
+          credential === "owner-secret"
+            ? fakeClient("user_owner", "mem_owner")
+            : fakeClient("ext_principal_ada", "mem_ada"),
+        loginLink: async () => "",
+        timer: realTimer(),
+      })
+      await ok.issue()
+      assert.equal(ok.people.ada.principalId, "ext_principal_ada")
+      assert.equal(ok.people.ada.membershipId, "mem_ada")
+
+      const broken = createPeople({
+        worldId: "w",
+        gateway,
+        specs: { owner: person({ role: "owner" }), ada: person({ role: "admin" }) },
+        windows: undefined as never,
+        engines: [],
+        issuePerson: async () => ({ secret: "hosted-token-ada" }),
+        connect: async (_gw, _instance, credential) =>
+          credential === "owner-secret"
+            ? fakeClient("user_owner", "mem_owner")
+            : fakeClient("ext_principal_ada", "mem_ada", true),
+        loginLink: async () => "",
+        timer: realTimer(),
+      })
+      await assert.rejects(broken.issue(), /session lookup failed/)
+      assert.throws(() => broken.people.ada.principalId, /no principal yet/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("signInWithToken rejects non-204 /browser/login and times out when /browser/check never returns 204", async () => {
+    const { signInWithToken } = await import("./person.ts")
+    let now = 0
+    const fakeTimer = {
+      now: () => now,
+      sleep: async (ms: number) => {
+        now += ms
+      },
+    }
+    const page401 = {
+      request: {
+        post: async () => ({ status: () => 401 }),
+      },
+    } as never
+    await assert.rejects(
+      signInWithToken(page401, "http://127.0.0.1:1234", "bad-token", fakeTimer),
+      /browser login with token answered 401/,
+    )
+
+    const pageTimeout = {
+      url: () => "http://127.0.0.1:1234/?gateway",
+      goto: async () => {},
+      request: {
+        post: async (url: string) => ({
+          status: () => (url.endsWith("/browser/login") ? 204 : 401),
+        }),
+      },
+    } as never
+    await assert.rejects(
+      signInWithToken(pageTimeout, "http://127.0.0.1:1234", "good-token", fakeTimer),
+      /did not sign the window in within 30 s/,
+    )
+  })
+})

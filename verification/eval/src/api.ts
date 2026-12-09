@@ -143,6 +143,11 @@ export type PreparedHarness = {
   readonly records: RecordSource
   readonly command?: GatewayCommand
   pausing?(process: string): Promise<PauseGuard | undefined>
+  issuePerson?(
+    name: string,
+    role: Exclude<PersonRole, "owner">,
+    gatewayUrl: string,
+  ): Promise<{ readonly secret: string }>
   dispose(): Promise<void>
 }
 

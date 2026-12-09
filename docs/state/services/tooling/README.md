@@ -20,6 +20,7 @@ diagramLinks:
   PersonClients: "tooling-person-clients"
   ShrinkLoop: "tooling-shrink-loop"
   EvalPair: "tooling-eval-pair"
+  EvalHosted: "tooling-eval-hosted"
 ---
 
 # Build and release tooling
@@ -45,6 +46,7 @@ flowchart TB
     PersonClients["Eval person clients"]
     ShrinkLoop["Eval shrink loop"]
     EvalPair["Eval pair"]
+    EvalHosted["Eval hosted"]
 ```
 
 ## Browse this area
@@ -60,6 +62,7 @@ flowchart TB
 - [Eval person clients](person-clients.md)
 - [Eval shrink loop](shrink-loop.md)
 - [Eval pair](eval-pair.md)
+- [Eval hosted](eval-hosted.md)
 
 ## Model coverage
 

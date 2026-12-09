@@ -5,9 +5,9 @@ export default story(
   {
     rule: "GROUP-001",
     scenario: "two-admins-one-revision",
-    needs: ["world.local"],
+    needs: ["world.hosted"],
     world: {
-      gateway: gateway.local(),
+      gateway: gateway.hosted(),
       people: { owner: person({ role: "owner" }), ada: person({ role: "admin" }) },
     },
   },

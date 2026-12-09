@@ -246,6 +246,16 @@ export function checkDeclaration(options: WorldOptions): void {
     throw new Error(
       'a desktop host is a window\'s: declare needs: ["world.window.chromium"] (or webkit) beside "world.window.host"',
     )
+  if (options.needs.includes("people.window") && !gateway)
+    throw new Error("a person's window opens on a gateway, and the world starts none")
+  if (
+    options.gateway !== undefined &&
+    options.gateway.name !== "hosted" &&
+    Object.values(options.people ?? {}).some((spec) => roleOf(spec) === "admin")
+  )
+    throw new Error(
+      "an admin other than the owner exists only on a hosted gateway: use gateway.hosted()",
+    )
   if (Object.keys(options.agents ?? {}).length > 0 && !gateway)
     throw new Error("agents run on a gateway, and the world starts none")
   checkAgents(options.agents ?? {})
@@ -301,9 +311,15 @@ export async function startWorld(
   let canary: Canary | undefined
   const release = async () => {
     try {
-      await proxy?.close()
-      await canary?.close()
-      await prepared?.dispose()
+      const results = await Promise.allSettled([
+        proxy?.close(),
+        canary?.close(),
+        prepared?.dispose(),
+      ])
+      const failed = results.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      )
+      if (failed !== undefined) throw failed.reason
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -384,6 +400,13 @@ export async function startWorld(
     windows: opened,
     engines,
     host: needs.includes("world.window.host"),
+    peopleWindow: needs.includes("people.window"),
+    ...(prepared?.issuePerson
+      ? {
+          issuePerson: (name, role) =>
+            prepared.issuePerson!(name, role, prepared.gateway.url),
+        }
+      : {}),
     loginLink: async () => {
       const gateway = prepared?.gateway
       if (gateway === undefined) throw new NotReachedError(["world.local"])

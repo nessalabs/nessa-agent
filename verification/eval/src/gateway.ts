@@ -15,6 +15,7 @@ import {
   writeAgentConfig,
 } from "./gateway-env.ts"
 import { healthRecords, waitHealthy } from "./gateway-health.ts"
+import { hosted } from "./hosted.ts"
 import { pair, postgres } from "./pair.ts"
 
 export type LocalGatewayOptions = {
@@ -114,4 +115,4 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
   }
 }
 
-export const gateway = { local, postgres, pair }
+export const gateway = { local, postgres, pair, hosted }

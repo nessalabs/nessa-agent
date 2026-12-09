@@ -526,7 +526,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "a Postgres URL is given (CI service)",
     absence: deploymentWorld,
   },
-  "world.hosted": { phase: "E4", means: "the hosted gateway", absence: notShipped },
+  "world.hosted": { phase: "E4", means: "the hosted gateway", absence: localWorld },
   "world.cells": { phase: "E4", means: "cells", absence: notShipped },
   "world.sandbox.root": {
     phase: "E4",
@@ -541,7 +541,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "people.window": {
     phase: "E4",
     means: "a window signed in as a person who is not the owner",
-    absence: notShipped,
+    absence: localWorld,
   },
   "records.read": {
     phase: "E0",

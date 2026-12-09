@@ -301,15 +301,25 @@ const world = await World.start({
   missing one skips the test. The job that runs those tests builds the
   gateway binary and the fake key service first, and that runner has openssl,
   so the tests run. The skip is the fallback when one of them is still absent.
+- **Hosted gateway.** `gateway.hosted()` starts an in-process fake OIDC/WorkOS
+  identity provider (`src/hosted-oidc.ts`) before starting the gateway with
+  `NESSA_IDENTITY_*` pointing at it, and closes the provider only after the
+  gateway has stopped ([Eval hosted](../state/services/tooling/eval-hosted.md)).
+  It serves two additional records beside `gateway.health`: `hosted.identity`
+  (`GET /.well-known/nessa-identity`) and `hosted.directory` (the provider's
+  active memberships and poll counts). Non-owner people (`admin` or `member`)
+  are added to the provider's directory, synced by the gateway, and signed in
+  through `@nessa/client`'s `HostedSignIn` PKCE flow before the check starts.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
   `member`. E4 changed this signature from E0's `person({ admin })`, because
   a world needs to name its one owner; `Person` carries `role` only. A world has exactly one owner, signed in with the gateway's owner
   token; an admin other than the owner exists only on a hosted gateway, so a
-  check that names one needs `world.hosted`; a world that names no people has `{ owner }`. When a check names its
-  people, the world signs them in at start: the owner's client issues each
-  other person a credential with a membership in the owner's organization
-  (`credentials.issue`), and a person who cannot be signed in means "could not
-  start". More than one person needs `people.many`. A person has
+  check that names one needs `world.hosted` and `gateway.hosted()`; a world that names no people has `{ owner }`. When a check names its
+  people, the world signs them in at start: on a local, Postgres, or pair
+  gateway the owner's client issues each other person a credential with a
+  membership in the owner's organization (`credentials.issue`), and on a hosted
+  gateway the provider adds them and signs them in via PKCE; a person who
+  cannot be signed in means "could not start". More than one person needs `people.many`. A person has
   `principalId` and `membershipId` (for people the check named), `request(path)`
   with their own credential, and `client()`, the `@nessa/client` product
   client signed in as them. The world keeps one client per person per gateway
@@ -325,17 +335,22 @@ const world = await World.start({
   window signs in as), and each sees only the chats it owns. `app()` is the
   owner's client signed in as the app, cached and closed like `client()`: a
   check that starts a chat by client and reads it in the window uses `app()`.
-  Another person's app is their window, so it needs `people.window`.
+  Another person's `app()` signs in as them with their own credential and
+  requires `people.window` in `needs` (asking without it fails as an undeclared
+  capability).
   `adversarial()` takes a behaviour
   by name; a `detail` is refused until mock-agents reads one.
   `nessaClient()` loads the same `@nessa/client` module, for the readers it
   exports beside the client (`groupRefusal`, `budgetRefusal`, `NessaRpcError`).
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of
-  its own browser context, signed in through the one-time link
+  its own browser context. For the owner, it signs in through the one-time link
   `nessa web link` prints with the owner's credential, so the gateway owns
-  the link's form and the page it opens. Only the owner may mint one, so a
-  window for any other person is not reached (`people.window`). It needs
+  the link's form and the page it opens. For any other person, it requires
+  `people.window` in `needs` (asking without it throws `UndeclaredError`) and
+  signs the context in via `POST /browser/login` with that person's own
+  credential before opening `/?gateway`, so concurrent windows for different
+  people stay isolated in their own browser contexts. It needs
   `world.window.chromium` or `world.window.webkit`, and a check that asks for
   a window it did not declare fails as a mistake, not as not reached; the
   world starts one Playwright browser server per engine as a process it owns,
