@@ -30,9 +30,13 @@ it("shows a home or a conversation, never both, and the newest record on every w
       const home = homeShown(record, "a", live)
       expect(home && session !== undefined).toBe(false)
       if (live.session !== undefined) expect(session).toBe(live.session)
-      else if (live.draft) expect(home).toBe(true)
-      else if (newest === "draft") expect(home).toBe(live.paneSession === "")
-      else expect(session).toBe(newest)
+      else if (live.draft) {
+        expect(home).toBe(true)
+        expect(session).toBeUndefined()
+      } else if (newest === "draft") {
+        expect(home).toBe(live.paneSession === "")
+        expect(session).toBeUndefined()
+      } else expect(session).toBe(newest)
       checked += 1
     }
   }
@@ -47,6 +51,14 @@ it("forgets the listed session once a refused first message turns it back into a
   const closing = lastRecord(home, "a", { session: undefined, draft: false })
   expect(rememberedSession(closing, "a")).toBeUndefined()
   expect(homeShown(closing, "a", { draft: false, paneSession: "" })).toBe(true)
+})
+
+it("keeps the newest record of an id across another id shown in between", () => {
+  const a = lastRecord<string>(null, "a", { session: undefined, draft: true })
+  const b = lastRecord(a, "b", { session: undefined, draft: false })
+  const back = lastRecord(b, "a", { session: undefined, draft: false })
+  expect(homeShown(back, "a", { draft: false, paneSession: "" })).toBe(true)
+  expect(rememberedSession(back, "a")).toBeUndefined()
 })
 
 it("reads nothing for another id", () => {

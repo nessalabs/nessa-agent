@@ -49,21 +49,26 @@ export function useRememberedTranscript(sessionId: string): Transcript | undefin
 }
 
 /**
- * Whether this pane shows a new session's home. The live draft does. So
- * does a draft the close already let go, while its box stays and nothing
- * newer took the id: the layout drops the record at once. A session this
- * pane started is listed, so the home goes with the record; a session whose
- * failed first message was let go turns back into a draft, and the home
- * comes back in its place.
+ * What a pane shows of `sessionId`: the session it lists, or a new session's
+ * home. The live draft shows the home. So does a draft the close already let
+ * go, while its box stays and nothing newer took the id: the layout drops the
+ * record at once. A session this pane started is listed, so the home goes
+ * with the record.
  */
-export function useShownDraft(sessionId: string, liveSession: string): boolean {
+export function usePaneRecord(
+  sessionId: string,
+  liveSession: string,
+): { session: SessionSummary | undefined; home: boolean } {
   const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
   const draft = useWorkspaceSelector(
     (state) => selectDraft(state, sessionId) !== undefined,
   )
   const record = useRef<LastRecord<SessionSummary> | null>(null)
   record.current = lastRecord(record.current, sessionId, { session, draft })
-  return homeShown(record.current, sessionId, { draft, paneSession: liveSession })
+  return {
+    session: rememberedSession(record.current, sessionId),
+    home: homeShown(record.current, sessionId, { draft, paneSession: liveSession }),
+  }
 }
 
 /**

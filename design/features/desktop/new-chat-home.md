@@ -5,8 +5,9 @@
 A person starts a new chat from its home and sends the first message. When
 the gateway refuses that message, the chat shows it under a "Send again ·
 Dismiss" row. Pressing Dismiss lets the message go: the chat was never
-started, so the pane turns back into the new chat's home. The pane shows that home alone. Nothing of the chat
-that never began stays below it, not its message and not a second composer.
+started, so the pane turns back into the new chat's home. The pane shows
+that home alone. Nothing of the chat that never began stays below it, not
+its message, not its title and not a second composer.
 
 Sources, each quoted where a rule below rests on it:
 

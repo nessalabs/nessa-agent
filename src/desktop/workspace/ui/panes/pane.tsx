@@ -20,10 +20,7 @@ import {
 } from "../../adapters/store/hooks"
 import { selectChatDetailsCard, selectPaneSession } from "../../adapters/store/selectors"
 import type { ComposerSelection } from "../../application/workspace-state"
-import {
-  useRememberedSession,
-  useShownDraft,
-} from "../../adapters/store/remembered-session"
+import { usePaneRecord } from "../../adapters/store/remembered-session"
 import { settleOnReshape } from "../../adapters/dom/home-shape"
 import { retireHomeFocus } from "../../adapters/dom/focus"
 import { FocusedSliver, PaneFocusMark } from "./pane-focus-mark"
@@ -78,9 +75,10 @@ export const Pane = memo(function Pane({
   const shownId = useRef(sessionId)
   if (sessionId) shownId.current = sessionId
   const id = sessionId || shownId.current
-  const sessionTitle = useRememberedSession(id)?.title
+  const record = usePaneRecord(id, liveSession)
+  const sessionTitle = record.session?.title
   const listed = sessionTitle !== undefined
-  const showHome = useShownDraft(id, liveSession)
+  const showHome = record.home
   const [headingVisible, setHeadingVisible] = useState(false)
   const card = useWorkspaceSelector((state) => selectChatDetailsCard(state, key))
   const contextId = useId()
