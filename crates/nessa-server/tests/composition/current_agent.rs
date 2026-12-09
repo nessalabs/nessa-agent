@@ -2334,6 +2334,38 @@ fn spec_kirosi_002_cleanup_pending() {
     assert_eq!(resolver.probe_cleanup.lock().unwrap().len(), 1);
 }
 
+/// A Kiro whose helper outlives it keeps the probe's owner: that probe's
+/// cleanup is unconfirmed, and Kiro's login is not asked again.
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_cleanup_unconfirmed() {
+    if !Path::new("/usr/bin/perl").exists() {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(
+        root.path(),
+        r#"printf '{"account":{"email":"a@b"}}'
+/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 4' &
+/bin/sleep 1"#,
+        CredentialAnswer::Missing,
+    );
+    assert!(matches!(
+        kiro_sign_in(&resolver),
+        Err(ProbeFailure::CleanupUnconfirmed)
+    ));
+    assert!(matches!(
+        resolver.probe_cleanup.lock().unwrap().get(&AgentId::KIRO),
+        Some(ProbeCleanup::UnknownProcess { .. })
+    ));
+    std::fs::remove_file(&asked).unwrap();
+    assert!(matches!(
+        kiro_sign_in(&resolver),
+        Err(ProbeFailure::Unanswered)
+    ));
+    assert!(!asked.exists());
+}
+
 /// An install whose state is unknown leaves the login unasked, and so
 /// unanswered rather than signed out.
 #[cfg(unix)]

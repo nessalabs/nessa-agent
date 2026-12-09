@@ -258,7 +258,7 @@ function SelectedSetup({
         source.apiKeys &&
         keyBesideSignIn &&
         !keyAsked ? (
-          <p>
+          <p className="agent-action-card-disclosure">
             <AgentActionButton quiet onClick={() => setKeyAsked(true)}>
               Use an API key instead
             </AgentActionButton>

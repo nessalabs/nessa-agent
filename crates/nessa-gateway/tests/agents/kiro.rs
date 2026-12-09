@@ -87,20 +87,24 @@ fn spec_kirosi_001_signed_out_through_the_launch() {
 }
 
 /// A helper Kiro leaves running in a session of its own keeps its output
-/// open: the answer is unanswered once the grace runs out, not waited on.
+/// open: once the grace runs out the probe's cleanup is unconfirmed, and it is
+/// not waited on.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_001_held_output() {
+    if !std::path::Path::new("/usr/bin/perl").exists() {
+        return;
+    }
     let (_root, files) = status_script(
         r#"printf '{"account":{"email":"a@b"}}'
 /usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 4' &
-/bin/sleep 0.5"#,
+/bin/sleep 1"#,
     );
     let started = nessa_timer::clock::os::now();
     let answer = sign_in(&files);
     let took = nessa_timer::clock::os::now() - started;
-    assert!(took < Duration::from_secs(3), "{took:?}");
-    assert_eq!(answer, Err(ProbeFailure::Unanswered));
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    assert_eq!(answer, Err(ProbeFailure::CleanupUnconfirmed));
 }
 
 #[cfg(unix)]

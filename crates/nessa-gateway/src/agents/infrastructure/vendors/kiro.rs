@@ -32,8 +32,10 @@ const NOT_SIGNED_IN: i32 = 1;
 /// How long Kiro gets to answer.
 const SIGN_IN_DEADLINE: Duration = Duration::from_secs(5);
 
-/// How long Kiro's answer may still take to read once it has exited: a
-/// helper it left running may hold its output open.
+/// How long Kiro's answer may still take to read once it has exited. A
+/// helper it left running in a session of its own may hold its output open;
+/// past this grace that is a process of the probe still alive, so its
+/// cleanup is unconfirmed.
 const READ_GRACE: Duration = Duration::from_secs(1);
 
 /// The most of Kiro's answer this probe reads.
@@ -92,7 +94,10 @@ pub(crate) fn sign_in(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
     let status = credentials::wait_or_kill(&mut child, SIGN_IN_DEADLINE);
     match output.recv_timeout(READ_GRACE) {
         Ok(Ok(output)) => answer(status.and_then(|status| status.code()), &output),
-        _ => Err(ProbeFailure::Unanswered),
+        Ok(Err(_)) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(ProbeFailure::Unanswered)
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(ProbeFailure::CleanupUnconfirmed),
     }
 }
 

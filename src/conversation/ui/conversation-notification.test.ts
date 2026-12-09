@@ -20,6 +20,24 @@ import {
 } from "../model"
 import { ConversationNotification } from "./conversation-notification"
 
+const refusedCards = vi.hoisted(() => ({
+  shown: [] as { refused: string; next: string | undefined }[],
+  mounted: 0,
+}))
+vi.mock("../../onboarding/ui/selected-agent-setup", async () => {
+  const React = await import("react")
+  return {
+    SelectedAgentSetup: () => null,
+    RefusedAgentSetup: (props: { refused: string; next: string | undefined }) => {
+      React.useEffect(() => {
+        refusedCards.mounted += 1
+      }, [])
+      refusedCards.shown.push({ refused: props.refused, next: props.next })
+      return null
+    },
+  }
+})
+
 let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
@@ -232,4 +250,40 @@ it("does not bring back a refused message the person replaced and sent past", as
   await store.dispatch(retryFailedTurn({ id, turnId: refused.id }))
   expect(submit.mock.calls).toHaveLength(calls)
   expect(tab().draft).toEqual([])
+})
+
+it("[KIROSI-005|test|panel] a refused message's card follows the chat's agent, and a new refusal brings a fresh card", async () => {
+  const { store, tab, older } = await refuseTwiceRetryNewer(() => textContent("first"))
+  const refusedAs = (id: string, agent: string | undefined): Conversation => {
+    const current = tab()
+    return {
+      ...current,
+      selection: agent
+        ? ({
+            ...(current.selection ?? { model: "m", approvalMode: "ask" }),
+            agent,
+          } as Conversation["selection"])
+        : undefined,
+      turns: current.turns.map((turn) =>
+        turn.id === older.id && turn.from === "user"
+          ? {
+              ...turn,
+              id,
+              failure: "agent-not-configured" as const,
+              diagnostic: { message: "Claude needs setup", agent: "claude" },
+            }
+          : turn,
+      ),
+    }
+  }
+  const show = (conversation: Conversation) => renderNotice(store, () => conversation)
+  refusedCards.shown.length = 0
+  refusedCards.mounted = 0
+  await show(refusedAs(older.id, "codex"))
+  expect(refusedCards.shown.at(-1)).toEqual({ refused: "claude", next: "codex" })
+  await show(refusedAs(older.id, "claude"))
+  expect(refusedCards.shown.at(-1)).toEqual({ refused: "claude", next: "claude" })
+  expect(refusedCards.mounted).toBe(1)
+  await show(refusedAs(`${older.id}-again`, "claude"))
+  expect(refusedCards.mounted).toBe(2)
 })
