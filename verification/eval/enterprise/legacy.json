@@ -1,17 +1,6 @@
 {
   "area": "enterprise",
-  "stress": [
-    "sandboxBoat",
-    "sandboxCrash",
-    "sandboxEc2",
-    "sandboxEgress",
-    "sandboxHosted",
-    "sandboxLifecycle",
-    "sandboxLostWake",
-    "sandboxMcp",
-    "sandboxSleep",
-    "sandboxTurn"
-  ],
+  "stress": ["sandboxBoat", "sandboxEc2", "sandboxEgress", "sandboxHosted"],
   "stressArgs": {
     "sandboxEgress": ["--sandboxEgresses", "1"]
   },

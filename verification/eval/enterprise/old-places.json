@@ -282,13 +282,6 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-fixtures/sandboxHost.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs",
     "kind": "fixture",
     "area": "enterprise",
@@ -406,13 +399,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/sandboxEc2.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -442,47 +428,12 @@
     "note": "pair step (two-replica.mjs)"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxMcp.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
     "replacement": "story in eval/enterprise (two-replica pair story)",
     "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",

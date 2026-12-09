@@ -221,6 +221,7 @@ describe("the changed files come through the process adapter", () => {
     groupMembers: () => [],
     runUntil: async () => ({ status: null, stdout: "", stderr: "" }),
     signal: () => false,
+    alive: () => false,
     left: () => [],
     run: (command, args) => {
       seen.push([command, ...args])
