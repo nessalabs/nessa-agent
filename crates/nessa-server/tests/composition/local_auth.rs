@@ -944,6 +944,29 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     assert_eq!(billing(AgentId::CODEX), AgentBilling::Subscription);
 }
 
+/// A Kiro chat started on its owner's own login is billed as the
+/// subscription while it runs, even once a key is saved; parked, it is asked
+/// about what its next start would read.
+#[test]
+fn spec_kirosi_007_billed() {
+    use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
+    use crate::conversation::application::{AgentBilling, AgentBillings};
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::ConversationId;
+    let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));
+    let launched = std::sync::Arc::new(
+        crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
+    );
+    let billings = LaunchBillings(launched.clone());
+    let chat = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
+    let billing = || billings.billing(Some(&chat), AgentId::KIRO).unwrap();
+    let running = launched.launched(&chat.to_string(), None);
+    *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
+    assert_eq!(billing(), AgentBilling::Subscription);
+    drop(running);
+    assert_eq!(billing(), AgentBilling::ApiKey);
+}
+
 #[cfg(feature = "fixture-agent")]
 #[test]
 fn spec_agent_002_fixture_agent_listed() {

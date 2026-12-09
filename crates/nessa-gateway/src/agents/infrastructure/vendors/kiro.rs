@@ -2,22 +2,22 @@
 //!
 //! `kiro-cli login` writes a login session into Kiro's own data folder, and
 //! `kiro-cli whoami --format json` answers whether one is there. Nessa asks
-//! the copy of Kiro it would launch, under that launch's environment, and
-//! never reads the session itself.
+//! the copy of Kiro it would launch, under that launch's environment as Kiro
+//! is asked about its login (`login_environment`), and never reads the
+//! session itself.
 //!
 //! The exit status alone is not the answer: `whoami` exits 1 both when nobody
 //! is signed in and when it fails. [`answer`] is the one table of what each
 //! reply means (design/features/agents/kiro-sign-in.md, KIROSI-001).
 #![allow(clippy::disallowed_types)]
 
-use std::collections::BTreeMap;
-use std::ffi::{OsStr, OsString};
 use std::io::{ErrorKind, Read};
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
+
+use nessa_sdk::infrastructure::acp::vendors::kiro::sessions::login_environment;
 
 use crate::agents::application::ProbeFailure;
 use crate::agents::infrastructure::credentials;
@@ -34,9 +34,6 @@ const SIGN_IN_DEADLINE: Duration = Duration::from_secs(5);
 
 /// The most of Kiro's answer this probe reads.
 const MAX_ANSWER_BYTES: u64 = 16 * 1024;
-
-/// The folder Kiro keeps its data, and so its login, in.
-const DATA_FOLDER: &str = "kiro-cli";
 
 /// What one reply from `whoami` means: `code` is its exit status, `None`
 /// when it never finished, and `output` what it printed.
@@ -64,7 +61,7 @@ pub(crate) fn sign_in(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
     let mut child = match process
         .args(SIGN_IN_QUERY)
         .env_clear()
-        .envs(&files.environment)
+        .envs(login_environment(&files.environment))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -91,22 +88,6 @@ pub(crate) fn sign_in(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
         }
     }
     answer(status.and_then(|status| status.code()), &output)
-}
-
-/// Where Kiro keeps its data folder under `environment`, the launch's own:
-/// the platform's local data folder beneath its `HOME`, or `XDG_DATA_HOME`
-/// where the platform obeys it.
-pub(crate) fn login_folder(environment: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
-    let home = environment.get(OsStr::new("HOME")).map(PathBuf::from);
-    let data = if cfg!(target_os = "macos") {
-        home?.join("Library").join("Application Support")
-    } else {
-        match environment.get(OsStr::new("XDG_DATA_HOME")) {
-            Some(data) if !data.is_empty() => PathBuf::from(data),
-            _ => home?.join(".local").join("share"),
-        }
-    };
-    data.is_absolute().then(|| data.join(DATA_FOLDER))
 }
 
 #[cfg(test)]

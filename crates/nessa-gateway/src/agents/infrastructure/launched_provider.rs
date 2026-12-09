@@ -64,6 +64,9 @@ pub struct LaunchedProvider {
     identity: LaunchIdentity,
     request: BindingRequest,
     credentials: Option<Arc<dyn AgentCredentialSource>>,
+    /// Where a keyed agent's opens are recorded, with the sign-in its
+    /// binding was built with: its key, or its own login.
+    keyed: Option<(Arc<dyn AgentCredentialSource>, Option<AgentCredentialKind>)>,
     built: Arc<dyn AgentProvider>,
     deleter: Arc<dyn ProviderSessionDeleter>,
     deleting: Arc<LaunchedDeletions<Launched>>,
@@ -86,7 +89,8 @@ impl LaunchedProvider {
     /// `credentials` is the store an agent with a kept credential reads at
     /// each start; it is ignored for an agent whose descriptor names no kept
     /// credential variable, and so is every credential variable `request`
-    /// carries for one that does.
+    /// carries for one that does. For a keyed agent it is where each open
+    /// records the sign-in the binding was built with.
     ///
     /// # Errors
     /// The binding's own configuration failures. No credential store or
@@ -102,6 +106,8 @@ impl LaunchedProvider {
             gate,
             identity: identity.clone(),
         }));
+        let keyed = keyed_kind(identity.agent, &request.config.credential_environment)
+            .and_then(|kind| credentials.clone().map(|source| (source, kind)));
         let credentials =
             credentials.filter(|_| !identity.agent.descriptor().kept_environment().is_empty());
         let Bound {
@@ -114,6 +120,7 @@ impl LaunchedProvider {
                 identity,
                 request,
                 credentials,
+                keyed,
                 built: provider,
                 deleter,
                 deleting: Arc::new(LaunchedDeletions::default()),
@@ -256,14 +263,23 @@ impl AgentProvider for LaunchedProvider {
     /// process: when it ends, the record is retired.
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
-            let Some(credentials) = &self.credentials else {
-                return self.built.open(request).await;
+            let (provider, lease) = match (&self.credentials, &self.keyed) {
+                (Some(credentials), _) => {
+                    let (bound, kind) = self.current(credentials).await?;
+                    let lease = request
+                        .session_key()
+                        .and_then(|session| credentials.launched(session, kind));
+                    (bound.provider, lease)
+                }
+                (None, Some((records, kind))) => {
+                    let lease = request
+                        .session_key()
+                        .and_then(|session| records.launched(session, *kind));
+                    (self.built.clone(), lease)
+                }
+                (None, None) => return self.built.open(request).await,
             };
-            let (bound, kind) = self.current(credentials).await?;
-            let lease = request
-                .session_key()
-                .and_then(|session| credentials.launched(session, kind));
-            let mut opened = bound.provider.open(request).await?;
+            let mut opened = provider.open(request).await?;
             if let Some(lease) = lease {
                 opened.events = Box::new(LeasedEvents {
                     events: opened.events,
@@ -349,6 +365,26 @@ pub(crate) fn credential_environment(
         environment.insert((*variable).into(), credential.expose().into());
     }
     Ok(environment)
+}
+
+/// For a keyed agent, the sign-in a binding built with `environment` runs
+/// on: its key when the environment carries one, else its own login. `None`
+/// for an agent that is not keyed.
+fn keyed_kind(
+    agent: AgentId,
+    environment: &BTreeMap<OsString, OsString>,
+) -> Option<Option<AgentCredentialKind>> {
+    let descriptor = agent.descriptor();
+    let launch = descriptor
+        .launch
+        .api_key
+        .as_ref()
+        .filter(|_| descriptor.kept_environment().is_empty())?;
+    Some(
+        environment
+            .contains_key(OsStr::new(launch.variable))
+            .then_some(AgentCredentialKind::ApiKey),
+    )
 }
 
 /// The kind of credential a launch environment carries, as

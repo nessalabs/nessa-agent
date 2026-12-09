@@ -269,6 +269,11 @@ await main(
             exact: true,
           })
           await signIn.waitFor()
+          if ((await setup.locator("input").count()) !== 0)
+            throw new Error("Kiro's key form shows before it is asked for")
+          await setup
+            .getByRole("button", { name: "Use an API key instead", exact: true })
+            .click()
           const key = setup.locator('input[type="password"]')
           await key.waitFor()
           const signInBox = await signIn.boundingBox()
@@ -292,7 +297,7 @@ await main(
             engine,
             width: 360,
             failures: [],
-            detail: `Sign in to Kiro first; key form ${Math.round(keyBox.y - signInBox.y - signInBox.height)}px beneath; sign-in opens once`,
+            detail: `Sign in to Kiro first; key form behind Use an API key instead, then ${Math.round(keyBox.y - signInBox.y - signInBox.height)}px beneath; sign-in opens once`,
           })
         } finally {
           await opened.close()

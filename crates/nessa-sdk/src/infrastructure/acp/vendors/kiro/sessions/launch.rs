@@ -69,7 +69,7 @@ impl super::super::Kiro {
         }
         if let Some(folder) = sign_in_folder {
             if let Err(error) = link_sign_in(private_home, folder) {
-                tracing::warn!(%error, "Kiro's login folder could not be handed to its process");
+                tracing::error!(%error, "Kiro's login folder could not be handed to its process");
             }
         }
         let kiro_home =
@@ -209,22 +209,58 @@ fn capabilities(
     Ok(capabilities)
 }
 
-/// Where, inside a private home, `kiro-cli` reads its data folder: the
-/// platform's local data folder under `HOME`, or the `XDG_DATA_HOME` this
-/// launch sets where the platform obeys it.
-fn private_sign_in_folder(private_home: &Path) -> PathBuf {
+/// Where `kiro-cli` keeps its data folder, and so the login `kiro-cli login`
+/// makes, under `environment`: the platform's local data folder beneath its
+/// `HOME`, or `XDG_DATA_HOME` where the platform obeys it. `None` without an
+/// absolute home. The one rule of that place: the host finds the person's
+/// login with it, and each launch links that login into its private home.
+pub fn data_folder(environment: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
+    let home = environment.get(OsStr::new("HOME")).map(PathBuf::from);
     let data = if cfg!(target_os = "macos") {
-        private_home.join("Library").join("Application Support")
+        home?.join("Library").join("Application Support")
     } else {
-        private_home.join("data")
+        match environment.get(OsStr::new("XDG_DATA_HOME")) {
+            Some(data) if !data.is_empty() => PathBuf::from(data),
+            _ => home?.join(".local").join("share"),
+        }
     };
-    data.join("kiro-cli")
+    data.is_absolute().then(|| data.join("kiro-cli"))
+}
+
+/// `environment` as Kiro is asked about its login: none of the settings a
+/// launch replaces with its own, and no update of itself while it answers.
+/// `HOME` and `XDG_DATA_HOME` stay, so it reads the person's own login.
+#[must_use]
+pub fn login_environment(
+    environment: &BTreeMap<OsString, OsString>,
+) -> BTreeMap<OsString, OsString> {
+    let mut asked = environment.clone();
+    for key in INHERITED_SETTINGS {
+        if key != "HOME" && key != "XDG_DATA_HOME" {
+            asked.remove(OsStr::new(key));
+        }
+    }
+    asked.insert("KIRO_NO_AUTO_UPDATE".into(), "1".into());
+    asked
+}
+
+/// Where, inside a private home, `kiro-cli` reads its data folder, under the
+/// environment [`super::super::super::Kiro::isolate_command`] gives it.
+fn private_sign_in_folder(private_home: &Path) -> Option<PathBuf> {
+    data_folder(&BTreeMap::from([
+        (OsString::from("HOME"), private_home.as_os_str().to_owned()),
+        (
+            OsString::from("XDG_DATA_HOME"),
+            private_home.join("data").into_os_string(),
+        ),
+    ]))
 }
 
 /// Hand the person's login `folder` to a process in `private_home`, and
 /// nothing else of their home.
 fn link_sign_in(private_home: &Path, folder: &Path) -> std::io::Result<()> {
-    let link = private_sign_in_folder(private_home);
+    let link = private_sign_in_folder(private_home)
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
     if let Some(parent) = link.parent() {
         std::fs::create_dir_all(parent)?;
     }

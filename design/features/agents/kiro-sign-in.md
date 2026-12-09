@@ -28,7 +28,23 @@ setup is for the agent the chat runs next, and the person can close it
   observation (`CurrentAgentResolver::observe_keyed`), so they cannot disagree.
 - A launch on the login keeps Kiro's private home. The person's Kiro data
   folder is linked to the place in that home where `kiro-cli` reads its data,
-  and nothing else from the real home is handed over.
+  and nothing else from the real home is handed over. Where that folder is
+  under an environment has one owner, the SDK Kiro binding's `data_folder`:
+  the host finds the login with it, and the launch places the link with it.
+  The link needs a symbolic link, so only Unix hosts offer the login. A launch
+  for a registered account never gets the person's default login.
+- A link that cannot be made in a fresh private home is logged as an error,
+  and Kiro then starts with no sign-in and refuses as signed out. Failing the
+  start itself would widen the shared process-start seam (`finish_command` and
+  every private-directory spawn) beyond this change; that is follow-up work.
+- Keyed agents keep their own observation instead of joining the fixed
+  agents' `sign_ins()` registry: their key comes from Nessa's store and their
+  readiness also chooses the launch, which `LocalAgentProbe` does not. The own
+  login is therefore registered next to the keyed agents, with no sign-in
+  version, as keyed keys already have none.
+- A keyed agent's binding is built with its key or its login, so each open
+  records that sign-in with the same launch records Claude's starts use, and a
+  share's billing reads it while the process runs.
 - The setup card shown for a refused message is for the agent of the chat's
   next model (`selectNextModel`). If that is still the refused agent, the card
   stays in recovery mode. For any other agent the card shows only while that
@@ -39,18 +55,20 @@ setup is for the agent the chat runs next, and the person can close it
 
 ## Requirements
 
-- **KIROSI-001**: With no key kept, Kiro's sign-in is what `kiro-cli whoami --format json` answers, asked through the launch Nessa would start. Exit 0 with a non-null account is signed in. Exit 1 with `{"account":null}` is signed out. A program that is not there is a question not asked. Any other exit, output, timeout or spawn failure is unanswered, never a no.
-  Required scenarios: signed-in, signed-out, failed, malformed, missing-program
+- **KIROSI-001**: With no key kept, Kiro's sign-in is what `kiro-cli whoami --format json` answers, asked of the Kiro Nessa would launch, under its launch environment as Kiro is asked about its login (`login_environment`: the person's `HOME` and data folder, none of the Kiro settings a launch replaces, and no self-update). Exit 0 with a non-null account is signed in. Exit 1 with `{"account":null}` is signed out. A program that is not there is a question not asked. Any other exit, output, timeout or spawn failure is unanswered, never a no.
+  Required scenarios: signed-in, signed-out, failed, malformed, missing-program, login-environment
 - **KIROSI-002**: A keyed observation uses a kept key first, and only then the agent's own login. A login launch is built without the key variable and is handed the login folder. With neither, the agent needs signing in.
   Required scenarios: key-wins, login, neither, login-unanswered
 - **KIROSI-003**: A Kiro process handed a login folder sees it at the place in its private home where `kiro-cli` reads its data. A process handed none gets no link.
   Required scenarios: linked, none
-- **KIROSI-004**: Setup for an agent that runs on its own login, when it needs signing in, offers **Sign in** first (the host's terminal sign-in) and the key form beneath it. An agent that signs in only with a key still shows only the key form.
-  Required scenarios: own-login, key-only
-- **KIROSI-005**: After a refused message, the setup card is for the agent of the chat's next model. Switching to a ready agent removes it, and switching back brings it back.
-  Required scenarios: same-agent, switched-ready, switched-back
+- **KIROSI-004**: Setup for an agent that runs on its own login, when it needs signing in, offers **Sign in** first (the host's terminal sign-in), and the key form beneath it only after a quiet **Use an API key instead** is chosen; where the host cannot open the sign-in, the key form shows directly. An agent that signs in only with a key still shows only the key form.
+  Required scenarios: own-login, no-terminal, key-only
+- **KIROSI-005**: After a refused message, the setup card is for the agent of the chat's next model, in the desktop window and in the panel alike. Switching to a ready agent removes it, and switching back brings it back.
+  Required scenarios: same-agent, switched-ready, switched-back, refused-next
 - **KIROSI-006**: **Close**, to the right of **Retry**, hides the setup card. A different agent brings a card back.
   Required scenarios: close, other-agent
+- **KIROSI-007**: A chat's agent running on its owner's own login is billed as the owner's subscription while that process runs, even once a key is saved; a teammate's use of a share is judged by that. Parked, it is judged by what its next start would read.
+  Required scenarios: recorded, billed
 
 ## Plan
 
@@ -58,12 +76,14 @@ setup is for the agent the chat runs next, and the person can close it
 - [x] `probe` Kiro vendor part: whoami answer table, login folder; registry paired with the descriptor.
 - [x] `observe` Keyed observation: key, then own login; login launch without key, with folder.
 - [x] `sdk-link` Kiro binding links a handed login folder into its private home.
-- [x] `setup-card` Sign in first for own-login agents, key form beneath; Close; follows the next model's agent.
+- [x] `billing` A keyed agent's opens record the sign-in its binding carries.
+- [x] `setup-card` Sign in first for own-login agents, key form behind Use an API key instead; Close; follows the next model's agent.
 
 ## Verification
 
-- KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs`.
+- KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs`, and `spec_kirosi_001_login_environment` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
 - KIROSI-002: `spec_kirosi_002_*` in `crates/nessa-server/tests/composition/current_agent.rs`.
 - KIROSI-003: `spec_kirosi_003_*` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
 - KIROSI-004, KIROSI-006: `[KIROSI-004|test|...]`, `[KIROSI-006|test|...]` in `src/onboarding/ui/selected-agent-setup.test.tsx`.
-- KIROSI-005: `[KIROSI-005|test|...]` in `src/desktop/workspace/ui/send-failure.test.tsx`.
+- KIROSI-005: `[KIROSI-005|test|...]` in `src/desktop/workspace/ui/send-failure.test.tsx` and `src/onboarding/ui/selected-agent-setup.test.tsx`.
+- KIROSI-007: `spec_kirosi_007_recorded` in `crates/nessa-gateway/tests/agents/launched_provider.rs`, `spec_kirosi_007_billed` in `crates/nessa-server/tests/composition/local_auth.rs`.

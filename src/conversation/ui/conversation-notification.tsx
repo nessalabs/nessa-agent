@@ -1,4 +1,7 @@
-import { SelectedAgentSetup } from "../../onboarding/ui/selected-agent-setup"
+import {
+  RefusedAgentSetup,
+  SelectedAgentSetup,
+} from "../../onboarding/ui/selected-agent-setup"
 import { SendFailure } from "./send-failure"
 import { executionTargets } from "@nessa/client"
 import { AgentNotification } from "@nessa-ui/react/agent-notification"
@@ -83,7 +86,10 @@ export function ConversationNotification({
         {failed?.from === "user" &&
         failed.failure === "agent-not-configured" &&
         failed.diagnostic?.agent ? (
-          <SelectedAgentSetup agent={failed.diagnostic.agent} recovery />
+          <RefusedAgentSetup
+            refused={failed.diagnostic.agent}
+            next={conversation.selection?.agent}
+          />
         ) : null}
       </>
     )

@@ -1598,6 +1598,7 @@ pub(super) mod build {
                 &mut environment.process,
                 &mut environment.credentials,
             );
+            environment.sign_in_folder = None;
         }
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));

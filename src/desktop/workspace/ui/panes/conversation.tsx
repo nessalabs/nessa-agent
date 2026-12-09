@@ -1,6 +1,6 @@
 import { modelChanging, modelRequesting } from "../../adapters/store/model-commands"
 import { QuietNote } from "../../../ui/quiet-note"
-import { useRememberedValue } from "../../adapters/store/remembered-session"
+import { useNextModel, useRememberedValue } from "../../adapters/store/remembered-session"
 import { entry, type ComposerSelection } from "../../application/workspace-state"
 import { WorkspaceSendRecovery } from "../send-failure"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
@@ -19,7 +19,6 @@ import {
   selectAtWork,
   selectCanChooseModel,
   selectComposerDraft,
-  selectNextModel,
 } from "../../adapters/store/selectors"
 import { offers, type Viewer } from "../../model/viewer"
 import { useAway, useViewer } from "./use-viewer"
@@ -35,17 +34,6 @@ import "./conversation.css"
 
 /** The docked composer is always a card; only a home opens into a page. */
 const stayCard = () => {}
-
-/**
- * The model a session's composer shows: the one its next message is sent
- * with (`modelForNextTurn`), selected, so a choice made anywhere — the
- * picker, an agent's `chooseModel`, a newer summary from the source — is
- * what the picker shows while it stays mounted (`conversation.test.tsx`).
- */
-function useNextModel(sessionId: string): ModelRef | undefined {
-  const live = useWorkspaceSelector((state) => selectNextModel(state, sessionId))
-  return useRememberedValue(sessionId, live)
-}
 
 /** A session's unsent text, held in the workspace so it outlives a change of layout. */
 function useComposerText(sessionId: string) {

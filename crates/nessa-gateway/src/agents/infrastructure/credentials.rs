@@ -150,7 +150,10 @@ pub(in crate::agents) fn wait_or_kill(child: &mut Child, limit: Duration) -> Opt
 
 /// Keep the root unreaped until signaling its restricted, non-detaching group.
 /// WNOWAIT prevents the group ID being recycled before that single signal.
-/// Unknown cleanup does not authorize release of a managed runtime.
+/// Unknown cleanup does not authorize release of a managed runtime. macOS
+/// may refuse the kill (EPERM) for a group holding only its zombie root; once
+/// `waitid` confirmed the exit, the root is reaped and the rest of the group
+/// judged after it.
 #[cfg(unix)]
 pub(in crate::agents) fn wait_status_group(
     child: &mut Child,
@@ -180,8 +183,6 @@ pub(in crate::agents) fn wait_status_group(
         clock::os::sleep(Duration::from_millis(20));
     };
     let killed = unsafe { libc::kill(-(group as i32), libc::SIGKILL) };
-    // macOS may return EPERM for a group containing only its zombie root.
-    // If waitid confirmed exit, reap it and judge the remaining group below.
     if killed != 0
         && !answered
         && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)

@@ -2775,8 +2775,9 @@ last action, on **Retry**'s row and to its right, inside the card within 1 pixel
 Switching the refused chat to a ready agent's model removes the card. Switching
 back restores it, and **Close** removes it. Neither sends the message again
 ([KIROSI-005, KIROSI-006](../../design/features/agents/kiro-sign-in.md)). At
-360px, Kiro's setup offers **Sign in to Kiro** first, with its API key form
-beneath it in the card, and a click opens sign-in once (KIROSI-004). The fixture
+360px, Kiro's setup offers **Sign in to Kiro** first, with no key field until
+the quiet **Use an API key instead** is clicked, which puts the API key form
+beneath it in the card; a click on sign-in opens it once (KIROSI-004). The fixture
 learns the gateway's default agent descriptions before it renders, as the
 window does.
 

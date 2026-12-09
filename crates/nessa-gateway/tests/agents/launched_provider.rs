@@ -645,3 +645,15 @@ async fn a_refused_admission_starts_no_harness() {
         "nothing ran"
     );
 }
+
+#[test]
+fn spec_kirosi_007_recorded() {
+    let key = BTreeMap::from([(OsString::from("KIRO_API_KEY"), OsString::from("k"))]);
+    assert_eq!(
+        keyed_kind(AgentId::KIRO, &key),
+        Some(Some(AgentCredentialKind::ApiKey))
+    );
+    assert_eq!(keyed_kind(AgentId::KIRO, &BTreeMap::new()), Some(None));
+    assert_eq!(keyed_kind(AgentId::CLAUDE, &key), None);
+    assert_eq!(keyed_kind(AgentId::CODEX, &BTreeMap::new()), None);
+}

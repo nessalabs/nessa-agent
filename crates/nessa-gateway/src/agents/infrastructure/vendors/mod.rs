@@ -100,10 +100,11 @@ pub struct OwnSignIn {
 }
 
 /// The own login of `agent`, when it can run on one: exactly the agents whose
-/// descriptor's `ApiKeyLaunch::own_sign_in` is set (a test pairs the two).
+/// descriptor's `ApiKeyLaunch::own_sign_in` is set (a test pairs the two), on
+/// a platform where a launch can link that login into its private home.
 pub fn own_sign_in(agent: AgentId) -> Option<OwnSignIn> {
-    (agent == AgentId::KIRO).then_some(OwnSignIn {
+    (cfg!(unix) && agent == AgentId::KIRO).then_some(OwnSignIn {
         status: kiro::sign_in,
-        folder: kiro::login_folder,
+        folder: nessa_sdk::infrastructure::acp::vendors::kiro::sessions::data_folder,
     })
 }

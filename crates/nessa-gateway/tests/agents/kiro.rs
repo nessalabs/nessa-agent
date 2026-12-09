@@ -1,6 +1,7 @@
 use super::*;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 #[test]
 fn spec_kirosi_001_signed_in() {
@@ -93,33 +94,6 @@ fn spec_kirosi_001_failed_through_the_launch() {
 }
 
 #[test]
-fn login_folder_is_kiros_data_folder_under_the_launch_home() {
-    let environment = BTreeMap::from([
-        (OsString::from("HOME"), OsString::from("/home/person")),
-        (
-            OsString::from("XDG_DATA_HOME"),
-            OsString::from("/data/person"),
-        ),
-    ]);
-    let folder = login_folder(&environment).unwrap();
-    if cfg!(target_os = "macos") {
-        assert_eq!(
-            folder,
-            PathBuf::from("/home/person/Library/Application Support/kiro-cli")
-        );
-    } else {
-        assert_eq!(folder, PathBuf::from("/data/person/kiro-cli"));
-    }
-}
-
-#[test]
-fn login_folder_needs_an_absolute_home() {
-    assert_eq!(login_folder(&BTreeMap::new()), None);
-    let relative = BTreeMap::from([(OsString::from("HOME"), OsString::from("person"))]);
-    assert_eq!(login_folder(&relative), None);
-}
-
-#[test]
 fn an_own_login_is_registered_for_exactly_the_agents_whose_descriptor_runs_on_one() {
     for agent in nessa_protocol::agents::AgentId::ALL {
         let runs_on_one = agent
@@ -127,7 +101,8 @@ fn an_own_login_is_registered_for_exactly_the_agents_whose_descriptor_runs_on_on
             .launch
             .api_key
             .as_ref()
-            .is_some_and(|launch| launch.own_sign_in);
+            .is_some_and(|launch| launch.own_sign_in)
+            && cfg!(unix);
         assert_eq!(
             super::super::own_sign_in(*agent).is_some(),
             runs_on_one,

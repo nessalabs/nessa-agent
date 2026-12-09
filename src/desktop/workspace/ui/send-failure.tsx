@@ -1,10 +1,10 @@
-import { SelectedAgentSetup } from "../../../onboarding/ui/selected-agent-setup"
+import { RefusedAgentSetup } from "../../../onboarding/ui/selected-agent-setup"
 import { agentForProvider } from "../../model/composer-options"
 import { SendFailure } from "../../../conversation"
 import { discardUnsent, resendMessage } from "../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/hooks"
-import { useRememberedValue } from "../adapters/store/remembered-session"
-import { selectFailedMessage, selectNextModel } from "../adapters/store/selectors"
+import { useNextModel, useRememberedValue } from "../adapters/store/remembered-session"
+import { selectFailedMessage } from "../adapters/store/selectors"
 import { failureCopy } from "./failure-copy"
 import { agentName, agentOf } from "../model/workspace-index"
 import type { AgentId } from "../../../onboarding/model/onboarding"
@@ -25,7 +25,7 @@ export function WorkspaceSendRecovery({ sessionId }: { sessionId: string }) {
   return (
     <>
       {reason === "agent-not-configured" && agent ? (
-        <RefusedAgentSetup sessionId={sessionId} messageId={message.id} refused={agent} />
+        <RefusedSetup sessionId={sessionId} messageId={message.id} refused={agent} />
       ) : null}
       {diagnostic?.code === "environment_not_configured" ? <BoatRecovery /> : null}
     </>
@@ -61,19 +61,15 @@ export function WorkspaceSendFailure({ sessionId }: { sessionId: string }) {
         onDiscard={() => dispatch(discardUnsent({ sessionId, messageId: message.id }))}
       />
       {reason === "agent-not-configured" && agent ? (
-        <RefusedAgentSetup sessionId={sessionId} messageId={message.id} refused={agent} />
+        <RefusedSetup sessionId={sessionId} messageId={message.id} refused={agent} />
       ) : null}
       {diagnostic?.code === "environment_not_configured" ? <BoatRecovery /> : null}
     </>
   )
 }
 
-/**
- * The setup card for a message refused because its agent is not set up, for
- * the agent the chat runs next: that agent's recovery while it is still the
- * refused one, and otherwise only the setup the newly chosen agent still needs.
- */
-function RefusedAgentSetup({
+/** The refused message's setup card, for the agent of the chat's next model. */
+function RefusedSetup({
   sessionId,
   messageId,
   refused,
@@ -82,10 +78,14 @@ function RefusedAgentSetup({
   messageId: string
   refused: AgentId
 }) {
-  const live = useWorkspaceSelector((state) => selectNextModel(state, sessionId))
-  const next = useRememberedValue(sessionId, live)
-  const agent = next ? agentOf(next) : refused
-  return <SelectedAgentSetup key={messageId} agent={agent} recovery={agent === refused} />
+  const next = useNextModel(sessionId)
+  return (
+    <RefusedAgentSetup
+      key={messageId}
+      refused={refused}
+      next={next ? agentOf(next) : undefined}
+    />
+  )
 }
 
 /**

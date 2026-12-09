@@ -87,6 +87,23 @@ export function SelectedAgentSetup({
   )
 }
 
+/**
+ * The setup card for a message refused because `refused` is not set up, for
+ * the agent the chat runs `next`: the refused agent's recovery while it is
+ * still the one chosen, and otherwise only the setup the newly chosen agent
+ * still needs, which is none once it is ready.
+ */
+export function RefusedAgentSetup({
+  refused,
+  next,
+}: {
+  refused: string
+  next: string | undefined
+}) {
+  const agent = next ?? refused
+  return <SelectedAgentSetup agent={agent} recovery={agent === refused} />
+}
+
 function SelectedSetup({
   agent,
   choice,
@@ -108,6 +125,7 @@ function SelectedSetup({
   const [signingIn, setSigningIn] = React.useState(false)
   const [loginFailed, setLoginFailed] = React.useState(false)
   const [closed, setClosed] = React.useState(false)
+  const [keyAsked, setKeyAsked] = React.useState(false)
   const loginWorking = React.useRef(false)
   const generation = React.useRef(0)
   const revision = React.useRef(0)
@@ -160,9 +178,12 @@ function SelectedSetup({
   )
     return null
   const keyOnly = keptKeyOnly(choice)
+  const keyBesideSignIn =
+    keptKey(choice) && choice.description.ownSignIn && loginAvailable === true
   const keyAgent: ApiKeyAgent | undefined =
     keyOnly ||
-    (keptKey(choice) && (choice.description.ownSignIn || loginAvailable === false))
+    (keptKey(choice) && loginAvailable === false) ||
+    (keyBesideSignIn && keyAsked)
       ? agent
       : undefined
   const primary =
@@ -233,6 +254,16 @@ function SelectedSetup({
         }
       >
         {downloads.outcome ? <p>{installationOutcomeText(downloads.outcome)}</p> : null}
+        {readiness === "needs-authentication" &&
+        source.apiKeys &&
+        keyBesideSignIn &&
+        !keyAsked ? (
+          <p>
+            <AgentActionButton quiet onClick={() => setKeyAsked(true)}>
+              Use an API key instead
+            </AgentActionButton>
+          </p>
+        ) : null}
         {readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
           <AgentApiKeyForm
             agent={keyAgent}
