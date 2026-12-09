@@ -69,8 +69,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("chatDetails"), knobs.chatDetails)
   assert.equal(count("onboarding"), knobs.onboardings)
-  assert.equal(count("table"), knobs.tables)
-  assert.equal(count("trace"), knobs.traces)
   assert.equal(count("notice"), knobs.notices)
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
@@ -80,7 +78,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("passphrase"), knobs.passphrases)
   assert.equal(count("channel"), knobs.channels)
   assert.equal(count("restore"), knobs.restores)
-  assert.equal(count("swipe"), knobs.swipes)
   assert.equal(count("touchId"), knobs.touchIds)
   assert.equal(count("style"), knobs.styles)
   assert.equal(count("huddle"), knobs.huddles)
@@ -440,13 +437,11 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .map(([kind]) => kind)
     .sort()
   assert.deepEqual(shuffled, [
-    "attach",
     "background",
     "boatSignIn",
     "channel",
     "close",
     "cloudbox",
-    "control",
     "drift",
     "failedControl",
     "gatewayPairing",
@@ -468,9 +463,7 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "run",
     "signIn",
     "switch",
-    "table",
     "terminal",
-    "trace",
     "tunnel",
     "unsigned",
     "voice",

@@ -3,6 +3,7 @@ import type { Page } from "playwright"
 import windowZoom from "../../../../src/host/window-zoom.json" with { type: "json" }
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
+import { chatRow } from "../pages/rows.ts"
 import {
   LIGHTS_END,
   assertSidebarOnTheRow,
@@ -123,7 +124,7 @@ export default story(
     await sendAndExpectReply(page, agent, "reply while zoomed", "answered zoomed", abort)
 
     await page.reload()
-    const row = page.locator(`[data-session-id="${chatId}"]`).first()
+    const row = chatRow(page, chatId).first()
     await waitFor(
       () => row.count(),
       (count) => count > 0,

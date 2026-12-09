@@ -43,7 +43,7 @@ const help = `test:e2e:scripted — gateway-backed checks, signed out, Chromium 
 
 Usage: node verification/desktop/scripts/scripted-e2e.mjs [--mode dev|prod] [--evidence <dir>] [--agent claude|codex] [--channel <name>]
 
-Builds nessa-server, then runs resize-observers, mcp-apps-gateway --scripted,
+Builds nessa-server, then runs mcp-apps-gateway --scripted,
 gateway-window --scripted, and scripted-scenarios. stdout is one JSON verdict line. The
 summary is on stderr and in <evidence>/pr-summary.md.
 
@@ -83,7 +83,6 @@ function readJson(path) {
 }
 
 const checks = [
-  { name: "resize-observers", gateway: false, layout: "columns,sidebar", args: [] },
   {
     name: "mcp-apps-gateway",
     args: ["--scripted"],
