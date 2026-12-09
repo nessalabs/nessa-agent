@@ -72,6 +72,8 @@ export function signedOutEnvironment(
     ...kept,
     HOME: join(directory, "home"),
     ANTHROPIC_API_KEY: "signed-out-gateway-placeholder",
+    OPENCODE_API_KEY: "signed-out-gateway-placeholder",
+    KIRO_API_KEY: "signed-out-gateway-placeholder",
   }
 }
 

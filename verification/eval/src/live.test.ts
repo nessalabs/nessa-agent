@@ -286,6 +286,85 @@ describe("a live world", { skip: noGateway }, () => {
       assert.deepEqual(report.problems, [])
     }
   })
+  test("a world's opencode agent is mock-opencode as the gateway's opencode runtime, configured to the requested model and plan mode", async () => {
+    const world = await startWorld(
+      {
+        needs: ["world.local", "agent.mock", "agent.mock.opencode"],
+        gateway: gateway.local(),
+        agents: { opencode: { kind: "opencode", native: false } },
+      },
+      systemWorldDependencies(),
+    )
+    try {
+      const client = await world.person("owner").client()
+      const agent = world.agent("opencode")
+      await agent.queueTurn({
+        steps: [{ do: "text", chunks: ["opencode ", "reply"] }, { do: "end" }],
+      })
+      const created = await client.conversation.create({ agent: "opencode" })
+      await client.conversation.submit(
+        client.conversation.prepare(created.conversationId, "hello"),
+      )
+      const said = await waitFor(
+        async () =>
+          JSON.stringify(
+            (await client.conversation.read(created.conversationId)).messages,
+          ),
+        (text) => text.includes("opencode reply"),
+        AbortSignal.timeout(60_000),
+        "the opencode reply",
+      )
+      assert.match(said, /opencode reply/)
+      const frames = JSON.stringify(await agent.frames())
+      assert.match(
+        frames,
+        new RegExp(`"configId":"model","value":"${AGENT_MODELS.opencode}"`),
+      )
+      assert.match(frames, /"configId":"mode","value":"plan"/)
+    } finally {
+      const report = await world.stop()
+      assert.deepEqual(report.problems, [])
+    }
+  })
+  test("a world's kiro agent is mock-kiro as the gateway's kiro runtime, configured to the requested Kiro agent mode", async () => {
+    const world = await startWorld(
+      {
+        needs: ["world.local", "agent.mock", "agent.mock.kiro"],
+        gateway: gateway.local(),
+        agents: { kiro: { kind: "kiro", native: false } },
+      },
+      systemWorldDependencies(),
+    )
+    try {
+      const client = await world.person("owner").client()
+      const agent = world.agent("kiro")
+      await agent.queueTurn({
+        steps: [{ do: "text", chunks: ["kiro ", "reply"] }, { do: "end" }],
+      })
+      const created = await client.conversation.create({ agent: "kiro" })
+      await client.conversation.submit(
+        client.conversation.prepare(created.conversationId, "hello"),
+      )
+      const said = await waitFor(
+        async () =>
+          JSON.stringify(
+            (await client.conversation.read(created.conversationId)).messages,
+          ),
+        (text) => text.includes("kiro reply"),
+        AbortSignal.timeout(60_000),
+        "the kiro reply",
+      )
+      assert.match(said, /kiro reply/)
+      const frames = JSON.stringify(await agent.frames())
+      assert.match(
+        frames,
+        new RegExp(`"method":"session/set_mode"[^}]*"modeId":"${AGENT_MODELS.kiro}"`),
+      )
+    } finally {
+      const report = await world.stop()
+      assert.deepEqual(report.problems, [])
+    }
+  })
 
   test(
     "a window under the desktop host installs an app through the system's dialog; the served window and an undeclared host cannot",

@@ -24,7 +24,7 @@ test("the world gateway finds the pinned mock agents by command name before the 
       {},
     )
     assert.deepEqual(bare.PATH?.split(delimiter), [MOCK_AGENT_COMMANDS])
-    for (const command of ["mock-claude", "mock-codex", "mock-opencode"])
+    for (const command of ["mock-claude", "mock-codex", "mock-opencode", "mock-kiro"])
       assert.ok(existsSync(join(MOCK_AGENT_COMMANDS, command)), `${command} is installed`)
   } finally {
     rmSync(directory, { recursive: true, force: true })

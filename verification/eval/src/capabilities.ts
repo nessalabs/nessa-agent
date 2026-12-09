@@ -394,7 +394,11 @@ export function agentAbsence(
   return undefined
 }
 
-export const WIRED_BY_WORLD: ReadonlySet<Capability> = new Set(["agent.mock"])
+export const WIRED_BY_WORLD: ReadonlySet<Capability> = new Set([
+  "agent.mock",
+  "agent.mock.opencode",
+  "agent.mock.kiro",
+])
 
 const fromMockAgents = (name: Capability) => (env: CapabilityEnv) =>
   agentAbsence(name, env) ??
@@ -567,12 +571,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "agent.mock.opencode": {
     phase: "E4",
     means: "mock-opencode runs as the gateway's opencode runtime",
-    absence: notShipped,
+    absence: (env) => localWorld(env) ?? fromMockAgents("agent.mock.opencode")(env),
   },
   "agent.mock.kiro": {
     phase: "E4",
     means: "mock-kiro runs as the gateway's kiro runtime",
-    absence: notShipped,
+    absence: (env) => localWorld(env) ?? fromMockAgents("agent.mock.kiro")(env),
   },
   "agent.hold": {
     phase: "E2a",
