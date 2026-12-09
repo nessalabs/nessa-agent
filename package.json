@@ -81,7 +81,7 @@
     "test:e2e:stress": "node verification/desktop/scripts/conversation-stress.mjs",
     "demo": "cargo build -p nessa-server && node verification/desktop/scripts/demo.mjs",
     "test:e2e:chaos": "node verification/eval/src/run.ts --only TURN-011",
-    "test:scale": "pnpm eval --only enterprise-gateway-scale",
+    "test:scale": "pnpm eval --only ENTSCALE-001",
     "verify:desktop": "node verification/desktop/scripts/run-all.mjs",
     "verify:desktop:test": "node --test verification/desktop/scripts/lib/*.test.mjs",
     "docs:state:check": "node scripts/state-docs/check.mjs",

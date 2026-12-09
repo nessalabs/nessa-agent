@@ -51,8 +51,17 @@ export default story(
       const created = await client.conversation.create({ agent: "codex" })
       const conversationId = created.conversationId
 
+      const consoleErrorsA: string[] = []
+      const consoleErrorsB: string[] = []
+
       windowA = await people.owner.window("chromium")
+      windowA.page.on("console", (message) => {
+        if (message.type() === "error") consoleErrorsA.push(message.text())
+      })
       windowB = await people.owner.window("chromium")
+      windowB.page.on("console", (message) => {
+        if (message.type() === "error") consoleErrorsB.push(message.text())
+      })
       await openConversationInWindow(windowA, conversationId, abort)
       await openConversationInWindow(windowB, conversationId, abort)
 
@@ -82,6 +91,8 @@ export default story(
 
       assert.deepEqual(windowA.errors(), [], "window A clean before restart")
       assert.deepEqual(windowB.errors(), [], "window B clean before restart")
+      assert.deepEqual(consoleErrorsA, [], "window A console clean before restart")
+      assert.deepEqual(consoleErrorsB, [], "window B console clean before restart")
 
       await world.server.restart()
 
@@ -92,6 +103,21 @@ export default story(
       await sendFromA(`two-window-prompt-2-${seed}`)
       await waitTranscriptShows(windowA, secondReply, abort)
       await waitTranscriptShows(windowB, secondReply, abort)
+
+      const isReconnectNoise = (line: string) =>
+        /WebSocket|ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/i.test(line)
+      assert.deepEqual(windowA.errors(), [], "window A clean after restart")
+      assert.deepEqual(windowB.errors(), [], "window B clean after restart")
+      assert.deepEqual(
+        consoleErrorsA.filter((line) => !isReconnectNoise(line)),
+        [],
+        "window A console clean after restart",
+      )
+      assert.deepEqual(
+        consoleErrorsB.filter((line) => !isReconnectNoise(line)),
+        [],
+        "window B console clean after restart",
+      )
     } finally {
       try {
         await windowA?.close().catch(() => {})

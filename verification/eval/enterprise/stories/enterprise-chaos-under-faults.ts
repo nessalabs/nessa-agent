@@ -101,6 +101,37 @@ const createTeamGroup: Action = {
 
 async function settleAtRest(context: CheckContext): Promise<void> {
   const client = await context.people.owner.app()
+  const ids = chatsOf(context.world)
+
+  const hasMessage = await waitFor(
+    async () => {
+      const listed = await client.conversation.list().catch(() => null)
+      if (!listed) return undefined
+      for (const summary of listed.conversations) {
+        const view = await client.conversation
+          .read(summary.conversationId)
+          .catch(() => null)
+        if (!view) return undefined
+        if (view.messages.length > 0) return true
+      }
+      return false
+    },
+    (result): result is boolean => result !== undefined,
+    context.abort,
+    "gateway to list enterprise chaos conversations before settling",
+  )
+
+  if (!hasMessage) {
+    const created = await client.conversation.create({ agent: "codex" })
+    ids.push(created.conversationId)
+    await context.world.agent("codex").queueTurn({
+      steps: [{ do: "text", chunks: ["Baseline settled turn."] }, { do: "end" }],
+    })
+    await client.conversation.submit(
+      client.conversation.prepare(created.conversationId, "baseline settle prompt"),
+    )
+  }
+
   await waitFor(
     async () => {
       const listed = await client.conversation.list().catch(() => null)

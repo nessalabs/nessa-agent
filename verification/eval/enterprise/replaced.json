@@ -906,8 +906,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -916,8 +926,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -926,8 +946,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -936,8 +966,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -946,8 +986,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -1056,8 +1106,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -1066,8 +1126,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -1196,8 +1266,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
@@ -1226,8 +1306,18 @@
       "cases": [
         {
           "rule": "ENTCHAOS-001",
-          "scenario": "enterprise-chaos-under-faults",
-          "tier": "pr"
+          "scenario": "no-chat-working-at-rest",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "every-turn-terminal-and-unique",
+          "tier": "merge"
+        },
+        {
+          "rule": "ENTCHAOS-001",
+          "scenario": "transcripts-complete-at-rest",
+          "tier": "merge"
         }
       ]
     },
