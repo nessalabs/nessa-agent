@@ -135,13 +135,15 @@ export function writeSandboxWrapper(
   const wrapper = join(scratch, "runner")
   const inside = join(evalRoot, "src/sandbox-netns-inside.ts")
   const forwardSpec = forwards.map(({ port, socket }) => `${port}@${socket}`).join(",")
-  const readyFile = join(scratch, "netns-ready")
+  const readyPrefix = join(scratch, "netns-ready")
   const insideScript = [
     "ip link set lo up",
-    `rm -f ${shellQuote(readyFile)}`,
-    `${shellQuote(process.execPath)} ${shellQuote(inside)} ${shellQuote(forwardSpec)} ${shellQuote(readyFile)} &`,
+    `ready=${shellQuote(readyPrefix)}.$$`,
+    'rm -f "$ready"',
+    `${shellQuote(process.execPath)} ${shellQuote(inside)} ${shellQuote(forwardSpec)} "$ready" &`,
     "tries=0",
-    `while [ ! -e ${shellQuote(readyFile)} ] && [ "$tries" -lt 200 ]; do sleep 0.05; tries=$((tries + 1)); done`,
+    'while [ ! -e "$ready" ] && [ "$tries" -lt 200 ]; do sleep 0.05; tries=$((tries + 1)); done',
+    'rm -f "$ready"',
     'exec "$@"',
   ].join("\n")
   const script = [

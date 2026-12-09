@@ -75,6 +75,7 @@ describe("world.sandbox.root helpers and harness", () => {
       assert.match(text, /unshare -m --propagation private/)
       assert.match(text, /unshare -n/)
       assert.match(text, /sandbox-netns-inside\.ts/)
+      assert.match(text, /netns-ready.*?\.\$\$/)
       assert.match(text, /'\/opt\/nessa-sandbox-runner'/)
 
       assert.equal(existsSync(socket), true)
