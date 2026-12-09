@@ -29,9 +29,6 @@ on:
       turns:
         description: Turns each background conversation takes.
         default: "8"
-      asides:
-        description: Other conversations opened in the window between rounds.
-        default: "8"
       switches:
         description: Access mode changes from the composer.
         default: "12"
@@ -78,7 +75,6 @@ jobs:
       NESSA_STRESS_ROUNDS: ${{ inputs.rounds || '80' }}
       NESSA_STRESS_PARALLEL: ${{ inputs.parallel || '12' }}
       NESSA_STRESS_TURNS: ${{ inputs.turns || '8' }}
-      NESSA_STRESS_ASIDES: ${{ inputs.asides || '8' }}
       NESSA_STRESS_SWITCHES: ${{ inputs.switches || '12' }}
       NESSA_STRESS_REVIEWS: ${{ inputs.reviews || '64' }}
       NESSA_STRESS_LARGE: ${{ inputs.large || '3' }}

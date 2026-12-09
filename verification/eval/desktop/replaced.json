@@ -225,6 +225,86 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/aside.mjs",
+      "cases": [
+        {
+          "rule": "ASIDE-001",
+          "scenario": "switch-and-talk-in-second-chat",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/panel.mjs",
+      "cases": [
+        {
+          "rule": "PANEL-001",
+          "scenario": "panel-open-expand-new-session-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/composer.mjs",
+      "cases": [
+        {
+          "rule": "COMPOSER-001",
+          "scenario": "composer-row-order-model-tiles-and-stacked-fold",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/menu.mjs",
+      "cases": [
+        {
+          "rule": "MENU-001",
+          "scenario": "pane-access-and-overview-filter-menus",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/paste.mjs",
+      "cases": [
+        {
+          "rule": "PASTE-001",
+          "scenario": "pasted-screenshot-sent-and-rendered",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/transcriptView.mjs",
+      "cases": [
+        {
+          "rule": "TRANSCRIPT-001",
+          "scenario": "compact-and-detailed-transcript-view",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/picker.mjs",
+      "cases": [
+        {
+          "rule": "PICKER-001",
+          "scenario": "star-swipe-level-and-switch-model",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/icon-buttons.mjs",
+      "cases": [
+        {
+          "rule": "ICONBTN-001",
+          "scenario": "icon-buttons-contract-hover-and-focus",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
