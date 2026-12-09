@@ -90,7 +90,6 @@ jobs:
       - name: Install the pinned Chromium and its runtime dependencies
         run: pnpm exec playwright install --with-deps chromium
         timeout-minutes: 15
-      # nessa-mcp: the `github` step runs commands through Nessa's own shell tool.
       # Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh).
       - id: ghostty-pin
         run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
@@ -115,7 +114,6 @@ jobs:
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example.
       - run: cargo build -p nessa-client-core --example read_only_sync
-      # The dynamicApps step runs its app's server through this example.
       - run: cargo build -p nessa-app-package --example app_server
       # The hostedSignIn step signs the phone's Rust path in through this example.
       - run: cargo build -p nessa-device-client --example hosted_phone
