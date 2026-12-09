@@ -47,6 +47,13 @@ export default story(
 
     const stopButton = dock.getByRole("button", { name: "Stop" })
     await stopButton.waitFor({ state: "visible", timeout: STEP_MS })
+    await waitFor(
+      async () =>
+        (await window.page.locator(".workspace-shimmer[data-working]").count()) > 0,
+      (shimmering) => shimmering,
+      abort,
+      "the working shimmer indicator to appear while the turn runs",
+    )
     assert.equal(
       await window.page.locator('.workspace-status[data-status="running"]').count(),
       0,
@@ -63,6 +70,17 @@ export default story(
     )
     assert.equal(stopped.turn.status, "cancelled")
 
+    await window.page
+      .locator('[data-turn-terminal="cancelled"]')
+      .first()
+      .waitFor({ state: "visible", timeout: STEP_MS })
+    await waitFor(
+      async () =>
+        (await window.page.locator(".workspace-shimmer[data-working]").count()) === 0,
+      (idle) => idle,
+      abort,
+      "the working shimmer indicator to clear after Stop",
+    )
     await waitFor(
       async () => (await dock.getByRole("button", { name: "Send" }).count()) > 0,
       (shown) => shown,

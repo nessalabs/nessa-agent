@@ -47,7 +47,8 @@ export default story(
     const clients: PersonClient[] = []
     const burst: Promise<void>[] = []
     try {
-      for (let i = 0; i < FRESH_CLIENTS; i += 1) clients.push(await people.owner.app())
+      for (let i = 0; i < FRESH_CLIENTS; i += 1)
+        clients.push(await people.owner.connect())
       const window = await people.owner.window("chromium")
       const field = window.page.getByRole("textbox", { name: "Message" }).first()
       await field.waitFor({ state: "visible", timeout: STEP_MS })
@@ -98,6 +99,7 @@ export default story(
       assert.deepEqual(window.errors(), [])
     } finally {
       await Promise.allSettled(burst)
+      for (const client of clients) client.close()
     }
   },
 )

@@ -6,7 +6,7 @@ import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
 const STREAM_WORDS = 520
 const STREAM_PREFIX = "stream-begin "
 const STREAM_END = "stream-finished-marker"
-const STREAM_HOLD_MS = 2_000
+const STREAM_HOLD_MS = 8_000
 
 function streamWord(index: number): string {
   return ` word-${String(index).padStart(4, "0")}-segment-payload-text`
@@ -77,14 +77,20 @@ export default story(
     const toggleKey = process.platform === "darwin" ? "Meta+b" : "Control+b"
     await window.page.keyboard.press(toggleKey)
     await waitFor(
-      async () =>
-        (await window.page.locator('[data-sidebar="closed"]').count()) > 0 ||
-        (await window.page.getByText(lastWord).count()) > 0,
-      (ready) => ready,
+      async () => (await window.page.locator('[data-sidebar="closed"]').count()) > 0,
+      (closed) => closed,
       abort,
-      "sidebar toggle state to apply",
+      "the sidebar to close",
     )
+    await window.page.getByText(lastWord).first().waitFor({ timeout: STEP_MS })
+
     await window.page.keyboard.press(toggleKey)
+    await waitFor(
+      async () => (await window.page.locator('[data-sidebar="open"]').count()) > 0,
+      (open) => open,
+      abort,
+      "the sidebar to reopen",
+    )
     await window.page.getByText(lastWord).first().waitFor({ timeout: STEP_MS })
 
     const settled = await waitForTurn(
