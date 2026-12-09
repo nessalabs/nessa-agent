@@ -65,7 +65,7 @@ export default story(
         goneFirst.client.close()
 
         first.kill()
-        assert.equal(await first.exited(5_000), true)
+        assert.equal(await first.exited(5_000, abort), true)
 
         idp.remove(leaves)
         idp.member(joins)
@@ -79,6 +79,7 @@ export default story(
         try {
           const nextSignIn = await HostedSignIn.forGateway(next.url, { now: wallNow })
           assert.ok(nextSignIn, "new leader advertises hosted sign-in")
+          await nextSignIn.hold(staysTokens)
           const nextInstance = `eval-failover-next-${seed}`
           resumedClient = await waitFor(
             async () =>
@@ -102,7 +103,7 @@ export default story(
             "new leader keeps the same Nessa principalId",
           )
 
-          const fresh = await stayedFirst.signIn.refresh()
+          const fresh = await nextSignIn.refresh()
           const renewed = await resumedClient.auth.refresh(fresh.token)
           assert.equal(renewed.expiresAt, fresh.expiresAt)
 
@@ -135,7 +136,6 @@ export default story(
         } finally {
           resumedClient?.close()
           added?.client.close()
-          await cell.start(first.slot, abort).catch(() => {})
         }
       } finally {
         await cell.close()

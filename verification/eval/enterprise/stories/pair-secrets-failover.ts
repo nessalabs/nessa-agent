@@ -67,7 +67,7 @@ export default story(
           ["a key the key service does not know", { NESSA_KMS_KEY_ID: "alias/mistyped" }],
         ] as const) {
           const unfit = await cell.start("unfit", abort, changed)
-          const stopped = await unfit.exited(15_000)
+          const stopped = await unfit.exited(15_000, abort)
           if (!stopped) await unfit.stop()
           assert.equal(stopped, true, `unfit replica (${what}) refused to start`)
           assert.ok(
@@ -80,12 +80,11 @@ export default story(
         admin.close()
         admin = undefined
         first.kill()
-        assert.equal(await first.exited(5_000), true)
+        assert.equal(await first.exited(5_000, abort), true)
 
         const next = await cell.leader([standby], abort, 30_000 + cell.ttlMs * 4)
         assert.ok(next.epoch() > epoch, `new leader epoch ${next.epoch()} > ${epoch}`)
 
-        await cell.start(first.slot, abort)
         successor = await cell.connect(next)
         const held = await successor.modelAccounts.get(teamId)
         assert.deepEqual(held.keys, ["anthropic"])

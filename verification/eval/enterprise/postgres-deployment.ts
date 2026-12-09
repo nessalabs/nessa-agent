@@ -1,5 +1,12 @@
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { repoRoot } from "../src/capabilities.ts"
@@ -38,7 +45,7 @@ export type DeploymentReplica = {
   leads(): boolean
   epoch(): number
   healthy(abort: AbortSignal): Promise<boolean>
-  exited(ms: number): Promise<boolean>
+  exited(ms: number, abort?: AbortSignal): Promise<boolean>
   exitCode(): number | null | undefined
   kill(): void
   stop(): Promise<void>
@@ -133,7 +140,6 @@ async function generateWorkloadIdentity(
     `/CN=${name}`,
   )
   const extFile = join(directory, "leaf.ext")
-  const { writeFileSync } = await import("node:fs")
   writeFileSync(
     extFile,
     `subjectAltName=DNS:${name}\nextendedKeyUsage=serverAuth,clientAuth\nbasicConstraints=CA:FALSE\n`,
@@ -170,6 +176,7 @@ async function startFakeKms(abort: AbortSignal): Promise<FakeKmsHandle> {
     command: launch.command,
     args: launch.args,
     env: { PATH: process.env.PATH ?? "" },
+    holdStdin: true,
     tag: "eval-fake-kms",
   })
 
@@ -215,7 +222,7 @@ async function startFakeKms(abort: AbortSignal): Promise<FakeKmsHandle> {
     throw error
   }
 
-  const switched = async (to: "up" | "down", signal: AbortSignal) => {
+  const switched = async (to: "up" | "down" | "calls", signal: AbortSignal) => {
     const answer = await fetch(`${info.endpoint}/__fake/switch`, {
       method: "POST",
       body: to,
@@ -223,16 +230,6 @@ async function startFakeKms(abort: AbortSignal): Promise<FakeKmsHandle> {
     })
     if (!answer.ok) {
       throw new Error(`fake KMS answered ${answer.status} to ${to}`)
-    }
-    return Number(await answer.text())
-  }
-
-  const calls = async (signal: AbortSignal) => {
-    const answer = await fetch(`${info.endpoint}/__fake/calls`, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
-    })
-    if (!answer.ok) {
-      throw new Error(`fake KMS answered ${answer.status} to /__fake/calls`)
     }
     return Number(await answer.text())
   }
@@ -248,7 +245,7 @@ async function startFakeKms(abort: AbortSignal): Promise<FakeKmsHandle> {
     },
     down: (signal) => switched("down", signal),
     up: (signal) => switched("up", signal),
-    calls,
+    calls: (signal) => switched("calls", signal),
     close,
   }
 }
@@ -259,7 +256,7 @@ export async function startPostgresDeployment(options: {
 }): Promise<PostgresDeployment> {
   const postgres = postgresUrl(process.env)
   if (!postgres) {
-    throw new Error("NESSA_POSTGRES_URL is not set")
+    throw new Error("NESSA_EVAL_POSTGRES_URL / NESSA_STRESS_POSTGRES_URL is not set")
   }
   const executable = gatewayExecutable(undefined, process.env, repoRoot, "stress")
   if (!existsSync(executable)) {
@@ -291,6 +288,7 @@ export async function startPostgresDeployment(options: {
     NESSA_DATA_DIR: data,
     NESSA_DEPLOYMENT_ID: deployment,
     NESSA_DEPLOYMENT_DATABASE_URL: postgres,
+    NESSA_REPLICA_SLOT: "admin",
     NESSA_WORKLOAD_IDENTITY_DIR: identity,
     NESSA_LEASE_TTL_MS: LEASE_TTL_MS,
     NESSA_RELAY_LISTEN: "127.0.0.1:0",
@@ -363,16 +361,23 @@ export async function startPostgresDeployment(options: {
       tag: `eval-pg-replica-${slot}`,
     })
 
-    const exited = async (ms: number): Promise<boolean> => {
+    const exited = async (ms: number, abort?: AbortSignal): Promise<boolean> => {
       if (child.exitStatus() !== undefined) return true
+      if (abort?.aborted) return false
       let timer: ReturnType<typeof setTimeout> | undefined
+      let onAbort: (() => void) | undefined
       const done = await Promise.race([
         child.exited.then(() => true),
         new Promise<boolean>((resolve) => {
           timer = setTimeout(() => resolve(false), ms)
+          if (abort) {
+            onAbort = () => resolve(false)
+            abort.addEventListener("abort", onAbort, { once: true })
+          }
         }),
       ])
       if (timer !== undefined) clearTimeout(timer)
+      if (abort && onAbort) abort.removeEventListener("abort", onAbort)
       return done
     }
 

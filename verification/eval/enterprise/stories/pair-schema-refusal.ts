@@ -43,7 +43,7 @@ export default story(
       )
 
       const refusedStart = await cell.start("b", abort)
-      const ended = await refusedStart.exited(60_000)
+      const ended = await refusedStart.exited(60_000, abort)
       assert.equal(ended, true, "gateway exited on mismatched schema version")
       assert.notEqual(refusedStart.exitCode(), 0, "gateway exited non-zero")
       assert.equal(refusedStart.leads(), false, "gateway did not lead")

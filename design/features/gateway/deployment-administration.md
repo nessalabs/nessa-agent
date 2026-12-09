@@ -112,7 +112,7 @@ a cause: the command was checked through its port with stand-ins, and the
 stress step ran it with a replica's environment and identity, so nothing ran
 it the way an operator does. Two changes close that. `DeploymentDatabase` is
 the one statement of what administration needs, and the replica's settings are
-built from the same parse. The `schemaRefusal` step now runs every
+built from the same parse. The `pair-schema-refusal.ts` story now runs every
 `nessa deployment` command with only those two settings and `PATH` in its
 environment.
 

@@ -113,6 +113,8 @@ export async function refusalCode(promise: Promise<unknown>): Promise<string> {
     return "allowed"
   } catch (error) {
     for (let each: unknown = error; each; each = (each as { cause?: unknown }).cause) {
+      const closeReason = (each as { closeReason?: unknown }).closeReason
+      if (typeof closeReason === "string" && closeReason.length > 0) return closeReason
       const code = (each as { code?: unknown }).code
       if (typeof code === "string") return code
     }
