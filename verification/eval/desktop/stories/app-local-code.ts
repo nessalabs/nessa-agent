@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, story, waitFor, type World } from "../../src/index.ts"
-import { installPackage } from "../apps.ts"
+import { connectApp, installPackage } from "../apps.ts"
 import { grantSwitches, hostWindow, settledApps, switchedOn } from "../pages/apps.ts"
 import { APPS_AUDIT, auditRecords, type AuditRecord } from "../records/audit.ts"
 
@@ -98,11 +98,11 @@ export default story(
       1,
       "Yes issues one credential",
     )
-    assert.equal(
-      (await host.asked()).appCredentials.filter((each) => each.appId === appId).length,
-      1,
-      "the host is handed that credential",
+    const handed = (await host.asked()).appCredentials.filter(
+      (each) => each.appId === appId,
     )
+    assert.equal(handed.length, 1, "the host is handed that credential")
+    ;(await connectApp(world, handed[0].credential)).close()
 
     await program.click()
     await waitFor(
@@ -126,7 +126,10 @@ export default story(
       (await credentialRecords(world, appId, "revoked")) > 0,
       "turning it off revokes its credentials at the gateway",
     )
-    assert.equal(await host.appHasCredential(appId), false, "off drops the credential")
+    await assert.rejects(
+      connectApp(world, handed[0].credential).then((ended) => ended.close()),
+      "the handed credential no longer signs in after off",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

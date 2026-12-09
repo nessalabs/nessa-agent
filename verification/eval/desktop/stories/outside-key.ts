@@ -4,8 +4,6 @@ import { gateway, nessaClient, story, waitFor } from "../../src/index.ts"
 import { connectPerson } from "../../src/person.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
 
-const STEP_MS = 15_000
-
 export default story(
   {
     rule: "OUTKEY-001",
@@ -23,16 +21,28 @@ export default story(
     const page = window.page
     const name = `outside ${randomUUID().slice(0, 8)}`
     await openSettingsTab(page, abort, "Workspace", "Apps")
-    await page.locator("[data-outside-key-open]").click({ timeout: STEP_MS })
+    await page.locator("[data-outside-key-open]").click()
     await page.locator("[data-outside-key-name]").fill(`${name} ${"🦊".repeat(60)}`)
     await page.locator("[data-outside-key-make]").click()
     const shown = page.locator("[data-outside-key-secret]")
-    const secret = (await shown.innerText({ timeout: STEP_MS })).trim()
+    const secret = (
+      await waitFor(
+        async () => ((await shown.count()) > 0 ? await shown.innerText() : ""),
+        (text) => text.trim() !== "",
+        abort,
+        "the new key's secret to show",
+      )
+    ).trim()
     assert.notEqual(secret, "", "making a key shows its secret")
     await page.locator("[data-outside-key-done]").click()
     assert.equal(await shown.count(), 0, "the secret is gone after Done")
     const row = page.locator("[data-outside-key]", { hasText: name })
-    await row.waitFor({ timeout: STEP_MS })
+    await waitFor(
+      () => row.count(),
+      (count) => count === 1,
+      abort,
+      "the key's row",
+    )
 
     let opened = 0
     const dashboard = new Dashboard(
@@ -53,8 +63,13 @@ export default story(
       assert.equal(linked.nessa?.healthy, true, "the dashboard sees Nessa healthy")
       assert.equal(linked.nessa?.chats, undefined, "a health-only key lists no chats")
 
-      await row.locator("[data-outside-key-revoke]").click({ timeout: STEP_MS })
-      await row.waitFor({ state: "detached", timeout: STEP_MS })
+      await row.locator("[data-outside-key-revoke]").click()
+      await waitFor(
+        () => row.count(),
+        (count) => count === 0,
+        abort,
+        "the key's row to go",
+      )
       await waitFor(
         async () => (await dashboard.summary()).link,
         (link) => link === "stopped",

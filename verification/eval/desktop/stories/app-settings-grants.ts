@@ -66,6 +66,12 @@ export default story(
     await page.locator(`[data-installed-app-open="${appId}"]`).waitFor()
     await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
     await page.locator(`[data-installed-app="${appId}"]`).waitFor({ state: "detached" })
+    await waitFor(
+      () => host.asked(),
+      (asked) => asked.appRemoved.includes(appId),
+      abort,
+      "the uninstalled app's launcher to be removed",
+    )
     assert.deepEqual(await host.appGrants(appId), { requested: [], granted: [] })
     assert.deepEqual(window.errors(), [])
   },

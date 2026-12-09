@@ -52,7 +52,7 @@ export async function settledApps(
     { hasText: /…$/ },
   )
   const held = page.locator(
-    `${settingsPanel} [data-installed-app-grants] [role="switch"]:disabled`,
+    `${settingsPanel} :is([data-installed-app-grants] [role="switch"], [data-installed-app-uninstall]):disabled`,
   )
   await waitFor(
     async () => (await working.count()) + (await held.count()),
