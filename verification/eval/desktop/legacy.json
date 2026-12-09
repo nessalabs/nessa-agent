@@ -1,7 +1,6 @@
 {
   "area": "desktop",
   "stress": [
-    "appDesktop",
     "appMode",
     "aside",
     "attach",

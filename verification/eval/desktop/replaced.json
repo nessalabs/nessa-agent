@@ -170,6 +170,21 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/appDesktop.mjs",
+      "cases": [
+        {
+          "rule": "APPGRANT-003",
+          "scenario": "settings-switches-follow-asks",
+          "tier": "pr"
+        },
+        {
+          "rule": "APPGRANT-004",
+          "scenario": "local-code-needs-this-computers-yes",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

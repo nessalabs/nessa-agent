@@ -1,4 +1,4 @@
-import type { Page } from "playwright"
+import type { Locator, Page } from "playwright"
 import type { DesktopHost, Person, Window } from "../../src/api.ts"
 import { waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
@@ -39,4 +39,12 @@ export async function createApp(
   if (confirm.appId !== appId || confirm.digest === undefined)
     throw new Error(`the system's dialog was asked ${JSON.stringify(confirm)}`)
   return confirm.digest
+}
+
+export function grantSwitches(page: Page, appId: string): Locator {
+  return page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+}
+
+export async function switchedOn(item: Locator): Promise<boolean> {
+  return (await item.getAttribute("aria-checked")) === "true"
 }

@@ -195,6 +195,11 @@ export type DesktopHost = {
     readonly resources?: readonly (readonly string[])[]
   }): Promise<void>
   emit(event: string, payload: unknown): Promise<number>
+  appGrants(appId: string): Promise<{
+    readonly requested: readonly string[]
+    readonly granted: readonly string[]
+  }>
+  appHasCredential(appId: string): Promise<boolean>
 }
 
 export type Window = {

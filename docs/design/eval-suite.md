@@ -338,7 +338,8 @@ const world = await World.start({
   scripts, as Tauri installs its IPC, signed in with the desktop window's own
   credential. Its `host` handle reads what the fake host itself recorded
   (`asked()`: app dialogs, launchers placed, opened and removed, app
-  credentials and grants, pickers, zooms, setup replays), queues the
+  credentials and grants, pickers, zooms, setup replays) and what it holds
+  for an app (`appGrants`, `appHasCredential`), queues the
   answers a person gives the system's dialogs (`answerApps`, `queuePicks`)
   and sends host events (`emit`). The records live in the page, so a
   reload or a navigation starts them again: a story that reloads reads

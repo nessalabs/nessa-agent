@@ -36,3 +36,9 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: cancel-keeps-nothing, install-keeps-reviewed-package
 - **INSTAPP-002**: Open hands the host the package the gateway kept and the row says it is running; Stop ends it; Uninstall removes that app and its launcher only, and an app uninstalled from another client loses its launcher the next time Settings reads the list.
   Required scenarios: open-stop-uninstall-one
+
+## Verification
+
+- `verification/eval/desktop/stories/app-install-cancel.ts`,
+  `app-install-kept.ts` and `app-open-stop-uninstall.ts`, under the faked
+  desktop host; they replace the stress step `apps`.

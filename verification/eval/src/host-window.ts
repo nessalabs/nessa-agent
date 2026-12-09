@@ -34,6 +34,7 @@ type HostGlobals = {
   __fakeHostAppAnswers: boolean[]
   __fakeHostPicks: { folders: (string | null)[]; resources: (readonly string[])[] }
   __fakeHostEmit(event: string, payload: unknown): number
+  __TAURI_INTERNALS__: { invoke(command: string, args: unknown): Promise<unknown> }
 }
 
 export function desktopHost(page: Page): DesktopHost {
@@ -65,6 +66,24 @@ export function desktopHost(page: Page): DesktopHost {
           queue.resources.push(...resources)
         },
         { folders: [...(picks.folders ?? [])], resources: [...(picks.resources ?? [])] },
+      ),
+    appGrants: (appId) =>
+      page.evaluate(
+        (id) =>
+          (window as unknown as HostGlobals).__TAURI_INTERNALS__.invoke(
+            "installed_app_grants",
+            { appId: id },
+          ) as Promise<{ requested: string[]; granted: string[] }>,
+        appId,
+      ),
+    appHasCredential: (appId) =>
+      page.evaluate(
+        (id) =>
+          (window as unknown as HostGlobals).__TAURI_INTERNALS__.invoke(
+            "installed_app_has_credential",
+            { appId: id },
+          ) as Promise<boolean>,
+        appId,
       ),
     emit: (event, payload) =>
       page.evaluate(
