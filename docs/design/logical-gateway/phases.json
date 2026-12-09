@@ -389,7 +389,6 @@
         "refused-access",
         "unsigned",
         "hostedSignIn",
-        "revocationDelay",
         "two-replica"
       ],
       "done": false
@@ -465,11 +464,8 @@
       ],
       "stress": [
         "egressLedger",
-        "modelAccountKeys",
         "egressFailover",
-        "payerFixed",
         "egressTokenRefused",
-        "connectorRefresh",
         "teamConnectorsOnly",
         "enterpriseSmoke",
         "budgetExhausted",
@@ -555,7 +551,6 @@
       "consumes": ["P2-0", "P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6"],
       "provides": ["HostedCell", "DeploymentAdministration", "ServedOrigin"],
       "stress": [
-        "publicOrigin",
         "schemaRefusal",
         "hostedRestore",
         "sandboxHosted",
@@ -659,8 +654,6 @@
         "costLimitHard",
         "costLimitLowered",
         "costLimitLateUsage",
-        "usageSummary",
-        "usageReconcile",
         "egressLedger",
         "two-replica"
       ],

@@ -30,6 +30,8 @@ import { displayNameOf, loadClient, principalOf } from "./person.ts"
 import { mergeRecordSources } from "./records.ts"
 import { realTimer, type Timer } from "./time.ts"
 
+export type { HostedIdentityProvider } from "./hosted-oidc.ts"
+
 export const HOSTED_IDENTITY_RECORD = "hosted.identity"
 export const HOSTED_DIRECTORY_RECORD = "hosted.directory"
 const DIRECTORY_SYNC_MS = 15_000
@@ -41,6 +43,7 @@ export type HostedGatewayOptions = LocalGatewayOptions & {
   readonly organization?: boolean
   readonly pageSize?: number
   readonly timer?: Timer
+  readonly onIdp?: (idp: HostedIdentityProvider) => void
 }
 
 export type HostedIdentityRow = {
@@ -197,6 +200,7 @@ export function hosted(options: HostedGatewayOptions = {}): HarnessVariant {
         pageSize: options.pageSize,
         timer,
       })
+      options.onIdp?.(idp)
       const dispose = async () => {
         try {
           await idp.close()

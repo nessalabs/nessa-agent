@@ -21,6 +21,11 @@ type Limit = {
 const ORG_DOLLARS = 5000
 const TEAM_DOLLARS = 5
 const micros = (dollars: number) => dollars * 1_000_000
+const money = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+})
 
 const held = (limits: readonly Limit[], scope: Scope, period: string) =>
   limits.find(
@@ -37,7 +42,7 @@ export default story(
     needs: ["world.local", "world.window.chromium"],
     world: { gateway: gateway.local() },
   },
-  async ({ people, seed, abort }) => {
+  async ({ world, people, seed, abort }) => {
     const admin = await people.owner.client()
     const listed = await admin.groups.list()
     const root = listed.groups.find((group) => group.parentId === null)
@@ -56,6 +61,24 @@ export default story(
     const { page } = await people.owner.window("chromium")
     await advancedMode(page, abort)
     await openUsage(page, abort)
+    const at = new Date(world.clock.wallNow())
+    const from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))
+      .toISOString()
+      .slice(0, 10)
+    const to = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))
+      .toISOString()
+      .slice(0, 10)
+    const total = page.locator("[data-usage-total]")
+    await waitFor(
+      async () => {
+        const answer = await admin.usage.summary({ from, to, by: "organization" })
+        const displayed = (await total.count()) > 0 ? await shown(total) : ""
+        return displayed === money.format(answer.total.costMicros / 1_000_000)
+      },
+      (matched) => matched,
+      AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+      "the usage tab total to match usage.summary",
+    )
     const cap = page.locator(usage.cap)
     const editor = page.locator(usage.editor)
     const amount = editor.getByRole("textbox", { name: "Limit in dollars" })

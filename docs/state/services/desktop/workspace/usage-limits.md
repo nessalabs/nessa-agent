@@ -142,8 +142,7 @@ The page tests in `src/desktop/usage/ui/usage-ui.test.tsx` and
 the reread after a refusal and the member's view. The eval stories
 `usage-limits-set.ts` and `usage-tab-admin.ts` in
 `verification/eval/enterprise/stories/` set and remove limits from the window
-against a real gateway; stress step `usageTab` stays for the tab's total until an
-eval story books spend through the egress.
+against a real gateway; eval story `verification/eval/enterprise/stories/usage-limits-set.ts` checks the tab's total and limits end to end.
 
 A turn the gateway ended as `budgetExhausted` ends on one line in the chat
 ("This team reached its cost limit.") in place of its Failed mark and its

@@ -4,17 +4,12 @@
     "awsSetup",
     "boatSignIn",
     "budgetExhausted",
-    "connectorRefresh",
     "enterpriseSmoke",
     "guestShare",
     "hostedSignIn",
-    "modelAccountKeys",
     "orgLink",
-    "payerFixed",
     "peer",
-    "publicOrigin",
     "resourceShareUse",
-    "revocationDelay",
     "rosterSignIn",
     "sandboxBoat",
     "sandboxCrash",
@@ -29,11 +24,7 @@
     "sharedChat",
     "teamConnectorsOnly",
     "teammatePlantsAgentConfig",
-    "teammateReach",
-    "telemetry",
-    "usageReconcile",
-    "usageSummary",
-    "usageTab"
+    "teammateReach"
   ],
   "stressArgs": {
     "sandboxEgress": ["--sandboxEgresses", "1"]

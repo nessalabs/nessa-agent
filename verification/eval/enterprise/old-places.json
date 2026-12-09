@@ -366,13 +366,6 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
-    "kind": "fixture",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "World fixture in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-fixtures/sandboxHost.mjs",
     "kind": "fixture",
     "area": "enterprise",
@@ -409,13 +402,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
@@ -507,13 +493,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -553,21 +532,7 @@
     "note": "STUB not built"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/payerFixed.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/peer.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
@@ -583,13 +548,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/revocationDelay.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
@@ -749,13 +707,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/telemetry.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/tenancyRace.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -786,27 +737,6 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P3-1: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageSummary.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageTab.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/teams.mjs",

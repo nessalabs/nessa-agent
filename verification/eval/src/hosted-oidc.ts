@@ -67,6 +67,9 @@ export type HostedIdentityProvider = {
   environment(): Record<string, string>
   member(user: string, role?: string): void
   remove(user: string): void
+  expireEvents(): void
+  token(user: string): string
+  signInAs(user: string): void
   activeMembers(): readonly HostedMembership[]
   person(user: string, profile: HostedProfile): void
   throttle(count: number): void
@@ -112,6 +115,7 @@ export async function startHostedOidc(
   const asked: HostedAsked = { events: 0, memberships: 0, users: 0, token: 0, refused: 0 }
 
   let throttled = 0
+  let defaultUser: string | undefined
   let sequence = 0
   let base = ""
 
@@ -243,7 +247,7 @@ export async function startHostedOidc(
         }
         if (url.pathname === "/oauth2/authorize") {
           const query = url.searchParams
-          const chosenUser = query.get("login_hint")
+          const chosenUser = query.get("login_hint") ?? defaultUser
           const redirectUri = query.get("redirect_uri")
           const challenge = query.get("code_challenge")
           if (
@@ -460,6 +464,13 @@ export async function startHostedOidc(
       if (!known) return
       memberships.delete(user)
       recordEvent("organization_membership.deleted", known)
+    },
+    expireEvents() {
+      events.length = 0
+    },
+    token: (user) => accessToken(user),
+    signInAs(user) {
+      defaultUser = user
     },
     activeMembers: () => [...memberships.values()],
     person(user, profile) {

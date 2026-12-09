@@ -1,39 +1,193 @@
 import assert from "node:assert/strict"
-import { createServer, type Server } from "node:http"
+import { randomBytes } from "node:crypto"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { createServer, type IncomingMessage, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { PersonClient, World } from "../src/index.ts"
 
-type ProbeServer = {
+export type ModelProviderHandle = {
   readonly url: string
+  readonly anthropicUrl: string
+  readonly openaiUrl: string
+  readonly reportAccountsPath: string
+  key(account: string): string
+  revoke(key: string): void
+  reportCosts(
+    api: "anthropic" | "openai",
+    scope: string,
+    days: Readonly<Record<string, string>>,
+  ): void
   close(): Promise<void>
 }
 
-async function startModelProbe(): Promise<ProbeServer> {
+function credentialOf(
+  api: "anthropic" | "openai",
+  headers: IncomingMessage["headers"],
+): string | null {
+  if (api === "anthropic" && typeof headers["x-api-key"] === "string") {
+    return headers["x-api-key"]
+  }
+  const auth = headers.authorization
+  const bearer = typeof auth === "string" ? /^Bearer\s+(.+)$/i.exec(auth) : null
+  return bearer?.[1] ?? null
+}
+
+async function startModelProvider(): Promise<ModelProviderHandle> {
+  const keys = new Map<string, { readonly account: string; revoked: boolean }>()
+  const reportedCosts = new Map<string, Map<string, Record<string, string>>>()
+  const directory = mkdtempSync(join(tmpdir(), "nessa-eval-model-provider-"))
+  const reportAccountsPath = join(directory, "report-accounts.json")
+  writeFileSync(
+    reportAccountsPath,
+    `${JSON.stringify({ everyMs: 300, finalAfterMs: 0, accounts: [] })}\n`,
+    { mode: 0o600 },
+  )
+
   const server: Server = createServer((req, res) => {
-    if (req.url === "/v1/models") {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1")
+    if (
+      req.method === "GET" &&
+      (url.pathname === "/v1/models" ||
+        url.pathname === "/anthropic/v1/models" ||
+        url.pathname === "/openai/v1/models")
+    ) {
+      const api: "anthropic" | "openai" =
+        url.pathname === "/anthropic/v1/models" ||
+        (url.pathname === "/v1/models" && typeof req.headers["x-api-key"] === "string")
+          ? "anthropic"
+          : "openai"
+      const presented = credentialOf(api, req.headers)
+      if (presented !== null && keys.get(presented)?.revoked) {
+        res.writeHead(401, { "content-type": "application/json" })
+        res.end(
+          JSON.stringify({
+            error: { type: "authentication_error", message: "revoked fake key" },
+          }),
+        )
+        return
+      }
       res.writeHead(200, { "content-type": "application/json" })
       res.end(JSON.stringify({ data: [] }))
+      return
+    }
+    if (
+      req.method === "GET" &&
+      (url.pathname === "/v1/organizations/cost_report" ||
+        url.pathname === "/anthropic/v1/organizations/cost_report")
+    ) {
+      const presented = credentialOf("anthropic", req.headers)
+      const entry = presented !== null ? keys.get(presented) : undefined
+      if (!entry || entry.revoked) {
+        res.writeHead(401, { "content-type": "application/json" })
+        res.end(JSON.stringify({ error: { type: "authentication_error" } }))
+        return
+      }
+      const from = url.searchParams.get("starting_at") ?? ""
+      const day = from.slice(0, 10)
+      const results: {
+        readonly amount: string
+        readonly currency: string
+        readonly workspace_id: string | null
+        readonly description: null
+      }[] = []
+      for (const [scope, days] of reportedCosts.get("anthropic") ?? []) {
+        results.push({
+          amount: Object.hasOwn(days, day) ? days[day]! : "0",
+          currency: "USD",
+          workspace_id: scope === "" ? null : scope,
+          description: null,
+        })
+      }
+      const body =
+        results.length === 0
+          ? { data: [], has_more: false, next_page: null }
+          : {
+              data: [
+                {
+                  starting_at: from,
+                  ending_at: url.searchParams.get("ending_at"),
+                  results,
+                },
+              ],
+              has_more: false,
+              next_page: null,
+            }
+      res.writeHead(200, { "content-type": "application/json" })
+      res.end(JSON.stringify(body))
       return
     }
     res.writeHead(404)
     res.end()
   })
-  await new Promise<void>((resolve, reject) => {
-    const onError = (error: Error) => reject(error)
-    server.once("error", onError)
-    server.listen(0, "127.0.0.1", () => {
-      server.off("error", onError)
-      resolve()
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onError = (error: Error) => reject(error)
+      server.once("error", onError)
+      server.listen(0, "127.0.0.1", () => {
+        server.off("error", onError)
+        resolve()
+      })
     })
-  })
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true })
+    throw error
+  }
+
   const address = server.address() as AddressInfo
+  const url = `http://127.0.0.1:${address.port}`
   return {
-    url: `http://127.0.0.1:${address.port}`,
+    url,
+    anthropicUrl: `${url}/anthropic`,
+    openaiUrl: `${url}/openai/v1`,
+    reportAccountsPath,
+    key(account) {
+      const created = `sk-eval-${account}-${randomBytes(6).toString("hex")}`
+      keys.set(created, { account, revoked: false })
+      return created
+    },
+    revoke(key) {
+      const entry = keys.get(key)
+      if (entry) entry.revoked = true
+    },
+    reportCosts(api, scope, days) {
+      let byScope = reportedCosts.get(api)
+      if (!byScope) {
+        byScope = new Map()
+        reportedCosts.set(api, byScope)
+      }
+      byScope.set(scope, { ...days })
+    },
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.closeAllConnections()
-        server.close((error) => (error ? reject(error) : resolve()))
+        server.close((error) => {
+          rmSync(directory, { recursive: true, force: true })
+          if (error) reject(error)
+          else resolve()
+        })
       }),
+  }
+}
+
+export async function withModelProvider<T>(
+  world: World,
+  use: (provider: ModelProviderHandle) => Promise<T>,
+): Promise<T> {
+  const provider = await startModelProvider()
+  try {
+    await world.server.restart({
+      env: {
+        NESSA_EGRESS_ANTHROPIC_URL: provider.anthropicUrl,
+        NESSA_EGRESS_OPENAI_URL: provider.openaiUrl,
+        NESSA_EGRESS_REPORT_ACCOUNTS: provider.reportAccountsPath,
+      },
+    })
+    return await use(provider)
+  } finally {
+    await provider.close()
   }
 }
 
@@ -41,15 +195,7 @@ export async function withOpenAiProbe<T>(
   world: World,
   use: () => Promise<T>,
 ): Promise<T> {
-  const probe = await startModelProbe()
-  try {
-    await world.server.restart({
-      env: { NESSA_EGRESS_OPENAI_URL: `${probe.url}/v1` },
-    })
-    return await use()
-  } finally {
-    await probe.close()
-  }
+  return withModelProvider(world, () => use())
 }
 
 export async function setOrgOpenAiKey(

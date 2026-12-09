@@ -230,6 +230,111 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/usageTab.mjs",
+      "cases": [
+        {
+          "rule": "USAGE-003",
+          "scenario": "quiet-limit-cell",
+          "tier": "full"
+        },
+        {
+          "rule": "USAGE-006",
+          "scenario": "admin-sees-tab",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/usageSummary.mjs",
+      "cases": [
+        {
+          "rule": "USESUM-001",
+          "scenario": "rows-join-spend-and-work-by-subject",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/usageReconcile.mjs",
+      "cases": [
+        {
+          "rule": "USESUM-005",
+          "scenario": "unattributed-cost-and-the-day-reconciled-through",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
+      "cases": [
+        {
+          "rule": "MACC-001",
+          "scenario": "set-read-and-clear-a-team-key",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/payerFixed.mjs",
+      "cases": [
+        {
+          "rule": "TTURN-004",
+          "scenario": "a-team-turn-shows-the-facts-its-record-fixed",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/telemetry.mjs",
+      "cases": [
+        {
+          "rule": "TELEM-001",
+          "scenario": "typed-turn-origin-audit-and-otel-spans",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/connectorRefresh.mjs",
+      "cases": [
+        {
+          "rule": "CONN-005",
+          "scenario": "consent-prompt",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/revocationDelay.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-001",
+          "scenario": "revocation-and-token-expiry-bounds",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-002",
+          "scenario": "public-origin-tls-cookies-and-window",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/publicOrigin.mjs",
+      "cases": [
+        {
+          "rule": "HOSTED-002",
+          "scenario": "public-origin-tls-cookies-and-window",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }
