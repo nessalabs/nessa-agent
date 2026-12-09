@@ -388,13 +388,6 @@ async function startStack(options) {
   let servers = []
   try {
     if (knobs.githubs > 0) servers = [shellServer(directory)]
-    // A second app server, so the window step's chat can hold two panel tabs.
-    if (selected.some((step) => step.kind === "window"))
-      servers.push({
-        name: "panelpin",
-        command: process.execPath,
-        args: [join(repoRoot, "scripts/mcp-test-server/panel-pin.mjs")],
-      })
   } catch (error) {
     rmSync(directory, { recursive: true, force: true })
     rmSync(sockets, { recursive: true, force: true })

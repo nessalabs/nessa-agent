@@ -36,7 +36,6 @@ test("every required step appears as often as its number says", () => {
     steps.find((step) => step.kind === "pairedCatalogue").cycles,
     knobs.pairedCatalogues,
   )
-  assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("onboarding"), knobs.onboardings)
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
@@ -341,6 +340,5 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "tunnel",
     "voice",
     "webhook",
-    "window",
   ])
 })

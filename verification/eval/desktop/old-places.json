@@ -182,30 +182,6 @@
     "replacement": "deleted with evidence.mjs"
   },
   {
-    "path": "verification/conversation/README.md",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval/desktop README",
-    "note": "doc"
-  },
-  {
-    "path": "verification/conversation/evidence/1218-vm-background/PR_DESCRIPTION.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/conversation/evidence/1218-vm-background/README.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
     "path": "verification/conversation/evidence/1218-vm-background/background.log",
     "kind": "fixture",
     "area": "desktop",
@@ -215,14 +191,6 @@
   },
   {
     "path": "verification/conversation/evidence/1218-vm-background/checks.json",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "eval core evidence store",
-    "note": "evidence"
-  },
-  {
-    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/README.md",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -631,6 +599,14 @@
   },
   {
     "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-webkit-37.json",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/ci-followup/README.md",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -1070,6 +1046,22 @@
     "note": "evidence"
   },
   {
+    "path": "verification/conversation/evidence/1218-vm-background/PR_DESCRIPTION.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
+    "path": "verification/conversation/evidence/1218-vm-background/README.md",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval core evidence store",
+    "note": "evidence"
+  },
+  {
     "path": "verification/conversation/evidence/1218-vm-background/revert-probes/eof-cancellation.log",
     "kind": "fixture",
     "area": "desktop",
@@ -1300,6 +1292,14 @@
     "note": "AMBIGUOUS: provider-alpha.md is a provider note"
   },
   {
+    "path": "verification/conversation/README.md",
+    "kind": "helper",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "eval/desktop README",
+    "note": "doc"
+  },
+  {
     "path": "verification/conversation/vite.config.ts",
     "kind": "fixture",
     "area": "desktop",
@@ -1440,13 +1440,6 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/alpha-perf.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "perf story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/app-review.mjs",
     "kind": "check",
     "area": "desktop",
@@ -1480,13 +1473,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/chat-list-cost.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "perf story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/clock-snapshots.mjs",
@@ -1564,13 +1550,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/layout-shift.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "perf story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/lease-details.mjs",
@@ -1959,13 +1938,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/page-load-regression/README.md",
-    "kind": "fixture",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop (page-load regression)"
-  },
-  {
     "path": "verification/desktop/scripts/page-load-regression/host.rs",
     "kind": "fixture",
     "area": "desktop",
@@ -1974,6 +1946,13 @@
   },
   {
     "path": "verification/desktop/scripts/page-load-regression/probe.rs",
+    "kind": "fixture",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "story in eval/desktop (page-load regression)"
+  },
+  {
+    "path": "verification/desktop/scripts/page-load-regression/README.md",
     "kind": "fixture",
     "area": "desktop",
     "phase": "A4",
@@ -2015,13 +1994,6 @@
     "replacement": "story in eval/desktop (harness regression)"
   },
   {
-    "path": "verification/desktop/scripts/responsive.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/send-failure.mjs",
     "kind": "check",
     "area": "desktop",
@@ -2041,13 +2013,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "shot story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/startup-load.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "perf story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
@@ -2177,13 +2142,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/window.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/talk-permission-handoff.mjs",
     "kind": "check",
     "area": "desktop",
@@ -2224,13 +2182,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/workspace-load.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "perf story in eval/desktop"
   },
   {
     "path": "verification/desktop/specs/test_cloud_forward.py",
@@ -2292,14 +2243,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/native-device/README.md",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "native story in eval/desktop (phone)",
-    "note": "AMBIGUOUS: native Swift harness, needs macOS"
-  },
-  {
     "path": "verification/native-device/check-joined-record.swift",
     "kind": "check",
     "area": "desktop",
@@ -2350,6 +2293,14 @@
   {
     "path": "verification/native-device/check-worker.swift",
     "kind": "check",
+    "area": "desktop",
+    "phase": "A4",
+    "replacement": "native story in eval/desktop (phone)",
+    "note": "AMBIGUOUS: native Swift harness, needs macOS"
+  },
+  {
+    "path": "verification/native-device/README.md",
+    "kind": "helper",
     "area": "desktop",
     "phase": "A4",
     "replacement": "native story in eval/desktop (phone)",

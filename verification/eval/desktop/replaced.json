@@ -635,6 +635,76 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/responsive.mjs",
+      "cases": [
+        {
+          "rule": "RESP-001",
+          "scenario": "desktop-responsive-composer-chips-settings-fold-home-shape-and-overview-header",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/window.mjs",
+      "cases": [
+        {
+          "rule": "WINPANE-001",
+          "scenario": "window-beside-panes-sidebar-parking-flat-surface-and-headers",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/startup-load.mjs",
+      "cases": [
+        {
+          "rule": "STARTLOAD-001",
+          "scenario": "desktop-cold-startup-first-row-and-resource-budget",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/layout-shift.mjs",
+      "cases": [
+        {
+          "rule": "CLS-001",
+          "scenario": "desktop-cold-load-cumulative-layout-shift-within-budget",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/workspace-load.mjs",
+      "cases": [
+        {
+          "rule": "WSLOAD-001",
+          "scenario": "workspace-seeded-list-search-overview-and-split-journeys",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chat-list-cost.mjs",
+      "cases": [
+        {
+          "rule": "LISTCOST-001",
+          "scenario": "chat-list-websocket-frame-ledger-and-bounded-open-traffic",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/alpha-perf.mjs",
+      "cases": [
+        {
+          "rule": "ALPHAPERF-001",
+          "scenario": "desktop-window-interactive-turn-and-list-switch-without-stalls",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
