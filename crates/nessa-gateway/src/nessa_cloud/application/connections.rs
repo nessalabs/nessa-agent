@@ -7,8 +7,9 @@ use zeroize::Zeroizing;
 
 use super::ports::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCallbackListener,
-    CloudCallbackPage, CloudCallbackQuery, CloudCaller, CloudConnectionStore, CloudEndCause,
-    CloudEndpoint, CloudTokenVerifier, PendingCloudCallback, StoreError,
+    CloudCallbackPage, CloudCallbackQuery, CloudCaller, CloudConnectionStore,
+    CloudConnectionWatcher, CloudEndCause, CloudEndpoint, CloudTokenVerifier, PendingCloudCallback,
+    StoreError,
 };
 use crate::nessa_cloud::domain::{
     CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
@@ -79,6 +80,7 @@ pub struct NessaCloudConnections {
     deadline: Duration,
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
+    watchers: Arc<StdMutex<Vec<Arc<dyn CloudConnectionWatcher>>>>,
 }
 
 impl NessaCloudConnections {
@@ -106,7 +108,15 @@ impl NessaCloudConnections {
                 next_id: 0,
                 slot: AttemptSlot::Idle,
             })),
+            watchers: Arc::new(StdMutex::new(Vec::new())),
         }
+    }
+
+    pub fn add_watcher(&self, watcher: Arc<dyn CloudConnectionWatcher>) {
+        self.watchers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(watcher);
     }
 
     pub fn with_deadline(mut self, deadline: Duration) -> Self {
@@ -251,6 +261,7 @@ impl NessaCloudConnections {
         let verifier = self.verifier.clone();
         let audit = self.audit.clone();
         let clock = self.clock.clone();
+        let watchers = self.watchers.clone();
         let until = nessa_timer::clock::now() + self.deadline;
         let task_operation_id = operation_id.clone();
         let task_caller = caller.clone();
@@ -273,6 +284,7 @@ impl NessaCloudConnections {
                     verifier,
                     audit,
                     clock,
+                    watchers,
                 },
                 &mut *pending,
             )
@@ -398,6 +410,7 @@ impl NessaCloudConnections {
             .await
             .map_err(|_| CloudError::AuditUnavailable)?;
 
+        notify_watchers(&self.watchers);
         self.read_status_for(generation).await
     }
 
@@ -530,6 +543,7 @@ struct WaitContext {
     verifier: Arc<dyn CloudTokenVerifier>,
     audit: Arc<dyn CloudAudit>,
     clock: Arc<dyn Clock>,
+    watchers: Arc<StdMutex<Vec<Arc<dyn CloudConnectionWatcher>>>>,
 }
 
 async fn run_wait_loop(ctx: WaitContext, pending: &mut dyn PendingCloudCallback) {
@@ -691,6 +705,7 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
     }
 
     lock_tracker(&ctx.tracker).slot = AttemptSlot::Idle;
+    notify_watchers(&ctx.watchers);
     CloudCallbackPage::Connected
 }
 
@@ -736,4 +751,14 @@ fn lock_tracker(mutex: &StdMutex<AttemptTracker>) -> std::sync::MutexGuard<'_, A
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn notify_watchers(watchers: &StdMutex<Vec<Arc<dyn CloudConnectionWatcher>>>) {
+    let list: Vec<Arc<dyn CloudConnectionWatcher>> = watchers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    for watcher in list {
+        watcher.connection_changed();
+    }
 }

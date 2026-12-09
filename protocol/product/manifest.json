@@ -1764,6 +1764,42 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "NessaCloudStatus"
+    },
+    "nessaCloudHooks.list": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudHooksListResult"
+    },
+    "nessaCloudHooks.create": {
+      "params": "NessaCloudHookCreateParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudHookCreateResult"
+    },
+    "nessaCloudHooks.revoke": {
+      "params": "NessaCloudHookRevokeParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudHooksListResult"
+    },
+    "nessaCloudHooks.quota": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudHooksQuotaResult"
+    },
+    "nessaCloudHooks.deadLetters": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudDeadLettersResult"
+    },
+    "nessaCloudHooks.dismissDeadLetter": {
+      "params": "NessaCloudDismissDeadLetterParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudDeadLettersResult"
     }
   },
   "events": {

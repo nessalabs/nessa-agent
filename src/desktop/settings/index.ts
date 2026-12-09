@@ -80,6 +80,7 @@ export {
   McpServersProvider,
   NativeHooksProvider,
   NessaCloudProvider,
+  NessaCloudWebhooksProvider,
   PermissionRulesProvider,
   TerminalResumeProvider,
   useAutoPickWords,
@@ -132,3 +133,8 @@ export {
   type NessaCloudClient,
   type NessaCloudGateway,
 } from "./adapters/nessa-cloud-gateway"
+export {
+  nessaCloudWebhooksGateway,
+  type NessaCloudWebhooksClient,
+  type NessaCloudWebhooksGateway,
+} from "./adapters/nessa-cloud-webhooks-gateway"

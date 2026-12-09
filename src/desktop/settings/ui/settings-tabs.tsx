@@ -66,6 +66,7 @@ import { VoiceKeyRow } from "./voice-key-row"
 import { IntegrationsTab } from "./integrations-tab"
 import { LinkedDevicesTab } from "./linked-devices-tab"
 import { GatewaysTab } from "./gateways-tab"
+import { WebhooksTab } from "./webhooks-tab"
 import { DecisionSettingsRows } from "./decision-settings-rows"
 import { TerminalResumeRows } from "./terminal-resume-rows"
 import { NativeHooksRows } from "./native-hooks-rows"
@@ -107,6 +108,7 @@ export const settingsTabPages: Record<SettingsTabId, ComponentType> = {
   integrations: IntegrationsTab,
   devices: LinkedDevicesTab,
   gateways: GatewaysTab,
+  webhooks: WebhooksTab,
   access: AccessTab,
   teams: TeamsTab,
   usage: UsageTab,

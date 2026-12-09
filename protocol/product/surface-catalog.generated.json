@@ -1910,6 +1910,48 @@
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": true
+    },
+    {
+      "name": "nessaCloudHooks.list",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloudHooks.create",
+      "params": "NessaCloudHookCreateParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloudHooks.revoke",
+      "params": "NessaCloudHookRevokeParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "nessaCloudHooks.quota",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloudHooks.deadLetters",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloudHooks.dismissDeadLetter",
+      "params": "NessaCloudDismissDeadLetterParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

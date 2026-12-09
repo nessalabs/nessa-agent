@@ -885,5 +885,11 @@
   "nessaCloud.status": { "readOnly": true, "destructive": false },
   "nessaCloud.signIn": { "readOnly": false, "destructive": false },
   "nessaCloud.cancelSignIn": { "readOnly": false, "destructive": false },
-  "nessaCloud.disconnect": { "readOnly": false, "destructive": true }
+  "nessaCloud.disconnect": { "readOnly": false, "destructive": true },
+  "nessaCloudHooks.list": { "readOnly": true, "destructive": false },
+  "nessaCloudHooks.create": { "readOnly": false, "destructive": false },
+  "nessaCloudHooks.revoke": { "readOnly": false, "destructive": true },
+  "nessaCloudHooks.quota": { "readOnly": true, "destructive": false },
+  "nessaCloudHooks.deadLetters": { "readOnly": true, "destructive": false },
+  "nessaCloudHooks.dismissDeadLetter": { "readOnly": false, "destructive": false }
 }

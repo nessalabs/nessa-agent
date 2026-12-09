@@ -9,7 +9,9 @@ mod vault_store;
 
 pub use audit::DurableNessaCloudAudit;
 pub use callback::{parse_callback_query, parse_get_target, LoopbackCloudCallbacks, CALLBACK_PATH};
-pub use config::{ConfiguredCloudEndpoint, NessaCloudConfig, NessaCloudConfigProblem};
+pub use config::{
+    parse_service_base, ConfiguredCloudEndpoint, NessaCloudConfig, NessaCloudConfigProblem,
+};
 pub use gateway_key::{CloudGatewayIdentity, IdentityKeyProblem};
 pub use token_verifier::Ed25519CloudTokenVerifier;
 pub use vault_store::{NessaCloudVaultAccess, VaultCloudConnectionStore};

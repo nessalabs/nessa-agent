@@ -614,7 +614,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 288,
+          "maxItems": 294,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -19893,6 +19893,359 @@
         }
       },
       "description": "Secret-free Nessa Cloud account status."
+    },
+    "NessaCloudHookProvider": {
+      "type": "string",
+      "enum": ["github", "linear", "stripe", "sentry", "custom"],
+      "description": "Webhook sender preset determining which signature header and payload extractor the gateway applies locally."
+    },
+    "NessaCloudHooksStreamState": {
+      "type": "string",
+      "enum": ["idle", "connecting", "live", "reconnecting"],
+      "description": "Current lifecycle state of the gateway's outbound encrypted webhook inbox WebSocket stream."
+    },
+    "NessaCloudDeadLetterReason": {
+      "type": "string",
+      "enum": [
+        "unknown_hook",
+        "unknown_key",
+        "decryption_failed",
+        "invalid_envelope",
+        "missing_signature",
+        "duplicate_signature",
+        "invalid_signature",
+        "stale_timestamp",
+        "budget_exceeded",
+        "unauthorized_creator",
+        "conversation_unavailable"
+      ],
+      "description": "Why an encrypted incoming webhook delivery was rejected locally without starting a conversation turn."
+    },
+    "NessaCloudHooksErrorCode": {
+      "type": "string",
+      "enum": [
+        "vault_locked",
+        "nessa_cloud_not_configured",
+        "nessa_cloud_not_connected",
+        "nessa_cloud_token_expired",
+        "invalid_request",
+        "hook_limit_reached",
+        "hook_not_found",
+        "dead_letter_not_found",
+        "conversation_not_found",
+        "conversation_forbidden",
+        "nessa_cloud_quota_exceeded",
+        "nessa_cloud_upstream_unavailable",
+        "nessa_cloud_storage_unavailable",
+        "nessa_cloud_audit_unavailable"
+      ],
+      "description": "Typed Nessa Cloud encrypted webhook management refusals. No code or diagnostic contains secret values."
+    },
+    "NessaCloudHookSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hookId",
+        "label",
+        "provider",
+        "conversationId",
+        "url",
+        "createdAt",
+        "deliveredCount"
+      ],
+      "properties": {
+        "hookId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Opaque Nessa Cloud webhook identifier (whk_...)."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 80,
+          "description": "Human-readable webhook label shown in Settings."
+        },
+        "provider": {
+          "$ref": "#/$defs/NessaCloudHookProvider",
+          "description": "Provider signature verifier and payload extractor preset bound to this hook."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Target Nessa conversation receiving verified turns from this webhook."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Public HTTPS webhook ingest endpoint URL on the Nessa Cloud inbox cell."
+        },
+        "createdAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Unix timestamp in seconds when this webhook was registered."
+        },
+        "lastDeliveredAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Unix timestamp in seconds when this webhook last admitted a verified conversation turn."
+        },
+        "deliveredCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total count of verified turns admitted into the target conversation by this webhook."
+        }
+      },
+      "description": "Secret-free summary of a registered encrypted incoming webhook."
+    },
+    "NessaCloudHooksListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "streamState", "hooks"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["locked", "disconnected", "connected"],
+          "description": "Locked when the vault is locked, disconnected when Nessa Cloud is not signed in, or connected."
+        },
+        "streamState": {
+          "$ref": "#/$defs/NessaCloudHooksStreamState",
+          "description": "Lifecycle state of the gateway's outbound encrypted webhook inbox stream."
+        },
+        "hooks": {
+          "type": "array",
+          "maxItems": 100,
+          "x-whole": "crates/nessa-gateway/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_HOOKS",
+          "items": { "$ref": "#/$defs/NessaCloudHookSummary" },
+          "description": "All encrypted incoming webhooks stored on this gateway."
+        }
+      },
+      "description": "Current Nessa Cloud webhook connection, stream state, and registered hooks."
+    },
+    "NessaCloudHookCreateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "provider", "conversationId"],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 80,
+          "description": "Human-readable name for the new webhook."
+        },
+        "provider": {
+          "$ref": "#/$defs/NessaCloudHookProvider",
+          "description": "Provider signature verification and payload formatting preset."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Existing writable conversation that will receive verified webhook turns."
+        }
+      },
+      "description": "Register a new HPKE encrypted incoming webhook bound to a target conversation."
+    },
+    "NessaCloudHookCreateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hook", "signingSecret", "signatureHeader"],
+      "properties": {
+        "hook": {
+          "$ref": "#/$defs/NessaCloudHookSummary",
+          "description": "Secret-free summary of the newly created webhook."
+        },
+        "signingSecret": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "One-time 32-byte hex HMAC signing secret to paste into the external webhook sender. Never returned again."
+        },
+        "signatureHeader": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Required HTTP signature header name enforced at the inbox edge and verified locally."
+        }
+      },
+      "description": "Newly created encrypted incoming webhook and its one-time HMAC signing secret."
+    },
+    "NessaCloudHookRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hookId"],
+      "properties": {
+        "hookId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Identifier of the webhook to revoke remotely and delete locally."
+        }
+      },
+      "description": "Revoke an encrypted incoming webhook."
+    },
+    "NessaCloudHooksQuotaResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tier",
+        "dailyIngestUsed",
+        "dailyIngestLimit",
+        "dailyEgressUsedBytes",
+        "dailyEgressLimitBytes",
+        "queuedEvents",
+        "queuedEventsLimit",
+        "queuedBytes",
+        "queuedBytesLimit"
+      ],
+      "properties": {
+        "tier": {
+          "$ref": "#/$defs/NessaCloudTier",
+          "description": "Active Nessa Cloud plan tier governing account-wide webhook limits."
+        },
+        "dailyIngestUsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Webhook events accepted today across the signed-in Nessa Cloud account."
+        },
+        "dailyIngestLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Maximum webhook events accepted per UTC day for this account tier."
+        },
+        "dailyEgressUsedBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Sealed bytes delivered today across the signed-in Nessa Cloud account."
+        },
+        "dailyEgressLimitBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Maximum sealed bytes delivered per UTC day for this account tier."
+        },
+        "queuedEvents": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unacknowledged sealed events currently queued in the remote inbox."
+        },
+        "queuedEventsLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Maximum queued events retained while gateways are offline."
+        },
+        "queuedBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unacknowledged sealed ciphertext bytes currently queued in the remote inbox."
+        },
+        "queuedBytesLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Maximum queued ciphertext bytes retained while gateways are offline."
+        }
+      },
+      "description": "Account-wide encrypted webhook inbox usage and tier limits."
+    },
+    "NessaCloudDeadLetter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "hookId", "seq", "receivedAt", "reason"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Local dead-letter record identifier."
+        },
+        "hookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Webhook identifier carried on the rejected delivery."
+        },
+        "hookLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 80,
+          "description": "Saved webhook label when the hook matched a local registration."
+        },
+        "provider": {
+          "$ref": "#/$defs/NessaCloudHookProvider",
+          "description": "Saved provider preset when the hook matched a local registration."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Inbox delivery sequence number acknowledged after dead-lettering."
+        },
+        "receivedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix timestamp in seconds authenticated in the HPKE AAD when the inbox received the event."
+        },
+        "reason": {
+          "$ref": "#/$defs/NessaCloudDeadLetterReason",
+          "description": "Typed local rejection reason."
+        }
+      },
+      "description": "Secret-free summary of a rejected incoming webhook delivery."
+    },
+    "NessaCloudDeadLettersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 64,
+          "x-whole": "crates/nessa-gateway/src/nessa_cloud/webhooks/domain/limits.rs#MAX_CLOUD_DEAD_LETTERS",
+          "items": { "$ref": "#/$defs/NessaCloudDeadLetter" },
+          "description": "Bounded ring of recent rejected incoming webhook deliveries."
+        }
+      },
+      "description": "Recent rejected incoming webhook deliveries recorded in the local dead-letter ring."
+    },
+    "NessaCloudDismissDeadLetterParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Dead-letter entry identifier to remove from the local ring."
+        }
+      },
+      "description": "Dismiss one local webhook dead-letter entry."
     }
   }
 }

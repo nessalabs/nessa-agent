@@ -1209,6 +1209,8 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
     let member_task = tokio::spawn(run_authenticated(socket, member_state, member_session));
     let denied = ask(&mut peer, "m1", "nessaCloud.status", json!({})).await;
     assert_eq!(denied["error"]["code"], "forbidden");
+    let denied_hooks = ask(&mut peer, "m2", "nessaCloudHooks.list", json!({})).await;
+    assert_eq!(denied_hooks["error"]["code"], "forbidden");
     drop(peer);
     let _ = member_task.await;
 }

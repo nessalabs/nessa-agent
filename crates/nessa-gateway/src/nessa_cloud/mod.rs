@@ -9,7 +9,12 @@
 pub mod application;
 pub mod domain;
 pub mod infrastructure;
+pub mod webhooks;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/enrollment.rs"]
 mod enrollment_tests;
+
+#[cfg(test)]
+#[path = "../../tests/nessa_cloud/webhooks.rs"]
+mod webhooks_tests;

@@ -1,0 +1,328 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  NessaCloudDeadLetterReason,
+  NessaCloudHookProvider,
+  NessaCloudHooksError,
+  NessaCloudHooksStreamState,
+  NessaCloudTier,
+  NessaRpcError,
+  type NessaCloudHookSummary,
+} from "@nessa/client"
+import { ClipboardProvider } from "../../../conversation"
+import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
+import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
+import { NessaCloudProvider, NessaCloudWebhooksProvider } from "./settings-wiring"
+import { WebhooksTab } from "./webhooks-tab"
+
+const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+const cloudDisconnected: NessaCloudGateway = {
+  pollMs: 2000,
+  read: async () => ({ state: "disconnected" }),
+  signIn: async (provider) => ({
+    state: "disconnected",
+    signIn: {
+      state: "waiting",
+      url: `https://cloud.nessalabs.ai/desktop/enroll?state=test&provider=${provider ?? "google"}`,
+      ...(provider ? { provider } : {}),
+    },
+  }),
+  cancelSignIn: async () => ({ state: "disconnected" }),
+  disconnect: async () => ({ state: "disconnected" }),
+  open: () => {},
+}
+
+describe("WebhooksTab", () => {
+  it("offers Nessa Cloud sign-in dialog when disconnected", async () => {
+    const webhooksGateway: NessaCloudWebhooksGateway = {
+      list: async () => ({
+        state: "disconnected",
+        streamState: NessaCloudHooksStreamState.Idle,
+        hooks: [],
+      }),
+      create: vi.fn(),
+      revoke: vi.fn(),
+      quota: vi.fn(),
+      deadLetters: vi.fn(async () => ({ items: [] })),
+      dismissDeadLetter: vi.fn(async () => ({ items: [] })),
+    }
+
+    await act(async () =>
+      root.render(
+        <ClipboardProvider write={async () => {}}>
+          <NessaCloudProvider gateway={cloudDisconnected}>
+            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+              <WebhooksTab />
+            </NessaCloudWebhooksProvider>
+          </NessaCloudProvider>
+        </ClipboardProvider>,
+      ),
+    )
+
+    expect(host.textContent).toContain("Nessa Cloud sign-in required")
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-webhooks="sign-in"]')?.click()
+    })
+    expect(document.querySelector('[data-nessa-cloud="dialog"]')).not.toBeNull()
+  })
+
+  it("[NCHOOK-003|test|webhooks-settings-tab-creates-and-revokes-hook] creates a webhook, copies its one-time signing secret and URL, dismisses a dead-letter entry, and revokes the webhook", async () => {
+    const copied: string[] = []
+    let hooks: NessaCloudHookSummary[] = []
+    let deadLetters = [
+      {
+        id: "dl_9",
+        hookId: "whk_existing",
+        hookLabel: "Old hook",
+        provider: NessaCloudHookProvider.Github,
+        seq: 9,
+        receivedAt: 1_750_000_000,
+        reason: NessaCloudDeadLetterReason.InvalidSignature,
+      },
+    ]
+
+    const webhooksGateway: NessaCloudWebhooksGateway = {
+      list: vi.fn(async () => ({
+        state: "connected" as const,
+        streamState:
+          hooks.length > 0
+            ? NessaCloudHooksStreamState.Live
+            : NessaCloudHooksStreamState.Idle,
+        hooks,
+      })),
+      create: vi.fn(async (params) => {
+        const summary: NessaCloudHookSummary = {
+          hookId: "whk_created_1",
+          label: params.label,
+          provider: params.provider,
+          conversationId: params.conversationId,
+          url: "https://eu1.hooks.nessalabs.ai/hooks/whk_created_1",
+          createdAt: 1_750_000_100,
+          deliveredCount: 0,
+        }
+        hooks = [summary]
+        return {
+          hook: summary,
+          signingSecret: "f".repeat(64),
+          signatureHeader: "x-hub-signature-256",
+        }
+      }),
+      revoke: vi.fn(async (hookId) => {
+        hooks = hooks.filter((h) => h.hookId !== hookId)
+        return {
+          state: "connected" as const,
+          streamState: NessaCloudHooksStreamState.Idle,
+          hooks,
+        }
+      }),
+      quota: vi.fn(async () => ({
+        tier: NessaCloudTier.Free,
+        dailyIngestUsed: 3,
+        dailyIngestLimit: 1000,
+        dailyEgressUsedBytes: 512,
+        dailyEgressLimitBytes: 52_428_800,
+        queuedEvents: 0,
+        queuedEventsLimit: 250,
+        queuedBytes: 0,
+        queuedBytesLimit: 10_485_760,
+      })),
+      deadLetters: vi.fn(async () => ({ items: deadLetters })),
+      dismissDeadLetter: vi.fn(async (id) => {
+        deadLetters = deadLetters.filter((item) => item.id !== id)
+        return { items: deadLetters }
+      }),
+    }
+
+    await act(async () =>
+      root.render(
+        <ClipboardProvider
+          write={async (text) => {
+            copied.push(text)
+          }}
+        >
+          <NessaCloudProvider gateway={cloudDisconnected}>
+            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+              <WebhooksTab />
+            </NessaCloudWebhooksProvider>
+          </NessaCloudProvider>
+        </ClipboardProvider>,
+      ),
+    )
+
+    expect(host.textContent).toContain("Free plan · 3 / 1,000 events today")
+    expect(host.textContent).toContain("Old hook · #9")
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-webhooks="dismiss-dl_9"]')?.click()
+    })
+    expect(host.textContent).not.toContain("Old hook · #9")
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-webhooks="open-create"]')?.click()
+    })
+
+    const labelInput = document.querySelector<HTMLInputElement>(
+      '[data-webhooks="label-input"]',
+    )
+    const convInput = document.querySelector<HTMLInputElement>(
+      '[data-webhooks="conversation-input"]',
+    )
+    if (!labelInput || !convInput) {
+      throw new Error("expected webhook create inputs")
+    }
+
+    const setNativeValue = (el: HTMLInputElement, val: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set
+      setter?.call(el, val)
+      el.dispatchEvent(new Event("input", { bubbles: true }))
+    }
+
+    await act(async () => {
+      setNativeValue(labelInput, "Repo alerts")
+      setNativeValue(convInput, CONVERSATION_ID)
+    })
+
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-webhooks="submit-create"]')
+        ?.click()
+    })
+
+    expect(document.querySelector('[data-webhooks="created-secret"]')?.textContent).toBe(
+      "f".repeat(64),
+    )
+
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-webhooks="copy-created-secret"]')
+        ?.click()
+    })
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-webhooks="copy-created-url"]')
+        ?.click()
+    })
+    expect(copied).toEqual([
+      "f".repeat(64),
+      "https://eu1.hooks.nessalabs.ai/hooks/whk_created_1",
+    ])
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-webhooks="done"]')?.click()
+    })
+
+    expect(host.textContent).toContain("Repo alerts")
+
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    const more = document.querySelector<HTMLButtonElement>(
+      '[data-webhooks="more-whk_created_1"]',
+    )
+    await act(async () => more?.focus())
+    await act(async () => {
+      more?.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+      )
+    })
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>('[data-webhooks="revoke-whk_created_1"]')
+        ?.click()
+    })
+    expect(host.textContent).not.toContain("Repo alerts")
+  })
+
+  it("shows typed refusal copy inside create dialog on quota refusal", async () => {
+    const webhooksGateway: NessaCloudWebhooksGateway = {
+      list: async () => ({
+        state: "connected",
+        streamState: NessaCloudHooksStreamState.Idle,
+        hooks: [],
+      }),
+      create: async () => {
+        throw new NessaCloudHooksError(
+          new NessaRpcError("nessa_cloud_quota_exceeded", "limit"),
+        )
+      },
+      revoke: vi.fn(),
+      quota: async () => ({
+        tier: NessaCloudTier.Free,
+        dailyIngestUsed: 0,
+        dailyIngestLimit: 1000,
+        dailyEgressUsedBytes: 0,
+        dailyEgressLimitBytes: 52_428_800,
+        queuedEvents: 0,
+        queuedEventsLimit: 250,
+        queuedBytes: 0,
+        queuedBytesLimit: 10_485_760,
+      }),
+      deadLetters: async () => ({ items: [] }),
+      dismissDeadLetter: vi.fn(),
+    }
+
+    await act(async () =>
+      root.render(
+        <ClipboardProvider write={async () => {}}>
+          <NessaCloudProvider gateway={cloudDisconnected}>
+            <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+              <WebhooksTab />
+            </NessaCloudWebhooksProvider>
+          </NessaCloudProvider>
+        </ClipboardProvider>,
+      ),
+    )
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-webhooks="open-create"]')?.click()
+    })
+
+    const labelInput = document.querySelector<HTMLInputElement>(
+      '[data-webhooks="label-input"]',
+    )
+    const convInput = document.querySelector<HTMLInputElement>(
+      '[data-webhooks="conversation-input"]',
+    )
+    if (!labelInput || !convInput) {
+      throw new Error("expected webhook create inputs")
+    }
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    )?.set
+    await act(async () => {
+      setter?.call(labelInput, "Quota test")
+      labelInput.dispatchEvent(new Event("input", { bubbles: true }))
+      setter?.call(convInput, CONVERSATION_ID)
+      convInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-webhooks="submit-create"]')
+        ?.click()
+    })
+
+    expect(
+      document.querySelector('[data-webhooks="dialog-error"]')?.textContent,
+    ).toContain("plan tier")
+  })
+})

@@ -2944,19 +2944,26 @@ and shared bounds are `protocol/defaults/github-relays.json` and
 [The runbook](../packages/github-webhooks/README.md) and
 [ADR 1117](adr/todo/1117-github-relay.md) describe limits and operations.
 
-The optional `crates/nessa-gateway/src/nessa_cloud` context owns user sign-in and
-gateway enrollment with Nessa Cloud ([contract](design/nessa-cloud.md)): domain
-account, key, tier and provider values; `application/connections.rs` loopback
-enrollment state machine and generation-fenced vault admission; and
-infrastructure adapters for the dedicated `<namespace>/nessa-cloud/gateway-key`
-Ed25519 identity, offline `hooksAdmissionToken` verification against
-`protocol/defaults/nessa-cloud.json`, vault entry `nessa-cloud.account`,
-ephemeral `/nessa-cloud/callback` listener, and durable private audit records
-under `<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs`
-serves `nessaCloud.*` wire routes without exposing tokens;
-`nessa-server/src/composition/nessa_cloud.rs` composes the service; and
-`src/desktop/settings/{model,adapters,ui}/nessa-cloud*` renders the native
-provider sign-in modal launching in the external system browser.
+The optional `crates/nessa-gateway/src/nessa_cloud` context owns user sign-in,
+gateway enrollment, and HPKE encrypted incoming webhooks with Nessa Cloud
+([contract](design/nessa-cloud.md)): domain account, key, tier, sign-in provider,
+and webhook (`webhooks/domain`) values; `application/connections.rs` loopback
+enrollment state machine and `webhooks/application` hook lifecycle + supervised
+inbox stream; and infrastructure adapters for the dedicated
+`<namespace>/nessa-cloud/gateway-key` Ed25519 identity, offline
+`hooksAdmissionToken` verification against `protocol/defaults/nessa-cloud.json`,
+vault entries `nessa-cloud.account`, `nessa-cloud.inbox-keys` (`N-1` X25519 HPKE
+keys), and `nessa-cloud.webhooks`, RFC 9180 HPKE (`DHKEM(X25519, HKDF-SHA256)` +
+`HKDF-SHA256` + `ChaCha20Poly1305`) + PADME + bounded `zstd` envelope opening,
+constant-time provider signature verification and `<= 16 KiB` extraction,
+`ResumeSession` + `EventBinding::admit` turn delivery, ephemeral
+`/nessa-cloud/callback` listener, and durable private audit records under
+`<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs` and
+`product/nessa_cloud_hooks.rs` serve `nessaCloud.*` and `nessaCloudHooks.*` wire
+routes without exposing stored tokens or keys;
+`nessa-server/src/composition/nessa_cloud.rs` composes both services; and
+`src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
+and `Settings › Connections › Webhooks`.
 
 ## Reusable local vault
 

@@ -124,6 +124,7 @@ describe("the settings catalogue", () => {
       "accounts",
       "devices",
       "gateways",
+      "webhooks",
     ])
     expect(tabsOf("teams").map((tab) => tab.id)).toEqual(["teams", "usage"])
     expect(tabsOf("privacy").map((tab) => tab.id)).toEqual(["access", "native-hooks"])

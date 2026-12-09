@@ -568,7 +568,14 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
-    let nessa_cloud = super::nessa_cloud::compose(namespace, vault.vault.clone());
+    let nessa_cloud = super::nessa_cloud::compose(
+        namespace,
+        vault.vault.clone(),
+        audience.clone(),
+        Resource::new(organization.clone(), gateway.clone()),
+        store.clone(),
+        policy.clone(),
+    );
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     // A leftover plaintext sign-in is removed before agents start, whether or
@@ -930,8 +937,13 @@ pub(super) async fn product_state(
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }
+    let nessa_cloud_hooks_admitter = nessa_cloud
+        .as_ref()
+        .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
     if let Some(nessa_cloud) = nessa_cloud {
-        product = product.with_nessa_cloud(nessa_cloud.connections);
+        product = product
+            .with_nessa_cloud(nessa_cloud.connections)
+            .with_nessa_cloud_hooks(nessa_cloud.webhooks);
     }
     product = product.with_remote_gateways(remote_gateways);
     if let Some(apps) = apps {
@@ -1112,8 +1124,13 @@ pub(super) async fn product_state(
         }
         record_reader = Some(reader.clone());
         catalogue_reader = Some(catalogue.clone());
+        let shared_service = Arc::new(service);
+        if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
+            admitter.set_conversations(shared_service.clone());
+            let _ = hooks.list_hooks().await;
+        }
         product = product
-            .with_conversations(Arc::new(service))
+            .with_conversations(shared_service)
             .with_permission_rules(permission_memory)
             .with_passive_read(receivers, metadata, share_grants, access_policy)
             .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(

@@ -246,6 +246,31 @@ export const screens = [
     ],
   },
   {
+    name: "settings-webhooks",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/webhooks-tab.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+      "src/desktop/settings/ui/settings-wiring.tsx",
+    ],
+  },
+  {
+    name: "settings-webhook-create",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-webhooks="open-create"]').click()
+      await page.locator('[data-webhooks="create-dialog"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/webhook-create-dialog.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,

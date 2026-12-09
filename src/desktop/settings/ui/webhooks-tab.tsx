@@ -1,0 +1,476 @@
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import { ReactReduxContext } from "react-redux"
+import {
+  NessaCloudHooksError,
+  type NessaCloudDeadLetter,
+  type NessaCloudHookCreateParams,
+  type NessaCloudHookCreateResult,
+  type NessaCloudHookSummary,
+  type NessaCloudHooksListResult,
+  type NessaCloudHooksQuotaResult,
+} from "@nessa/client"
+import { useClipboardWrite } from "../../../conversation"
+import { useVaultSettled, useVaultUnlock } from "../../../vault"
+import type { DesktopStore } from "../../store"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../workspace"
+import { IconButton } from "../../ui/icon-button"
+import { DesktopIcon } from "../../ui/icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+  MenuSeparator,
+} from "../../ui/menu"
+import {
+  deadLetterReasonText,
+  formatQuotaSummary,
+  nessaCloudHooksErrorText,
+  webhookProviderLabel,
+  webhookStreamLabel,
+  type NessaCloudWebhooksGateway,
+} from "../adapters/nessa-cloud-webhooks-gateway"
+import { useNessaCloudConnection } from "./nessa-cloud-row"
+import { NessaCloudSignInDialog } from "./nessa-cloud-sign-in-dialog"
+import { Group, ItemRow, RowAction } from "./settings-controls"
+import { NessaCloudWebhooksContext } from "./settings-wiring"
+import {
+  WebhookCreateDialog,
+  type WebhookConversationChoice,
+} from "./webhook-create-dialog"
+import "./webhooks-tab.css"
+
+type WorkspaceSessions = ReturnType<DesktopStore["getState"]>["workspace"]["sessions"]
+const emptySessions: WorkspaceSessions = {}
+const noopUnsubscribe = () => () => {}
+
+function useOptionalLocalConversations(): readonly WebhookConversationChoice[] {
+  const store = (useContext(ReactReduxContext)?.store as DesktopStore | undefined) ?? null
+  const sessions = useSyncExternalStore(store ? store.subscribe : noopUnsubscribe, () =>
+    store ? store.getState().workspace.sessions : emptySessions,
+  )
+  return useMemo(() => {
+    const items: WebhookConversationChoice[] = []
+    for (const [qualifiedId, session] of Object.entries(sessions)) {
+      const { gatewayId, rawId } = parseQualifiedId(qualifiedId)
+      if (gatewayId !== LOCAL_GATEWAY_ID) continue
+      const title = session.title.trim() || `Conversation ${rawId.slice(0, 8)}`
+      items.push({ id: rawId, title })
+    }
+    return items
+  }, [sessions])
+}
+
+export function WebhooksTab() {
+  const gateway = useContext(NessaCloudWebhooksContext)
+  const writeClipboard = useClipboardWrite()
+  const ensure = useVaultUnlock()
+  const settled = useVaultSettled()
+  const conversations = useOptionalLocalConversations()
+
+  const reads = useRef(0)
+  const actions = useRef(0)
+  const acting = useRef(false)
+  const reading = useRef(false)
+  const mounted = useRef(true)
+  const prevGatewayRef = useRef(gateway)
+  const activeGatewayRef = useRef(gateway)
+  activeGatewayRef.current = gateway
+  const refreshRef = useRef<() => void>(() => undefined)
+
+  const [listResult, setListResult] = useState<NessaCloudHooksListResult>()
+  const [quota, setQuota] = useState<NessaCloudHooksQuotaResult>()
+  const [deadLetters, setDeadLetters] = useState<readonly NessaCloudDeadLetter[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [dialogError, setDialogError] = useState("")
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createdResult, setCreatedResult] = useState<NessaCloudHookCreateResult>()
+  const [copiedHookId, setCopiedHookId] = useState("")
+
+  const cloud = useNessaCloudConnection()
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (prevGatewayRef.current === gateway) return
+    prevGatewayRef.current = gateway
+    actions.current += 1
+    acting.current = false
+    reading.current = false
+    setBusy(false)
+    setListResult(undefined)
+    setQuota(undefined)
+    setDeadLetters([])
+    setError("")
+    setDialogError("")
+    setCreateOpen(false)
+    setCreatedResult(undefined)
+    setCopiedHookId("")
+  }, [gateway])
+
+  useEffect(() => {
+    if (!gateway) {
+      refreshRef.current = () => undefined
+      return
+    }
+    let current = true
+    refreshRef.current = () => {
+      if (acting.current || reading.current) return
+      reading.current = true
+      const revision = ++reads.current
+      void gateway
+        .list()
+        .then(async (listed) => {
+          if (!current || revision !== reads.current) return
+          if (listed.state !== "connected") {
+            reading.current = false
+            setListResult(listed)
+            setQuota(undefined)
+            setDeadLetters([])
+            return
+          }
+          const [nextQuota, nextDeadLetters] = await Promise.all([
+            gateway.quota().catch(() => undefined),
+            gateway.deadLetters().catch(() => ({ items: [] })),
+          ])
+          if (!current || revision !== reads.current) return
+          reading.current = false
+          setListResult(listed)
+          setQuota(nextQuota)
+          setDeadLetters(nextDeadLetters.items)
+        })
+        .catch(() => {
+          if (!current || revision !== reads.current) return
+          reading.current = false
+          setError("Encrypted webhook status could not be read.")
+        })
+    }
+    reads.current += 1
+    reading.current = false
+    refreshRef.current()
+    return () => {
+      current = false
+      reading.current = false
+      refreshRef.current = () => undefined
+    }
+  }, [gateway, settled])
+
+  useEffect(() => {
+    if (cloud.status?.state === "connected" && listResult?.state !== "connected") {
+      reads.current += 1
+      reading.current = false
+      refreshRef.current()
+    }
+  }, [cloud.status?.state, listResult?.state])
+
+  if (!gateway) {
+    return (
+      <div className="settings-empty" data-webhooks="offline">
+        <DesktopIcon name="connections" />
+        <p>Connect to a gateway to manage encrypted incoming webhooks.</p>
+      </div>
+    )
+  }
+
+  const act = async (
+    work: (active: NessaCloudWebhooksGateway) => Promise<void>,
+    fallback: string,
+    targetError: "page" | "dialog" = "page",
+  ) => {
+    const startedGateway = gateway
+    if (!startedGateway || acting.current) return
+    const actionId = ++actions.current
+    acting.current = true
+    reading.current = false
+    reads.current += 1
+    setBusy(true)
+    setError("")
+    if (targetError === "dialog") setDialogError("")
+    try {
+      if (!(await ensure())) return
+      if (
+        !mounted.current ||
+        activeGatewayRef.current !== startedGateway ||
+        actionId !== actions.current
+      ) {
+        return
+      }
+      await work(startedGateway)
+    } catch (cause) {
+      if (
+        !mounted.current ||
+        activeGatewayRef.current !== startedGateway ||
+        actionId !== actions.current
+      ) {
+        return
+      }
+      const refusal = cause instanceof NessaCloudHooksError ? cause.refusal : undefined
+      const text = nessaCloudHooksErrorText(refusal, fallback)
+      if (targetError === "dialog") setDialogError(text)
+      else setError(text)
+    } finally {
+      if (actionId === actions.current) {
+        acting.current = false
+        if (mounted.current && activeGatewayRef.current === startedGateway) {
+          setBusy(false)
+        }
+      }
+    }
+  }
+
+  const copyText = async (value: string) => {
+    if (writeClipboard) {
+      await writeClipboard(value)
+    } else if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+    }
+  }
+
+  const copyHookUrl = async (hook: NessaCloudHookSummary) => {
+    await copyText(hook.url)
+    if (mounted.current) {
+      setCopiedHookId(hook.hookId)
+    }
+  }
+
+  const openCreateDialog = async () => {
+    const startedGateway = gateway
+    if (!startedGateway || acting.current) return
+    setDialogError("")
+    setCreatedResult(undefined)
+    if (!(await ensure())) return
+    if (mounted.current && activeGatewayRef.current === startedGateway) {
+      setCreateOpen(true)
+    }
+  }
+
+  const handleCreate = (params: NessaCloudHookCreateParams) =>
+    act(
+      async (active) => {
+        const created = await active.create(params)
+        if (!mounted.current || activeGatewayRef.current !== active) return
+        setCreatedResult(created)
+        const [listed, nextQuota] = await Promise.all([
+          active.list(),
+          active.quota().catch(() => undefined),
+        ])
+        if (!mounted.current || activeGatewayRef.current !== active) return
+        setListResult(listed)
+        if (nextQuota) setQuota(nextQuota)
+      },
+      "Could not register encrypted webhook. Try again.",
+      "dialog",
+    )
+
+  const handleRevoke = (hookId: string) =>
+    act(async (active) => {
+      const listed = await active.revoke(hookId)
+      if (!mounted.current || activeGatewayRef.current !== active) return
+      setListResult(listed)
+    }, "Could not revoke webhook. Try again.")
+
+  const handleDismissDeadLetter = (id: string) =>
+    act(async (active) => {
+      const next = await active.dismissDeadLetter(id)
+      if (!mounted.current || activeGatewayRef.current !== active) return
+      setDeadLetters(next.items)
+    }, "Could not dismiss rejected delivery.")
+
+  const state = listResult?.state
+  const conversationName = (conversationId: string) => {
+    const found = conversations.find((item) => item.id === conversationId)
+    return found ? found.title : `Conversation ${conversationId.slice(0, 8)}`
+  }
+
+  return (
+    <div data-setting="webhooks" data-webhooks={state ?? "loading"}>
+      {state === "locked" ? (
+        <Group
+          title="Encrypted webhooks"
+          note={error || "Unlock Nessa to view or create incoming webhooks."}
+          leading
+        >
+          <ItemRow
+            label="Nessa is locked"
+            detail="Webhook keys and signing secrets stay encrypted in your local vault."
+            control={
+              <RowAction
+                disabled={busy}
+                data-webhooks="unlock"
+                onClick={() =>
+                  void ensure().then((ok) => {
+                    if (ok && mounted.current) refreshRef.current()
+                  })
+                }
+              >
+                Unlock
+              </RowAction>
+            }
+          />
+        </Group>
+      ) : state === "disconnected" ? (
+        <>
+          <Group
+            title="Encrypted webhooks"
+            note={
+              error ||
+              "Nessa remains usable locally without Nessa Cloud. Sign in for free to receive external webhook events without opening inbound ports."
+            }
+            leading
+          >
+            <ItemRow
+              label="Nessa Cloud sign-in required"
+              detail="Events are sealed with HPKE to your gateway's X25519 key before queuing."
+              control={
+                <RowAction
+                  disabled={cloud.busy}
+                  data-webhooks="sign-in"
+                  onClick={() => void cloud.openDialog()}
+                >
+                  Sign in…
+                </RowAction>
+              }
+            />
+          </Group>
+          <NessaCloudSignInDialog
+            open={cloud.dialogOpen}
+            status={cloud.status}
+            busy={cloud.busy}
+            error={cloud.error}
+            onOpenChange={(open) => {
+              if (!open) cloud.closeDialog()
+            }}
+            onChooseProvider={cloud.signIn}
+            onReopenBrowser={cloud.reopen}
+            onCancelSignIn={cloud.cancelSignIn}
+          />
+        </>
+      ) : (
+        <>
+          <Group
+            title="Encrypted webhooks"
+            note={
+              error ||
+              (quota
+                ? `${formatQuotaSummary(quota)} · ${webhookStreamLabel(listResult?.streamState ?? "idle")}`
+                : listResult
+                  ? webhookStreamLabel(listResult.streamState)
+                  : undefined)
+            }
+            leading
+          >
+            <ItemRow
+              label="Incoming webhook endpoints"
+              detail="Sealed with RFC 9180 HPKE at the edge; HMAC signatures are verified locally on your gateway."
+              control={
+                <RowAction
+                  disabled={busy || listResult === undefined}
+                  data-webhooks="open-create"
+                  onClick={() => void openCreateDialog()}
+                >
+                  Create webhook…
+                </RowAction>
+              }
+            />
+            {listResult?.hooks.map((hook) => (
+              <ItemRow
+                key={hook.hookId}
+                data-webhook-row={hook.hookId}
+                label={hook.label}
+                detail={`${webhookProviderLabel(hook.provider)} → ${conversationName(hook.conversationId)} · ${hook.deliveredCount} delivered`}
+                control={
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton
+                        icon="moreHorizontal"
+                        label={`More for ${hook.label}`}
+                        size="sm"
+                        disabled={busy}
+                        data-webhooks={`more-${hook.hookId}`}
+                      />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" data-webhooks-menu={hook.hookId}>
+                      <MenuItem
+                        disabled={busy}
+                        data-webhooks={`copy-${hook.hookId}`}
+                        onSelect={() => void copyHookUrl(hook)}
+                      >
+                        <DesktopIcon name="copy" />
+                        {copiedHookId === hook.hookId ? "Copied URL" : "Copy URL"}
+                      </MenuItem>
+                      <MenuSeparator />
+                      <MenuItem
+                        variant="destructive"
+                        disabled={busy}
+                        data-webhooks={`revoke-${hook.hookId}`}
+                        onSelect={() => void handleRevoke(hook.hookId)}
+                      >
+                        <DesktopIcon name="delete" />
+                        Revoke
+                      </MenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                }
+              />
+            ))}
+          </Group>
+
+          {deadLetters.length > 0 ? (
+            <Group
+              title="Rejected deliveries"
+              note="Deliveries rejected during local verification are acknowledged so they cannot block valid events."
+            >
+              {deadLetters.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  data-dead-letter-row={item.id}
+                  label={`${item.hookLabel ?? item.hookId} · #${item.seq}`}
+                  detail={deadLetterReasonText(item.reason)}
+                  control={
+                    <RowAction
+                      disabled={busy}
+                      data-webhooks={`dismiss-${item.id}`}
+                      onClick={() => void handleDismissDeadLetter(item.id)}
+                    >
+                      Dismiss
+                    </RowAction>
+                  }
+                />
+              ))}
+            </Group>
+          ) : null}
+
+          <WebhookCreateDialog
+            open={createOpen}
+            conversations={conversations}
+            busy={busy}
+            error={dialogError}
+            created={createdResult}
+            onOpenChange={(open) => {
+              setCreateOpen(open)
+              if (!open) {
+                setCreatedResult(undefined)
+                setDialogError("")
+              }
+            }}
+            onCreate={handleCreate}
+            onCopy={copyText}
+          />
+        </>
+      )}
+    </div>
+  )
+}

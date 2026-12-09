@@ -4,6 +4,7 @@ use tokio::sync::oneshot;
 use crate::nessa_cloud::domain::{
     CloudAccount, ConnectEnd, GatewayPublicKey, SignInProvider, VerifiedCloudConnection,
 };
+use crate::nessa_cloud::webhooks::domain::{DeadLetterReason, HookProvider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreError {
@@ -126,6 +127,40 @@ pub enum CloudAuditEvent {
     },
     Disconnected,
     DisconnectFailed,
+    HookCreateRequested {
+        provider: HookProvider,
+        conversation_id: String,
+    },
+    HookCreated {
+        hook_id: String,
+        provider: HookProvider,
+        conversation_id: String,
+    },
+    HookCreateFailed {
+        provider: HookProvider,
+        conversation_id: String,
+        cause: &'static str,
+    },
+    HookRevokeRequested {
+        hook_id: String,
+    },
+    HookRevoked {
+        hook_id: String,
+    },
+    HookRevokeFailed {
+        hook_id: String,
+        cause: &'static str,
+    },
+    HookDeliveryAdmitted {
+        hook_id: String,
+        seq: u64,
+        execution_id: String,
+    },
+    HookDeliveryDeadLettered {
+        hook_id: String,
+        seq: u64,
+        reason: DeadLetterReason,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,4 +173,8 @@ pub struct CloudAuditRecord {
 #[async_trait]
 pub trait CloudAudit: Send + Sync {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable>;
+}
+
+pub trait CloudConnectionWatcher: Send + Sync {
+    fn connection_changed(&self);
 }

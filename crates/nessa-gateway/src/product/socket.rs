@@ -3149,6 +3149,14 @@ async fn dispatch_authorized(
         | ProductMethod::NessaCloudDisconnect => {
             super::nessa_cloud::dispatch(state, session, frame).await
         }
+        ProductMethod::NessaCloudHooksList
+        | ProductMethod::NessaCloudHooksCreate
+        | ProductMethod::NessaCloudHooksRevoke
+        | ProductMethod::NessaCloudHooksQuota
+        | ProductMethod::NessaCloudHooksDeadLetters
+        | ProductMethod::NessaCloudHooksDismissDeadLetter => {
+            super::nessa_cloud_hooks::dispatch(state, session, frame).await
+        }
         ProductMethod::PairingSetLinking => {
             super::pairing::set_linking(state, session, frame).await
         }
