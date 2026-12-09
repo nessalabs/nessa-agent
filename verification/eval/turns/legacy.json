@@ -1,7 +1,6 @@
 {
   "area": "turns",
   "stress": [
-    "accessRequest",
     "accountLaunch",
     "agentPlan",
     "ask",
@@ -11,7 +10,6 @@
     "close",
     "drift",
     "failedControl",
-    "large",
     "long",
     "mockAgents",
     "model",
@@ -20,21 +18,13 @@
     "permission",
     "provenance",
     "providerConversation",
-    "question",
-    "raise",
     "refused-access",
     "reply",
     "restart",
-    "retryRow",
-    "retrySpent",
-    "reviews",
     "signIn",
-    "steer",
     "style",
     "switch",
     "unsigned",
-    "usageLimit",
-    "waitingRow",
     "watch"
   ],
   "stressArgs": {

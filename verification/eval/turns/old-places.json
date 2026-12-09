@@ -141,20 +141,6 @@
     "replacement": "deleted with approval-deadline fixture state; re-home assertion as eval/turns story or eval core self-test"
   },
   {
-    "path": "verification/desktop/scripts/lib/raise-evidence.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "helper in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/raise-evidence.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "deleted with lib/raise-evidence.mjs (eval/turns self-test if logic survives)"
-  },
-  {
     "path": "verification/desktop/scripts/lib/stress-access-refusals.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
@@ -233,13 +219,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/accessRequest.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/accountLaunch.mjs",
     "kind": "step",
     "area": "turns",
@@ -303,13 +282,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/large.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/long.mjs",
     "kind": "step",
     "area": "turns",
@@ -366,20 +338,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/question.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/raise.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/refused-access.mjs",
     "kind": "step",
     "area": "turns",
@@ -394,27 +352,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/retryRow.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/retrySpent.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/reviews.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/signIn.mjs",
     "kind": "step",
     "area": "turns",
@@ -423,13 +360,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/steer.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",
@@ -451,20 +381,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/unsigned.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/usageLimit.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/waitingRow.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",

@@ -59,9 +59,7 @@ test("every required step appears as often as its number says", () => {
     steps.find((step) => step.kind === "pairedCatalogue").cycles,
     knobs.pairedCatalogues,
   )
-  assert.equal(count("usageLimit"), knobs.usageLimits)
   assert.equal(count("restart"), knobs.restarts)
-  assert.equal(count("large"), knobs.large)
   assert.equal(count("park"), knobs.parks)
   assert.equal(count("close"), knobs.closes)
   assert.equal(count("window"), knobs.windows)
@@ -70,7 +68,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("browserTab"), knobs.browserTabs)
   assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("chatDetails"), knobs.chatDetails)
-  assert.equal(count("waitingRow"), knobs.waitingRows)
   assert.equal(count("onboarding"), knobs.onboardings)
   assert.equal(count("table"), knobs.tables)
   assert.equal(count("trace"), knobs.traces)
@@ -86,12 +83,10 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("swipe"), knobs.swipes)
   assert.equal(count("touchId"), knobs.touchIds)
   assert.equal(count("style"), knobs.styles)
-  assert.equal(count("accessRequest"), knobs.accessRequests)
   assert.equal(count("huddle"), knobs.huddles)
   assert.equal(count("webhook"), knobs.webhooks)
   assert.equal(count("sharedChat"), knobs.sharedChats)
   assert.equal(count("peer"), knobs.peers)
-  assert.equal(count("reviews"), 1)
   assert.equal(count("long"), 1)
   assert.equal(steps.find((step) => step.kind === "long").turns, knobs.long)
   assert.ok(count("switch") >= knobs.switches)
@@ -104,22 +99,15 @@ test("every required step appears as often as its number says", () => {
 
 test("a failure is always followed by a reply, and a switch never picks the mode in force", () => {
   for (let seed = 0; seed < 50; seed += 1) {
-    const steps = plan(
-      knobsFrom({ seed: String(seed), usageLimits: "3", switches: "6" }, {}),
-    )
+    const steps = plan(knobsFrom({ seed: String(seed), signIns: "3", switches: "6" }, {}))
     steps.forEach((step, index) => {
-      if (step.kind === "usageLimit") assert.equal(steps[index + 1]?.kind, "reply")
+      if (step.kind === "signIn") assert.equal(steps[index + 1]?.kind, "reply")
       if (step.kind === "switch") {
         assert.notEqual(step.from, step.to)
-        assert.ok(
-          ["permission", "reviews", "large", "waitingRow", "model", "raise"].includes(
-            steps[index + 1]?.kind,
-          ),
-        )
+        assert.ok(["permission", "model"].includes(steps[index + 1]?.kind))
         assert.equal(steps[index + 1]?.mode, step.to)
       }
-      if (step.kind === "reviews" || step.kind === "large" || step.kind === "model")
-        assert.notEqual(step.mode, "full")
+      if (step.kind === "model") assert.notEqual(step.mode, "full")
     })
   }
 })
@@ -198,13 +186,11 @@ const LEGACY_KNOBS = [
   "watches",
   "switches",
   "modelSwitches",
-  "large",
   "parks",
   "pairedCatalogues",
   "sharedChats",
   "providerConversations",
   "long",
-  "reviews",
 ]
 
 test("the legacy seed preserves the existing non-model work's relative order", () => {
@@ -231,24 +217,24 @@ test("the legacy seed preserves the existing non-model work's relative order", (
   assert.deepEqual(
     original.map((step) => step.kind),
     [
+      "permission",
+      "permission",
+      "permission",
       "long",
-      "switch",
-      "permission",
-      "permission",
-      "large",
+      "reply",
       "restart",
       "switch",
       "permission",
-      "park",
-      "reply",
+      "permission",
+      "switch",
+      "permission",
       "switch",
       "permission",
       "watch",
       "reply",
       "permission",
       "permission",
-      "permission",
-      "reviews",
+      "park",
       "restore",
     ],
   )
@@ -328,21 +314,6 @@ test("selected Ask-only qualification filters that profile's plan without admitt
   )
 })
 
-test("a raise runs from Ask to Full, a switch to Ask first where Full or Auto is in force", () => {
-  for (let seed = 0; seed < 50; seed += 1) {
-    const steps = plan(knobsFrom({ seed: String(seed), raises: "2" }, {}))
-    assert.equal(steps.filter((step) => step.kind === "raise").length, 2)
-    let mode = "ask"
-    for (const step of steps) {
-      if (step.kind === "raise") assert.equal(mode, "ask")
-      if (step.kind === "switch" || step.kind === "raise") {
-        assert.equal(step.from, mode)
-        mode = step.to
-      }
-    }
-  }
-})
-
 test("the CI stress job's timeout grows with the largest shard it runs", async () => {
   const { readFile } = await import("node:fs/promises")
   const { STRESS_SHARDS } = await import("../../../../scripts/ci-plan.mjs")
@@ -373,10 +344,7 @@ test("the CI stress job's timeout grows with the largest shard it runs", async (
 
 test("the shards of a plan run every planned step once, in the plan's order", () => {
   for (const seed of [1, 7, 42]) {
-    const knobs = knobsFrom(
-      { seed: String(seed), switches: "9", raises: "2", usageLimits: "3" },
-      {},
-    )
+    const knobs = knobsFrom({ seed: String(seed), switches: "9", signIns: "3" }, {})
     const whole = plan(knobs)
     for (const count of [1, 2, 4, 7]) {
       const parts = Array.from({ length: count }, (_, n) =>
@@ -400,7 +368,7 @@ test("the shards of a plan run every planned step once, in the plan's order", ()
 
 test("every step of every shard runs at the access mode the whole plan has in force", () => {
   for (let seed = 0; seed < 30; seed += 1) {
-    const knobs = knobsFrom({ seed: String(seed), switches: "9", raises: "2" }, {})
+    const knobs = knobsFrom({ seed: String(seed), switches: "9" }, {})
     const whole = plan(knobs)
     const inForce = new Map()
     let mode = "ask"
@@ -439,7 +407,7 @@ test("every step of every shard runs at the access mode the whole plan has in fo
 })
 
 test("a step that follows another runs in the same shard as it", () => {
-  const knobs = knobsFrom({ usageLimits: "2" }, {})
+  const knobs = knobsFrom({ signIns: "2" }, {})
   const whole = plan(knobs)
   const shards = shardOf(whole, 4)
   whole.forEach((step, n) => {
@@ -485,7 +453,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "github",
     "huddle",
     "inputFiles",
-    "large",
     "launch",
     "linking",
     "long",
@@ -498,8 +465,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "passphrase",
     "projectPlace",
     "restart",
-    "retryRow",
-    "reviews",
     "run",
     "signIn",
     "switch",
@@ -508,9 +473,7 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "trace",
     "tunnel",
     "unsigned",
-    "usageLimit",
     "voice",
-    "waitingRow",
     "watch",
     "webLogin",
     "webhook",

@@ -59,3 +59,29 @@ export async function sendFromDock(
   await dock.getByRole("button", { name: "Send" }).click({ timeout: STEP_MS })
   return seen
 }
+
+export async function seedConversation(
+  client: PersonClient,
+  queue: (turn: unknown) => Promise<void>,
+  agent: string,
+  firstText: string,
+  abort: AbortSignal,
+  approvalMode?: "ask" | "auto" | "full",
+): Promise<{ readonly conversationId: string; readonly firstTurn: TurnMessage }> {
+  const created = await client.conversation.create({
+    agent,
+    ...(approvalMode === undefined ? {} : { approvalMode }),
+  })
+  const conversationId = created.conversationId
+  await queue({ steps: [{ do: "text", chunks: ["Seed reply."] }, { do: "end" }] })
+  await client.conversation.submit(client.conversation.prepare(conversationId, firstText))
+  const settled = await waitForTurn(
+    client,
+    conversationId,
+    new Set(),
+    firstText,
+    abort,
+    `seed turn in ${conversationId} to complete`,
+  )
+  return { conversationId, firstTurn: settled.turn }
+}

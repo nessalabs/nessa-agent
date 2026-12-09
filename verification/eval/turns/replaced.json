@@ -230,6 +230,131 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/reviews.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-002",
+          "scenario": "many-reviews-in-one-turn",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/large.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-002",
+          "scenario": "review-over-16-kb",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/waitingRow.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-005",
+          "scenario": "waiting-row-leaves-when-answered",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/question.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-006",
+          "scenario": "native-question-answered-in-decisions",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/raise.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-003",
+          "scenario": "raise-allows-the-open-review",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/raise-evidence.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-003",
+          "scenario": "raise-allows-the-open-review",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/raise-evidence.test.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-003",
+          "scenario": "raise-allows-the-open-review",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/accessRequest.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-004",
+          "scenario": "approve-raises-the-chat",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/retryRow.mjs",
+      "cases": [
+        {
+          "rule": "TURN-006",
+          "scenario": "retried-once-shown-once",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/retrySpent.mjs",
+      "cases": [
+        {
+          "rule": "TURN-006",
+          "scenario": "spent-retries-stay-failed",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/steer.mjs",
+      "cases": [
+        {
+          "rule": "MIDTURN-002",
+          "scenario": "codex-steers-mid-turn",
+          "tier": "pr"
+        },
+        {
+          "rule": "MIDTURN-002",
+          "scenario": "claude-steers-mid-turn",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/usageLimit.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-007",
+          "scenario": "usage-limit-card-then-next",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
