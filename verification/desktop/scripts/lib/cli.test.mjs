@@ -301,34 +301,8 @@ describe("resultOfThrown", () => {
 })
 
 describe("run-all's sum", () => {
-  it("routes production fixtures to their fixture preview owner", () => {
-    assert.equal(ownsPreview("committed-transcript", "prod"), true)
-    assert.equal(ownsPreview("committed-transcript", "dev"), false)
-    assert.equal(ownsPreview("smoke", "prod"), false)
-    assert.deepEqual(
-      argsForCheck(
-        "committed-transcript",
-        {},
-        {
-          out: "committed.json",
-          page: undefined,
-          sharesPage: false,
-        },
-      ),
-      ["--out", "committed.json", "--mode", "prod"],
-    )
-  })
-  it("keeps explicit production fixture URLs externally owned and perf runs out of functional arguments", () => {
+  it("keeps explicit perf URLs and runs routed only to perf-budget", () => {
     const url = "http://127.0.0.1:9000/desktop.html"
-    for (const check of ["committed-transcript"])
-      assert.deepEqual(
-        argsForCheck(
-          check,
-          { url, runs: "3" },
-          { out: "check.json", page: undefined, sharesPage: false },
-        ),
-        ["--out", "check.json", "--url", url, "--mode", "prod"],
-      )
     assert.deepEqual(
       argsForCheck(
         "perf-budget",
@@ -337,21 +311,11 @@ describe("run-all's sum", () => {
       ),
       ["--out", "perf.json", "--url", url, "--runs", "3"],
     )
-    assert.deepEqual(
-      argsForCheck(
-        "message-sync",
-        { url, runs: "3" },
-        { out: "sync.json", page: undefined, sharesPage: false },
-      ),
-      ["--out", "sync.json", "--mode", "prod"],
-    )
   })
 
   it("preserves the shared functional page mode and existing preview owners", () => {
     for (const mode of ["dev", "prod"]) {
-      assert.equal(ownsPreview("message-sync", mode), true)
       assert.equal(ownsPreview("perf-budget", mode), true)
-      assert.equal(ownsPreview("committed-transcript", mode), mode === "prod")
       assert.equal(ownsPreview("smoke", mode), false)
       assert.deepEqual(
         argsForCheck(
@@ -390,26 +354,6 @@ describe("run-all's sum", () => {
     assert.ok(!scheduled.run.includes("clock-snapshots"))
   })
 
-  it("passes an explicit production URL to committed-transcript", () => {
-    const url = "http://127.0.0.1:9000/desktop.html"
-    assert.deepEqual(
-      argsForCheck(
-        "committed-transcript",
-        { url, runs: undefined },
-        { base: [], out: "check.json", page: undefined, sharesPage: false },
-      ),
-      ["--out", "check.json", "--url", url, "--mode", "prod"],
-    )
-    assert.deepEqual(
-      argsForCheck(
-        "committed-transcript",
-        { url: undefined },
-        { base: [], out: "check.json", page: undefined, sharesPage: false },
-      ),
-      ["--out", "check.json", "--mode", "prod"],
-    )
-  })
-
   it("reads each check's exit code", () => {
     assert.equal(verdictOf(0), "held")
     assert.equal(verdictOf(1), "FAILED")
@@ -431,27 +375,16 @@ describe("run-all's sum", () => {
     assert.equal(overallStatus([DEV_SERVER_ONLY]), 2)
     assert.equal(overallStatus(["FAILED", DEV_SERVER_ONLY]), 1)
     assert.deepEqual(devServerOnlyChecks, [
-      "panel-list-follow",
-      "local-tab-lifetimes",
-      "lease-details",
       "app-review",
-      "published-files",
-      "transcript-notes",
       "transcript-unreadable",
-      "user-attachments",
       "clock-snapshots",
       "mcp-apps",
-      "send-failure",
     ])
     assert.deepEqual(checksUnder("prod", ["smoke", ...devServerOnlyChecks]), {
       run: ["smoke"],
       leftOut: [...devServerOnlyChecks],
     })
     assert.deepEqual(checksUnder("dev", ["smoke", "app-review"]).leftOut, [])
-    assert.deepEqual(checksUnder("prod", ["committed-transcript"]), {
-      run: ["committed-transcript"],
-      leftOut: [],
-    })
   })
 
   it("records a dev-server step as left out only under prod", () => {

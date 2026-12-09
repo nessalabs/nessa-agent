@@ -705,6 +705,96 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/committed-transcript.mjs",
+      "cases": [
+        {
+          "rule": "COMMITTR-001",
+          "scenario": "committed-transcript-turns-order-and-reload-persistence",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/local-tab-lifetimes.mjs",
+      "cases": [
+        {
+          "rule": "TABLIFE-001",
+          "scenario": "local-pane-close-replace-and-identity-isolation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lease-details.mjs",
+      "cases": [
+        {
+          "rule": "LEASEDET-001",
+          "scenario": "chat-details-card-layout-and-non-overflow-across-widths",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/panel-list-follow.mjs",
+      "cases": [
+        {
+          "rule": "PANELLIST-001",
+          "scenario": "external-catalogue-create-archive-unarchive-and-delete-follow",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/message-sync.mjs",
+      "cases": [
+        {
+          "rule": "MSGSYNC-001",
+          "scenario": "live-message-sync-without-extra-subscriptions",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/published-files.mjs",
+      "cases": [
+        {
+          "rule": "PUBFILES-001",
+          "scenario": "published-file-card-column-layout-and-exact-download-save",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/transcript-notes.mjs",
+      "cases": [
+        {
+          "rule": "TRNOTES-001",
+          "scenario": "transcript-long-unbroken-text-wraps-within-column-without-overflow",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/user-attachments.mjs",
+      "cases": [
+        {
+          "rule": "USERATT-001",
+          "scenario": "user-attachments-survive-reload-and-fit-across-widths",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/send-failure.mjs",
+      "cases": [
+        {
+          "rule": "SENDFAIL-001",
+          "scenario": "send-failure-compact-recovery-retry-without-duplication-and-dismiss",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

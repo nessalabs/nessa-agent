@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Runs every desktop check and summarises them. The functional checks share
- * one page (the dev server by default); perf-budget and message-sync each
- * build and preview production themselves, as their budgets require.
+ * one page (the dev server by default); perf-budget builds and previews
+ * production itself, as its budget requires.
  * Takes minutes — run it before
  * handing off UI work, not on every change; while iterating, run the check
  * that covers the change with `--quick` (one engine, layout and size).
@@ -48,8 +48,6 @@ Usage: node verification/desktop/scripts/run-all.mjs [options]
   --skip-perf      Leave out perf-budget (the production build and its runs).
   --runs <n>       Passed to perf-budget.
 
-message-sync builds its own production fixture preview in either mode; its
-retained-app functional check is run separately in dev with the sandbox listener.
 --url / --mode apply to the functional checks; perf-budget always measures a
 production build unless --url is given. A production functional preview is
 still minified, and its inlined application stage is ci
