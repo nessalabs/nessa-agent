@@ -149,23 +149,13 @@ export const DEV_SERVER_ONLY = "not run: dev server only"
  * Functional checks that need a page only the dev server serves. `run-all
  * --mode prod` leaves them out (`checksUnder`) instead of running them.
  */
-export const devServerOnlyChecks = [
-  "app-review",
-  "transcript-unreadable",
-  "clock-snapshots",
-  // The sandbox proxy is provided by the dev server, not vite preview.
-  "mcp-apps",
-]
+export const devServerOnlyChecks = []
 
 /**
  * Steps, inside a check that otherwise runs on a production preview, that
  * need its source modules or app sandbox listener.
  */
-export const devServerOnlySteps = {
-  drag: ["boundary-jitter"],
-  widgets: ["off-missing"],
-  "mcp-apps": ["departures", "departures-back", "chart"],
-}
+export const devServerOnlySteps = {}
 
 /**
  * The checks a run spawns, and the ones a production run leaves out.

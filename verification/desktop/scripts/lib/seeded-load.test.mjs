@@ -34,6 +34,5 @@ it("the page parser accepts that query", async () => {
 
 it("run-all does not run workspace-load", () => {
   const { all } = runAllRegistry()
-  assert.ok(all.includes("perf-budget"))
   assert.equal(all.includes("workspace-load"), false)
 })

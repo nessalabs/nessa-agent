@@ -1440,13 +1440,6 @@
     "replacement": "fixture page in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/app-review.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/attachments-races.mjs",
     "kind": "check",
     "area": "desktop",
@@ -1469,13 +1462,6 @@
   },
   {
     "path": "verification/desktop/scripts/chat-details.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/clock-snapshots.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",
@@ -1599,13 +1585,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with lib/coherence.mjs (eval/desktop self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/compact-glass.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with window chrome; re-home assertion as eval/desktop story or eval core self-test"
   },
   {
     "path": "verification/desktop/scripts/lib/demo-plan.mjs",
@@ -1734,13 +1713,6 @@
     "replacement": "deleted with lib/pane-settlement.mjs (eval/desktop self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/lib/reduced-motion.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "deleted with shape-sampler/drag; re-home assertion as eval/desktop story or eval core self-test"
-  },
-  {
     "path": "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",
@@ -1866,13 +1838,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "deleted with webhook step / gateway-stack; re-home assertion as eval/desktop story or eval core self-test"
-  },
-  {
-    "path": "verification/desktop/scripts/linked-devices.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/linux-linger.mjs",
@@ -2098,13 +2063,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop (voice)"
-  },
-  {
-    "path": "verification/desktop/scripts/transcript-unreadable.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/user-flow-ordering.mjs",

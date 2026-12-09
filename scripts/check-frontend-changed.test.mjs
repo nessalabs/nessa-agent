@@ -10,7 +10,7 @@ const files = [
   "src/new file.test.ts",
   "scripts/pre-push.mjs",
   "packages/github-webhooks/src/worker.ts",
-  "verification/desktop/scripts/smoke.mjs",
+  "verification/desktop/scripts/run-all.mjs",
 ]
 
 test("format and lint receive existing owned files; the related graph also receives deletions", () => {
@@ -32,7 +32,7 @@ test("format and lint receive existing owned files; the related graph also recei
         "./src/new file.test.ts",
         "./scripts/pre-push.mjs",
         "./packages/github-webhooks/src/worker.ts",
-        "./verification/desktop/scripts/smoke.mjs",
+        "./verification/desktop/scripts/run-all.mjs",
       ],
     ],
     [
@@ -41,7 +41,7 @@ test("format and lint receive existing owned files; the related graph also recei
         "./src/new file.ts",
         "./src/new file.test.ts",
         "./packages/github-webhooks/src/worker.ts",
-        "./verification/desktop/scripts/smoke.mjs",
+        "./verification/desktop/scripts/run-all.mjs",
       ],
     ],
     ["vitest", ["./src/desktop/styles.test.ts"]],

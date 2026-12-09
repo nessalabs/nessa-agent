@@ -795,6 +795,116 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/smoke.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/drag.mjs",
+      "cases": [
+        {
+          "rule": "DRAG-001",
+          "scenario": "pane-drag-placement-cancel-swap-and-resize",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/compact-glass.test.mjs",
+      "cases": [
+        {
+          "rule": "DRAG-001",
+          "scenario": "pane-drag-placement-cancel-swap-and-resize",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/reduced-motion.test.mjs",
+      "cases": [
+        {
+          "rule": "DRAG-001",
+          "scenario": "pane-drag-placement-cancel-swap-and-resize",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/linked-devices.mjs",
+      "cases": [
+        {
+          "rule": "LINKED-001",
+          "scenario": "linked-devices-off-toggle-tunnel-refused-pair-and-revoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/widgets.mjs",
+      "cases": [
+        {
+          "rule": "WIDGET-001",
+          "scenario": "widget-card-panel-window-escape-and-focus",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/mcp-apps.mjs",
+      "cases": [
+        {
+          "rule": "MCPHOST-001",
+          "scenario": "mcp-app-sandbox-view-and-origin-isolation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/app-review.mjs",
+      "cases": [
+        {
+          "rule": "APPREV-001",
+          "scenario": "mcp-app-tool-and-message-review-cards",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/clock-snapshots.mjs",
+      "cases": [
+        {
+          "rule": "CLOCK-001",
+          "scenario": "clock-provider-snapshots-and-cleanup",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/transcript-unreadable.mjs",
+      "cases": [
+        {
+          "rule": "UNREADABLE-001",
+          "scenario": "unreadable-records-inline-with-overflow-line",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/perf-budget.mjs",
+      "cases": [
+        {
+          "rule": "PERFBUDGET-001",
+          "scenario": "desktop-interactions-under-throttled-budget",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

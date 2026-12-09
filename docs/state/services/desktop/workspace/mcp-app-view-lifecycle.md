@@ -19,7 +19,7 @@ sources:
   - src/desktop/dependencies.ts
   - src/desktop/main.tsx
   - src/desktop/widgets/app/fixture/fixture-plugin.ts
-  - verification/desktop/scripts/mcp-apps.mjs
+  - verification/eval/desktop/stories/mcp-apps.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/mcp-app-view-lifecycle.tla

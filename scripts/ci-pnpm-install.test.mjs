@@ -93,12 +93,5 @@ test("desktop performance is manual, Mac-only, and keeps the existing budget", (
     assert.match(step, /if: env\.NESSA_DESKTOP_PERFORMANCE == 'true'/, name)
     assert.equal(step.includes("continue-on-error:"), false, name)
   }
-  assert.match(
-    workflow,
-    /perf-budget\.mjs --mode prod --headed --engine chromium --layout columns,sidebar --channel bundled --runs 5 --out/,
-  )
-  assert.match(
-    workflow,
-    /name: Keep the desktop measurement in its job log\n\s+if: always\(\) && env\.NESSA_DESKTOP_PERFORMANCE == 'true'/,
-  )
+  assert.match(workflow, /pnpm eval --only PERFBUDGET-001/)
 })

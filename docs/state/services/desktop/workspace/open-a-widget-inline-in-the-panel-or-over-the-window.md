@@ -24,7 +24,7 @@ sources:
   - "src/desktop/widgets/ui/hosts.test.tsx"
   - "src/desktop/workspace/ui/layouts/widgets.test.tsx"
   - "src/desktop/workspace/model/pane-item.test.ts"
-  - "verification/desktop/scripts/widgets.mjs"
+  - "verification/eval/desktop/stories/widget-hosts.ts"
   - "docs/adr/done/326-widgets.md"
   - "src/desktop/dependencies.ts"
   - "src/desktop/main.tsx"
