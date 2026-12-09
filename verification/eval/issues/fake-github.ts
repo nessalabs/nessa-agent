@@ -1,0 +1,363 @@
+import { createHash, randomBytes } from "node:crypto"
+import { writeFileSync } from "node:fs"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import type { AddressInfo } from "node:net"
+import { join } from "node:path"
+import type { Person, World } from "../src/api.ts"
+import { waitFor } from "../src/index.ts"
+import { asOwner } from "./client.ts"
+
+export const FAKE_REPO = { id: 7001, fullName: "nessalabs/nessa-agent" } as const
+export const FAKE_LOGIN = "eval-octo"
+export const FAKE_AVATAR_URL = "https://avatars.githubusercontent.com/u/**"
+export const FAKE_AVATAR_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAIAAAAn5KxJAAAAP0lEQVR42u3OMQ0AAAwDoEqv9B5TsQQUkD4RUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVHRM4zeYQ8NTLd/AAAAAElFTkSuQmCC",
+  "base64",
+)
+
+const BASE_EPOCH_S = 1_796_000_000
+const HEAD_OPEN = "a".repeat(40)
+const HEAD_MERGED = "b".repeat(40)
+
+type SeedIssue = {
+  number: number
+  title: string
+  body: string
+  state: "open" | "closed"
+  state_reason: "completed" | "not_planned" | null
+  updated_at: string
+  html_url: string
+}
+
+export type FakeGithub = {
+  readonly base: string
+  readonly repository: typeof FAKE_REPO
+  approve(): void
+  finishChecks(): void
+  editIssue(
+    number: number,
+    patch: Partial<Pick<SeedIssue, "title" | "state" | "state_reason">>,
+  ): void
+  appFile(path: string): string
+  close(): Promise<void>
+}
+
+export async function startFakeGithub(): Promise<FakeGithub> {
+  const clientId = "Iv23.evalfake01"
+  const slug = "nessa-eval-fake"
+  const token = `ghu_${randomBytes(18).toString("hex")}`
+  let latestCode: string | null = null
+  const codes = new Map<string, { approved: boolean; taken: boolean }>()
+  let checksDone = false
+  let clock = BASE_EPOCH_S
+  const iso = (seconds: number) =>
+    new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
+  const stamp = () => iso((clock += 1))
+  const issues = new Map<number, SeedIssue>([
+    [
+      1,
+      {
+        number: 1,
+        title: "Apply app ownership and grants",
+        body: "See nessalabs/nessa-agent#1519 for context.",
+        state: "open",
+        state_reason: null,
+        updated_at: stamp(),
+        html_url: `https://github.com/${FAKE_REPO.fullName}/issues/1`,
+      },
+    ],
+    [
+      2,
+      {
+        number: 2,
+        title: "Declare two gateways the same person",
+        body: "Merged work.",
+        state: "closed",
+        state_reason: "completed",
+        updated_at: stamp(),
+        html_url: `https://github.com/${FAKE_REPO.fullName}/issues/2`,
+      },
+    ],
+  ])
+  const repoObj = {
+    id: FAKE_REPO.id,
+    full_name: FAKE_REPO.fullName,
+    private: false,
+    archived: false,
+  }
+
+  const sendJson = (
+    req: IncomingMessage,
+    res: ServerResponse,
+    status: number,
+    body: unknown,
+  ) => {
+    const text = JSON.stringify(body)
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      date: new Date(clock * 1000).toUTCString(),
+      "x-ratelimit-limit": "5000",
+      "x-ratelimit-remaining": "4999",
+      "x-ratelimit-reset": String(clock + 3600),
+    }
+    if (status === 200 && req.method === "GET") {
+      const etag = `"${createHash("sha256").update(text).digest("hex").slice(0, 32)}"`
+      headers.etag = etag
+      if (req.headers["if-none-match"] === etag) {
+        res.writeHead(304, headers)
+        res.end()
+        return
+      }
+    }
+    res.writeHead(status, headers)
+    res.end(text)
+  }
+
+  const authed = (req: IncomingMessage) => req.headers.authorization === `Bearer ${token}`
+
+  let base = ""
+  const server = createServer((req, res) => {
+    let body = ""
+    req.on("data", (chunk: Buffer) => {
+      body += chunk.toString("utf8")
+    })
+    req.on("end", () => {
+      const form = new URLSearchParams(body)
+      const url = new URL(req.url ?? "/", "http://fake")
+      if (req.method === "POST" && url.pathname === "/login/device/code") {
+        const deviceCode = randomBytes(12).toString("hex")
+        codes.set(deviceCode, { approved: false, taken: false })
+        latestCode = deviceCode
+        return sendJson(req, res, 200, {
+          device_code: deviceCode,
+          user_code: "EVAL-1234",
+          verification_uri: `${base}/login/device`,
+          expires_in: 900,
+          interval: 1,
+        })
+      }
+      if (req.method === "POST" && url.pathname === "/login/oauth/access_token") {
+        const entry = codes.get(form.get("device_code") ?? "")
+        if (!entry || entry.taken)
+          return sendJson(req, res, 200, { error: "incorrect_device_code" })
+        if (!entry.approved)
+          return sendJson(req, res, 200, { error: "authorization_pending" })
+        entry.taken = true
+        return sendJson(req, res, 200, {
+          access_token: token,
+          token_type: "bearer",
+          scope: "",
+        })
+      }
+      if (!authed(req)) return sendJson(req, res, 401, { message: "Bad credentials" })
+      if (req.method === "GET" && url.pathname === "/user")
+        return sendJson(req, res, 200, { id: 4242, login: FAKE_LOGIN })
+      if (req.method === "GET" && url.pathname === "/user/installations")
+        return sendJson(req, res, 200, {
+          total_count: 1,
+          installations: [{ id: 77, app_slug: slug, suspended_at: null }],
+        })
+      if (req.method === "GET" && url.pathname === "/user/installations/77/repositories")
+        return sendJson(req, res, 200, { total_count: 1, repositories: [repoObj] })
+      if (
+        req.method === "GET" &&
+        (url.pathname === `/repos/${FAKE_REPO.fullName}` ||
+          url.pathname === `/repositories/${FAKE_REPO.id}`)
+      )
+        return sendJson(req, res, 200, repoObj)
+      if (
+        req.method === "GET" &&
+        url.pathname === `/repositories/${FAKE_REPO.id}/issues`
+      ) {
+        const since = url.searchParams.get("since")
+        const list = [...issues.values()]
+          .filter((each) => !since || each.updated_at >= since)
+          .sort((a, b) => a.number - b.number)
+        return sendJson(req, res, 200, list)
+      }
+      const byIdIssue = new RegExp(`^/repositories/${FAKE_REPO.id}/issues/(\\d+)$`).exec(
+        url.pathname,
+      )
+      if (req.method === "GET" && byIdIssue) {
+        const found = issues.get(Number(byIdIssue[1]))
+        return found
+          ? sendJson(req, res, 200, found)
+          : sendJson(req, res, 404, { message: "Not Found" })
+      }
+      const prefix = `/repos/${FAKE_REPO.fullName}/`
+      if (req.method === "GET" && url.pathname.startsWith(prefix)) {
+        const rest = url.pathname.slice(prefix.length)
+        const one = /^issues\/(\d+)$/.exec(rest)
+        if (one && issues.has(Number(one[1])))
+          return sendJson(req, res, 200, issues.get(Number(one[1])))
+        if (rest === "issues/1/timeline")
+          return sendJson(req, res, 200, [
+            {
+              event: "cross-referenced",
+              source: {
+                issue: {
+                  number: 3,
+                  pull_request: {},
+                  repository: { full_name: FAKE_REPO.fullName },
+                },
+              },
+            },
+            {
+              event: "cross-referenced",
+              source: {
+                issue: {
+                  number: 4,
+                  pull_request: {},
+                  repository: { full_name: FAKE_REPO.fullName },
+                },
+              },
+            },
+          ])
+        if (rest === "issues/2/timeline")
+          return sendJson(req, res, 200, [
+            {
+              event: "cross-referenced",
+              source: {
+                issue: {
+                  number: 4,
+                  pull_request: {},
+                  repository: { full_name: FAKE_REPO.fullName },
+                },
+              },
+            },
+          ])
+        if (/^issues\/\d+\/timeline$/.test(rest)) return sendJson(req, res, 200, [])
+        if (rest === "pulls/3")
+          return sendJson(req, res, 200, {
+            state: "open",
+            draft: false,
+            title: "Fix the export menu on Safari",
+            commits: 2,
+            base: { ref: "main" },
+            head: { sha: HEAD_OPEN },
+            mergeable: true,
+            merged: false,
+            merged_at: null,
+          })
+        if (rest === "pulls/3/reviews")
+          return sendJson(req, res, 200, [
+            { user: { login: "eval-reviewer" }, state: "APPROVED" },
+          ])
+        if (rest === "pulls/4")
+          return sendJson(req, res, 200, {
+            state: "closed",
+            draft: false,
+            title: "Merge the gateway identity change",
+            commits: 1,
+            base: { ref: "main" },
+            head: { sha: HEAD_MERGED },
+            mergeable: null,
+            merged: true,
+            merged_at: "2026-11-28T12:00:00Z",
+            merged_by: { login: "Claude" },
+          })
+        if (rest === "pulls/4/reviews")
+          return sendJson(req, res, 200, [
+            { user: { login: "eval-reviewer" }, state: "APPROVED" },
+          ])
+        if (rest === `commits/${HEAD_OPEN}/status`)
+          return sendJson(req, res, 200, {
+            state: "success",
+            total_count: 1,
+            statuses: [
+              {
+                context: "ci/legacy",
+                state: "success",
+                created_at: "2026-11-30T10:00:00Z",
+                updated_at: "2026-11-30T10:01:05Z",
+              },
+            ],
+          })
+        if (rest === `commits/${HEAD_OPEN}/check-runs`)
+          return sendJson(req, res, 200, {
+            total_count: 2,
+            check_runs: [
+              {
+                name: "Unit tests",
+                status: "completed",
+                conclusion: "success",
+                started_at: "2026-11-30T10:00:00Z",
+                completed_at: "2026-11-30T10:06:12Z",
+              },
+              checksDone
+                ? {
+                    name: "Desktop stress",
+                    status: "completed",
+                    conclusion: "success",
+                    started_at: "2026-11-30T10:00:00Z",
+                    completed_at: "2026-11-30T10:09:41Z",
+                  }
+                : { name: "Desktop stress", status: "in_progress", conclusion: null },
+            ],
+          })
+      }
+      sendJson(req, res, 404, { message: "Not Found" })
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  server.unref()
+  const { port } = server.address() as AddressInfo
+  base = `http://127.0.0.1:${port}`
+  return {
+    base,
+    repository: FAKE_REPO,
+    approve() {
+      if (latestCode === null) throw new Error("no device code has been issued")
+      const entry = codes.get(latestCode)
+      if (entry) entry.approved = true
+    },
+    finishChecks() {
+      checksDone = true
+    },
+    editIssue(number, patch) {
+      const issue = issues.get(number)
+      if (!issue) throw new Error(`no fake GitHub issue #${number}`)
+      Object.assign(issue, patch, { updated_at: stamp() })
+    },
+    appFile(path) {
+      writeFileSync(path, JSON.stringify({ clientId, slug, webUrl: base, apiUrl: base }))
+      return path
+    },
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  }
+}
+
+export async function withFakeGithub<T>(
+  world: World,
+  people: Readonly<Record<string, Person>>,
+  abort: AbortSignal,
+  use: (github: FakeGithub) => Promise<T>,
+): Promise<T> {
+  const github = await startFakeGithub()
+  try {
+    const appPath = github.appFile(join(world.server.directory, "github-app.json"))
+    await world.server.restart({ env: { NESSA_GITHUB_APP: appPath } })
+    await asOwner(people, async (client) => {
+      const vault = await client.vault.status()
+      if (vault.state === "locked") {
+        await client.vault.unlock("eval-vault-passphrase")
+      } else if (vault.state === "unconfigured") {
+        await client.vault.setup("eval-vault-passphrase")
+      }
+      await client.github.connect()
+      await waitFor(
+        async () => {
+          const status = await client.github.status()
+          if (status.state === "connecting") github.approve()
+          return status
+        },
+        (status) => status.state === "connected",
+        abort,
+        "gateway GitHub sign-in to connect",
+      )
+    })
+    return await use(github)
+  } finally {
+    await github.close()
+  }
+}

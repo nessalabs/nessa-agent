@@ -65,6 +65,466 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/issue.mjs",
+      "cases": [
+        {
+          "rule": "ISSUE-004",
+          "scenario": "refused-open-leaves-no-thread",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-001",
+          "scenario": "new-lead-runs-its-brief-once",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-001",
+          "scenario": "lead-thread-is-named-after-the-issue",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-001",
+          "scenario": "handed-thread-gets-its-brief",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-002",
+          "scenario": "lead-writes-show-on-the-issue",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-002",
+          "scenario": "largest-update-is-answered-as-taken",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-003",
+          "scenario": "old-lead-late-write-is-refused",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-003",
+          "scenario": "new-lead-finds-the-issue",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/issueAnswer.mjs",
+      "cases": [
+        {
+          "rule": "IDEC-002",
+          "scenario": "decided-question-reads-decided-with-its-label",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-003",
+          "scenario": "small-question-is-answered-in-place",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-004",
+          "scenario": "pick-shows-in-both-places",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-004",
+          "scenario": "racing-sends-answer-once",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/issueDelivery.mjs",
+      "cases": [
+        {
+          "rule": "ILEAD-004",
+          "scenario": "comment-reaches-the-lead-once",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-004",
+          "scenario": "hand-off-moves-untaken-comments",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-004",
+          "scenario": "comment-with-no-lead-stays-in-the-timeline",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-005",
+          "scenario": "comment-before-a-kill-reaches-the-lead-once",
+          "tier": "nightly"
+        },
+        {
+          "rule": "ILEAD-005",
+          "scenario": "brief-before-a-kill-runs-once",
+          "tier": "nightly"
+        },
+        {
+          "rule": "ILEAD-006",
+          "scenario": "deleted-lead-frees-the-issue",
+          "tier": "pr"
+        },
+        {
+          "rule": "IDEC-001",
+          "scenario": "question-on-an-issue-is-a-decision",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/issueSidebar.mjs",
+      "cases": [
+        {
+          "rule": "IBOARD-001",
+          "scenario": "issues-layout-opens-on-tasks",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-002",
+          "scenario": "page-back-returns-to-the-list",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-007",
+          "scenario": "new-task-is-counted-in-the-sidebar",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-001",
+          "scenario": "click-brings-back-the-last-front-tab",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/needsYou.mjs",
+      "cases": [
+        {
+          "rule": "IDEC-004",
+          "scenario": "answered-ask-is-offered-nowhere",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-005",
+          "scenario": "opens-on-the-ask-with-its-place",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-005",
+          "scenario": "open-issue-shows-the-issue-page",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-005",
+          "scenario": "answer-moves-to-the-next-waiting-ask",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/projectChats.mjs",
+      "cases": [
+        {
+          "rule": "PROJ-007",
+          "scenario": "click-peeks-at-a-live-chat",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-007",
+          "scenario": "open-takes-the-chats-tab-place",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-007",
+          "scenario": "cmd-click-opens-behind-chats",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-008",
+          "scenario": "chats-are-grouped-under-a-plain-heading",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-008",
+          "scenario": "name-sort-orders-earlier",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/projectTabs.mjs",
+      "cases": [
+        {
+          "rule": "PROJ-001",
+          "scenario": "click-brings-back-the-last-front-tab",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-001",
+          "scenario": "double-click-puts-the-caret-in-the-lead",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-002",
+          "scenario": "new-tab-choice-takes-its-place",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-002",
+          "scenario": "open-kind-is-brought-forward",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-002",
+          "scenario": "typed-address-becomes-a-browser-tab",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-003",
+          "scenario": "cmd-click-opens-a-task-behind",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-003",
+          "scenario": "back-shows-the-tasks-list",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-003",
+          "scenario": "cmd-n-opens-new-task",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-004",
+          "scenario": "close-hands-the-front-to-the-neighbour",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-004",
+          "scenario": "held-close-key-closes-one-tab",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-004",
+          "scenario": "address-key-selects-the-browser-address",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-005",
+          "scenario": "close-keeps-the-next-close-under-the-pointer",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-006",
+          "scenario": "background-tab-shows-its-card",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-006",
+          "scenario": "front-tab-shows-no-card",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-006",
+          "scenario": "playing-tab-shows-a-speaker",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/turnProgress.mjs",
+      "cases": [
+        {
+          "rule": "ILEAD-007",
+          "scenario": "lead-run-time-counts-up",
+          "tier": "full"
+        },
+        {
+          "rule": "ILEAD-007",
+          "scenario": "helper-shows-its-plan-progress",
+          "tier": "full"
+        },
+        {
+          "rule": "ILEAD-007",
+          "scenario": "stopped-turns-show-no-run-time",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/issue-decisions.mjs",
+      "cases": [
+        {
+          "rule": "IDEC-002",
+          "scenario": "decided-question-reads-decided-with-its-label",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-003",
+          "scenario": "small-question-is-answered-in-place",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-003",
+          "scenario": "large-question-opens-needs-you",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-003",
+          "scenario": "own-words-answer-keeps-the-unsent-comment",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-004",
+          "scenario": "pick-shows-in-both-places",
+          "tier": "full"
+        },
+        {
+          "rule": "IDEC-004",
+          "scenario": "answered-ask-is-offered-nowhere",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/issues-board.mjs",
+      "cases": [
+        {
+          "rule": "IBOARD-001",
+          "scenario": "issues-layout-opens-on-tasks",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-002",
+          "scenario": "list-groups-issues-by-status",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-002",
+          "scenario": "board-columns-hold-their-cards",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-002",
+          "scenario": "page-back-returns-to-the-list",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-003",
+          "scenario": "new-task-shows-its-number-and-lead",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-004",
+          "scenario": "moved-card-settles-in-its-column",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-005",
+          "scenario": "escape-closes-the-peek-to-the-list",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-006",
+          "scenario": "long-closed-child-is-listed-not-on-the-board",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-006",
+          "scenario": "sub-issue-row-opens-its-page",
+          "tier": "full"
+        },
+        {
+          "rule": "IBOARD-008",
+          "scenario": "issues-view-shows-no-right-panel",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-001",
+          "scenario": "click-brings-back-the-last-front-tab",
+          "tier": "full"
+        },
+        {
+          "rule": "PROJ-002",
+          "scenario": "new-tab-choice-takes-its-place",
+          "tier": "full"
+        },
+        {
+          "rule": "IGH-001",
+          "scenario": "github-project-refuses-a-top-level-issue",
+          "tier": "full"
+        },
+        {
+          "rule": "IGH-003",
+          "scenario": "switch-to-github-shows-synced",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/issues-github.mjs",
+      "cases": [
+        {
+          "rule": "IGH-004",
+          "scenario": "chip-opens-the-sheet-of-linked-work",
+          "tier": "full"
+        },
+        {
+          "rule": "IGH-004",
+          "scenario": "merged-pull-request-shows-who-merged-it",
+          "tier": "full"
+        },
+        {
+          "rule": "IGH-004",
+          "scenario": "comment-reference-links-to-github",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/scenarios/stress/issues.mjs",
+      "cases": [
+        {
+          "rule": "ILEAD-003",
+          "scenario": "new-lead-finds-the-issue",
+          "tier": "pr"
+        },
+        {
+          "rule": "ILEAD-004",
+          "scenario": "hand-off-moves-untaken-comments",
+          "tier": "pr"
+        },
+        {
+          "rule": "IDEC-001",
+          "scenario": "question-on-an-issue-is-a-decision",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-project-chats.mjs",
+      "cases": [
+        {
+          "rule": "PROJ-007",
+          "scenario": "open-takes-the-chats-tab-place",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-project-chats.test.mjs",
+      "cases": [
+        {
+          "rule": "PROJ-007",
+          "scenario": "open-takes-the-chats-tab-place",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }
