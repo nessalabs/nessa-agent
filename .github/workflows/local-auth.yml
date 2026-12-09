@@ -516,7 +516,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$STRESS_EVIDENCE/chaos"
-          pnpm test:e2e:chaos -- --out "$STRESS_EVIDENCE/chaos" 2>&1 | tee "$STRESS_EVIDENCE/chaos/chaos.log"
+          pnpm test:e2e:chaos --out "$STRESS_EVIDENCE/chaos" 2>&1 | tee "$STRESS_EVIDENCE/chaos/chaos.log"
         timeout-minutes: 20
       - name: Keep the evidence of a failed run
         if: failure()

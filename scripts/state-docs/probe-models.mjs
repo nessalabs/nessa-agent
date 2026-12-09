@@ -233,7 +233,21 @@ const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"
 
 export function defaultConcurrency(parallelism = availableParallelism()) {
-  return Math.max(1, Math.min(4, parallelism))
+  return Math.max(1, Math.min(2, parallelism))
+}
+
+export function isTransientTlcFailure(run) {
+  if (run?.state !== "failed") return false
+  const message = typeof run.message === "string" ? run.message : ""
+  return message.includes("exit code 150") || message.includes("*** Abort messages:")
+}
+
+export async function runWithTransientRetry(check, signal) {
+  const first = await check(signal)
+  if (!signal.aborted && isTransientTlcFailure(first)) {
+    return check(signal)
+  }
+  return first
 }
 
 export function parseProbeArgs(argv, fallbackJobs = defaultConcurrency()) {
@@ -424,7 +438,10 @@ async function main() {
         jobs,
         baselineAbort.signal,
         async ([id, input]) => {
-          const run = await service.checkText(input, baselineAbort.signal)
+          const run = await runWithTransientRetry(
+            (sig) => service.checkText(input, sig),
+            baselineAbort.signal,
+          )
           if (run.state === "passed") {
             process.stderr.write(`baseline ${id}: passed\n`)
           } else {
@@ -463,7 +480,10 @@ async function main() {
         if (spec === input.spec) {
           throw new Error("The probe did not change its expected source guard")
         }
-        const run = await service.checkText({ ...input, spec }, abort.signal)
+        const run = await runWithTransientRetry(
+          (sig) => service.checkText({ ...input, spec }, sig),
+          abort.signal,
+        )
         const broke = run.result?.broke.map((item) => item.rule) ?? []
         const ok =
           run.state === "broke" &&

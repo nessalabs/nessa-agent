@@ -5,9 +5,11 @@ import { fileURLToPath } from "node:url"
 
 import {
   defaultConcurrency,
+  isTransientTlcFailure,
   parseProbeArgs,
   pickBaselineFailure,
   runBounded,
+  runWithTransientRetry,
 } from "./probe-models.mjs"
 
 const script = fileURLToPath(new URL("./probe-models.mjs", import.meta.url))
@@ -42,12 +44,68 @@ test("probe command fails clearly on bare Node when its renderer is absent", () 
   }
 })
 
-test("defaultConcurrency caps parallelism at 4 and floors at 1", () => {
+test("defaultConcurrency caps parallelism at 2 and floors at 1", () => {
   assert.equal(defaultConcurrency(1), 1)
   assert.equal(defaultConcurrency(2), 2)
-  assert.equal(defaultConcurrency(4), 4)
-  assert.equal(defaultConcurrency(16), 4)
+  assert.equal(defaultConcurrency(4), 2)
+  assert.equal(defaultConcurrency(16), 2)
   assert.equal(defaultConcurrency(0), 1)
+})
+
+test("isTransientTlcFailure matches only failed runs with TLC exit code 150 or abort messages", () => {
+  assert.equal(
+    isTransientTlcFailure({
+      state: "failed",
+      message: "TLC exited with exit code 150: Module-Table lookup failure",
+    }),
+    true,
+  )
+  assert.equal(
+    isTransientTlcFailure({
+      state: "failed",
+      message: "*** Abort messages: 1",
+    }),
+    true,
+  )
+  assert.equal(isTransientTlcFailure({ state: "failed", message: "syntax error" }), false)
+  assert.equal(isTransientTlcFailure({ state: "broke", message: "exit code 150" }), false)
+  assert.equal(isTransientTlcFailure({ state: "passed" }), false)
+})
+
+test("runWithTransientRetry retries once on transient TLC failure and stops on abort or second failure", async () => {
+  let attempts = 0
+  const recovered = await runWithTransientRetry(async () => {
+    attempts += 1
+    return attempts === 1
+      ? { state: "failed", message: "exit code 150" }
+      : { state: "broke", result: { broke: [{ rule: "R1" }], unchecked: [] } }
+  }, new AbortController().signal)
+  assert.equal(attempts, 2)
+  assert.equal(recovered.state, "broke")
+
+  let capped = 0
+  const failedTwice = await runWithTransientRetry(async () => {
+    capped += 1
+    return { state: "failed", message: "*** Abort messages: 1" }
+  }, new AbortController().signal)
+  assert.equal(capped, 2)
+  assert.equal(failedTwice.state, "failed")
+
+  let nonTransient = 0
+  await runWithTransientRetry(async () => {
+    nonTransient += 1
+    return { state: "failed", message: "config error" }
+  }, new AbortController().signal)
+  assert.equal(nonTransient, 1)
+
+  const abort = new AbortController()
+  let abortedAttempts = 0
+  await runWithTransientRetry(async () => {
+    abortedAttempts += 1
+    abort.abort()
+    return { state: "failed", message: "exit code 150" }
+  }, abort.signal)
+  assert.equal(abortedAttempts, 1)
 })
 
 test("parseProbeArgs accepts --jobs overrides alongside existing flags", () => {

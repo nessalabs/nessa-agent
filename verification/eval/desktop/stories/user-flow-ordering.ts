@@ -15,7 +15,7 @@ export default story(
   },
   async ({ people, agents, abort }) => {
     const window = await people.owner.window("chromium", { host: "desktop" })
-    const client = await people.owner.client()
+    const client = await people.owner.app()
     const { page } = window
 
     const chatA = randomUUID()

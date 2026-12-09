@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { closeSettings, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openFilePicker, sendAndExpectReply } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
@@ -198,13 +198,7 @@ export default story(
       abort,
       "Experimental tab to list Subagents",
     )
-    await page.keyboard.press("Escape")
-    await waitFor(
-      () => page.locator(SETTINGS).count(),
-      (count) => count === 0,
-      abort,
-      "Settings to close on Escape",
-    )
+    await closeSettings(page, abort)
 
     const entry = page.locator(OVERVIEW_ENTRY)
     assert.equal(await entry.count(), 1)

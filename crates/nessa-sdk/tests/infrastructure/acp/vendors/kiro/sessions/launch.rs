@@ -47,21 +47,23 @@ fn spec_kirosi_003_none() {
 
 #[test]
 fn data_folder_is_kiros_folder_under_the_home() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home").join("person");
+    let data = root.path().join("data").join("person");
     let environment = BTreeMap::from([
-        (OsString::from("HOME"), OsString::from("/home/person")),
-        (
-            OsString::from("XDG_DATA_HOME"),
-            OsString::from("/data/person"),
-        ),
+        (OsString::from("HOME"), home.as_os_str().to_owned()),
+        (OsString::from("XDG_DATA_HOME"), data.as_os_str().to_owned()),
     ]);
     let folder = data_folder(&environment).unwrap();
     if cfg!(target_os = "macos") {
         assert_eq!(
             folder,
-            PathBuf::from("/home/person/Library/Application Support/kiro-cli")
+            home.join("Library")
+                .join("Application Support")
+                .join("kiro-cli")
         );
     } else {
-        assert_eq!(folder, PathBuf::from("/data/person/kiro-cli"));
+        assert_eq!(folder, data.join("kiro-cli"));
     }
 }
 
@@ -74,15 +76,24 @@ fn data_folder_needs_an_absolute_home() {
 
 #[test]
 fn spec_kirosi_001_login_environment() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home").join("person");
+    let data = root.path().join("data");
     let environment = BTreeMap::from([
-        (OsString::from("HOME"), OsString::from("/home/person")),
-        (OsString::from("XDG_DATA_HOME"), OsString::from("/data")),
+        (OsString::from("HOME"), home.as_os_str().to_owned()),
+        (OsString::from("XDG_DATA_HOME"), data.as_os_str().to_owned()),
         (
             OsString::from("KIRO_DATA_DIR"),
-            OsString::from("/elsewhere"),
+            root.path().join("elsewhere").into_os_string(),
         ),
-        (OsString::from("KIRO_HOME"), OsString::from("/state")),
-        (OsString::from("PATH"), OsString::from("/bin")),
+        (
+            OsString::from("KIRO_HOME"),
+            root.path().join("state").into_os_string(),
+        ),
+        (
+            OsString::from("PATH"),
+            root.path().join("bin").into_os_string(),
+        ),
     ]);
     let asked = login_environment(&environment);
     assert_eq!(
