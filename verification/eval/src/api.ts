@@ -63,6 +63,7 @@ export type GatewayEndpoint = {
   readonly directory: string
   readonly namespace: string
   readonly appTokenFile: string
+  readonly replicas?: Readonly<Record<string, string>>
 }
 
 export type ClientGateway = GatewayEndpoint & {
@@ -88,6 +89,12 @@ export type ProcessContext = {
     args: readonly string[],
     env: Readonly<Record<string, string>>,
   ): RunResult
+  runUntil(
+    command: string,
+    args: readonly string[],
+    env: Readonly<Record<string, string>>,
+    abort: AbortSignal,
+  ): Promise<RunResult>
 }
 
 export type ChildProcessHandle = {
@@ -134,8 +141,11 @@ export type PreparedHarness = {
   readonly gateway: GatewayEndpoint
   readonly records: RecordSource
   readonly command?: GatewayCommand
+  pausing?(process: string): Promise<PauseGuard | undefined>
   dispose(): Promise<void>
 }
+
+export type PauseGuard = () => Promise<void>
 
 export type HarnessVariant = {
   readonly name: "local" | "postgres" | "pair" | "hosted" | "cells" | "sandbox"
@@ -167,7 +177,7 @@ export type Person = {
   readonly principalId: string
   readonly membershipId: string | undefined
   request(path: string, init?: RequestInit): Promise<Response>
-  client(): Promise<PersonClient>
+  client(options?: { readonly replica?: string }): Promise<PersonClient>
   connect(): Promise<PersonClient>
   app(): Promise<PersonClient>
   window(engine?: WindowEngine): Promise<Window>
@@ -348,6 +358,12 @@ export type Faults = {
   readonly flags: FaultFlags
   processes(): readonly string[]
   kill(process: string, signal?: NodeJS.Signals): Promise<ExitStatus>
+  pause(process: string): Promise<void>
+  resume(process: string): Promise<void>
+  exited(
+    process: string,
+    abort: AbortSignal,
+  ): Promise<{ readonly status: ExitStatus; readonly planned: boolean }>
   restart(process: string): Promise<void>
 }
 

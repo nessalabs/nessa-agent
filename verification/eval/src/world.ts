@@ -1,3 +1,4 @@
+import { REPLICA_PROCESS } from "./pair.ts"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { tmpdir } from "node:os"
@@ -6,6 +7,7 @@ import type {
   AgentHandle,
   AgentLaunch,
   Build,
+  PauseGuard,
   Capability,
   ClientGateway,
   ClockHandle,
@@ -318,6 +320,8 @@ export async function startWorld(
       ...(launches.length > 0 ? { agents: launches } : {}),
       ...(engines.length > 0 ? { webWindow: dependencies.capabilities.webWindow() } : {}),
       run: (command, args, env) => dependencies.processes.run(command, args, env, id),
+      runUntil: (command, args, env, abort) =>
+        dependencies.processes.runUntil({ command, args, env, tag: id }, abort),
     })
     if (prepared && needs.includes("fault.proxy")) {
       const target = new URL(prepared.gateway.url)
@@ -388,8 +392,12 @@ export async function startWorld(
     timer: dependencies.timer,
   })
   const people = crowd.people
+  const pauseGuards = new Map<string, PauseGuard>()
   supervisor.watch((event) => {
+    if (event.kind === "exited") pauseGuards.delete(event.name)
     if (event.kind === "exited" && event.name === gatewayProcess) crowd.gatewayExited()
+    if (event.kind === "exited" && event.name.startsWith(REPLICA_PROCESS))
+      crowd.replicaExited(event.name.slice(REPLICA_PROCESS.length))
   })
   const runs = new Set<AbortController>()
   let ending = false
@@ -488,6 +496,28 @@ export async function startWorld(
         .names()
         .filter((name) => !windowSpecs.some((spec) => spec.name === name)),
     kill: async (name, signal) => supervisor.kill(owned(name), signal),
+    pause: async (name) => {
+      const target = owned(name)
+      supervisor.pause(target)
+      try {
+        const guard = await prepared?.pausing?.(target)
+        if (guard !== undefined) pauseGuards.set(target, guard)
+      } catch (error) {
+        try {
+          supervisor.resume(target)
+        } catch {
+          throw error
+        }
+        throw error
+      }
+    },
+    resume: async (name) => {
+      const target = owned(name)
+      await pauseGuards.get(target)?.()
+      supervisor.resume(target)
+      pauseGuards.delete(target)
+    },
+    exited: (name, abort) => supervisor.exited(owned(name), abort),
     restart: async (name) => supervisor.restart(owned(name)),
   }
   let stopping: Promise<WorldReport> | undefined

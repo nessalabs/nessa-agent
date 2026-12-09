@@ -146,6 +146,7 @@ export type People = {
   readonly people: Readonly<Record<string, Person>>
   issue(): Promise<void>
   gatewayExited(): void
+  replicaExited(slot: string): void
   stop(): void
   drained(): Promise<void>
 }
@@ -174,6 +175,27 @@ export function createPeople(options: PeopleOptions): People {
       secretOf(name),
     )
   })
+  const onReplicas = new Map<string, PersonClients<PersonClient>>()
+  const onReplica = (slot: string): PersonClients<PersonClient> => {
+    if (gateway === undefined) throw new NotReachedError(["world.local"])
+    const replicas = gateway.replicas
+    if (replicas === undefined) throw new NotReachedError(["world.pair"])
+    if (!Object.hasOwn(replicas, slot))
+      throw new Error(
+        `the world has no replica ${slot}: it has ${Object.keys(replicas).join(", ")}`,
+      )
+    const held = onReplicas.get(slot)
+    if (held !== undefined) return held
+    const made = personClients((name, connection) =>
+      connectPerson(
+        { ...gateway, url: replicas[slot] },
+        `${options.worldId}-${name}-${slot}-${connection}`,
+        secretOf(name),
+      ),
+    )
+    onReplicas.set(slot, made)
+    return made
+  }
   const apps: PersonClients<PersonClient> = personClients((name, connection) => {
     if (gateway === undefined) throw new NotReachedError(["world.local"])
     return connectPerson(
@@ -203,7 +225,10 @@ export function createPeople(options: PeopleOptions): People {
   const people = Object.fromEntries(
     Object.entries(specs).map(([name, spec]): [string, Person] => {
       const role = roleOf(spec)
-      const client = () => clients.client(name)
+      const client = (choice: { readonly replica?: string } = {}) =>
+        choice.replica === undefined
+          ? clients.client(name)
+          : onReplica(choice.replica).client(name)
       return [
         name,
         {
@@ -267,12 +292,18 @@ export function createPeople(options: PeopleOptions): People {
       clients.gatewayExited()
       apps.gatewayExited()
     },
+    replicaExited: (slot) => onReplicas.get(slot)?.gatewayExited(),
     stop: () => {
       clients.stop()
       apps.stop()
+      for (const held of onReplicas.values()) held.stop()
     },
     drained: async () => {
-      await Promise.all([clients.drained(), apps.drained()])
+      await Promise.all([
+        clients.drained(),
+        apps.drained(),
+        ...[...onReplicas.values()].map((held) => held.drained()),
+      ])
     },
   }
 }

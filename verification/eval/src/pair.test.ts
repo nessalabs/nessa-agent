@@ -13,9 +13,12 @@ import {
   kmsEnvironment,
   kmsLaunch,
   replicaDns,
+  leaseGuard,
+  leaseQuery,
+  leaseRow,
+  readLease,
   replicaRole,
   TERM_ENDED_EXIT,
-  waitForSingleLeader,
   writeWorkloadIdentity,
 } from "./pair.ts"
 import { realTimer } from "./time.ts"
@@ -35,8 +38,41 @@ test("a replica that is stopping is not still the leader, even when the lead lin
     replicaRole("leading the deployment\nanother replica leads the deployment; stopping"),
     "stopping",
   )
-  assert.equal(replicaRole("stopping\nleading the deployment"), "leader")
+  assert.equal(
+    replicaRole(
+      "leading the deployment\nthe deployment lease could not be renewed in time; stopping",
+    ),
+    "stopping",
+  )
+  assert.equal(
+    replicaRole("another replica leads the deployment; stopping\nleading the deployment"),
+    "leader",
+  )
   assert.equal(replicaRole(""), "unknown")
+})
+
+test("only the leader's own stop lines make a replica stopping, not any line that says stopping", () => {
+  assert.equal(
+    replicaRole(
+      "INFO leading the deployment epoch=2\nWARN the agent hung; stopping it\nINFO stopping background task",
+    ),
+    "leader",
+  )
+  assert.equal(replicaRole("standing by\n"), "unknown")
+})
+
+test("the deployment lease is read from the deployment's own schema and parsed strictly", () => {
+  assert.equal(
+    leaseQuery("eval0a1b-2c"),
+    `SELECT epoch, coalesce(slot, ''), deadline >= clock_timestamp() FROM "d_eval0a1b_2c".deployment_lease`,
+  )
+  assert.throws(() => leaseQuery("x".repeat(62)), /does not name its schema/)
+  assert.throws(() => leaseQuery('a"; drop'), /does not name its schema/)
+  assert.equal(leaseRow(""), undefined)
+  assert.deepEqual(leaseRow("3|b|t\n"), { epoch: 3, slot: "b", held: true })
+  assert.deepEqual(leaseRow("0||f"), { epoch: 0, slot: null, held: false })
+  assert.throws(() => leaseRow("3|b"), /lease row reads/)
+  assert.throws(() => leaseRow("x|b|t"), /lease row reads/)
 })
 
 test("the fake KMS is the binary itself, with its stdin held open rather than fed forever", () => {
@@ -167,6 +203,7 @@ test(
       controlDir: join(root, "control"),
       build: "stress" as const,
       run,
+      runUntil: async () => ({ status: 0, stdout: "", stderr: "" }),
     }
     const prepared = await gateway.pair({ host }).prepare(context)
     mkdirSync(join(root, "single"))
@@ -203,30 +240,8 @@ test(
   },
 )
 
-test("waitForSingleLeader returns only once exactly one replica leads", async () => {
-  const roles: Array<"leader" | "standby" | "stopping" | "unknown"> = [
-    "unknown",
-    "unknown",
-  ]
-  let done = false
-  const pending = waitForSingleLeader(() => roles, new AbortController().signal).then(
-    () => {
-      done = true
-    },
-  )
-  await realTimer().sleep(60)
-  assert.equal(done, false)
-  roles[0] = "leader"
-  roles[1] = "leader"
-  await realTimer().sleep(60)
-  assert.equal(done, false)
-  roles[1] = "standby"
-  await pending
-  assert.equal(done, true)
-})
-
 test(
-  "a pair replica stays unready until exactly one log says it leads",
+  "a pair replica stays unready until the lease is held by the one replica whose log says it leads",
   { skip: prepareSkip },
   async () => {
     const root = mkdtempSync(join(tmpdir(), "nessa-eval-pair-ready-"))
@@ -235,11 +250,17 @@ test(
       NESSA_EVAL_POSTGRES_URL: "postgres://postgres:postgres@127.0.0.1:1/postgres",
     }
     const processes = systemProcesses()
+    let leaseOutput = ""
     const prepared = await gateway.pair({ host }).prepare({
       worldId: "w",
       controlDir: join(root, "control"),
       build: "stress",
       run: (command, args, env) => processes.run(command, args, env, "pair-ready"),
+      runUntil: async (command) => ({
+        status: command === "psql" ? 0 : 1,
+        stdout: leaseOutput,
+        stderr: "",
+      }),
     })
     const replica = prepared.processes.find((spec) => spec.name === "replica-b")
     assert.ok(replica)
@@ -271,9 +292,23 @@ test(
       writeFileSync(join(root, "replica-b.log"), "leading the deployment\n")
       await realTimer().sleep(80)
       assert.equal(done, false)
-      writeFileSync(join(root, "replica-b.log"), "standing by\n")
+      writeFileSync(
+        join(root, "replica-b.log"),
+        "standing by: relaying sockets to the leader\n",
+      )
+      await realTimer().sleep(80)
+      assert.equal(done, false)
+      leaseOutput = "1|b|t\n"
+      await realTimer().sleep(80)
+      assert.equal(done, false)
+      leaseOutput = "1|a|t\n"
       await pending
       assert.equal(done, true)
+      assert.deepEqual((await prepared.records.rows("deployment.lease"))[0]?.value, {
+        epoch: 1,
+        slot: "a",
+        held: true,
+      })
     } finally {
       abort.abort()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -290,8 +325,59 @@ test("preparing a deployment world without a Postgres URL is not reached", async
       controlDir: join(tmpdir(), "nessa-eval-missing", "control"),
       build: "stress",
       run: () => ({ status: 0, stdout: "", stderr: "" }),
+      runUntil: async () => ({ status: 0, stdout: "", stderr: "" }),
     }),
     (error: unknown) =>
       error instanceof NotReachedError && error.missing.includes("world.postgres"),
   )
+})
+
+test("a lease read that cannot finish fails with what it waited for, and a missing schema is no row", async () => {
+  const answer = (result: { status: number | null; stdout: string; stderr: string }) =>
+    readLease(
+      async (command, _args, env, abort) => {
+        assert.equal(command, "psql")
+        assert.equal(env.PGCONNECT_TIMEOUT, "3")
+        assert.equal(abort.aborted, false)
+        return result
+      },
+      "postgres://db",
+      "evalx",
+      "",
+    )
+  assert.equal(
+    await answer({
+      status: 1,
+      stdout: "",
+      stderr: 'ERROR: schema "d_evalx" does not exist',
+    }),
+    undefined,
+  )
+  assert.deepEqual(await answer({ status: 0, stdout: "2|a|t\n", stderr: "" }), {
+    epoch: 2,
+    slot: "a",
+    held: true,
+  })
+  await assert.rejects(
+    answer({ status: null, stdout: "", stderr: "" }),
+    /could not read the deployment lease within 5000 ms: psql ended null/,
+  )
+})
+
+test("only the replica holding the lease is guarded when paused, and it resumes only past that epoch", async () => {
+  let now: { epoch: number; slot: string | null; held: boolean } | undefined = {
+    epoch: 3,
+    slot: "a",
+    held: true,
+  }
+  const pausing = leaseGuard(async () => now)
+  assert.equal(await pausing("replica-b"), undefined, "a standby never held the lease")
+  assert.equal(await pausing("link-a"), undefined)
+  const guard = await pausing("replica-a")
+  assert.ok(guard)
+  await assert.rejects(guard(), /held the lease at epoch 3/)
+  now = { epoch: 4, slot: "b", held: true }
+  await guard()
+  now = undefined
+  await assert.rejects(pausing("replica-a"), /before the deployment has a lease row/)
 })

@@ -162,6 +162,7 @@ export function writeAgentConfig(
   agents: readonly AgentLaunch[],
   root: string,
 ) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const existing: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
   const config = typeof existing === "object" && existing !== null ? existing : {}
   writeFileSync(

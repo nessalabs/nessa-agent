@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
+import { NotReachedError } from "./api.ts"
+import { person } from "./fixtures.ts"
 import { personClients, WorldStopping } from "./people.ts"
+import { createPeople } from "./person.ts"
+import { realTimer } from "./time.ts"
 
 type Fake = {
   readonly id: number
@@ -173,5 +177,43 @@ describe("person clients (PersonClients model)", () => {
     assert.equal(fresh.closed, false)
     clients.gatewayExited()
     assert.ok(fresh.closed)
+  })
+})
+
+describe("a person's client on one replica", () => {
+  const crowd = (replicas?: Readonly<Record<string, string>>) =>
+    createPeople({
+      worldId: "w",
+      gateway: {
+        url: "http://127.0.0.1:1",
+        ownerTokenFile: "/nonexistent/owner.token",
+        appTokenFile: "/nonexistent/app.token",
+        directory: "/nonexistent",
+        namespace: "/nonexistent/ns",
+        ...(replicas === undefined ? {} : { replicas }),
+      },
+      specs: { owner: person({ role: "owner" }) },
+      windows: undefined as never,
+      engines: [],
+      loginLink: async () => "",
+      timer: realTimer(),
+    })
+
+  test("a world of one gateway does not reach a replica client", async () => {
+    await assert.rejects(
+      async () => crowd().people.owner.client({ replica: "a" }),
+      (error: unknown) =>
+        error instanceof NotReachedError && error.missing.includes("world.pair"),
+    )
+  })
+
+  test("a slot the pair does not have is refused by name, listing the slots it has", async () => {
+    await assert.rejects(
+      async () =>
+        crowd({ a: "http://127.0.0.1:1", b: "http://127.0.0.1:2" }).people.owner.client({
+          replica: "c",
+        }),
+      /no replica c: it has a, b/,
+    )
   })
 })

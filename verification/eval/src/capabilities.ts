@@ -39,7 +39,7 @@ export type CapabilityEnv = {
   browserExecutable(engine: WindowEngine): Lookup
   webWindow(): string
   postgresUrl(): string | undefined
-  tool(name: "openssl" | "fake-kms"): Lookup
+  tool(name: "openssl" | "psql" | "fake-kms"): Lookup
 }
 
 export type EvalFeature = "sim-clock" | "slow-store" | "flags"
@@ -444,7 +444,10 @@ function deploymentWorld(env: CapabilityEnv): string | undefined {
   if (local !== undefined) return local
   if (env.postgresUrl() === undefined)
     return "no Postgres URL (set NESSA_EVAL_POSTGRES_URL or NESSA_STRESS_POSTGRES_URL)"
-  return deploymentTools(env)
+  const tools = deploymentTools(env)
+  if (tools !== undefined) return tools
+  const psql = env.tool("psql")
+  return "error" in psql ? psql.error : undefined
 }
 
 export function deploymentPrepareSkip(env: CapabilityEnv): string | undefined {

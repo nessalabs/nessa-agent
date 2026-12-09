@@ -129,6 +129,12 @@ async function waitFor(condition: () => boolean) {
   assert.ok(condition())
 }
 
+function stateOf(pid: number): string {
+  return spawnSync("ps", ["-o", "stat=", "-p", String(pid)], {
+    encoding: "utf8",
+  }).stdout.trim()
+}
+
 function alive(pid: number): boolean {
   const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" })
   const text = state.stdout.trim()
@@ -503,6 +509,91 @@ describe(
       assert.equal(report.verdict, "fail")
       assert.match(report.problems[0], /^unplanned exit of replica-b \(exit status 1\)/)
       nothingLeft(crashed)
+    })
+
+    test("[EVALWORLD-017|test|paused-lease-exit-is-planned] a paused replica's lease exit after it resumes is planned; without the pause it is a crash", async () => {
+      const go = join(scratch, "paused-lease")
+      const lease =
+        'console.log("ready"); const wait = () => { if (require("fs").existsSync(process.env.GO)) process.exit(75); else setTimeout(wait, 20) }; wait()'
+      const paused = newSupervisor()
+      await paused.start([node("replica-a", lease, { GO: go }, [], [75])])
+      const pid = paused.child("replica-a")?.pid as number
+      paused.pause("replica-a")
+      await waitFor(() => stateOf(pid).startsWith("T"))
+      assert.throws(() => paused.pause("replica-a"), /not running unpaused/)
+      writeFileSync(go, "1")
+      const exit = paused.exited("replica-a", new AbortController().signal)
+      paused.resume("replica-a")
+      assert.throws(() => paused.resume("replica-a"), /not paused/)
+      assert.deepEqual(await exit, { status: { code: 75, signal: null }, planned: true })
+      assert.deepEqual(
+        await paused.exited("replica-a", new AbortController().signal),
+        { status: { code: 75, signal: null }, planned: true },
+        "a process that already exited answers with that exit",
+      )
+      assert.throws(() => paused.resume("replica-a"), /not paused/)
+      assert.deepEqual(
+        paused
+          .events()
+          .map((event) => event.kind)
+          .filter((kind) => kind === "paused" || kind === "resumed"),
+        ["paused", "resumed"],
+      )
+      assert.deepEqual(await paused.stop(), { verdict: "pass", problems: [] })
+      nothingLeft(paused)
+
+      const never = join(scratch, "unpaused-lease")
+      const unpaused = newSupervisor()
+      await unpaused.start([node("replica-a", lease, { GO: never }, [], [75])])
+      writeFileSync(never, "1")
+      assert.deepEqual(await unpaused.exited("replica-a", new AbortController().signal), {
+        status: { code: 75, signal: null },
+        planned: false,
+      })
+      const report = await unpaused.stop()
+      assert.equal(report.verdict, "fail")
+      assert.match(report.problems[0], /^unplanned exit of replica-a \(exit status 75\)/)
+      nothingLeft(unpaused)
+    })
+
+    test("waiting for a running process to exit stops with the abort and names the process", async () => {
+      const supervisor = newSupervisor()
+      await supervisor.start([
+        node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "exit-abort") }),
+      ])
+      const abort = new AbortController()
+      const waiting = supervisor.exited("gateway", abort.signal)
+      abort.abort()
+      await assert.rejects(waiting, /stopped waiting for gateway to exit/)
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
+      nothingLeft(supervisor)
+    })
+
+    test("[EVALWORLD-017|test|a-paused-process-is-woken-to-stop] stopping a paused process wakes it, so it stops on its own signal without escalation", async () => {
+      const supervisor = newSupervisor({ graceMs: 5_000 })
+      await supervisor.start([
+        node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "paused-stop") }),
+      ])
+      supervisor.pause("gateway")
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
+      assert.ok(!supervisor.events().some((event) => event.kind === "escalated"))
+      assert.ok(supervisor.events().some((event) => event.kind === "resumed"))
+      nothingLeft(supervisor)
+    })
+
+    test("[EVALWORLD-017|test|a-paused-process-is-woken-to-stop] killing a paused process with SIGTERM wakes it to take the signal", async () => {
+      const supervisor = newSupervisor({ graceMs: 5_000 })
+      await supervisor.start([
+        node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "paused-kill") }),
+      ])
+      supervisor.pause("gateway")
+      assert.deepEqual(await supervisor.kill("gateway", "SIGTERM"), {
+        code: 0,
+        signal: null,
+      })
+      assert.ok(!supervisor.events().some((event) => event.kind === "escalated"))
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
+      nothingLeft(supervisor)
     })
 
     test("a pending kill is merged into the stop's request, so its exit stays planned", async () => {
