@@ -35,7 +35,6 @@ const installations: AgentInstallations = {
   subscribe: () => () => {},
   offers: () =>
     Promise.resolve([{ agent: "codex", archiveBytes: 48_000_000, installed: false }]),
-  // Never settles: the screen is the picker before anything is downloaded.
   install: () => new Promise(() => {}),
 }
 
