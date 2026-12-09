@@ -1255,6 +1255,196 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-app-host.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-app-package.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-window-smoke.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/smoke-auth.mjs",
+      "cases": [
+        {
+          "rule": "AUTHSMOKE-001",
+          "scenario": "gateway-auth-session-credential-lifecycle-and-browser-csrf",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/smoke-windows-private-files.ts",
+      "cases": [
+        {
+          "rule": "WINPRIV-001",
+          "scenario": "local-credential-source-loopback-and-private-file-acl",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/cloud-preview/boat-gateway.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDPREV-001",
+          "scenario": "preview-conversation-streams-and-cleans-up-on-delete",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/cloud-preview/native.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDPREV-001",
+          "scenario": "preview-conversation-streams-and-cleans-up-on-delete",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/linux-linger.mjs",
+      "cases": [
+        {
+          "rule": "LINGER-001",
+          "scenario": "linux-linger-offer-enable-and-unsupported-states",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/native-browser-pane.mjs",
+      "cases": [
+        {
+          "rule": "BROWSERTAB-002",
+          "scenario": "browser-tab-toolbar-order-and-address-input",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/page-load-regression/run.mjs",
+      "cases": [
+        {
+          "rule": "PAGELOAD-001",
+          "scenario": "startup-face-assets-and-refusal-catalogue-integrity",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/ssh-hosts-shots.mjs",
+      "cases": [
+        {
+          "rule": "REMOTEHOST-002",
+          "scenario": "ssh-hosts-empty-state-shows-config-note",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/user-flow-ordering.mjs",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/vault.mjs",
+      "cases": [
+        {
+          "rule": "VAULTQUIET-001",
+          "scenario": "onboarding-setup-window-does-not-open-vault-dialog-on-mount",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/specs/test_cloud_forward.py",
+      "cases": [
+        {
+          "rule": "CLOUDPREV-001",
+          "scenario": "preview-conversation-streams-and-cleans-up-on-delete",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/specs/test_native_browser_pane.py",
+      "cases": [
+        {
+          "rule": "BROWSERTAB-002",
+          "scenario": "browser-tab-toolbar-order-and-address-input",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/page-load-regression/host.rs",
+      "cases": [
+        {
+          "rule": "PAGELOAD-001",
+          "scenario": "startup-face-assets-and-refusal-catalogue-integrity",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/page-load-regression/probe.rs",
+      "cases": [
+        {
+          "rule": "PAGELOAD-001",
+          "scenario": "startup-face-assets-and-refusal-catalogue-integrity",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/page-load-regression/state_main.rs",
+      "cases": [
+        {
+          "rule": "PAGELOAD-001",
+          "scenario": "startup-face-assets-and-refusal-catalogue-integrity",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/page-load-regression/README.md",
+      "cases": [
+        {
+          "rule": "PAGELOAD-001",
+          "scenario": "startup-face-assets-and-refusal-catalogue-integrity",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
