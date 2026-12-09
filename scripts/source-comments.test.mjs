@@ -1,7 +1,15 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { addedProse, commentRanges, strip } from "./source-comments.mjs"
+import {
+  addedProse,
+  commentRanges,
+  isDoc,
+  keepsDocumentation,
+  moduleDeniesMissingDocs,
+  strip,
+  stripAddedProse,
+} from "./source-comments.mjs"
 
 const stripped = (text, path) => strip(text, commentRanges(text, path))
 
@@ -73,7 +81,268 @@ test("only the lines asked for are stripped", () => {
   )
 })
 
-test("a prose comment on an added line is found, and a doc comment is not", () => {
+test("a prose comment on an added line is found, and an SDK doc comment is not", () => {
   const source = "/// kept\nfn a() {}\n// new\nfn b() {}\n// old\n"
-  assert.deepEqual(addedProse(source, "src/a.rs", new Set([1, 3])), [3])
+  assert.deepEqual(addedProse(source, "crates/nessa-sdk/src/a.rs", new Set([1, 3])), [3])
+})
+
+test("a doc comment outside the SDK is prose, including one merged with the account row", () => {
+  const source =
+    "    /// The row of `agent`'s account `id`, whoever owns it.\n    fn row() {}\n"
+  const gateway = "crates/nessa-gateway/src/agents/application/accounts.rs"
+  assert.equal(keepsDocumentation(gateway, source), false)
+  assert.deepEqual(addedProse(source, gateway, new Set([1])), [1])
+  assert.deepEqual(
+    addedProse(source, "crates/nessa-types/src/agents/launch.rs", new Set([1])),
+    [],
+  )
+  assert.equal(
+    keepsDocumentation(
+      "crates/nessa-images/src/lib.rs",
+      "#![deny(missing_docs)]\n/// kept\n",
+    ),
+    true,
+  )
+})
+
+test("a shell, Packer, or Cedar comment on an added line is found, and a directive is not", () => {
+  const shell = [
+    "#!/bin/sh",
+    "# shellcheck disable=SC2016",
+    "# The server resolve must not enable pty-runtime's ghostty feature. That",
+    "set -eu",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(
+      shell,
+      "scripts/terminal/assert-server-omits-ghostty.sh",
+      new Set([1, 2, 3]),
+    ),
+    [3],
+  )
+  const packer =
+    "# Runs as root on the AMI build instance (sandbox.pkr.hcl). The scratch volume\n"
+  assert.deepEqual(
+    addedProse(packer, "deploy/aws/ami/sandbox.pkr.hcl", new Set([1])),
+    [1],
+  )
+  const cedar =
+    "// Who may see, rename and choose an agent account. The owner and the role\npermit(\n"
+  assert.deepEqual(
+    addedProse(
+      cedar,
+      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      new Set([1]),
+    ),
+    [1],
+  )
+  const packerBlock = [
+    "/* Runs as root",
+    "on the AMI build instance */",
+    "user_data = <<EOF",
+    "/* not a comment */",
+    "EOF",
+    'description = "/* kept */"',
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(packerBlock, "deploy/aws/ami/sandbox.pkr.hcl", new Set([1, 2, 4, 6])),
+    [1, 2],
+  )
+  const shellInline = [
+    'echo " # inside"',
+    "count=${#count}",
+    "cat <<EOF",
+    "# payload",
+    "EOF",
+    "set -eu # The server resolve must not enable pty-runtime's ghostty feature.",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(
+      shellInline,
+      "scripts/terminal/assert-server-omits-ghostty.sh",
+      new Set([1, 2, 4, 6]),
+    ),
+    [6],
+  )
+  const cedarInline =
+    'permit(principal, action, resource); // Who may see, rename and choose an agent account.\nprincipal == "// kept"\n'
+  assert.deepEqual(
+    addedProse(
+      cedarInline,
+      "crates/nessa-gateway/src/agents/infrastructure/accounts/cedar/policies.cedar",
+      new Set([1, 2]),
+    ),
+    [1],
+  )
+  const packerHeredoc = [
+    "user_data = <<EOF",
+    "# payload",
+    "// payload",
+    "EOF",
+    "# Runs as root on the AMI build instance",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(packerHeredoc, "deploy/aws/ami/sandbox.pkr.hcl", new Set([2, 3, 5])),
+    [5],
+  )
+  const shellWord = [
+    "cat <<'END-SCRIPT'",
+    "# payload",
+    "END-SCRIPT",
+    "echo $((1<<2))",
+    "# The server resolve must not enable pty-runtime's ghostty feature.",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(
+      shellWord,
+      "scripts/terminal/assert-server-omits-ghostty.sh",
+      new Set([2, 5]),
+    ),
+    [5],
+  )
+})
+
+test("only a real missing_docs deny keeps a doc comment, including one on a parent foo.rs", () => {
+  assert.equal(moduleDeniesMissingDocs('let s = "#![deny(missing_docs)]";\n'), false)
+  assert.equal(moduleDeniesMissingDocs("// #![deny(missing_docs)]\n"), false)
+  assert.equal(moduleDeniesMissingDocs("mod child {\n#![deny(missing_docs)]\n}\n"), false)
+  assert.equal(moduleDeniesMissingDocs("#![deny(missing_docs, dead_code)]\n"), true)
+  assert.equal(
+    moduleDeniesMissingDocs("#![deny(clippy::missing_docs_in_private_items)]\n"),
+    false,
+  )
+  const spelled = "// #![deny(missing_docs)]\n/// The row of `agent`'s account `id`.\n"
+  const absent = "crates/not-a-real-crate/src/lib.rs"
+  assert.equal(keepsDocumentation(absent, spelled), false)
+  assert.deepEqual(addedProse(spelled, absent, new Set([1, 2])), [1, 2])
+  assert.equal(
+    keepsDocumentation(
+      "crates/nessa-attachments/src/application/artifacts/child.rs",
+      "/// child\n",
+    ),
+    true,
+  )
+  assert.equal(
+    keepsDocumentation(
+      "crates/nessa-gateway/src/external_events/application/extra.rs",
+      "/// child\n",
+    ),
+    true,
+  )
+  const child = "crates/not-a-real-crate/src/child.rs"
+  const declared = () => "#[deny(missing_docs)]\n// note\npub(crate) mod child;\n"
+  assert.equal(
+    keepsDocumentation(child, "/// child\n", (file) =>
+      file.endsWith("/lib.rs") ? declared() : "",
+    ),
+    true,
+  )
+  assert.equal(
+    keepsDocumentation(child, "/// child\n", (file) =>
+      file.endsWith("/lib.rs")
+        ? "#[deny(missing_docs)]\nfn other() {}\nmod child;\n"
+        : "",
+    ),
+    false,
+  )
+  const owned =
+    "#[deny(missing_docs)]\n/// The row of an account.\nfn row() {}\n/// other\nfn other() {}\n"
+  assert.deepEqual(
+    addedProse(owned, "crates/not-a-real-crate/src/lib.rs", new Set([2, 4])),
+    [4],
+  )
+  assert.equal(
+    moduleDeniesMissingDocs('#![deny(dead_code, reason = "hello, missing_docs")]\n'),
+    false,
+  )
+})
+
+test("a bash here-string does not swallow comments that follow it", () => {
+  const script = [
+    'IFS=/ read -ra segments <<< "$name"',
+    "# This prose comment follows a here-string.",
+    'echo "${segments[0]}"',
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(script, "scripts/terminal/example.sh", new Set([1, 2, 3])),
+    [2],
+  )
+})
+
+test("outer deny(missing_docs) keeps doc comments inside struct and inline mod bodies, and fix --base agrees", () => {
+  const source = [
+    "#[deny(missing_docs)]",
+    "/// Documented struct.",
+    "pub struct Account {",
+    "    /// Documented field.",
+    "    pub id: u64,",
+    "    // prose inside struct",
+    "}",
+    "#[deny(missing_docs)]",
+    "pub mod inline {",
+    "    /*! Inner block doc. */",
+    "    /// Documented function.",
+    "    pub fn run() {}",
+    "    // prose inside inline mod",
+    "}",
+    "/// Unguarded doc.",
+    "pub struct Other {",
+    "    /// Unguarded field.",
+    "    pub x: u64,",
+    "}",
+    "",
+  ].join("\n")
+  const file = "crates/not-a-real-crate/src/lib.rs"
+  const all = new Set(Array.from({ length: 19 }, (_, idx) => idx + 1))
+  assert.deepEqual(addedProse(source, file, all), [6, 13, 15, 17])
+  assert.equal(
+    stripAddedProse(source, file, all),
+    [
+      "#[deny(missing_docs)]",
+      "/// Documented struct.",
+      "pub struct Account {",
+      "    /// Documented field.",
+      "    pub id: u64,",
+      "}",
+      "#[deny(missing_docs)]",
+      "pub mod inline {",
+      "    /*! Inner block doc. */",
+      "    /// Documented function.",
+      "    pub fn run() {}",
+      "}",
+      "pub struct Other {",
+      "    pub x: u64,",
+      "}",
+      "",
+    ].join("\n"),
+  )
+})
+
+test("isDoc recognizes /*! and rejects non-doc ////, /***, and /**/", () => {
+  const check = (snippet) => isDoc(snippet, [0, snippet.length])
+  assert.equal(check("/// doc"), true)
+  assert.equal(check("//! inner"), true)
+  assert.equal(check("/** block */"), true)
+  assert.equal(check("/*! inner block */"), true)
+  assert.equal(check("//// divider"), false)
+  assert.equal(check("/*** divider ***/"), false)
+  assert.equal(check("/**/"), false)
+  assert.equal(check("// plain"), false)
+  const sdk = [
+    "/*! Kept inner block doc. */",
+    "//// Not a doc comment.",
+    "/*** Not a doc block. */",
+    "/**/",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(sdk, "crates/nessa-sdk/src/lib.rs", new Set([1, 2, 3, 4])),
+    [2, 3, 4],
+  )
 })
