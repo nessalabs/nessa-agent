@@ -33,7 +33,7 @@ shows Tasks and each project with its open count (issues-counts:
 - **IBOARD-002**: Tasks shows the issues as a list grouped by status with each group's count, or as a board with one column per status and its count, and a click on a card or Enter on a row opens that issue's page, and Back returns to where it was opened.
   Required scenarios: list-groups-issues-by-status, board-columns-hold-their-cards, page-back-returns-to-the-list
   Tier: full
-- **IBOARD-003**: New task in a project's Tasks is one prompt; the task it opens shows with its number under Working, led by a new thread on the default agent.
+- **IBOARD-003**: New task in a project's Tasks is one prompt and the agent to hand it to; the task it opens shows with its number under Working, led by a new thread on that agent.
   Required scenarios: new-task-shows-its-number-and-lead
   Tier: full
 - **IBOARD-004**: A card moved to another column settles there once the gateway takes the move; a refused move puts the card back where the issue is and says why once; and while the board is not live no card can be moved.

@@ -10,9 +10,9 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ people, world }) => {
+  async ({ people }) => {
     await asOwner(people, (first) =>
-      inAnotherWindow(world, async (second) => {
+      inAnotherWindow(people, async (second) => {
         const opened = await first.issues.create({
           projectId: "default",
           title: "Two windows",

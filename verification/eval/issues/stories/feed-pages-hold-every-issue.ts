@@ -13,8 +13,8 @@ export default story(
     needs: GATEWAY_ONLY,
     world: gatewayWorld(),
   },
-  async ({ people, world, seed, abort }) => {
-    await inAnotherWindow(world, (reader) =>
+  async ({ people, seed, abort }) => {
+    await inAnotherWindow(people, (reader) =>
       asOwner(people, async (writer) => {
         for (let index = 0; index < 270 + (seed % 9); index += 1)
           await writer.issues.create({ projectId: "default", title: `Before ${index}` })

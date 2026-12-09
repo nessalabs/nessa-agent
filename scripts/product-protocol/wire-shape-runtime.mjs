@@ -8,9 +8,8 @@ import { spawnSync } from "node:child_process"
 import { wireFunctionName } from "./wire-shape-schema.mjs"
 export function compareGeneratedRust(functions, cases) {
   const root = fileURLToPath(new URL("../../", import.meta.url))
-  const version = readFileSync(resolve(root, "Cargo.lock"), "utf8").match(
-    /name = "serde_json"\nversion = "([^"]+)"/,
-  )[1]
+  const lock = readFileSync(resolve(root, "Cargo.lock"), "utf8")
+  const version = lock.match(/name = "serde_json"\nversion = "([^"]+)"/)[1]
   const directory = mkdtempSync(resolve(tmpdir(), "nessa-wire-shape-"))
   try {
     mkdirSync(resolve(directory, "src"))
@@ -18,6 +17,7 @@ export function compareGeneratedRust(functions, cases) {
       resolve(directory, "Cargo.toml"),
       `[package]\nname="wire-shape-runtime-tests"\nversion="0.0.0"\nedition="2021"\n[workspace]\n[dependencies]\nserde_json="=${version}"\n`,
     )
+    writeFileSync(resolve(directory, "Cargo.lock"), lock)
     writeFileSync(
       resolve(directory, "src/cases.json"),
       JSON.stringify(cases.map((item) => item.input)),

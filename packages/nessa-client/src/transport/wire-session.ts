@@ -26,19 +26,11 @@ function boundedUtf8Length(text: string, maximum: number): number {
   return bytes
 }
 
-/**
- * The configured deadline, raised or capped for one request.
- *
- * A cap is applied last: an operation that cannot usefully outlive something
- * else — authentication and the challenge it answers — stays capped even when
- * a floor was asked for too.
- */
+/** The configured deadline, raised for one request. */
 function boundedTimeout(configuredMs: number, deadline?: RequestDeadline): number {
-  let timeoutMs = configuredMs
-  if (deadline?.atLeastMs !== undefined)
-    timeoutMs = Math.max(timeoutMs, deadline.atLeastMs)
-  if (deadline?.atMostMs !== undefined) timeoutMs = Math.min(timeoutMs, deadline.atMostMs)
-  return timeoutMs
+  return deadline?.atLeastMs === undefined
+    ? configuredMs
+    : Math.max(configuredMs, deadline.atLeastMs)
 }
 
 /**

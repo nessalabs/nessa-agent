@@ -52,27 +52,6 @@ describe("WireSession", () => {
     }
   })
 
-  /** A cap still wins: authentication cannot usefully outlive its challenge. */
-  it("caps a longer configured deadline for an operation that cannot wait", async () => {
-    vi.useFakeTimers()
-    try {
-      const socket = {
-        readyState: 1,
-        send: () => {},
-        addEventListener: () => {},
-        close: () => {},
-      } as unknown as WebSocket
-
-      const session = new WireSession(socket, { requestTimeoutMs: 10_000 })
-      const settled = vi.fn()
-      void session.request("session.authenticate", {}, { atMostMs: 25 }).catch(settled)
-      await vi.advanceTimersByTimeAsync(26)
-      expect(settled).toHaveBeenCalledOnce()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it("rejects requests that never receive a correlated response", async () => {
     const socket = {
       readyState: 1,

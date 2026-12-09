@@ -977,6 +977,7 @@ fn spec_agent_002_fixture_agent_listed() {
     let offered = agent_catalog(
         &config,
         &HashSet::from([agent]),
+        agent,
         &[],
         true,
         &Default::default(),
