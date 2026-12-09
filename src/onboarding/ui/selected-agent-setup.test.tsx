@@ -6,6 +6,7 @@ import { AgentApiKeySaveUncertain, type AgentReadinessAnswer } from "../applicat
 import type { InstallationOutcome } from "../application/agent-installations"
 import {
   AgentSetupProvider,
+  RefusedAgentSetup,
   SelectedAgentSetup,
   type AgentSetupSource,
 } from "./selected-agent-setup"
@@ -321,4 +322,99 @@ it("offers Claude sign-in, not key entry, where the host can open it", async () 
   await render({ ...value, apiKeys: { save: vi.fn() } })
   expect(container.textContent).toContain("Sign in to Claude")
   expect(container.querySelector("input")).toBeNull()
+})
+
+it("[KIROSI-004|test|own-login] offers Kiro's own sign-in first and its key form beneath", async () => {
+  const value = source()
+  value.readiness.read.mockResolvedValue({
+    ok: true,
+    agents: { kiro: "needs-authentication" },
+  })
+  const save = vi.fn(async () => ({ status: "saved" as const }))
+  await render({ ...value, apiKeys: { save } }, "kiro", false)
+  const signIn = button("Sign in to Kiro")
+  expect(container.querySelector("input")).toBeNull()
+  await React.act(async () => button("Use an API key instead").click())
+  expect(container.querySelector("input")?.type).toBe("password")
+  expect(container.textContent).toContain("Kiro teams and pro accounts")
+  const key = container.querySelector("input")
+  if (!key) throw new Error("Missing key form")
+  expect(
+    signIn.compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  await React.act(async () => signIn.click())
+  expect(value.signIn).toHaveBeenCalledExactlyOnceWith("kiro")
+  await saveKey("fixture-private-key")
+  expect(save).toHaveBeenCalledExactlyOnceWith("kiro", "fixture-private-key")
+})
+
+it("[KIROSI-004|test|no-terminal] gives Kiro the key form directly where the host cannot open its sign-in", async () => {
+  const value = source()
+  value.readiness.read.mockResolvedValue({
+    ok: true,
+    agents: { kiro: "needs-authentication" },
+  })
+  value.loginAvailable.mockResolvedValue(false)
+  await render({ ...value, apiKeys: { save: vi.fn() } }, "kiro", false)
+  expect(container.querySelector("input")?.type).toBe("password")
+  expect(container.textContent).not.toContain("Use an API key instead")
+})
+
+it("[KIROSI-004|test|key-only] keeps an agent that signs in only with a key on the key form", async () => {
+  const value = source()
+  value.readiness.read.mockResolvedValue({
+    ok: true,
+    agents: { opencode: "needs-authentication" },
+  })
+  await render({ ...value, apiKeys: { save: vi.fn() } }, "opencode", false)
+  expect(container.querySelector("input")?.type).toBe("password")
+  expect(container.textContent).not.toContain("Sign in to OpenCode")
+})
+
+it("[KIROSI-006|test|close] closes the card from the Close button to the right of Retry", async () => {
+  const value = source("needs-authentication")
+  await render(value)
+  const actions = [
+    ...container.querySelectorAll(".agent-action-card-actions button"),
+  ].map((item) => item.textContent)
+  expect(actions.slice(-2)).toEqual(["Retry", "Close"])
+  await React.act(async () => button("Close").click())
+  expect(container.querySelector('[aria-label="Claude setup"]')).toBeNull()
+  await render(value)
+  expect(container.querySelector('[aria-label="Claude setup"]')).toBeNull()
+})
+
+it("[KIROSI-006|test|other-agent] shows another agent's card after one is closed", async () => {
+  const value = source("needs-authentication")
+  value.readiness.read.mockResolvedValue({
+    ok: true,
+    agents: { claude: "needs-authentication", codex: "needs-authentication" },
+  })
+  await render(value)
+  await React.act(async () => button("Close").click())
+  await render(value, "codex")
+  expect(container.querySelector('[aria-label="Codex setup"]')).not.toBeNull()
+})
+
+it("[KIROSI-005|test|refused-next] a refused message's card follows the chat's next agent", async () => {
+  const value = source("needs-authentication")
+  value.readiness.read.mockResolvedValue({
+    ok: true,
+    agents: { claude: "needs-authentication", codex: "ready" },
+  })
+  const show = (next: string | undefined) =>
+    React.act(async () =>
+      root.render(
+        <AgentSetupProvider source={value}>
+          <RefusedAgentSetup refused="claude" next={next} />
+        </AgentSetupProvider>,
+      ),
+    )
+  await show(undefined)
+  expect(container.querySelector('[aria-label="Claude setup"]')).not.toBeNull()
+  await show("codex")
+  expect(container.querySelector('[aria-label="Claude setup"]')).toBeNull()
+  expect(container.querySelector('[aria-label="Codex setup"]')).toBeNull()
+  await show("claude")
+  expect(container.querySelector('[aria-label="Claude setup"]')).not.toBeNull()
 })

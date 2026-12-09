@@ -18,7 +18,7 @@
  */
 import { useRef } from "react"
 import type { Transcript } from "../../model/transcript"
-import type { SessionSummary } from "../../model/workspace-index"
+import type { ModelRef, SessionSummary } from "../../model/workspace-index"
 import {
   homeShown,
   lastRecord,
@@ -26,7 +26,12 @@ import {
   type LastRecord,
 } from "../../model/last-record"
 import { useWorkspaceSelector } from "./hooks"
-import { selectDraft, selectSession, selectTranscript } from "./selectors"
+import {
+  selectDraft,
+  selectNextModel,
+  selectSession,
+  selectTranscript,
+} from "./selectors"
 
 function useLastRecord(sessionId: string) {
   const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
@@ -85,4 +90,15 @@ export function useRememberedValue<T>(sessionId: string, live: T): T {
   if (present) remembered.current = { id: sessionId, value: live }
   if (present || remembered.current?.id !== sessionId) return live
   return remembered.current.value
+}
+
+/**
+ * The model a session's next message is sent with (`modelForNextTurn`),
+ * selected, so a choice made anywhere — the picker, an agent's `chooseModel`,
+ * a newer summary from the source — is what the composer and the setup card
+ * follow while they stay mounted.
+ */
+export function useNextModel(sessionId: string): ModelRef | undefined {
+  const live = useWorkspaceSelector((state) => selectNextModel(state, sessionId))
+  return useRememberedValue(sessionId, live)
 }

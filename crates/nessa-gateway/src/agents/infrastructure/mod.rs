@@ -3,7 +3,8 @@
 //!
 //! ```text
 //!   local.rs  ──asks──▶  vendors/claude/probe ─┐
-//!      │  (order of sources,  vendors/codex ─┴─▶ credentials.rs
+//!      │  (order of sources,  vendors/codex ─┤
+//!      │                      vendors/kiro ──┴─▶ credentials.rs
 //!      │   what an unanswered  (each vendor's      (what a credential
 //!      │   source means)        own conventions)    variable and file are)
 //!      └──────────────reads a named file through────────▶
@@ -41,3 +42,4 @@ pub use launched_credentials::LaunchedAgentCredentials;
 pub use launched_provider::{Launch, LaunchedProvider};
 pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;
+pub use vendors::{own_sign_in, OwnSignIn};

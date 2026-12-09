@@ -2596,10 +2596,11 @@ fn boat_app() -> BoatApp {
 /// own routes, such as a policy a background task keeps: it reads the
 /// registry while the gateway holds it, and answers `Unavailable` once the
 /// gateway has let it go, so the registry's file lock goes with the gateway.
-/// What a chat's agent runs on: for Claude, whose every start reads the
-/// stored credential, what its latest process here started with; otherwise,
-/// and before Claude first starts for the chat, the credential Nessa stores
-/// for the agent now, which is what a start reads. An API key, or the
+/// What a chat's agent runs on: what its latest process here started with,
+/// recorded for Claude, whose every start reads the stored credential, and for
+/// a keyed agent, whose binding carries its key or its own login; otherwise,
+/// and before the chat's first start, the credential Nessa stores for the
+/// agent now, which is what a start reads. An API key, or the
 /// person's own subscription otherwise.
 struct LaunchBillings(Arc<crate::agents::infrastructure::LaunchedAgentCredentials>);
 
@@ -2618,12 +2619,10 @@ impl crate::conversation::application::AgentBillings for LaunchBillings {
             Some(AgentCredentialKind::ApiKey) => AgentBilling::ApiKey,
             Some(AgentCredentialKind::OAuthToken) | None => AgentBilling::Subscription,
         };
-        if !agent.descriptor().kept_environment().is_empty() {
-            if let Some(started) =
-                conversation.and_then(|conversation| self.0.started_with(&conversation.to_string()))
-            {
-                return Ok(billed(started));
-            }
+        if let Some(started) = conversation
+            .and_then(|conversation| self.0.started_with(&conversation.to_string(), agent))
+        {
+            return Ok(billed(started));
         }
         match self.0.read(agent) {
             Ok(credential) => Ok(billed(credential.map(|credential| credential.kind()))),

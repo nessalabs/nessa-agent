@@ -155,6 +155,8 @@ pub struct AcpBinding<V: VendorWire> {
     traces: Arc<LocalTraceStore>,
     /// A directory of this agent's own on this gateway.
     state_directory: Option<PathBuf>,
+    /// The person's own login folder for this agent, when it runs on it.
+    sign_in_folder: Option<PathBuf>,
     /// Who admits each local process this binding starts.
     admission: Option<Arc<dyn ProcessAdmission>>,
     #[cfg(test)]
@@ -177,6 +179,7 @@ impl<V: VendorWire> Clone for AcpBinding<V> {
             host: self.host.clone(),
             traces: self.traces.clone(),
             state_directory: self.state_directory.clone(),
+            sign_in_folder: self.sign_in_folder.clone(),
             admission: self.admission.clone(),
             #[cfg(test)]
             process: self.process.clone(),
@@ -258,6 +261,7 @@ impl<V: VendorWire> AcpBinding<V> {
             host: None,
             traces: LocalTraceStore::new(),
             state_directory: None,
+            sign_in_folder: None,
             admission: None,
             #[cfg(test)]
             process: None,
@@ -352,6 +356,14 @@ impl<V: VendorWire> AcpBinding<V> {
         self
     }
 
+    /// Run every process this factory launches on the agent's own login,
+    /// kept in `folder`, rather than on a key the host hands it. The folder is
+    /// not part of the provider fingerprint.
+    pub fn with_sign_in_folder(mut self, folder: Option<PathBuf>) -> Self {
+        self.sign_in_folder = folder;
+        self
+    }
+
     /// The configured instructions, or None when opening keeps the harness's
     /// own.
     pub fn system_prompt(&self) -> Option<&SystemPrompt> {
@@ -391,6 +403,11 @@ impl<V: VendorWire> AcpBinding<V> {
     /// The agent's own directory on this gateway, when composition gave one.
     pub(crate) fn state_directory(&self) -> Option<&Path> {
         self.state_directory.as_deref()
+    }
+
+    /// The agent's own login folder, when composition gave one.
+    pub(crate) fn sign_in_folder(&self) -> Option<&Path> {
+        self.sign_in_folder.as_deref()
     }
 
     /// The profile a process start speaks with the agent's own hooks kept off.

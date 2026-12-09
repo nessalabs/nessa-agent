@@ -267,6 +267,7 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
         "needsSignIn",
         "nativeHooks",
         "hasMock",
+        "ownSignIn",
         "usageLimits",
         "offeredAtSetup",
         "asksBeforeEveryTool",

@@ -180,6 +180,147 @@ await main(
           await opened.close()
         }
       }
+      for (const width of [360, 1000]) {
+        const target = new URL(
+          "/verification/desktop/fixtures/send-failure/index.html?surface=switch",
+          url,
+        )
+        const opened = await openPage(browser, { url: target.href, width, height: 800 })
+        try {
+          const page = opened.page
+          const setup = page.getByRole("region", { name: "Claude setup" })
+          const close = setup.getByRole("button", { name: "Close", exact: true })
+          await close.waitFor()
+          const row = await setup.evaluate((region) => {
+            const card = region.querySelector(".agent-action-card")
+            const buttons = [
+              ...region.querySelectorAll(".agent-action-card-actions button"),
+            ]
+            const box = card.getBoundingClientRect()
+            return {
+              card: box.toJSON(),
+              buttons: buttons.map((button) => ({
+                text: button.textContent,
+                rect: button.getBoundingClientRect().toJSON(),
+              })),
+            }
+          })
+          const retryBox = row.buttons.find((button) => button.text === "Retry")?.rect
+          const closeBox = row.buttons.find((button) => button.text === "Close")?.rect
+          if (!retryBox || !closeBox) throw new Error("setup card lacks Retry or Close")
+          if (row.buttons.at(-1)?.text !== "Close")
+            throw new Error("Close is not the last action")
+          if (
+            closeBox.left < retryBox.right - 1 ||
+            Math.abs(closeBox.top - retryBox.top) > 1
+          )
+            throw new Error(
+              `Close is not to the right of Retry: ${JSON.stringify({ retryBox, closeBox })}`,
+            )
+          for (const button of row.buttons)
+            if (
+              button.rect.left < row.card.left - 1 ||
+              button.rect.right > row.card.right + 1
+            )
+              throw new Error(`"${button.text}" leaves the card`)
+          if (options.shots) {
+            mkdirSync(options.shots, { recursive: true })
+            await setup.screenshot({
+              path: resolve(options.shots, `${engine}-setup-close-${width}.png`),
+            })
+          }
+          await page.evaluate(() => window.__sendFailure.switchTo("openai"))
+          await setup.waitFor({ state: "detached" })
+          if ((await page.locator('[aria-label$=" setup"]').count()) !== 0)
+            throw new Error("a ready agent's chat still shows a setup card")
+          await page.evaluate(() => window.__sendFailure.switchTo("anthropic"))
+          await close.waitFor()
+          await close.click()
+          await setup.waitFor({ state: "detached" })
+          const attempts = await page.evaluate(() => window.__sendFailure.attempts)
+          if (attempts !== 1)
+            throw new Error("Close or a model switch resent the message")
+          rep.add({
+            name: "setup-close-and-switch",
+            engine,
+            width,
+            failures: [],
+            detail: `Close ${Math.round(closeBox.left - retryBox.right)}px right of Retry, same row; switch to a ready agent removes the card, switching back restores it; Close removes it; no resend`,
+          })
+        } finally {
+          await opened.close()
+        }
+      }
+      {
+        const target = new URL(
+          "/verification/desktop/fixtures/send-failure/index.html?surface=kiro",
+          url,
+        )
+        const opened = await openPage(browser, {
+          url: target.href,
+          width: 360,
+          height: 800,
+        })
+        try {
+          const page = opened.page
+          const setup = page.getByRole("region", { name: "Kiro setup" })
+          const signIn = setup.getByRole("button", {
+            name: "Sign in to Kiro",
+            exact: true,
+          })
+          await signIn.waitFor()
+          if ((await setup.locator("input").count()) !== 0)
+            throw new Error("Kiro's key form shows before it is asked for")
+          const edges = await setup.evaluate((region) => {
+            const left = (element) => {
+              const range = document.createRange()
+              range.selectNodeContents(element)
+              return range.getBoundingClientRect().left
+            }
+            const disclosure = [...region.querySelectorAll("button")].find(
+              (button) => button.textContent === "Use an API key instead",
+            )
+            const headline = region.querySelector("h3")
+            return headline && disclosure
+              ? { headline: left(headline), disclosure: left(disclosure) }
+              : undefined
+          })
+          if (!edges || Math.abs(edges.headline - edges.disclosure) > 1)
+            throw new Error(
+              `Use an API key instead is off the card's text edge: ${JSON.stringify(edges)}`,
+            )
+          await setup
+            .getByRole("button", { name: "Use an API key instead", exact: true })
+            .click()
+          const key = setup.locator('input[type="password"]')
+          await key.waitFor()
+          const signInBox = await signIn.boundingBox()
+          const keyBox = await key.boundingBox()
+          if (!signInBox || !keyBox || keyBox.y < signInBox.y + signInBox.height)
+            throw new Error("Kiro's key form is not beneath its sign-in")
+          const overflow = await setup.evaluate(
+            (region) => region.scrollWidth > region.clientWidth + 1,
+          )
+          if (overflow) throw new Error("Kiro setup overflows at 360px")
+          if (options.shots) {
+            mkdirSync(options.shots, { recursive: true })
+            await setup.screenshot({
+              path: resolve(options.shots, `${engine}-kiro-setup.png`),
+            })
+          }
+          await signIn.click()
+          await page.waitForFunction(() => window.__sendFailure.signIns === 1)
+          rep.add({
+            name: "kiro-own-sign-in",
+            engine,
+            width: 360,
+            failures: [],
+            detail: `Sign in to Kiro first; key form behind Use an API key instead (on the headline's text edge), then ${Math.round(keyBox.y - signInBox.y - signInBox.height)}px beneath; sign-in opens once`,
+          })
+        } finally {
+          await opened.close()
+        }
+      }
       for (const surface of ["setup", "first-use", "downloads"]) {
         const downloads = surface === "downloads"
         const firstUse = surface === "first-use"

@@ -57,6 +57,10 @@ pub struct BindingRequest {
     /// creates: `<gateway directory>/<agent name>`. An agent that keeps
     /// sessions or state outside its process home keeps them here.
     pub state_directory: PathBuf,
+    /// The person's own login folder for the agent, when it runs on the login
+    /// its terminal sign-in made rather than a key: `None` for every other
+    /// launch.
+    pub sign_in_folder: Option<PathBuf>,
     /// Who admits each local process the binding starts; `None` starts them
     /// unadmitted, for launches that touch no account.
     pub admission: Option<Arc<dyn ProcessAdmission>>,
@@ -185,10 +189,12 @@ fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError
         approval_mode,
         native_hooks,
         state_directory,
+        sign_in_folder,
         admission,
     } = request;
     let mut binding = AcpBinding::<V>::new(config, &model, limits, audit)?
         .with_state_directory(state_directory)
+        .with_sign_in_folder(sign_in_folder)
         .with_admission(admission)
         .with_approval_mode(approval_mode)?;
     if V::TAKES_INSTRUCTIONS {

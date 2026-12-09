@@ -11,4 +11,5 @@
 //! credentials enter only through the caller-supplied
 //! [`crate::infrastructure::acp::sessions::AcpConfig`] credential environment.
 mod launch;
+pub use launch::{data_folder, login_environment};
 mod profile;

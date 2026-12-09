@@ -34,6 +34,11 @@ fn description(agent: &AgentDescriptor) -> AgentDescription {
         .into(),
         native_hooks: agent.native_hooks,
         has_mock: agent.mock_command.is_some(),
+        own_sign_in: agent
+            .launch
+            .api_key
+            .as_ref()
+            .is_some_and(|launch| launch.own_sign_in),
         terminal_sign_in: agent.terminal_sign_in.into(),
         usage_limits: agent.reports_usage_limits,
         offered_at_setup: agent.offered_at_setup,

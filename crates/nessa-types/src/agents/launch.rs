@@ -221,4 +221,7 @@ pub struct ApiKeyLaunch {
     pub model_per_conversation: bool,
     /// Whether its current profile is warmed up when the gateway starts.
     pub warm_up_at_start: bool,
+    /// Whether, when Nessa keeps no key for it, it runs on the login its
+    /// `terminal_sign_in` command makes.
+    pub own_sign_in: bool,
 }

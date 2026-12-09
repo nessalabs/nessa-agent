@@ -59,14 +59,18 @@ impl AgentCredentialSource for BlockingCredentials {
 }
 
 fn fixture_request(root: &Path) -> BindingRequest {
+    model_request(root, "anthropic", "claude-sonnet-5")
+}
+
+fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest {
     let text = ModalitiesDto {
         text: true,
         image: false,
         audio: false,
     };
     let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: "claude-sonnet-5".into(),
+        provider: provider.into(),
+        model_id: model_id.into(),
         display_name: "Sonnet 5".into(),
         input: text,
         image_input: None,
@@ -149,6 +153,7 @@ fn request(
         approval_mode: ApprovalMode::Ask,
         native_hooks: NativeHooksSwitch::off(),
         state_directory: root.join("claude"),
+        sign_in_folder: None,
         admission: None,
     }
 }
@@ -642,5 +647,52 @@ async fn a_refused_admission_starts_no_harness() {
     assert!(
         !root.path().join("new-session-count").exists(),
         "nothing ran"
+    );
+}
+
+#[test]
+fn spec_kirosi_007_recorded() {
+    let key = BTreeMap::from([(OsString::from("KIRO_API_KEY"), OsString::from("k"))]);
+    assert_eq!(
+        keyed_kind(AgentId::KIRO, &key),
+        Some(Some(AgentCredentialKind::ApiKey))
+    );
+    assert_eq!(keyed_kind(AgentId::KIRO, &BTreeMap::new()), Some(None));
+    assert_eq!(keyed_kind(AgentId::CLAUDE, &key), None);
+    assert_eq!(keyed_kind(AgentId::CODEX, &BTreeMap::new()), None);
+}
+
+#[tokio::test]
+async fn spec_kirosi_007_opened() {
+    let root = tempfile::tempdir().unwrap();
+    let records = Arc::new(
+        crate::agents::infrastructure::LaunchedAgentCredentials::new(Arc::new(
+            crate::agents::application::NoCredential,
+        )),
+    );
+    let kiro = |request: BindingRequest| {
+        LaunchedProvider::launch(
+            LaunchIdentity::default_of(AgentId::KIRO),
+            Arc::new(AdmitAll),
+            request,
+            Some(records.clone()),
+        )
+        .unwrap()
+        .provider
+    };
+    let on_login = kiro(model_request(root.path(), "kiro", "kiro_default"));
+    let (_, lease) = on_login.opening(Some("login")).await.unwrap();
+    assert_eq!(records.started_with("login", AgentId::KIRO), Some(None));
+    drop(lease);
+    assert_eq!(records.started_with("login", AgentId::KIRO), None);
+    let mut keyed = model_request(root.path(), "kiro", "kiro_default");
+    keyed
+        .config
+        .credential_environment
+        .insert("KIRO_API_KEY".into(), "k".into());
+    let (_, _lease) = kiro(keyed).opening(Some("key")).await.unwrap();
+    assert_eq!(
+        records.started_with("key", AgentId::KIRO),
+        Some(Some(AgentCredentialKind::ApiKey))
     );
 }

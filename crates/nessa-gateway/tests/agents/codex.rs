@@ -7,6 +7,8 @@
 
 use super::*;
 #[cfg(unix)]
+use crate::agents::infrastructure::credentials::wait_status_group;
+#[cfg(unix)]
 use std::time::Instant;
 
 #[test]

@@ -35,6 +35,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             output_tokens: 8192,
             model_per_conversation: true,
             warm_up_at_start: false,
+            own_sign_in: true,
         }),
         remembers_rules: false,
         lease_login_variables: &[named("KIRO_API_KEY")],
@@ -49,7 +50,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     figure: None,
     sign_in_art: named("kiro"),
     key_hint: Some(named(
-        "Kiro signs in with an API key from your Kiro account.",
+        "Kiro teams and pro accounts can sign in with an API key instead.",
     )),
     terminal_apps: &[],
     composer_default_model: None,

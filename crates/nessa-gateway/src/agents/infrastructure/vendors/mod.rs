@@ -1,6 +1,7 @@
 //! Each agent's own gateway parts, and the one registry of them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use super::local::AgentLaunchFiles;
@@ -11,6 +12,7 @@ pub(crate) mod antigravity;
 pub(crate) mod claude;
 pub(crate) mod codex;
 pub(crate) mod keychain;
+pub(crate) mod kiro;
 
 pub(crate) type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>;
 
@@ -85,4 +87,24 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
             },
         ),
     ])
+}
+
+/// How an agent that signs in with a kept key asks for, and finds, the login
+/// its own `terminal_sign_in` command makes, for when Nessa keeps no key.
+#[derive(Clone, Copy)]
+pub struct OwnSignIn {
+    /// Whether the agent, run as the given launch, says it is signed in.
+    pub status: fn(&AgentLaunchFiles) -> Result<bool, ProbeFailure>,
+    /// The folder that login lives in under a launch's environment.
+    pub folder: fn(&BTreeMap<OsString, OsString>) -> Option<PathBuf>,
+}
+
+/// The own login of `agent`, when it can run on one: exactly the agents whose
+/// descriptor's `ApiKeyLaunch::own_sign_in` is set (a test pairs the two), on
+/// a platform where a launch can link that login into its private home.
+pub fn own_sign_in(agent: AgentId) -> Option<OwnSignIn> {
+    (cfg!(unix) && agent == AgentId::KIRO).then_some(OwnSignIn {
+        status: kiro::sign_in,
+        folder: nessa_sdk::infrastructure::acp::vendors::kiro::sessions::data_folder,
+    })
 }

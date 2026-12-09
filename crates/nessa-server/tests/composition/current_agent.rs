@@ -181,13 +181,19 @@ enum CredentialAnswer {
 }
 
 struct Credentials {
+    agent: AgentId,
     answer: Mutex<CredentialAnswer>,
     reads: AtomicUsize,
 }
 
 impl Credentials {
     fn new(answer: CredentialAnswer) -> Self {
+        Self::of(AgentId::OPENCODE, answer)
+    }
+
+    fn of(agent: AgentId, answer: CredentialAnswer) -> Self {
         Self {
+            agent,
             answer: Mutex::new(answer),
             reads: AtomicUsize::new(0),
         }
@@ -200,7 +206,7 @@ impl Credentials {
 
 impl AgentCredentialSource for Credentials {
     fn read(&self, agent: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
-        assert_eq!(agent, AgentId::OPENCODE);
+        assert_eq!(agent, self.agent);
         self.reads.fetch_add(1, Ordering::SeqCst);
         match self.answer.lock().unwrap().clone() {
             CredentialAnswer::Missing => Ok(None),
@@ -298,6 +304,15 @@ fn resolver_started(
     input: ResolverTestInput,
     started_sources: Arc<super::super::agent::StartedSources>,
 ) -> CurrentAgentResolver {
+    resolver_keyed(root, input, started_sources, AgentId::OPENCODE)
+}
+
+fn resolver_keyed(
+    root: &Path,
+    input: ResolverTestInput,
+    started_sources: Arc<super::super::agent::StartedSources>,
+    keyed_agent: AgentId,
+) -> CurrentAgentResolver {
     let ResolverTestInput {
         config,
         packaged,
@@ -307,18 +322,15 @@ fn resolver_started(
         credentials,
         fixed,
     } = input;
-    let opencode = EffectiveKeyedProfile::decide(
-        AgentId::OPENCODE,
-        &config,
-        packaged,
-        &host,
-        captured_environment,
-    );
+    let keyed = vec![(
+        keyed_agent,
+        EffectiveKeyedProfile::decide(keyed_agent, &config, packaged, &host, captured_environment),
+    )];
     CurrentAgentResolver::new(CurrentAgentResolverInput {
         managed_adapters: HashSet::new(),
         fixed,
         fixed_probe: LocalAgentProbe::from_environment(HashMap::new(), credentials.clone()),
-        keyed: vec![(AgentId::OPENCODE, opencode)],
+        keyed,
         config,
         store,
         host,
@@ -2169,4 +2181,219 @@ async fn a_chat_on_an_account_is_built_for_it_and_one_on_an_unknown_account_is_o
         reads,
         "an unknown account is refused before anything is built"
     );
+}
+
+#[cfg(unix)]
+fn kiro_status(root: &Path, body: &str) -> (ManagedLaunchSnapshot, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let asked = root.join("kiro-asked");
+    let script = root.join("kiro-cli");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\ntouch '{}'\n{body}\n",
+            asked.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (ManagedLaunchSnapshot::unmanaged(script), asked)
+}
+
+#[cfg(unix)]
+fn kiro_resolver(
+    root: &Path,
+    body: &str,
+    credential: CredentialAnswer,
+) -> (CurrentAgentResolver, PathBuf) {
+    let (snapshot, asked) = kiro_status(root, body);
+    let resolver = resolver_keyed(
+        root,
+        ResolverTestInput {
+            config: config(root, AgentId::KIRO),
+            packaged: true,
+            host: host_platform(),
+            captured_environment: None,
+            store: Arc::new(Store::new(StoreAnswer::Ready(snapshot))),
+            credentials: Arc::new(Credentials::of(AgentId::KIRO, credential)),
+            fixed: HashMap::new(),
+        },
+        Arc::default(),
+        AgentId::KIRO,
+    );
+    (resolver, asked)
+}
+
+#[cfg(unix)]
+fn kiro_sign_in(resolver: &CurrentAgentResolver) -> Result<Option<KeyedSignIn>, ProbeFailure> {
+    let profile = resolver
+        .keyed_profile(AgentId::KIRO)
+        .expect("Kiro is configured");
+    let launch = resolver.keyed_runtime(profile);
+    resolver.keyed_sign_in(profile, &launch)
+}
+
+#[cfg(unix)]
+const KIRO_SIGNED_IN: &str = r#"printf '{"account":{"email":"a@b"}}'"#;
+
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_key_wins() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(
+        root.path(),
+        KIRO_SIGNED_IN,
+        CredentialAnswer::ApiKey("kiro-key".into()),
+    );
+    let Ok(Some(KeyedSignIn::Key(key))) = kiro_sign_in(&resolver) else {
+        panic!("a kept key signs Kiro in");
+    };
+    assert_eq!(key, OsString::from("kiro-key"));
+    assert!(
+        !asked.exists(),
+        "the login is not asked while a key is kept"
+    );
+    let launch = KeyedSignIn::Key(key).launch(resolver.keyed_profile(AgentId::KIRO).unwrap());
+    assert_eq!(launch.sign_in_folder, None);
+    assert_eq!(
+        launch.environment.get(std::ffi::OsStr::new("KIRO_API_KEY")),
+        Some(&OsString::from("kiro-key"))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_login() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(root.path(), KIRO_SIGNED_IN, CredentialAnswer::Missing);
+    let Ok(Some(KeyedSignIn::Own(folder))) = kiro_sign_in(&resolver) else {
+        panic!("a signed-in Kiro runs on its own login");
+    };
+    assert!(asked.exists());
+    assert!(folder.ends_with("kiro-cli"), "{}", folder.display());
+    let launch =
+        KeyedSignIn::Own(folder.clone()).launch(resolver.keyed_profile(AgentId::KIRO).unwrap());
+    assert!(launch.environment.is_empty());
+    assert_eq!(launch.sign_in_folder, Some(folder));
+    let evidence = resolver.evidence(AgentId::KIRO).unwrap();
+    assert_eq!(evidence.installed, Ok(true));
+    assert_eq!(evidence.authenticated, Some(Ok(true)));
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_neither() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(
+        root.path(),
+        r#"printf '{"account":null}'; exit 1"#,
+        CredentialAnswer::Missing,
+    );
+    assert!(matches!(kiro_sign_in(&resolver), Ok(None)));
+    assert!(asked.exists());
+    let evidence = resolver.evidence(AgentId::KIRO).unwrap();
+    assert_eq!(evidence.authenticated, Some(Ok(false)));
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_login_unanswered() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, _asked) = kiro_resolver(root.path(), "exit 3", CredentialAnswer::Missing);
+    assert!(matches!(
+        kiro_sign_in(&resolver),
+        Err(ProbeFailure::Unanswered)
+    ));
+    let evidence = resolver.evidence(AgentId::KIRO).unwrap();
+    assert_eq!(evidence.authenticated, Some(Err(ProbeFailure::Unanswered)));
+}
+
+/// A Kiro probe whose process may still run keeps its owner, and no later
+/// probe of Kiro is admitted: the login is unanswered, not asked again.
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_cleanup_pending() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(root.path(), KIRO_SIGNED_IN, CredentialAnswer::Missing);
+    let calls = Arc::new(AtomicUsize::new(0));
+    resolver.probe_cleanup.lock().unwrap().insert(
+        AgentId::KIRO,
+        ProbeCleanup::UnknownProcess {
+            _guard: Box::new(ProbeGuard {
+                calls: calls.clone(),
+                fail: false,
+            }),
+        },
+    );
+    assert!(matches!(
+        kiro_sign_in(&resolver),
+        Err(ProbeFailure::Unanswered)
+    ));
+    assert!(!asked.exists());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(resolver.probe_cleanup.lock().unwrap().len(), 1);
+}
+
+/// A Kiro whose helper outlives it keeps the probe's owner: that probe's
+/// cleanup is unconfirmed, and Kiro's login is not asked again.
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_cleanup_unconfirmed() {
+    if !Path::new("/usr/bin/perl").exists() {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(
+        root.path(),
+        r#"printf '{"account":{"email":"a@b"}}'
+/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 4' &
+/bin/sleep 1"#,
+        CredentialAnswer::Missing,
+    );
+    assert!(matches!(
+        kiro_sign_in(&resolver),
+        Err(ProbeFailure::CleanupUnconfirmed)
+    ));
+    assert!(matches!(
+        resolver.probe_cleanup.lock().unwrap().get(&AgentId::KIRO),
+        Some(ProbeCleanup::UnknownProcess { .. })
+    ));
+    std::fs::remove_file(&asked).unwrap();
+    assert!(matches!(
+        kiro_sign_in(&resolver),
+        Err(ProbeFailure::Unanswered)
+    ));
+    assert!(!asked.exists());
+}
+
+/// An install whose state is unknown leaves the login unasked, and so
+/// unanswered rather than signed out.
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_002_install_unknown() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, asked) = kiro_resolver(root.path(), KIRO_SIGNED_IN, CredentialAnswer::Missing);
+    let profile = resolver.keyed_profile(AgentId::KIRO).unwrap();
+    assert!(matches!(
+        resolver.keyed_sign_in(profile, &Err(ProbeFailure::Unanswered)),
+        Err(ProbeFailure::Unanswered)
+    ));
+    assert!(matches!(
+        resolver.keyed_sign_in(profile, &Ok(None)),
+        Ok(None)
+    ));
+    assert!(!asked.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_without_its_own_login_is_never_asked_for_one() {
+    let root = tempfile::tempdir().unwrap();
+    let (snapshot, asked) = kiro_status(root.path(), KIRO_SIGNED_IN);
+    let store = Arc::new(Store::new(StoreAnswer::Ready(snapshot)));
+    let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
+    let resolver = resolver(root.path(), store, credentials, HashMap::new());
+    let evidence = resolver.evidence(AgentId::OPENCODE).unwrap();
+    assert_eq!(evidence.authenticated, Some(Ok(false)));
+    assert!(!asked.exists());
 }

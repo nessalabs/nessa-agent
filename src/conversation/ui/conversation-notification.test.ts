@@ -20,6 +20,23 @@ import {
 } from "../model"
 import { ConversationNotification } from "./conversation-notification"
 
+const refusedCards = vi.hoisted(() => ({
+  shown: [] as { agent: string; recovery: boolean | undefined }[],
+  mounted: 0,
+}))
+vi.mock("../../onboarding/ui/selected-agent-setup", async () => {
+  const React = await import("react")
+  return {
+    SelectedAgentSetup: (props: { agent: string; recovery?: boolean }) => {
+      React.useEffect(() => {
+        refusedCards.mounted += 1
+      }, [])
+      refusedCards.shown.push({ agent: props.agent, recovery: props.recovery })
+      return null
+    },
+  }
+})
+
 let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
@@ -232,4 +249,33 @@ it("does not bring back a refused message the person replaced and sent past", as
   await store.dispatch(retryFailedTurn({ id, turnId: refused.id }))
   expect(submit.mock.calls).toHaveLength(calls)
   expect(tab().draft).toEqual([])
+})
+
+it("[KIROSI-006|test|panel] a refused message's card in the panel is the refused agent's, and a new refusal remounts it", async () => {
+  const { store, tab, older } = await refuseTwiceRetryNewer(() => textContent("first"))
+  const refusedAs = (id: string): Conversation => {
+    const current = tab()
+    return {
+      ...current,
+      turns: current.turns.map((turn) =>
+        turn.id === older.id && turn.from === "user"
+          ? {
+              ...turn,
+              id,
+              failure: "agent-not-configured" as const,
+              diagnostic: { message: "Claude needs setup", agent: "claude" },
+            }
+          : turn,
+      ),
+    }
+  }
+  const show = (conversation: Conversation) => renderNotice(store, () => conversation)
+  refusedCards.shown.length = 0
+  refusedCards.mounted = 0
+  await show(refusedAs(older.id))
+  expect(refusedCards.shown.at(-1)).toEqual({ agent: "claude", recovery: true })
+  await show(refusedAs(older.id))
+  expect(refusedCards.mounted).toBe(1)
+  await show(refusedAs(`${older.id}-again`))
+  expect(refusedCards.mounted).toBe(2)
 })

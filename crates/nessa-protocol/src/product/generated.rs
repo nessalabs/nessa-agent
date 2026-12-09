@@ -3402,6 +3402,7 @@ pub struct AgentDescription {
     pub credential: String,
     pub native_hooks: bool,
     pub has_mock: bool,
+    pub own_sign_in: bool,
     pub terminal_sign_in: String,
     pub usage_limits: bool,
     pub offered_at_setup: bool,

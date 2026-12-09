@@ -31,6 +31,7 @@ fn request(mode: ApprovalMode) -> (tempfile::TempDir, BindingRequest) {
             approval_mode: mode,
             native_hooks: NativeHooksSwitch::off(),
             state_directory,
+            sign_in_folder: None,
             admission: None,
         },
     )

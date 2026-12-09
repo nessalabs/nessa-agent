@@ -860,6 +860,13 @@ pub(super) fn providers(
     })
 }
 
+/// What a keyed launch signs in with: its credential variables, and the
+/// agent's own login folder when it runs on that login instead.
+pub(super) struct KeyedLaunchSignIn {
+    pub(super) environment: BTreeMap<OsString, OsString>,
+    pub(super) sign_in_folder: Option<PathBuf>,
+}
+
 /// Build one provider from a launch and credential observation owned by composition.
 #[cfg(unix)]
 pub(super) fn provider_for(
@@ -867,7 +874,7 @@ pub(super) fn provider_for(
     config: &AgentsConfig,
     runtime: &AgentRuntime,
     dependencies: &ProviderDependencies,
-    credential_environment: BTreeMap<OsString, OsString>,
+    sign_in: KeyedLaunchSignIn,
     policy: &ValidatedKeyedPolicy,
 ) -> Result<ConversationAgent, RunError> {
     let build::ProviderComposition {
@@ -882,7 +889,7 @@ pub(super) fn provider_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::environment(agent, credential_environment),
+        build::signed_in(agent, sign_in),
         Some(policy),
     )?;
     Ok(ConversationAgent {
@@ -1012,7 +1019,7 @@ pub(super) fn session_eraser_for(
     config: &AgentsConfig,
     runtime: &AgentRuntime,
     dependencies: &ProviderDependencies,
-    credential_environment: BTreeMap<OsString, OsString>,
+    sign_in: KeyedLaunchSignIn,
     policy: &ValidatedKeyedPolicy,
 ) -> Result<Arc<dyn crate::conversation::application::ProviderSessionEraser>, RunError> {
     build::provider(
@@ -1021,7 +1028,7 @@ pub(super) fn session_eraser_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::environment(agent, credential_environment),
+        build::signed_in(agent, sign_in),
         Some(policy),
     )
     .map(|built| built.session_eraser)
@@ -1508,6 +1515,7 @@ pub(super) mod build {
             ))
         })?;
         environment.credentials.clear();
+        environment.sign_in_folder = None;
         let runtime = match &descriptor.launch.bundled {
             Some(adapter) => {
                 environment
@@ -1541,6 +1549,7 @@ pub(super) mod build {
     pub(super) struct LaunchEnvironment {
         pub process: BTreeMap<OsString, OsString>,
         credentials: BTreeMap<OsString, OsString>,
+        sign_in_folder: Option<PathBuf>,
     }
 
     pub(super) fn environment(
@@ -1550,6 +1559,17 @@ pub(super) mod build {
         LaunchEnvironment {
             process: super::process_environment(agent),
             credentials,
+            sign_in_folder: None,
+        }
+    }
+
+    pub(super) fn signed_in(
+        agent: AgentId,
+        sign_in: super::KeyedLaunchSignIn,
+    ) -> LaunchEnvironment {
+        LaunchEnvironment {
+            sign_in_folder: sign_in.sign_in_folder,
+            ..environment(agent, sign_in.environment)
         }
     }
 
@@ -1578,6 +1598,7 @@ pub(super) mod build {
                 &mut environment.process,
                 &mut environment.credentials,
             );
+            environment.sign_in_folder = None;
         }
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
@@ -1663,6 +1684,7 @@ pub(super) mod build {
                 approval_mode,
                 native_hooks: dependencies.native_hooks.switch(agent),
                 state_directory,
+                sign_in_folder: environment.sign_in_folder.clone(),
                 admission: None,
             },
             match account {

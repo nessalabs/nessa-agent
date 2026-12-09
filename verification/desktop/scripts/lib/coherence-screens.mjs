@@ -159,6 +159,20 @@ export const screens = [
       "src/desktop/settings/ui/settings.css",
     ],
   },
+  ...["switch", "kiro"].map((surface) => ({
+    name: `agent-setup-${surface}`,
+    page: `/verification/desktop/fixtures/send-failure/index.html?surface=${surface}`,
+    ready:
+      surface === "kiro" ? '[aria-label="Kiro setup"]' : '[aria-label="Claude setup"]',
+    size: { width: 1000, height: 800 },
+    sources: [
+      "verification/desktop/fixtures/send-failure/",
+      "src/onboarding/ui/selected-agent-setup.tsx",
+      "src/onboarding/ui/agent-api-key-form.tsx",
+      "src/provider-authentication/ui/agent-action-card.",
+      ...(surface === "switch" ? ["src/desktop/workspace/ui/send-failure.tsx"] : []),
+    ],
+  })),
   {
     name: "settings-terminal-overflow",
     page: "/verification/desktop/fixtures/terminal-resume/index.html?older",

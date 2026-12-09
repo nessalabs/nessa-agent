@@ -60,7 +60,7 @@ use crate::{
             AgentCredentialKind, AgentCredentialSource, AgentProbe, AgentProbeEvidence,
             ProbeFailure,
         },
-        infrastructure::{AgentLaunchFiles, LocalAgentProbe},
+        infrastructure::{own_sign_in, AgentLaunchFiles, LocalAgentProbe},
     },
     conversation::{
         application::{
@@ -300,16 +300,8 @@ impl CurrentAgentResolver {
         let Ok(mut pending) = self.probe_cleanup.lock() else {
             return unavailable();
         };
-        if let Some(cleanup) = pending.get_mut(&agent) {
-            match cleanup {
-                ProbeCleanup::Release(guard) => {
-                    if guard.release().is_err() {
-                        return unavailable();
-                    }
-                }
-                _ => return unavailable(),
-            }
-            pending.remove(&agent);
+        if !clear_pending(&mut pending, agent) {
+            return unavailable();
         }
         let native = match self.managed_native(agent) {
             Ok(Some(native)) => native,
@@ -334,40 +326,25 @@ impl CurrentAgentResolver {
             paths: launch.runtime.paths(),
             environment,
         };
-        // Readiness may run the adapter's account-status command. Its native
-        // dependency has the same process-use admission as a conversation.
-        let mut guard = match launch.runtime.command.admit() {
-            Ok(guard) => guard,
-            Err(failure) => {
-                if let Some(owner) = failure.into_parts().1 {
-                    let mut guard = owner.into_guard();
-                    if guard.release().is_err() {
-                        pending.insert(agent, ProbeCleanup::Release(guard));
-                    }
-                }
-                return unavailable();
-            }
-        };
-        let evidence = observe(
-            self.fixed_probe
-                .with_launch_files(HashMap::from([(agent, files)])),
+        admitted(
+            &mut pending,
+            agent,
+            &launch.runtime.command,
+            unavailable,
+            |evidence| {
+                matches!(
+                    evidence.authenticated,
+                    Some(Err(ProbeFailure::CleanupUnconfirmed))
+                )
+            },
+            || {
+                observe(
+                    self.fixed_probe
+                        .with_launch_files(HashMap::from([(agent, files)])),
+                )
+                .unwrap_or_else(unavailable)
+            },
         )
-        .unwrap_or_else(unavailable);
-        if matches!(
-            evidence.authenticated,
-            Some(Err(ProbeFailure::CleanupUnconfirmed))
-        ) {
-            // Preserve one exact owner, without admitting more probes for this
-            // agent. Durable use evidence continues to block reclamation after
-            // restart; uncertain process cleanup cannot be guessed away.
-            pending.insert(agent, ProbeCleanup::UnknownProcess { _guard: guard });
-            return evidence;
-        }
-        if guard.release().is_err() {
-            pending.insert(agent, ProbeCleanup::Release(guard));
-            return unavailable();
-        }
-        evidence
     }
 
     async fn resolve_managed(
@@ -420,7 +397,7 @@ impl CurrentAgentResolver {
             .keyed_profile(agent)
             .expect("unconfigured profiles return before observation");
         let launch = self.keyed_runtime(profile);
-        let credential = self.keyed_credential(profile);
+        let credential = self.keyed_sign_in(profile, &launch);
         let installed = match &launch {
             Ok(Some(_)) => Ok(true),
             Ok(None) => Ok(false),
@@ -447,7 +424,7 @@ impl CurrentAgentResolver {
                             &self.config,
                             &runtime,
                             &self.provider,
-                            keyed_environment(profile, credential),
+                            credential.launch(profile),
                             policy,
                         ) {
                             Ok(provider) => Ok(Some(provider)),
@@ -506,13 +483,15 @@ impl CurrentAgentResolver {
         let Some(profile) = self.keyed_profile(agent) else {
             return Ok(None);
         };
-        match (self.keyed_runtime(profile), self.keyed_credential(profile)) {
+        let launch = self.keyed_runtime(profile);
+        let credential = self.keyed_sign_in(profile, &launch);
+        match (launch, credential) {
             (Ok(Some(runtime)), Ok(Some(credential))) => agent::session_eraser_for(
                 agent,
                 &self.config,
                 &runtime,
                 &self.provider,
-                keyed_environment(profile, credential),
+                credential.launch(profile),
                 profile.validated(),
             )
             .map(Some)
@@ -591,6 +570,59 @@ impl CurrentAgentResolver {
                 captured_credential_environment(credential)
             }
         }
+    }
+
+    /// How a keyed launch signs in: the kept key first, and, with none, the
+    /// agent's own login when its descriptor runs on one and the agent says
+    /// it is signed in (design/features/agents/kiro-sign-in.md, KIROSI-002).
+    fn keyed_sign_in(
+        &self,
+        profile: &KeyedProfile,
+        launch: &Result<Option<AgentRuntime>, ProbeFailure>,
+    ) -> Result<Option<KeyedSignIn>, ProbeFailure> {
+        if let Some(key) = self.keyed_credential(profile)? {
+            return Ok(Some(KeyedSignIn::Key(key)));
+        }
+        let agent = profile.spec().agent;
+        let Some(own) = profile
+            .spec()
+            .launch
+            .own_sign_in
+            .then(|| own_sign_in(agent))
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        let runtime = match launch {
+            Ok(Some(runtime)) => runtime,
+            Ok(None) => return Ok(None),
+            Err(_) => return Err(ProbeFailure::Unanswered),
+        };
+        let files = AgentLaunchFiles {
+            command: runtime.command.executable().to_owned(),
+            paths: runtime.paths(),
+            environment: agent::launch_environment(agent),
+        };
+        let Ok(mut pending) = self.probe_cleanup.lock() else {
+            return Err(ProbeFailure::Unanswered);
+        };
+        if !clear_pending(&mut pending, agent) {
+            return Err(ProbeFailure::Unanswered);
+        }
+        let signed_in = admitted(
+            &mut pending,
+            agent,
+            &runtime.command,
+            || Err(ProbeFailure::Unanswered),
+            |answer| matches!(answer, Err(ProbeFailure::CleanupUnconfirmed)),
+            || (own.status)(&files),
+        )?;
+        if !signed_in {
+            return Ok(None);
+        }
+        (own.folder)(&files.environment)
+            .map(|folder| Some(KeyedSignIn::Own(folder)))
+            .ok_or(ProbeFailure::Unanswered)
     }
 
     /// Resolve a keyed agent from a fresh observation. Only OpenCode's
@@ -1043,8 +1075,83 @@ impl ProviderSessionEraser for CurrentAgentEraser {
 }
 
 /// The environment the current generation of a keyed agent is launched with.
-fn keyed_environment(profile: &KeyedProfile, credential: OsString) -> BTreeMap<OsString, OsString> {
-    BTreeMap::from([(OsString::from(profile.spec().launch.variable), credential)])
+/// What a keyed launch signs in with.
+enum KeyedSignIn {
+    /// The key Nessa keeps, handed in the descriptor's variable.
+    Key(OsString),
+    /// The agent's own login, kept in this folder.
+    Own(PathBuf),
+}
+
+impl KeyedSignIn {
+    fn launch(self, profile: &KeyedProfile) -> agent::KeyedLaunchSignIn {
+        match self {
+            Self::Key(key) => agent::KeyedLaunchSignIn {
+                environment: BTreeMap::from([(
+                    OsString::from(profile.spec().launch.variable),
+                    key,
+                )]),
+                sign_in_folder: None,
+            },
+            Self::Own(folder) => agent::KeyedLaunchSignIn {
+                environment: BTreeMap::new(),
+                sign_in_folder: Some(folder),
+            },
+        }
+    }
+}
+
+/// Settle an earlier probe's cleanup for `agent`: false while a process it
+/// started may still be running, which admits no further probe.
+fn clear_pending(pending: &mut HashMap<AgentId, ProbeCleanup>, agent: AgentId) -> bool {
+    if let Some(cleanup) = pending.get_mut(&agent) {
+        match cleanup {
+            ProbeCleanup::Release(guard) => {
+                if guard.release().is_err() {
+                    return false;
+                }
+            }
+            ProbeCleanup::UnknownProcess { .. } => return false,
+        }
+        pending.remove(&agent);
+    }
+    true
+}
+
+/// Run a status command of `command` under the same process-use admission
+/// as a conversation. An answer `unconfirmed` says may have left a process
+/// running keeps its guard, so durable use evidence keeps blocking
+/// reclamation and no further probe is admitted for `agent`.
+fn admitted<T>(
+    pending: &mut HashMap<AgentId, ProbeCleanup>,
+    agent: AgentId,
+    command: &ExecutableUseSnapshot,
+    unavailable: impl Fn() -> T,
+    unconfirmed: impl Fn(&T) -> bool,
+    run: impl FnOnce() -> T,
+) -> T {
+    let mut guard = match command.admit() {
+        Ok(guard) => guard,
+        Err(failure) => {
+            if let Some(owner) = failure.into_parts().1 {
+                let mut guard = owner.into_guard();
+                if guard.release().is_err() {
+                    pending.insert(agent, ProbeCleanup::Release(guard));
+                }
+            }
+            return unavailable();
+        }
+    };
+    let answer = run();
+    if unconfirmed(&answer) {
+        pending.insert(agent, ProbeCleanup::UnknownProcess { _guard: guard });
+        return answer;
+    }
+    if guard.release().is_err() {
+        pending.insert(agent, ProbeCleanup::Release(guard));
+        return unavailable();
+    }
+    answer
 }
 
 fn path_is_file(path: &Path) -> Result<bool, ProbeFailure> {

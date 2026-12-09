@@ -2166,13 +2166,27 @@ existing API-key save audit warning visible after a successful save retires its
 form, shared with onboarding. It reuses readiness and the download hook;
 install, sign-in and Retry are explicit and never replay a message. Its steps
 sit in the same `provider-authentication/ui/agent-action-card.tsx` card as
-sign-in recovery, so download and sign-in prompts look alike. Native
+sign-in recovery, so download and sign-in prompts look alike. An agent whose
+description says `ownSignIn` (it runs on the login its terminal command makes
+when no key is kept) offers that sign-in first, and its key form only behind a quiet "Use an API
+key instead" (directly, when the host cannot open the sign-in). The
+card's Close hides it in this view only. After a refused message,
+the desktop dock's `RefusedAgentSetup`
+(`src/desktop/workspace/ui/send-failure.tsx`) shows the card for the agent of
+the chat's next model, so a switch to a ready agent removes it ([Kiro sign-in](../design/features/agents/kiro-sign-in.md)). Native
 readiness resolves the host-assigned gateway endpoint within its bounded read.
 
 `composition/managed_adapter.rs` joins a verified native snapshot to the bundled
 Node adapter and its environment override. `CurrentAgentResolver` refreshes the
 managed snapshot for readiness and cold provider construction. Existing
-conversations retain their provider generation. See [ADR 173](adr/done/173-fetch-agent-runtimes.md)
+conversations retain their provider generation. A keyed agent signs in with its
+kept key first. When there is no key and its descriptor's `own_sign_in` is set,
+it signs in with its own login instead. The gateway vendor part
+(`agents/infrastructure/vendors/kiro.rs`) asks whether that login is there, and
+the launch hands the login folder, found with the SDK Kiro binding's
+`data_folder`, to that binding (`sign_in_folder`). Each open of a keyed agent
+records whether its binding carries the key or the login, so a share's billing
+follows the running process. See [ADR 173](adr/done/173-fetch-agent-runtimes.md)
 for download ordering, failure behavior and the chosen scope.
 
 `domain/value_objects/` owns what is true before any file exists: `AgentName`,

@@ -53,14 +53,24 @@ impl super::super::Kiro {
                 .find_map(|(key, value)| (key == "KIRO_HOME").then(|| value.map(OsStr::to_owned)))
                 .flatten()
                 .map(PathBuf::from);
-            Self::isolate_command(&mut command, home, state.as_deref());
+            Self::isolate_command(&mut command, home, state.as_deref(), None);
             command
         })
     }
 
-    fn isolate_command(command: &mut Command, private_home: &Path, state_directory: Option<&Path>) {
+    fn isolate_command(
+        command: &mut Command,
+        private_home: &Path,
+        state_directory: Option<&Path>,
+        sign_in_folder: Option<&Path>,
+    ) {
         for key in INHERITED_SETTINGS {
             command.env_remove(key);
+        }
+        if let Some(folder) = sign_in_folder {
+            if let Err(error) = link_sign_in(private_home, folder) {
+                tracing::error!(%error, "Kiro's login folder could not be handed to its process");
+            }
         }
         let kiro_home =
             state_directory.map_or_else(|| private_home.join("kiro"), Path::to_path_buf);
@@ -78,8 +88,9 @@ impl super::super::Kiro {
 /// A conversation's model, for this binding, is the Kiro agent it runs as
 /// (`kiro_default`, `kiro_planner`, `kiro_guide`); each session selects it with
 /// `session/set_mode` and is refused when Kiro does not offer it. Every
-/// process starts in a private home of its own, so Kiro signs in only from the
-/// credential environment.
+/// process starts in a private home of its own, so Kiro signs in from the
+/// credential environment, or from the person's own login folder when the host
+/// hands one (`AcpBinding::with_sign_in_folder`).
 impl VendorWire for super::super::Kiro {
     type Profile = KiroProfile;
     const DESCRIPTOR: &'static AgentDescriptor = &nessa_types::agents::vendors::kiro::DESCRIPTOR;
@@ -147,7 +158,12 @@ impl VendorWire for super::super::Kiro {
         private_home: Option<&Path>,
     ) {
         if let Some(private_home) = private_home {
-            Self::isolate_command(command, private_home, binding.state_directory());
+            Self::isolate_command(
+                command,
+                private_home,
+                binding.state_directory(),
+                binding.sign_in_folder(),
+            );
         }
     }
 
@@ -193,6 +209,72 @@ fn capabilities(
     Ok(capabilities)
 }
 
+/// Where `kiro-cli` keeps its data folder, and so the login `kiro-cli login`
+/// makes, under `environment`: the platform's local data folder beneath its
+/// `HOME`, or `XDG_DATA_HOME` where the platform obeys it. `None` without an
+/// absolute home. The one rule of that place: the host finds the person's
+/// login with it, and each launch links that login into its private home.
+pub fn data_folder(environment: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
+    let home = environment.get(OsStr::new("HOME")).map(PathBuf::from);
+    let data = if cfg!(target_os = "macos") {
+        home?.join("Library").join("Application Support")
+    } else {
+        match environment.get(OsStr::new("XDG_DATA_HOME")) {
+            Some(data) if !data.is_empty() => PathBuf::from(data),
+            _ => home?.join(".local").join("share"),
+        }
+    };
+    data.is_absolute().then(|| data.join("kiro-cli"))
+}
+
+/// `environment` as Kiro is asked about its login: none of the settings a
+/// launch replaces with its own, and no update of itself while it answers.
+/// `HOME` and `XDG_DATA_HOME` stay, so it reads the person's own login.
+#[must_use]
+pub fn login_environment(
+    environment: &BTreeMap<OsString, OsString>,
+) -> BTreeMap<OsString, OsString> {
+    let mut asked = environment.clone();
+    for key in INHERITED_SETTINGS {
+        if key != "HOME" && key != "XDG_DATA_HOME" {
+            asked.remove(OsStr::new(key));
+        }
+    }
+    asked.insert("KIRO_NO_AUTO_UPDATE".into(), "1".into());
+    asked
+}
+
+/// Where, inside a private home, `kiro-cli` reads its data folder, under the
+/// environment [`super::super::super::Kiro::isolate_command`] gives it.
+fn private_sign_in_folder(private_home: &Path) -> Option<PathBuf> {
+    data_folder(&BTreeMap::from([
+        (OsString::from("HOME"), private_home.as_os_str().to_owned()),
+        (
+            OsString::from("XDG_DATA_HOME"),
+            private_home.join("data").into_os_string(),
+        ),
+    ]))
+}
+
+/// Hand the person's login `folder` to a process in `private_home`, and
+/// nothing else of their home.
+fn link_sign_in(private_home: &Path, folder: &Path) -> std::io::Result<()> {
+    let link = private_sign_in_folder(private_home)
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    if let Some(parent) = link.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(folder, &link)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (folder, link);
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
+}
+
 fn isolated_config(mut config: AcpConfig) -> AcpConfig {
     for key in INHERITED_SETTINGS {
         config.environment.remove(OsStr::new(key));
@@ -201,3 +283,7 @@ fn isolated_config(mut config: AcpConfig) -> AcpConfig {
     }
     config
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/infrastructure/acp/vendors/kiro/sessions/launch.rs"]
+mod tests;

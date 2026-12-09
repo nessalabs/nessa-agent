@@ -83,7 +83,7 @@ export function ConversationNotification({
         {failed?.from === "user" &&
         failed.failure === "agent-not-configured" &&
         failed.diagnostic?.agent ? (
-          <SelectedAgentSetup agent={failed.diagnostic.agent} recovery />
+          <SelectedAgentSetup key={turnId} agent={failed.diagnostic.agent} recovery />
         ) : null}
       </>
     )
