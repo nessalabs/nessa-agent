@@ -62,15 +62,6 @@ function cleanEnv(directory: string): Record<string, string> {
   }
 }
 
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
 export async function startTenantCell(options: {
   readonly deployments: readonly string[]
   readonly abort: AbortSignal
@@ -80,25 +71,27 @@ export async function startTenantCell(options: {
   }
   const processes = systemProcesses()
   const directory = realpathSync(mkdtempSync(join(tmpdir(), "nessa-tenant-cell-")))
-  chmodSync(directory, 0o700)
   const settings = join(directory, "deployments")
   const store = join(directory, "store")
-  for (const made of [settings, store, join(directory, "home")]) {
-    mkdirSync(made, { mode: 0o700 })
-  }
-  const port = await freePort()
-  const environment: Record<string, string> = {
-    ...cleanEnv(directory),
-    NESSA_CELL_ID: "stress",
-    NESSA_CELL_TENANCY_FILE: join(store, "tenancy.sqlite"),
-    NESSA_CELL_LISTEN: `127.0.0.1:${port}`,
-    NESSA_CELL_DEPLOYMENTS: settings,
-    NESSA_CELL_SOCKETS: join(directory, "s"),
-    NESSA_CELL_GATEWAY: NESSA_BINARY,
-  }
   const tokens: Record<string, string> = {}
   const data: Record<string, string> = {}
+  let port = 0
+  let environment: Record<string, string> = {}
   try {
+    chmodSync(directory, 0o700)
+    for (const made of [settings, store, join(directory, "home")]) {
+      mkdirSync(made, { mode: 0o700 })
+    }
+    port = await freePort()
+    environment = {
+      ...cleanEnv(directory),
+      NESSA_CELL_ID: "stress",
+      NESSA_CELL_TENANCY_FILE: join(store, "tenancy.sqlite"),
+      NESSA_CELL_LISTEN: `127.0.0.1:${port}`,
+      NESSA_CELL_DEPLOYMENTS: settings,
+      NESSA_CELL_SOCKETS: join(directory, "s"),
+      NESSA_CELL_GATEWAY: NESSA_BINARY,
+    }
     for (const deployment of options.deployments) {
       data[deployment] = join(directory, deployment)
       mkdirSync(data[deployment], { mode: 0o700 })
@@ -219,6 +212,7 @@ export async function startTenantCell(options: {
           path,
           method,
           agent: false,
+          signal: options.abort,
           headers: {
             host: host ?? hostOf(deployment),
             connection: "close",
@@ -330,7 +324,8 @@ export async function startTenantCell(options: {
       processes.signalGroup(server.pid, "SIGTERM")
     }
     const stopped = await waitExit(ms)
-    return { stopped, left: [...seen].filter(isAlive) }
+    const alive = new Set(processes.groupMembers(server.pid))
+    return { stopped, left: [...seen].filter((pid) => alive.has(pid)) }
   }
 
   return {

@@ -51,7 +51,7 @@ export async function startPreviewServer(abort: AbortSignal): Promise<PreviewSer
         }
         try {
           const response = await fetch(`${url}/`, {
-            signal: AbortSignal.timeout(2_000),
+            signal: AbortSignal.any([abort, AbortSignal.timeout(2_000)]),
           })
           return response.status < 500
         } catch {

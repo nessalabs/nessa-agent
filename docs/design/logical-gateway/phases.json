@@ -542,7 +542,6 @@
         "scripts/architecture/tenant-globals.mjs",
         "scripts/architecture/tenant-globals.test.mjs",
         "verification/desktop/scripts/two-tenant-cell.mjs",
-        "verification/desktop/scripts/lib/tenant-cell.mjs",
         "verification/desktop/scripts/stress-fixtures/secondOrg.mjs",
         "scripts/mcp-test-server/scenarios/enterprise/P3-1.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { story, waitFor } from "../../src/index.ts"
+import { story, systemProcesses, waitFor } from "../../src/index.ts"
 import { startTenantCell } from "../tenant-cell.ts"
 
 const ORGS = ["acme", "bolt"] as const
@@ -69,7 +69,7 @@ export default story(
       assert.equal(unknown.headers["nessa-placement-epoch"], "1")
 
       const victim = owner.acme!
-      process.kill(victim, "SIGKILL")
+      systemProcesses().signal(victim, "SIGKILL")
       const other = await cell.send("bolt", "/health")
       assert.equal(
         other.status,

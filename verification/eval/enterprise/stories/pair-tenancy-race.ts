@@ -16,6 +16,7 @@ const WRITERS = 4
 const STEPS = 150
 const KILL_AFTER = 20
 const WRITER_TIMEOUT_MS = 120_000
+const CLEANUP_TIMEOUT_MS = 30_000
 
 function parseJsonLines<T>(text: string): T[] {
   const parsed: T[] = []
@@ -79,69 +80,79 @@ export default story(
 
       for (const deployment of deployments) {
         let killed = 0
-        const children = Array.from({ length: WRITERS }, (_, writer) =>
-          processes.spawn({
-            command: BIN,
-            args: [
-              "write",
-              url,
-              cell,
-              deployment,
-              `org-${deployment}`,
-              String(1 + writer + 7 * (seed % 1000)),
-              String(STEPS),
-            ],
-            env: { PATH: process.env.PATH ?? "" },
-            tag: `eval-tenancy-writer-${writer}`,
-          }),
-        )
-
-        try {
-          const killer = children[0]!
-          await waitFor(
-            async () =>
-              killer.exitStatus() !== undefined ||
-              parseJsonLines<TenancyAttempt>(killer.output()).length >= KILL_AFTER,
-            (ready) => ready,
-            AbortSignal.any([abort, AbortSignal.timeout(WRITER_TIMEOUT_MS)]),
-            "first writer to emit kill threshold lines",
+        let writer0Done = false
+        const writer0Abort = new AbortController()
+        const deadline = AbortSignal.any([abort, AbortSignal.timeout(WRITER_TIMEOUT_MS)])
+        const runs = Array.from({ length: WRITERS }, (_, writer) => {
+          const signal =
+            writer === 0 ? AbortSignal.any([deadline, writer0Abort.signal]) : deadline
+          const run = processes.runUntil(
+            {
+              command: BIN,
+              args: [
+                "write",
+                url,
+                cell,
+                deployment,
+                `org-${deployment}`,
+                String(1 + writer + 7 * (seed % 1000)),
+                String(STEPS),
+              ],
+              env: { PATH: process.env.PATH ?? "" },
+              tag: `eval-tenancy-writer-${writer}`,
+            },
+            signal,
           )
-          if (killer.exitStatus() === undefined && killer.pid > 0) {
-            killed = 1
-            processes.signalGroup(killer.pid, "SIGKILL")
+          if (writer === 0) {
+            return run.then((result) => {
+              writer0Done = true
+              return result
+            })
           }
+          return run
+        })
 
-          const statuses = await Promise.all(children.map((child) => child.exited))
-          for (const [writer, status] of statuses.entries()) {
-            const ok = status.code === 0 || (writer === 0 && status.signal === "SIGKILL")
-            assert.ok(
-              ok,
-              `writer ${writer} of ${deployment} exited ${status.code ?? status.signal}: ${children[writer]!.output().slice(-400)}`,
+        await waitFor(
+          async () => {
+            if (writer0Done) return true
+            const current = await runChaos<TenancyRow | null>(
+              ["read", url, cell, deployment],
+              deadline,
             )
-          }
-
-          const attempts = children.flatMap((child) =>
-            parseJsonLines<TenancyAttempt>(child.output()),
-          )
-          const last = await runChaos<TenancyRow | null>(
-            ["read", url, cell, deployment],
-            abort,
-          )
-          assert.deepEqual(
-            judgeTenancyHistory(attempts, last, killed),
-            [],
-            `${deployment} tenancy history holds`,
-          )
-          const conflicts = attempts.filter((each) => each.answer === "conflict").length
-          assert.ok(conflicts > 0, `${deployment}: at least one put lost a race`)
-        } finally {
-          for (const child of children) {
-            if (child.exitStatus() === undefined && child.pid > 0) {
-              processes.signalGroup(child.pid, "SIGKILL")
-              await child.exited
-            }
-          }
+            return (current?.revision ?? 0) >= KILL_AFTER
+          },
+          (ready) => ready,
+          deadline,
+          "tenancy race to reach kill threshold revision",
+        )
+        if (!writer0Done) {
+          killed = 1
+          writer0Abort.abort()
         }
+
+        const results = await Promise.all(runs)
+        for (const [writer, result] of results.entries()) {
+          const ok = result.status === 0 || (writer === 0 && killed === 1)
+          assert.ok(
+            ok,
+            `writer ${writer} of ${deployment} exited ${String(result.status)}: ${result.stderr.slice(-400)}`,
+          )
+        }
+
+        const attempts = results.flatMap((result) =>
+          parseJsonLines<TenancyAttempt>(result.stdout),
+        )
+        const last = await runChaos<TenancyRow | null>(
+          ["read", url, cell, deployment],
+          abort,
+        )
+        assert.deepEqual(
+          judgeTenancyHistory(attempts, last, killed),
+          [],
+          `${deployment} tenancy history holds`,
+        )
+        const conflicts = attempts.filter((each) => each.answer === "conflict").length
+        assert.ok(conflicts > 0, `${deployment}: at least one put lost a race`)
       }
 
       for (const deployment of deployments) {
@@ -166,7 +177,10 @@ export default story(
         assert.equal(tenant.rows, 160)
       }
     } finally {
-      await runChaos<unknown>(["close", pg, name, ...deployments], abort).catch(() => {})
+      await runChaos<unknown>(
+        ["close", pg, name, ...deployments],
+        AbortSignal.timeout(CLEANUP_TIMEOUT_MS),
+      ).catch(() => {})
     }
   },
 )

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Browser, Page, Route, WebSocketRoute } from "playwright"
 import { repoRoot } from "../../src/capabilities.ts"
-import { gateway, story } from "../../src/index.ts"
+import { gateway, story, waitFor } from "../../src/index.ts"
 import { startPreviewServer } from "../preview-server.ts"
 
 const WIRE_CODES = [
@@ -415,21 +415,63 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
   }
 }
 
-async function openShare(page: Page) {
-  const row = page.locator(SEL.sessionListRowFor(CONVERSATION_ID))
-  await row.waitFor({ timeout: 15_000 })
-  await row.click({ button: "right" })
-  await page.locator(SEL.menu).first().waitFor({ timeout: 10_000 })
-  await page.locator(SEL.menuItem, { hasText: "Share…" }).click()
-  await page.waitForSelector(`${SEL.shareDialog}[data-share-state="read"]`, {
-    timeout: 10_000,
-  })
+async function waitPresent(
+  page: Page,
+  selector: string,
+  abort: AbortSignal,
+  ms = 10_000,
+) {
+  await waitFor(
+    async () => (await page.locator(selector).count()) > 0,
+    (present) => present,
+    AbortSignal.any([abort, AbortSignal.timeout(ms)]),
+    `selector ${selector} present`,
+  )
 }
 
-async function settled(page: Page) {
-  await page.waitForSelector(`${SEL.shareDialog}[data-share-state="read"]`, {
-    timeout: 10_000,
-  })
+async function waitDetached(
+  page: Page,
+  selector: string,
+  abort: AbortSignal,
+  ms = 10_000,
+) {
+  await waitFor(
+    async () => (await page.locator(selector).count()) === 0,
+    (gone) => gone,
+    AbortSignal.any([abort, AbortSignal.timeout(ms)]),
+    `selector ${selector} detached`,
+  )
+}
+
+async function waitNoticeText(
+  page: Page,
+  match: (text: string) => boolean,
+  abort: AbortSignal,
+  what: string,
+) {
+  const notice = page.locator(SEL.shareNotice).first()
+  await waitFor(
+    async () => {
+      if ((await notice.count()) === 0) return false
+      return match((await notice.textContent()) ?? "")
+    },
+    (ok) => ok,
+    AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+    what,
+  )
+}
+
+async function openShare(page: Page, abort: AbortSignal) {
+  const rowSelector = SEL.sessionListRowFor(CONVERSATION_ID)
+  await waitPresent(page, rowSelector, abort, 15_000)
+  await page.locator(rowSelector).click({ button: "right" })
+  await waitPresent(page, SEL.menu, abort, 10_000)
+  await page.locator(SEL.menuItem, { hasText: "Share…" }).click()
+  await waitPresent(page, `${SEL.shareDialog}[data-share-state="read"]`, abort, 10_000)
+}
+
+async function settled(page: Page, abort: AbortSignal) {
+  await waitPresent(page, `${SEL.shareDialog}[data-share-state="read"]`, abort, 10_000)
 }
 
 async function heldState(page: Page) {
@@ -484,8 +526,10 @@ export default story(
             await context.route("**/browser/login", ok)
             await context.routeWebSocket(/\/browser\/session/, gate.route)
             const page = await context.newPage()
+            const pageErrors: string[] = []
+            page.on("pageerror", (error) => pageErrors.push(error.message))
             await page.goto(gatewayPageUrl.href)
-            await openShare(page)
+            await openShare(page, abort)
             if (size) await page.setViewportSize(size)
             await body(page, gate)
             const text = await page
@@ -495,6 +539,7 @@ export default story(
             const leaked = WIRE_CODES.filter((code) => text.includes(code))
             assert.deepEqual(leaked, [], `wire codes on page: ${leaked.join(", ")}`)
             assert.deepEqual(gate.unexpected, [], "no unexpected RPC methods")
+            assert.deepEqual(pageErrors, [], "no uncaught page errors")
           } finally {
             await context.close()
           }
@@ -515,7 +560,7 @@ export default story(
         })
 
         await runCheck({ devices: [], grants: [] }, async (page) => {
-          await page.locator(SEL.shareEmpty).waitFor({ timeout: 10_000 })
+          await waitPresent(page, SEL.shareEmpty, abort, 10_000)
           const said = await page.locator(SEL.shareEmpty).innerText()
           assert.equal(
             said.replace(/\s+/g, " ").trim(),
@@ -528,27 +573,25 @@ export default story(
           )
           await page.locator(SEL.shareLinkDevice).click()
           assert.equal(await page.locator(SEL.shareDialog).count(), 0)
-          await page
-            .locator(SEL.settingsLinkedDevices)
-            .first()
-            .waitFor({ timeout: 5_000 })
+          await waitPresent(page, SEL.settingsLinkedDevices, abort, 5_000)
         })
 
         await runCheck({}, async (page, gate) => {
           await choose(page, SEL.shareTargets, "0002")
           await choose(page, SEL.shareRole, "Drive")
-          await page.locator(SEL.shareNotes).waitFor({ timeout: 10_000 })
+          await waitPresent(page, SEL.shareNotes, abort, 10_000)
           const notes = await page.locator(SEL.shareNotes).innerText()
           assert.ok(notes.includes("sandbox"))
           await choose(page, SEL.sharePresets, "No shell")
           assert.equal(await page.locator(SEL.shareHosts).count(), 0)
           await page.locator(SEL.shareAction("submit")).click()
-          await page.waitForFunction(
-            (selector) => document.querySelector(selector)?.textContent === "Shared.",
-            SEL.shareNotice,
-            { timeout: 10_000 },
+          await waitNoticeText(
+            page,
+            (text) => text === "Shared.",
+            abort,
+            "Shared. notice",
           )
-          await settled(page)
+          await settled(page, abort)
           assert.equal(gate.sent.length, 1)
           const share = gate.sent[0]!
           assert.equal(share.method, "conversation.share")
@@ -580,13 +623,8 @@ export default story(
         await runCheck({ refuseShare: "share_target_not_paired" }, async (page, gate) => {
           await choose(page, SEL.shareTargets, "0002")
           await page.locator(SEL.shareAction("submit")).click()
-          await page.waitForFunction(
-            (selector) =>
-              (document.querySelector(selector)?.textContent ?? "").length > 0,
-            SEL.shareNotice,
-            { timeout: 10_000 },
-          )
-          await settled(page)
+          await waitNoticeText(page, (text) => text.length > 0, abort, "refusal notice")
+          await settled(page, abort)
           const notice = await page.locator(SEL.shareNotice).innerText()
           assert.ok(notice.includes("no longer linked to you"))
           assert.equal(gate.sent.length, 1)
@@ -596,9 +634,12 @@ export default story(
           await choose(page, SEL.shareTargets, "0002")
           gate.holdReads()
           await page.locator(SEL.shareAction("submit")).click()
-          await page.waitForSelector(`${SEL.shareDialog}[data-share-state="held"]`, {
-            timeout: 10_000,
-          })
+          await waitPresent(
+            page,
+            `${SEL.shareDialog}[data-share-state="held"]`,
+            abort,
+            10_000,
+          )
           const whileSending = await heldState(page)
           assert.equal(
             whileSending.form && whileSending.submit && whileSending.revoke,
@@ -609,10 +650,11 @@ export default story(
             "this-session",
           )
           gate.release()
-          await page.waitForFunction(
-            (selector) => document.querySelector(selector)?.textContent === "Shared.",
-            SEL.shareNotice,
-            { timeout: 10_000 },
+          await waitNoticeText(
+            page,
+            (text) => text === "Shared.",
+            abort,
+            "Shared. notice",
           )
           const whileReading = await heldState(page)
           assert.equal(
@@ -625,7 +667,7 @@ export default story(
           )
           assert.equal(await page.locator(SEL.shareReason).count(), 0)
           gate.release()
-          await settled(page)
+          await settled(page, abort)
           const after = await heldState(page)
           assert.equal(after.form || after.submit || after.revoke, false)
           assert.equal(gate.sent.length, 1)
@@ -638,10 +680,7 @@ export default story(
           assert.ok(asked.includes("Revoke this device"))
           assert.equal(gate.sent.length, 0)
           await page.locator(`${row} ${SEL.shareAction("confirm-revoke")}`).click()
-          await page.waitForSelector(SEL.shareGrant("device-phone-0001"), {
-            state: "detached",
-            timeout: 10_000,
-          })
+          await waitDetached(page, SEL.shareGrant("device-phone-0001"), abort, 10_000)
           assert.equal(
             await page.locator(SEL.shareNotice).innerText(),
             "No longer shared.",
@@ -662,10 +701,13 @@ export default story(
             capabilities: ["read", "comment"],
           })
           await page.locator(SEL.shareAction("submit")).click()
-          await page.waitForSelector(`${SEL.shareNotice}[data-share-notice="changed"]`, {
-            timeout: 10_000,
-          })
-          await settled(page)
+          await waitPresent(
+            page,
+            `${SEL.shareNotice}[data-share-notice="changed"]`,
+            abort,
+            10_000,
+          )
+          await settled(page, abort)
           assert.ok(
             (await page.locator(SEL.shareNotice).innerText()).includes(
               "changed since this list was read",
@@ -685,12 +727,13 @@ export default story(
           )
           await choose(page, SEL.shareRole, "Read")
           await page.locator(SEL.shareAction("submit")).click()
-          await page.waitForFunction(
-            (selector) => document.querySelector(selector)?.textContent === "Shared.",
-            SEL.shareNotice,
-            { timeout: 10_000 },
+          await waitNoticeText(
+            page,
+            (text) => text === "Shared.",
+            abort,
+            "Shared. notice",
           )
-          await settled(page)
+          await settled(page, abort)
           const after = await page.locator(row).innerText()
           assert.ok(after.includes("Read") && !after.includes("Comment"))
           assert.equal(gate.sent.length, 2)
@@ -704,9 +747,11 @@ export default story(
           await choose(page, SEL.shareRole, "Comment")
           gate.failReads(true)
           await page.locator(SEL.shareAction("submit")).click()
-          await page.waitForSelector(
+          await waitPresent(
+            page,
             `${SEL.shareReadFailure}[data-share-read-failure="grants"]`,
-            { timeout: 10_000 },
+            abort,
+            10_000,
           )
           assert.equal(
             await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
@@ -726,11 +771,8 @@ export default story(
           )
           gate.failReads(false)
           await page.locator(SEL.shareAction("retry")).click()
-          await page.waitForSelector(SEL.shareReadFailure, {
-            state: "detached",
-            timeout: 10_000,
-          })
-          await settled(page)
+          await waitDetached(page, SEL.shareReadFailure, abort, 10_000)
+          await settled(page, abort)
           assert.equal(
             await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
             "read",
@@ -752,20 +794,22 @@ export default story(
             assert.equal(inside, true, `Tab stayed in dialog at step ${index + 1}`)
           }
           await page.keyboard.press("Escape")
-          await page.waitForSelector(SEL.shareDialog, {
-            state: "detached",
-            timeout: 5_000,
-          })
-          await page.waitForFunction(
-            (id) =>
-              document.activeElement?.closest(`[data-session-row="${id}"]`) !== null &&
-              document.activeElement !== document.body,
-            CONVERSATION_ID,
-            { timeout: 3_000 },
+          await waitDetached(page, SEL.shareDialog, abort, 5_000)
+          await waitFor(
+            async () =>
+              page.evaluate(
+                (id) =>
+                  document.activeElement?.closest(`[data-session-row="${id}"]`) !==
+                    null && document.activeElement !== document.body,
+                CONVERSATION_ID,
+              ),
+            (returned) => returned,
+            AbortSignal.any([abort, AbortSignal.timeout(3_000)]),
+            "focus returned to session row after Escape",
           )
         })
 
-        await runPinnedFocus(browser, preview.url)
+        await runPinnedFocus(browser, preview.url, abort)
 
         for (const size of [
           { width: 1200, height: 900 },
@@ -813,40 +857,44 @@ export default story(
   },
 )
 
-async function runPinnedFocus(browser: Browser, previewUrl: string) {
+async function runPinnedFocus(browser: Browser, previewUrl: string, abort: AbortSignal) {
   const sampleUrl = new URL(previewUrl)
   sampleUrl.searchParams.set("layout", "columns")
   const context = await browser.newContext({ viewport: { width: 1200, height: 900 } })
   try {
     const page = await context.newPage()
+    const pageErrors: string[] = []
+    page.on("pageerror", (error) => pageErrors.push(error.message))
     await page.goto(sampleUrl.href)
-    const row = page
-      .locator(
-        '.workspace-list [data-list-group]:not([data-list-group="pinned"]) [data-session-row]',
-      )
-      .first()
-    await row.waitFor({ timeout: 15_000 })
+    const unpinnedSelector =
+      '.workspace-list [data-list-group]:not([data-list-group="pinned"]) [data-session-row]'
+    await waitPresent(page, unpinnedSelector, abort, 15_000)
+    const row = page.locator(unpinnedSelector).first()
     const id = await row.getAttribute("data-session-row")
     assert.ok(id, "session list row named a session")
     await row.click({ button: "right" })
-    await page.locator(SEL.menu).first().waitFor({ timeout: 10_000 })
+    await waitPresent(page, SEL.menu, abort, 10_000)
     await page.getByRole("menuitem", { name: "Pin", exact: true }).click()
-    await page.waitForFunction(
-      (sessionId) =>
-        document.querySelector(
-          `[data-list-group="pinned"] [data-session-row="${CSS.escape(sessionId)}"]`,
-        ) !== null &&
-        document.querySelectorAll(`[data-session-row="${CSS.escape(sessionId)}"]`)
-          .length === 1,
-      id,
+    await waitFor(
+      async () =>
+        page.evaluate(
+          (sessionId) =>
+            document.querySelector(
+              `[data-list-group="pinned"] [data-session-row="${CSS.escape(sessionId)}"]`,
+            ) !== null &&
+            document.querySelectorAll(`[data-session-row="${CSS.escape(sessionId)}"]`)
+              .length === 1,
+          id,
+        ),
+      (pinned) => pinned,
+      AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+      "session row moved exclusively into pinned group",
     )
     const listRow = page.locator(SEL.sessionListRowFor(id))
     await listRow.click({ button: "right" })
-    await page.locator(SEL.menu).first().waitFor({ timeout: 10_000 })
+    await waitPresent(page, SEL.menu, abort, 10_000)
     await page.locator(SEL.menuItem, { hasText: "Share…" }).click()
-    await page.waitForSelector(`${SEL.shareDialog}[data-share-state="read"]`, {
-      timeout: 10_000,
-    })
+    await waitPresent(page, `${SEL.shareDialog}[data-share-state="read"]`, abort, 10_000)
     for (let index = 0; index < 40; index++) {
       await page.keyboard.press("Tab")
       const inside = await page.evaluate(
@@ -857,18 +905,20 @@ async function runPinnedFocus(browser: Browser, previewUrl: string) {
       assert.equal(inside, true, `Tab stayed in dialog at step ${index + 1}`)
     }
     await page.keyboard.press("Escape")
-    await page.waitForSelector(SEL.shareDialog, { state: "detached", timeout: 5_000 })
-    await page.waitForFunction(
-      (sessionId) => {
-        const active = document.activeElement
-        return (
-          active?.closest(
-            `.workspace-list [data-session-row="${CSS.escape(sessionId)}"]`,
-          ) !== null && active !== document.body
-        )
-      },
-      id,
-      { timeout: 3_000 },
+    await waitDetached(page, SEL.shareDialog, abort, 5_000)
+    await waitFor(
+      async () =>
+        page.evaluate((sessionId) => {
+          const active = document.activeElement
+          return (
+            active?.closest(
+              `.workspace-list [data-session-row="${CSS.escape(sessionId)}"]`,
+            ) !== null && active !== document.body
+          )
+        }, id),
+      (returned) => returned,
+      AbortSignal.any([abort, AbortSignal.timeout(3_000)]),
+      "focus returned to pinned session row",
     )
     const back = await page.evaluate((sessionId) => {
       const active = document.activeElement
@@ -882,6 +932,7 @@ async function runPinnedFocus(browser: Browser, previewUrl: string) {
     }, id)
     assert.equal(back.sidebarCopy, false)
     assert.equal(back.list, true)
+    assert.deepEqual(pageErrors, [], "no uncaught page errors in pinned focus check")
   } finally {
     await context.close()
   }

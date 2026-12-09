@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { Browser, Page } from "playwright"
-import { gateway, story } from "../../src/index.ts"
+import { gateway, story, waitFor } from "../../src/index.ts"
 import { startPreviewServer } from "../preview-server.ts"
 
 const TEAMS_PAGE = "/teams-preview.html"
@@ -110,14 +110,23 @@ async function withPreviewPage(
   browser: Browser,
   baseUrl: string,
   query: string,
+  abort: AbortSignal,
   body: (page: Page) => Promise<void>,
 ) {
   const context = await browser.newContext({ viewport: { width: 760, height: 800 } })
   try {
     const page = await context.newPage()
+    const pageErrors: string[] = []
+    page.on("pageerror", (error) => pageErrors.push(error.message))
     await page.goto(new URL(`${TEAMS_PAGE}?${query}`, baseUrl).href)
-    await page.locator(READY).first().waitFor({ timeout: 15_000 })
+    await waitFor(
+      async () => (await page.locator(READY).count()) > 0,
+      (ready) => ready,
+      AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+      `teams preview (${query}) ready`,
+    )
     await body(page)
+    assert.deepEqual(pageErrors, [], `no uncaught page errors in ${query}`)
   } finally {
     await context.close()
   }
@@ -138,7 +147,7 @@ export default story(
         const browser = baseWindow.page.context().browser()
         assert.ok(browser, "browser handle available")
 
-        await withPreviewPage(browser, preview.url, "view=list", async (page) => {
+        await withPreviewPage(browser, preview.url, "view=list", abort, async (page) => {
           const row = page.locator(ROW).nth(2)
           await row.locator(ROW_MAIN).hover()
           await row.evaluate((element) =>
@@ -161,7 +170,7 @@ export default story(
         })
 
         for (const query of ["view=list", "view=team&team=design"]) {
-          await withPreviewPage(browser, preview.url, query, async (page) => {
+          await withPreviewPage(browser, preview.url, query, abort, async (page) => {
             const rows = await rowGeometry(page)
             assert.deepEqual(rows.failures, [], `${query} row geometry`)
             if (query.startsWith("view=team")) {
@@ -183,6 +192,7 @@ export default story(
           browser,
           preview.url,
           "view=team&team=design",
+          abort,
           async (page) => {
             const actions = page.getByRole("button", { name: "Actions for Mira" })
             const row = page.locator(".teams-item", { has: actions })
@@ -207,6 +217,7 @@ export default story(
           browser,
           preview.url,
           "view=team&team=product-design",
+          abort,
           async (page) => {
             await openMenuItem(page, "Rename")
             await page.keyboard.press("ControlOrMeta+A")
@@ -214,11 +225,17 @@ export default story(
             assert.equal(await page.locator(RENAME).inputValue(), "Quick")
             assert.equal((await focused(page)).label, "Team name")
             await page.keyboard.press("Enter")
-            await page.locator(RENAME).waitFor({ state: "detached" })
-            await page.waitForFunction(
-              (selector) => document.activeElement?.matches(selector) ?? false,
-              ACTIONS,
-              { timeout: 5_000 },
+            await waitFor(
+              async () => (await page.locator(RENAME).count()) === 0,
+              (detached) => detached,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "team rename input detached",
+            )
+            await waitFor(
+              async () => (await focused(page)).label === "Team actions",
+              (returned) => returned,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "focus returned to Team actions",
             )
             assert.equal((await focused(page)).label, "Team actions")
           },
@@ -228,28 +245,39 @@ export default story(
           browser,
           preview.url,
           "view=team&team=product-design",
+          abort,
           async (page) => {
             await page.getByRole("button", { name: "Actions for Mira" }).click()
             await page.getByRole("menuitem", { name: "Rename" }).click()
-            await page.locator(PERSON_NAME).waitFor()
-            await page.waitForFunction(
-              (selector) => document.activeElement?.matches(selector) ?? false,
-              PERSON_NAME,
-              { timeout: 2_000 },
+            await waitFor(
+              async () => (await page.locator(PERSON_NAME).count()) > 0,
+              (present) => present,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "person rename input present",
+            )
+            await waitFor(
+              async () => (await focused(page)).label === "Person's name",
+              (isFocused) => isFocused,
+              AbortSignal.any([abort, AbortSignal.timeout(2_000)]),
+              "person rename input focused",
             )
             assert.equal((await focused(page)).label, "Person's name")
             await page.keyboard.press("ControlOrMeta+A")
             await page.keyboard.type("Mira Okafor")
             assert.equal(await page.locator(PERSON_NAME).inputValue(), "Mira Okafor")
             await page.keyboard.press("Enter")
-            await page.locator(PERSON_NAME).waitFor({ state: "detached" })
-            await page.waitForFunction(
-              () =>
-                document.activeElement
-                  ?.getAttribute("aria-label")
-                  ?.startsWith("Actions for Mira") ?? false,
-              undefined,
-              { timeout: 5_000 },
+            await waitFor(
+              async () => (await page.locator(PERSON_NAME).count()) === 0,
+              (detached) => detached,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "person rename input detached",
+            )
+            await waitFor(
+              async () =>
+                (await focused(page)).label?.startsWith("Actions for Mira") ?? false,
+              (returned) => returned,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "focus returned to Actions for Mira",
             )
             assert.ok((await focused(page)).label?.startsWith("Actions for Mira"))
           },
@@ -259,10 +287,16 @@ export default story(
           browser,
           preview.url,
           "view=team&team=product-design",
+          abort,
           async (page) => {
             await openMenuItem(page, "Move into another team…")
             const radios = page.locator(`${DIALOG} ${RADIO}`)
-            await radios.first().waitFor()
+            await waitFor(
+              async () => (await radios.count()) > 0,
+              (present) => present,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "move dialog radios present",
+            )
             const stops = await radios.evaluateAll(
               (all) =>
                 all.filter((radio) => (radio as HTMLElement).tabIndex === 0).length,
@@ -280,11 +314,17 @@ export default story(
               "true",
             )
             await page.keyboard.press("Escape")
-            await page.locator(DIALOG).waitFor({ state: "detached" })
-            await page.waitForFunction(
-              (selector) => document.activeElement?.matches(selector) ?? false,
-              ACTIONS,
-              { timeout: 5_000 },
+            await waitFor(
+              async () => (await page.locator(DIALOG).count()) === 0,
+              (detached) => detached,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "move dialog detached",
+            )
+            await waitFor(
+              async () => (await focused(page)).label === "Team actions",
+              (returned) => returned,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "focus returned to Team actions after move dialog close",
             )
             assert.equal((await focused(page)).label, "Team actions")
           },
@@ -294,13 +334,19 @@ export default story(
           browser,
           preview.url,
           "view=team&team=design",
+          abort,
           async (page) => {
             await openMenuItem(page, "Delete team…")
             const dialog = page.locator(DIALOG)
             const asked = await dialog.innerText()
             assert.match(asked, /Delete Design\?/)
             await dialog.getByRole("button", { name: "Delete" }).click()
-            await page.getByText("Design still owns work").waitFor({ timeout: 5_000 })
+            await waitFor(
+              async () => (await page.getByText("Design still owns work").count()) > 0,
+              (shown) => shown,
+              AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+              "delete refusal text visible",
+            )
             const blocked = await dialog.innerText()
             assert.ok(blocked.includes("Atlas site"))
             assert.ok(blocked.includes("Icon set"))
