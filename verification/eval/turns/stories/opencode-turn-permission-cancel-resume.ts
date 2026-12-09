@@ -74,7 +74,7 @@ export default story(
           const status = view.messages.at(-1)?.status
           return (
             view.messages.length > beforeCount &&
-            sdk.executionTargets(view).length === 0 &&
+            view.pending.length === 0 &&
             status !== "running" &&
             status !== "queued"
           )
@@ -83,6 +83,33 @@ export default story(
         what,
       )
 
+    const waitRunningTarget = async (
+      beforeCount: number,
+      marker: string,
+      what: string,
+    ) => {
+      const runningView = await waitFor(
+        () => client.conversation.read(conversationId),
+        (view) => {
+          const latestTurn = view.messages.at(-1)
+          return (
+            view.messages.length > beforeCount &&
+            latestTurn?.status === "running" &&
+            JSON.stringify(latestTurn).includes(marker)
+          )
+        },
+        abort,
+        what,
+      )
+      const active = runningView.messages.at(-1)
+      assert.ok(active, what)
+      const target = sdk
+        .executionTargets(runningView)
+        .find((each) => each.executionId === active.executionId)
+      assert.ok(target, `missing execution target for ${active.executionId}`)
+      return target
+    }
+
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["working"] }, { do: "wait-cancel" }],
     })
@@ -90,13 +117,11 @@ export default story(
     await client.conversation.submit(
       client.conversation.prepare(conversationId, "cancel me"),
     )
-    const runningView = await waitFor(
-      () => client.conversation.read(conversationId),
-      (view) => sdk.executionTargets(view).length > 0,
-      abort,
+    const running = await waitRunningTarget(
+      beforeCancel,
+      "working",
       "opencode turn 2 to be running",
     )
-    const [running] = sdk.executionTargets(runningView)
     await client.conversation.stop(running)
     let latest = await waitSettled(beforeCancel, "opencode turn 2 to settle after cancel")
 
@@ -122,13 +147,11 @@ export default story(
       await client.conversation.submit(
         client.conversation.prepare(conversationId, "trigger hang"),
       )
-      const hungView = await waitFor(
-        () => client.conversation.read(conversationId),
-        (view) => sdk.executionTargets(view).length > 0,
-        abort,
+      const hung = await waitRunningTarget(
+        before,
+        "before hang",
         "opencode hung turn to be active",
       )
-      const [hung] = sdk.executionTargets(hungView)
       await client.conversation.stop(hung)
       latest = await waitSettled(before, "opencode hung turn to settle after stop")
     }

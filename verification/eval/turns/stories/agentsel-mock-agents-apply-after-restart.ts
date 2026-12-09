@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, mock, story, waitFor, type PersonClient } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+  type PersonClient,
+} from "../../src/index.ts"
 import { chat } from "../pages/chat.ts"
 import { STEP_MS } from "../turns.ts"
 
@@ -157,6 +165,8 @@ export default story(
 
     const finalWindow = await people.owner.window("chromium")
     try {
+      await advancedMode(finalWindow.page, abort)
+      await closeSettings(finalWindow.page, abort)
       const chip = finalWindow.page.locator(chat.modelChip).first()
       await chip.waitFor({ state: "visible", timeout: STEP_MS })
       const chipText = (await chip.textContent()) ?? ""

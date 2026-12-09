@@ -30,7 +30,13 @@ export default story(
   {
     rule: "AGENTSEL-001",
     scenario: "runtime-copy-keeps-agent-selectable",
-    needs: ["world.local", "agent.mock", "agent.mock.claude", "world.window.chromium"],
+    needs: [
+      "world.local",
+      "agent.mock",
+      "agent.mock.claude",
+      "world.window.chromium",
+      "world.window.host",
+    ],
     world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
   },
   async ({ world, people, abort }) => {

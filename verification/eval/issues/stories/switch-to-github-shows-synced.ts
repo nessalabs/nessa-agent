@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { story } from "../../src/index.ts"
+import { story, waitFor } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { FAKE_REPO, withFakeGithub } from "../fake-github.ts"
 import { secondProject } from "../projects.ts"
@@ -56,13 +56,23 @@ export default story(
       await page
         .getByRole("menuitemradio", { name: new RegExp(FAKE_REPO.fullName) })
         .click()
-      await page.waitForFunction(
+      await waitFor(
         () =>
-          document
-            .querySelector("[data-channel-issues]")
-            ?.getAttribute("data-issue-source") === "github",
-        undefined,
-        { timeout: 10_000 },
+          page.evaluate(() => {
+            const node = document.querySelector("[data-channel-issues]")
+            return {
+              source: node?.getAttribute("data-issue-source") ?? null,
+              busy: node?.getAttribute("aria-busy") ?? null,
+              alert: node?.querySelector('[role="alert"]')?.textContent?.trim() ?? null,
+              dialogOpen: document.querySelector("[data-channel-settings]") !== null,
+            }
+          }),
+        (seen) => {
+          if (seen.alert) throw new Error(`issue source switch refused: ${seen.alert}`)
+          return seen.source === "github"
+        },
+        AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
+        "channel issue source to switch to github",
       )
       await dialog.getByRole("button", { name: "Close" }).click()
       await dialog.waitFor({ state: "hidden", timeout: 10_000 })

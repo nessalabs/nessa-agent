@@ -56,7 +56,7 @@ export default story(
       const pickCustom = async () => {
         await trigger.click({ timeout: STEP_MS })
         await window.page
-          .locator('[data-choice-option="custom"]')
+          .locator('[role="menuitemradio"][data-value="custom"]')
           .first()
           .click({ timeout: STEP_MS })
       }

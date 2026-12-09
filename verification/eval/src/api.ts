@@ -234,7 +234,7 @@ export type Person = {
   readonly membershipId: string | undefined
   request(path: string, init?: RequestInit): Promise<Response>
   client(options?: { readonly replica?: string }): Promise<PersonClient>
-  connect(): Promise<PersonClient>
+  connect(options?: { readonly app?: boolean }): Promise<PersonClient>
   app(): Promise<PersonClient>
   window(engine?: WindowEngine, options?: WindowOptions): Promise<Window>
 }
