@@ -10,7 +10,7 @@ import {
   shrinkFailedTrace,
   verifyNegativeControls,
 } from "./replay-models.mjs"
-import { replays } from "./replays/index.mjs"
+import { REPLAY_SOURCES, replays } from "./replays/index.mjs"
 import { changeGuideViewReplay } from "./replays/change-guide-view.mjs"
 import { chatDetailsCardReplay } from "./replays/chat-details-card.mjs"
 import { retryRowReplay } from "./replays/retry-row.mjs"
@@ -35,10 +35,11 @@ async function runCli(args, env = {}) {
   }
 }
 
-test("replay registry covers at least three models with existing specs, configs, sources, and controls", () => {
+test("replay registry covers at least three models and stays synced with manifest.mjs", () => {
   assert.ok(replays.length >= 3)
   const ids = new Set()
   const names = new Set()
+  const expectedSources = new Set(["verification/eval/src/shrink.ts"])
   for (const entry of replays) {
     assert.ok(!ids.has(entry.id), `duplicate id ${entry.id}`)
     assert.ok(!names.has(entry.name), `duplicate name ${entry.name}`)
@@ -49,12 +50,14 @@ test("replay registry covers at least three models with existing specs, configs,
     assert.ok(entry.sources.length > 0, `${entry.name} lists no sources`)
     for (const source of entry.sources) {
       assert.ok(existsSync(join(root, source)), `missing source ${source}`)
+      expectedSources.add(source)
     }
     assert.ok(
       entry.negativeControls.length > 0,
       `${entry.name} defines no negative controls`,
     )
   }
+  assert.deepEqual([...REPLAY_SOURCES].sort(), [...expectedSources].sort())
 })
 
 test("ChatDetailsCard replays valid traces and catches its broken negative control with shrinking", async () => {
@@ -93,7 +96,7 @@ test("ChatDetailsCard replays valid traces and catches its broken negative contr
   assert.ok(controls[0].failure.shrunk.shrunkLength <= trace.states.length)
 })
 
-test("ChangeGuideView replays out-of-order guide reads and catches stale overwrite negative control", async () => {
+test("ChangeGuideView replays out-of-order guide reads and preserves causal prefix when shrinking", async () => {
   const init = {
     disk: { r1: 0, r2: 0 },
     edits: 0,
@@ -140,6 +143,13 @@ test("ChangeGuideView replays out-of-order guide reads and catches stale overwri
   assert.equal(controls[0].caught, true)
   assert.equal(controls[0].failure.seed, 456)
   assert.equal(controls[0].failure.failedAt, 4)
+  assert.deepEqual(controls[0].failure.shrunk.shrunkActions, [
+    "Init",
+    "read:1",
+    "read:2",
+    "guideRead:2:r1@0",
+    "guideRead:1:r1@0",
+  ])
 })
 
 test("RetryRow replays retry lifecycle and catches broken failed-while-owed negative control", async () => {
@@ -163,7 +173,7 @@ test("RetryRow replays retry lifecycle and catches broken failed-while-owed nega
   assert.equal(controls[0].failure.action, "Settle:passing")
 })
 
-test("shrinkFailedTrace drops redundant intermediate steps from a failing trace", async () => {
+test("shrinkFailedTrace removes stuttering cycles while preserving state continuity", async () => {
   const broken = {
     ...retryRowReplay,
     observe: retryRowReplay.negativeControls[0].observe,
@@ -185,12 +195,36 @@ test("shrinkFailedTrace drops redundant intermediate steps from a failing trace"
   assert.deepEqual(shrunk.shrunkActions, ["Init", "Settle:passing"])
 })
 
-test("replay-models CLI validates arguments and reports unknown models", async () => {
+test("replayTrace reports adapter step exceptions as structured failures", () => {
+  const throwingAdapter = {
+    ...retryRowReplay,
+    step: () => {
+      throw new Error("unmapped transition boom")
+    },
+  }
+  const result = replayTrace(throwingAdapter, {
+    index: 0,
+    states: [
+      { tries: ["running"], moved: false, edges: [], spent: false },
+      { tries: ["passing"], moved: false, edges: ["settled"], spent: false },
+    ],
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.failedAt, 1)
+  assert.equal(result.action, "step-error")
+  assert.match(result.error, /unmapped transition boom/)
+})
+
+test("replay-models CLI validates arguments, unknown models, and duplicate name+id flags", async () => {
   const help = await runCli(["--help"])
   assert.equal(help.code, 0)
   assert.equal(JSON.parse(help.stdout).ok, true)
 
   const unknown = await runCli(["--model=NoSuchModel"])
   assert.equal(unknown.code, 2)
-  assert.equal(JSON.parse(unknown.stdout).error, "unknown-models")
+  assert.deepEqual(JSON.parse(unknown.stdout).models, ["NoSuchModel"])
+
+  const bothNameAndId = await runCli(["--model=RetryRow", "--model=sdk-retry-row"])
+  assert.equal(bothNameAndId.code, 2)
+  assert.equal(JSON.parse(bothNameAndId.stdout).error, "replay-unavailable")
 })

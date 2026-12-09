@@ -17,7 +17,19 @@ export function replayTrace(adapter, trace) {
   if (!Array.isArray(states) || states.length === 0) {
     throw new Error(`Trace ${trace.index} for ${adapter.name} has no states`)
   }
-  let impl = adapter.init(states[0])
+  let impl
+  try {
+    impl = adapter.init(states[0])
+  } catch (error) {
+    return {
+      ok: false,
+      failedAt: 0,
+      action: "Init",
+      error: error instanceof Error ? error.message : String(error),
+      actions: ["Init"],
+      stepsReplayed: 0,
+    }
+  }
   const initialActual = adapter.observe(impl)
   const initialExpected = adapter.expect(states[0])
   if (!isDeepStrictEqual(initialActual, initialExpected)) {
@@ -33,7 +45,19 @@ export function replayTrace(adapter, trace) {
   }
   const actions = ["Init"]
   for (let i = 0; i < states.length - 1; i += 1) {
-    const stepped = adapter.step(states[i], states[i + 1], impl, states, i)
+    let stepped
+    try {
+      stepped = adapter.step(states[i], states[i + 1], impl, states, i)
+    } catch (error) {
+      return {
+        ok: false,
+        failedAt: i + 1,
+        action: "step-error",
+        error: error instanceof Error ? error.message : String(error),
+        actions: [...actions, "step-error"],
+        stepsReplayed: i + 1,
+      }
+    }
     impl = stepped.state
     actions.push(stepped.action)
     const actual = adapter.observe(impl)
@@ -57,37 +81,19 @@ export function replayTrace(adapter, trace) {
   }
 }
 
-function replayTransitions(adapter, initialState, transitions) {
-  let impl = adapter.init(initialState)
-  const initActual = adapter.observe(impl)
-  const initExpected = adapter.expect(initialState)
-  if (!isDeepStrictEqual(initActual, initExpected)) {
-    return {
-      ok: false,
-      action: "Init",
-      expected: initExpected,
-      actual: initActual,
-      actions: ["Init"],
+function isContinuousPath(initialState, transitions) {
+  if (transitions.length === 0) return true
+  if (!isDeepStrictEqual(transitions[0].prev, initialState)) return false
+  for (let i = 1; i < transitions.length; i += 1) {
+    if (!isDeepStrictEqual(transitions[i].prev, transitions[i - 1].next)) {
+      return false
     }
   }
-  const actions = ["Init"]
-  for (let i = 0; i < transitions.length; i += 1) {
-    const { prev, next } = transitions[i]
-    let stepped
-    try {
-      stepped = adapter.step(prev, next, impl)
-    } catch {
-      return { ok: true, actions }
-    }
-    impl = stepped.state
-    actions.push(stepped.action)
-    const actual = adapter.observe(impl)
-    const expected = adapter.expect(next)
-    if (!isDeepStrictEqual(actual, expected)) {
-      return { ok: false, action: stepped.action, expected, actual, actions }
-    }
-  }
-  return { ok: true, actions }
+  return true
+}
+
+function statesFromPath(initialState, transitions) {
+  return [initialState, ...transitions.map((edge) => edge.next)]
 }
 
 export async function shrinkFailedTrace(adapter, trace, failure) {
@@ -109,16 +115,24 @@ export async function shrinkFailedTrace(adapter, trace, failure) {
   const shrunk = await shrink(
     transitions,
     async (candidate) => {
-      const outcome = replayTransitions(adapter, initialState, candidate)
+      if (!isContinuousPath(initialState, candidate)) return "missed"
+      const outcome = replayTrace(adapter, {
+        index: trace.index,
+        states: statesFromPath(initialState, candidate),
+      })
       return outcome.ok ? "missed" : "reproduced"
     },
     SHRINK_LIMITS,
   )
-  const finalOutcome = replayTransitions(adapter, initialState, shrunk.steps)
+  const finalStates = statesFromPath(initialState, shrunk.steps)
+  const finalOutcome = replayTrace(adapter, {
+    index: trace.index,
+    states: finalStates,
+  })
   return {
     originalLength: trace.states.length,
     prefixLength: prefix.length,
-    shrunkLength: shrunk.steps.length + 1,
+    shrunkLength: finalStates.length,
     shrunkActions: finalOutcome.actions,
     reruns: shrunk.reruns,
   }
@@ -143,8 +157,9 @@ export async function verifyNegativeControls(adapter, simulation) {
           traceIndex: trace.index,
           failedAt: outcome.failedAt,
           action: outcome.action,
-          expected: outcome.expected,
-          actual: outcome.actual,
+          ...(outcome.error ? { error: outcome.error } : {}),
+          ...(outcome.expected !== undefined ? { expected: outcome.expected } : {}),
+          ...(outcome.actual !== undefined ? { actual: outcome.actual } : {}),
           shrunk,
         }
         break
@@ -194,8 +209,9 @@ export async function verifyModel(
         traceIndex: trace.index,
         failedAt: outcome.failedAt,
         action: outcome.action,
-        expected: outcome.expected,
-        actual: outcome.actual,
+        ...(outcome.error ? { error: outcome.error } : {}),
+        ...(outcome.expected !== undefined ? { expected: outcome.expected } : {}),
+        ...(outcome.actual !== undefined ? { actual: outcome.actual } : {}),
         shrunk,
       }
       break
@@ -285,18 +301,18 @@ async function main() {
     process.exitCode = 2
     return { ok: false, error: "invalid-arguments", usage: USAGE }
   }
+  const known = new Set(replays.flatMap((entry) => [entry.name, entry.id]))
+  const unknown = [...args.models].filter((name) => !known.has(name))
+  if (unknown.length > 0) {
+    process.exitCode = 2
+    return { ok: false, error: "unknown-models", models: unknown }
+  }
   const selected =
     args.models.size === 0
       ? replays
       : replays.filter(
           (entry) => args.models.has(entry.name) || args.models.has(entry.id),
         )
-  if (args.models.size > 0 && selected.length !== args.models.size) {
-    const known = new Set(replays.flatMap((entry) => [entry.name, entry.id]))
-    const unknown = [...args.models].filter((name) => !known.has(name))
-    process.exitCode = 2
-    return { ok: false, error: "unknown-models", models: unknown }
-  }
 
   const abort = new AbortController()
   const cancel = () => abort.abort()

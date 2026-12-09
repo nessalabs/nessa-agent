@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { replayedSources } from "./state-docs/replays/index.mjs"
+import { REPLAY_SOURCES } from "./state-docs/replays/manifest.mjs"
 
 const MODELS = /^(docs\/state\/|scripts\/state-docs\/)/
 const EVIDENCE =
@@ -53,7 +53,7 @@ export function boundPages(root) {
   return [...pages].filter(Boolean).sort()
 }
 
-export function scope(changed, crates, pages, replayFiles = replayedSources) {
+export function scope(changed, crates, pages, replayFiles = REPLAY_SOURCES) {
   const models = changed.some((file) => MODELS.test(file))
   const evidence =
     models ||

@@ -2,11 +2,10 @@
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
-import { homedir, tmpdir } from "node:os"
+import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const TLC_VERSION = "1.7.4"
 const USAGE =
   "node scripts/state-docs/tla-trace.mjs --spec <path> --config <path> [--seed <int>] [--depth <int>] [--traces <int>] [--out <path>] [--install]"
 
@@ -16,6 +15,26 @@ function isIdentStart(ch) {
 
 function isIdentPart(ch) {
   return isIdentStart(ch) || (ch >= "0" && ch <= "9")
+}
+
+function defineOwnField(target, key, value) {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
+
+function parseStrictInt(raw, flag) {
+  if (!/^-?\d+$/.test(raw)) {
+    throw new Error(`Invalid integer for ${flag}: ${raw}`)
+  }
+  const value = Number.parseInt(raw, 10)
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`Out-of-range integer for ${flag}: ${raw}`)
+  }
+  return value
 }
 
 function tokenizeTla(input) {
@@ -127,6 +146,15 @@ function tokenizeTla(input) {
   return tokens
 }
 
+function functionKeyString(key) {
+  if (typeof key === "string" || typeof key === "number" || typeof key === "boolean") {
+    return String(key)
+  }
+  throw new Error(
+    `Unsupported non-primitive function key in TLA+ value: ${JSON.stringify(key)}`,
+  )
+}
+
 function createParser(tokens) {
   let cursor = 0
   const peek = () => tokens[cursor]
@@ -207,7 +235,7 @@ function createParser(tokens) {
     for (;;) {
       const key = expect("ident").value
       expect("op", "|->")
-      record[key] = parseValue()
+      defineOwnField(record, key, parseValue())
       if (peek()?.kind === "punct" && peek().value === ",") {
         next()
         continue
@@ -226,12 +254,12 @@ function createParser(tokens) {
     }
     expect("op", ":>")
     const mapping = {}
-    mapping[String(first)] = parseValue()
+    defineOwnField(mapping, functionKeyString(first), parseValue())
     while (peek()?.kind === "op" && peek().value === "@@") {
       next()
       const key = parseValue()
       expect("op", ":>")
-      mapping[String(key)] = parseValue()
+      defineOwnField(mapping, functionKeyString(key), parseValue())
     }
     expect("punct", ")")
     return mapping
@@ -262,7 +290,7 @@ export function parseTlaTraceModule(text) {
 
   const flushVar = () => {
     if (current === null || varName === null) return
-    current[varName] = parseTlaValue(varLines.join("\n"))
+    defineOwnField(current, varName, parseTlaValue(varLines.join("\n")))
     varName = null
     varLines = []
   }
@@ -286,7 +314,7 @@ export function parseTlaTraceModule(text) {
       current = {}
       const rest = header[2].trim()
       if (rest.length > 0) {
-        const inlineVar = rest.match(/^\/\\\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
+        const inlineVar = rest.match(/^(?:\/\\\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
         if (inlineVar) {
           varName = inlineVar[1]
           varLines = [inlineVar[2]]
@@ -302,44 +330,20 @@ export function parseTlaTraceModule(text) {
       varLines = [assignment[2]]
       continue
     }
+    if (varName === null) {
+      const bareAssignment = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
+      if (bareAssignment) {
+        varName = bareAssignment[1]
+        varLines = [bareAssignment[2]]
+        continue
+      }
+    }
     if (varName !== null && line.trim().length > 0) {
       varLines.push(line)
     }
   }
   flushState()
   return states
-}
-
-function defaultTlcJarPath(
-  env = process.env,
-  platform = process.platform,
-  home = homedir(),
-) {
-  const override = env.NESSA_DOCS_TLC_HOME
-  if (override && override.trim() !== "")
-    return join(override, TLC_VERSION, "tla2tools.jar")
-  if (platform === "darwin")
-    return join(
-      home,
-      "Library",
-      "Caches",
-      "nessa-docs",
-      "tlc",
-      TLC_VERSION,
-      "tla2tools.jar",
-    )
-  if (platform === "win32") {
-    const local =
-      env.LOCALAPPDATA && env.LOCALAPPDATA.trim() !== ""
-        ? env.LOCALAPPDATA
-        : join(home, "AppData", "Local")
-    return join(local, "nessa-docs", "Cache", "tlc", TLC_VERSION, "tla2tools.jar")
-  }
-  const xdg =
-    env.XDG_CACHE_HOME && env.XDG_CACHE_HOME.trim() !== ""
-      ? env.XDG_CACHE_HOME
-      : join(home, ".cache")
-  return join(xdg, "nessa-docs", "tlc", TLC_VERSION, "tla2tools.jar")
 }
 
 export async function resolveTlcRuntime({
@@ -370,12 +374,8 @@ export async function resolveTlcRuntime({
     const runtime = await checker.runtime()
     return { tlcJar: runtime.tlcJar, javaBin: runtime.javaBin }
   }
-  const cached = defaultTlcJarPath()
-  if (existsSync(cached)) {
-    return { tlcJar: cached, javaBin: javaBin || "java" }
-  }
   throw new Error(
-    "TLC runtime unavailable: set TLC_JAR or NESSA_DOCS_ROOT, or install TLC via scripts/state-docs/check.mjs --models --install.",
+    "TLC runtime unavailable: set TLC_JAR or NESSA_DOCS_ROOT (see scripts/state-docs/README.md).",
   )
 }
 
@@ -516,9 +516,9 @@ function parseCliArgs(argv) {
     if (arg === "--spec") parsed.spec = nextValue()
     else if (arg === "--config") parsed.config = nextValue()
     else if (arg === "--out") parsed.out = nextValue()
-    else if (arg === "--seed") parsed.seed = Number.parseInt(nextValue(), 10)
-    else if (arg === "--depth") parsed.depth = Number.parseInt(nextValue(), 10)
-    else if (arg === "--traces") parsed.traces = Number.parseInt(nextValue(), 10)
+    else if (arg === "--seed") parsed.seed = parseStrictInt(nextValue(), "--seed")
+    else if (arg === "--depth") parsed.depth = parseStrictInt(nextValue(), "--depth")
+    else if (arg === "--traces") parsed.traces = parseStrictInt(nextValue(), "--traces")
     else throw new Error(`Unknown argument: ${arg}`)
   }
   return parsed

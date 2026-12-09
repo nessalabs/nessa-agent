@@ -56,15 +56,35 @@ test("parseTlaValue handles primitives, sets, tuples, records, functions, and ne
   )
 })
 
-test("parseTlaValue rejects malformed input", () => {
+test("parseTlaValue rejects malformed input and non-primitive function keys", () => {
   assert.throws(() => parseTlaValue(""), /Unexpected end/)
   assert.throws(() => parseTlaValue('"unterminated'), /Unterminated string/)
   assert.throws(() => parseTlaValue("[a |-> 1"), /Expected punct/)
   assert.throws(() => parseTlaValue("1 2"), /Trailing tokens/)
+  assert.throws(
+    () => parseTlaValue("({1, 2} :> 3)"),
+    /Unsupported non-primitive function key/,
+  )
+  assert.throws(
+    () => parseTlaValue("([a |-> 1] :> 2)"),
+    /Unsupported non-primitive function key/,
+  )
 })
 
-test("parseTlaTraceModule parses multi-state TLC simulation dumps including multiline values", () => {
-  const sample = `---------------- MODULE /tmp/trace_0_0 -----------------
+test("parseTlaValue does not mutate Object.prototype on __proto__ keys", () => {
+  const rec = parseTlaValue("[__proto__ |-> 1]")
+  assert.equal(Object.getPrototypeOf(rec), Object.prototype)
+  assert.equal(Object.hasOwn(rec, "__proto__"), true)
+  assert.equal(rec["__proto__"], 1)
+
+  const fn = parseTlaValue('("__proto__" :> 2)')
+  assert.equal(Object.getPrototypeOf(fn), Object.prototype)
+  assert.equal(Object.hasOwn(fn, "__proto__"), true)
+  assert.equal(fn["__proto__"], 2)
+})
+
+test("parseTlaTraceModule parses multi-state and single-variable TLC simulation dumps", () => {
+  const multiVar = `---------------- MODULE /tmp/trace_0_0 -----------------
 STATE_1 ==
 /\\ gissued = 0
 /\\ gAns = {}
@@ -81,7 +101,7 @@ STATE_2 ==
 /\\ disk = (r1 :> 0 @@ r2 :> 0)
 =============================================================================
 `
-  const states = parseTlaTraceModule(sample)
+  const states = parseTlaTraceModule(multiVar)
   assert.equal(states.length, 2)
   assert.deepEqual(states[0], {
     gissued: 0,
@@ -95,9 +115,22 @@ STATE_2 ==
     kept: { seq: 0, root: "NoRoot", ver: 99 },
     disk: { r1: 0, r2: 0 },
   })
+
+  const singleVar = `---------------- MODULE /tmp/single_0_0 -----------------
+STATE_1 ==
+x = [a |-> 1, b |-> "ok"]
+
+
+STATE_2 == x = [a |-> 2, b |-> "done"]
+=============================================================================
+`
+  assert.deepEqual(parseTlaTraceModule(singleVar), [
+    { x: { a: 1, b: "ok" } },
+    { x: { a: 2, b: "done" } },
+  ])
 })
 
-test("tla-trace CLI validates arguments and reports help cleanly", async () => {
+test("tla-trace CLI validates arguments and strict integers cleanly", async () => {
   const help = await runCli(["--help"])
   assert.equal(help.code, 0)
   assert.equal(JSON.parse(help.stdout).ok, true)
@@ -105,4 +138,15 @@ test("tla-trace CLI validates arguments and reports help cleanly", async () => {
   const missing = await runCli([])
   assert.equal(missing.code, 2)
   assert.equal(JSON.parse(missing.stdout).error, "invalid-arguments")
+
+  const trailingGarbage = await runCli([
+    "--spec",
+    "a.tla",
+    "--config",
+    "a.cfg",
+    "--depth",
+    "25abc",
+  ])
+  assert.equal(trailingGarbage.code, 2)
+  assert.match(JSON.parse(trailingGarbage.stdout).message, /Invalid integer/)
 })

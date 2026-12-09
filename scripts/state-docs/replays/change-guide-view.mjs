@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import {
   noChanges,
   shownGuide,
@@ -58,6 +59,18 @@ function findRemovedAnswer(prevAnswers, nextAnswers) {
   return null
 }
 
+function isEnvOnlyTransition(prev, next) {
+  return (
+    prev.gissued === next.gissued &&
+    isDeepStrictEqual(prev.shown, next.shown) &&
+    isDeepStrictEqual(prev.gAns, next.gAns) &&
+    isDeepStrictEqual(prev.kept, next.kept) &&
+    isDeepStrictEqual(prev.guide, next.guide) &&
+    isDeepStrictEqual(prev.latest, next.latest) &&
+    prev.before === next.before
+  )
+}
+
 function stepWith(reducer) {
   return (prev, next, impl) => {
     if (next.gissued > prev.gissued) {
@@ -86,7 +99,12 @@ function stepWith(reducer) {
         state: reducer(impl, { kind: "guideRead", seq: arrived.seq, answer }),
       }
     }
-    return { action: "env", state: impl }
+    if (isEnvOnlyTransition(prev, next)) {
+      return { action: "env", state: impl }
+    }
+    throw new Error(
+      `Unmapped ChangeGuideView transition: ${JSON.stringify({ prev, next })}`,
+    )
   }
 }
 

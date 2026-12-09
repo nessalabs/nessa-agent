@@ -483,9 +483,12 @@ trace against the real reducer.
    - `negativeControls`: at least one deliberately broken implementation variant
      (wrapping `init`, `step`, or `observe`) that violates a model rule and must
      fail replay on the same seeded traces.
-2. Register the adapter in `scripts/state-docs/replays/index.mjs`. Exporting its
-   `sources` automatically adds those implementation files to
-   `scripts/spec-scope.mjs` so future edits trigger trace replay in CI.
+2. Register the adapter in `scripts/state-docs/replays/index.mjs` and add its
+   `sources` entries to `scripts/state-docs/replays/manifest.mjs`. Keeping the
+   manifest free of TypeScript imports lets `scripts/spec-scope.mjs` trigger
+   trace replay in CI whenever a mapped implementation source changes, and
+   `scripts/state-docs/replay-models.test.mjs` verifies the manifest stays in
+   sync with the registry.
 3. Add a unit test in `scripts/state-docs/replay-models.test.mjs` covering both
    positive replay and the negative control, and verify locally with:
    ```sh

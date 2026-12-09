@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import {
   noChatDetails,
   stepChatDetails,
@@ -33,6 +34,31 @@ function shownCardOf(cardMap) {
   return null
 }
 
+function isSettleTransition(prevCard, nextCard) {
+  for (const [pane, prevStatus] of Object.entries(prevCard)) {
+    const nextStatus = Object.hasOwn(nextCard, pane) ? nextCard[pane] : undefined
+    if (prevStatus === nextStatus) continue
+    const valid =
+      (prevStatus === "opening" && nextStatus === "open") ||
+      (prevStatus === "closing" && nextStatus === "closed")
+    if (!valid) return false
+  }
+  return true
+}
+
+function isExpectedNoop(prev, next) {
+  return (
+    isDeepStrictEqual(prev.alive, next.alive) &&
+    isDeepStrictEqual(prev.views, next.views) &&
+    prev.sideChat === next.sideChat &&
+    prev.mode === next.mode &&
+    prev.hidden === next.hidden &&
+    prev.chosen === next.chosen &&
+    prev.ranInView === next.ranInView &&
+    isSettleTransition(prev.card, next.card)
+  )
+}
+
 function stepWith(reducer) {
   return (prev, next, impl) => {
     if (next.alive.length < prev.alive.length) {
@@ -61,7 +87,19 @@ function stepWith(reducer) {
     if (prev.views.length > 0 && next.views.length > 0) {
       const prevView = prev.views[0]
       const nextView = next.views[0]
-      if (prevView.kind !== nextView.kind || prevView.session !== nextView.session) {
+      const openFromSideChat =
+        prev.sideChat &&
+        !next.sideChat &&
+        nextView.kind === "decisions" &&
+        (prevView.kind !== "decisions" ||
+          prev.mode !== "overview" ||
+          prev.hidden ||
+          prev.chosen !== "unset")
+      if (
+        openFromSideChat ||
+        prevView.kind !== nextView.kind ||
+        prevView.session !== nextView.session
+      ) {
         return {
           action: `openFromSideChat:${nextView.session}`,
           state: reducer(impl, {
@@ -88,7 +126,12 @@ function stepWith(reducer) {
           state: reducer(impl, { kind: "setSidebarHidden", hidden: next.hidden }),
         }
       }
-      return { action: "noop", state: impl }
+      if (isExpectedNoop(prev, next)) {
+        return { action: "noop", state: impl }
+      }
+      throw new Error(
+        `Unmapped ChatDetailsCard transition with view open: ${JSON.stringify({ prev, next })}`,
+      )
     }
     const prevShown = shownCardOf(prev.card)
     const nextShown = shownCardOf(next.card)
@@ -107,11 +150,20 @@ function stepWith(reducer) {
         }
       }
       return {
-        action: `closeCard:${prevShown}`,
-        state: reducer(impl, { kind: "closeCard" }),
+        action: `toggleCardClose:${prevShown}`,
+        state: reducer(impl, {
+          kind: "toggleCard",
+          pane: paneNumber(prevShown),
+          instant: false,
+        }),
       }
     }
-    return { action: "noop", state: impl }
+    if (isExpectedNoop(prev, next)) {
+      return { action: "noop", state: impl }
+    }
+    throw new Error(
+      `Unmapped ChatDetailsCard transition: ${JSON.stringify({ prev, next })}`,
+    )
   }
 }
 

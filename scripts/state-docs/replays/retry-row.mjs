@@ -1,10 +1,27 @@
+import { readFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { isDeepStrictEqual } from "node:util"
 import {
   retryCaption,
   retryChains,
   showsTerminal,
 } from "../../../src/desktop/workspace/model/retry.ts"
 
-const MAX_RESUMES = 3
+const SPEC = "docs/state/tla/services/sdk/RetryRow.tla"
+const CONFIG = "docs/state/tla/services/sdk/RetryRow.cfg"
+
+function readMaxResumes() {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
+  const text = readFileSync(join(root, CONFIG), "utf8")
+  const match = text.match(/\bMaxResumes\s*=\s*(\d+)\b/)
+  if (!match) {
+    throw new Error(`Could not find MaxResumes constant in ${CONFIG}`)
+  }
+  return Number.parseInt(match[1], 10)
+}
+
+const MAX_RESUMES = readMaxResumes()
 
 const STATUS_MAP = new Map([
   ["running", "running"],
@@ -54,7 +71,8 @@ function actionName(prev, next) {
   const prevLatest = prev.tries[prev.tries.length - 1]
   const nextLatest = next.tries[next.tries.length - 1]
   if (prevLatest !== nextLatest) return `Settle:${nextLatest}`
-  return "noop"
+  if (isDeepStrictEqual(prev, next)) return "noop"
+  throw new Error(`Unmapped RetryRow transition: ${JSON.stringify({ prev, next })}`)
 }
 
 function expectedCaption(tla) {
@@ -77,6 +95,8 @@ function observeWith(captionFn) {
     return {
       chainCount: chains.length,
       captionPhase: caption ? caption.phase : "none",
+      captionTries: caption ? caption.tries : null,
+      captionErrors: caption ? caption.errors : [],
       showsTerminal: showsTerminal(chain),
     }
   }
@@ -97,8 +117,8 @@ function brokenRetryCaption(chain) {
 export const retryRowReplay = {
   id: "sdk-retry-row",
   name: "RetryRow",
-  spec: "docs/state/tla/services/sdk/RetryRow.tla",
-  config: "docs/state/tla/services/sdk/RetryRow.cfg",
+  spec: SPEC,
+  config: CONFIG,
   sources: ["src/desktop/workspace/model/retry.ts"],
   defaultSeed: 204303,
   init: (tla) => buildTurns(tla),
@@ -107,11 +127,24 @@ export const retryRowReplay = {
     state: buildTurns(next),
   }),
   observe: observeWith(retryCaption),
-  expect: (tla) => ({
-    chainCount: 1,
-    captionPhase: expectedCaption(tla),
-    showsTerminal: !isRetryOwed(tla),
-  }),
+  expect: (tla) => {
+    const phase = expectedCaption(tla)
+    const hasFailedAttempt = tla.tries.some(
+      (status) => status === "passing" || status === "final",
+    )
+    return {
+      chainCount: 1,
+      captionPhase: phase,
+      captionTries:
+        phase === "none"
+          ? null
+          : phase === "waiting"
+            ? tla.tries.length + 1
+            : tla.tries.length,
+      captionErrors: phase === "none" || !hasFailedAttempt ? [] : ["transient"],
+      showsTerminal: !isRetryOwed(tla),
+    }
+  },
   negativeControls: [
     {
       name: "failed-caption-ignores-retry-owed",
