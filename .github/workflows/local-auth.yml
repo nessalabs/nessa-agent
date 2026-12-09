@@ -704,16 +704,16 @@ jobs:
           mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'voices') console.log('--' + k + '\n0')")
           node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --voices 1 --evidence "$STRESS_EVIDENCE/voice-webkit" 2>&1 | tee "$STRESS_EVIDENCE/voice-webkit.log"
         timeout-minutes: 10
-      # Seeded random actions from several clients at once on the same
-      # gateway build (conversation-chaos.mjs): a few short seeds here, many
-      # long ones nightly. A failure prints its seed and a shrunk action list.
+      # Seeded random actions on the same gateway build (turns-under-restarts):
+      # a few short seeds here, many long ones nightly. A failure prints its seed
+      # and a shrunk action list.
       - name: Run the conversation chaos check
         if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
           mkdir -p "$STRESS_EVIDENCE/chaos"
-          pnpm test:e2e:chaos -- --evidence "$STRESS_EVIDENCE/chaos" 2>&1 | tee "$STRESS_EVIDENCE/chaos/chaos.log"
+          pnpm test:e2e:chaos -- --out "$STRESS_EVIDENCE/chaos" 2>&1 | tee "$STRESS_EVIDENCE/chaos/chaos.log"
         timeout-minutes: 20
       - name: Keep the evidence of a failed run
         if: failure()

@@ -26,6 +26,15 @@ export type Search = {
   readonly root?: string
 }
 
+export type JsonRpcSession = {
+  call(
+    method: string,
+    params: unknown,
+    abort?: AbortSignal,
+  ): Promise<Record<string, unknown>>
+  close(): void
+}
+
 export type ProcessPort = {
   spawn(request: SpawnRequest): ChildProcessHandle
   signalGroup(groupId: number, signal: NodeJS.Signals): boolean
@@ -40,6 +49,7 @@ export type ProcessPort = {
     tag: string,
   ): RunResult
   runUntil(request: SpawnRequest, abort: AbortSignal): Promise<RunResult>
+  openJsonRpc(request: SpawnRequest): JsonRpcSession
 }
 
 const OUTPUT_LIMIT = 64 * 1024
@@ -354,6 +364,98 @@ export function systemProcesses(): ProcessPort {
       })
       if (result.error) return { status: null, stdout: "", stderr: result.error.message }
       return { status: result.status, stdout: result.stdout, stderr: result.stderr }
+    },
+    openJsonRpc(request) {
+      const child = spawn(request.command, [...request.args], {
+        cwd: request.cwd,
+        env: { ...request.env, [WORLD_TAG]: request.tag },
+        detached: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      })
+      child.stderr?.resume()
+      let buffer = ""
+      let nextId = 0
+      const pending = new Map<
+        number,
+        {
+          resolve: (value: Record<string, unknown>) => void
+          reject: (error: Error) => void
+        }
+      >()
+      const failPending = (reason: string) => {
+        for (const entry of pending.values()) entry.reject(new Error(reason))
+        pending.clear()
+      }
+      child.stdout?.on("data", (chunk: Buffer) => {
+        buffer += chunk.toString("utf8")
+        for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+          const line = buffer.slice(0, at)
+          buffer = buffer.slice(at + 1)
+          if (!line.trim()) continue
+          let message: Record<string, unknown>
+          try {
+            message = JSON.parse(line) as Record<string, unknown>
+          } catch {
+            continue
+          }
+          const id = typeof message.id === "number" ? message.id : undefined
+          if (id !== undefined && message.method === undefined && pending.has(id)) {
+            const waiter = pending.get(id)!
+            pending.delete(id)
+            waiter.resolve(message)
+          } else if (id !== undefined && message.method !== undefined) {
+            child.stdin?.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32601, message: "not offered" },
+              }) + "\n",
+            )
+          }
+        }
+      })
+      child.once("error", (error) => failPending(error.message))
+      child.once("close", (code) => failPending(`json-rpc process exited (${code})`))
+      const close = () => {
+        if (
+          child.exitCode === null &&
+          child.signalCode === null &&
+          child.pid !== undefined
+        ) {
+          send(-child.pid, "SIGKILL")
+        }
+      }
+      return {
+        call(method, params, abort) {
+          return new Promise<Record<string, unknown>>((resolve, reject) => {
+            if (abort?.aborted) {
+              reject(new Error(`${method} aborted`))
+              return
+            }
+            const id = ++nextId
+            const onAbort = () => {
+              pending.delete(id)
+              close()
+              reject(new Error(`${method} aborted`))
+            }
+            abort?.addEventListener("abort", onAbort, { once: true })
+            pending.set(id, {
+              resolve: (value) => {
+                abort?.removeEventListener("abort", onAbort)
+                resolve(value)
+              },
+              reject: (error) => {
+                abort?.removeEventListener("abort", onAbort)
+                reject(error)
+              },
+            })
+            child.stdin?.write(
+              JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n",
+            )
+          })
+        },
+        close,
+      }
     },
   }
 }

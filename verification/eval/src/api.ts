@@ -556,6 +556,7 @@ export type ModelRun = {
   readonly actions: readonly Action[]
   readonly invariants: readonly Invariant[]
   readonly atEnd: readonly Invariant[]
+  readonly settle?: (context: CheckContext) => Promise<void>
   readonly envelope: Envelope
   readonly steps: number
 }

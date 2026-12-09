@@ -43,5 +43,5 @@ jobs:
       - name: Run the pinned agents
         env:
           NESSA_AGENT_LAUNCH_EXAMPLE: ${{ github.workspace }}/target/debug/examples/launch
-        run: node --test --test-concurrency=1 scripts/agent-launch/pinned-agents.test.mjs
+        run: node verification/eval/src/run.ts --only TTOKEN-006
         timeout-minutes: 10

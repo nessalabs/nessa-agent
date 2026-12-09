@@ -28,7 +28,7 @@ fn plant(root: &Path) -> PathBuf {
     let log = root.join("native-hook.jsonl");
     let sentinel = root.join("sentinel");
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../verification/hook-behavior/hook_cmd.py");
+        .join("tests/infrastructure/acp/contracts/hook_cmd.py");
     let spec = json!({
         "script": script,
         "argv": ["--source", "project", &log, "record", &sentinel],

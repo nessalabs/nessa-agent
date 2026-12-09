@@ -1,13 +1,5 @@
 [
   {
-    "path": "scripts/agent-launch/pinned-agents.test.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "final",
-    "replacement": "story in eval/turns (pinned agents launch) (deleted in final: files outside its area's list name it)",
-    "note": "AMBIGUOUS: agent-launch.yml:46; launches real pinned agents"
-  },
-  {
     "path": "scripts/chaos-prerequisites.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "core",
@@ -220,13 +212,6 @@
     "area": "desktop",
     "phase": "final",
     "replacement": "eval/desktop HTTP MCP fake (deleted in final: files outside its area's list name it)"
-  },
-  {
-    "path": "scripts/mcp-test-server/live-check.mjs",
-    "kind": "runner",
-    "area": "turns",
-    "phase": "final",
-    "replacement": "live-lane story in eval/turns (deleted in final: files outside its area's list name it)"
   },
   {
     "path": "scripts/mcp-test-server/local-gateway.d.mts",
@@ -481,20 +466,6 @@
     "replacement": "fixture page in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
-    "path": "verification/desktop/fixtures/approval-deadline/index.html",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "final",
-    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
-  },
-  {
-    "path": "verification/desktop/fixtures/approval-deadline/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "final",
-    "replacement": "fixture page in eval/turns (deleted in final: files other areas delete still import it)"
-  },
-  {
     "path": "verification/desktop/fixtures/aws-setup/index.html",
     "kind": "fixture",
     "area": "enterprise",
@@ -740,13 +711,6 @@
     "area": "enterprise",
     "phase": "final",
     "replacement": "shot story in eval/enterprise (deleted in final: files other areas delete still import it)"
-  },
-  {
-    "path": "verification/desktop/scripts/conversation-chaos.mjs",
-    "kind": "runner",
-    "area": "turns",
-    "phase": "final",
-    "replacement": "eval core chaos runner (seeded actions over World)"
   },
   {
     "path": "verification/desktop/scripts/conversation-stress.mjs",
@@ -1459,13 +1423,5 @@
     "replacement": "nothing: the bridge to old runners ends with the last legacy.json",
     "note": "deleted by the pull request that empties the last legacy.json; scripts/architecture/eval-old-places.mjs enforces it",
     "open": true
-  },
-  {
-    "path": "verification/hook-behavior/hook_cmd.py",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "final",
-    "replacement": "eval/turns fixture (deleted in final: files outside its area's list name it)",
-    "note": "AMBIGUOUS: crates/nessa-sdk/tests/infrastructure/acp/contracts/native_hooks.rs reads hook_cmd.py"
   }
 ]

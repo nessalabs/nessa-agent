@@ -1,7 +1,6 @@
 import { css } from "../selectors.mjs"
 
 export const approvalDeadline = {
-  page: "verification/desktop/fixtures/approval-deadline/index.html",
   session: "Armed review",
 
   reason:

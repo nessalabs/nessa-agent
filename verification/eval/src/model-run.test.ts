@@ -694,6 +694,98 @@ describe("model runs", () => {
       ),
     )
   })
+
+  test(
+    "settle runs after the last action and before atEnd invariants are checked; negative control: without settle atEnd sees unsettled state",
+    { skip: worldless },
+    async () => {
+      const allDelivered: Invariant = {
+        name: "all-delivered-at-end",
+        rule: "SWARM-004",
+        records: ["messages"],
+        faults: [],
+        control: {
+          name: "undelivered-message",
+          plant: (snapshot) => ({
+            ...snapshot,
+            messages: [
+              ...snapshot.messages,
+              { record: "messages", key: [999], value: { id: 999, state: "sent" } },
+            ],
+          }),
+        },
+        check: (snapshot) => {
+          const delivered = new Set(
+            snapshot.messages
+              .filter((row) => (row.value as { state: string }).state === "delivered")
+              .map((row) => (row.value as { id: number }).id),
+          )
+          const pending = snapshot.messages.filter(
+            (row) =>
+              (row.value as { state: string }).state === "sent" &&
+              !delivered.has((row.value as { id: number }).id),
+          )
+          return pending.length === 0
+            ? { holds: true }
+            : { holds: false, why: `${pending.length} message(s) still undelivered` }
+        },
+      }
+      const make = (store: Store, withSettle: boolean) => {
+        let settled = 0
+        const spec = modelRun({
+          name: "settle-check",
+          rules: ["SWARM-001", "SWARM-004"],
+          needs: [],
+          world: { gateway: harness(store) },
+          actions: [
+            {
+              name: "send-only",
+              run: async () => {
+                store.sent.push(store.sent.length + 1)
+              },
+            },
+          ],
+          invariants: [deliveredOnce],
+          atEnd: [allDelivered],
+          settle: withSettle
+            ? async () => {
+                settled += 1
+                for (const id of store.sent) {
+                  if (!store.delivered.includes(id)) store.delivered.push(id)
+                }
+              }
+            : undefined,
+          envelope: { faults: [] },
+          steps: 3,
+        })
+        return { spec, settled: () => settled }
+      }
+
+      const settledStore: Store = { sent: [], delivered: [] }
+      const withSettle = make(settledStore, true)
+      const passed = await runModel(withSettle.spec, {
+        chaos: chaos.quiet(),
+        seed: 7,
+        start,
+        late,
+      })
+      assert.equal(withSettle.settled(), 1)
+      assert.equal(statusOf(passed, "all-delivered-at-end"), "passed")
+
+      const unsettledStore: Store = { sent: [], delivered: [] }
+      const withoutSettle = make(unsettledStore, false)
+      const failed = await runModel(withoutSettle.spec, {
+        chaos: chaos.quiet(),
+        seed: 7,
+        start,
+        late,
+      })
+      assert.match(
+        statusOf(failed, "all-delivered-at-end") ?? "",
+        /3 message\(s\) still undelivered/,
+      )
+    },
+  )
 })
 
 function freshHarness(store: Store, reset: () => void): HarnessVariant {
