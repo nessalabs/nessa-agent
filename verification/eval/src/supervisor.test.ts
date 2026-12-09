@@ -511,7 +511,7 @@ describe(
       nothingLeft(crashed)
     })
 
-    test("a paused replica's lease exit after it resumes is planned; without the pause it is a crash", async () => {
+    test("[EVALWORLD-017|test|paused-lease-exit-is-planned] a paused replica's lease exit after it resumes is planned; without the pause it is a crash", async () => {
       const go = join(scratch, "paused-lease")
       const lease =
         'console.log("ready"); const wait = () => { if (require("fs").existsSync(process.env.GO)) process.exit(75); else setTimeout(wait, 20) }; wait()'
@@ -550,7 +550,7 @@ describe(
       nothingLeft(unpaused)
     })
 
-    test("stopping a paused process wakes it, so it stops on its own signal without escalation", async () => {
+    test("[EVALWORLD-017|test|a-paused-process-is-woken-to-stop] stopping a paused process wakes it, so it stops on its own signal without escalation", async () => {
       const supervisor = newSupervisor({ graceMs: 5_000 })
       await supervisor.start([
         node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "paused-stop") }),
@@ -562,7 +562,7 @@ describe(
       nothingLeft(supervisor)
     })
 
-    test("killing a paused process with SIGTERM wakes it to take the signal", async () => {
+    test("[EVALWORLD-017|test|a-paused-process-is-woken-to-stop] killing a paused process with SIGTERM wakes it to take the signal", async () => {
       const supervisor = newSupervisor({ graceMs: 5_000 })
       await supervisor.start([
         node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "paused-kill") }),

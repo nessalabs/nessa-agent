@@ -337,21 +337,26 @@ the lease again every share of the lease's time to live.
 replicas of one shared deployment with one Postgres between them. Build the
 gateway first. `--postgres` defaults to `$NESSA_STRESS_POSTGRES_URL`. It exits
 0 when every step held, 1 when a step failed, and 2 when the check could not
-run because there was no database or no gateway. It runs the steps only a
-second replica can show:
+run because there was no database or no gateway. It runs the pair steps not
+yet moved to the eval suite.
 
-- `leaderKill`: the leader dies in the middle of a turn. The other replica
-  takes over at a higher epoch and carries the turn on.
-- `leaderKillMidSave`: the leader dies while six chats are streaming, three
-  times in a row. After each takeover the new leader must read every chat
-  within 20 s. A streaming save spans several 64-event commits, so a kill
-  can cut it between them; the new leader's replay completes its sealed
-  units ([save takeover](../sdk/save-takeover.md)). It runs in CI with
-  `leaderKill`, `leaderRelay` and `leaderZombie`.
-- `leaderZombie`: the leader is paused (SIGSTOP) in the middle of a turn and
-  woken after it lost the lease. Its late writes are refused by the fence, it
-  exits 75, and the new leader keeps serving. It joins CI in P2-3: until then
-  a paused leader keeps file locks in the shared data directory.
+The leader checks that need a second replica moved to the eval suite's
+replica pair ([deployment leader rules](../../../../design/features/gateway/deployment-leader.md)):
+
+- LEAD-001 `killed-leader-turn-carried-on`
+  (`verification/eval/enterprise/stories/pair-leader-kill.ts`): the leader
+  dies in the middle of a turn. The other replica takes over at a higher
+  epoch and carries the turn on.
+- LEAD-001 `kills-mid-save-leave-every-chat-readable`
+  (`pair-leader-kill-mid-save.ts`): the leader dies while six chats save,
+  three times in a row. After each takeover the new leader must read every
+  chat within 20 s. A streaming save spans several 64-event commits, so a
+  kill can cut it between them; the new leader's replay completes its sealed
+  units ([save takeover](../sdk/save-takeover.md)).
+- LEAD-002 `paused-leader-late-writes-dropped` (`pair-leader-zombie.ts`): the
+  leader is paused (SIGSTOP) in the middle of a turn and woken after it lost
+  the lease. Its late writes are refused by the fence, it exits 75, and the
+  new leader keeps serving.
 
 ### Record store rules kept outside the code
 

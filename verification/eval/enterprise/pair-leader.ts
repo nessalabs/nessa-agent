@@ -80,3 +80,38 @@ export async function stopped(world: World, abort: AbortSignal, slot: string) {
 export const holdTurn = (ms: number) => ({
   steps: [{ do: "text", chunks: ["working"] }, { do: "pause", ms }, { do: "end" }],
 })
+
+export function firstClose(client: PersonClient): Promise<number> {
+  return new Promise((resolve) => {
+    const off = client.onConnectionStateChange((state) => {
+      if (state.status === "connected") return
+      off()
+      const error: unknown = state.error
+      resolve(
+        typeof error === "object" && error !== null && "code" in error
+          ? Number((error as { code: unknown }).code)
+          : -1,
+      )
+    })
+  })
+}
+
+export async function echo(
+  client: PersonClient,
+  abort: AbortSignal,
+  text: string,
+): Promise<string> {
+  const { conversationId } = await client.conversation.create({ agent: "codex" })
+  await client.conversation.submit(client.conversation.prepare(conversationId, text))
+  await waitFor(
+    () => lastMessage(client, conversationId),
+    (message) => message?.userText === text && message.status === "completed",
+    abort,
+    `the turn "${text}" to complete`,
+  )
+  return conversationId
+}
+
+export async function roleOf(world: World, slot: string): Promise<string | undefined> {
+  return (await replicas(world)).find((each) => each.slot === slot)?.role
+}

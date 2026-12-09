@@ -1487,14 +1487,6 @@
     "replacement": "story in eval/issues (deleted in final: files outside its area's list name it)"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/leaderKill.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "final",
-    "replacement": "story in eval/enterprise (two-replica pair story) (deleted in final: files outside its area's list name it)",
-    "note": "pair step (two-replica.mjs)"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
     "kind": "step",
     "area": "desktop",
