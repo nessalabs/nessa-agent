@@ -16,7 +16,7 @@ type GoldenFile = {
     readonly processes?: readonly {
       readonly frames?: readonly {
         readonly method?: string
-        readonly message?: { readonly method?: string }
+        readonly frame?: { readonly method?: string }
       }[]
     }[]
   }[]
@@ -140,7 +140,7 @@ export default story(
           golden.steps.flatMap((step) =>
             (step.processes ?? []).flatMap((proc) =>
               (proc.frames ?? [])
-                .map((frame) => frame.message?.method ?? frame.method)
+                .map((frame) => frame.frame?.method ?? frame.method)
                 .filter((method): method is string => typeof method === "string"),
             ),
           ),
