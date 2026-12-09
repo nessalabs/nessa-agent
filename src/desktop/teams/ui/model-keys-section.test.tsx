@@ -66,22 +66,24 @@ const holders = () =>
   ])
 
 describe("model keys section", () => {
-  it("shows each provider with who pays for its chats", () => {
-    shown({ revision: 1, keys: ["openai"], organizationKeys: ["anthropic"] }, vi.fn())
+  it("shows each provider with whether this team holds its key, as the gateway answered", () => {
+    shown({ revision: 1, keys: ["openai"], fallsBackToOrganization: true }, vi.fn())
     expect(holders()).toEqual([
-      ["anthropic", "Organization’s key"],
+      ["anthropic", "No key"],
       ["openai", "Key added"],
     ])
-    shown({ revision: 1, keys: [] }, vi.fn())
+    expect(host.querySelector("[data-model-keys-fallback]")).not.toBeNull()
+    shown({ revision: 1, keys: [], fallsBackToOrganization: false }, vi.fn())
     expect(holders()).toEqual([
       ["anthropic", "No key"],
       ["openai", "No key"],
     ])
+    expect(host.querySelector("[data-model-keys-fallback]")).toBeNull()
   })
 
   it("adds a key from its sheet and closes it once saved", async () => {
     const onChange = vi.fn((_: KeyChange) => Promise.resolve())
-    shown({ revision: 1, keys: [] }, onChange)
+    shown({ revision: 1, keys: [], fallsBackToOrganization: false }, onChange)
     press("Add the Anthropic key")
     typeKey(" sk-ant-one ")
     press("Save")
@@ -96,7 +98,7 @@ describe("model keys section", () => {
     const onChange = vi.fn(() =>
       Promise.reject(new NessaRpcError("model_key_rejected", "no")),
     )
-    shown({ revision: 1, keys: [] }, onChange)
+    shown({ revision: 1, keys: [], fallsBackToOrganization: false }, onChange)
     press("Add the Anthropic key")
     typeKey("sk-ant-bad")
     press("Save")
@@ -108,7 +110,7 @@ describe("model keys section", () => {
 
   it("removes a key the team holds", async () => {
     const onChange = vi.fn((_: KeyChange) => Promise.resolve())
-    shown({ revision: 1, keys: ["anthropic"] }, onChange)
+    shown({ revision: 1, keys: ["anthropic"], fallsBackToOrganization: false }, onChange)
     press("Remove the Anthropic key")
     await flush()
     expect(onChange.mock.calls).toEqual([[{ kind: "clear", provider: "anthropic" }]])

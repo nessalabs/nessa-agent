@@ -24,7 +24,7 @@ export default story(
     const groups = await owner.groups.list()
     const root = groups.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    const project = await teamChannel(owner, agents.codex, root.id, `keys-${seed}`)
+    await teamChannel(owner, agents.codex, root.id, `keys-${seed}`)
     const model = (await owner.agents.list()).agents.find(
       (each) => each.agent === "codex",
     )?.defaultModel
@@ -81,13 +81,16 @@ export default story(
       .first()
       .click({ timeout: STEP_MS })
     const row = settings.locator('[data-model-keys] [data-model-key="openai"]')
-    const holder = await waitFor(
-      () => row.getAttribute("data-key-holder", { timeout: STEP_MS }),
-      (seen) => seen !== null,
+    const shown = await waitFor(
+      async () => ({
+        listed: await row.count(),
+        held: await row.getAttribute("data-key-held").catch(() => null),
+      }),
+      (seen) => seen.listed === 1,
       abort,
       "the organization's OpenAI key row",
     )
-    assert.equal(holder, "none")
+    assert.equal(shown.held, null, "the organization holds no OpenAI key")
     await row.getByRole("button", { name: "Add the OpenAI key" }).click()
     await page
       .locator('[data-model-key-sheet="openai"]')

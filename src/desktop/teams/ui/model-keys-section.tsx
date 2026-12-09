@@ -6,13 +6,11 @@ import type { AgentId } from "../../../onboarding/model/onboarding"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import {
   initialModelKeys,
-  keyHolder,
   keyProviders,
   keyReady,
   modelKeysReducer,
   providerNames,
   type KeyChange,
-  type KeyHolder,
   type KeyProvider,
   type ModelKeys,
 } from "../model/model-keys"
@@ -23,12 +21,6 @@ import { keyRefusalText } from "./refusal-text"
 const chatsOf: Readonly<Record<KeyProvider, { agent: AgentId; words: string }>> = {
   anthropic: { agent: "claude", words: "Claude chats" },
   openai: { agent: "codex", words: "Codex chats" },
-}
-
-const holderWords: Readonly<Record<KeyHolder, string>> = {
-  team: "Key added",
-  organization: "Organization’s key",
-  none: "No key",
 }
 
 export function ModelKeysSection({
@@ -70,6 +62,11 @@ export function ModelKeysSection({
       <div className="teams-section-head">
         <h3>Model keys</h3>
       </div>
+      {read?.fallsBackToOrganization ? (
+        <p className="teams-quiet" data-model-keys-fallback="">
+          The organization’s key pays where this team has none.
+        </p>
+      ) : null}
       <p className="teams-refusal" role="status">
         {state.kind === "idle" && state.refusal ? keyRefusalText(state.refusal) : null}
       </p>
@@ -85,14 +82,14 @@ export function ModelKeysSection({
         ) : null}
         {read
           ? keyProviders.map((provider) => {
-              const holder = keyHolder(read, provider)
+              const held = read.keys.includes(provider)
               const name = providerNames[provider]
               return (
                 <div
                   key={provider}
                   className="teams-item"
                   data-model-key={provider}
-                  data-key-holder={holder}
+                  data-key-held={held || undefined}
                 >
                   <span className="teams-profile-mark">
                     <AgentMark id={chatsOf[provider].agent} name={name} />
@@ -102,8 +99,8 @@ export function ModelKeysSection({
                     <span className="teams-row-detail">{chatsOf[provider].words}</span>
                   </span>
                   <span className="teams-row-side">
-                    <span>{holderWords[holder]}</span>
-                    {holder === "team" ? (
+                    <span>{held ? "Key added" : "No key"}</span>
+                    {held ? (
                       <button
                         type="button"
                         className="teams-text-button"
@@ -118,11 +115,11 @@ export function ModelKeysSection({
                     <button
                       type="button"
                       className="teams-text-button"
-                      aria-label={`${holder === "team" ? "Replace" : "Add"} the ${name} key`}
+                      aria-label={`${held ? "Replace" : "Add"} the ${name} key`}
                       disabled={busy}
                       onClick={() => dispatch({ type: "add", provider })}
                     >
-                      {holder === "team" ? "Replace" : "Add"}
+                      {held ? "Replace" : "Add"}
                     </button>
                   </span>
                 </div>

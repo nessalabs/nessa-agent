@@ -149,12 +149,12 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   const [modelKeys, rereadModelKeys] = useTeamRead(
     useCallback(
       () =>
-        open && rootId
-          ? gateway.modelKeys(open.id, rootId)
-          : Promise.resolve({ revision: 0, keys: [] }),
-      [gateway, open, rootId],
+        open
+          ? gateway.modelKeys(open.id)
+          : Promise.resolve({ revision: 0, keys: [], fallsBackToOrganization: false }),
+      [gateway, open],
     ),
-    open && rootId ? `${open.id}:${rootId}` : "",
+    open?.id ?? "",
   )
   const [learnedKeys, setLearnedKeys] = useState(0)
   const keysRevision = Math.max(

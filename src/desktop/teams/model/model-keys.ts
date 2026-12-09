@@ -1,6 +1,8 @@
-export type KeyProvider = "anthropic" | "openai"
+import { ModelProviderName } from "@nessa/client"
 
-export const keyProviders: readonly KeyProvider[] = ["anthropic", "openai"]
+export type KeyProvider = ModelProviderName
+
+export const keyProviders: readonly KeyProvider[] = Object.values(ModelProviderName)
 
 export const providerNames: Readonly<Record<KeyProvider, string>> = {
   anthropic: "Anthropic",
@@ -10,14 +12,7 @@ export const providerNames: Readonly<Record<KeyProvider, string>> = {
 export interface ModelKeys {
   readonly revision: number
   readonly keys: readonly KeyProvider[]
-  readonly organizationKeys?: readonly KeyProvider[]
-}
-
-export type KeyHolder = "team" | "organization" | "none"
-
-export function keyHolder(read: ModelKeys, provider: KeyProvider): KeyHolder {
-  if (read.keys.includes(provider)) return "team"
-  return read.organizationKeys?.includes(provider) ? "organization" : "none"
+  readonly fallsBackToOrganization: boolean
 }
 
 export type KeyChange =

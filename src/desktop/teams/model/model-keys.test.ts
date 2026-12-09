@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
   initialModelKeys,
-  keyHolder,
   keyReady,
   modelKeysReducer,
   type ModelKeysEvent,
@@ -52,17 +51,6 @@ function reachable(depth: number): Map<string, ModelKeysState> {
 }
 
 describe("model keys section", () => {
-  it("says who pays for each provider: this team, the organization, or nobody", () => {
-    const read = {
-      revision: 3,
-      keys: ["openai" as const],
-      organizationKeys: ["anthropic" as const],
-    }
-    expect(keyHolder(read, "openai")).toBe("team")
-    expect(keyHolder(read, "anthropic")).toBe("organization")
-    expect(keyHolder({ revision: 3, keys: [] }, "anthropic")).toBe("none")
-  })
-
   it("takes only a key the gateway would take: 1 to 512 visible ASCII characters", () => {
     expect(keyReady(" sk-one ")).toBe(true)
     expect(keyReady("")).toBe(false)

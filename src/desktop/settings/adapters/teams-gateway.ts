@@ -59,12 +59,11 @@ export interface TeamsGateway {
   removeProfile(revision: number, profileId: string): Promise<number>
   invited(): Promise<Invited>
   sendInvite(sent: InviteSent): Promise<void>
-  modelKeys(teamId: string, rootId: string): Promise<ModelKeys>
+  modelKeys(teamId: string): Promise<ModelKeys>
   changeKey(revision: number, teamId: string, change: KeyChange): Promise<number>
 }
 
 const INVITE_PAGES = 16
-const KEY_READS = 3
 
 async function modelAccountApi(connected: () => Promise<TeamsClient>) {
   const { modelAccounts } = await connected()
@@ -209,23 +208,11 @@ export function teamsGateway({
       const { email, role, name } = sent.invite
       await people.invite(email, role, name)
     },
-    async modelKeys(teamId, rootId) {
-      const accounts = await modelAccountApi(connected)
-      const both = () =>
-        Promise.all([
-          accounts.get(teamId),
-          teamId === rootId ? undefined : accounts.get(rootId),
-        ])
-      let [team, root] = await both()
-      for (let tries = 1; root && root.revision !== team.revision; tries++) {
-        if (tries === KEY_READS) throw new Error("Model keys kept changing")
-        ;[team, root] = await both()
-      }
-      return {
-        revision: team.revision,
-        keys: team.keys,
-        ...(root ? { organizationKeys: root.keys } : {}),
-      }
+    async modelKeys(teamId) {
+      const { revision, keys, fallsBackToOrganization } = await (
+        await modelAccountApi(connected)
+      ).get(teamId)
+      return { revision, keys, fallsBackToOrganization }
     },
     async changeKey(revision, teamId, change) {
       const accounts = await modelAccountApi(connected)

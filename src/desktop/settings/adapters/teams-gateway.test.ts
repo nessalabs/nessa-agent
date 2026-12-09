@@ -130,37 +130,14 @@ describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings re
     return { gateway, get, setKey, clearKey }
   }
 
-  it("reads the organization's keys beside a team's, and only its own for the organization", async () => {
+  it("reads one account and passes on the gateway's own fallback", async () => {
     const { gateway, get } = keysGateway()
-    expect(await gateway.modelKeys("design", "org")).toEqual({
+    expect(await gateway.modelKeys("design")).toEqual({
       revision: 7,
       keys: ["openai"],
-      organizationKeys: ["anthropic"],
+      fallsBackToOrganization: true,
     })
-    expect(await gateway.modelKeys("org", "org")).toEqual({
-      revision: 7,
-      keys: ["anthropic"],
-    })
-    expect(get.mock.calls).toEqual([["design"], ["org"], ["org"]])
-  })
-
-  it("reads both accounts again until they are at one revision", async () => {
-    const revisions = [7, 8, 8, 8]
-    const get = vi.fn((groupId: string) =>
-      Promise.resolve({
-        groupId,
-        revision: revisions.shift() ?? 8,
-        keys: [],
-        fallsBackToOrganization: false,
-      }),
-    )
-    const client = { modelAccounts: { get } } as unknown as TeamsClient
-    const gateway = teamsGateway({
-      connected: () => Promise.resolve(client),
-      newId: () => "req",
-    })
-    expect((await gateway.modelKeys("design", "org")).revision).toBe(8)
-    expect(get).toHaveBeenCalledTimes(4)
+    expect(get.mock.calls).toEqual([["design"]])
   })
 
   it("sends each change at the revision given, under a request id of its own, and answers the saved revision", async () => {

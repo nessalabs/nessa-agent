@@ -116,7 +116,7 @@ it("[MACC-006|test|no-key-says-where-to-add-one] keys that cannot be read again 
     teamsWith(async () => {
       reads += 1
       if (reads > 1) throw new Error("store unavailable")
-      return { revision: 1, keys: [] }
+      return { revision: 1, keys: [], fallsBackToOrganization: false }
     }),
   )
   await press("Add the OpenAI key")
@@ -130,10 +130,10 @@ it("[MACC-006|test|no-key-says-where-to-add-one] keys that cannot be read again 
 it("[MACC-006|test|no-key-says-where-to-add-one] a team's page says the organization's key pays, and each change is sent at the latest revision and read again", async () => {
   let revision = 4
   let keys: ModelKeys["keys"] = []
-  const read = vi.fn(async () => ({
+  const read = vi.fn(async (): Promise<ModelKeys> => ({
     revision,
     keys,
-    organizationKeys: ["anthropic" as const],
+    fallsBackToOrganization: !keys.includes("anthropic"),
   }))
   const sent: [number, KeyChange][] = []
   const changeKey = vi.fn(async (at: number, _team: string, change: KeyChange) => {
@@ -151,10 +151,11 @@ it("[MACC-006|test|no-key-says-where-to-add-one] a team's page says the organiza
         }),
   )
   await openDesign(teamsWith(slowRead, changeKey))
-  const holder = (provider: string) =>
-    host.querySelector(`[data-model-key="${provider}"]`)?.getAttribute("data-key-holder")
-  expect(holder("anthropic")).toBe("organization")
-  expect(holder("openai")).toBe("none")
+  const holds = (provider: string) =>
+    host.querySelector(`[data-model-key="${provider}"]`)?.hasAttribute("data-key-held")
+  expect(host.querySelector("[data-model-keys-fallback]")).not.toBeNull()
+  expect(holds("anthropic")).toBe(false)
+  expect(holds("openai")).toBe(false)
   await press("Add the OpenAI key")
   await typeKey("sk-one")
   await press("Save")
@@ -166,5 +167,6 @@ it("[MACC-006|test|no-key-says-where-to-add-one] a team's page says the organiza
   expect(sent[1]).toEqual([5, { kind: "set", provider: "anthropic", key: "sk-two" }])
   await act(async () => held?.())
   await settle()
-  expect(holder("anthropic")).toBe("team")
+  expect(holds("anthropic")).toBe(true)
+  expect(host.querySelector("[data-model-keys-fallback]")).toBeNull()
 })
