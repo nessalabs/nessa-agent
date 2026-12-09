@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import type { PersonClient } from "../../src/api.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { settled } from "../conversations.ts"
-import { chooseOnRow, rowCount, rowTitled } from "../pages/rows.ts"
+import { chooseOnRow, rowCount, rowTitled, sendInChat } from "../pages/rows.ts"
 
 const title = async (client: PersonClient, id: string) =>
   (await client.conversation.list({})).conversations.find(
@@ -45,16 +45,21 @@ export default story(
       abort,
       "the window's row to say the new title",
     )
-    await owner.conversation.submit(owner.conversation.prepare(id, "after the rename"))
+    await sendInChat(window.page, id, "after the rename")
     assert.equal(await settled(owner, id, "after the rename", abort), "completed")
     assert.equal(
       await title(owner, id),
       renamed,
       "a message after the rename keeps the person's title",
     )
-    assert.ok(
-      (await rowTitled(window.page, id, renamed)) > 0,
-      "the window's row keeps the new title",
+    await waitFor(
+      async () => [
+        await rowTitled(window.page, id, renamed),
+        await rowTitled(window.page, id, "after the rename"),
+      ],
+      ([kept, replaced]) => kept > 0 && replaced === 0,
+      abort,
+      "the window's row to keep the new title after the message",
     )
     assert.deepEqual(window.errors(), [])
   },

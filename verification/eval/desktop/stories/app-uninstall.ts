@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { story } from "../../src/index.ts"
+import { story, waitFor } from "../../src/index.ts"
 import {
   activity,
   AGENT,
@@ -11,20 +11,29 @@ import {
   installedApp,
   journaled,
 } from "../apps.ts"
-import { refusal, until } from "../conversations.ts"
+import { refusal, settled } from "../conversations.ts"
 
 export default story(
   {
     rule: "APPCRED-004",
     scenario: "uninstall-erases",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "records.read"],
     world: appWorld(),
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
     const { app, credential, principal } = await installedApp(world, owner, "leaving")
     try {
-      await app.conversation.create({ conversationId: randomUUID(), agent: AGENT })
+      const chat = randomUUID()
+      await app.conversation.create({ conversationId: chat, agent: AGENT })
+      await app.conversation.submit(app.conversation.prepare(chat, "before leaving"))
+      assert.equal(await settled(app, chat, "before leaving", abort), "completed")
+      assert.ok(
+        (await app.conversation.list({})).conversations.some(
+          (row) => row.conversationId === chat,
+        ),
+        "the app lists the chat it talked in",
+      )
       assert.equal((await activity(owner, "leaving"))?.conversations, 1)
       await owner.apps.uninstall("leaving", randomUUID())
       assert.notEqual(
@@ -37,18 +46,18 @@ export default story(
         "allowed",
         "the credential signs in no more",
       )
-      assert.ok(audited(world, "leaving", "app_credential", "revoked"))
-      assert.ok(audited(world, "leaving", "app_conversations", "erased"))
+      assert.ok(await audited(world, "leaving", "app_credential", "revoked"))
+      assert.ok(await audited(world, "leaving", "app_conversations", "erased"))
       assert.ok(
-        journaled(world, principal, "entered").length > 0,
+        (await journaled(world, principal, "entered")).length > 0,
         "the journal has the app's session",
       )
-      const ended = await until(
-        async () => journaled(world, principal, "ended").length,
+      await waitFor(
+        async () => (await journaled(world, principal, "ended")).length,
         (count) => count > 0,
         abort,
+        "the journal to record the app's closed session",
       )
-      assert.ok(ended > 0, "the journal records the app's closed session")
       await install(owner, "leaving", ["list"])
       assert.equal(
         (await activity(owner, "leaving"))?.conversations,

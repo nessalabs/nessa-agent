@@ -8,7 +8,7 @@ export default story(
   {
     rule: "APPCRED-002",
     scenario: "own-chat-in-auto",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "records.read"],
     world: appWorld(),
   },
   async ({ world, people, abort }) => {

@@ -1,55 +1,41 @@
 import { randomUUID } from "node:crypto"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
 import type { PersonClient, World } from "../src/api.ts"
-import { gateway, mock, nessaClient } from "../src/index.ts"
-import { namespaceOf } from "./namespace.ts"
+import { gateway, mock } from "../src/index.ts"
+import { connectPerson } from "../src/person.ts"
+import {
+  APPS_AUDIT,
+  auditRecords,
+  SESSION_JOURNAL,
+  type AuditRecord,
+} from "./records/audit.ts"
 
 export const AGENT = "claude"
 
-export type AuditRecord = Readonly<Record<string, unknown>>
-
-function records(dir: string): readonly AuditRecord[] {
-  return (existsSync(dir) ? readdirSync(dir) : []).map(
-    (name) => JSON.parse(readFileSync(join(dir, name), "utf8")) as AuditRecord,
-  )
-}
-
-export function appsAudit(world: World): readonly AuditRecord[] {
-  return records(
-    join(namespaceOf(world.server.directory), "conversations", "audit", "apps"),
-  )
-}
-
-export function sessionJournal(world: World): readonly AuditRecord[] {
-  return records(
-    join(namespaceOf(world.server.directory), "conversations", "audit", "sessions"),
-  )
-}
-
-export function audited(
+export async function audited(
   world: World,
   appId: string,
   kind: string,
   phase: string,
-): boolean {
-  return appsAudit(world).some(
-    (record) => record.kind === kind && record.appId === appId && record.phase === phase,
+): Promise<boolean> {
+  return (await world.records.read<AuditRecord>(APPS_AUDIT)).some(
+    ({ value }) => value.kind === kind && value.appId === appId && value.phase === phase,
   )
 }
 
-export function journaled(
+export async function journaled(
   world: World,
   principalId: string,
   event: string,
-): readonly AuditRecord[] {
-  return sessionJournal(world).filter(
-    (record) =>
-      record.kind === "session" &&
-      record.sessionKind === "app" &&
-      record.principalId === principalId &&
-      record.event === event,
-  )
+): Promise<readonly AuditRecord[]> {
+  return (await world.records.read<AuditRecord>(SESSION_JOURNAL))
+    .map(({ value }) => value)
+    .filter(
+      (value) =>
+        value.kind === "session" &&
+        value.sessionKind === "app" &&
+        value.principalId === principalId &&
+        value.event === event,
+    )
 }
 
 export async function install(
@@ -75,17 +61,7 @@ export async function connectApp(
 ): Promise<PersonClient> {
   const gateway = world.gateway
   if (gateway === undefined) throw new Error("an app connects to the world's gateway")
-  const { NessaClient } = await nessaClient()
-  const instance = `app-${randomUUID()}`
-  return NessaClient.connect({
-    stage: "ci",
-    url: gateway.url.replace(/^http/, "ws"),
-    role: "surface",
-    surface: { kind: "panel", instance },
-    client: { id: instance, version: "0.1.0", platform: "node" },
-    profile: "product",
-    auth: { credential },
-  })
+  return connectPerson(gateway, `app-${randomUUID()}`, credential)
 }
 
 export const FULL = ["send", "stop", "list", "read", "create"] as const
@@ -110,6 +86,7 @@ export function appWorld() {
   return {
     gateway: gateway.local(),
     agents: { [AGENT]: mock.claude() },
+    records: [auditRecords],
   }
 }
 

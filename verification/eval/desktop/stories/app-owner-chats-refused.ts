@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { story } from "../../src/index.ts"
+import { nessaClient, story } from "../../src/index.ts"
 import { AGENT, appWorld, installedApp } from "../apps.ts"
 import { refusal, settled } from "../conversations.ts"
 
@@ -8,7 +8,7 @@ export default story(
   {
     rule: "APPCRED-002",
     scenario: "owners-chats-refused",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "records.read"],
     world: appWorld(),
   },
   async ({ world, people, abort }) => {
@@ -26,7 +26,7 @@ export default story(
       )
       const read = await refusal(app.conversation.read(chat))
       assert.notEqual(read, "allowed", "the app cannot read the owner's chat")
-      const { executionTargets } = await import("@nessa/client")
+      const { executionTargets } = await nessaClient()
       const [target] = executionTargets(await owner.conversation.read(chat))
       const attempts: [string, () => Promise<unknown>][] = [
         [

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { story } from "../../src/index.ts"
+import { story, waitFor } from "../../src/index.ts"
 import { activity, AGENT, appWorld, audited, installedApp, LONG_TURN } from "../apps.ts"
-import { refusal, until } from "../conversations.ts"
+import { refusal } from "../conversations.ts"
 
 export default story(
   {
     rule: "APPCRED-004",
     scenario: "revoke-stops-runs",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "records.read"],
     world: appWorld(),
   },
   async ({ world, people, abort }) => {
@@ -22,10 +22,11 @@ export default story(
         await app.conversation.submit(
           app.conversation.prepare(id, `keep working ${index}`),
         )
-        await until(
+        await waitFor(
           () => activity(owner, "busy"),
           (seen) => (seen?.running ?? 0) > index,
           abort,
+          "the app's runs to show as running",
         )
       }
       const running = await activity(owner, "busy")
@@ -40,13 +41,14 @@ export default story(
         "a call while they run is not held back",
       )
       await owner.apps.revokeCredentials("busy", randomUUID())
-      const after = await until(
+      const after = await waitFor(
         () => activity(owner, "busy"),
         (seen) => seen?.running === 0,
         abort,
+        "revoking to stop the app's runs",
       )
       assert.equal(after?.running, 0, "revoking stops what the app left running")
-      assert.ok(audited(world, "busy", "app_conversations", "stopped"))
+      assert.ok(await audited(world, "busy", "app_conversations", "stopped"))
       assert.notEqual(
         await refusal(app.conversation.list({})),
         "allowed",

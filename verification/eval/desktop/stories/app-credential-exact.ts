@@ -7,7 +7,7 @@ export default story(
   {
     rule: "APPCRED-001",
     scenario: "exact-capabilities",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "records.read"],
     world: appWorld(),
   },
   async ({ world, people }) => {
@@ -23,7 +23,7 @@ export default story(
     const issued = await owner.apps.issueCredential("exact", randomUUID())
     assert.deepEqual(issued.capabilities, ["list", "read", "create", "stop", "send"])
     assert.ok(
-      audited(world, "exact", "app_credential", "issued"),
+      await audited(world, "exact", "app_credential", "issued"),
       "the apps audit records the issue",
     )
     const app = await connectApp(world, issued.credential)

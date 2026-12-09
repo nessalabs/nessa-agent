@@ -28,13 +28,13 @@ Sources, each quoted where a rule below rests on it:
 - [Rename a tab and inspect conversation details](../../../docs/state/services/desktop/chat/rename-a-tab-and-inspect-conversation-details.md)
   still says renaming "does not rename the server conversation"; the
   product schema above and the old stress step both say it does, and the
-  story follows the product.
+  story follows the product (#2029 refreshes the page).
 
 ## Requirements
 
 - **CHATROW-001**: Delete from a chat's row asks first and changes nothing until confirmed; once confirmed the gateway refuses the chat `conversation_deleted`, its list and the window's rows drop it, and every other chat stays.
   Required scenarios: delete-asked-once
-- **CHATROW-002**: Rename from a chat's row is the title the gateway's list and the window's row show, and a message sent afterwards keeps it.
+- **CHATROW-002**: Rename from a chat's row is the title the gateway's list and the window's row show, and a message sent afterwards from that chat's composer in the window keeps it.
   Required scenarios: rename-kept
 
 ## Plan
