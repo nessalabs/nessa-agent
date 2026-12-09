@@ -433,7 +433,6 @@ describe("run-all's sum", () => {
     assert.deepEqual(devServerOnlyChecks, [
       "shared-work",
       "panel-list-follow",
-      "mode-publication",
       "local-tab-lifetimes",
       "lease-details",
       "app-review",
@@ -442,10 +441,8 @@ describe("run-all's sum", () => {
       "transcript-notes",
       "transcript-unreadable",
       "user-attachments",
-      "turn-outcomes",
       "clock-snapshots",
       "mcp-apps",
-      "approval-deadline",
       "send-failure",
       "refused-messages",
       "teams",

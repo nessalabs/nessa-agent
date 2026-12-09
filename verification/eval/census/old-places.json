@@ -1494,13 +1494,6 @@
     "replacement": "story in eval/turns (deleted in final: files other areas delete still import it)"
   },
   {
-    "path": "verification/desktop/scripts/turn-outcomes.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "final",
-    "replacement": "story in eval/turns (deleted in final: files outside its area's list name it)"
-  },
-  {
     "path": "verification/desktop/scripts/two-replica.mjs",
     "kind": "runner",
     "area": "enterprise",
