@@ -176,11 +176,11 @@ export async function sendFromHome(
   const beforeIds = new Set(
     (await client.conversation.list({})).conversations.map((each) => each.conversationId),
   )
-  const previousSelected = await page
-    .locator('[data-session-row][aria-selected="true"]')
-    .first()
-    .getAttribute("data-session-row")
-    .catch(() => null)
+  const selectedBefore = page.locator('[data-session-row][aria-selected="true"]').first()
+  const previousSelected =
+    (await selectedBefore.count()) > 0
+      ? await selectedBefore.getAttribute("data-session-row")
+      : null
   const home = page.locator(`${chat.focusedPane} ${chat.paneHome}`)
   const field = home.getByRole("textbox", { name: "Message" })
   await field.waitFor({ state: "visible", timeout: STEP_MS })
