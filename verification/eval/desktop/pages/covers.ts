@@ -247,19 +247,11 @@ export async function motionSwitch(
   return failures
 }
 
-export async function overviewFold(
+async function foldAndUnfold(
   page: Page,
   abort: AbortSignal,
+  context: string,
 ): Promise<readonly string[]> {
-  await page.keyboard.press("Meta+Shift+KeyA")
-  const covered = page.locator(".workspace-overview-layer[data-covered]")
-  await waitFor(
-    () => covered.count(),
-    (count) => count > 0,
-    abort,
-    "Agents overview cover to open",
-  )
-  await waitAnimationsSettled(page, abort, "Agents overview open animations to settle")
   const failures: string[] = []
   for (const way of ["fold", "unfold"]) {
     const before = await page.evaluate(
@@ -267,7 +259,7 @@ export async function overviewFold(
     )
     const expected = before === "open" ? "closed" : "open"
     const found = await sampled(page, async () => {
-      await page.keyboard.press("Meta+KeyB")
+      await page.keyboard.press("ControlOrMeta+KeyB")
       await waitFor(
         () =>
           page.evaluate(() => {
@@ -293,11 +285,66 @@ export async function overviewFold(
           state.running === 0 &&
           state.frames >= 6,
         abort,
-        `sidebar ${way} under Agents overview to settle`,
+        `sidebar ${way} under ${context} to settle`,
       )
     })
     failures.push(...found.map((line) => `${way}: ${line}`))
   }
+  return failures
+}
+
+export async function settingsOpen(
+  page: Page,
+  abort: AbortSignal,
+): Promise<readonly string[]> {
+  return sampled(page, async () => {
+    await page.keyboard.press("ControlOrMeta+Comma")
+    await waitFor(
+      () => page.locator(settingsPanel).count(),
+      (count) => count > 0,
+      abort,
+      "Settings cover to open",
+    )
+    await waitAnimationsSettled(page, abort, "Settings open animations to settle")
+    await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+    await waitFor(
+      () =>
+        page.evaluate((panel) => {
+          const win = window as SamplerWindow
+          const running = document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === "running" &&
+                Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+            ).length
+          return {
+            open: document.querySelectorAll(panel).length,
+            running,
+            frames: win.__evalSeeThrough?.frames ?? 0,
+          }
+        }, settingsPanel),
+      (state) => state.open === 0 && state.running === 0 && state.frames >= 6,
+      abort,
+      "Settings cover to close",
+    )
+  })
+}
+
+export async function overviewFold(
+  page: Page,
+  abort: AbortSignal,
+): Promise<readonly string[]> {
+  await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+  const covered = page.locator(".workspace-overview-layer[data-covered]")
+  await waitFor(
+    () => covered.count(),
+    (count) => count > 0,
+    abort,
+    "Agents overview cover to open",
+  )
+  await waitAnimationsSettled(page, abort, "Agents overview open animations to settle")
+  const failures: string[] = [...(await foldAndUnfold(page, abort, "Agents overview"))]
   const left = await sampled(page, async () => {
     await page.keyboard.press("Escape")
     await waitFor(
@@ -321,6 +368,95 @@ export async function overviewFold(
       (state) => state.open === 0 && state.running === 0 && state.frames >= 6,
       abort,
       "Escape to leave Agents overview",
+    )
+  })
+  failures.push(...left.map((line) => `leave: ${line}`))
+  return failures
+}
+
+export async function newChannelFold(
+  page: Page,
+  abort: AbortSignal,
+): Promise<readonly string[]> {
+  const head = page.locator("#workspace-sidebar .workspace-section-head").first()
+  await head.hover()
+  await head.locator(".workspace-section-add").click()
+  await waitFor(
+    () => page.locator(".new-channel").count(),
+    (count) => count > 0,
+    abort,
+    "New channel cover to open",
+  )
+  await waitAnimationsSettled(page, abort, "New channel open animations to settle")
+  const failures: string[] = [...(await foldAndUnfold(page, abort, "New channel"))]
+  const left = await sampled(page, async () => {
+    await page.keyboard.press("Escape")
+    await waitFor(
+      () =>
+        page.evaluate(() => {
+          const win = window as SamplerWindow
+          const running = document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === "running" &&
+                Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+            ).length
+          return {
+            open: document.querySelectorAll(".new-channel").length,
+            running,
+            frames: win.__evalSeeThrough?.frames ?? 0,
+          }
+        }),
+      (state) => state.open === 0 && state.running === 0 && state.frames >= 6,
+      abort,
+      "Escape to leave New channel",
+    )
+  })
+  failures.push(...left.map((line) => `leave: ${line}`))
+  return failures
+}
+
+export async function placeFold(
+  page: Page,
+  abort: AbortSignal,
+): Promise<readonly string[]> {
+  const opened = await sampled(page, async () => {
+    await page.locator(".sidebar-view-toggle").click()
+    await waitFor(
+      () => page.locator('[data-cover="place-view"]').count(),
+      (count) => count > 0,
+      abort,
+      "Places view cover to open",
+    )
+    await waitAnimationsSettled(page, abort, "Places view open animations to settle")
+  })
+  const failures: string[] = [
+    ...opened.map((line) => `open: ${line}`),
+    ...(await foldAndUnfold(page, abort, "Places view")),
+  ]
+  const left = await sampled(page, async () => {
+    await page.locator(".sidebar-view-toggle").click()
+    await waitFor(
+      () =>
+        page.evaluate(() => {
+          const win = window as SamplerWindow
+          const running = document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === "running" &&
+                Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+            ).length
+          return {
+            open: document.querySelectorAll('[data-cover="place-view"]').length,
+            running,
+            frames: win.__evalSeeThrough?.frames ?? 0,
+          }
+        }),
+      (state) => state.open === 0 && state.running === 0 && state.frames >= 6,
+      abort,
+      "Places view cover to close",
     )
   })
   failures.push(...left.map((line) => `leave: ${line}`))

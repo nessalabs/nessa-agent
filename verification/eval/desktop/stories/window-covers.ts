@@ -1,7 +1,13 @@
 import assert from "node:assert/strict"
 import { gateway, story } from "../../src/index.ts"
 import { closeSettings, settingsPanel } from "../../src/window-settings.ts"
-import { motionSwitch, overviewFold } from "../pages/covers.ts"
+import {
+  motionSwitch,
+  newChannelFold,
+  overviewFold,
+  placeFold,
+  settingsOpen,
+} from "../pages/covers.ts"
 
 export default story(
   {
@@ -43,9 +49,11 @@ export default story(
     )
     assert.equal(motionAfter ?? "system", motionBefore ?? "system")
 
-    const foldFailures = await overviewFold(page, abort)
-    assert.deepEqual(foldFailures, [])
+    assert.deepEqual(await settingsOpen(page, abort), [])
+    assert.deepEqual(await overviewFold(page, abort), [])
     assert.equal(await page.locator(".workspace-overview-layer[data-open]").count(), 0)
+    assert.deepEqual(await newChannelFold(page, abort), [])
+    assert.deepEqual(await placeFold(page, abort), [])
     assert.deepEqual(window.errors(), [])
   },
 )

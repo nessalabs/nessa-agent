@@ -17,14 +17,7 @@ export default story(
     const window = await people.owner.window("chromium")
     const page = window.page
 
-    await waitFor(
-      () => page.locator("[data-workspace]").count(),
-      (count) => count > 0,
-      abort,
-      "workspace root to mount",
-    )
-
-    await page.evaluate(() => {
+    await page.addInitScript(() => {
       const store: NativeResizeErrors = { count: 0, messages: [] }
       ;(
         globalThis as unknown as { __nativeResizeErrors?: NativeResizeErrors }
@@ -35,6 +28,14 @@ export default story(
         if (store.messages.length < 20) store.messages.push(event.message.slice(0, 300))
       })
     })
+    await page.reload()
+
+    await waitFor(
+      () => page.locator("[data-workspace]").count(),
+      (count) => count > 0,
+      abort,
+      "workspace root to mount",
+    )
 
     const originalViewport = page.viewportSize()
     try {

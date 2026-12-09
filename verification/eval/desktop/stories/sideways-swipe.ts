@@ -161,8 +161,9 @@ export default story(
       "swipe over wide table scrolled it",
     )
 
-    const readCodeScroll = () =>
-      code.evaluate((block) => {
+    const readCodeScroll = async () => {
+      if ((await code.count()) === 0) return null
+      return code.evaluate((block) => {
         const walk = (root: ParentNode): number | null => {
           for (const each of Array.from(root.querySelectorAll("*"))) {
             const overflow = getComputedStyle(each).overflowX
@@ -179,6 +180,7 @@ export default story(
         }
         return walk(block)
       })
+    }
     await code.scrollIntoViewIfNeeded()
     const codeBefore = await waitFor(
       readCodeScroll,
@@ -213,13 +215,12 @@ export default story(
       await expectColumns(`${label} over chat`, allOpen)
     }
 
-    const inSidebar = page.locator('[data-sidebar-entry="agents"]').first()
+    const inSidebar = page.locator(".workspace-sidebar .agents-overview-entry").first()
     const listHead = page.locator(".workspace-list .desktop-column-title").first()
     for (const [label, over] of [
       ["sidebar", inSidebar],
       ["session list", listHead],
     ] as const) {
-      if ((await over.count()) === 0) continue
       await swipe(over, 15)
       await expectColumns(`swipe left over ${label}`, allOpen)
       await swipe(over, -15)

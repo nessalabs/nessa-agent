@@ -115,8 +115,9 @@ export default story(
       "both markdown tables to finish rendering",
     )
 
-    const readWords = () =>
-      message.evaluate(
+    const readWords = async () => {
+      if ((await message.count()) === 0) return null
+      return message.evaluate(
         (element, id) => ({
           reply: element.querySelectorAll('[data-slot="reply-markdown"]').length,
           reactMarkdown: element.querySelectorAll('[data-slot="message-markdown"]')
@@ -136,12 +137,14 @@ export default story(
         }),
         chatId,
       )
+    }
     const words = await waitFor(
       readWords,
-      (current) => current.inline === 2 && current.display === 1,
+      (current) => current !== null && current.inline === 2 && current.display === 1,
       abort,
       "KaTeX inline and display math to render",
     )
+    assert.ok(words !== null)
     assert.equal(words.reply, 1)
     assert.equal(words.reactMarkdown, 0)
     assert.equal(words.redrawn, 0, "first table cells were not redrawn during streaming")
@@ -332,8 +335,9 @@ export default story(
     try {
       const firstBlock = blocks.first()
       await firstBlock.scrollIntoViewIfNeeded()
-      const diagramLight = () =>
-        message.evaluate((element) => {
+      const diagramLight = async () => {
+        if ((await message.count()) === 0) return 0
+        return message.evaluate((element) => {
           const swatch = document.createElement("canvas").getContext("2d")
           if (!swatch) return 0
           let lightest = 0
@@ -352,6 +356,7 @@ export default story(
           }
           return lightest
         })
+      }
       const boxes = await waitFor(
         diagramLight,
         (value) => value > 0,

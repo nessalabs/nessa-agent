@@ -46,8 +46,9 @@ export async function assertCodeBlocksShowCode(
   message: Locator,
   abort: AbortSignal,
 ): Promise<void> {
-  const read = () =>
-    message.evaluate((element) =>
+  const read = async () => {
+    if ((await message.count()) === 0) return []
+    return message.evaluate((element) =>
       Array.from(element.querySelectorAll('[data-slot="code-block"]')).map((block) => ({
         text: Array.from(block.querySelectorAll("*"))
           .map((each) => each.shadowRoot?.textContent ?? "")
@@ -55,6 +56,7 @@ export async function assertCodeBlocksShowCode(
         height: block.getBoundingClientRect().height,
       })),
     )
+  }
   const blocks = await waitFor(
     read,
     (list) =>

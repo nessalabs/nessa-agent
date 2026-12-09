@@ -142,7 +142,12 @@ export default story(
       mimeType: "text/plain",
       buffer: Buffer.from(fileOnlyName),
     })
-    await tiles.getByText(fileOnlyName, { exact: true }).waitFor()
+    await waitFor(
+      () => tiles.getByText(fileOnlyName, { exact: true }).count(),
+      (count) => count === 1,
+      abort,
+      `composer to stage ${fileOnlyName}`,
+    )
 
     const preFileOnly = await client.conversation.read(chatId)
     const prior = new Set(preFileOnly.messages.map((message) => message.executionId))

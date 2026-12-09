@@ -57,20 +57,20 @@ export default story(
         {
           do: "tool",
           title: TRACE_CALLS[0].tool,
-          arguments: TRACE_CALLS[0].arguments,
+          rawInput: TRACE_CALLS[0].arguments,
         },
         { do: "pause", ms: TRACE_PAUSE_MS },
         {
           do: "tool",
           title: TRACE_CALLS[1].title,
           status: "failed",
-          arguments: TRACE_CALLS[1].arguments,
+          rawInput: TRACE_CALLS[1].arguments,
         },
         { do: "pause", ms: TRACE_PAUSE_MS },
         {
           do: "tool",
           title: TRACE_CALLS[2].tool,
-          arguments: TRACE_CALLS[2].arguments,
+          rawInput: TRACE_CALLS[2].arguments,
         },
         { do: "pause", ms: 2_000 },
         { do: "text", chunks: [replyText] },
@@ -140,10 +140,21 @@ export default story(
     )
     assert.equal(tools.length, TRACE_CALLS.length)
     for (const [index, tool] of tools.entries()) {
-      assert.equal(tool.status, TRACE_CALLS[index].status)
+      const call = TRACE_CALLS[index]
+      assert.equal(tool.status, call.status)
       assert.equal(typeof tool.startedAtMs, "number")
       assert.equal(typeof tool.endedAtMs, "number")
       assert.ok((tool.endedAtMs as number) >= (tool.startedAtMs as number))
+      const parsed = JSON.parse(tool.input ?? "null") as unknown
+      const own =
+        parsed && typeof parsed === "object" && "arguments" in parsed && "tool" in parsed
+          ? JSON.stringify((parsed as { readonly arguments: unknown }).arguments)
+          : JSON.stringify(parsed)
+      assert.equal(
+        own,
+        JSON.stringify(call.arguments),
+        `call ${index + 1} recorded its input`,
+      )
     }
     for (let index = 1; index < tools.length; index += 1) {
       const gap =
@@ -187,25 +198,33 @@ export default story(
         `${what} moved down ${down.toFixed(1)}px while scroll moved ${scrollDelta.toFixed(1)}px`,
       )
     }
-    const waitDisclosureSettled = () =>
-      page.waitForFunction(() => {
-        const scroller = document.querySelector(".workspace-transcript")
-        const moving = Array.from(
-          scroller?.querySelectorAll('[data-slot="tool-trace"]') ?? [],
-        ).some((trace) =>
-          (trace.getAnimations?.({ subtree: true }) ?? []).some(
-            (animation) => animation.playState === "running",
-          ),
-        )
-        return (
-          scroller !== null && !scroller.hasAttribute("data-disclosure-hold") && !moving
-        )
-      })
+    const waitDisclosureSettled = (what: string) =>
+      waitFor(
+        () =>
+          page.evaluate(() => {
+            const scroller = document.querySelector(".workspace-transcript")
+            const moving = Array.from(
+              scroller?.querySelectorAll('[data-slot="tool-trace"]') ?? [],
+            ).some((trace) =>
+              (trace.getAnimations?.({ subtree: true }) ?? []).some(
+                (animation) => animation.playState === "running",
+              ),
+            )
+            return (
+              scroller !== null &&
+              !scroller.hasAttribute("data-disclosure-hold") &&
+              !moving
+            )
+          }),
+        (settled) => settled,
+        abort,
+        what,
+      )
 
     await line.scrollIntoViewIfNeeded()
     const lineAt = await placeOf(line)
     await line.evaluate((element) => (element as HTMLElement).click())
-    await waitDisclosureSettled()
+    await waitDisclosureSettled("tool trace open disclosure to settle")
     assertStayed(lineAt, await placeOf(line), "opening tool trace")
 
     const rows = message.locator('[data-slot="tool-trace-step"]')
@@ -232,6 +251,8 @@ export default story(
               )
             : []
         const label = parts[0]
+        const detailEl =
+          column instanceof HTMLElement ? column.querySelector("[data-cut]") : null
         return {
           status: (row as HTMLElement).dataset.status,
           at:
@@ -252,6 +273,12 @@ export default story(
                   ),
                   cut: label ? label.scrollWidth > label.clientWidth : false,
                   color: label ? getComputedStyle(label).color : "",
+                  detail: detailEl
+                    ? {
+                        text: detailEl.textContent ?? "",
+                        from: (detailEl as HTMLElement).dataset.cut ?? null,
+                      }
+                    : null,
                 }
               : null,
         }
@@ -264,13 +291,25 @@ export default story(
       ...tools.map((tool) => (tool.endedAtMs as number) - firstStart),
     )
     for (const [index, row] of drawn.entries()) {
-      assert.equal(row.status, TRACE_CALLS[index].status)
+      const call = TRACE_CALLS[index]
+      assert.equal(row.status, call.status)
       assert.ok(row.at !== null, `row ${index + 1} has a bar`)
       const expectedAt = ((tools[index].startedAtMs as number) - firstStart) / span
       assert.ok(Math.abs(row.at - expectedAt) <= 0.05)
       assert.ok(row.width + 0.5 >= row.height)
       assert.ok(row.over <= 0.5)
       assert.ok(row.name !== null && row.name.past <= 0.5)
+      if (call.title) {
+        assert.equal(row.name.cut, true, `row ${index + 1} long title is truncated`)
+        assert.equal(row.name.text, call.title)
+      } else {
+        assert.equal(row.name.cut, false, `row ${index + 1} verb is not truncated`)
+      }
+      if (row.name.detail) {
+        const isPath =
+          !/\s/.test(row.name.detail.text) && row.name.detail.text.includes("/")
+        assert.equal(row.name.detail.from, isPath ? "start" : "end")
+      }
     }
 
     const fine = drawn.find((row) => row.status !== "failed" && row.name)
@@ -280,9 +319,34 @@ export default story(
       }
     }
 
+    const askedIndex = TRACE_CALLS.findIndex(
+      (call) => Object.keys(call.arguments).length > 0,
+    )
+    const callRow = rows.nth(askedIndex)
+    const rowAt = await placeOf(callRow)
+    await callRow.evaluate((element) => (element as HTMLElement).click())
+    await waitDisclosureSettled("tool call card disclosure to settle")
+    assertStayed(rowAt, await placeOf(callRow), "opening tool call card")
+
+    const controlsId = await callRow.getAttribute("aria-controls")
+    assert.ok(controlsId, "tool call row carries aria-controls")
+    const card = message.locator(`[id="${controlsId}"]`)
+    await card.getByRole("tab", { name: "Input" }).click()
+    const expectedInputValue = String(Object.values(TRACE_CALLS[askedIndex].arguments)[0])
+    const activePanel = card.locator('[role="tabpanel"][data-state="active"]')
+    await waitFor(
+      async () =>
+        (await activePanel.count()) > 0
+          ? ((await activePanel.textContent()) ?? "")
+          : null,
+      (text) => text !== null && text.includes(expectedInputValue),
+      abort,
+      `tool call card Input tab to show ${expectedInputValue}`,
+    )
+
     const foldAt = await placeOf(line)
     await line.evaluate((element) => (element as HTMLElement).click())
-    await waitDisclosureSettled()
+    await waitDisclosureSettled("tool trace close disclosure to settle")
     assertStayed(foldAt, await placeOf(line), "closing tool trace")
     await waitFor(
       async () =>

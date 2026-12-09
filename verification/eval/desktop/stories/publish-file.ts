@@ -127,17 +127,32 @@ export default story(
       .locator("[data-chat-details-card] .chat-context-output")
       .filter({ hasText: name })
       .locator(".chat-context-output-open")
-    await outputsRow.waitFor()
+    await waitFor(
+      () => outputsRow.count(),
+      (count) => count > 0,
+      abort,
+      `details card Outputs to list ${name}`,
+    )
     await outputsRow.click()
 
     const outputs = page.locator("[data-outputs-view]")
     const row = outputs.getByRole("treeitem", { name })
-    await row.waitFor()
+    await waitFor(
+      () => row.count(),
+      (count) => count > 0,
+      abort,
+      `Outputs tree to list ${name}`,
+    )
     await row.click()
     await page.locator('[data-slot="focus-view-menu-trigger"]').click()
     await page.locator('[data-output-action="delete"]').click()
     const confirm = page.locator('[data-delete-output-action="confirm"]')
-    await confirm.waitFor()
+    await waitFor(
+      () => confirm.count(),
+      (count) => count > 0,
+      abort,
+      "Delete output confirmation button to appear",
+    )
     await confirm.click()
 
     await waitFor(
@@ -156,10 +171,16 @@ export default story(
       `gateway artifacts to remove ${name} after Delete`,
     )
 
-    for (let press = 0; press < 3 && (await outputs.count()) > 0; press += 1) {
-      await page.keyboard.press("Escape")
-      await outputs.waitFor({ state: "detached", timeout: 1_000 }).catch(() => undefined)
-    }
+    await waitFor(
+      async () => {
+        if ((await outputs.count()) === 0) return true
+        await page.keyboard.press("Escape")
+        return (await outputs.count()) === 0
+      },
+      (closed) => closed,
+      abort,
+      "Escape to close Outputs view",
+    )
     await waitFor(
       () => card.count(),
       (count) => count === 0,
