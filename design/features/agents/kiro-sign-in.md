@@ -5,7 +5,8 @@
 A person who uses Kiro signs in the way Kiro's own CLI does, with
 `kiro-cli login`. An API key is for Kiro teams and pro accounts, and stays
 available as the second way in. The card above the composer that asks for
-setup is for the agent the chat runs next, and the person can close it
+setup is for the agent the chat runs next in the desktop window, and the
+person can close it
 (nessa-agent#2040, from dogfooding on 2026-12-08).
 
 - `kiro-cli` 2.36.0 keeps its login session in its own data folder.
@@ -53,17 +54,19 @@ setup is for the agent the chat runs next, and the person can close it
 - A keyed agent's binding is built with its key or its login, so each open
   records that sign-in with the same launch records Claude's starts use, and a
   share's billing reads it while the process runs.
-- The setup card shown for a refused message is for the agent of the chat's
-  next model (`selectNextModel`). If that is still the refused agent, the card
-  stays in recovery mode. For any other agent the card shows only while that
-  agent still needs setup.
+- In the desktop window, the setup card shown for a refused message is for
+  the agent of the chat's next model (`selectNextModel`). If that is still the
+  refused agent, the card stays in recovery mode. For any other agent the card
+  shows only while that agent still needs setup. In the panel a refused tab
+  keeps its model (choosing another opens a new tab), so its card stays the
+  refused agent's.
 - **Close** hides the card in this view until the card's agent or the refused
   message changes. It changes nothing on the gateway (gate 16: the least
   behaviour that tells the truth).
 
 ## Requirements
 
-- **KIROSI-001**: With no key kept, Kiro's sign-in is what `kiro-cli whoami --format json` answers, asked of the Kiro Nessa would launch, under its launch environment as Kiro is asked about its login (`login_environment`: the person's `HOME` and data folder, none of the Kiro settings a launch replaces, and no self-update). Exit 0 with a non-null account is signed in. Exit 1 with `{"account":null}` is signed out. A program that is not there is a question not asked. Any other exit, output, timeout or spawn failure is unanswered, never a no. Output still held open after Kiro exits means a process of the probe still runs: its cleanup is unconfirmed, a warning is logged, and no further probe of Kiro is admitted until Nessa restarts, so Kiro's own login reads as unanswered (a kept key still signs it in), as a managed probe whose cleanup is unconfirmed already does.
+- **KIROSI-001**: With no key kept, Kiro's sign-in is what `kiro-cli whoami --format json` answers, asked of the Kiro Nessa would launch, under its launch environment as Kiro is asked about its login (`login_environment`: the person's `HOME` and data folder, none of the Kiro settings a launch replaces, and no self-update). Exit 0 with a non-null account is signed in. Exit 1 with `{"account":null}` is signed out. A program that is not there is a question not asked. Any other exit, output, timeout or spawn failure is unanswered, never a no. Output still held open after Kiro exits means a process of the probe still runs: its cleanup is unconfirmed, and no further probe of Kiro is admitted until Nessa restarts, so Kiro's own login reads as unanswered (a kept key still signs it in), as a managed probe whose cleanup is unconfirmed already does.
   Required scenarios: signed-in, signed-out, failed, malformed, missing-program, login-environment, held-output
 - **KIROSI-002**: A keyed observation uses a kept key first, and only then the agent's own login. A login launch is built without the key variable and is handed the login folder. With neither, the agent needs signing in. A login that cannot be asked (an earlier probe's process may still run, or the install's state is unknown) is unanswered, never signed out.
   Required scenarios: key-wins, login, neither, login-unanswered, cleanup-pending, cleanup-unconfirmed, install-unknown
@@ -85,7 +88,7 @@ setup is for the agent the chat runs next, and the person can close it
 - [x] `observe` Keyed observation: key, then own login; login launch without key, with folder.
 - [x] `sdk-link` Kiro binding links a handed login folder into its private home.
 - [x] `billing` A keyed agent's opens record the sign-in its binding carries.
-- [x] `setup-card` Sign in first for own-login agents, key form behind Use an API key instead; Close; follows the next model's agent.
+- [x] `setup-card` Sign in first for own-login agents, key form behind Use an API key instead; Close; in the desktop window, follows the next model's agent.
 
 ## Verification
 

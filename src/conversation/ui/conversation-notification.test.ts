@@ -251,7 +251,7 @@ it("does not bring back a refused message the person replaced and sent past", as
   expect(tab().draft).toEqual([])
 })
 
-it("[KIROSI-006|test|panel] a refused message's card in the panel is its own, so a new refusal brings it back after Close", async () => {
+it("[KIROSI-006|test|panel] a refused message's card in the panel is the refused agent's, and a new refusal remounts it", async () => {
   const { store, tab, older } = await refuseTwiceRetryNewer(() => textContent("first"))
   const refusedAs = (id: string): Conversation => {
     const current = tab()
