@@ -7,7 +7,11 @@
       "requires": ["world.local", "records.read"],
       "only": ["stories"]
     },
-    "merge": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "merge": {
+      "profile": "default",
+      "requires": ["world.local", "records.read"],
+      "shards": 2
+    },
     "full": { "profile": "default", "requires": ["world.local", "records.read"] },
     "chaos": {
       "profile": "brutal",

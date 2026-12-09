@@ -20,22 +20,22 @@ function chatsOf(world: object): string[] {
 }
 
 function viewsOf(snapshot: RecordSnapshot): readonly ConversationView[] {
-  return snapshot.rows
-    .filter((row) => row.record === CONVERSATION_VIEWS)
-    .map((row) => row.value as ConversationView)
+  const rows = Object.hasOwn(snapshot, CONVERSATION_VIEWS)
+    ? (snapshot[CONVERSATION_VIEWS] ?? [])
+    : []
+  return rows.map((row) => row.value as ConversationView)
 }
 
 function withViews(
   snapshot: RecordSnapshot,
   mutate: (views: readonly ConversationView[]) => readonly ConversationView[],
 ): RecordSnapshot {
-  const other = snapshot.rows.filter((row) => row.record !== CONVERSATION_VIEWS)
   const next = mutate(viewsOf(snapshot)).map((view) => ({
     record: CONVERSATION_VIEWS,
     key: [view.conversationId] as const,
     value: view,
   }))
-  return { ...snapshot, rows: [...other, ...next] }
+  return { ...snapshot, [CONVERSATION_VIEWS]: next }
 }
 
 const sendEnterpriseTurn: Action = {

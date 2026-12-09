@@ -64,7 +64,11 @@ export function browserEndpoint(controlDir: string, engine: WindowEngine): strin
 export type SignIn = (page: Page) => Promise<void>
 
 export type Windows = {
-  open(engine: WindowEngine, signIn: SignIn): Promise<Window>
+  open(
+    engine: WindowEngine,
+    signIn: SignIn,
+    options?: { readonly bypassCSP?: boolean },
+  ): Promise<Window>
   close(): Promise<void>
 }
 
@@ -105,12 +109,13 @@ export function windows(controlDir: string): Windows {
     return held
   }
   return {
-    async open(engine, signIn) {
+    async open(engine, signIn, openOptions) {
       if (closed) throw new WorldStopping()
       const context = await (
         await browser(engine)
       ).newContext({
         viewport: { width: 1280, height: 800 },
+        ...(openOptions?.bypassCSP ? { bypassCSP: true } : {}),
       })
       contexts.add(context)
       const errors: string[] = []

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { story, type PersonClient } from "../../src/index.ts"
+import { startModelProvider } from "../fake-model-probe.ts"
 import { refusalCode } from "../group-turns.ts"
 import { startPostgresDeployment } from "../postgres-deployment.ts"
 
@@ -11,7 +12,15 @@ export default story(
     needs: ["world.postgres"],
   },
   async ({ seed, abort }) => {
-    const cell = await startPostgresDeployment({ abort })
+    const provider = await startModelProvider()
+    const cell = await startPostgresDeployment({
+      abort,
+      extraEnv: {
+        NESSA_EGRESS_ANTHROPIC_URL: provider.anthropicUrl,
+        NESSA_EGRESS_OPENAI_URL: provider.openaiUrl,
+        NESSA_EGRESS_REPORT_ACCOUNTS: provider.reportAccountsPath,
+      },
+    })
     try {
       const provisioned = await cell.provision(abort)
       assert.equal(provisioned.status, 0, `provisioning failed: ${provisioned.text}`)
@@ -33,7 +42,7 @@ export default story(
         teamId = (await admin.groups.create(listed.revision, root.id, `${tag} team`))
           .groupId
         const empty = await admin.modelAccounts.get(teamId)
-        const key = `sk-ant-${tag}-team`
+        const key = provider.key(`${tag}-team`)
 
         await cell.kms.down(abort)
         const outage = await refusalCode(
@@ -115,7 +124,11 @@ export default story(
         }
       }
     } finally {
-      await cell.close()
+      try {
+        await cell.close()
+      } finally {
+        await provider.close()
+      }
     }
   },
 )

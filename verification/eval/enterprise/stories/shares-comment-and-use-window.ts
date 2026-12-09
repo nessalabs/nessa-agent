@@ -1,7 +1,15 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { Locator, Page } from "playwright"
-import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  person,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { defaultModelOf } from "../group-turns.ts"
 import { clickSharedWithYou, lookAgain, shareFromWindow } from "../share-window.ts"
 
@@ -86,7 +94,7 @@ export default story(
     },
   },
   async ({ world, people, agents, seed, abort }) => {
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const sharee = await people.sharee.client()
     const tag = randomUUID()
 
@@ -107,6 +115,10 @@ export default story(
       try {
         const ownerPage = ownerWindow.page
         const otherPage = shareeWindow.page
+        await advancedMode(ownerPage, abort)
+        await closeSettings(ownerPage, abort)
+        await advancedMode(otherPage, abort)
+        await closeSettings(otherPage, abort)
 
         const opening = `share-use opening ${seed}`
         await agents.codex.queueTurn({

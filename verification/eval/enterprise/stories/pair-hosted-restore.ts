@@ -64,7 +64,7 @@ async function createChat(
   const client = await cell.connect(replica)
   try {
     const id = randomUUID()
-    await client.conversation.create({ conversationId: id, agent: "codex" })
+    await client.conversation.create({ conversationId: id, agent: "claude" })
     return id
   } finally {
     client.close()
@@ -83,6 +83,7 @@ export default story(
     try {
       const provisioned = await cell.provision(abort)
       assert.equal(provisioned.status, 0, `provisioning failed: ${provisioned.text}`)
+      cell.configureClaude([process.execPath, "-e", ""], "claude-sonnet-4-6")
 
       const first = await cell.start("a", abort)
       await cell.leader([first], abort, 60_000)

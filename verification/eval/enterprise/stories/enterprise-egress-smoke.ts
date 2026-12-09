@@ -99,7 +99,7 @@ export default story(
   },
   async ({ world, people, agents, seed, abort }) => {
     await withModelProvider(world, async (provider) => {
-      const owner = await people.owner.client()
+      const owner = await people.owner.app()
       const base = `eval-es-${seed}`
       const account = `${base}-team`
 

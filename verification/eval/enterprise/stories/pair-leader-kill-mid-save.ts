@@ -40,9 +40,9 @@ export default story(
         )
         await waitFor(
           () => lastMessage(client, conversationId),
-          (message) => message?.status === "running",
+          (message) => message?.status === "running" && message.parts.length > 0,
           abort,
-          `chat ${kill}.${chat} to run on the leader`,
+          `chat ${kill}.${chat} to stream on the leader`,
         )
         await handedOver(agents.codex, abort, `mid save ${kill}.${chat}`)
         chats.push(conversationId)

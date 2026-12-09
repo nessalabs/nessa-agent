@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story } from "../../src/index.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import { withModelProvider } from "../fake-model-probe.ts"
 import { refusalCode } from "../group-turns.ts"
 
@@ -8,9 +8,10 @@ export default story(
   {
     rule: "MACC-001",
     scenario: "set-read-and-clear-a-team-key",
-    needs: ["world.local"],
+    needs: ["world.local", "agent.mock"],
     world: {
       gateway: gateway.local(),
+      agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, seed }) => {

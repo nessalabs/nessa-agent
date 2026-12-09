@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
+import { startModelProvider } from "../fake-model-probe.ts"
 import { FormBrowser, startFakeTeamOAuth } from "../fake-team-oauth.ts"
 import { settleTurn, setupTeamWithMembers } from "../group-turns.ts"
 
@@ -15,9 +16,11 @@ const CONNECTOR_TURN = {
   steps: [
     {
       do: "tool",
-      server: TEAM_CONNECTOR_NAME,
-      tool: "whoami",
-      arguments: {},
+      call: {
+        server: TEAM_CONNECTOR_NAME,
+        tool: "whoami",
+        arguments: {},
+      },
       save: "who",
     },
     { do: "text", chunks: [SAID_CONNECTOR, "${who.account}"] },
@@ -30,9 +33,11 @@ const LATE_CONNECTOR_TURN = {
     { do: "pause", ms: LATE_PAUSE_MS },
     {
       do: "tool",
-      server: TEAM_CONNECTOR_NAME,
-      tool: "whoami",
-      arguments: {},
+      call: {
+        server: TEAM_CONNECTOR_NAME,
+        tool: "whoami",
+        arguments: {},
+      },
       save: "who",
     },
     { do: "text", chunks: [SAID_CONNECTOR, "${who.account}"] },
@@ -91,8 +96,16 @@ export default story(
   },
   async ({ world, people, agents, seed, abort }) => {
     const provider = await startFakeTeamOAuth(() => world.clock.wallNow())
+    const modelProvider = await startModelProvider()
     try {
-      await world.server.restart({ env: provider.environment })
+      await world.server.restart({
+        env: {
+          ...provider.environment,
+          NESSA_EGRESS_ANTHROPIC_URL: modelProvider.anthropicUrl,
+          NESSA_EGRESS_OPENAI_URL: modelProvider.openaiUrl,
+          NESSA_EGRESS_REPORT_ACCOUNTS: modelProvider.reportAccountsPath,
+        },
+      })
       assert.ok(world.gateway, "world has a gateway")
 
       const admin = await people.owner.client()
@@ -300,7 +313,11 @@ export default story(
         await window.close()
       }
     } finally {
-      await provider.close()
+      try {
+        await provider.close()
+      } finally {
+        await modelProvider.close()
+      }
     }
   },
 )

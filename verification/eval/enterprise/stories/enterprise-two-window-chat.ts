@@ -44,7 +44,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, seed, abort }) => {
-    const client = await people.owner.client()
+    const client = await people.owner.app()
     let windowA: Window | undefined
     let windowB: Window | undefined
     try {

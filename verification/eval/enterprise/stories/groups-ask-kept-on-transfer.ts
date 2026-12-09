@@ -66,9 +66,11 @@ export default story(
       steps: [
         {
           do: "tool",
-          server: "nessa-agents",
-          tool: "ask_owner",
-          arguments: ASK_ARGS,
+          call: {
+            server: "nessa-agents",
+            tool: "ask_owner",
+            arguments: ASK_ARGS,
+          },
           save: "asked",
         },
         { do: "text", chunks: ["asked ", "${asked.askId}"] },

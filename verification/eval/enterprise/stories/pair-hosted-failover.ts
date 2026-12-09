@@ -27,6 +27,9 @@ export default story(
         extraEnv: idp.environment(),
       })
       try {
+        const provisioned = await cell.provision(abort)
+        assert.equal(provisioned.status, 0, `provisioning failed: ${provisioned.text}`)
+
         const replicaA = await cell.start("a", abort)
         const replicaB = await cell.start("b", abort)
         const first = await cell.leader([replicaA, replicaB], abort, 60_000)

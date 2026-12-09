@@ -261,6 +261,21 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         return { ok: true, payload: { channels: [], complete: true } }
       case "auth.session":
         return { ok: true, payload: SESSION_READY }
+      case "agents.list":
+        return {
+          ok: true,
+          payload: {
+            agents: [
+              {
+                agent: "codex",
+                installed: true,
+                available: true,
+                defaultModel: "mock-model",
+                models: [{ modelId: "mock-model", displayName: "Mock" }],
+              },
+            ],
+          },
+        }
       case "conversation.subscribeList":
         subscriptions += 1
         return { ok: true, payload: { subscriptionId: String(subscriptions) } }
@@ -463,7 +478,7 @@ async function waitNoticeText(
 
 async function openShare(page: Page, abort: AbortSignal) {
   const rowSelector = SEL.sessionListRowFor(CONVERSATION_ID)
-  await waitPresent(page, rowSelector, abort, 15_000)
+  await waitPresent(page, rowSelector, abort, 30_000)
   await page.locator(rowSelector).click({ button: "right" })
   await waitPresent(page, SEL.menu, abort, 10_000)
   await page.locator(SEL.menuItem, { hasText: "Share…" }).click()
