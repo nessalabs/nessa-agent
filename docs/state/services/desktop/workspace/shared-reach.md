@@ -135,7 +135,7 @@ guest calls only methods the manifest marks `guest: true`.
 
 ## Verification
 
-[The shared-work browser check](../../../../../verification/desktop/scripts/shared-work.mjs)
+[The shared-work eval story](../../../../../verification/eval/enterprise/stories/shared-work-preview.ts)
 covers the draft, chat link, member names and task subscription. These
 desktop behaviors sit outside the reach lifecycle model.
 

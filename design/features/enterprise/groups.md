@@ -100,7 +100,7 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
   Required scenarios: offline-issue-store-keeps-team
   Tier: full
 - **GROUP-010**: Settings › Teams in Advanced creates teams (offered by New project only after the person is added), adds and removes people, renames a person against the registry, shows team ownership in project Access, refuses deleting a team that owns work with a Move… flow to return it, and deletes the empty team; a non-owner hosted admin manages teams in Settings › Teams the same way.
-  Required scenarios: teams-settings-manages-team-and-work, hosted-admin-manages-teams-in-window
+  Required scenarios: teams-settings-manages-team-and-work, hosted-admin-manages-teams-in-window, teams-preview-layout-focus-and-delete
   Tier: full
 
 ## Plan

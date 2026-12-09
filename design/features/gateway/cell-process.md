@@ -26,9 +26,9 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
 - **CELLCHILD-002**: A deployment's gateway is handed to requests only after its `/health` answered 200. One that exits first, or is not healthy within the start time, is killed and its requests are refused `Unavailable`.
   Required scenarios: a-gateway-is-handed-out-once-it-is-healthy, a-gateway-that-never-gets-healthy-is-killed-and-refused, a-gateway-that-exits-before-it-is-healthy-is-refused, a-program-that-cannot-be-started-is-refused
 - **CELLCHILD-003**: When the row leaves Serving the gateway is asked to stop (SIGTERM) and killed after the grace time; the slot is free only when the process has exited.
-  Required scenarios: a-suspended-gateway-is-asked-to-stop-and-the-slot-waits-for-exit
+  Required scenarios: a-suspended-gateway-is-asked-to-stop-and-the-slot-waits-for-exit, org-suspend-resume-and-retire
 - **CELLCHILD-004**: A gateway that exits by itself is seen by the host through `stopped`; the next request on a Serving row starts another.
-  Required scenarios: a-gateway-that-exits-by-itself-is-replaced-on-the-next-request
+  Required scenarios: a-gateway-that-exits-by-itself-is-replaced-on-the-next-request, two-org-isolation-and-process-replace
 - **CELLCHILD-005**: Healthy means an HTTP 200 on `/health` within two seconds, and nothing else.
   Required scenarios: only-a-200-on-health-is-healthy
 - **CELLCHILD-006**: The cell reaches a gateway only through the unix socket that gateway made in the directory of its own launch. The health answer that makes it ready and every forwarded byte go to that socket, so neither can reach another process, alive or started later.
@@ -63,7 +63,7 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
 - [x] `front` Head reader, refusals and the byte-for-byte forward.
 - [x] `launch` Settings files as `Launches` and `Hosts`; the process adapter and the health probe.
 - [x] `command` `nessa cell serve|tenancy` and its settings.
-- [x] `stress` Steps `twoOrgIsolation` and `orgRetire` on a real cell with two gateway processes.
+- [x] `eval` Stories `verification/eval/enterprise/stories/cell-two-org-isolation.ts` and `verification/eval/enterprise/stories/cell-org-retire.ts` on a real cell with two gateway processes.
 - [ ] `admin` The admin API server, the tenancy wake, per-replica drain, steps `twoOrgAgents` and `twoOrgTelemetry`.
 
 ## Verification
@@ -71,7 +71,7 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
 - `spec_cellchild_*` in `crates/nessa-gateway/src/cell/child.rs` (the walk of every order of signals, and the factory on a fake process with a paused clock) and `cell/infrastructure/probe.rs`.
 - `spec_cellfront_*` in `cell/front.rs`, over real sockets.
 - `spec_celllaunch_*` in `cell/launch.rs`; `spec_cellsettings_*` in `env/cell.rs`, `tests/cli/arguments.rs` and `nessa-server/src/composition/cell.rs`.
-- Stress, pair steps in `verification/desktop/scripts/stress-steps/`: `twoOrgIsolation` starts a cell with two organizations, checks that each gateway starts at its first request, that each owner credential signs in at its own host and is refused 401 at the other, that an unknown host is answered 421, that a killed gateway is replaced while the other keeps its process, and that stopping the cell leaves no gateway process. `orgRetire` suspends, resumes and retires one organization and checks the process, the 421 epoch and the other organization each time.
+- Eval stories in `verification/eval/enterprise/stories/`: `cell-two-org-isolation.ts` starts a cell with two organizations, checks that each gateway starts at its first request, that each owner credential signs in at its own host and is refused 401 at the other, that an unknown host is answered 421, that a killed gateway is replaced while the other keeps its process, and that stopping the cell leaves no gateway process. `cell-org-retire.ts` suspends, resumes and retires one organization and checks the process, the 421 epoch and the other organization each time.
 
 ## Review decisions
 
