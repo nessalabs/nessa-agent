@@ -6,7 +6,7 @@ const STEP_MS = 30_000
 export const chat = {
   row: (id: string) => `[data-session-row="${id}"]`,
   dock: ".workspace-conversation .workspace-dock",
-  focusedPane: '.workspace-pane[data-focused="true"]',
+  focusedPane: "[data-pane-key][data-pane-focused]",
   paneHome: ".workspace-pane-home",
   modelChip: '[data-slot="model-level-picker-trigger"]',
   modelPicker: '[data-slot="model-level-picker"]',

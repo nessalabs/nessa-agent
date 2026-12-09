@@ -83,24 +83,31 @@ export default story(
     const childId = delegatedIds[1]
     const childExecutionId = delegatedIds[2]
 
-    const report = await waitFor(
+    const reports = await waitFor(
       async () => {
         const view = await client.conversation.read(parentId)
-        return view.messages.find(
+        const found = view.messages.filter(
           (each) =>
             !seenBeforeDelegate.has(each.executionId) &&
             each.userText.startsWith("[Thread report]") &&
             isEnded(each.status),
         )
+        return found.length > 0 ? found : undefined
       },
       (found) => found !== undefined,
       abort,
       "the child thread report to wake the parent",
     )
-    assert.ok(report !== undefined)
+    assert.ok(reports !== undefined)
+    assert.equal(reports.length, 1, "expected exactly one thread report")
+    const report = reports[0]
     assert.equal(report.status, "completed")
     assert.equal(report.agent?.conversationId, childId)
     assert.equal(report.agent?.executionId, childExecutionId)
+    assert.ok(
+      report.userText.includes("Mock reply."),
+      "the thread report did not carry the child's final reply",
+    )
 
     const reportLine = window.page
       .locator(chat.threadReport)

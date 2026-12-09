@@ -77,31 +77,27 @@ export default story(
     )
     assert.equal(listedOwn?.channelId, undefined)
 
-    if ((await startRow.count()) === 1) {
-      await startRow.click({ timeout: STEP_MS })
-      await world.agent("claude").queueTurn({
-        steps: [
-          { do: "text", chunks: ["SYS=", "${session.systemPrompt}"] },
-          { do: "end" },
-        ],
-      })
-      const coordPrompt = "start conversations coordinator"
-      const openedId = await sendFromHome(page, coordPrompt, abort)
-      assert.equal(openedId, coordinatorId)
-      const coordTurn = await waitForTurn(
-        client,
-        coordinatorId,
-        new Set(),
-        coordPrompt,
-        abort,
-        "Conversations coordinator turn to complete",
-      )
-      assert.equal(coordTurn.turn.status, "completed")
-      assert.ok(
-        replyText(coordTurn.turn).includes(COORDINATOR_JOB),
-        "Conversations coordinator was not told its job",
-      )
-    }
+    assert.equal(await startRow.count(), 1)
+    await startRow.click({ timeout: STEP_MS })
+    await world.agent("claude").queueTurn({
+      steps: [{ do: "text", chunks: ["SYS=", "${session.systemPrompt}"] }, { do: "end" }],
+    })
+    const coordPrompt = "start conversations coordinator"
+    const openedId = await sendFromHome(page, client, coordPrompt, abort)
+    assert.equal(openedId, coordinatorId)
+    const coordTurn = await waitForTurn(
+      client,
+      coordinatorId,
+      new Set(),
+      coordPrompt,
+      abort,
+      "Conversations coordinator turn to complete",
+    )
+    assert.equal(coordTurn.turn.status, "completed")
+    assert.ok(
+      replyText(coordTurn.turn).includes(COORDINATOR_JOB),
+      "Conversations coordinator was not told its job",
+    )
 
     await switchCoordinator(page, client, conversations, false, abort)
     await assertCoordinatorPinned(page, conversations, false, abort)

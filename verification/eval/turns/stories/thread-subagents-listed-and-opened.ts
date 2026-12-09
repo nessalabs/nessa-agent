@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, story, waitFor } from "../../src/index.ts"
+import { chat } from "../pages/chat.ts"
 import { STEP_MS } from "../turns.ts"
 
 const SWITCHER_KEY = process.platform === "darwin" ? "Meta+k" : "Control+k"
@@ -216,7 +217,7 @@ export default story(
     await page.setViewportSize({ width: 1000, height: 560 })
     await openSampleSubagentsSession(page, origin)
     await page
-      .locator('.workspace-pane[data-focused="true"] [data-chat-context-button]')
+      .locator(`${chat.focusedPane} [data-chat-context-button]`)
       .click({ timeout: STEP_MS })
     await page
       .locator("[data-chat-context] [data-subagent-stack]")

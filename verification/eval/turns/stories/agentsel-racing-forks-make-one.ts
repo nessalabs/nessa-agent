@@ -49,20 +49,30 @@ export default story(
 
     const racedId = randomUUID()
     const racedRequest = randomUUID()
-    const raced = await Promise.allSettled([
-      client.conversation.fork(sourceId, {
-        conversationId: racedId,
-        requestId: racedRequest,
-      }),
-      client.conversation.fork(sourceId, {
-        conversationId: racedId,
-        requestId: racedRequest,
-      }),
-      client.conversation.fork(sourceId, {
-        conversationId: racedId,
-        requestId: randomUUID(),
-      }),
+    const racers = await Promise.all([
+      people.owner.connect(),
+      people.owner.connect(),
+      people.owner.connect(),
     ])
+    let raced: readonly PromiseSettledResult<{ readonly conversationId: string }>[]
+    try {
+      raced = await Promise.allSettled([
+        racers[0].conversation.fork(sourceId, {
+          conversationId: racedId,
+          requestId: racedRequest,
+        }),
+        racers[1].conversation.fork(sourceId, {
+          conversationId: racedId,
+          requestId: racedRequest,
+        }),
+        racers[2].conversation.fork(sourceId, {
+          conversationId: racedId,
+          requestId: randomUUID(),
+        }),
+      ])
+    } finally {
+      await Promise.allSettled(racers.map((each) => each.close()))
+    }
     assert.equal(
       raced[2].status === "fulfilled" &&
         raced.slice(0, 2).some((each) => each.status === "fulfilled"),

@@ -67,7 +67,7 @@ export default story(
       steps: [{ do: "text", chunks: ["SYS=", "${session.systemPrompt}"] }, { do: "end" }],
     })
     const firstPrompt = "first message to coordinator"
-    const firstId = await sendFromHome(page, firstPrompt, abort)
+    const firstId = await sendFromHome(page, client, firstPrompt, abort)
     assert.equal(firstId, coordinatorId)
     const firstTurn = await waitForTurn(
       client,
@@ -91,7 +91,7 @@ export default story(
     })
     await page.keyboard.press(NEW_SESSION_KEY)
     const threadPrompt = "ordinary thread while coordinator off"
-    const threadId = await sendFromHome(page, threadPrompt, abort)
+    const threadId = await sendFromHome(page, client, threadPrompt, abort)
     assert.notEqual(threadId, coordinatorId)
     const threadTurn = await waitForTurn(
       client,

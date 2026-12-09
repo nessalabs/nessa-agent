@@ -21,7 +21,7 @@ export async function makeChannel(
   const coordinator = options.coordinator ?? true
   const head = page.locator(".workspace-sidebar .workspace-section-head").first()
   await head.hover({ timeout: STEP_MS })
-  await head.locator("[data-channel-add]").click({ timeout: STEP_MS })
+  await head.locator(".workspace-section-add").click({ timeout: STEP_MS })
   const flow = page.locator(".new-channel")
   await flow
     .locator('.new-channel-asked[data-step="name"]')
@@ -169,9 +169,18 @@ export async function assertCoordinatorPinned(
 
 export async function sendFromHome(
   page: Page,
+  client: PersonClient,
   text: string,
   abort: AbortSignal,
 ): Promise<string> {
+  const beforeIds = new Set(
+    (await client.conversation.list({})).conversations.map((each) => each.conversationId),
+  )
+  const previousSelected = await page
+    .locator('[data-session-row][aria-selected="true"]')
+    .first()
+    .getAttribute("data-session-row")
+    .catch(() => null)
   const home = page.locator(`${chat.focusedPane} ${chat.paneHome}`)
   const field = home.getByRole("textbox", { name: "Message" })
   await field.waitFor({ state: "visible", timeout: STEP_MS })
@@ -182,7 +191,8 @@ export async function sendFromHome(
       const selected = page.locator('[data-session-row][aria-selected="true"]').first()
       if ((await selected.count()) === 0) return undefined
       const id = await selected.getAttribute("data-session-row")
-      return id ?? undefined
+      if (!id || id === previousSelected || beforeIds.has(id)) return undefined
+      return id
     },
     (id) => id !== undefined,
     abort,

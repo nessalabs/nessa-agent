@@ -258,6 +258,28 @@ export default story(
       const beforeStopIds = new Set(
         beforeStopView.messages.map((each) => each.executionId),
       )
+      const beforeStopFrames = await world.agent("codex").frames()
+      const lastSeqBeforeStop = beforeStopFrames.at(-1)?.seq ?? 0
+      const parentPromptFrame = [...beforeStopFrames].reverse().find((entry) => {
+        if (entry.direction !== "received") return false
+        const frame = entry.frame as {
+          readonly method?: unknown
+          readonly params?: unknown
+        }
+        return (
+          frame?.method === "session/prompt" &&
+          JSON.stringify(frame.params ?? "").includes(parentPrompt)
+        )
+      })
+      const parentSessionId = (
+        parentPromptFrame?.frame as {
+          readonly params?: { readonly sessionId?: unknown }
+        }
+      )?.params?.sessionId
+      assert.ok(
+        typeof parentSessionId === "string" && parentSessionId.length > 0,
+        "codex frames did not record the parent session/prompt frame before Stop",
+      )
 
       const stopButton = dock.getByRole("button", { name: "Stop" })
       await stopButton.waitFor({ state: "visible", timeout: STEP_MS })
@@ -323,6 +345,23 @@ export default story(
           .map((each) => each.executionId),
         [],
         "a cancellation report restarted the stopped parent",
+      )
+      const afterStopFrames = await world.agent("codex").frames()
+      const restartedParentPrompts = afterStopFrames.filter((entry) => {
+        if (entry.seq <= lastSeqBeforeStop || entry.direction !== "received") return false
+        const frame = entry.frame as {
+          readonly method?: unknown
+          readonly params?: { readonly sessionId?: unknown }
+        }
+        return (
+          frame?.method === "session/prompt" &&
+          frame.params?.sessionId === parentSessionId
+        )
+      })
+      assert.deepEqual(
+        restartedParentPrompts,
+        [],
+        "a post-Stop session/prompt frame was dispatched to the stopped parent session",
       )
 
       const unrelatedAfterStop = await client.conversation.read(unrelatedId)
