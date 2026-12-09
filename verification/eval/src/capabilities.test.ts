@@ -8,6 +8,7 @@ import { NotReachedError, UndeclaredError } from "./api.ts"
 import {
   absences,
   agentAbsence,
+  deploymentPrepareSkip,
   capabilityNames,
   cargoMetadataRun,
   CLOCK_BOUND,
@@ -251,6 +252,31 @@ describe("capability registry", () => {
         ),
       )("world.pair") ?? "",
       /openssl is not available/,
+    )
+  })
+
+  test("[EVALWORLD-018|test|prepare-follows-absence] preparing a pair follows the gateway and tool absence, and does not need a Postgres URL to decide", () => {
+    assert.match(deploymentPrepareSkip(fakeEnv()) ?? "", /no gateway binary/)
+    const gateway = { gateway: true }
+    assert.match(
+      deploymentPrepareSkip(
+        fakeEnv({}, { ...gateway, tools: { openssl: "/usr/bin/openssl" } }),
+      ) ?? "",
+      /fake-kms is not available/,
+    )
+    assert.match(
+      deploymentPrepareSkip(fakeEnv({}, { ...gateway, tools: { "fake-kms": "/kms" } })) ??
+        "",
+      /openssl is not available/,
+    )
+    assert.equal(
+      deploymentPrepareSkip(
+        fakeEnv(
+          {},
+          { ...gateway, tools: { "fake-kms": "/kms", openssl: "/usr/bin/openssl" } },
+        ),
+      ),
+      undefined,
     )
   })
 
