@@ -1517,13 +1517,6 @@
     "replacement": "eval/desktop shot runner (keep CLI for visual-coherence-review agent)"
   },
   {
-    "path": "verification/desktop/scripts/committed-transcript.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/demo.mjs",
     "kind": "runner",
     "area": "desktop",
@@ -1546,13 +1539,6 @@
   },
   {
     "path": "verification/desktop/scripts/github-live-events.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/lease-details.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",
@@ -1896,13 +1882,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/local-tab-lifetimes.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/mcp-apps-gateway.mjs",
     "kind": "check",
     "area": "desktop",
@@ -1915,13 +1894,6 @@
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/message-sync.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "perf story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/native-browser-pane.mjs",
@@ -1973,32 +1945,11 @@
     "replacement": "story in eval/desktop (page-load regression)"
   },
   {
-    "path": "verification/desktop/scripts/panel-list-follow.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/published-files.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/resource-read-regression.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",
     "replacement": "story in eval/desktop (harness regression)"
-  },
-  {
-    "path": "verification/desktop/scripts/send-failure.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
   },
   {
     "path": "verification/desktop/scripts/settings-action-owners.mjs",
@@ -2149,21 +2100,7 @@
     "replacement": "story in eval/desktop (voice)"
   },
   {
-    "path": "verification/desktop/scripts/transcript-notes.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/transcript-unreadable.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/user-attachments.mjs",
     "kind": "check",
     "area": "desktop",
     "phase": "A4",

@@ -150,19 +150,11 @@ export const DEV_SERVER_ONLY = "not run: dev server only"
  * --mode prod` leaves them out (`checksUnder`) instead of running them.
  */
 export const devServerOnlyChecks = [
-  "panel-list-follow",
-  "local-tab-lifetimes",
-  "lease-details",
   "app-review",
-  "published-files",
-  "transcript-notes",
   "transcript-unreadable",
-  "user-attachments",
   "clock-snapshots",
   // The sandbox proxy is provided by the dev server, not vite preview.
   "mcp-apps",
-  // Source fixtures: the production build carries only index.html and desktop.html.
-  "send-failure",
 ]
 
 /**
@@ -173,7 +165,6 @@ export const devServerOnlySteps = {
   drag: ["boundary-jitter"],
   widgets: ["off-missing"],
   "mcp-apps": ["departures", "departures-back", "chart"],
-  "message-sync": ["retained-app"],
 }
 
 /**

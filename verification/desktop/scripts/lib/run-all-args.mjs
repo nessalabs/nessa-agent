@@ -11,16 +11,11 @@ export function runAllRegistry() {
   return { all, functional: all.filter((check) => check !== "perf-budget") }
 }
 
-const productionFixtures = new Set(["committed-transcript"])
-const urlChecks = new Set(["perf-budget", ...productionFixtures])
+const urlChecks = new Set(["perf-budget"])
 
 /** Checks whose fixture inputs require a separate production build. */
-export function ownsPreview(check, mode) {
-  return (
-    check === "message-sync" ||
-    check === "perf-budget" ||
-    (mode === "prod" && productionFixtures.has(check))
-  )
+export function ownsPreview(check) {
+  return check === "perf-budget"
 }
 
 /** Build child arguments once, so explicit URL routing is testable without a browser. */
@@ -29,8 +24,6 @@ export function argsForCheck(check, options, { base = [], out, page, sharesPage 
   if (!sharesPage) {
     if (urlChecks.has(check) && options.url) args.push("--url", options.url)
     if (check === "perf-budget" && options.runs) args.push("--runs", options.runs)
-    if (check === "message-sync" || productionFixtures.has(check))
-      args.push("--mode", "prod")
     return args
   }
 
