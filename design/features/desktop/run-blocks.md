@@ -1,0 +1,38 @@
+# Inline Run blocks for shell and console fences
+
+## User intent
+
+Shell and console fenced blocks in an agent reply can be executed inline via Run:
+output renders under the block with prompt, command, and exit status without
+hijacking chat scroll, the output box fits its printed rows and folds/unfolds,
+Stop interrupts a running console fence with non-zero exit, Run again starts a
+fresh run, and Open Beside moves the run into a terminal pane beside the chat.
+
+Sources, each quoted where a rule below rests on it:
+
+- [Share a terminal between views](../../../docs/state/services/desktop/workspace/share-a-terminal-between-views.md):
+  running shell blocks inline and moving a run into a pane beside the chat.
+- [Terminal record](../../../docs/state/services/desktop/workspace/terminal-record.md):
+  gateway terminal listing, exit status, and cleanup lifecycle for runs.
+- Tracking issue `#1974` (`#2045`, replacing the `run` stress step).
+
+## Observations and assumptions
+
+- The window is the gateway's web window in Chromium, signed in as the owner,
+  against a local gateway built with `nessa-server/terminals` and a mock Codex
+  agent returning both a `bash` fence and a `console` fence.
+
+## Requirements
+
+- **RUNBLK-001**: Shell and console fenced blocks execute inline with prompt, command, output, exit status, non-scroll-hijacking wheel behavior, fitted foldable output, Stop interruption, Run again, and Open Beside into a terminal pane that hides inline output.
+  Required scenarios: run-shell-and-console-fences-inline-stop-and-beside
+
+## Plan
+
+- [x] `eval` Story `verification/eval/desktop/stories/run-blocks.ts` on a local
+  world with the Chromium window and mock Codex. It replaces the stress step
+  `run`.
+
+## Verification
+
+- `verification/eval/desktop/stories/run-blocks.ts`

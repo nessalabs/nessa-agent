@@ -1447,13 +1447,6 @@
     "replacement": "perf story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/ambient-overview.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/app-review.mjs",
     "kind": "check",
     "area": "desktop",
@@ -2092,13 +2085,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/session-rows.mjs",
-    "kind": "check",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/settings-action-owners.mjs",
     "kind": "check",
     "area": "desktop",
@@ -2142,20 +2128,6 @@
     "note": "STUB not built"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/browserTab.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/chatDetails.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/cloudbox.mjs",
     "kind": "step",
     "area": "desktop",
@@ -2185,13 +2157,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/inputFiles.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/largeApp.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",
@@ -2275,21 +2240,7 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/run.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/teamGithubApp.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/terminal.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",
@@ -2325,13 +2276,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/webhook.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/wideIndex.mjs",
     "kind": "step",
     "area": "desktop",
     "phase": "A4",
