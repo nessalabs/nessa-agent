@@ -4,6 +4,8 @@ import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { replayedSources } from "./state-docs/replays/index.mjs"
+
 const MODELS = /^(docs\/state\/|scripts\/state-docs\/)/
 const EVIDENCE =
   /^(design\/features\/|scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$|\.config\/nextest\.toml$)|_proofs\.rs$/
@@ -51,13 +53,14 @@ export function boundPages(root) {
   return [...pages].filter(Boolean).sort()
 }
 
-export function scope(changed, crates, pages) {
+export function scope(changed, crates, pages, replayFiles = replayedSources) {
   const models = changed.some((file) => MODELS.test(file))
   const evidence =
     models ||
     changed.some(
       (file) =>
         EVIDENCE.test(file) ||
+        replayFiles.includes(file) ||
         crates.some((crate) => file.startsWith(`crates/${crate}/`)),
     )
   const probes =

@@ -18,6 +18,7 @@ pnpm docs:state:test
 pnpm docs:state:models --install
 pnpm docs:state:models
 pnpm docs:state:probes
+pnpm docs:state:replay
 pnpm docs:state:models --write
 ```
 

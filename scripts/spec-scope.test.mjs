@@ -74,3 +74,14 @@ test("outputs are one key per line for GITHUB_OUTPUT", () => {
     "models=false\nevidence=true\nprobes=--page=a --page=b\n",
   )
 })
+
+test("a change to a replayed implementation source triggers evidence without every model", () => {
+  assert.deepEqual(
+    scope(["src/desktop/workspace/model/chat-details.ts"], crates, pages),
+    {
+      models: false,
+      evidence: true,
+      probes: "--page=host-remote-remote-operation",
+    },
+  )
+})

@@ -1449,6 +1449,13 @@ jobs:
         run: |
           read -ra probe_args <<< "$PROBE_ARGS"
           node scripts/state-docs/probe-models.mjs --install "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
+      - name: Replay TLA+ simulation traces against implementations
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
+        env:
+          NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
+        run: |
+          node scripts/state-docs/replay-models.mjs --install > replay.json || { cat replay.json; exit 1; }
+          jq '{ok, tracesPerModel, depth, models: [.models[] | {name, seed, traces, stepsReplayed, ok, controls: [.controls[] | {name, caught}]}]}' replay.json
       - uses: taiki-e/install-action@v2
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true

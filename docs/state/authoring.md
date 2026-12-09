@@ -446,3 +446,50 @@ the model command. Pages without a model continue to validate without Java.
 Safety invariants need failure probes; progress properties additionally need
 stated fairness and environmental assumptions. Existing models deliberately make
 no progress claim.
+
+## Replaying simulation traces against implementations
+
+Model checking verifies a TLA+ specification against its own invariants, not
+against the Rust or TypeScript code that implements it. To bind a model to its
+implementation, export seeded traces from TLC in simulation mode and replay each
+trace against the real reducer.
+
+### Tools and commands
+
+- `scripts/state-docs/tla-trace.mjs`: runs TLC (`-simulate file=...,num=K -depth N -seed S`)
+  against a `.tla`/`.cfg` pair and emits parsed traces as JSON. Pass `TLC_JAR`
+  directly or set `NESSA_DOCS_ROOT` (with `--install` to reuse Nessa Docs's
+  pinned, checksum-verified TLC and Java cache).
+- `scripts/state-docs/replay-models.mjs` (`pnpm docs:state:replay`): simulates
+  seeded traces for every registered model, replays each trace step-by-step
+  against the implementation, shrinks any failing trace through
+  `verification/eval/src/shrink.ts`, and verifies each model's negative control
+  fails replay. The `state-models` CI job runs this step whenever state models,
+  replay scripts, or any mapped implementation source changes, recording the
+  seed, trace count, and step count per model in the job output.
+
+### Adding a model mapping
+
+1. Create a module under `scripts/state-docs/replays/<model-name>.mjs` that
+   imports the real production reducer and exports an adapter object with:
+   - `id`, `name`, `spec`, `config`, `sources` (repository-relative paths), and
+     a fixed `defaultSeed`.
+   - `init(tlaState)`: builds the initial implementation state from `STATE_1`.
+   - `step(prevTlaState, nextTlaState, implState)`: maps one TLA+ transition to
+     the implementation call(s) and returns `{ action, state }`.
+   - `observe(implState)`: projects the implementation state to the comparable
+     shape.
+   - `expect(tlaState)`: projects the TLA+ state to the exact same shape.
+   - `negativeControls`: at least one deliberately broken implementation variant
+     (wrapping `init`, `step`, or `observe`) that violates a model rule and must
+     fail replay on the same seeded traces.
+2. Register the adapter in `scripts/state-docs/replays/index.mjs`. Exporting its
+   `sources` automatically adds those implementation files to
+   `scripts/spec-scope.mjs` so future edits trigger trace replay in CI.
+3. Add a unit test in `scripts/state-docs/replay-models.test.mjs` covering both
+   positive replay and the negative control, and verify locally with:
+   ```sh
+   pnpm docs:state:test
+   TLC_JAR=/path/to/tla2tools.jar pnpm docs:state:replay --model=<ModelName>
+   ```
+

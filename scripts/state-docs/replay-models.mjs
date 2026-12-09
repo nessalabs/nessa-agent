@@ -1,0 +1,353 @@
+#!/usr/bin/env node
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { isDeepStrictEqual } from "node:util"
+import { shrink } from "../../verification/eval/src/shrink.ts"
+import { replays } from "./replays/index.mjs"
+import { resolveTlcRuntime, simulateTraces } from "./tla-trace.mjs"
+
+const DEFAULT_TRACES = 20
+const DEFAULT_DEPTH = 25
+const SHRINK_LIMITS = { reruns: 64, tries: 1 }
+const USAGE =
+  "node scripts/state-docs/replay-models.mjs [--install] [--model=<name|id>]... [--traces=<int>] [--depth=<int>] [--seed=<int>] [--no-controls]"
+
+export function replayTrace(adapter, trace) {
+  const { states } = trace
+  if (!Array.isArray(states) || states.length === 0) {
+    throw new Error(`Trace ${trace.index} for ${adapter.name} has no states`)
+  }
+  let impl = adapter.init(states[0])
+  const initialActual = adapter.observe(impl)
+  const initialExpected = adapter.expect(states[0])
+  if (!isDeepStrictEqual(initialActual, initialExpected)) {
+    return {
+      ok: false,
+      failedAt: 0,
+      action: "Init",
+      expected: initialExpected,
+      actual: initialActual,
+      actions: ["Init"],
+      stepsReplayed: 0,
+    }
+  }
+  const actions = ["Init"]
+  for (let i = 0; i < states.length - 1; i += 1) {
+    const stepped = adapter.step(states[i], states[i + 1], impl, states, i)
+    impl = stepped.state
+    actions.push(stepped.action)
+    const actual = adapter.observe(impl)
+    const expected = adapter.expect(states[i + 1])
+    if (!isDeepStrictEqual(actual, expected)) {
+      return {
+        ok: false,
+        failedAt: i + 1,
+        action: stepped.action,
+        expected,
+        actual,
+        actions,
+        stepsReplayed: i + 1,
+      }
+    }
+  }
+  return {
+    ok: true,
+    actions,
+    stepsReplayed: states.length - 1,
+  }
+}
+
+function replayTransitions(adapter, initialState, transitions) {
+  let impl = adapter.init(initialState)
+  const initActual = adapter.observe(impl)
+  const initExpected = adapter.expect(initialState)
+  if (!isDeepStrictEqual(initActual, initExpected)) {
+    return {
+      ok: false,
+      action: "Init",
+      expected: initExpected,
+      actual: initActual,
+      actions: ["Init"],
+    }
+  }
+  const actions = ["Init"]
+  for (let i = 0; i < transitions.length; i += 1) {
+    const { prev, next } = transitions[i]
+    let stepped
+    try {
+      stepped = adapter.step(prev, next, impl)
+    } catch {
+      return { ok: true, actions }
+    }
+    impl = stepped.state
+    actions.push(stepped.action)
+    const actual = adapter.observe(impl)
+    const expected = adapter.expect(next)
+    if (!isDeepStrictEqual(actual, expected)) {
+      return { ok: false, action: stepped.action, expected, actual, actions }
+    }
+  }
+  return { ok: true, actions }
+}
+
+export async function shrinkFailedTrace(adapter, trace, failure) {
+  const prefix = trace.states.slice(0, failure.failedAt + 1)
+  const initialState = prefix[0]
+  const transitions = []
+  for (let i = 0; i < prefix.length - 1; i += 1) {
+    transitions.push({ prev: prefix[i], next: prefix[i + 1] })
+  }
+  if (transitions.length === 0) {
+    return {
+      originalLength: trace.states.length,
+      prefixLength: prefix.length,
+      shrunkLength: 1,
+      shrunkActions: ["Init"],
+      reruns: 0,
+    }
+  }
+  const shrunk = await shrink(
+    transitions,
+    async (candidate) => {
+      const outcome = replayTransitions(adapter, initialState, candidate)
+      return outcome.ok ? "missed" : "reproduced"
+    },
+    SHRINK_LIMITS,
+  )
+  const finalOutcome = replayTransitions(adapter, initialState, shrunk.steps)
+  return {
+    originalLength: trace.states.length,
+    prefixLength: prefix.length,
+    shrunkLength: shrunk.steps.length + 1,
+    shrunkActions: finalOutcome.actions,
+    reruns: shrunk.reruns,
+  }
+}
+
+export async function verifyNegativeControls(adapter, simulation) {
+  const results = []
+  for (const control of adapter.negativeControls ?? []) {
+    const brokenAdapter = {
+      ...adapter,
+      ...(control.init ? { init: control.init } : {}),
+      ...(control.step ? { step: control.step } : {}),
+      ...(control.observe ? { observe: control.observe } : {}),
+    }
+    let caught = null
+    for (const trace of simulation.traces) {
+      const outcome = replayTrace(brokenAdapter, trace)
+      if (!outcome.ok) {
+        const shrunk = await shrinkFailedTrace(brokenAdapter, trace, outcome)
+        caught = {
+          seed: simulation.seed,
+          traceIndex: trace.index,
+          failedAt: outcome.failedAt,
+          action: outcome.action,
+          expected: outcome.expected,
+          actual: outcome.actual,
+          shrunk,
+        }
+        break
+      }
+    }
+    results.push({
+      name: control.name,
+      description: control.description,
+      caught: caught !== null,
+      ...(caught ? { failure: caught } : {}),
+    })
+  }
+  return results
+}
+
+export async function verifyModel(
+  adapter,
+  {
+    root,
+    runtime,
+    seed,
+    depth = DEFAULT_DEPTH,
+    traces = DEFAULT_TRACES,
+    runControls = true,
+    signal,
+  },
+) {
+  const effectiveSeed = seed ?? adapter.defaultSeed
+  const simulation = await simulateTraces({
+    specPath: join(root, adapter.spec),
+    configPath: join(root, adapter.config),
+    seed: effectiveSeed,
+    depth,
+    traces,
+    runtime,
+    signal,
+  })
+  let stepsReplayed = 0
+  let failure = null
+  for (const trace of simulation.traces) {
+    const outcome = replayTrace(adapter, trace)
+    stepsReplayed += outcome.stepsReplayed
+    if (!outcome.ok) {
+      const shrunk = await shrinkFailedTrace(adapter, trace, outcome)
+      failure = {
+        seed: effectiveSeed,
+        traceIndex: trace.index,
+        failedAt: outcome.failedAt,
+        action: outcome.action,
+        expected: outcome.expected,
+        actual: outcome.actual,
+        shrunk,
+      }
+      break
+    }
+  }
+  const controls = runControls ? await verifyNegativeControls(adapter, simulation) : []
+  const controlsOk = controls.every((entry) => entry.caught)
+  return {
+    id: adapter.id,
+    name: adapter.name,
+    spec: adapter.spec,
+    config: adapter.config,
+    sources: adapter.sources,
+    seed: effectiveSeed,
+    depth,
+    traces: simulation.traces.length,
+    stepsReplayed,
+    ok: failure === null && controlsOk,
+    ...(failure ? { failure } : {}),
+    controls,
+  }
+}
+
+function parseCliArgs(argv) {
+  const parsed = {
+    help: false,
+    install: false,
+    runControls: true,
+    traces: DEFAULT_TRACES,
+    depth: DEFAULT_DEPTH,
+    seed: undefined,
+    models: new Set(),
+  }
+  for (const arg of argv) {
+    if (arg === "--help") {
+      parsed.help = true
+      continue
+    }
+    if (arg === "--install") {
+      parsed.install = true
+      continue
+    }
+    if (arg === "--no-controls") {
+      parsed.runControls = false
+      continue
+    }
+    const modelMatch = arg.match(/^--model=(.+)$/)
+    if (modelMatch) {
+      parsed.models.add(modelMatch[1])
+      continue
+    }
+    const tracesMatch = arg.match(/^--traces=(\d+)$/)
+    if (tracesMatch) {
+      parsed.traces = Number.parseInt(tracesMatch[1], 10)
+      continue
+    }
+    const depthMatch = arg.match(/^--depth=(\d+)$/)
+    if (depthMatch) {
+      parsed.depth = Number.parseInt(depthMatch[1], 10)
+      continue
+    }
+    const seedMatch = arg.match(/^--seed=(-?\d+)$/)
+    if (seedMatch) {
+      parsed.seed = Number.parseInt(seedMatch[1], 10)
+      continue
+    }
+    throw new Error(`Unknown argument: ${arg}`)
+  }
+  return parsed
+}
+
+async function main() {
+  let args
+  try {
+    args = parseCliArgs(process.argv.slice(2))
+  } catch (error) {
+    process.exitCode = 2
+    return {
+      ok: false,
+      error: "invalid-arguments",
+      message: error instanceof Error ? error.message : String(error),
+      usage: USAGE,
+    }
+  }
+  if (args.help) return { ok: true, usage: USAGE }
+  if (args.traces < 1 || args.depth < 1) {
+    process.exitCode = 2
+    return { ok: false, error: "invalid-arguments", usage: USAGE }
+  }
+  const selected =
+    args.models.size === 0
+      ? replays
+      : replays.filter(
+          (entry) => args.models.has(entry.name) || args.models.has(entry.id),
+        )
+  if (args.models.size > 0 && selected.length !== args.models.size) {
+    const known = new Set(replays.flatMap((entry) => [entry.name, entry.id]))
+    const unknown = [...args.models].filter((name) => !known.has(name))
+    process.exitCode = 2
+    return { ok: false, error: "unknown-models", models: unknown }
+  }
+
+  const abort = new AbortController()
+  const cancel = () => abort.abort()
+  process.once("SIGINT", cancel)
+  process.once("SIGTERM", cancel)
+
+  try {
+    const runtime = await resolveTlcRuntime({
+      install: args.install,
+      signal: abort.signal,
+    })
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
+    const results = []
+    for (const adapter of selected) {
+      process.stderr.write(
+        `Replaying ${adapter.name} (seed=${args.seed ?? adapter.defaultSeed}, traces=${args.traces}, depth=${args.depth})...\n`,
+      )
+      const outcome = await verifyModel(adapter, {
+        root,
+        runtime,
+        seed: args.seed,
+        depth: args.depth,
+        traces: args.traces,
+        runControls: args.runControls,
+        signal: abort.signal,
+      })
+      results.push(outcome)
+      if (abort.signal.aborted) break
+    }
+    const ok = results.length === selected.length && results.every((entry) => entry.ok)
+    process.exitCode = ok ? 0 : 1
+    return {
+      ok,
+      tracesPerModel: args.traces,
+      depth: args.depth,
+      models: results,
+    }
+  } catch (error) {
+    process.exitCode = 2
+    return {
+      ok: false,
+      error: "replay-unavailable",
+      message: error instanceof Error ? error.message : String(error),
+    }
+  } finally {
+    process.removeListener("SIGINT", cancel)
+    process.removeListener("SIGTERM", cancel)
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const result = await main()
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+}
