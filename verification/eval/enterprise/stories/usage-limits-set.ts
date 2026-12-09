@@ -1,6 +1,15 @@
+import type { Locator } from "playwright"
 import assert from "node:assert/strict"
-import { advancedMode, gateway, openSettingsTab, story } from "../../src/index.ts"
-import { METER, openUsage, until, usage } from "../usage-window.ts"
+import {
+  advancedMode,
+  gateway,
+  LOOK_MS,
+  within,
+  openSettingsTab,
+  story,
+  waitFor,
+} from "../../src/index.ts"
+import { METER, openUsage, usage } from "../usage-window.ts"
 
 type Scope = { readonly kind: string; readonly id?: string }
 type Limit = {
@@ -39,6 +48,10 @@ export default story(
     const team: Scope = { kind: "team", id: made.groupId }
     const limitOf = (scope: Scope, period: string) => async () =>
       held((await admin.budgets.list()).limits, scope, period)
+    const shown = (locator: Locator) =>
+      within(locator.textContent({ timeout: LOOK_MS }), null).then((text) =>
+        (text ?? "").trim(),
+      )
 
     const { page } = await people.owner.window("chromium")
     await advancedMode(page, abort)
@@ -46,27 +59,27 @@ export default story(
     const cap = page.locator(usage.cap)
     const editor = page.locator(usage.editor)
     const amount = editor.getByRole("textbox", { name: "Limit in dollars" })
-    await until(
-      page,
+    await waitFor(
+      () => within(cap.isDisabled({ timeout: LOOK_MS }), true),
+      (disabled) => !disabled,
       abort,
-      async () => ((await cap.isDisabled({ timeout: 1_000 })) ? undefined : true),
       "the limit cell to take a click",
     )
     await cap.click()
     await amount.fill(String(ORG_DOLLARS))
     await editor.getByRole("button", { name: "Save" }).click()
-    const set = await until(
-      page,
-      abort,
+    const set = await waitFor(
       limitOf(organization, "month"),
+      (limit) => limit !== undefined,
+      abort,
       "the gateway to list the organization's limit",
     )
+    assert.ok(set)
     assert.equal(set.limitMicros, micros(ORG_DOLLARS))
-    await until(
-      page,
+    await waitFor(
+      () => shown(cap),
+      (text) => /% of \$5,000$/.test(text),
       abort,
-      async () =>
-        /% of \$5,000$/.test(((await cap.textContent()) ?? "").trim()) ? true : undefined,
       "the limit cell to show only its share of $5,000",
     )
     assert.equal(
@@ -82,11 +95,10 @@ export default story(
     )
     await cap.click()
     await editor.getByRole("button", { name: "Remove limit" }).click({ timeout: 10_000 })
-    await until(
-      page,
+    await waitFor(
+      limitOf(organization, "month"),
+      (limit) => limit === undefined,
       abort,
-      async () =>
-        (await limitOf(organization, "month")()) === undefined ? true : undefined,
       "Remove limit to take the organization's limit off the gateway",
     )
 
@@ -102,18 +114,18 @@ export default story(
       .locator('[data-slot="segmented-control-option"][data-value="day"]')
       .click()
     await editor.getByRole("button", { name: "Save" }).click()
-    const teamSet = await until(
-      page,
-      abort,
+    const teamSet = await waitFor(
       limitOf(team, "day"),
+      (limit) => limit !== undefined,
+      abort,
       "the gateway to list the team's daily limit",
     )
+    assert.ok(teamSet)
     assert.equal(teamSet.limitMicros, micros(TEAM_DOLLARS))
-    await until(
-      page,
+    await waitFor(
+      () => shown(section),
+      (text) => text.includes("$5 a day"),
       abort,
-      async () =>
-        ((await section.textContent()) ?? "").includes("$5 a day") ? true : undefined,
       "the team page to name the limit as $5 a day",
     )
     assert.match(

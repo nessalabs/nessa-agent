@@ -9,6 +9,8 @@ import { gateway } from "./gateway.ts"
 import { advancedMode, openSettingsTab, settingsPanel } from "./window-settings.ts"
 import { principalOf } from "./person.ts"
 import { startWorld, systemWorldDependencies } from "./world.ts"
+import { waitFor } from "./wait.ts"
+import { AGENT_MODELS } from "./agents.ts"
 
 const absent = absences(systemCapabilityEnv())
 const noGateway = absent("world.local")
@@ -209,6 +211,47 @@ describe("a live world", { skip: noGateway }, () => {
       assert.ok(frames.some((frame) => frame.direction === "sent"))
       await agent.queueTurn({ steps: [{ do: "end" }] })
       await assert.rejects(agent.holdTool("Read"), /did not declare agent\.hold/)
+    } finally {
+      const report = await world.stop()
+      assert.deepEqual(report.problems, [])
+    }
+  })
+  test("a world's claude agent is mock-claude as the gateway's claude runtime, running the model the gateway launched it with", async () => {
+    const world = await startWorld(
+      {
+        needs: ["world.local", "agent.mock", "agent.mock.claude"],
+        gateway: gateway.local(),
+        agents: { claude: { kind: "claude", native: false } },
+      },
+      systemWorldDependencies(),
+    )
+    try {
+      const client = await world.person("owner").client()
+      const agent = world.agent("claude")
+      await agent.queueTurn({
+        steps: [{ do: "text", chunks: ["claude ", "reply"] }, { do: "end" }],
+      })
+      const created = await client.conversation.create({ agent: "claude" })
+      await client.conversation.submit(
+        client.conversation.prepare(created.conversationId, "hello"),
+      )
+      const said = await waitFor(
+        async () =>
+          JSON.stringify(
+            (await client.conversation.read(created.conversationId)).messages,
+          ),
+        (text) => text.includes("claude reply"),
+        AbortSignal.timeout(60_000),
+        "the claude reply",
+      )
+      assert.match(said, /claude reply/)
+      const frames = JSON.stringify(await agent.frames())
+      assert.match(
+        frames,
+        new RegExp(
+          `"id":"model","name":"Model"[^}]*"currentValue":"${AGENT_MODELS.claude}"`,
+        ),
+      )
     } finally {
       const report = await world.stop()
       assert.deepEqual(report.problems, [])

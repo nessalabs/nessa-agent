@@ -4,14 +4,14 @@ import { waitFor } from "./wait.ts"
 const CATEGORY = ".settings-nav-item:not(.settings-result)"
 const TABS = ".settings-tabs"
 const OPEN_KEY = "ControlOrMeta+Comma"
-const LOOK_MS = 1_000
+export const LOOK_MS = 1_000
 
 export const settingsPanel = "#settings-panel"
 
 const exactly = (label: string) =>
   new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`)
 
-async function within<T>(look: Promise<T>, otherwise: T): Promise<T> {
+export async function within<T>(look: Promise<T>, otherwise: T): Promise<T> {
   try {
     return await look
   } catch (error) {
