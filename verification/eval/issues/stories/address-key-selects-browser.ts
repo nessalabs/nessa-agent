@@ -20,7 +20,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -31,7 +31,11 @@ export default story(
     await openProject(page, name)
 
     await openProjectTab(page, "Browser")
-    const browserTab = await waitForFront(page, (at) => at?.startsWith("web:") ?? false)
+    const browserTab = await waitForFront(
+      page,
+      (at) => at?.startsWith("web:") ?? false,
+      abort,
+    )
     const address = page.locator(
       `${PROJECT_PAGE} .project-tab-body .workspace-browser:not([hidden]) input[aria-label="Web address"]`,
     )
@@ -55,7 +59,7 @@ export default story(
     )
 
     await page.locator(`${PROJECT_TAB}[data-tab="lead"]`).click()
-    assert.equal(await waitForFront(page, "lead"), "lead")
+    assert.equal(await waitForFront(page, "lead", abort), "lead")
     await page.keyboard.press("ControlOrMeta+l")
     assert.equal(await frontTab(page), "lead", "Cmd+L on lead must not move the front")
     assert.deepEqual(window.errors(), [])

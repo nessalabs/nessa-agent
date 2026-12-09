@@ -19,7 +19,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const title = "Task opened behind by cmd-click"
     await asApp(people, (client) => client.issues.create({ projectId, title }))
@@ -31,7 +31,7 @@ export default story(
     const page = window.page
     await openProject(page, name)
     await openProjectTab(page, "Tasks")
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
 
     await row(page, title).waitFor({ timeout: 15_000 })
     await row(page, title).click({ modifiers: ["ControlOrMeta"] })
@@ -46,7 +46,7 @@ export default story(
     const tabId = await taskTab.getAttribute("data-tab")
     assert.ok(tabId, "task tab has no data-tab")
     await taskTab.click()
-    assert.equal(await waitForFront(page, tabId), tabId)
+    assert.equal(await waitForFront(page, tabId, abort), tabId)
     await page
       .locator(".issues-page .issue-detail-title", { hasText: title })
       .waitFor({ timeout: 10_000 })

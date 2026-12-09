@@ -20,7 +20,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -29,7 +29,7 @@ export default story(
     const window = await ownerWindow(people)
     const page = window.page
     await openProject(page, name)
-    assert.equal(await waitForFront(page, "lead"), "lead")
+    assert.equal(await waitForFront(page, "lead", abort), "lead")
     assert.equal(
       await page.locator(`${PROJECT_TAB}[data-tab="lead"]`).getAttribute("title"),
       `${name} lead`,
@@ -40,7 +40,7 @@ export default story(
       "lead tab must have no close button",
     )
     await openProjectTab(page, "Tasks")
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
 
     const other = page.locator(ISSUES_PROJECT_ROW).filter({ hasNotText: name }).first()
     await other.click()
@@ -58,7 +58,7 @@ export default story(
       .locator(ISSUES_PROJECT_ROW, { has: page.getByText(name, { exact: true }) })
       .first()
       .click()
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
     assert.equal(await frontTab(page), "tasks")
     assert.deepEqual(window.errors(), [])
   },

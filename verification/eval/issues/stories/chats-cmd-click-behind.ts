@@ -44,7 +44,7 @@ export default story(
     const page = window.page
     await openProject(page, name)
     await openProjectTab(page, "Chats")
-    assert.equal(await waitForFront(page, "chats"), "chats")
+    assert.equal(await waitForFront(page, "chats", abort), "chats")
 
     const project = page.locator(`${PROJECT_PAGE}[data-project="${projectId}"]`)
     const rows = project.locator(".project-chats-row")

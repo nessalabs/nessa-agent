@@ -18,7 +18,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -72,7 +72,7 @@ export default story(
 
     const visit = async (address: string) => {
       await page.keyboard.press("ControlOrMeta+t")
-      await waitForFront(page, (at) => at?.startsWith("new:") ?? false)
+      await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
       const field = page.locator(".project-new-tab-field input")
       await field.waitFor({ timeout: 5_000 })
       await field.fill(address)
@@ -80,7 +80,7 @@ export default story(
         timeout: 5_000,
       })
       await page.keyboard.press("Enter")
-      return waitForFront(page, (at) => at?.startsWith("web:") ?? false)
+      return waitForFront(page, (at) => at?.startsWith("web:") ?? false, abort)
     }
 
     const alpha = await visit("alpha.test")

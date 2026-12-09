@@ -18,7 +18,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -28,13 +28,13 @@ export default story(
     const page = window.page
     await openProject(page, name)
     await openProjectTab(page, "Tasks")
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
 
     const row = page
       .locator(ISSUES_PROJECT_ROW, { has: page.getByText(name, { exact: true }) })
       .first()
     await row.dblclick()
-    assert.equal(await waitForFront(page, "lead"), "lead")
+    assert.equal(await waitForFront(page, "lead", abort), "lead")
     await page.waitForFunction(
       () =>
         Boolean(

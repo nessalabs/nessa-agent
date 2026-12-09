@@ -13,7 +13,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -24,7 +24,7 @@ export default story(
     await openProject(page, name)
 
     await page.keyboard.press("ControlOrMeta+t")
-    const fresh = await waitForFront(page, (at) => at?.startsWith("new:") ?? false)
+    const fresh = await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
     const panesBefore = await page.locator("[data-pane-key]").count()
     const before = await tabIds(page)
     const surface = await page

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
-import { story } from "../../src/index.ts"
+import { story, waitFor } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
-import { PROJECT_TAB, openProject } from "../window/projects.ts"
+import { PROJECT_TAB, openProject, tabIds } from "../window/projects.ts"
 
 export default story(
   {
@@ -13,7 +13,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -23,9 +23,15 @@ export default story(
     const page = window.page
     await openProject(page, name)
 
+    const initial = (await tabIds(page)).length
     for (let count = 0; count < 5; count += 1)
       await page.keyboard.press("ControlOrMeta+t")
-    await page.waitForTimeout(400)
+    await waitFor(
+      () => tabIds(page),
+      (ids) => ids.length === initial + 5,
+      abort,
+      "all 5 new tabs to open",
+    )
 
     const widths = () =>
       page
@@ -39,7 +45,12 @@ export default story(
     const middle = page.locator(PROJECT_TAB).nth(Math.floor(before.length / 2))
     await middle.click()
     await middle.locator(".project-tab-close").click()
-    await page.waitForTimeout(400)
+    await waitFor(
+      () => tabIds(page),
+      (ids) => ids.length === before.length - 1,
+      abort,
+      "middle tab to close",
+    )
     const afterMiddle = await widths()
     assert.equal(
       new Set(afterMiddle).size,
@@ -55,7 +66,12 @@ export default story(
     const rightBefore = await page.locator(PROJECT_TAB).last().boundingBox()
     await page.locator(PROJECT_TAB).last().hover()
     await page.locator(PROJECT_TAB).last().locator(".project-tab-close").click()
-    await page.waitForTimeout(400)
+    await waitFor(
+      () => tabIds(page),
+      (ids) => ids.length === afterMiddle.length - 1,
+      abort,
+      "rightmost tab to close",
+    )
     const afterRight = await widths()
     const rightAfter = await page.locator(PROJECT_TAB).last().boundingBox()
     assert.equal(new Set(afterRight).size, 1)

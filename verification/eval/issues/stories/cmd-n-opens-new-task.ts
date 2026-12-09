@@ -13,7 +13,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -22,7 +22,7 @@ export default story(
     const window = await ownerWindow(people)
     const page = window.page
     await openProject(page, name)
-    assert.equal(await waitForFront(page, "lead"), "lead")
+    assert.equal(await waitForFront(page, "lead", abort), "lead")
 
     await page.keyboard.press("ControlOrMeta+n")
     const dialog = page.getByRole("dialog", { name: "New task" })

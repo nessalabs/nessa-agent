@@ -18,7 +18,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -28,7 +28,7 @@ export default story(
     const page = window.page
     await openProject(page, name)
     await openProjectTab(page, "Browser")
-    const front = await waitForFront(page, (at) => at?.startsWith("web:") ?? false)
+    const front = await waitForFront(page, (at) => at?.startsWith("web:") ?? false, abort)
     await page.locator(`${PROJECT_TAB}[data-tab="${front}"]`).hover()
     await page.waitForTimeout(900)
     assert.equal(

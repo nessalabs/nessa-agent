@@ -78,9 +78,13 @@ async function installFakeBrowser(page: Page): Promise<void> {
   })
 }
 
-async function openBrowserAddress(page: Page, address: string): Promise<string> {
+async function openBrowserAddress(
+  page: Page,
+  address: string,
+  abort: AbortSignal,
+): Promise<string> {
   await page.keyboard.press("ControlOrMeta+t")
-  await waitForFront(page, (at) => at?.startsWith("new:") ?? false)
+  await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
   const field = page.locator(".project-new-tab-field input")
   await field.waitFor({ timeout: 5_000 })
   await field.fill(address)
@@ -88,7 +92,7 @@ async function openBrowserAddress(page: Page, address: string): Promise<string> 
     timeout: 5_000,
   })
   await page.keyboard.press("Enter")
-  return waitForFront(page, (at) => at?.startsWith("web:") ?? false)
+  return waitForFront(page, (at) => at?.startsWith("web:") ?? false, abort)
 }
 
 export default story(
@@ -98,7 +102,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -110,7 +114,7 @@ export default story(
     await openProjectTab(page, "Browser")
     await installFakeBrowser(page)
 
-    const alpha = await openBrowserAddress(page, "alpha.test")
+    const alpha = await openBrowserAddress(page, "alpha.test", abort)
     await page.waitForFunction(
       (host) =>
         (
@@ -120,7 +124,7 @@ export default story(
       "alpha.test",
       { timeout: 8_000 },
     )
-    const beta = await openBrowserAddress(page, "beta.test")
+    const beta = await openBrowserAddress(page, "beta.test", abort)
     assert.notEqual(beta, alpha)
 
     const alphaTab = page.locator(`${PROJECT_TAB}[data-tab="${alpha}"]`)

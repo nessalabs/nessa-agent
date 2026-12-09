@@ -1,4 +1,5 @@
 import type { Page } from "playwright"
+import { waitFor } from "../../src/index.ts"
 import { chooseLayout } from "./issues-view.ts"
 
 export const PROJECT_PAGE = ".project-page"
@@ -46,35 +47,20 @@ export async function tabIds(page: Page): Promise<readonly (string | null)[]> {
 export async function waitForFront(
   page: Page,
   want: string | ((tab: string | null) => boolean),
+  abort: AbortSignal,
   timeout = 10_000,
 ): Promise<string> {
   const predicate = typeof want === "string" ? (at: string | null) => at === want : want
-  await page.waitForFunction(
-    ({ selector, expected }) => {
-      const at = document.querySelector(selector)?.getAttribute("data-tab") ?? null
-      if (expected === null) return at !== null
-      if (expected.startsWith("prefix:"))
-        return at?.startsWith(expected.slice(7)) ?? false
-      return at === expected
-    },
-    {
-      selector: `${PROJECT_TAB}[aria-selected="true"]`,
-      expected: typeof want === "string" ? want : null,
-    },
-    { timeout },
+  const signal = AbortSignal.any([abort, AbortSignal.timeout(timeout)])
+  const matched = await waitFor(
+    () => frontTab(page),
+    (current) => current !== null && predicate(current),
+    signal,
+    typeof want === "string"
+      ? `front tab to be ${JSON.stringify(want)}`
+      : "front tab to match",
   )
-  if (typeof want === "function") {
-    const deadline = { remaining: 50 }
-    for (;;) {
-      const current = await frontTab(page)
-      if (predicate(current)) return current as string
-      if (deadline.remaining <= 0)
-        throw new Error(`front tab stayed ${JSON.stringify(current)}`)
-      deadline.remaining -= 1
-      await page.waitForTimeout(200)
-    }
-  }
-  return want
+  return matched as string
 }
 
 export type ChatTabGeometry = {

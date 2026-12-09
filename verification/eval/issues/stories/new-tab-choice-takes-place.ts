@@ -19,7 +19,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -30,10 +30,14 @@ export default story(
     await openProject(page, name)
 
     await openProjectTab(page, "Tasks")
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
 
     await openProjectTab(page, "New chat")
-    const chatFront = await waitForFront(page, (at) => at?.startsWith("chat:") ?? false)
+    const chatFront = await waitForFront(
+      page,
+      (at) => at?.startsWith("chat:") ?? false,
+      abort,
+    )
     assert.ok(chatFront.startsWith("chat:"))
     await page
       .locator(`${PROJECT_PAGE} .project-chat .desktop-composer textarea`)
@@ -41,7 +45,11 @@ export default story(
       .waitFor({ timeout: 10_000 })
 
     await openProjectTab(page, "Browser")
-    const browserFront = await waitForFront(page, (at) => at?.startsWith("web:") ?? false)
+    const browserFront = await waitForFront(
+      page,
+      (at) => at?.startsWith("web:") ?? false,
+      abort,
+    )
     assert.ok(browserFront.startsWith("web:"))
 
     const ids = await tabIds(page)

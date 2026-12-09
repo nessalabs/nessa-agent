@@ -20,7 +20,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -32,7 +32,7 @@ export default story(
 
     const before = await tabIds(page)
     await page.keyboard.press("ControlOrMeta+t")
-    const fresh = await waitForFront(page, (at) => at?.startsWith("new:") ?? false)
+    const fresh = await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
     const field = page
       .locator(
         `${PROJECT_PAGE} .project-new-tab-field input, ${PROJECT_PAGE} input.project-new-tab-field`,
@@ -50,9 +50,9 @@ export default story(
       .waitFor({ timeout: 5_000 })
 
     await page.locator(`${PROJECT_TAB}[data-tab="lead"]`).click()
-    assert.equal(await waitForFront(page, "lead"), "lead")
+    assert.equal(await waitForFront(page, "lead", abort), "lead")
     await page.locator(`${PROJECT_TAB}[data-tab="${fresh}"]`).click()
-    assert.equal(await waitForFront(page, fresh), fresh)
+    assert.equal(await waitForFront(page, fresh, abort), fresh)
     assert.equal(await field.inputValue(), "example.com")
 
     await field.focus()
@@ -65,7 +65,11 @@ export default story(
     assert.equal(await frontTab(page), fresh, "IME composing Enter must not choose")
 
     await page.keyboard.press("Enter")
-    const became = await waitForFront(page, (at) => at?.startsWith("web:") ?? false)
+    const became = await waitForFront(
+      page,
+      (at) => at?.startsWith("web:") ?? false,
+      abort,
+    )
     const after = await tabIds(page)
     assert.ok(!after.includes(fresh), "New tab was not replaced")
     assert.equal(

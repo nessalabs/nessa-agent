@@ -45,7 +45,7 @@ export default story(
       "the tab strip must not name the project",
     )
     await openProjectTab(page, "Chats")
-    assert.equal(await waitForFront(page, "chats"), "chats")
+    assert.equal(await waitForFront(page, "chats", abort), "chats")
 
     const project = page.locator(`${PROJECT_PAGE}[data-project="${projectId}"]`)
     await project.locator(".project-chats-row").first().waitFor({ timeout: 15_000 })

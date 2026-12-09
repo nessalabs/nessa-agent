@@ -18,7 +18,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const title = "Task tab returns to Tasks"
     await asApp(people, (client) => client.issues.create({ projectId, title }))
@@ -38,12 +38,12 @@ export default story(
     const tabId = await taskTab.getAttribute("data-tab")
     assert.ok(tabId)
     await taskTab.click()
-    assert.equal(await waitForFront(page, tabId), tabId)
+    assert.equal(await waitForFront(page, tabId, abort), tabId)
     await page
       .locator(".issues-page .issue-detail-title", { hasText: title })
       .waitFor({ timeout: 10_000 })
     await page.getByRole("button", { name: "Back to the tasks" }).click()
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -19,7 +19,7 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people }) => {
+  async ({ people, abort }) => {
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -30,14 +30,14 @@ export default story(
     await openProject(page, name)
 
     await openProjectTab(page, "Tasks")
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
     await page.locator(`${PROJECT_TAB}[data-tab="lead"]`).click()
-    assert.equal(await waitForFront(page, "lead"), "lead")
+    assert.equal(await waitForFront(page, "lead", abort), "lead")
 
     await page.keyboard.press("ControlOrMeta+t")
-    await waitForFront(page, (at) => at?.startsWith("new:") ?? false)
+    await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
     await page.locator(".project-new-tab-tile", { hasText: "Tasks" }).click()
-    assert.equal(await waitForFront(page, "tasks"), "tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
 
     const ids = await tabIds(page)
     assert.equal(

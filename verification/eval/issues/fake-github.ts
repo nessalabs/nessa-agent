@@ -9,11 +9,6 @@ import { asOwner } from "./client.ts"
 
 export const FAKE_REPO = { id: 7001, fullName: "nessalabs/nessa-agent" } as const
 export const FAKE_LOGIN = "eval-octo"
-export const FAKE_AVATAR_URL = "https://avatars.githubusercontent.com/u/**"
-export const FAKE_AVATAR_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAIAAAAn5KxJAAAAP0lEQVR42u3OMQ0AAAwDoEqv9B5TsQQUkD4RUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVHRM4zeYQ8NTLd/AAAAAElFTkSuQmCC",
-  "base64",
-)
 
 const BASE_EPOCH_S = 1_796_000_000
 const HEAD_OPEN = "a".repeat(40)
@@ -33,11 +28,6 @@ export type FakeGithub = {
   readonly base: string
   readonly repository: typeof FAKE_REPO
   approve(): void
-  finishChecks(): void
-  editIssue(
-    number: number,
-    patch: Partial<Pick<SeedIssue, "title" | "state" | "state_reason">>,
-  ): void
   appFile(path: string): string
   close(): Promise<void>
 }
@@ -48,7 +38,6 @@ export async function startFakeGithub(): Promise<FakeGithub> {
   const token = `ghu_${randomBytes(18).toString("hex")}`
   let latestCode: string | null = null
   const codes = new Map<string, { approved: boolean; taken: boolean }>()
-  let checksDone = false
   let clock = BASE_EPOCH_S
   const iso = (seconds: number) =>
     new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
@@ -284,22 +273,26 @@ export async function startFakeGithub(): Promise<FakeGithub> {
                 started_at: "2026-11-30T10:00:00Z",
                 completed_at: "2026-11-30T10:06:12Z",
               },
-              checksDone
-                ? {
-                    name: "Desktop stress",
-                    status: "completed",
-                    conclusion: "success",
-                    started_at: "2026-11-30T10:00:00Z",
-                    completed_at: "2026-11-30T10:09:41Z",
-                  }
-                : { name: "Desktop stress", status: "in_progress", conclusion: null },
+              { name: "Desktop stress", status: "in_progress", conclusion: null },
             ],
           })
       }
       sendJson(req, res, 404, { message: "Not Found" })
     })
   })
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  await new Promise<void>((resolve, reject) => {
+    const onError = (error: Error) => {
+      server.off("listening", onListening)
+      reject(error)
+    }
+    const onListening = () => {
+      server.off("error", onError)
+      resolve()
+    }
+    server.once("error", onError)
+    server.once("listening", onListening)
+    server.listen(0, "127.0.0.1")
+  })
   server.unref()
   const { port } = server.address() as AddressInfo
   base = `http://127.0.0.1:${port}`
@@ -311,19 +304,15 @@ export async function startFakeGithub(): Promise<FakeGithub> {
       const entry = codes.get(latestCode)
       if (entry) entry.approved = true
     },
-    finishChecks() {
-      checksDone = true
-    },
-    editIssue(number, patch) {
-      const issue = issues.get(number)
-      if (!issue) throw new Error(`no fake GitHub issue #${number}`)
-      Object.assign(issue, patch, { updated_at: stamp() })
-    },
     appFile(path) {
       writeFileSync(path, JSON.stringify({ clientId, slug, webUrl: base, apiUrl: base }))
       return path
     },
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
   }
 }
 
