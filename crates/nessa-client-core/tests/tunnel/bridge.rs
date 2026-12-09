@@ -289,16 +289,32 @@ impl nessa_auth::application::pairing::ClientPendingStore for Paired {
 fn scripted_relay(
     origin: nessa_protocol::relay::PublishedOrigin,
 ) -> nessa_protocol::relay::RelayAddress {
+    scripted_relay_seen(origin).0
+}
+
+fn scripted_relay_seen(
+    origin: nessa_protocol::relay::PublishedOrigin,
+) -> (
+    nessa_protocol::relay::RelayAddress,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) {
     use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
+    let connects = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = connects.clone();
     std::thread::spawn(move || {
         for _ in 0..4 {
             let Ok((mut stream, _)) = listener.accept() else {
                 return;
             };
-            if read_frame(&mut stream).is_err() {
-                continue;
+            match read_frame(&mut stream) {
+                Ok(RelayFrame::Connect { .. }) => {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    continue;
+                }
+                Ok(_) => {}
+                Err(_) => continue,
             }
             if write_frame(&mut stream, &RelayFrame::Challenge { nonce: [3; 32] }).is_err() {
                 continue;
@@ -314,7 +330,10 @@ fn scripted_relay(
             );
         }
     });
-    nessa_protocol::relay::RelayAddress::try_from(format!("127.0.0.1:{port}")).unwrap()
+    (
+        nessa_protocol::relay::RelayAddress::try_from(format!("127.0.0.1:{port}")).unwrap(),
+        connects,
+    )
 }
 
 fn gateway() -> nessa_auth::adapters::pairing::NativeIdentity {
@@ -384,7 +403,7 @@ async fn a_relay_that_names_an_attackers_origin_is_never_sent_the_secret() {
     });
     let origin = format!("http://127.0.0.1:{port}");
     let forged = PublishedOrigin::signed(&[0; 64], &origin).unwrap();
-    let relay = scripted_relay(forged);
+    let (relay, connects) = scripted_relay_seen(forged);
     let identity = gateway();
     let store = Arc::new(Paired {
         pin: identity.public_spki(),
@@ -406,6 +425,11 @@ async fn a_relay_that_names_an_attackers_origin_is_never_sent_the_secret() {
         hits.load(Ordering::SeqCst),
         0,
         "the attacker's origin was dialed"
+    );
+    assert_eq!(
+        connects.load(Ordering::SeqCst),
+        0,
+        "a forged origin fell back to joining over the relay"
     );
 }
 
@@ -528,7 +552,21 @@ fn relay_without_tunnel(
     expected_key: nessa_protocol::relay::GatewayKey,
     serve: fn(TcpStream),
 ) -> nessa_protocol::relay::RelayAddress {
-    use nessa_protocol::relay::{read_frame, write_frame, PublishedOrigin, RelayFrame};
+    relay_answering(
+        expected_key,
+        || nessa_protocol::relay::RelayFrame::Located {
+            origin: Box::new(nessa_protocol::relay::PublishedOrigin::clear()),
+        },
+        Some(serve),
+    )
+}
+
+fn relay_answering(
+    expected_key: nessa_protocol::relay::GatewayKey,
+    lookup: fn() -> nessa_protocol::relay::RelayFrame,
+    serve: Option<fn(TcpStream)>,
+) -> nessa_protocol::relay::RelayAddress {
+    use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
@@ -545,18 +583,18 @@ fn relay_without_tunnel(
                     if !matches!(read_frame(&mut stream), Ok(RelayFrame::Seal { .. })) {
                         return;
                     }
-                    let _ = write_frame(
-                        &mut stream,
-                        &RelayFrame::Located {
-                            origin: Box::new(PublishedOrigin::clear()),
-                        },
-                    );
+                    let _ = write_frame(&mut stream, &lookup());
                 }
-                Ok(RelayFrame::Connect { key }) if key == expected_key => {
-                    if write_frame(&mut stream, &RelayFrame::Joined).is_ok() {
-                        serve(stream);
+                Ok(RelayFrame::Connect { key }) if key == expected_key => match serve {
+                    Some(serve) => {
+                        if write_frame(&mut stream, &RelayFrame::Joined).is_ok() {
+                            serve(stream);
+                        }
                     }
-                }
+                    None => {
+                        let _ = write_frame(&mut stream, &RelayFrame::Offline);
+                    }
+                },
                 _ => {
                     let _ = write_frame(&mut stream, &RelayFrame::Offline);
                 }
@@ -612,5 +650,77 @@ async fn a_product_connection_falls_back_to_connect_over_the_relay_without_a_tun
         .await
         .unwrap();
         assert_eq!(&echoed, b"relay direct");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_unsigned_lookup_answer_falls_back_to_connect_over_the_relay() {
+    use crate::product::{LocalProductConnector, ProductConnector};
+    use nessa_protocol::relay::{RelayFrame, RelayRefusal};
+    use std::sync::{Arc, Mutex};
+
+    type Row = (
+        fn() -> RelayFrame,
+        Option<fn(TcpStream)>,
+        Option<[u8; 32]>,
+        Option<RelayRefusal>,
+    );
+    let rows: [Row; 4] = [
+        (|| RelayFrame::Unlisted, Some(echo), Some([9; 32]), None),
+        (
+            || RelayFrame::Offline,
+            None,
+            Some([9; 32]),
+            Some(RelayRefusal::Offline),
+        ),
+        (
+            || RelayFrame::Unlisted,
+            None,
+            Some([9; 32]),
+            Some(RelayRefusal::Offline),
+        ),
+        (
+            || RelayFrame::Offline,
+            None,
+            None,
+            Some(RelayRefusal::Offline),
+        ),
+    ];
+    let identity = gateway();
+    let direct = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    for (lookup, serve, secret, refused) in rows {
+        let relay = relay_answering(identity.public_key(), lookup, serve);
+        let store = Arc::new(PairedOptionalSecret {
+            pin: identity.public_spki(),
+            secret,
+        });
+        let answer = tokio::task::spawn_blocking(move || {
+            LocalProductConnector::reaching(None, Some(store), Arc::new(Mutex::new(Some(relay))))
+                .connect(direct, Duration::from_secs(5))
+                .map(|mut connected| {
+                    connected
+                        .stream
+                        .write_timeout(Duration::from_secs(2))
+                        .unwrap();
+                    connected
+                        .stream
+                        .read_timeout(Duration::from_secs(2))
+                        .unwrap();
+                    connected.stream.write_all(b"unlisted").unwrap();
+                    let mut received = [0u8; 8];
+                    connected.stream.read_exact(&mut received).unwrap();
+                    connected.interrupt.interrupt();
+                    received
+                })
+        })
+        .await
+        .unwrap();
+        match refused {
+            None => assert_eq!(&answer.unwrap(), b"unlisted"),
+            Some(reason) => assert_eq!(RelayRefusal::carried(&answer.err().unwrap()), Some(reason)),
+        }
     }
 }

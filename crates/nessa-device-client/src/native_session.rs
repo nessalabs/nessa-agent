@@ -1098,6 +1098,7 @@ impl NativeDeviceSession {
     /// status and product dials fall back on when the direct one does not
     /// connect. One this build cannot read is left out rather than refused:
     /// the local network still works, and the next `server.reach` replaces it.
+    /// The relay `server.reach` names is given separately, by `remember_relay`.
     #[uniffi::constructor]
     pub fn open(
         root: String,
@@ -1117,8 +1118,10 @@ impl NativeDeviceSession {
             })
             .map_err(Into::into)
     }
-    /// Override or clear (when empty) the relay this session falls back on
-    /// when direct LAN does not connect (`DEFAULT_NATIVE_RELAY` by default).
+    /// Remember the relay the paired gateway's `server.reach` last named, or
+    /// forget it when `relay` is empty because the answer named none. The
+    /// session opens with none and dials no relay until one is remembered;
+    /// the host calls this after each `server.reach`, as it keeps `tunnel`.
     pub fn remember_relay(&self, relay: String) -> Result<(), NativeCallError> {
         self.value.remember_relay(relay).map_err(Into::into)
     }

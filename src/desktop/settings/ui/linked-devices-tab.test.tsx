@@ -826,11 +826,15 @@ describe("Web tunnel", () => {
     )
     expect(host.querySelector("[data-tunnel]")).toBeNull()
     expect(tunnelMore()?.textContent).toBe("More options…")
+    expect(tunnelMore()?.getAttribute("aria-expanded")).toBe("false")
+    const controls = tunnelMore()?.getAttribute("aria-controls")
     await act(async () => tunnelMore()?.click())
+    expect(host.querySelector("[data-tunnel]")?.id).toBe(controls)
+    expect(document.activeElement).toBe(host.querySelector("[data-tunnel]"))
     expect(host.querySelector("[data-tunnel]")?.getAttribute("data-tunnel-status")).toBe(
       "off",
     )
-    expect(host.textContent).toContain("Nessa relay")
+    expect(host.textContent).toContain("only on the same network")
     expect(host.textContent).toContain("changes whenever cloudflared has to start again")
     expect(host.querySelector("[data-tunnel-field]")).toBeNull()
     await act(async () => tunnelSwitch()?.click())
@@ -850,6 +854,33 @@ describe("Web tunnel", () => {
     )
     expect(tunnelSwitch()?.disabled).toBe(false)
     expect(host.textContent).not.toContain("Restarting the gateway")
+  })
+
+  it("keeps an open tunnel's switch in place after the person turns the tunnel off", async () => {
+    let read: TunnelRead = {
+      ...tunnelOff,
+      enabled: true,
+      status: "ready",
+      address: "https://a-b.trycloudflare.com",
+    }
+    const gate = gateway(linkedOn, async () => ({ ok: true, value: read }))
+    await mount(
+      <LinkedDevicesProvider gateway={gate}>
+        <LinkedDevicesTab />
+      </LinkedDevicesProvider>,
+    )
+    expect(tunnelMore()).toBeNull()
+    await act(async () => tunnelSwitch()?.click())
+    expect(gate.tunnels).toEqual([{ enabled: false }])
+    read = { ...tunnelOff, relay: { kind: "nessa" } }
+    await act(async () => gate.tell({ type: "unreachable" }))
+    await act(async () => gate.tell({ type: "connected" }))
+    expect(host.querySelector("[data-tunnel]")?.getAttribute("data-tunnel-enabled")).toBe(
+      "false",
+    )
+    expect(tunnelSwitch()?.getAttribute("aria-checked")).toBe("false")
+    expect(tunnelMore()).toBeNull()
+    expect(host.textContent).toContain("through the Nessa relay")
   })
 
   it("a named tunnel takes a hostname and a token, shows where to route it, and never shows the token back", async () => {

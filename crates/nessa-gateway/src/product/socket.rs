@@ -3180,6 +3180,7 @@ async fn dispatch_authorized(
                 &frame.id,
                 &nessa_protocol::product::generated::ServerReachResult {
                     tunnel: tunnel.map(String::from),
+                    relay: served_relay(state),
                 },
             )
         }
@@ -3443,6 +3444,14 @@ async fn dispatch_authorized(
         | ProductMethod::IssuePage
         | ProductMethod::IssueUnsubscribe => failure(&frame.id, "unknown_method"),
     }
+}
+
+pub(super) fn served_relay(state: &ProductRouteState) -> Option<String> {
+    state
+        .linking
+        .relay
+        .as_ref()
+        .map(|relay| relay.as_str().to_owned())
 }
 
 pub(super) fn success<T: serde::Serialize>(request_id: &str, payload: &T) -> OutgoingMessage {
@@ -5879,6 +5888,41 @@ mod tests {
         );
         status.send_replace(TunnelStatus::Failed(TunnelFailure::NotReady));
         assert_eq!(reach(&state).await, json!({ "tunnel": null }));
+    }
+
+    #[tokio::test]
+    async fn reach_names_the_served_relay_only_when_the_run_serves_one() {
+        let (state, _authority) = fixture(MembershipRole::Member);
+        let session = authenticate(&state).await;
+        let reach = |state: &ProductRouteState| {
+            let state = state.clone();
+            let session = session.clone();
+            async move {
+                let OutgoingMessage::Response(answer) =
+                    dispatch(&state, &session, request("1", "server.reach")).await
+                else {
+                    panic!("response expected")
+                };
+                assert!(answer.ok);
+                answer.payload.unwrap()
+            }
+        };
+        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
+        let relay = |address: &str| {
+            nessa_protocol::relay::RelayAddress::try_from(address.to_owned()).unwrap()
+        };
+        let hosted = state
+            .clone()
+            .with_served_relay(Some(relay(nessa_protocol::relay::DEFAULT_NATIVE_RELAY)));
+        assert_eq!(
+            reach(&hosted).await,
+            json!({ "tunnel": null, "relay": nessa_protocol::relay::DEFAULT_NATIVE_RELAY })
+        );
+        let custom = state.with_served_relay(Some(relay("relay.example:7444")));
+        assert_eq!(
+            reach(&custom).await,
+            json!({ "tunnel": null, "relay": "relay.example:7444" })
+        );
     }
 
     /// `server.drain` and `server.reopen` close and open the whole gateway,

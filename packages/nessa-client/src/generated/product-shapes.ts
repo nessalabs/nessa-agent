@@ -2265,7 +2265,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["credential_revoked","denied","cancelled","expired","restarted"]}',
   PairingTunnelMode: '{"type":["string"],"enum":["quick","named"]}',
   PairingTunnelResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"mode":{"$ref":"PairingTunnelMode"},"hostname":{"type":["string"],"maxLength":270},"hasToken":{"type":["boolean"]},"ingress":{"type":["string"],"maxLength":64},"status":{"$ref":"PairingTunnelStatus"},"address":{"type":["string"],"maxLength":270},"failure":{"type":["string"],"maxLength":32}},"required":["enabled","mode","hasToken","ingress","status"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"mode":{"$ref":"PairingTunnelMode"},"hostname":{"type":["string"],"maxLength":270},"hasToken":{"type":["boolean"]},"ingress":{"type":["string"],"maxLength":64},"status":{"$ref":"PairingTunnelStatus"},"address":{"type":["string"],"maxLength":270},"failure":{"type":["string"],"maxLength":32},"relay":{"type":["string"],"minLength":3,"maxLength":255,"x-utf8MaxBytes":255}},"required":["enabled","mode","hasToken","ingress","status"]}',
   PairingTunnelStatus: '{"type":["string"],"enum":["off","starting","ready","failed"]}',
   PeerEnrollParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"address":{"type":["string"],"minLength":1,"maxLength":64},"code":{"type":["string"],"maxLength":9,"minLength":9},"relay":{"type":["string"],"minLength":3,"maxLength":255,"x-utf8MaxBytes":255}},"required":["address","code"]}',
@@ -2430,7 +2430,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ServerDrainResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"drained":{"type":["boolean"]},"activity":{"$ref":"ServerActivityResult"}},"required":["drained","activity"]}',
   ServerReachResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"tunnel":{"type":["string","null"],"maxLength":270}},"required":["tunnel"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"tunnel":{"type":["string","null"],"maxLength":270},"relay":{"type":["string"],"minLength":3,"maxLength":255,"x-utf8MaxBytes":255}},"required":["tunnel"]}',
   SessionAuthenticateParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"minVersion":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"maxVersion":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"nonce":{"type":["string"],"minLength":1,"maxLength":256},"credential":{"type":["string"],"minLength":1,"maxLength":16384},"client":{"$ref":"ProductClientMetadata"},"surface":{"$ref":"ProductSurface"}},"required":["minVersion","maxVersion","nonce","credential","client","surface"]}',
   SessionChallenge:

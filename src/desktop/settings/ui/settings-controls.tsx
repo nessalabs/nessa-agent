@@ -502,6 +502,8 @@ export function RowAction({
   /** Resting for now, such as while the action it started is in flight. */
   disabled?: boolean
   icon?: DesktopIconRole
+  "aria-expanded"?: boolean
+  "aria-controls"?: string
 } & { [data: `data-${string}`]: string | undefined }) {
   const description = useContext(RowDescription)
   const available = useContext(RowAvailable)

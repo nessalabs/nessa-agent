@@ -551,7 +551,8 @@ fn a_local_match_reports_the_session_clock() {
 }
 
 #[test]
-fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offline() {
+fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offline_and_dial_none_once_forgotten(
+) {
     use nessa_auth::domain::pairing::{
         ConsentIntent, PairingEvent, PairingInitiator, PairingPolicy, PairingRecord,
     };
@@ -682,7 +683,7 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
             tunnel_secret: TunnelSecret::new([9; 32]),
         };
         let encoded = wire::encode_status(public, &status).unwrap();
-        for _ in 0..4 {
+        for _ in 0..5 {
             let (socket, _) = status_listener.accept().unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(3)))
@@ -716,6 +717,7 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
             );
             write_frame(&mut socket, &RelayFrame::Offline).unwrap();
         }
+        relay_listener
     });
 
     let session = NativeSession::compose(Dependencies {
@@ -764,7 +766,20 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
         &ReadFailure::Away
     );
 
+    let relay_listener = offline_relay.join().unwrap();
+    session.remember_relay(String::new()).unwrap();
+    let unrelayed = session.refresh(ReadStop::new()).unwrap();
+    assert_eq!(
+        unrelayed.read().unwrap().result(),
+        &Err(ReadFailure::Unreachable)
+    );
+    relay_listener.set_nonblocking(true).unwrap();
+    assert_eq!(
+        relay_listener.accept().map(|_| ()).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock,
+        "a session that forgot its relay dials none"
+    );
+
     session.close().unwrap();
     status_peer.join().unwrap();
-    offline_relay.join().unwrap();
 }

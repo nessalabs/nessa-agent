@@ -27,6 +27,7 @@
     "argMaxBytes": 8192,
     "environmentNameMaxBytes": 256
   },
+  "x-nessaRelay": "relay.nessalabs.ai:443",
   "x-subscriptionLimits": {
     "conversationTargets": 8,
     "listTargets": 2,
@@ -10245,6 +10246,13 @@
           "type": "string",
           "maxLength": 32,
           "description": "Why the last attempt failed, when status is failed: unsupported (no pinned cloudflared for this machine), download, unverified (the download did not match its pin), storage, token, ingress (the loopback ingress could not be bound), start or not_ready."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The relay this gateway serves through in this run, the same one server.reach gives a paired device: a relay's `host:port`, at most 255 UTF-8 bytes (`x-utf8MaxBytes`; `maxLength` counts code points and is only a coarse bound). Absent: this run serves through no relay."
         }
       },
       "required": ["enabled", "mode", "hasToken", "ingress", "status"]
@@ -10457,6 +10465,13 @@
           "type": ["string", "null"],
           "maxLength": 270,
           "description": "The web tunnel's public address, https://host[:port], when a tunnel is ready; null otherwise. Open wss://<host>/native and speak the native connection inside its binary messages."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The relay this gateway serves through in this run: a relay's `host:port`, the host a name or an address (an IPv6 one in brackets), at most 255 UTF-8 bytes (`x-utf8MaxBytes`; `maxLength` counts code points and is only a coarse bound). A paired device keeps it and asks it for the gateway by key when the local network does not answer. It carries no trust: the gateway must still present its pinned key through it. Absent: this run serves through no relay, so the device asks none."
         }
       },
       "required": ["tunnel"]

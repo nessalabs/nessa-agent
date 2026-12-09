@@ -6,7 +6,7 @@
 //! enrollment decision; nothing here decides one. Design rows O1–O4, O7 and W1
 //! in `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
 use super::{
-    socket::{bounded_success, failure, success},
+    socket::{bounded_success, failure, served_relay, success},
     state::ProductRouteState,
 };
 use nessa_auth::{
@@ -371,6 +371,7 @@ pub(super) async fn tunnel(state: &ProductRouteState, frame: RequestFrame) -> Ou
             status,
             address,
             failure: failure_reason,
+            relay: served_relay(state),
         },
     )
 }

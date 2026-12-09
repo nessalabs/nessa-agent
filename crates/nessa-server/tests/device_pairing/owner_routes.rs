@@ -36,6 +36,7 @@ use nessa_device_pairing::{
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_protocol::pairing::wire::NativePairingStatus;
+use nessa_protocol::relay::{RelayAddress, DEFAULT_NATIVE_RELAY};
 use nessa_protocol::tunnel::TunnelAddress;
 use nessa_server::{
     agents::application::{AgentProbe, AgentProbeEvidence},
@@ -135,6 +136,15 @@ async fn serve(fixture: &Fixture, pairing: bool) -> SocketAddr {
 
 /// [`serve`], with `linking` behind `pairing.setLinking`.
 async fn serve_with(fixture: &Fixture, pairing: bool, linking: Option<Arc<Linking>>) -> SocketAddr {
+    serve_relaying(fixture, pairing, linking, None).await
+}
+
+async fn serve_relaying(
+    fixture: &Fixture,
+    pairing: bool,
+    linking: Option<Arc<Linking>>,
+    relay: Option<RelayAddress>,
+) -> SocketAddr {
     let mut state = ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),
         OrganizationId::new("org").unwrap(),
@@ -163,6 +173,7 @@ async fn serve_with(fixture: &Fixture, pairing: bool, linking: Option<Arc<Linkin
     if let Some(linking) = linking {
         state = state.with_native_linking(linking);
     }
+    state = state.with_served_relay(relay);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, http::router(state)).await });
@@ -832,6 +843,33 @@ async fn set_tunnel_reaches_the_port_checked_and_the_saved_tunnel_reads_without_
                 .refused("pairing.setTunnel", json!({"enabled": true}))
         });
         assert_eq!(refused, code);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tunnel_names_the_served_relay_and_omits_it_when_none() {
+    let fixture = Fixture::new().await;
+    let token = fixture.owner_token.clone();
+    for (relay, named) in [
+        (
+            Some(RelayAddress::try_from(DEFAULT_NATIVE_RELAY.to_owned()).unwrap()),
+            Some(DEFAULT_NATIVE_RELAY),
+        ),
+        (
+            Some(RelayAddress::try_from("relay.example:7444".to_owned()).unwrap()),
+            Some("relay.example:7444"),
+        ),
+        (None, None),
+    ] {
+        let linking = Linking::answering(Ok(LinkingApply::Unchanged));
+        let address = serve_relaying(&fixture, false, Some(linking), relay).await;
+        let tunnel =
+            blocking(|| ProductClient::connect(address, &token).ok("pairing.tunnel", json!({})));
+        assert_eq!(
+            tunnel.get("relay").cloned(),
+            named.map(Value::from),
+            "{tunnel}"
+        );
     }
 }
 

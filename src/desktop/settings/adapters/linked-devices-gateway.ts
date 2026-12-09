@@ -15,6 +15,7 @@ import {
   NessaPairingError,
   PairingEnrollee,
   PairingRefusalCode,
+  nessaRelay,
   type AuthApi,
   type ConnectionState,
   type CredentialApi,
@@ -208,6 +209,14 @@ function tunnelOf(answer: TunnelAnswer): TunnelRead {
     ...(answer.hostname !== undefined ? { hostname: answer.hostname } : {}),
     ...(answer.address !== undefined ? { address: answer.address } : {}),
     ...(failure ? { failure } : {}),
+    ...(answer.relay !== undefined
+      ? {
+          relay:
+            answer.relay === nessaRelay
+              ? { kind: "nessa" as const }
+              : { kind: "other" as const, address: answer.relay },
+        }
+      : {}),
   }
 }
 

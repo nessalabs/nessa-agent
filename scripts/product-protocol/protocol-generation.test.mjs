@@ -75,6 +75,7 @@ function fixture(run) {
       "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
       "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
       "crates/nessa-protocol/src/protocol/encode.rs",
+      "crates/nessa-protocol/src/relay.rs",
       "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",
     ]) {
       mkdirSync(dirname(join(path, name)), { recursive: true })
@@ -476,6 +477,32 @@ test("a channel rule retyped in the schema alone refuses to publish", () =>
       generate(path, "generate-product-protocol"),
     )
     assert.match(result.stderr, /x-channelRules.maxResources drifted/)
+  }))
+
+test("the Nessa relay changed in the protocol crate alone refuses to publish", () =>
+  fixture((path) => {
+    const source = join(path, "crates/nessa-protocol/src/relay.rs")
+    const before = readFileSync(source, "utf8")
+    const after = before.replace(
+      'pub const DEFAULT_NATIVE_RELAY: &str = "relay.nessalabs.ai:443";',
+      'pub const DEFAULT_NATIVE_RELAY: &str = "relay.example:443";',
+    )
+    assert.notEqual(after, before)
+    writeFileSync(source, after)
+    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+      generate(path, "generate-product-protocol"),
+    )
+    assert.match(result.stderr, /x-nessaRelay drifted/)
+  }))
+test("the Nessa relay retyped in the schema alone refuses to publish", () =>
+  fixture((path) => {
+    edit(path, "protocol/product/v1.json", (schema) => {
+      schema["x-nessaRelay"] = "relay.example:443"
+    })
+    const result = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+      generate(path, "generate-product-protocol"),
+    )
+    assert.match(result.stderr, /x-nessaRelay drifted/)
   }))
 
 test("MCP server rules with an unknown field refuse to publish", () =>

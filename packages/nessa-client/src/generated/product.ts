@@ -3956,6 +3956,8 @@ export interface PairingTunnelResult {
   address?: string
   /** Why the last attempt failed, when status is failed: unsupported (no pinned cloudflared for this machine), download, unverified (the download did not match its pin), storage, token, ingress (the loopback ingress could not be bound), start or not_ready. */
   failure?: string
+  /** The relay this gateway serves through in this run, the same one server.reach gives a paired device: a relay's `host:port`, at most 255 UTF-8 bytes (`x-utf8MaxBytes`; `maxLength` counts code points and is only a coarse bound). Absent: this run serves through no relay. */
+  relay?: string
 }
 /** What one machine reports about itself: its name, system and how busy it is. The gateway reads its own. */
 export interface DeviceMachine {
@@ -4030,6 +4032,8 @@ export interface BrowserLoginCodeResult {
 export interface ServerReachResult {
   /** The web tunnel's public address, https://host[:port], when a tunnel is ready; null otherwise. Open wss://<host>/native and speak the native connection inside its binary messages. */
   tunnel: string | null
+  /** The relay this gateway serves through in this run: a relay's `host:port`, the host a name or an address (an IPv6 one in brackets), at most 255 UTF-8 bytes (`x-utf8MaxBytes`; `maxLength` counts code points and is only a coarse bound). A paired device keeps it and asks it for the gateway by key when the local network does not answer. It carries no trust: the gateway must still present its pinned key through it. Absent: this run serves through no relay, so the device asks none. */
+  relay?: string
 }
 /** Why the gateway refused a pairing method it dispatched. pairing_not_configured: native pairing is off in this gateway's configuration. pairing_not_found: no such invitation. pairing_slot_occupied: an invitation is already open; cancel it first. pairing_capacity: too many unfinished enrollments. pairing_conflict: the request names a different key or outcome than the one recorded. pairing_ineligible: the enrollment cannot take this step now (expired, ended, or not yet claimed). pairing_busy: another create is running; or, for pairing.setLinking and pairing.setTunnel, config.json is locked by another change or the gateway is already restarting or stopping, and nothing was saved. pairing_unavailable: storage or a worker failed; retry later. pairing_address_in_use: pairing.setLinking could not turn linking on because its listen address cannot be bound on this machine (another program holds the port, or the address is not one of this machine's); nothing was saved. pairing_audit_unavailable: pairing.setLinking could not keep the change's audit record; if that was before the change nothing was saved, and if after it the choice is saved and the gateway did not restart, so it applies the next time the gateway starts (read the state again to see which). pairing.setTunnel refuses with the same codes: pairing_busy and pairing_unavailable as above, pairing_address_in_use when the tunnel's loopback ingress cannot be bound, and pairing_audit_unavailable as above. pairing_linking_off: pairing.setTunnel cannot turn the tunnel on while native linking is off; nothing was saved. pairing_tunnel_incomplete: a named tunnel needs a hostname and a token, given or saved; nothing was saved. */
 export const PairingErrorCode = {
@@ -7729,6 +7733,7 @@ export interface UsageSummaryResult {
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
+export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,

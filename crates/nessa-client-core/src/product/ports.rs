@@ -154,9 +154,12 @@ impl LocalProductConnector {
 }
 
 /// One relay leg for a paired gateway: when the device holds a tunnel secret,
-/// look up any signed tunnel origin the gateway published and fall back to
-/// `Connect{K}` when the gateway published none (`Ok(None)`); otherwise join
-/// `Connect{K}` directly. Every step shares the duration `dial` is given.
+/// look up any signed tunnel origin the gateway published and dial it;
+/// every other answer (no origin, unlisted, offline) joins `Connect{K}`, so
+/// an offline gateway is refused as on the path without a secret. An origin
+/// not signed by the paired gateway is refused and nothing is dialed.
+/// Without a secret it joins `Connect{K}` directly. Every step shares the
+/// duration `dial` is given.
 struct RelayFallback {
     route: crate::retained::RelayRoute,
     secret: Option<TunnelSecret>,
@@ -181,8 +184,12 @@ impl RelayFallback {
             return Err(std::io::Error::from(std::io::ErrorKind::TimedOut));
         }
         match origin {
-            Some(origin) => crate::tunnel::dial(&origin, &secret, left),
-            None => crate::retained::relay_leg(&self.route, left),
+            crate::tunnel::OriginLookup::Signed(origin) => {
+                crate::tunnel::dial(&origin, &secret, left)
+            }
+            crate::tunnel::OriginLookup::NoTunnel
+            | crate::tunnel::OriginLookup::Unlisted
+            | crate::tunnel::OriginLookup::Offline => crate::retained::relay_leg(&self.route, left),
         }
     }
 }

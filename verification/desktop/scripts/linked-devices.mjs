@@ -18,6 +18,9 @@ import { css, keys, names, selectorFor } from "./lib/selectors.mjs"
 const agentsDescribed = createRequire(import.meta.url)(
   "../../../protocol/defaults/agents-described.json",
 )
+const nessaRelay = createRequire(import.meta.url)("../../../protocol/product/v1.json")[
+  "x-nessaRelay"
+]
 
 const wireCodes = [
   "pairing_not_configured",
@@ -277,6 +280,7 @@ function scriptedGateway(scenario) {
           ...(tunnel.enabled
             ? { address: "https://linked-check.trycloudflare.com" }
             : {}),
+          relay: nessaRelay,
         },
       }
     if (method === "pairing.pending")
@@ -673,7 +677,7 @@ await main(meta, async ({ options, rep, url }) => {
       const toggle = page.locator(css.tunnelSwitch)
       const before = [
         ...folded,
-        text.includes("Nessa relay") ? null : "the tunnel did not read off",
+        text.includes("through the Nessa relay") ? null : "the tunnel did not read off",
         text.includes("changes whenever cloudflared")
           ? null
           : "the quick address was not said to change",
@@ -697,6 +701,57 @@ await main(meta, async ({ options, rep, url }) => {
         named.includes("never changes") ? null : "a named address was not said to stay",
       ].filter(Boolean)
     })
+
+    await gatewayStep(
+      "tunnel-off",
+      { mode: "on", tunnel: { enabled: true } },
+      async (page) => {
+        await page.waitForSelector(css.tunnelAddress, { timeout: 20_000 })
+        const shown = [
+          (await page.locator(css.tunnelMore).count()) === 0
+            ? null
+            : "an active tunnel was folded under More options",
+        ]
+        await page.locator(css.tunnelSwitch).click()
+        await page.waitForFunction(
+          (selector) =>
+            document
+              .querySelector(selector)
+              ?.textContent?.includes("Restarting the gateway"),
+          css.tunnel,
+          { timeout: 5_000 },
+        )
+        const settled = await page
+          .waitForFunction(
+            ([group, more]) => {
+              const open = document.querySelector(group)
+              return (
+                document.querySelector(more) !== null ||
+                (open?.dataset.tunnelEnabled === "false" &&
+                  !open.textContent?.includes("Restarting the gateway"))
+              )
+            },
+            [css.tunnel, css.tunnelMore],
+            { timeout: 20_000 },
+          )
+          .then(() => true)
+          .catch(() => false)
+        return [
+          ...shown,
+          settled ? null : "the tunnel did not read off after it was turned off",
+          (await page.locator(css.tunnelSwitch).isVisible())
+            ? null
+            : "the tunnel switch was folded away after it was turned off",
+          (await page.locator(css.tunnelMore).count()) === 0
+            ? null
+            : "More options came back after the tunnel was turned off",
+          (await page.locator(css.tunnelSwitch).count()) === 0 ||
+          (await page.locator(css.tunnelSwitch).getAttribute("aria-checked")) === "false"
+            ? null
+            : "the tunnel switch did not read off",
+        ].filter(Boolean)
+      },
+    )
 
     await gatewayStep("refused", { mode: "refused" }, async (page) => {
       const phase = await page.locator(css.linked).getAttribute("data-linked")

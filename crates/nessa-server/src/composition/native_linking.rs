@@ -45,7 +45,7 @@ use nessa_device_pairing::tunnel::application::{
     DEFAULT_TUNNEL_INGRESS,
 };
 use nessa_device_pairing::tunnel::infrastructure::files::TunnelFiles;
-use nessa_protocol::relay::DEFAULT_NATIVE_RELAY;
+use nessa_protocol::relay::RelayAddress;
 use serde_json::{Map, Value};
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::watch;
@@ -190,6 +190,7 @@ impl ConfigLinking {
             written,
             moved,
             ref tunnel,
+            ref relay_named,
             ..
         } = saved;
         // Recorded before it is answered or applied: a change whose outcome
@@ -202,7 +203,8 @@ impl ConfigLinking {
                 applies,
                 written,
                 moved,
-                tunnel: tunnel.clone(),
+                tunnel: tunnel.clone().map(Box::new),
+                relay_named: relay_named.clone(),
             },
         )
         .await?;
@@ -266,7 +268,7 @@ impl ConfigLinking {
             document,
             listen,
             moved,
-            added_relay,
+            relay_named,
         } = tokio::task::spawn_blocking(move || {
             config
                 .document()
@@ -283,7 +285,7 @@ impl ConfigLinking {
         if let (Some(address), false) = (listen, self.running) {
             bindable(address).await?;
         }
-        let applies = if enabled == self.running && moved.is_none() && !added_relay {
+        let applies = if enabled == self.running && moved.is_none() && relay_named.is_none() {
             LinkingApply::Unchanged
         } else {
             LinkingApply::Restarting
@@ -295,6 +297,7 @@ impl ConfigLinking {
                 moved,
                 mode: None,
                 tunnel: None,
+                relay_named,
             });
         };
         let config = self.config.clone();
@@ -311,6 +314,7 @@ impl ConfigLinking {
             moved,
             mode: None,
             tunnel: None,
+            relay_named,
         })
     }
 
@@ -396,6 +400,7 @@ impl ConfigLinking {
             moved: None,
             mode: Some(edited.mode),
             tunnel: Some(edited.replaced),
+            relay_named: None,
         })
     }
 
@@ -519,8 +524,7 @@ struct Edited {
     listen: Option<SocketAddr>,
     /// The listen address it replaced, if any.
     moved: Option<ListenMoved>,
-    /// Whether an existing active `native` section newly gained the default relay.
-    added_relay: bool,
+    relay_named: Option<RelayAddress>,
 }
 
 /// What a save did: how it applies, whether the file was written, the
@@ -532,6 +536,7 @@ struct Saved {
     mode: Option<TunnelMode>,
     /// A tunnel change's setting before and after, for its audit record.
     tunnel: Option<TunnelReplaced>,
+    relay_named: Option<RelayAddress>,
 }
 
 /// What a tunnel edit makes of `config.json`.
@@ -692,7 +697,7 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
     // network instead. An address the person wrote is theirs and is kept.
     let mut native = native;
     let mut moved = None;
-    let mut relay_added = false;
+    let mut relay_named = None;
     if let Some(section) = native
         .as_deref_mut()
         .and_then(Value::as_object_mut)
@@ -713,14 +718,12 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
             });
         }
         if !section.contains_key("relay") {
-            section.insert(
-                "relay".into(),
-                Value::String(DEFAULT_NATIVE_RELAY.to_owned()),
-            );
-            relay_added = true;
+            let relay = RelayAddress::default_hosted();
+            section.insert("relay".into(), Value::String(relay.as_str().to_owned()));
+            relay_named = Some(relay);
         }
     }
-    let changed = saved_on != enabled || moved.is_some() || relay_added;
+    let changed = saved_on != enabled || moved.is_some() || relay_named.is_some();
     if changed {
         match (native, enabled) {
             (Some(Value::Object(section)), true) => {
@@ -731,13 +734,15 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
             }
             (_, false) => {}
             (_, true) => {
+                let relay = RelayAddress::default_hosted();
                 document.insert(
                     "native".into(),
                     serde_json::json!({
                         "listenAddress": DEFAULT_NATIVE_LISTEN.to_string(),
-                        "relay": DEFAULT_NATIVE_RELAY,
+                        "relay": relay.as_str(),
                     }),
                 );
+                relay_named = Some(relay);
             }
         }
     }
@@ -759,7 +764,7 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
         document: publish.then_some(document),
         listen,
         moved,
-        added_relay: saved_on && relay_added,
+        relay_named,
     }
 }
 
@@ -782,6 +787,7 @@ mod tests {
     use crate::mcp_servers::application::StoreLock;
     use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigFiles};
     use nessa_device_pairing::application::LinkingAuditUnavailable;
+    use nessa_protocol::relay::DEFAULT_NATIVE_RELAY;
     use nessa_sdk::infrastructure::clock::RuntimeClock;
     use std::sync::Mutex;
 
@@ -911,7 +917,7 @@ mod tests {
             linking.set(true).await,
             Ok(LinkingChange {
                 enabled: true,
-                applies: LinkingApply::Unchanged
+                applies: LinkingApply::Restarting
             })
         );
         assert_eq!(
@@ -933,10 +939,11 @@ mod tests {
             [
                 LinkingAuditPhase::Requested,
                 LinkingAuditPhase::Applied {
-                    applies: LinkingApply::Unchanged,
+                    applies: LinkingApply::Restarting,
                     written: true,
                     moved: None,
-                    tunnel: None
+                    tunnel: None,
+                    relay_named: Some(RelayAddress::default_hosted()),
                 }
             ]
         );
@@ -972,7 +979,8 @@ mod tests {
                     applies: LinkingApply::Restarting,
                     written: true,
                     moved: None,
-                    tunnel: None
+                    tunnel: None,
+                    relay_named: Some(RelayAddress::default_hosted()),
                 }
             ]
         );
@@ -1037,7 +1045,8 @@ mod tests {
                     from: SUPERSEDED_NATIVE_LISTEN,
                     to: DEFAULT_NATIVE_LISTEN,
                 }),
-                tunnel: None
+                tunnel: None,
+                relay_named: Some(RelayAddress::default_hosted()),
             })
         );
         // Another loopback port is the person's own choice.
@@ -1045,7 +1054,17 @@ mod tests {
         let linking = self::linking(files.clone(), true);
         assert_eq!(
             linking.set(true).await.unwrap().applies,
-            LinkingApply::Unchanged
+            LinkingApply::Restarting
+        );
+        assert_eq!(
+            linking.records().last(),
+            Some(&LinkingAuditPhase::Applied {
+                applies: LinkingApply::Restarting,
+                written: true,
+                moved: None,
+                tunnel: None,
+                relay_named: Some(RelayAddress::default_hosted()),
+            })
         );
         assert_eq!(
             native(&files),
@@ -1061,6 +1080,16 @@ mod tests {
         assert_eq!(
             linking.set(true).await.unwrap().applies,
             LinkingApply::Unchanged
+        );
+        assert_eq!(
+            linking.records().last(),
+            Some(&LinkingAuditPhase::Applied {
+                applies: LinkingApply::Unchanged,
+                written: true,
+                moved: None,
+                tunnel: None,
+                relay_named: None,
+            })
         );
         assert_eq!(
             native(&files),
@@ -1267,7 +1296,8 @@ mod tests {
                 applies: LinkingApply::Restarting,
                 written: false,
                 moved: None,
-                tunnel: None
+                tunnel: None,
+                relay_named: None,
             })
         );
     }
@@ -1351,7 +1381,7 @@ mod tests {
                     applies: LinkingApply::Restarting,
                     written: true,
                     moved: None,
-                    tunnel: Some(TunnelReplaced {
+                    tunnel: Some(Box::new(TunnelReplaced {
                         // The fixture's section, off.
                         before: Some(TunnelSnapshot {
                             enabled: false,
@@ -1365,7 +1395,8 @@ mod tests {
                             hostname: None,
                             token: None,
                         },
-                    }),
+                    })),
+                    relay_named: None,
                 }
             ]
         );
@@ -1525,10 +1556,11 @@ mod tests {
                 applies: LinkingApply::Restarting,
                 written: false,
                 moved: None,
-                tunnel: Some(TunnelReplaced {
+                tunnel: Some(Box::new(TunnelReplaced {
                     before: Some(named(&first)),
                     after: named(&second),
-                }),
+                })),
+                relay_named: None,
             })
         );
         assert_ne!(first.fingerprint(), second.fingerprint());

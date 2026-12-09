@@ -271,6 +271,7 @@ pub struct LinkingRoutes {
     /// The web tunnel this run serves (`pairing.tunnel`, `server.reach`).
     /// `None` when it runs none.
     pub tunnel: Option<nessa_device_pairing::tunnel::application::TunnelView>,
+    pub relay: Option<nessa_protocol::relay::RelayAddress>,
     /// Paired devices' tunnel secrets. `None` when this gateway does not pair devices.
     pub tunnel_secrets:
         Option<std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>>,
@@ -855,6 +856,11 @@ impl ProductRouteState {
         tunnel: nessa_device_pairing::tunnel::application::TunnelView,
     ) -> Self {
         self.linking.tunnel = Some(tunnel);
+        self
+    }
+
+    pub fn with_served_relay(mut self, relay: Option<nessa_protocol::relay::RelayAddress>) -> Self {
+        self.linking.relay = relay;
         self
     }
 

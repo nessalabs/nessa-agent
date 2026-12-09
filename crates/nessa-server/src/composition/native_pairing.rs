@@ -148,6 +148,10 @@ impl PreparedNative {
         Arc::new(GatewaySigner(self.gateway.clone()))
     }
 
+    pub(super) fn relay(&self) -> Option<RelayAddress> {
+        self.relay.clone()
+    }
+
     /// The tunnel secrets this gateway issues at pairing.
     pub(super) fn tunnel_secrets(
         &self,

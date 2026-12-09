@@ -236,6 +236,10 @@ describe("client.pairing", () => {
       failure: "not_ready",
     }))
     expect((await failed.api.tunnel()).failure).toBe("not_ready")
+    const relayed = session(() => ({ ...ready, relay: "relay.example:7444" }))
+    expect((await relayed.api.tunnel()).relay).toBe("relay.example:7444")
+    const blank = session(() => ({ ...ready, relay: "" }))
+    await expect(blank.api.tunnel()).rejects.toBeInstanceOf(NessaPairingError)
   })
 
   it("refuses a code this build knows, and leaves an unknown code untyped", async () => {

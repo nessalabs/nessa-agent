@@ -8,7 +8,7 @@
  * person made in Cloudflare and its token; the token field is never filled
  * from the gateway, which keeps it and only says whether one is saved.
  */
-import { useEffect, useId, useReducer, useRef, useState } from "react"
+import { useEffect, useId, useReducer, useRef } from "react"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -26,6 +26,7 @@ import {
   initialTunnelState,
   tunnelDetail,
   tunnelFootnote,
+  tunnelGroupOpen,
   tunnelReducer,
   tunnelSentences,
   tunnelShown,
@@ -89,22 +90,32 @@ const modes: readonly { id: TunnelMode; label: string }[] = [
 
 export function TunnelGroup({ gateway }: { gateway: LinkedDevicesGateway }) {
   const [state, dispatch] = useReducer(tunnelReducer, undefined, initialTunnelState)
-  const [expanded, setExpanded] = useState(false)
   useEffect(() => gateway.follow(dispatch), [gateway])
   useRequests(gateway, state, dispatch)
   usePoll(gateway, state, dispatch)
   useSwitchWait(gateway, state, dispatch)
-  const ids = { hostname: useId(), token: useId() }
+  const ids = { hostname: useId(), token: useId(), group: useId() }
+  const group = useRef<HTMLElement>(null)
+  const focusOnOpen = useRef(false)
+  const open = tunnelGroupOpen(state)
+  useEffect(() => {
+    if (!open || !focusOnOpen.current) return
+    focusOnOpen.current = false
+    group.current?.focus()
+  }, [open])
   const read = state.read
-  const shown =
-    expanded ||
-    read?.enabled === true ||
-    state.switching !== null ||
-    state.notice !== null
-  if (!shown)
+  if (!open)
     return (
       <div className="settings-advanced">
-        <RowAction onClick={() => setExpanded(true)} data-tunnel-more="">
+        <RowAction
+          onClick={() => {
+            focusOnOpen.current = true
+            dispatch({ type: "disclose" })
+          }}
+          aria-expanded={false}
+          aria-controls={ids.group}
+          data-tunnel-more=""
+        >
           {tunnelSentences.moreOptions}
         </RowAction>
       </div>
@@ -113,6 +124,9 @@ export function TunnelGroup({ gateway }: { gateway: LinkedDevicesGateway }) {
   const named = state.draft.mode === "named"
   return (
     <SettingsGroup
+      ref={group}
+      id={ids.group}
+      tabIndex={-1}
       surface="flat"
       title={tunnelSentences.title}
       footnote={tunnelFootnote(state)}

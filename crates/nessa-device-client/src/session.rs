@@ -455,8 +455,8 @@ struct Gate {
 }
 struct ProductDependencies {
     connector: Arc<dyn ProductConnector>,
-    /// Defaults to [`nessa_protocol::relay::RelayAddress::default_hosted`] on
-    /// [`NativeSession::open_with_clock`]; overridable via [`NativeSession::remember_relay`].
+    /// The relay `server.reach` last named; `None` until the host remembers
+    /// one with [`NativeSession::remember_relay`], so no relay is dialed.
     relay: Arc<Mutex<Option<nessa_protocol::relay::RelayAddress>>>,
     wake: Arc<dyn ProductWake>,
     limits: ProductLimits,
@@ -466,9 +466,7 @@ impl ProductDependencies {
         tunnel: Option<TunnelAddress>,
         secrets: Arc<dyn nessa_auth::application::pairing::ClientPendingStore>,
     ) -> Self {
-        let relay = Arc::new(Mutex::new(Some(
-            nessa_protocol::relay::RelayAddress::default_hosted(),
-        )));
+        let relay = Arc::new(Mutex::new(None));
         Self {
             connector: Arc::new(LocalProductConnector::reaching(
                 tunnel,
@@ -981,8 +979,11 @@ impl NativeSession {
         Self::open_with_clock(root, directory, address, tunnel, Arc::new(Monotonic::new()))
     }
 
-    /// Override or clear (when empty) the relay this session falls back on
-    /// when direct LAN does not connect (`DEFAULT_NATIVE_RELAY` by default).
+    /// Remember the relay the paired gateway's `server.reach` last named, or
+    /// forget it when `relay` is empty because the answer named none. Product
+    /// dials, retained reads, live follows and artifact fetches fall back on
+    /// it when the direct dial does not connect. A session opens with none,
+    /// so it dials no relay until the host remembers the gateway's.
     pub fn remember_relay(&self, relay: String) -> Result<(), SessionFailure> {
         let address = if relay.is_empty() {
             None

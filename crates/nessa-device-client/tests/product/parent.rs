@@ -1820,13 +1820,13 @@ impl nessa_auth::application::pairing::OwnerPhoneEnrollmentStore for FailedStore
 }
 
 #[test]
-fn open_defaults_to_the_hosted_relay_and_remember_relay_overrides_or_clears_it() {
+fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
     use nessa_auth::adapters::pairing::NativeTransport;
     use nessa_protocol::pairing::{
         wire::{decode_request, NativePairingRequest},
         EnrollmentChannel,
     };
-    use nessa_protocol::relay::{read_frame, write_frame, RelayFrame, DEFAULT_NATIVE_RELAY};
+    use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
 
     let root = fixtures::root(true);
     let session = NativeSession::open(
@@ -1846,7 +1846,7 @@ fn open_defaults_to_the_hosted_relay_and_remember_relay_overrides_or_clears_it()
             .unwrap()
             .clone()
             .map(|relay| relay.as_str().to_owned());
-        assert_eq!(configured.as_deref(), Some(DEFAULT_NATIVE_RELAY));
+        assert_eq!(configured, None);
     }
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

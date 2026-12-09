@@ -146,7 +146,8 @@ pub enum LinkingAuditPhase {
         applies: LinkingApply,
         written: bool,
         moved: Option<ListenMoved>,
-        tunnel: Option<TunnelReplaced>,
+        tunnel: Option<Box<TunnelReplaced>>,
+        relay_named: Option<nessa_protocol::relay::RelayAddress>,
     },
     /// Refused, and nothing was saved.
     Refused(LinkingError),

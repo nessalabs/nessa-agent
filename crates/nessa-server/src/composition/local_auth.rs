@@ -1057,7 +1057,8 @@ pub(super) async fn product_state(
                 .with_pairing(Arc::new(commands))
                 .with_peers(peers)
                 .with_shared_chats(shared_chats)
-                .with_tunnel_secrets(prepared.tunnel_secrets());
+                .with_tunnel_secrets(prepared.tunnel_secrets())
+                .with_served_relay(prepared.relay());
             #[cfg(unix)]
             let prepared = match tunnel {
                 Some(tunnel) => prepared.with_tunnel(tunnel),
