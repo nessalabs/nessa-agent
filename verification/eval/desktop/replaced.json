@@ -305,6 +305,86 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/covers.mjs",
+      "cases": [
+        {
+          "rule": "COVER-001",
+          "scenario": "covers-opaque-across-motion-and-fold",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/resize-observers.mjs",
+      "cases": [
+        {
+          "rule": "RESIZE-001",
+          "scenario": "fit-after-delivery-without-loop-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/attach.mjs",
+      "cases": [
+        {
+          "rule": "ATTACH-001",
+          "scenario": "pick-files-send-and-attachment-only-turn",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/publish.mjs",
+      "cases": [
+        {
+          "rule": "PUBLISH-001",
+          "scenario": "publish-replace-refuse-outside-and-delete-output",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/control.mjs",
+      "cases": [
+        {
+          "rule": "WINCTRL-001",
+          "scenario": "agent-window-control-and-audit",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/table.mjs",
+      "cases": [
+        {
+          "rule": "TABLE-001",
+          "scenario": "streaming-tables-code-math-and-scroll",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/swipe.mjs",
+      "cases": [
+        {
+          "rule": "SWIPE-001",
+          "scenario": "sideways-swipe-keeps-columns-and-scrolls-wide-blocks",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/trace.mjs",
+      "cases": [
+        {
+          "rule": "TRACE-001",
+          "scenario": "tool-trace-waterfall-live-and-settled",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

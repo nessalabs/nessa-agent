@@ -31,14 +31,14 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **COVER-001**: Switching Motion across Reduced, Full, Reduced, System, and Full keeps Settings opaque on every frame with no replayed entrances and restores the prior preference; folding and unfolding the sidebar under the Agents overview keeps covered regions hidden on every frame and Escape leaves the overview.
+- **COVER-001**: Switching Motion across Reduced, Full, Reduced, System, and Full keeps Settings opaque on every frame with no replayed entrances and restores the prior preference; opening and closing Settings (`⌘,`), and folding and unfolding the sidebar (`⌘B`) under the Agents overview, New channel flow, and Places view keep covered regions hidden on every frame.
   Required scenarios: covers-opaque-across-motion-and-fold
 
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/window-covers.ts` on a
   local world with the Chromium window. It replaces the stress step
-  `seeThrough`.
+  `seeThrough` and `verification/desktop/scripts/covers.mjs`.
 
 ## Verification
 

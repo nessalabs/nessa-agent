@@ -4,12 +4,14 @@ import type { RecordRow, RecordSourceFactory } from "../../src/api.ts"
 
 export const APPS_AUDIT = "audit.apps"
 export const SESSION_JOURNAL = "audit.sessions"
+export const WINDOW_CONTROL_AUDIT = "audit.window-control"
 
 export type AuditRecord = Readonly<Record<string, unknown>>
 
 const FOLDERS: Readonly<Record<string, string>> = {
   [APPS_AUDIT]: "apps",
   [SESSION_JOURNAL]: "sessions",
+  [WINDOW_CONTROL_AUDIT]: "window-control",
 }
 
 function kept(path: string): string | undefined {
@@ -35,7 +37,7 @@ function rows(namespace: string, record: string): readonly RecordRow<AuditRecord
 }
 
 export const auditRecords: RecordSourceFactory = (gateway) => ({
-  records: [APPS_AUDIT, SESSION_JOURNAL],
+  records: [APPS_AUDIT, SESSION_JOURNAL, WINDOW_CONTROL_AUDIT],
   async rows(record) {
     return Object.hasOwn(FOLDERS, record) ? rows(gateway.namespace, record) : []
   },

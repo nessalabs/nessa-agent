@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { closeSettings, settingsPanel } from "../../src/window-settings.ts"
+import { chatRow } from "../pages/rows.ts"
 import {
   LIGHTS_END,
   createChatInWindow,
@@ -157,7 +158,7 @@ export default story(
     )
     await page.keyboard.press("Escape")
 
-    await page.locator(`[data-session-id="${chatId}"]`).first().click()
+    await chatRow(page, chatId).first().click()
     await sendAndExpectReply(
       page,
       agent,
