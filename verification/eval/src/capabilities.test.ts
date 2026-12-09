@@ -46,6 +46,9 @@ function fakeEnv(
     onMetadata?: () => void
     browsers?: readonly string[]
     postgres?: string
+    isRoot?: boolean
+    realCliEnabled?: boolean
+    platform?: NodeJS.Platform
     tools?: Readonly<Record<string, string>>
   } = {},
 ): CapabilityEnv {
@@ -53,7 +56,7 @@ function fakeEnv(
   const has = (path: string) => Object.hasOwn(files, path)
   return {
     repoRoot: root,
-    platform: "linux",
+    platform: options.platform ?? "linux",
     gatewayBinary: (build = "stress") =>
       build === "eval"
         ? {
@@ -86,6 +89,8 @@ function fakeEnv(
         : { error: `the Playwright ${engine} browser is not installed` },
     webWindow: () => "/repo/target/eval/web",
     postgresUrl: () => options.postgres,
+    isRoot: () => options.isRoot === true,
+    realCliEnabled: () => options.realCliEnabled === true,
     tool: (name) => {
       const found = options.tools?.[name]
       return found === undefined ? { error: `${name} is not available` } : { found }
@@ -187,6 +192,71 @@ describe("capability registry", () => {
       assert.equal(present("people.window"), gateway)
       assert.equal(present("people.many"), gateway)
     }
+  })
+
+  test("world.cells follows world.local; world.sandbox.root requires linux, root, runner, and namespace tools; agent.realCli requires nightly flag and pinned harnesses", () => {
+    assert.equal(detect(fakeEnv({}, { gateway: true }))("world.cells"), true)
+    assert.equal(detect(fakeEnv({}, { gateway: false }))("world.cells"), false)
+
+    const rootTools = {
+      "sandbox-runner": "/repo/target/debug/nessa-sandbox-runner",
+      unshare: "/usr/bin/unshare",
+      ip: "/usr/sbin/ip",
+      nft: "/usr/sbin/nft",
+      setpriv: "/usr/bin/setpriv",
+    }
+    assert.equal(
+      detect(fakeEnv({}, { gateway: true, isRoot: false, tools: rootTools }))(
+        "world.sandbox.root",
+      ),
+      false,
+    )
+    assert.equal(
+      detect(
+        fakeEnv(
+          {},
+          { gateway: true, isRoot: true, platform: "darwin", tools: rootTools },
+        ),
+      )("world.sandbox.root"),
+      false,
+    )
+    assert.equal(
+      detect(
+        fakeEnv(
+          {},
+          { gateway: true, isRoot: true, tools: { unshare: "/usr/bin/unshare" } },
+        ),
+      )("world.sandbox.root"),
+      false,
+    )
+    assert.equal(
+      detect(fakeEnv({}, { gateway: true, isRoot: true, tools: rootTools }))(
+        "world.sandbox.root",
+      ),
+      true,
+    )
+
+    const harnessFiles = {
+      "/repo/crates/nessa-sdk/harnesses/claude-acp/node_modules/.bin/claude-agent-acp":
+        "",
+      "/repo/crates/nessa-sdk/harnesses/codex-acp/node_modules/.bin/codex-acp": "",
+    }
+    assert.equal(
+      detect(fakeEnv(harnessFiles, { gateway: true, realCliEnabled: false }))(
+        "agent.realCli",
+      ),
+      false,
+    )
+    assert.equal(
+      detect(fakeEnv({}, { gateway: true, realCliEnabled: true }))("agent.realCli"),
+      false,
+    )
+    assert.equal(
+      detect(fakeEnv(harnessFiles, { gateway: true, realCliEnabled: true }))(
+        "agent.realCli",
+      ),
+      true,
+    )
   })
 
   test("agent capabilities need the mock-agents manifest and the world's agent handles", () => {

@@ -1,6 +1,13 @@
 export * from "./api.ts"
 export { chaos } from "./chaos.ts"
-export { clock, mock, person } from "./fixtures.ts"
+export { clock, mock, person, realCli } from "./fixtures.ts"
+export {
+  CELL_TENANCY_RECORD,
+  cellHostOf,
+  cellOriginOf,
+  type CellGatewayOptions,
+  type CellTenancyRow,
+} from "./cells.ts"
 export { gateway } from "./gateway.ts"
 export {
   HOSTED_DIRECTORY_RECORD,
@@ -10,6 +17,11 @@ export {
   type HostedIdentityRow,
 } from "./hosted.ts"
 export { LEASE_RECORD, TERM_ENDED_EXIT, type Lease } from "./pair.ts"
+export {
+  SANDBOX_RUNNERS_RECORD,
+  type SandboxGatewayOptions,
+  type SandboxRunnerRow,
+} from "./sandbox.ts"
 export { controlCaught, modelRun, replay } from "./model-run.ts"
 export { story } from "./story.ts"
 export { waitFor } from "./wait.ts"

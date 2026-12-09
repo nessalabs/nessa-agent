@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { AGENT_HANDLES } from "./agents.ts"
+import { AGENT_HANDLES, REAL_CLI_BINARIES } from "./agents.ts"
 import type { Build, Capability, Phase, WindowEngine } from "./api.ts"
 import {
   EVAL_BUILD_COMMAND,
@@ -19,6 +19,7 @@ import {
   type LegacyKind,
 } from "./layout.ts"
 import { systemProcesses, type ProcessPort } from "./process.ts"
+import { sandboxRunnerExecutable } from "./sandbox.ts"
 
 export const evalRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 export const repoRoot = resolve(evalRoot, "../..")
@@ -26,6 +27,16 @@ export const repoRoot = resolve(evalRoot, "../..")
 export type GatewayBinary = { readonly path: string; readonly found: boolean }
 
 export type Lookup = { readonly found: string } | { readonly error: string }
+
+export type CapabilityTool =
+  | "openssl"
+  | "psql"
+  | "fake-kms"
+  | "sandbox-runner"
+  | "unshare"
+  | "ip"
+  | "nft"
+  | "setpriv"
 
 export type CapabilityEnv = {
   readonly repoRoot: string
@@ -39,7 +50,9 @@ export type CapabilityEnv = {
   browserExecutable(engine: WindowEngine): Lookup
   webWindow(): string
   postgresUrl(): string | undefined
-  tool(name: "openssl" | "psql" | "fake-kms"): Lookup
+  isRoot(): boolean
+  realCliEnabled(): boolean
+  tool(name: CapabilityTool): Lookup
 }
 
 export type EvalFeature = "sim-clock" | "slow-store" | "flags"
@@ -158,6 +171,8 @@ export function systemCapabilityEnv(): CapabilityEnv {
     browserExecutable: systemBrowserExecutable,
     webWindow: () => webWindowDirectory(process.env, repoRoot),
     postgresUrl: () => postgresUrl(process.env),
+    isRoot: () => process.getuid?.() === 0,
+    realCliEnabled: () => process.env.NESSA_EVAL_REAL_CLI === "1",
     tool: (name) => {
       if (name === "fake-kms") {
         const path = fakeKmsExecutable(process.env, repoRoot)
@@ -165,6 +180,14 @@ export function systemCapabilityEnv(): CapabilityEnv {
           ? { found: path }
           : {
               error: `no fake KMS at ${path} (cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms)`,
+            }
+      }
+      if (name === "sandbox-runner") {
+        const path = sandboxRunnerExecutable(undefined, process.env, repoRoot)
+        return existsSync(path)
+          ? { found: path }
+          : {
+              error: `no sandbox runner at ${path} (cargo build -p nessa-sandbox-runner, or set NESSA_SANDBOX_RUNNER)`,
             }
       }
       return commandOnPath(processes, process.env, name)
@@ -468,6 +491,41 @@ function deploymentTools(env: CapabilityEnv): string | undefined {
   return undefined
 }
 
+const SANDBOX_ROOT_TOOLS: readonly CapabilityTool[] = [
+  "sandbox-runner",
+  "unshare",
+  "ip",
+  "nft",
+  "setpriv",
+]
+
+function sandboxRootWorld(env: CapabilityEnv): string | undefined {
+  const local = localWorld(env)
+  if (local !== undefined) return local
+  if (env.platform !== "linux")
+    return `root sandboxes with network namespaces run on Linux, not ${env.platform}`
+  if (!env.isRoot()) return "root sandboxes with network namespaces require root (uid 0)"
+  for (const tool of SANDBOX_ROOT_TOOLS) {
+    const found = env.tool(tool)
+    if ("error" in found) return found.error
+  }
+  return undefined
+}
+
+function realCliAgents(env: CapabilityEnv): string | undefined {
+  const local = localWorld(env)
+  if (local !== undefined) return local
+  if (!env.realCliEnabled())
+    return "agent.realCli runs nightly only (set NESSA_EVAL_REAL_CLI=1)"
+  for (const relative of Object.values(REAL_CLI_BINARIES)) {
+    if (relative === undefined) continue
+    const path = join(env.repoRoot, relative)
+    if (!env.exists(path))
+      return `pinned agent CLI missing at ${path} (install harnesses under crates/nessa-sdk/harnesses/)`
+  }
+  return undefined
+}
+
 export const windowAbsence = (engine: WindowEngine) => (env: CapabilityEnv) => {
   const world = localWorld(env)
   if (world !== undefined) return world
@@ -531,11 +589,11 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     absence: deploymentWorld,
   },
   "world.hosted": { phase: "E4", means: "the hosted gateway", absence: localWorld },
-  "world.cells": { phase: "E4", means: "cells", absence: notShipped },
+  "world.cells": { phase: "E4", means: "cells", absence: localWorld },
   "world.sandbox.root": {
     phase: "E4",
     means: "root sandboxes with network namespaces",
-    absence: notShipped,
+    absence: sandboxRootWorld,
   },
   "people.many": {
     phase: "E4",
@@ -601,7 +659,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "agent.realCli": {
     phase: "E4",
     means: "the real pinned CLIs (nightly)",
-    absence: notShipped,
+    absence: realCliAgents,
   },
   "provider.fake": {
     phase: "E2a",
