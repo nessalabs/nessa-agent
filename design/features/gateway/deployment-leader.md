@@ -47,10 +47,11 @@ Source: [Leader relay](../../../docs/state/services/gateway/leader-relay.md):
   it was asked again, told it was cut off while it was working (the dead
   leader had already handed it over), and that the turn completes marked
   retried.
-- Saves are in flight when a leader dies: each chat streams a mock turn of
-  160 text parts 25 ms apart, more than one 64-event commit over about 4 s,
-  and the kill lands once the last chat's agent was handed its prompt. After
-  the takeover every chat ends completed, and the last one is marked retried.
+- Saves are in flight when a leader dies: each chat streams 160 text parts
+  25 ms apart, which the gateway saves every 100 ms, so saves are in flight
+  for about 4 s, and the kill lands once the last chat's agent was handed its
+  prompt. After the takeover every chat ends completed, and the last one is
+  marked retried.
 - A chat is readable on the next leader once it holds the lease; the check
   waits under the area's deadline, with no bound of its own.
 - A late write is owed: the frozen leader was running a turn when it froze.

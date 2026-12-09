@@ -503,7 +503,11 @@ export async function startWorld(
         const guard = await prepared?.pausing?.(target)
         if (guard !== undefined) pauseGuards.set(target, guard)
       } catch (error) {
-        supervisor.resume(target)
+        try {
+          supervisor.resume(target)
+        } catch {
+          throw error
+        }
         throw error
       }
     },
