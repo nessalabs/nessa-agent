@@ -780,6 +780,7 @@ describe("Web tunnel", () => {
     ok: true as const,
     value: { kind: "on" as const, enrollments: [], devices: [] },
   })
+  const tunnelMore = () => host.querySelector<HTMLButtonElement>("[data-tunnel-more]")
   const tunnelSwitch = () =>
     host.querySelector<HTMLButtonElement>("[data-tunnel] [role='switch']")
 
@@ -791,6 +792,28 @@ describe("Web tunnel", () => {
       </LinkedDevicesProvider>,
     )
     expect(host.querySelector("[data-tunnel]")).toBeNull()
+    expect(tunnelMore()).toBeNull()
+  })
+
+  it("folds an off tunnel under More options and shows an active tunnel automatically", async () => {
+    const active = gateway(linkedOn, async () => ({
+      ok: true,
+      value: {
+        ...tunnelOff,
+        enabled: true,
+        status: "ready",
+        address: "https://already-on.trycloudflare.com",
+      },
+    }))
+    await mount(
+      <LinkedDevicesProvider gateway={active}>
+        <LinkedDevicesTab />
+      </LinkedDevicesProvider>,
+    )
+    expect(tunnelMore()).toBeNull()
+    expect(host.querySelector("[data-tunnel-address]")?.textContent).toBe(
+      "https://already-on.trycloudflare.com",
+    )
   })
 
   it("turns a quick tunnel on with one change and shows its address once ready", async () => {
@@ -801,10 +824,13 @@ describe("Web tunnel", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
+    expect(host.querySelector("[data-tunnel]")).toBeNull()
+    expect(tunnelMore()?.textContent).toBe("More options…")
+    await act(async () => tunnelMore()?.click())
     expect(host.querySelector("[data-tunnel]")?.getAttribute("data-tunnel-status")).toBe(
       "off",
     )
-    expect(host.textContent).toContain("only on the same network")
+    expect(host.textContent).toContain("Nessa relay")
     expect(host.textContent).toContain("changes whenever cloudflared has to start again")
     expect(host.querySelector("[data-tunnel-field]")).toBeNull()
     await act(async () => tunnelSwitch()?.click())
@@ -841,6 +867,7 @@ describe("Web tunnel", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
+    await act(async () => tunnelMore()?.click())
     const field = (name: string) =>
       host.querySelector<HTMLInputElement>(`[data-tunnel-field='${name}']`)
     expect(field("hostname")?.value).toBe("https://n.example")

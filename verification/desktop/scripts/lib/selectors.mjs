@@ -364,6 +364,7 @@ export const css = {
   linked: "[data-linked]", // the tab; its value: pending | checking | off | on | refused | unreachable
   linkingSwitch: "[data-linking-switch] [role='switch']", // the Native linking switch
   tunnel: "[data-tunnel]", // the Web tunnel group: data-tunnel-enabled, data-tunnel-status
+  tunnelMore: "[data-tunnel-more]",
   tunnelSwitch: "[data-tunnel] [role='switch']",
   tunnelAddress: "[data-tunnel-address]", // the ready tunnel's public address
   linkedOn: '[data-linked="on"]',

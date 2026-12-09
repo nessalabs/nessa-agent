@@ -9,10 +9,15 @@
  * session. `/browser/check` is answered here, and so is the product socket:
  * no gateway binary. Rows L1–L3, L5, L7, L11, L15, L17, L18, L20 and L23.
  */
+import { createRequire } from "node:module"
 import { openPage, need, withEngines } from "./lib/browser.mjs"
 import { attempt } from "./lib/cli.mjs"
 import { main } from "./lib/run.mjs"
 import { css, keys, names, selectorFor } from "./lib/selectors.mjs"
+
+const agentsDescribed = createRequire(import.meta.url)(
+  "../../../protocol/defaults/agents-described.json",
+)
 
 const wireCodes = [
   "pairing_not_configured",
@@ -66,6 +71,14 @@ const sessionReady = {
     "credential.revoke",
     "channel.list",
     "mcpServers.list",
+    "terminal.list",
+    "agents.describe",
+    "agents.list",
+    "voice.status",
+    "share.received",
+    "share.candidates",
+    "org.linkStatus",
+    "budget.list",
     "pairing.pending",
     "pairing.create",
     "pairing.cancel",
@@ -130,6 +143,14 @@ function scriptedGateway(scenario) {
     "server.health",
     "channel.list",
     "mcpServers.list",
+    "terminal.list",
+    "agents.describe",
+    "agents.list",
+    "voice.status",
+    "share.received",
+    "share.candidates",
+    "org.linkStatus",
+    "budget.list",
     "workspace.publish",
     "conversation.subscribeList",
     "conversation.unsubscribe",
@@ -145,7 +166,6 @@ function scriptedGateway(scenario) {
     "pairing.setLinking",
     "pairing.setTunnel",
     "pairing.tunnel",
-    "workspace.publish",
   ])
 
   function reply(method, params, publish) {
@@ -178,6 +198,49 @@ function scriptedGateway(scenario) {
         ok: true,
         payload: { complete: true, revision: "linked-devices-fixture", servers: [] },
       }
+    if (method === "terminal.list") return { ok: true, payload: { terminals: [] } }
+    if (method === "agents.describe") return { ok: true, payload: agentsDescribed }
+    if (method === "agents.list")
+      return {
+        ok: true,
+        payload: {
+          defaultAgent: "claude",
+          nativeHooks: { claude: "off", codex: "off" },
+          launchSources: [],
+          agents: [
+            {
+              agent: "claude",
+              launchSource: "default",
+              defaultModel: "claude-sonnet-5",
+              models: [
+                {
+                  modelId: "claude-sonnet-5",
+                  displayName: "Claude Sonnet 5",
+                  maxContextWindowTokens: 200000,
+                  reasoning: true,
+                  imageInput: true,
+                  approvalModes: [
+                    {
+                      id: "ask",
+                      name: "Provider asks",
+                      description: "The provider requests approval where required.",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      }
+    if (method === "voice.status")
+      return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
+    if (method === "share.received")
+      return { ok: true, payload: { shares: [], serverNowMs: Date.now() } }
+    if (method === "share.candidates")
+      return { ok: true, payload: { people: [], teams: [], complete: true } }
+    if (method === "org.linkStatus") return { ok: true, payload: {} }
+    if (method === "budget.list")
+      return { ok: true, payload: { revision: 0, limits: [] } }
     if (method === "credential.list")
       return { ok: true, payload: { credentials: devices } }
     if (method === "credential.revoke") {
@@ -333,7 +396,14 @@ function scriptedGateway(scenario) {
         (frame.method === "pairing.setLinking" || frame.method === "pairing.setTunnel") &&
         result.ok
       )
-        setTimeout(() => void socket.close(), 100)
+        setTimeout(
+          () =>
+            void socket.close({
+              code: 1012,
+              reason: JSON.stringify({ code: "gateway_restarting", retryable: true }),
+            }),
+          100,
+        )
       if (frame.method === "conversation.subscribeList" && result.ok) {
         seq += 1
         socket.send(
@@ -586,6 +656,12 @@ await main(meta, async ({ options, rep, url }) => {
     })
 
     await gatewayStep("tunnel", { mode: "on" }, async (page) => {
+      const folded = [
+        (await page.locator(css.tunnel).count()) === 0
+          ? null
+          : "an off tunnel was shown before clicking More options",
+      ]
+      await page.locator(css.tunnelMore).click()
       // Linking and the tunnel are read independently. Wait for this read before
       // checking its off-state sentence rather than sampling the loading state.
       await page.waitForFunction(
@@ -596,7 +672,8 @@ await main(meta, async ({ options, rep, url }) => {
       const text = await panelText(page)
       const toggle = page.locator(css.tunnelSwitch)
       const before = [
-        text.includes("only on the same network") ? null : "the tunnel did not read off",
+        ...folded,
+        text.includes("Nessa relay") ? null : "the tunnel did not read off",
         text.includes("changes whenever cloudflared")
           ? null
           : "the quick address was not said to change",
@@ -741,8 +818,8 @@ await main(meta, async ({ options, rep, url }) => {
             await polling
             if (!(await cancel.isEnabled()))
               throw new Error("quiet polling disabled Cancel during its pointer gesture")
-            if ((await page.locator(css.linked).getAttribute("aria-busy")) !== "true")
-              throw new Error("the quiet read was not pending during the gesture")
+            if ((await page.locator(css.linked).getAttribute("aria-busy")) === "true")
+              throw new Error("quiet polling marked the tab busy during the gesture")
             const reconciling = gate.holdNextRead()
             await page.mouse.up()
             await reconciling
@@ -868,8 +945,8 @@ await main(meta, async ({ options, rep, url }) => {
       {
         mode: "on",
         devices: [
-          credential("owner-credential", ["conversation.read", "credential.manage"]),
           credential("device-1", ["conversation.read"]),
+          credential("owner-credential", ["conversation.read", "credential.manage"]),
         ],
       },
       async (page) => {

@@ -196,9 +196,16 @@ export function collectRows({ scope = null, kept = false } = {}) {
   return rows.flatMap((row) => {
     const index = Number(row.dataset.coherenceRow)
     const width = row.getBoundingClientRect().width
-    const controls = [...row.querySelectorAll(CONTROL)].filter(
-      (control) => own(row, control) && shown(control, row),
-    )
+    const controls = [
+      ...new Set(
+        [...row.querySelectorAll(CONTROL)]
+          .filter((control) => own(row, control) && shown(control, row))
+          .map((control) => {
+            const segmented = control.closest('[data-slot="segmented-control"]')
+            return segmented && own(row, segmented) ? segmented : control
+          }),
+      ),
+    ]
     const main = (control) => control.getBoundingClientRect().width >= width * 0.5
     const actions = controls.filter((control) => !main(control) && !disclosure(control))
     const skipped = (node) =>

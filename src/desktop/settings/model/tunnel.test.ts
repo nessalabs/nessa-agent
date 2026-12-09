@@ -58,7 +58,7 @@ describe("web tunnel", () => {
     expect(tunnelDetail(initialTunnelState())).toContain("Checking")
     const state = connectedWith(off)
     expect(state.read).toEqual(off)
-    expect(tunnelDetail(state)).toContain("same network")
+    expect(tunnelDetail(state)).toContain("Nessa relay")
     expect(canToggle(state)).toBe(true)
     expect(tunnelFootnote(state)).toContain("changes whenever cloudflared")
   })

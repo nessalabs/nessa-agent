@@ -124,8 +124,9 @@ export function initialTunnelState(): TunnelState {
 
 export const tunnelSentences = {
   title: "Web tunnel",
+  moreOptions: "More options…",
   checking: "Checking the tunnel.",
-  off: "Your phone reaches this gateway only on the same network.",
+  off: "Off. Paired devices already connect through the Nessa relay; turn on to also expose a Cloudflare web tunnel.",
   savedOn: "The tunnel is on and starts with the gateway.",
   starting: "Starting the tunnel.",
   ready: "Your paired phone reaches this gateway from anywhere.",

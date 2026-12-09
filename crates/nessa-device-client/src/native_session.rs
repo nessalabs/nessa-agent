@@ -1117,9 +1117,8 @@ impl NativeDeviceSession {
             })
             .map_err(Into::into)
     }
-    /// The relay this phone already uses to look the gateway up by its key.
-    /// A later product dial whose saved tunnel address fails asks the relay
-    /// for the address the gateway has published.
+    /// Override or clear (when empty) the relay this session falls back on
+    /// when direct LAN does not connect (`DEFAULT_NATIVE_RELAY` by default).
     pub fn remember_relay(&self, relay: String) -> Result<(), NativeCallError> {
         self.value.remember_relay(relay).map_err(Into::into)
     }

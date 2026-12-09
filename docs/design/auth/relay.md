@@ -225,8 +225,8 @@ Every paired reader gets the same order: **direct, then relay**.
 
 | Side | Setting | Where the dial lives |
 | --- | --- | --- |
-| Gateway | `native.relay: "host:port"` in `config.json`. While set, the gateway keeps its serve connection, redialing with a bounded backoff | `device_pairing` listener: see below |
-| Phone and peer-gateway reader | The record of the gateway carries an optional relay beside its address; `peer.enroll` takes it, and `peer.relay` sets or clears it on a peer already kept | `nessa-client-core`'s retained reader: its connector carries the optional relay |
+| Gateway | `native.relay: "host:port"` in `config.json` (written as `relay.nessalabs.ai:443` when Native Linking is turned on with no `"relay"` key; `"relay": null` opts out). While set, the gateway keeps its serve connection, redialing with a bounded backoff | `device_pairing` listener: see below |
+| Phone and peer-gateway reader | `NativeSession::open` defaults its relay slot to `relay.nessalabs.ai:443` (`remember_relay` overrides or clears it), and passes it to retained reads, live subscriptions, artifact fetches and product sessions (`Connect{K}` when no Cloudflare web tunnel is published); a peer gateway's record carries an optional relay beside its address (`peer.enroll` takes it, and `peer.relay` sets or clears it) | `nessa-client-core`'s retained reader and `LocalProductConnector` |
 | ~~Paired environment~~ | Retired with the environment role (ADR 1417, #1421): no machine dials in to serve leases. | — |
 
 **On the gateway, the relay is a second source inside the one listening

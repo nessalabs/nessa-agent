@@ -455,7 +455,8 @@ struct Gate {
 }
 struct ProductDependencies {
     connector: Arc<dyn ProductConnector>,
-    /// Named after open, when the phone knows the gateway's relay.
+    /// Defaults to [`nessa_protocol::relay::RelayAddress::default_hosted`] on
+    /// [`NativeSession::open_with_clock`]; overridable via [`NativeSession::remember_relay`].
     relay: Arc<Mutex<Option<nessa_protocol::relay::RelayAddress>>>,
     wake: Arc<dyn ProductWake>,
     limits: ProductLimits,
@@ -465,7 +466,9 @@ impl ProductDependencies {
         tunnel: Option<TunnelAddress>,
         secrets: Arc<dyn nessa_auth::application::pairing::ClientPendingStore>,
     ) -> Self {
-        let relay = Arc::new(Mutex::new(None));
+        let relay = Arc::new(Mutex::new(Some(
+            nessa_protocol::relay::RelayAddress::default_hosted(),
+        )));
         Self {
             connector: Arc::new(LocalProductConnector::reaching(
                 tunnel,
@@ -739,10 +742,18 @@ impl Driver {
                 return outcome;
             }
         };
+        let relay = self
+            .product
+            .relay
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
         let mut withdrawn = Vec::new();
         let result = self.cache().and_then(|cache| {
             cache.read(
-                selected.reader.access(selected.address, "nessa-ios"),
+                selected
+                    .reader
+                    .access_with_relay(selected.address, relay.as_ref(), "nessa-ios"),
                 stop,
                 Duration::from_secs(5),
                 128,
@@ -787,6 +798,12 @@ impl Driver {
                 return outcome;
             }
         };
+        let relay = self
+            .product
+            .relay
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
         let cache = match self.cache() {
             Ok(cache) => cache,
             Err(failure) => {
@@ -795,7 +812,9 @@ impl Driver {
             }
         };
         let (followed, authority) = match cache.subscribe(
-            selected.reader.access(selected.address, "nessa-ios"),
+            selected
+                .reader
+                .access_with_relay(selected.address, relay.as_ref(), "nessa-ios"),
             conversation,
             after,
             stop,
@@ -962,16 +981,21 @@ impl NativeSession {
         Self::open_with_clock(root, directory, address, tunnel, Arc::new(Monotonic::new()))
     }
 
-    /// Remember the relay a paired phone already uses to look this gateway up.
-    /// When a later product dial's saved tunnel address does not connect, the
-    /// dial asks the relay for the address the gateway has published.
+    /// Override or clear (when empty) the relay this session falls back on
+    /// when direct LAN does not connect (`DEFAULT_NATIVE_RELAY` by default).
     pub fn remember_relay(&self, relay: String) -> Result<(), SessionFailure> {
-        let address = nessa_protocol::relay::RelayAddress::try_from(relay)
-            .map_err(|_| SessionFailure::Runtime(std::io::ErrorKind::InvalidInput))?;
+        let address = if relay.is_empty() {
+            None
+        } else {
+            Some(
+                nessa_protocol::relay::RelayAddress::try_from(relay)
+                    .map_err(|_| SessionFailure::Runtime(std::io::ErrorKind::InvalidInput))?,
+            )
+        };
         let mut operation = self.enter(None)?;
         let slot = operation.driver().product.relay.clone();
         drop(operation);
-        *slot.lock().unwrap_or_else(|error| error.into_inner()) = Some(address);
+        *slot.lock().unwrap_or_else(|error| error.into_inner()) = address;
         Ok(())
     }
     /// Compose a private session over its host's monotonic elapsed-time clock.
@@ -1539,13 +1563,21 @@ impl NativeSession {
         if selected.reader.receiver() != stamp.receiver() {
             return Err(SessionFailure::Fenced(PhoneFence::Replaced));
         }
+        let relay = driver
+            .product
+            .relay
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
         let pause = Arc::clone(&driver.pause);
         let artifacts = Arc::clone(&driver.artifacts);
         let fetched = match driver
             .cache()
             .map_err(SessionFailure::Cache)?
             .fetch_artifact(
-                selected.reader.access(selected.address, "nessa-ios"),
+                selected
+                    .reader
+                    .access_with_relay(selected.address, relay.as_ref(), "nessa-ios"),
                 &stop,
                 Duration::from_secs(5),
                 request,

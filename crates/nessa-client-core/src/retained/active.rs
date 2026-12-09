@@ -5,7 +5,10 @@ use nessa_auth::{
     adapters::pairing::NativeIdentity,
     application::pairing::{ClientPendingStore, DeviceCredential, PrivateStateError},
 };
-use nessa_protocol::pairing::wire::{NativePairingStatus, NativeWireError};
+use nessa_protocol::{
+    pairing::wire::{NativePairingStatus, NativeWireError},
+    relay::RelayAddress,
+};
 use std::net::SocketAddr;
 
 /// Owned device key binding selected from one fresh pinned status and its
@@ -83,10 +86,20 @@ impl RetainedDeviceReader {
     }
     /// Select the existing owner catalogue using the retained exact binding.
     pub fn access<'a>(&'a self, address: SocketAddr, client_id: &'a str) -> ReaderAccess<'a> {
+        self.access_with_relay(address, None, client_id)
+    }
+    /// Select the existing owner catalogue using the retained exact binding,
+    /// falling back on `relay` when the direct dial does not connect.
+    pub fn access_with_relay<'a>(
+        &'a self,
+        address: SocketAddr,
+        relay: Option<&'a RelayAddress>,
+        client_id: &'a str,
+    ) -> ReaderAccess<'a> {
         ReaderAccess {
             role: ReaderRole::DeviceOwner,
             address,
-            relay: None,
+            relay,
             identity: &self.identity,
             pin: self.pin,
             credential: &self.credential,

@@ -8,7 +8,7 @@
  * person made in Cloudflare and its token; the token field is never filled
  * from the gateway, which keeps it and only says whether one is saved.
  */
-import { useEffect, useId, useReducer, useRef } from "react"
+import { useEffect, useId, useReducer, useRef, useState } from "react"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -16,6 +16,7 @@ import {
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
+import { RowAction } from "./settings-controls"
 import {
   canApply,
   canChange,
@@ -88,12 +89,26 @@ const modes: readonly { id: TunnelMode; label: string }[] = [
 
 export function TunnelGroup({ gateway }: { gateway: LinkedDevicesGateway }) {
   const [state, dispatch] = useReducer(tunnelReducer, undefined, initialTunnelState)
+  const [expanded, setExpanded] = useState(false)
   useEffect(() => gateway.follow(dispatch), [gateway])
   useRequests(gateway, state, dispatch)
   usePoll(gateway, state, dispatch)
   useSwitchWait(gateway, state, dispatch)
   const ids = { hostname: useId(), token: useId() }
   const read = state.read
+  const shown =
+    expanded ||
+    read?.enabled === true ||
+    state.switching !== null ||
+    state.notice !== null
+  if (!shown)
+    return (
+      <div className="settings-advanced">
+        <RowAction onClick={() => setExpanded(true)} data-tunnel-more="">
+          {tunnelSentences.moreOptions}
+        </RowAction>
+      </div>
+    )
   const editable = canChange(state)
   const named = state.draft.mode === "named"
   return (
