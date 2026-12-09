@@ -106,34 +106,6 @@
     "replacement": "fixture page in eval/turns"
   },
   {
-    "path": "verification/desktop/fixtures/style-writer/index.html",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/fixtures/style-writer/main.tsx",
-    "kind": "fixture",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "fixture page in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/approval-deadline.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/command-order.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/lib/approval-deadline-state.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
@@ -177,21 +149,7 @@
     "note": "split out of its parent file: stress helpers only turns files use"
   },
   {
-    "path": "verification/desktop/scripts/mode-publication.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/provider-sign-in.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/question-pages.mjs",
     "kind": "check",
     "area": "turns",
     "phase": "A1",
@@ -252,13 +210,6 @@
     "area": "turns",
     "phase": "A1",
     "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/style-writer.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (channel style writer)"
   },
   {
     "path": "verification/desktop/scripts/usage-limit.mjs",

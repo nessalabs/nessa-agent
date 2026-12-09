@@ -175,7 +175,6 @@ verification/
       clock-snapshots/      public ClockProvider/useNow with injected time crossing a bucket between React reads
     scripts/
       settings-action-owners.mjs pending settings admission, rereads and source retirement
-      style-writer.mjs      the style writer types like the composer; a long style scrolls
       page-load-regression/ synthetic host diagnostic reproduction; see its README (#916)
       provider-sign-in.mjs compact login recovery geometry, keyboard launch and replacement
       attachments-races.mjs pending image admission and concurrent URL-drop refusals
@@ -196,7 +195,6 @@ verification/
       gateway-states.mjs    the desktop app's window when it cannot read the gateway: says why, never the sample
       conversation-unread.mjs a listed conversation the window could not read: the transcript and the Agents peek say what (#433)
       gateway-window.mjs    the desktop app's window over a real gateway (#419, #574): its handshake, a conversation, a live turn, and the test server's MCP App inline (starts its own gateway and dev server; needs the agent, `--agent claude|codex`, signed in, or `--scripted` for the text-reply scenario and none; the app step needs the dev server)
-      command-order.mjs     an agent's command drawn in order, bidi controls visible (#553): the card, the overview row, and the peek
       scripted-scenarios.mjs  a scenario through the gateway and the window (#510): permission, a mid-turn failure, cancel (signed out; `--mode prod` previews a production build)
       resize-observers.mjs  native ErrorEvent and pageerror checks on initial pane fitting and viewport changes, Chromium and WebKit
       scripted-e2e.mjs      one signed-out command: native resize and gateway-backed checks in Chromium and WebKit, one verdict line (`pnpm test:e2e:scripted`)
@@ -209,7 +207,6 @@ verification/
       message-sync.mjs      active DOM delivery, stalled list/read independence and idle cost
       app-review.mjs        an MCP App's review: read while the app's call waits, drawn and answered, the card and the overview row naming the app (dev server)
       lib/mode-content.mjs  compares semantic view content independently of approval mode, revision and observation clock; bare-Node tests preserve all remaining fields (#827)
-      approval-deadline.mjs an armed review's countdown on the approval card, then the automatic notice at expiry (dev server)
       clock-snapshots.mjs   a public clock hook across a published tick and last-subscriber cleanup (dev server)
       mcp-apps.mjs          MCP Apps: each place, tools/call allowed and refused, CSP, isolation, escapes, forgery, departures and departures-back, the test server's chart app going live (dev server: the sandbox proxy starts in configureServer, so a preview cannot mount the fixture and run-all --mode prod leaves the check out; departures, departures-back and chart import the host's own builder), teardown, moving-frame action settlement
       mcp-apps-gateway.mjs  MCP Apps over a real gateway (#384): the test MCP server's app, its reviews, refusals and release; with `--scripted`, also an app's message and context update, and no model key (starts its own gateway and dev server; needs the agent, `--agent claude|codex`, signed in, or `--scripted` for none)

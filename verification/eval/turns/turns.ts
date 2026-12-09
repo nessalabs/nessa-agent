@@ -101,6 +101,22 @@ export function setAgentIdleSeconds(namespace: string, seconds: number): void {
   )
 }
 
+export function setReviewWaitSeconds(namespace: string, seconds: number): void {
+  const configPath = join(namespace, "config.json")
+  const existing = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>
+  const agents =
+    typeof existing.agents === "object" && existing.agents !== null
+      ? (existing.agents as Record<string, unknown>)
+      : {}
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      ...existing,
+      agents: { ...agents, reviewWaitSeconds: seconds },
+    }),
+  )
+}
+
 export function agentControlDir(namespace: string, agent: string): string {
   const configPath = join(namespace, "config.json")
   const existing = JSON.parse(readFileSync(configPath, "utf8")) as {

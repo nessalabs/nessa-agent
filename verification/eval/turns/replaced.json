@@ -555,6 +555,86 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/mode-publication.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-001",
+          "scenario": "mode-published-without-output",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/command-order.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-008",
+          "scenario": "command-order-and-bidi-safe",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/style-writer.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-009",
+          "scenario": "style-writer-typography-and-scroll",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/style-writer/index.html",
+      "cases": [
+        {
+          "rule": "AGENTSEL-009",
+          "scenario": "style-writer-typography-and-scroll",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/style-writer/main.tsx",
+      "cases": [
+        {
+          "rule": "AGENTSEL-009",
+          "scenario": "style-writer-typography-and-scroll",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/question-pages.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-006",
+          "scenario": "multi-page-question-in-decisions",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/turn-outcomes.mjs",
+      "cases": [
+        {
+          "rule": "TURN-002",
+          "scenario": "turn-outcomes-shown-without-not-sent",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/approval-deadline.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-003",
+          "scenario": "review-deadline-auto-settles",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }

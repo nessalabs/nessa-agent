@@ -152,7 +152,6 @@ export const DEV_SERVER_ONLY = "not run: dev server only"
 export const devServerOnlyChecks = [
   "shared-work",
   "panel-list-follow",
-  "mode-publication",
   "local-tab-lifetimes",
   "lease-details",
   "app-review",
@@ -161,11 +160,9 @@ export const devServerOnlyChecks = [
   "transcript-notes",
   "transcript-unreadable",
   "user-attachments",
-  "turn-outcomes",
   "clock-snapshots",
   // The sandbox proxy is provided by the dev server, not vite preview.
   "mcp-apps",
-  "approval-deadline",
   // Source fixtures: the production build carries only index.html and desktop.html.
   "send-failure",
   "refused-messages",
