@@ -222,17 +222,14 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         owned={owned.get(team.id) ?? []}
         startRenaming={open.made}
         profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
-        {...(keysForbidden
-          ? {}
-          : {
-              modelKeys: (
-                <ModelKeysSection
-                  keys={modelKeys}
-                  refusalCode={keyRefusalCode}
-                  onChange={changeKey}
-                />
-              ),
-            })}
+        modelKeys={
+          <ModelKeysSection
+            keys={modelKeys}
+            forbidden={keysForbidden}
+            refusalCode={keyRefusalCode}
+            onChange={changeKey}
+          />
+        }
         {...(invites ? { inviteAction: invites.action, invites: invites.section } : {})}
         {...(limitsShown
           ? {

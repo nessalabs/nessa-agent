@@ -33,10 +33,12 @@ const holderWords: Readonly<Record<KeyHolder, string>> = {
 
 export function ModelKeysSection({
   keys,
+  forbidden,
   refusalCode,
   onChange,
 }: {
   keys: Shown<ModelKeys>
+  forbidden: boolean
   refusalCode: (error: unknown) => string | undefined
   onChange: (change: KeyChange) => Promise<void>
 }) {
@@ -53,7 +55,8 @@ export function ModelKeysSection({
     )
   }, [state, onChange, refusalCode])
 
-  const read = keys.kind === "read" ? keys.value : undefined
+  const read = keys.kind === "read" && !keys.stale ? keys.value : undefined
+  const stale = keys.kind === "read" ? keys.stale : undefined
   const busy = state.kind !== "idle"
   const adding =
     state.kind === "adding"
@@ -71,8 +74,14 @@ export function ModelKeysSection({
         {state.kind === "idle" && state.refusal ? keyRefusalText(state.refusal) : null}
       </p>
       <div className="teams-card">
-        {keys.kind === "failed" ? (
+        {forbidden ? (
+          <p className="teams-empty">
+            Only an admin of this organization adds model keys.
+          </p>
+        ) : keys.kind === "failed" ? (
           <ReadFailure text="Model keys couldn’t be read." retry={keys.retry} />
+        ) : stale ? (
+          <ReadFailure text="Model keys couldn’t be read again." retry={stale.retry} />
         ) : null}
         {read
           ? keyProviders.map((provider) => {

@@ -96,14 +96,35 @@ const typeKey = async (value: string) => {
   })
 }
 
-it("[MACC-006|test|no-key-says-where-to-add-one] a member refused the keys read sees no Model keys section", async () => {
+it("[MACC-006|test|no-key-says-where-to-add-one] a member refused the keys read is told an admin adds them, with no rows", async () => {
   await openDesign(
     teamsWith(async () => {
       throw new NessaRpcError("forbidden", "admins only")
     }),
   )
   expect(host.querySelector(".teams-title")?.textContent).toBe("Design")
-  expect(host.querySelector("[data-model-keys]")).toBeNull()
+  const section = host.querySelector("[data-model-keys]")
+  expect(section?.textContent).toContain(
+    "Only an admin of this organization adds model keys.",
+  )
+  expect(section?.querySelector("[data-model-key]")).toBeNull()
+})
+
+it("[MACC-006|test|no-key-says-where-to-add-one] keys that cannot be read again after a change are not shown as they were", async () => {
+  let reads = 0
+  await openDesign(
+    teamsWith(async () => {
+      reads += 1
+      if (reads > 1) throw new Error("store unavailable")
+      return { revision: 1, keys: [] }
+    }),
+  )
+  await press("Add the OpenAI key")
+  await typeKey("sk-one")
+  await press("Save")
+  const section = host.querySelector("[data-model-keys]")
+  expect(section?.querySelector("[data-model-key]")).toBeNull()
+  expect(section?.textContent).toContain("Model keys couldn’t be read again.")
 })
 
 it("[MACC-006|test|no-key-says-where-to-add-one] a team's page says the organization's key pays, and each change is sent at the latest revision and read again", async () => {

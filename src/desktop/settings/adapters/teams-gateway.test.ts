@@ -144,6 +144,25 @@ describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings re
     expect(get.mock.calls).toEqual([["design"], ["org"], ["org"]])
   })
 
+  it("reads both accounts again until they are at one revision", async () => {
+    const revisions = [7, 8, 8, 8]
+    const get = vi.fn((groupId: string) =>
+      Promise.resolve({
+        groupId,
+        revision: revisions.shift() ?? 8,
+        keys: [],
+        fallsBackToOrganization: false,
+      }),
+    )
+    const client = { modelAccounts: { get } } as unknown as TeamsClient
+    const gateway = teamsGateway({
+      connected: () => Promise.resolve(client),
+      newId: () => "req",
+    })
+    expect((await gateway.modelKeys("design", "org")).revision).toBe(8)
+    expect(get).toHaveBeenCalledTimes(4)
+  })
+
   it("sends each change at the revision given, under a request id of its own, and answers the saved revision", async () => {
     const { gateway, setKey, clearKey } = keysGateway()
     expect(

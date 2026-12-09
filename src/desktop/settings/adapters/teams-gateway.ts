@@ -64,6 +64,7 @@ export interface TeamsGateway {
 }
 
 const INVITE_PAGES = 16
+const KEY_READS = 3
 
 async function modelAccountApi(connected: () => Promise<TeamsClient>) {
   const { modelAccounts } = await connected()
@@ -210,10 +211,16 @@ export function teamsGateway({
     },
     async modelKeys(teamId, rootId) {
       const accounts = await modelAccountApi(connected)
-      const [team, root] = await Promise.all([
-        accounts.get(teamId),
-        teamId === rootId ? undefined : accounts.get(rootId),
-      ])
+      const both = () =>
+        Promise.all([
+          accounts.get(teamId),
+          teamId === rootId ? undefined : accounts.get(rootId),
+        ])
+      let [team, root] = await both()
+      for (let tries = 1; root && root.revision !== team.revision; tries++) {
+        if (tries === KEY_READS) throw new Error("Model keys kept changing")
+        ;[team, root] = await both()
+      }
       return {
         revision: team.revision,
         keys: team.keys,
