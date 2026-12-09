@@ -1480,13 +1480,6 @@
     "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/issue.mjs",
-    "kind": "step",
-    "area": "issues",
-    "phase": "final",
-    "replacement": "story in eval/issues (deleted in final: files outside its area's list name it)"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
     "kind": "step",
     "area": "desktop",

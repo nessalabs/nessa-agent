@@ -79,8 +79,6 @@ export const cleanScripts = [
   "scripts/architecture/vendor-placement.test.mjs",
   "scripts/state-docs/model-copies.test.mjs",
   "scripts/state-docs/probes/deployment-leader.mjs",
-  "verification/desktop/scripts/issues-board.mjs",
-  "verification/desktop/scripts/issues-github.mjs",
   "verification/desktop/scripts/teams.mjs",
   "scripts/architecture/fixtures/phase-table/built-step.mjs",
   "scripts/architecture/fixtures/phase-table/placeholder-step.mjs",
