@@ -170,10 +170,10 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 6)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 7)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    6,
+    7,
     "a cold measurement skips the cache and nothing else",
   )
   assert.equal(
@@ -656,12 +656,15 @@ test("apt installs and every CI job are bounded", () => {
   // release build is 120 because 65 + 25.7 does too.
   // windows-server-tests is 95 because its test step is 90 and setup is at
   // most 4 minutes. Run 41947356093 was still inside server-other at 70.
+  // frontend is 60 because that job also compiles the gateway and the fake
+  // key service before the eval core tests. The 5.8 minute frontend:check
+  // sample is the part that was already there.
   const bounds = {
     "local-auth.yml": {
       workflows: 10,
       changes: 10,
       "gateway-contract": 45,
-      frontend: 30,
+      frontend: 60,
       "conversation-stress": 160,
       "conversation-checks": 110,
       "linux-desktop": 120,
