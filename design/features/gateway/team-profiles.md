@@ -33,6 +33,8 @@ chart and the TLA+ model; the consent flow has its own
   Required scenarios: every-creation-path, conversation-create
 - **TPROF-007**: Only a connector of the profile's team or of the organization is attached, and a turn uses a connector only while its profile attaches it; each forbid holds under a policy that permits everything.
   Required scenarios: attach-policy, use-policy
+- **TPROF-008**: In the desktop window, Settings › Teams adds a team profile that appears in the gateway, a team project's new chat preselects a sole profile and keeps another client's racing binding over an implicit default, and with two profiles Send opens the profile menu while keeping the draft and binds to the picked profile (`docs/state/services/gateway/team-profile.md`).
+  Required scenarios: team-chat-profile-picker-in-window
 
 ## Plan
 
@@ -40,7 +42,7 @@ chart and the TLA+ model; the consent flow has its own
 - [x] `cedar` `profiles.cedar` with every §14.2 policy, plus `hosted.no_person_conversation`, which closes every creation path at `conversation.act`.
 - [x] `service` Registry commands, `setProfile`, the turn-start check and the transfer check in the conversation service; the gateway only parses the wire.
 - [x] `wire` Move `profile.*`, `connector.list/create/remove`, `conversation.setProfile` and the error values out of `pending-wire.json`.
-- [x] `stress` `teamProfile`, and the group steps bind their chats to the group's profile.
+- [x] `eval` `team-profile-lifecycle.ts` and `team-chat-profile-picker.ts` in `verification/eval/enterprise/stories/` replace `teamProfile` and `teamChatProfile`.
 - [x] `consent` Connector credentials, the consent pages and `connector.authorize/revoke` ([team-connectors.md](team-connectors.md)).
 - [ ] `relay` Installation tokens, relay admission per profile and `connector.use` at each call, with `teamConnectorsOnly`.
 
@@ -104,7 +106,7 @@ target owner before it plans any profile move.
 - `spec_tprof_003_bind_policy`, `spec_tprof_004_read_policy`, `spec_tprof_004_manage_policy`, `spec_tprof_006_every_creation_path`, `spec_tprof_007_attach_policy`, `spec_tprof_007_use_policy` in `crates/nessa-conversation/tests/conversation/profiles_policy.rs`.
 - `spec_tprof_005_revision_fence` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_store_rules`, `spec_tprof_005_profile_set_rules` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs` (the Postgres run of the same suite is `the_team_profile_store_holds_its_rules_on_postgres`).
 - `spec_tprof_003_transfer_moves_then_binds`, `spec_tprof_005_replay_at_a_refreshed_revision`, `spec_tprof_003_inherit_profile`, `spec_tprof_005_replay_before_current_checks` in `crates/nessa-conversation/tests/conversation/team_profiles.rs`; `spec_tprof_005_concurrent_saves_sqlite` and `spec_tprof_005_concurrent_saves_postgres` in `crates/nessa-conversation/tests/conversation/agent_profiles_store.rs`.
-- Stress step `teamProfile`.
+- Eval stories: `verification/eval/enterprise/stories/team-profile-lifecycle.ts` and `verification/eval/enterprise/stories/team-chat-profile-picker.ts`.
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/team-profile.mjs`.
 
 ### Profile binding request ordering

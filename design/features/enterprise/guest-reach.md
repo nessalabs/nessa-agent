@@ -49,6 +49,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: registered-owner-offers, someone-else-cannot-offer, sender-withdraws, someone-else-cannot-withdraw
 - **GUEST-004**: An offer reaches the person it names and the people in the team it names, and nobody else.
   Required scenarios: person-reached, team-member-reached, nobody-else-reached
+- **GUEST-005**: `org.keys` publishes the organization's signing keys; `org.attestGateway` accepts only a fresh possession proof for the caller (refusing wrong-person or ten-minute-old proofs with `gateway_proof_invalid`), signs the registration with an `org.keys` key, and `org.attestSession` signs a five-minute guest session only while a live `share.offer` reaches the caller (`no_offer` before or after withdrawal, `offer_not_found` for non-sender withdrawal) (`docs/state/services/auth/auth-org-attest.md`).
+  Required scenarios: org-offers-attest-and-withdraw
 
 ## Expected outcomes
 
@@ -66,11 +68,11 @@ No row needed a decision: every one follows from a source above.
 - [x] `policy-table` Table tests over each evaluator's `from_sources`, one per
   scenario, and a mutation test that every mutant of each policy file breaks a
   row (`nessa-policy-table`).
-- [ ] `eval` `guestShare`, `orgOffers` and `orgLink` move to
-  `verification/eval/enterprise/` once `people.many` ships.
+- [ ] `eval` `orgOffers` moved to `verification/eval/enterprise/stories/org-offers-and-attestation.ts`; `guestShare` and `orgLink` remain to move.
 
 ## Verification
 
 - `crates/nessa-auth/src/adapters/cedar/guest_bridge/tests.rs`
 - `crates/nessa-auth/src/adapters/cedar/guest_call/tests.rs`
 - `crates/nessa-auth/src/adapters/offer_policy/cedar/policy_tests.rs`
+- `verification/eval/enterprise/stories/org-offers-and-attestation.ts`

@@ -153,7 +153,7 @@ A person outside a board reaches only these methods, each asking for the one iss
 
 `share.received` and `share.list` answer each share with `owner`, who owns the resource now, read at the answer and never kept with the row: for an issue, the board to name as `owner` in the calls above.
 
-Verification: `crates/nessa-issues/src/infrastructure/cedar/shares_tests.rs` checks Cedar against the rule written out once for every combination of an issue row and a project row (none, or naming the person, another person, a team they are in or one they are not; read, comment or use; no end, ended, ending now or ahead), with and without an issue named, for read and comment, in and out of the team, owned by a person, a team or another organization. Six negative controls each take one condition out of a permit and must be caught. The stress step `issueShare` drives it end to end.
+Verification: `crates/nessa-issues/src/infrastructure/cedar/shares_tests.rs` checks Cedar against the rule written out once for every combination of an issue row and a project row (none, or naming the person, another person, a team they are in or one they are not; read, comment or use; no end, ended, ending now or ahead), with and without an issue named, for read and comment, in and out of the team, owned by a person, a team or another organization. Six negative controls each take one condition out of a permit and must be caught. The eval story `verification/eval/enterprise/stories/shares-issue-and-project.ts` drives it end to end.
 
 ### Using a shared chat
 
@@ -232,7 +232,7 @@ The model follows one person, B, outside the owning team, reaching one channel t
 
 ## Stress
 
-8A: `resourceShare.mjs`: a person shares their own chat with a teammate to read; the teammate reads it, finds it in `share.received`, is refused a send and a share of their own, and is refused again once the share stops; a team share with an end a few seconds out is read until the end passes; deleting the team while the share is held is refused `group_has_shares`.
+8A: `verification/eval/enterprise/stories/shares-conversation-lifecycle.ts`: a person shares their own chat with a teammate to read; the teammate reads it, finds it in `share.received`, is refused a send and a share of their own, and is refused again once the share stops; a team share with an end a few seconds out is read until the end passes; deleting the team while the share is held is refused `group_has_shares`.
 
 8B: `resourceShareUse.mjs`: the window's person starts a chat from its composer and shares it; shared to comment, the teammate's comment is saved, not handed to the agent and shown in the owner's window, and their send is refused; shared to use, the teammate's message is answered when the agent runs on an API key (the stress gateway's Claude) and shown in the owner's window, and refused `forbidden` on a subscription (Codex); a stopped share and a passed end time each refuse their next send.
 

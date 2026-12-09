@@ -5,6 +5,10 @@ export type Timer = {
   sleep(ms: number, abort?: AbortSignal): Promise<void>
 }
 
+export function wallNow(): number {
+  return Date.now()
+}
+
 export function realTimer(): Timer {
   return {
     now: () => performance.now(),

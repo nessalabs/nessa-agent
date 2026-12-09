@@ -24,6 +24,7 @@ export {
 } from "./sandbox.ts"
 export { controlCaught, modelRun, replay } from "./model-run.ts"
 export { story } from "./story.ts"
+export { wallNow } from "./time.ts"
 export { waitFor } from "./wait.ts"
 export {
   advancedMode,

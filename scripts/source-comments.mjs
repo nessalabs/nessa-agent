@@ -118,7 +118,6 @@ export const cleanScripts = [
   "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
   "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
   "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-  "verification/desktop/scripts/stress-steps/teamProfile.mjs",
   "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
   "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
   "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",

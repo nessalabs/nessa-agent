@@ -507,13 +507,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/issueShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/modelAccountKeys.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -530,13 +523,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/orgLink.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/orgOffers.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
@@ -581,13 +567,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/projectShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/publicOrigin.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -601,13 +580,6 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P3-2: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/resourceShare.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/resourceShareUse.mjs",
@@ -756,21 +728,7 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teamProfile.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
