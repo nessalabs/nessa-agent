@@ -136,9 +136,9 @@ a removed pill stays removed only while the plan is the same record.
 - `plan.rs` in nessa-protocol tests every status, the trim, the byte bound and
   each refusal; `plan_tool.rs` tests the answer and that the server name is
   the one the view looks for.
-- The conversation stress step `agentPlan` drives it through the window: the
-  view's plan is done, skipped, pending, the
-  pill reads Plan 2/3, the panel lists done, skipped (with its note) and
-  pending, no update_plan row shows in the transcript, the scroll button sits
-  at the row's end, the × removes the pill and leaves no empty band, and leaving the chat and coming
-  back shows it again.
+- `verification/eval/turns/stories/thread-plan-pill-shows-steps.ts` drives it
+  through the window: the view's plan is done, skipped, pending, the pill reads
+  Plan 2/3, the panel lists done, skipped (with its note) and pending, no
+  update_plan row shows in the transcript, the scroll button sits at the row's
+  end, the × removes the pill and leaves no empty band, and leaving the chat
+  and coming back shows it again.

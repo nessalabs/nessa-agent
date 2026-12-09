@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import type { ConversationView } from "@nessa/client"
 import type { Locator } from "playwright"
 import { waitFor, type PersonClient } from "../src/index.ts"
@@ -84,4 +86,43 @@ export async function seedConversation(
     `seed turn in ${conversationId} to complete`,
   )
   return { conversationId, firstTurn: settled.turn }
+}
+
+export function setAgentIdleSeconds(namespace: string, seconds: number): void {
+  const configPath = join(namespace, "config.json")
+  const existing = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>
+  const limits =
+    typeof existing.limits === "object" && existing.limits !== null
+      ? (existing.limits as Record<string, unknown>)
+      : {}
+  writeFileSync(
+    configPath,
+    JSON.stringify({ ...existing, limits: { ...limits, agentIdleSeconds: seconds } }),
+  )
+}
+
+export async function followedView(
+  client: PersonClient,
+  conversationId: string,
+  abort: AbortSignal,
+): Promise<ConversationView> {
+  let resolveView!: (view: ConversationView) => void
+  let rejectView!: (error: Error) => void
+  const first = new Promise<ConversationView>((resolve, reject) => {
+    resolveView = resolve
+    rejectView = reject
+  })
+  const onAbort = () => rejectView(new Error("aborted waiting for followed view"))
+  abort.addEventListener("abort", onAbort, { once: true })
+  const opening = client.subscriptions.view(conversationId, {
+    view: (frame) => resolveView(frame.view),
+    ended: (end) => rejectView(new Error(`followed view ended: ${end.reason}`)),
+  })
+  try {
+    return await Promise.race([first, opening.then(() => first)])
+  } finally {
+    abort.removeEventListener("abort", onAbort)
+    const sub = await opening.catch(() => undefined)
+    await sub?.close().catch(() => undefined)
+  }
 }

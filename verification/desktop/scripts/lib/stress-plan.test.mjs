@@ -51,17 +51,12 @@ test("every required step appears as often as its number says", () => {
   const knobs = knobsFrom({ rounds: "40", seed: "9" }, {})
   const steps = plan(knobs)
   const count = (kind) => steps.filter((step) => step.kind === kind).length
-  assert.equal(count("background"), knobs.backgroundTasks)
   assert.equal(count("inputFiles"), knobs.inputFiles)
-  assert.equal(count("model"), knobs.modelSwitches)
   assert.equal(count("pairedCatalogue"), 1)
   assert.equal(
     steps.find((step) => step.kind === "pairedCatalogue").cycles,
     knobs.pairedCatalogues,
   )
-  assert.equal(count("restart"), knobs.restarts)
-  assert.equal(count("park"), knobs.parks)
-  assert.equal(count("close"), knobs.closes)
   assert.equal(count("window"), knobs.windows)
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("mcp"), knobs.mcpServers)
@@ -79,7 +74,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("channel"), knobs.channels)
   assert.equal(count("restore"), knobs.restores)
   assert.equal(count("touchId"), knobs.touchIds)
-  assert.equal(count("style"), knobs.styles)
   assert.equal(count("huddle"), knobs.huddles)
   assert.equal(count("webhook"), knobs.webhooks)
   assert.equal(count("sharedChat"), knobs.sharedChats)
@@ -94,17 +88,15 @@ test("every required step appears as often as its number says", () => {
   )
 })
 
-test("a failure is always followed by a reply, and a switch never picks the mode in force", () => {
+test("a switch never picks the mode in force and is followed by permission", () => {
   for (let seed = 0; seed < 50; seed += 1) {
-    const steps = plan(knobsFrom({ seed: String(seed), signIns: "3", switches: "6" }, {}))
+    const steps = plan(knobsFrom({ seed: String(seed), switches: "6" }, {}))
     steps.forEach((step, index) => {
-      if (step.kind === "signIn") assert.equal(steps[index + 1]?.kind, "reply")
       if (step.kind === "switch") {
         assert.notEqual(step.from, step.to)
-        assert.ok(["permission", "model"].includes(steps[index + 1]?.kind))
+        assert.equal(steps[index + 1]?.kind, "permission")
         assert.equal(steps[index + 1]?.mode, step.to)
       }
-      if (step.kind === "model") assert.notEqual(step.mode, "full")
     })
   }
 })
@@ -142,34 +134,6 @@ test("numbers come from flags, then NESSA_STRESS_*, then defaults, and a bad one
   assert.match(describe(plan(knobsFrom({}, {}))), /^1\. /)
 })
 
-test("positive model steps retain default and raised counts, run last but for unsigned, and enter Ask", () => {
-  for (let seed = 0; seed < 50; seed += 1) {
-    for (const count of [1, 6]) {
-      const steps = plan(
-        knobsFrom({ seed: String(seed), modelSwitches: String(count) }, {}),
-      )
-      const first = steps.findIndex((step) => step.kind === "model")
-      assert.equal(steps.filter((step) => step.kind === "model").length, count)
-      assert.ok(
-        steps
-          .slice(first)
-          .every((step) => ["model", "failedControl", "unsigned"].includes(step.kind)),
-      )
-      let mode = "ask"
-      for (const step of steps) {
-        if (step.kind === "switch" || step.kind === "raise") {
-          assert.equal(step.from, mode)
-          mode = step.to
-        }
-        if (step.kind === "model") {
-          assert.equal(step.mode, "ask")
-          assert.equal(mode, "ask")
-        }
-      }
-    }
-  }
-})
-
 /** The knobs the legacy seed ran with; every step added since is off. */
 const LEGACY_KNOBS = [
   "seed",
@@ -179,11 +143,7 @@ const LEGACY_KNOBS = [
   "followers",
   "issueComments",
   "restores",
-  "restarts",
-  "watches",
   "switches",
-  "modelSwitches",
-  "parks",
   "pairedCatalogues",
   "sharedChats",
   "providerConversations",
@@ -205,7 +165,6 @@ test("the legacy seed preserves the existing non-model work's relative order", (
   // Keep the original seed's required work and its existing witness turns.
   const original = steps.filter(
     (step, index) =>
-      step.kind !== "model" &&
       step.kind !== "pairedCatalogue" &&
       step.kind !== "sharedChat" &&
       step.kind !== "providerConversation" &&
@@ -216,22 +175,23 @@ test("the legacy seed preserves the existing non-model work's relative order", (
     [
       "permission",
       "permission",
+      "reply",
       "permission",
+      "permission",
+      "permission",
+      "switch",
+      "permission",
+      "reply",
+      "reply",
+      "permission",
+      "switch",
+      "permission",
+      "reply",
+      "reply",
       "long",
-      "reply",
-      "restart",
-      "switch",
-      "permission",
       "permission",
       "switch",
       "permission",
-      "switch",
-      "permission",
-      "watch",
-      "reply",
-      "permission",
-      "permission",
-      "park",
       "restore",
     ],
   )
@@ -341,7 +301,7 @@ test("the CI stress job's timeout grows with the largest shard it runs", async (
 
 test("the shards of a plan run every planned step once, in the plan's order", () => {
   for (const seed of [1, 7, 42]) {
-    const knobs = knobsFrom({ seed: String(seed), switches: "9", signIns: "3" }, {})
+    const knobs = knobsFrom({ seed: String(seed), switches: "9" }, {})
     const whole = plan(knobs)
     for (const count of [1, 2, 4, 7]) {
       const parts = Array.from({ length: count }, (_, n) =>
@@ -404,13 +364,13 @@ test("every step of every shard runs at the access mode the whole plan has in fo
 })
 
 test("a step that follows another runs in the same shard as it", () => {
-  const knobs = knobsFrom({ signIns: "2" }, {})
+  const knobs = knobsFrom({ switches: "2" }, {})
   const whole = plan(knobs)
   const shards = shardOf(whole, 4)
   whole.forEach((step, n) => {
     if (step.after && n > 0) assert.equal(shards[n], shards[n - 1], JSON.stringify(step))
   })
-  assert.ok(whole.some((step) => step.after && step.kind === "reply"))
+  assert.ok(whole.some((step) => step.after && step.kind === "permission"))
 })
 
 test("a new kind of step does not move the kinds already planned between shards", () => {
@@ -437,10 +397,8 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .map(([kind]) => kind)
     .sort()
   assert.deepEqual(shuffled, [
-    "background",
     "boatSignIn",
     "channel",
-    "close",
     "cloudbox",
     "drift",
     "failedControl",
@@ -453,21 +411,16 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "long",
     "mcp",
     "menuPanel",
-    "model",
     "notice",
     "onboarding",
-    "park",
     "passphrase",
     "projectPlace",
-    "restart",
     "run",
-    "signIn",
     "switch",
     "terminal",
     "tunnel",
     "unsigned",
     "voice",
-    "watch",
     "webLogin",
     "webhook",
     "window",

@@ -355,6 +355,126 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/agentPlan.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-010",
+          "scenario": "plan-pill-shows-steps",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/background.mjs",
+      "cases": [
+        {
+          "rule": "TURN-009",
+          "scenario": "background-command-settles-its-row",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/watch.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-005",
+          "scenario": "reads-past-the-limit",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/provenance.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-003",
+          "scenario": "read-turn-reaches-the-person",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/close.mjs",
+      "cases": [
+        {
+          "rule": "TURN-005",
+          "scenario": "closed-thread-parked-then-answered",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/park.mjs",
+      "cases": [
+        {
+          "rule": "TURN-005",
+          "scenario": "parked-then-answered",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/changes.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-009",
+          "scenario": "guide-written-and-read",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/restart.mjs",
+      "cases": [
+        {
+          "rule": "TURN-004",
+          "scenario": "shutdown-mid-turn",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/style.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-009",
+          "scenario": "own-words-reach-new-chats",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/model.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-002",
+          "scenario": "model-applied-by-next-send",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/signIn.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-006",
+          "scenario": "sign-in-card-then-try-again",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/signInRefusal.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-006",
+          "scenario": "sign-in-card-then-try-again",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }
