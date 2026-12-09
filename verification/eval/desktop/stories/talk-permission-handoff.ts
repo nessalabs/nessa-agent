@@ -1,10 +1,7 @@
-import { createServer } from "vite"
-import { setTimeout as delay } from "node:timers/promises"
-import { withEngines } from "./lib/browser.mjs"
-import { attempt } from "./lib/cli.mjs"
-import { main } from "./lib/run.mjs"
+import assert from "node:assert/strict"
+import { gateway, mock, story } from "../../src/index.ts"
 
-const cases = [
+const CASES: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]> = [
   [
     "grant-then-abort",
     {
@@ -59,8 +56,8 @@ const cases = [
       stopped: [1, 1],
     },
   ],
-  ...["throwing-track-keeps-lease", "live-track-keeps-lease"].map((name) => [
-    name,
+  [
+    "throwing-track-keeps-lease",
     {
       stopped: [1, 1],
       states: ["live", "ended"],
@@ -68,29 +65,47 @@ const cases = [
       effects: [1, 1, 1],
       closed: 1,
     },
-  ]),
+  ],
+  [
+    "live-track-keeps-lease",
+    {
+      stopped: [1, 1],
+      states: ["live", "ended"],
+      refusal: "busy",
+      effects: [1, 1, 1],
+      closed: 1,
+    },
+  ],
 ]
 
-async function exercise(name) {
-  const { createCaptureArbiter } =
-    await import("/src/desktop/capture/application/capture-lease.ts")
-  const { webrtcTransport } =
-    await import("/src/desktop/voice/adapters/webrtc-transport.ts")
-  const { TransportRefused } = await import("/src/desktop/voice/application/ports.ts")
-  const deferred = () => {
-    let resolve, reject
-    const promise = new Promise((yes, no) => {
+async function exerciseInBrowser(name: string): Promise<Record<string, unknown>> {
+  const loadBrowserModule = (specifier: string) => import(specifier)
+  const { createCaptureArbiter } = await loadBrowserModule(
+    "/src/desktop/capture/application/capture-lease.ts",
+  )
+  const { webrtcTransport } = await loadBrowserModule(
+    "/src/desktop/voice/adapters/webrtc-transport.ts",
+  )
+  const { TransportRefused } = await loadBrowserModule(
+    "/src/desktop/voice/application/ports.ts",
+  )
+
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void
+    let reject!: (reason?: unknown) => void
+    const promise = new Promise<T>((yes, no) => {
       resolve = yes
       reject = no
     })
     return { promise, resolve, reject }
   }
-  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0))
-  const requests = []
+  const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  const requests: ReturnType<typeof deferred<unknown>>[] = []
   Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
     value: {
       getUserMedia() {
-        const request = deferred()
+        const request = deferred<unknown>()
         requests.push(request)
         return request.promise
       },
@@ -102,12 +117,12 @@ async function exercise(name) {
     if (admission.kind === "reserved") admission.reservation.cancel()
     return admission.kind
   }
-  const stream = (onStop = () => {}) => {
+  const stream = (onStop: () => void = () => {}) => {
     const stopped = [0, 0]
     const tracks = stopped.map((_, i) => ({
       readyState: "live",
       stop() {
-        stopped[i]++
+        stopped[i] += 1
         onStop()
         if (i === 0 && name === "throwing-track-keeps-lease")
           throw new Error("fixture stop failed")
@@ -116,27 +131,29 @@ async function exercise(name) {
     }))
     return { stopped, getTracks: () => tracks }
   }
-  const offer = deferred()
-  const answer = deferred()
-  const answering = deferred()
+  const offer = deferred<{ sdp: string }>()
+  const answer = deferred<void>()
+  const answering = deferred<void>()
   const holdAnswer =
     name === "abort-before-answer-finishes" ||
     name === "abort-before-open-answer-finishes"
   let peers = 0
   let audio = 0
-  const attachments = []
+  const attachments: { track: unknown; source: unknown }[] = []
   let closed = 0
-  window.Audio = class {
+  ;(window as unknown as Record<string, unknown>).Audio = class {
     constructor() {
-      audio++
+      audio += 1
     }
   }
-  window.RTCPeerConnection = class extends EventTarget {
+  ;(window as unknown as Record<string, unknown>).RTCPeerConnection = class extends (
+    EventTarget
+  ) {
     constructor() {
       super()
-      peers++
+      peers += 1
     }
-    addTrack(track, source) {
+    addTrack(track: unknown, source: unknown) {
       attachments.push({ track, source })
     }
     createDataChannel() {
@@ -153,10 +170,10 @@ async function exercise(name) {
       if (holdAnswer) return answer.promise
     }
     close() {
-      closed++
+      closed += 1
     }
   }
-  window.AudioContext = class {
+  ;(window as unknown as Record<string, unknown>).AudioContext = class {
     createAnalyser() {
       return { fftSize: 0 }
     }
@@ -167,36 +184,41 @@ async function exercise(name) {
     async close() {}
   }
   window.fetch = async () => new Response("fixture-answer")
+
   const transport = webrtcTransport(capture)
   const call = { callUrl: "/fixture-answer", clientSecret: "fixture-only" }
   const start = () => {
-    const abort = new AbortController()
+    const controller = new AbortController()
     let outcome = "pending"
-    const result = transport.connect(call, abort.signal).then(
-      (connection) => {
+    const result = transport.connect(call, controller.signal).then(
+      (connection: { close(): void }) => {
         outcome = "published"
         return connection
       },
-      (error) => {
+      (error: unknown) => {
         if (!(error instanceof TransportRefused)) throw error
-        outcome = error.reason === "microphone-busy" ? "busy" : "refused"
+        const reason = (error as { reason?: string }).reason
+        outcome = reason === "microphone-busy" ? "busy" : "refused"
+        return undefined
       },
     )
-    return { abort, result, outcome: () => outcome }
+    return { abort: controller, result, outcome: () => outcome }
   }
+
   if (name === "busy-before-permission") {
     const holder = capture.tryReserve()
+    if (holder.kind !== "reserved") throw new Error("expected initial reservation")
     const blocked = start()
     await blocked.result
     const effectsAtRefusal = [audio, requests.length, peers]
     holder.reservation.cancel()
     const accepted = start()
-    const whileTracksStop = []
+    const whileTracksStop: string[] = []
     const live = stream(() => whileTracksStop.push(availability()))
     requests[0].resolve(live)
     const connected = await accepted.result
     const whileTalkOwns = availability()
-    connected.close()
+    connected?.close()
     return {
       refusal: blocked.outcome(),
       effectsAtRefusal,
@@ -206,10 +228,11 @@ async function exercise(name) {
       stopped: live.stopped,
     }
   }
+
   const first = start()
   const retired = stream()
   if (name === "abort-while-reading-tracks") {
-    let whileTracksUnknown
+    let whileTracksUnknown: string | undefined
     requests[0].resolve({
       getTracks() {
         first.abort.abort()
@@ -230,8 +253,8 @@ async function exercise(name) {
   if (name === "throwing-track-keeps-lease" || name === "live-track-keeps-lease") {
     requests[0].resolve(retired)
     const connection = await first.result
-    connection.close()
-    connection.close()
+    connection?.close()
+    connection?.close()
     const blocked = start()
     await nextTask()
     const refusal = blocked.outcome()
@@ -285,9 +308,9 @@ async function exercise(name) {
   await first.result
   const liveBeforeClose = [...live.stopped]
   const availabilityBeforeClose = availability()
-  connected.close()
+  connected?.close()
   second.abort.abort()
-  connected.close()
+  connected?.close()
   return {
     outcomeBeforeGrant,
     retired: retired.stopped,
@@ -296,59 +319,57 @@ async function exercise(name) {
     availabilityAfterClose: availability(),
     liveAfterClose: live.stopped,
     liveAttachments: attachments.map(({ track, source }) =>
-      source === live ? live.getTracks().indexOf(track) : -1,
+      source === live ? live.getTracks().indexOf(track as never) : -1,
     ),
     peers,
     closed,
   }
 }
 
-await main(
+export default story(
   {
-    name: "talk-permission-handoff",
-    summary: "Talk's WebRTC adapter with deterministic browser media and peer fixtures",
-    defaults: { engine: "chromium,webkit", channel: "bundled" },
+    rule: "TALK-001",
+    scenario: "talk-webrtc-capture-lease-handoff",
+    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async ({ options, rep, url }) => {
-    await withEngines(options, rep, async (engine, browser) => {
-      for (const [name, expected] of cases) {
-        await attempt(rep, { name, engine }, async () => {
-          const page = await browser.newPage()
-          const deadline = new AbortController()
-          try {
-            await page.route(url, (route) =>
-              route.fulfill({ contentType: "text/html", body: "" }),
-            )
-            await page.goto(url)
-            const detail = await Promise.race([
-              page.evaluate(exercise, name),
-              delay(5_000, undefined, { signal: deadline.signal }).then(() => {
-                throw new Error("Talk fixture did not settle")
-              }),
-            ])
-            const failures = Object.entries(expected).flatMap(([key, value]) =>
-              JSON.stringify(detail[key]) === JSON.stringify(value)
-                ? []
-                : [
-                    `${key}: observed ${JSON.stringify(detail[key])}, expected ${JSON.stringify(value)}`,
-                  ],
-            )
-            return { detail, failures }
-          } finally {
-            deadline.abort()
-            await page.close()
-          }
-        })
+  async ({ people }) => {
+    const baseWindow = await people.owner.window("chromium")
+    const origin = new URL(baseWindow.page.url()).origin
+    const blankUrl = `${origin}/talk-permission-handoff-eval`
+
+    for (const [name, expected] of CASES) {
+      const page = await baseWindow.page.context().newPage()
+      const pageErrors: string[] = []
+      const consoleErrors: string[] = []
+      page.on("pageerror", (error) => pageErrors.push(error.message))
+      page.on("console", (msg) => {
+        if (msg.type() === "error" && !msg.text().includes("favicon"))
+          consoleErrors.push(msg.text())
+      })
+      try {
+        await page.route(blankUrl, (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: "<!doctype html><html></html>",
+          }),
+        )
+        await page.goto(blankUrl)
+        const detail = await page.evaluate(exerciseInBrowser, name)
+        for (const [key, value] of Object.entries(expected)) {
+          assert.deepEqual(
+            Object.hasOwn(detail, key) ? detail[key] : undefined,
+            value,
+            `${name}.${key}: observed ${JSON.stringify(detail[key])}, expected ${JSON.stringify(value)}`,
+          )
+        }
+        assert.deepEqual(pageErrors, [], `${name} pageErrors`)
+        assert.deepEqual(consoleErrors, [], `${name} consoleErrors`)
+      } finally {
+        await page.close()
       }
-    })
-  },
-  async () => {
-    const server = await createServer({
-      configFile: false,
-      optimizeDeps: { noDiscovery: true },
-      server: { host: "127.0.0.1", port: 0, watch: null, ws: false },
-    })
-    await server.listen()
-    return { url: server.resolvedUrls.local[0], mode: "dev", close: () => server.close() }
+    }
+
+    assert.deepEqual(baseWindow.errors(), [])
   },
 )

@@ -1203,7 +1203,7 @@ test("the stress check and its companion checks run on two runners with the same
   assert.doesNotMatch(checks, /pnpm test:e2e:stress -- /)
   for (const check of [
     "pnpm test:e2e:scripted",
-    "github-live-events.mjs",
+    "--only GHACCT-001",
     "pnpm test:e2e:chaos",
   ])
     assert.equal(workflow.split(check).length - 1, 1, check)

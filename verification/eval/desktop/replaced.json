@@ -1125,6 +1125,136 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/attachments-races.mjs",
+      "cases": [
+        {
+          "rule": "ATTACH-001",
+          "scenario": "composer-attachment-isolation-and-retention",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chat-details-shots.mjs",
+      "cases": [
+        {
+          "rule": "CHATDET-001",
+          "scenario": "chat-details-outputs-focus-view-and-menu",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/chat-details.mjs",
+      "cases": [
+        {
+          "rule": "CHATDET-001",
+          "scenario": "chat-details-outputs-focus-view-and-menu",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/gateway-pairing.mjs",
+      "cases": [
+        {
+          "rule": "GWPAIR-001",
+          "scenario": "gateway-pairing-invitation-lifecycle-and-resume",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/github-live-events.mjs",
+      "cases": [
+        {
+          "rule": "GHACCT-001",
+          "scenario": "github-live-events-toggle-help-failure-and-disconnect",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/hover-state.test.mjs",
+      "cases": [
+        {
+          "rule": "SESSROW-001",
+          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/hover-state.mjs",
+      "cases": [
+        {
+          "rule": "SESSROW-001",
+          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/mcp-apps-gateway.mjs",
+      "cases": [
+        {
+          "rule": "APPREV-001",
+          "scenario": "mcp-app-tool-and-message-review-cards",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/mcp-servers-gateway.mjs",
+      "cases": [
+        {
+          "rule": "MCPSET-001",
+          "scenario": "mcp-servers-conflict-duplicates-and-non-admin",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/onboarding-readiness.mjs",
+      "cases": [
+        {
+          "rule": "ONBOARD-001",
+          "scenario": "onboarding-readiness-timeout-and-retry",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/resource-read-regression.mjs",
+      "cases": [
+        {
+          "rule": "MCPHOST-001",
+          "scenario": "mcp-resource-read-integrity-and-mount-cancellation",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/settings-action-owners.mjs",
+      "cases": [
+        {
+          "rule": "SETPAGE-001",
+          "scenario": "settings-native-hooks-single-pending-action-owner",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/talk-permission-handoff.mjs",
+      "cases": [
+        {
+          "rule": "TALK-001",
+          "scenario": "talk-webrtc-capture-lease-handoff",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }

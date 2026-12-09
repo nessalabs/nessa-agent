@@ -14,7 +14,7 @@ export type ScriptedGatewayHandler = (
   params: Record<string, unknown>,
   socket: WebSocketRoute,
   emitEvent: (event: string, payload: unknown) => void,
-) => RpcResponse | undefined
+) => RpcResponse | Promise<RpcResponse> | undefined
 
 export type ScriptedGatewayOptions = {
   readonly now: () => number
@@ -166,7 +166,35 @@ export async function openScriptedGatewayPage(
 
       const custom = options.handle?.(frame.method, params, socket, emitEvent)
       if (custom !== undefined) {
-        socket.send(JSON.stringify({ type: "res", id: frame.id, ...custom }))
+        if (custom instanceof Promise) {
+          void custom
+            .then((resolved) => {
+              try {
+                socket.send(JSON.stringify({ type: "res", id: frame.id, ...resolved }))
+              } catch {
+                return
+              }
+            })
+            .catch((error: unknown) => {
+              try {
+                socket.send(
+                  JSON.stringify({
+                    type: "res",
+                    id: frame.id,
+                    ok: false,
+                    error: {
+                      code: "internal_error",
+                      message: error instanceof Error ? error.message : String(error),
+                    },
+                  }),
+                )
+              } catch {
+                return
+              }
+            })
+        } else {
+          socket.send(JSON.stringify({ type: "res", id: frame.id, ...custom }))
+        }
         return
       }
 

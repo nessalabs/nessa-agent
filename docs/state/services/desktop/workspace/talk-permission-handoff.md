@@ -12,7 +12,7 @@ sources:
   - src/desktop/voice/adapters/webrtc-transport.test.ts
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/voice/application/voice-controller.test.ts
-  - verification/desktop/scripts/talk-permission-handoff.mjs
+  - verification/eval/desktop/stories/talk-permission-handoff.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/TalkPermissionHandoff.tla
@@ -106,7 +106,7 @@ case when refusal was delayed until grant or when the replacement received
 no tracks.
 
 ```sh
-node verification/desktop/scripts/talk-permission-handoff.mjs
+node verification/eval/src/run.ts --only TALK-001
 pnpm exec vitest run src/desktop/voice
 ```
 

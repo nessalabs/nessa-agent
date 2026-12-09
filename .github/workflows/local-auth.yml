@@ -477,9 +477,6 @@ jobs:
         # 45 minutes is that script's ceiling for an install that is still
         # moving. Run 42079903038 had not finished fetching at 30.
         timeout-minutes: 45
-      - name: Verify row action hover ownership in pinned Chromium
-        if: startsWith(matrix.shard, '1/')
-        run: NESSA_HOVER_BROWSER=bundled node --test verification/desktop/scripts/lib/hover-state.test.mjs
       # nessa-mcp: the stress check's `github` step runs commands through
       # Nessa's own shell tool.
       # Terminals need the pinned libghostty-vt (scripts/terminal/ghostty.sh),
@@ -663,10 +660,10 @@ jobs:
       # ticking-clock path.
       - name: Run the scripted gateway checks in both browsers
         run: pnpm test:e2e:scripted -- --channel bundled --evidence "$STRESS_EVIDENCE/scripted"
-      - name: Verify GitHub live-event opt-in in both browsers
-        run: node verification/desktop/scripts/github-live-events.mjs --channel bundled --out "$STRESS_EVIDENCE/github-live-events.json" --shots "$STRESS_EVIDENCE/github-live-events"
-      - name: Verify the chat details card and Outputs in both browsers
-        run: node verification/desktop/scripts/chat-details.mjs --engine chromium,webkit --channel bundled --out "$STRESS_EVIDENCE/chat-details.json"
+      - name: Verify GitHub live-event opt-in
+        run: node verification/eval/src/run.ts --only GHACCT-001 --out "$STRESS_EVIDENCE/github-live-events"
+      - name: Verify the chat details card and Outputs
+        run: node verification/eval/src/run.ts --only CHATDET-001 --out "$STRESS_EVIDENCE/chat-details"
       # Seeded random actions on the same gateway build (turns-under-restarts):
       # a few short seeds here, many long ones nightly. A failure prints its seed
       # and a shrunk action list.

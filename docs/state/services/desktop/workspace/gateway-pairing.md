@@ -18,7 +18,7 @@ sources:
   - src/desktop/devices/model/gateway-pairing.test.ts
   - src/desktop/dependencies.ts
   - packages/nessa-client/src/presentation/nessa-client.ts
-  - verification/desktop/scripts/gateway-pairing.mjs
+  - verification/eval/desktop/stories/gateway-pairing-invitation.ts
 diagramLinks: {}
 ---
 # Pair a gateway with explicit Human sign-in
