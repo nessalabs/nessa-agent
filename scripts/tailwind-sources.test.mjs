@@ -64,6 +64,13 @@ for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
         "crates/server/src/probe.rs",
         'const CLASS: &str = "z-[8199]";',
       )
+      await put(
+        entry === "src/styles.css"
+          ? "src/desktop/only-desktop.tsx"
+          : "src/panel/only-panel.tsx",
+        '"z-[8197]"',
+      )
+      await put(`${dirname(entry)}/probe.test.tsx`, '"z-[8198]"')
 
       const sources = {
         alias: { "@nessa-ui/react/app.css": join(root, "shared/app.css") },
@@ -230,6 +237,14 @@ for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
       assert.ok(
         !compiled.includes("z-index: 8199;"),
         "production excludes backend classes",
+      )
+      assert.ok(
+        !compiled.includes("z-index: 8197;"),
+        "production excludes the other surface's classes",
+      )
+      assert.ok(
+        !compiled.includes("z-index: 8198;"),
+        "production excludes test file classes",
       )
     },
   )

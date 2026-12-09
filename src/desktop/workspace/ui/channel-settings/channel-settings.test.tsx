@@ -14,7 +14,7 @@ import { ChannelCreationError, type ChannelSource } from "../../application/port
 import type { Channel } from "../../model/workspace-index"
 import { loadWorkspace } from "../../adapters/store/commands"
 import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
-import { ChannelCoordinatorControl } from "./channel-settings"
+import { ChannelCoordinatorControl } from "./channel-settings-sheet"
 
 let root: Root
 let host: HTMLDivElement
