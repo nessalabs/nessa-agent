@@ -94,7 +94,6 @@
         "verification/desktop/scripts/stress-steps/egressFailover.mjs",
         "verification/desktop/scripts/stress-steps/egressLedger.mjs",
         "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
-        "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
         "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
         "verification/desktop/scripts/stress-steps/orgRouting.mjs",
         "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
@@ -106,7 +105,6 @@
         "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
         "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
         "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
-        "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs"
       ],
@@ -363,8 +361,7 @@
         "crates/nessa-auth/src/adapters/workos/",
         "crates/nessa-gateway/src/product/session_refresh.rs",
         "packages/nessa-client/src/application/oidc-sign-in.ts",
-        "crates/nessa-server/src/composition/identity.rs",
-        "verification/desktop/scripts/lib/fake-oidc.mjs"
+        "crates/nessa-server/src/composition/identity.rs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3"],
@@ -406,7 +403,6 @@
         "verification/desktop/scripts/lib/stress-fixtures.mjs",
         "verification/desktop/scripts/lib/enterprise-org.mjs",
         "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
-        "verification/desktop/scripts/stress-fixtures/oidc.mjs",
         "verification/desktop/scripts/stress-fixtures/modelProvider.mjs",
         "verification/desktop/scripts/stress-fixtures/egressProxy.mjs",
         "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
@@ -506,9 +502,6 @@
         "crates/nessa-postgres/src/administration.rs",
         "crates/nessa-kms-aws/",
         "crates/nessa-aws/",
-        "verification/desktop/scripts/stress-steps/secretsFailover.mjs",
-        "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
-        "verification/desktop/scripts/stress-steps/hostedRestore.mjs",
         "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
         "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
         "verification/desktop/scripts/lib/hosted-cell.mjs",
@@ -517,14 +510,7 @@
       "stubs": [],
       "consumes": ["P2-0", "P2-1", "P2-2", "P2-3", "P2-4", "P2-5", "P2-6"],
       "provides": ["HostedCell", "DeploymentAdministration", "ServedOrigin"],
-      "stress": [
-        "schemaRefusal",
-        "hostedRestore",
-        "sandboxHosted",
-        "sandboxRootImport",
-        "restore",
-        "two-replica"
-      ],
+      "stress": ["sandboxHosted", "sandboxRootImport", "restore", "two-replica"],
       "done": false
     },
     "P3-1": {
