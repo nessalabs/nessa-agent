@@ -167,18 +167,27 @@ export default story(
           turn.status === "failed" || turn.status === "cancelled",
           `refused turn ended ${turn.status}`,
         )
-        const exhausted = (
-          turn as unknown as {
-            readonly budgetExhausted?: {
-              readonly scope: string
-              readonly period: string
-              readonly periodEndMs: number
-            }
-            readonly authenticationRequired?: unknown
-            readonly usageLimit?: unknown
+        const refusedTurn = turn as unknown as {
+          readonly budgetExhausted?: {
+            readonly scope: string
+            readonly period: string
+            readonly periodEndMs: number
           }
-        ).budgetExhausted
+          readonly authenticationRequired?: unknown
+          readonly usageLimit?: unknown
+        }
+        const exhausted = refusedTurn.budgetExhausted
         assert.ok(exhausted, "refused turn carries budgetExhausted")
+        assert.equal(
+          refusedTurn.authenticationRequired,
+          undefined,
+          "refused turn is not marked authenticationRequired",
+        )
+        assert.equal(
+          refusedTurn.usageLimit,
+          undefined,
+          "refused turn is not marked usageLimit",
+        )
         assert.equal(exhausted.scope, "team")
         assert.equal(exhausted.period, "day")
         const ends = [before - 60_000, before, world.clock.wallNow()].map(

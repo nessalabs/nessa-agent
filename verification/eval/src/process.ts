@@ -195,7 +195,10 @@ export function systemProcesses(): ProcessPort {
           "pipe",
         ],
       })
-      if (request.stdin !== undefined) child.stdin?.end(request.stdin)
+      if (request.stdin !== undefined) {
+        child.stdin?.on("error", () => {})
+        child.stdin?.end(request.stdin)
+      }
       child.once("exit", () => child.stdin?.destroy())
       let text = ""
       const keep = (chunk: Buffer) => {

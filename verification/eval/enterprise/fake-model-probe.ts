@@ -221,7 +221,10 @@ async function startModelProvider(): Promise<ModelProviderHandle> {
       }
       res.writeHead(404)
       res.end()
-    })()
+    })().catch((error: unknown) => {
+      if (!res.headersSent) res.writeHead(500)
+      res.end(String(error))
+    })
   })
 
   try {

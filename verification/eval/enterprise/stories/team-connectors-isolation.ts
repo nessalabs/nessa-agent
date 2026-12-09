@@ -73,7 +73,13 @@ export default story(
   {
     rule: "CONN-008",
     scenario: "team-connectors-only-and-mid-turn-detach",
-    needs: ["world.local", "people.many", "agent.mock"],
+    needs: [
+      "world.local",
+      "people.many",
+      "people.window",
+      "world.window.chromium",
+      "agent.mock",
+    ],
     world: {
       gateway: gateway.local(),
       people: {
@@ -164,18 +170,6 @@ export default story(
         conversationId: personalChat,
         agent: agents.codex.kind,
       })
-      const crossedFrom = provider.requests().length
-      const crossedPrompt = `personal chat connector check ${seed}`
-      await agents.codex.queueTurn(CONNECTOR_TURN)
-      await member.conversation.submit(
-        member.conversation.prepare(personalChat, crossedPrompt),
-      )
-      assert.equal(await settleTurn(member, personalChat, crossedPrompt, abort), "failed")
-      assert.equal(
-        provider.requests().length,
-        crossedFrom,
-        "personal chat turn never reached the team connector provider",
-      )
 
       const teamChannel = await member.channels.create({
         requestId: `tc-channel-${seed}`,
@@ -198,78 +192,113 @@ export default story(
         channelId: teamChannel.channelId,
       })
 
-      const beforeCalls = provider.calls().length
-      const firstPrompt = `team connector whoami ${seed}`
-      await agents.codex.queueTurn(CONNECTOR_TURN)
-      await member.conversation.submit(member.conversation.prepare(teamChat, firstPrompt))
-      assert.equal(await settleTurn(member, teamChat, firstPrompt, abort), "completed")
-      const firstView = await member.conversation.read(teamChat)
-      const answered = firstView.messages.find((each) => each.userText === firstPrompt)
-      assert.ok(
-        saidText(answered).includes(`${SAID_CONNECTOR}${TEAM_ACCOUNT}`),
-        `team chat answered for ${TEAM_ACCOUNT}`,
-      )
-      const made = provider.calls().slice(beforeCalls)
-      assert.equal(made.length, 1)
-      assert.equal(made[0]?.account, TEAM_ACCOUNT)
+      const window = await people.member.window()
+      try {
+        const page = window.page
+        const sendInWindow = async (conversationId: string, prompt: string) => {
+          const row = page.locator(`[data-session-row="${conversationId}"]`).first()
+          await row.waitFor({ timeout: 30_000 })
+          await row.click()
+          const composer = page
+            .locator("[data-pane-key][data-pane-focused] textarea")
+            .first()
+          await composer.waitFor({ timeout: 15_000 })
+          await composer.fill(prompt)
+          await composer.press("Enter")
+        }
 
-      const decisions = connectorDecisions(world.gateway.namespace, teamChat)
-      const allowed = decisions.find((each) => each.decision?.allowed)
-      assert.ok(allowed, "allowed connector call audited")
-      assert.equal(allowed.connectorId, connectorId)
-      assert.equal(allowed.method, "tools/call")
-      assert.ok(allowed.executionId)
-      assert.equal(allowed.initiator?.principalId, people.member.principalId)
-      assert.ok(allowed.decision?.policies?.includes("connector.use"))
+        const crossedFrom = provider.requests().length
+        const crossedPrompt = `personal chat connector check ${seed}`
+        await agents.codex.queueTurn(CONNECTOR_TURN)
+        await sendInWindow(personalChat, crossedPrompt)
+        assert.equal(
+          await settleTurn(member, personalChat, crossedPrompt, abort),
+          "failed",
+        )
+        assert.equal(
+          provider.requests().length,
+          crossedFrom,
+          "personal chat turn never reached the team connector provider",
+        )
 
-      const latePrompt = `team connector late detach ${seed}`
-      await agents.codex.queueTurn(LATE_CONNECTOR_TURN)
-      const sentAt = world.clock.wallNow()
-      await member.conversation.submit(member.conversation.prepare(teamChat, latePrompt))
-      await waitFor(
-        async () => {
-          const view = await member.conversation.read(teamChat)
-          return view.messages.some(
-            (each) => each.userText === latePrompt && each.status === "running",
-          )
-        },
-        (running) => running,
-        AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
-        "late connector turn to enter running state",
-      )
+        const beforeCalls = provider.calls().length
+        const firstPrompt = `team connector whoami ${seed}`
+        await agents.codex.queueTurn(CONNECTOR_TURN)
+        await sendInWindow(teamChat, firstPrompt)
+        assert.equal(await settleTurn(member, teamChat, firstPrompt, abort), "completed")
+        const firstView = await member.conversation.read(teamChat)
+        const answered = firstView.messages.find((each) => each.userText === firstPrompt)
+        assert.ok(
+          saidText(answered).includes(`${SAID_CONNECTOR}${TEAM_ACCOUNT}`),
+          `team chat answered for ${TEAM_ACCOUNT}`,
+        )
+        const made = provider.calls().slice(beforeCalls)
+        assert.equal(made.length, 1)
+        assert.equal(made[0]?.account, TEAM_ACCOUNT)
 
-      await admin.team.detachConnector(
-        (await admin.team.profiles()).revision,
-        team.profileId,
-        connectorId,
-      )
-      assert.ok(
-        world.clock.wallNow() - sentAt < LATE_PAUSE_MS,
-        "connector detached before the late turn's pause elapsed",
-      )
+        const decisions = connectorDecisions(world.gateway.namespace, teamChat)
+        const allowed = decisions.find((each) => each.decision?.allowed)
+        assert.ok(allowed, "allowed connector call audited")
+        assert.equal(allowed.connectorId, connectorId)
+        assert.equal(allowed.method, "tools/call")
+        assert.ok(allowed.executionId)
+        assert.equal(allowed.initiator?.principalId, people.member.principalId)
+        assert.ok(allowed.decision?.policies?.includes("connector.use"))
 
-      const detachedFrom = provider.calls().length
-      assert.equal(await settleTurn(member, teamChat, latePrompt, abort), "failed")
-      const lateView = await member.conversation.read(teamChat)
-      const refused = lateView.messages.find((each) => each.userText === latePrompt)
-      assert.equal(saidText(refused).includes(SAID_CONNECTOR), false)
-      assert.ok(JSON.stringify(refused ?? {}).includes("connector_use_denied"))
-      assert.equal(provider.calls().length, detachedFrom)
+        const latePrompt = `team connector late detach ${seed}`
+        await agents.codex.queueTurn(LATE_CONNECTOR_TURN)
+        const sentAt = world.clock.wallNow()
+        await sendInWindow(teamChat, latePrompt)
+        await waitFor(
+          async () => {
+            const view = await member.conversation.read(teamChat)
+            return view.messages.some(
+              (each) => each.userText === latePrompt && each.status === "running",
+            )
+          },
+          (running) => running,
+          AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+          "late connector turn to enter running state",
+        )
 
-      const refusedRecord = connectorDecisions(world.gateway.namespace, teamChat).find(
-        (each) => each.decision?.allowed === false && Boolean(each.executionId),
-      )
-      assert.ok(refusedRecord)
-      assert.equal(refusedRecord.initiator?.principalId, people.member.principalId)
+        await admin.team.detachConnector(
+          (await admin.team.profiles()).revision,
+          team.profileId,
+          connectorId,
+        )
+        assert.ok(
+          world.clock.wallNow() - sentAt < LATE_PAUSE_MS,
+          "connector detached before the late turn's pause elapsed",
+        )
 
-      const afterPrompt = `team connector after detach ${seed}`
-      await agents.codex.queueTurn(CONNECTOR_TURN)
-      await member.conversation.submit(member.conversation.prepare(teamChat, afterPrompt))
-      assert.equal(await settleTurn(member, teamChat, afterPrompt, abort), "failed")
-      const nextView = await member.conversation.read(teamChat)
-      const nextTurn = nextView.messages.find((each) => each.userText === afterPrompt)
-      assert.equal(saidText(nextTurn).includes(SAID_CONNECTOR), false)
-      assert.equal(JSON.stringify(nextTurn ?? {}).includes("connector_use_denied"), false)
+        const detachedFrom = provider.calls().length
+        assert.equal(await settleTurn(member, teamChat, latePrompt, abort), "failed")
+        const lateView = await member.conversation.read(teamChat)
+        const refused = lateView.messages.find((each) => each.userText === latePrompt)
+        assert.equal(saidText(refused).includes(SAID_CONNECTOR), false)
+        assert.ok(JSON.stringify(refused ?? {}).includes("connector_use_denied"))
+        assert.equal(provider.calls().length, detachedFrom)
+
+        const refusedRecord = connectorDecisions(world.gateway.namespace, teamChat).find(
+          (each) => each.decision?.allowed === false && Boolean(each.executionId),
+        )
+        assert.ok(refusedRecord)
+        assert.equal(refusedRecord.initiator?.principalId, people.member.principalId)
+
+        const afterPrompt = `team connector after detach ${seed}`
+        await agents.codex.queueTurn(CONNECTOR_TURN)
+        await sendInWindow(teamChat, afterPrompt)
+        assert.equal(await settleTurn(member, teamChat, afterPrompt, abort), "failed")
+        const nextView = await member.conversation.read(teamChat)
+        const nextTurn = nextView.messages.find((each) => each.userText === afterPrompt)
+        assert.equal(saidText(nextTurn).includes(SAID_CONNECTOR), false)
+        assert.equal(
+          JSON.stringify(nextTurn ?? {}).includes("connector_use_denied"),
+          false,
+        )
+      } finally {
+        await window.close()
+      }
     } finally {
       await provider.close()
     }

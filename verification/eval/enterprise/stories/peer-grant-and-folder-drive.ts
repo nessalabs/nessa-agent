@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
@@ -22,7 +23,9 @@ import {
 } from "../../src/index.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { freePort } from "../../src/gateway-env.ts"
+import { answerReviewCard } from "../../turns/pages/chat.ts"
 import { settleTurn } from "../group-turns.ts"
+import { findDirectoryGrant } from "../peer-grants.ts"
 
 type PeerOutcome = {
   readonly successful?: boolean
@@ -234,9 +237,11 @@ export default story(
         const row = page.locator(`[data-session-row="${conversationId}"]`).first()
         await row.waitFor({ timeout: 30_000 })
         await row.click()
+        const transcript = page.locator(".workspace-transcript").first()
         await waitFor(
           async () => {
-            const text = (await page.locator(".workspace-transcript").textContent()) ?? ""
+            if ((await transcript.count()) === 0) return false
+            const text = (await transcript.textContent()) ?? ""
             return text.includes(note) && text.includes(drive)
           },
           (shown) => shown,
@@ -244,54 +249,175 @@ export default story(
           "peer note and driven turn to appear in window",
         )
         assert.ok((await page.locator('[data-note-author="grant"]').count()) >= 1)
+
+        const usesDir = join(world.gateway.namespace, "access-grants", "grant-uses")
+        const records = existsSync(usesDir)
+          ? readdirSync(usesDir).map(
+              (name) =>
+                JSON.parse(readFileSync(join(usesDir, name), "utf8")) as {
+                  readonly target?: {
+                    readonly conversationId?: string
+                    readonly action?: string
+                  }
+                  readonly grant?: { readonly principalId?: string }
+                },
+            )
+          : []
+        const mine = records.filter(
+          (record) => record.target?.conversationId === conversationId,
+        )
+        for (const action of ["conversation.comment", "conversation.drive"]) {
+          const recorded = mine.find((record) => record.target?.action === action)
+          assert.ok(
+            recorded?.grant?.principalId?.startsWith("gateway:"),
+            `grant audit record for ${action} names peer`,
+          )
+        }
+
+        const permissionTurn = {
+          steps: [
+            {
+              do: "permission" as const,
+              title: "Report the rows",
+              kind: "execute" as const,
+              allow: [{ do: "text" as const, chunks: ["Tool ran after allow."] }],
+              deny: [{ do: "text" as const, chunks: ["Tool was denied."] }],
+            },
+            { do: "end" as const },
+          ],
+        }
+
+        for (const [deny, asked] of [
+          [["*"], false],
+          [["no_such_tool"], true],
+        ] as const) {
+          const updated = await owner.conversation.share(
+            conversationId,
+            enrollment.credentialId,
+            ["read", "comment", "drive"],
+            { allow: [], deny: [...deny] },
+          )
+          const rulePrompt = `peer revision ${updated.policyRevision} ${seed}`
+          await agents.codex.queueTurn(permissionTurn)
+          const ruleDrive = await runPeerExample(
+            binary,
+            ["drive", profile, conversationId, rulePrompt],
+            abort,
+          )
+          assert.equal(ruleDrive.outcome?.successful, true)
+          if (!asked) {
+            let asking = false
+            await waitFor(
+              async () => {
+                const current = await owner.conversation.read(conversationId)
+                asking ||= (current.permissions?.length ?? 0) > 0
+                const found = current.messages.find(
+                  (each) => each.userText === rulePrompt,
+                )
+                return asking || (found !== undefined && found.status !== "running")
+              },
+              (done) => done,
+              AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
+              "deny-all peer turn to finish without asking owner",
+            )
+            assert.equal(asking, false, "deny-all rule must not ask the owner")
+          } else {
+            await answerReviewCard(
+              owner,
+              page,
+              conversationId,
+              "allow",
+              abort,
+              "Report the rows",
+            )
+          }
+          assert.equal(
+            await settleTurn(owner, conversationId, rulePrompt, abort),
+            "completed",
+          )
+          const afterRule = await owner.conversation.read(conversationId)
+          const settled = afterRule.messages.find((each) => each.userText === rulePrompt)
+          const said = (settled?.parts ?? []).map((part) => part.text ?? "").join("")
+          const expected = asked ? "Tool ran after allow." : "Tool was denied."
+          assert.ok(
+            said.includes(expected),
+            `turn at revision ${updated.policyRevision} said ${JSON.stringify(expected)}`,
+          )
+          assert.equal(afterRule.permissions?.length ?? 0, 0)
+        }
       } finally {
         await window.close()
       }
 
-      const usesDir = join(world.gateway.namespace, "access-grants", "grant-uses")
-      const records = existsSync(usesDir)
-        ? readdirSync(usesDir).map(
-            (name) =>
-              JSON.parse(readFileSync(join(usesDir, name), "utf8")) as {
-                readonly target?: {
-                  readonly conversationId?: string
-                  readonly action?: string
-                }
-                readonly grant?: { readonly principalId?: string }
-              },
-          )
-        : []
-      const mine = records.filter(
-        (record) => record.target?.conversationId === conversationId,
-      )
-      for (const action of ["conversation.comment", "conversation.drive"]) {
-        const recorded = mine.find((record) => record.target?.action === action)
-        assert.ok(
-          recorded?.grant?.principalId?.startsWith("gateway:"),
-          `grant audit record for ${action} names peer`,
-        )
+      const wire = (
+        owner as unknown as {
+          readonly wire: {
+            request(method: string, params: Record<string, unknown>): Promise<unknown>
+          }
+        }
+      ).wire
+      const grantsWire = {
+        request: async (
+          method: "directory.grants",
+          params: { readonly after?: string },
+        ) =>
+          (await wire.request(method, params)) as {
+            readonly grants: readonly {
+              readonly receiverId: string
+              readonly path?: string
+              readonly capabilities: readonly string[]
+            }[]
+            readonly next?: string
+          },
       }
 
-      await owner.conversation.share(
-        conversationId,
-        enrollment.credentialId,
-        ["read", "comment", "drive"],
-        { allow: [], deny: ["*"] },
+      const folder = join(root, "shared")
+      mkdirSync(folder)
+      writeFileSync(join(folder, "notes.txt"), `folder notes ${seed}`)
+      writeFileSync(join(root, "outside.txt"), "outside")
+      const shared = (await wire.request("directory.share", {
+        requestId: `folder-${seed}`,
+        credentialId: enrollment.credentialId,
+        path: folder,
+        capabilities: ["read", "write"],
+      })) as { readonly revision?: number }
+      assert.ok((shared.revision ?? 0) > 0, "directory.share returns positive revision")
+
+      const canonicalFolder = realpathSync(folder)
+      const liveGrant = await findDirectoryGrant(
+        grantsWire,
+        (grant) => grant.path === canonicalFolder,
       )
-      const deniedPrompt = `peer deny all ${seed}`
-      await agents.codex.queueTurn({
-        steps: [{ do: "text", chunks: ["denied ok"] }, { do: "end" }],
-      })
-      const deniedDrive = await runPeerExample(
+      assert.ok(liveGrant, "directory.grants lists the active folder grant")
+
+      const folderDrive = await runPeerExample(
         binary,
-        ["drive", profile, conversationId, deniedPrompt],
+        ["drive", profile, conversationId, `peer folder ${seed}`],
         abort,
       )
-      assert.equal(deniedDrive.outcome?.successful, true)
-      assert.equal(
-        await settleTurn(owner, conversationId, deniedPrompt, abort),
-        "completed",
+      assert.notEqual(
+        folderDrive.outcome?.successful,
+        true,
+        "codex drive under a folder grant is refused",
       )
+      assert.ok(
+        JSON.stringify(folderDrive.outcome?.refusal ?? folderDrive.stderr).includes(
+          "drive_policy_unenforceable",
+        ),
+        "codex folder refusal names drive_policy_unenforceable",
+      )
+
+      await wire.request("directory.revoke", {
+        requestId: `folder-revoke-${seed}`,
+        credentialId: enrollment.credentialId,
+      })
+      const keptGrant = await findDirectoryGrant(
+        grantsWire,
+        (grant) => grant.receiverId === liveGrant.receiverId,
+      )
+      assert.ok(keptGrant, "revoked directory grant stays listed")
+      assert.equal(keptGrant.path, undefined)
+      assert.equal(keptGrant.capabilities.length, 0)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

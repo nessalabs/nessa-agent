@@ -118,8 +118,8 @@ cap. The narrowing is named in the probe.
 
 ## Checked on a running sandbox
 
-The stress step `teammatePlantsAgentConfig` runs the `Plant` rows for git
-hooks and native config against the real runner. One turn of a sandbox chat
+The eval story `verification/eval/enterprise/stories/sandbox-teammate-plants-config.ts`
+runs the `Plant` rows for git hooks and native config against the real runner. One turn of a sandbox chat
 leaves behind each thing in `PLANTS`
 (`scripts/mcp-test-server/scenarios/stress.mjs`): hooks in the agent's
 settings file, shell start files, a git hook, a hooks path in the repository
