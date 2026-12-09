@@ -18,8 +18,8 @@ sources:
   - crates/nessa-sandbox/src/infrastructure/boot_environment.rs
   - crates/nessa-sandbox/src/infrastructure/runner_upload.rs
   - crates/nessa-sandbox/tests/boat.rs
-  - verification/desktop/scripts/stress-steps/sandboxBoat.mjs
-  - verification/desktop/scripts/lib/sandbox-cloud-play.mjs
+  - verification/eval/enterprise/stories/sandbox-boat-provider-play.ts
+  - verification/eval/enterprise/sandbox-cloud-play.ts
   - crates/nessa-sandbox/src/domain/lifecycle.rs
 diagramLinks: {}
 model:

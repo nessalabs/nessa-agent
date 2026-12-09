@@ -550,22 +550,6 @@ jobs:
         # stress-plan.test.mjs keeps this at least 10 minutes plus 15 seconds
         # a step of the largest shard, and of the whole plan for one shard.
         timeout-minutes: 55
-      - name: Run the sandbox isolation stress steps as root
-        if: startsWith(matrix.shard, '1/')
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get install -y --no-install-recommends nftables iproute2
-          # Each sandbox turn runs as its own user, which must read the checkout:
-          # runner images keep the home folder closed to others.
-          dir="$GITHUB_WORKSPACE"
-          while [ "$dir" != / ]; do sudo chmod o+rx "$dir"; dir="$(dirname "$dir")"; done
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (!['seed', 'sandboxEgresses'].includes(k)) console.log('--' + k + '\n0')")
-          evidence="$STRESS_EVIDENCE/sandbox-root"
-          mkdir -p "$evidence"
-          sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
-          sudo chown -R "$(id -u):$(id -g)" "$STRESS_EVIDENCE" "$HOME"
-        timeout-minutes: 15
       - name: Keep each run's results for the rule coverage page
         if: ${{ !cancelled() }}
         continue-on-error: true

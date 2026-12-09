@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
+import { connect, createServer, type AddressInfo, type Socket } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { Page } from "playwright"
@@ -180,7 +181,88 @@ function controlDirOf(argv: readonly string[]): string | undefined {
   return undefined
 }
 
-function writeRunnerWrapper(options: {
+export type SandboxEgressConnection = {
+  readonly host: string | undefined
+  readonly port: number
+  readonly allowed: boolean
+}
+
+export function parseSandboxEgressConnections(
+  logText: string,
+): readonly SandboxEgressConnection[] {
+  return logText
+    .split("\n")
+    .filter((line) => line.includes("sandbox egress connection"))
+    .map((line) => {
+      const field = (name: string) =>
+        new RegExp(`\\b${name}=(?:"([^"]*)"|(\\S+))`).exec(line)?.slice(1).find(Boolean)
+      return {
+        host: field("host"),
+        port: Number(field("port")),
+        allowed: field("allowed") === "true",
+      }
+    })
+}
+
+export function recordedRunners(directory: string): readonly number[] {
+  if (!existsSync(directory)) return []
+  return readdirSync(directory, { recursive: true })
+    .map(String)
+    .filter((path) => path.endsWith("runner.pid"))
+    .map((path) => {
+      try {
+        return Number(readFileSync(join(directory, path), "utf8").split(" ")[0])
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0
+        throw error
+      }
+    })
+    .filter((pid) => Number.isInteger(pid) && pid > 0)
+}
+
+export async function leaderFront(
+  replicas: () => readonly {
+    running(): boolean
+    leads(): boolean
+    readonly port: number
+  }[],
+): Promise<{ readonly url: string; close(): Promise<void> }> {
+  const open = new Set<Socket>()
+  const server = createServer((socket) => {
+    open.add(socket)
+    const to = replicas().find((each) => each.running() && each.leads())
+    if (!to) {
+      socket.destroy()
+      open.delete(socket)
+      return
+    }
+    const up = connect(to.port, "127.0.0.1")
+    up.on("error", () => socket.destroy())
+    up.on("close", () => socket.destroy())
+    socket.on("error", () => up.destroy())
+    socket.on("close", () => {
+      open.delete(socket)
+      up.destroy()
+    })
+    socket.pipe(up).pipe(socket)
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", () => resolve())
+  })
+  const port = (server.address() as AddressInfo).port
+  return {
+    url: `ws://127.0.0.1:${port}/v1/sandbox-runner`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const socket of open) socket.destroy()
+        open.clear()
+        server.close(() => resolve())
+      }),
+  }
+}
+
+export function writeRunnerWrapper(options: {
   readonly scratch: string
   readonly runner: string
   readonly agentArgv: readonly string[]
@@ -306,7 +388,12 @@ export async function prepareSandboxGateway(options: {
   readonly owner: Person
   readonly abort: AbortSignal
   readonly before?: string
-  readonly environment?: Readonly<Record<string, string>>
+  readonly environment?:
+    | Readonly<Record<string, string>>
+    | ((ctx: {
+        readonly scratch: string
+        readonly wrapper: string
+      }) => Promise<Readonly<Record<string, string>>> | Readonly<Record<string, string>>)
   readonly mcpServers?: readonly McpServerEntry[]
 }): Promise<SandboxGatewayHandle> {
   const { world, owner, before, environment, mcpServers } = options
@@ -330,12 +417,16 @@ export async function prepareSandboxGateway(options: {
     const configPath = join(gateway.namespace, "config.json")
     const agentArgv = readClaudeArgv(configPath, mcpServers)
     const wrapper = writeRunnerWrapper({ scratch, runner, agentArgv, before })
+    const extraEnv =
+      typeof environment === "function"
+        ? await environment({ scratch, wrapper })
+        : (environment ?? {})
     env = {
       NESSA_SANDBOX_PROVIDER: "local-process",
       NESSA_SANDBOX_RUNNER: wrapper,
       NESSA_SANDBOX_MCP_STAND_IN: standIn,
       NESSA_EVAL_LOG: logPath,
-      ...(environment ?? {}),
+      ...extraEnv,
     }
     await world.server.restart({ env })
   } catch (error) {

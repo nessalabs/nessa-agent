@@ -16,7 +16,7 @@ sources:
   - crates/nessa-sandbox/src/application/controller.rs
   - crates/nessa-sandbox-runner/src/application/session.rs
   - crates/nessa-conversation/src/infrastructure/sandbox_environment.rs
-  - verification/desktop/scripts/stress-steps/sandboxAdopt.mjs
+  - verification/eval/enterprise/stories/pair-sandbox-leader-adopt.ts
   - verification/eval/enterprise/stories/sandbox-lifecycle-provider-and-gateway.ts
   - verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs
 diagramLinks: {}

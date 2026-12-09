@@ -30,6 +30,14 @@ Sources:
   Required scenarios: sandbox-lost-wake-refusal-and-retry
 - **SBXLIFE-006**: Turns inside a sandbox relay gateway MCP tool calls (both succeeding and failing calls) and `nessa-background` tasks through the runner in the same generation with zero `"refused an MCP stand-in"` log lines.
   Required scenarios: sandbox-mcp-tools-and-background-task
+- **SBXLIFE-007**: On the EC2 sandbox provider against a fake EC2 API, racing creates under lagging listings produce one instance, lost answers settle on retry, stop/start and snapshot/restore preserve workspace digests, destroyed keys stay retired (`refused:KeyRetired`) even when EC2 forgets tokens, and a leader abandons a lost runner's generation while keeping the last snapshot.
+  Required scenarios: ec2-provider-racing-and-sweep
+- **SBXLIFE-008**: In the hosted EC2 composition with a signed S3 snapshot bucket, an idle sandbox sleeps and uploads its snapshot through a presigned URL, unsigned reads return 403, stale orphan objects are swept while fresh objects are kept, and the next turn wakes the next generation with the restored workspace file.
+  Required scenarios: hosted-ec2-bucket-sleep-and-sweep
+- **SBXLIFE-009**: `nessa deployment import-sandbox-ca` imports and replaces a deployment's sandbox root CA without printing or storing private keys in the clear, respects `--if-absent`, refuses mismatched cert/key pairs and imports while a gateway leads, and records `deployment.sandbox_ca_imported` audit rows naming the operator.
+  Required scenarios: sandbox-root-ca-import-and-audit
+- **SBXLIFE-010**: Across a Postgres replica leader `SIGKILL` mid-turn, the successor leader adopts the live sandbox runner in the same generation, retries and completes the interrupted turn, and serves subsequent turns on the adopted runner.
+  Required scenarios: sandbox-leader-failover-adopt
 
 ## Verification
 
@@ -39,3 +47,7 @@ Sources:
 - `verification/eval/enterprise/stories/sandbox-runner-crash-recovery.ts`
 - `verification/eval/enterprise/stories/sandbox-lost-wake-retry.ts`
 - `verification/eval/enterprise/stories/sandbox-mcp-and-background.ts`
+- `verification/eval/enterprise/stories/sandbox-ec2-provider-play.ts`
+- `verification/eval/enterprise/stories/sandbox-hosted-ec2-bucket.ts`
+- `verification/eval/enterprise/stories/pair-sandbox-root-import.ts`
+- `verification/eval/enterprise/stories/pair-sandbox-leader-adopt.ts`

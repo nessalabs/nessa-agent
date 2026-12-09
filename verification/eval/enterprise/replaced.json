@@ -750,6 +750,126 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxBoat.mjs",
+      "cases": [
+        {
+          "rule": "BSBX-010",
+          "scenario": "boat-provider-racing-and-sweep",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/boatHost.mjs",
+      "cases": [
+        {
+          "rule": "BSBX-010",
+          "scenario": "boat-provider-racing-and-sweep",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/sandbox-cloud-play.mjs",
+      "cases": [
+        {
+          "rule": "BSBX-010",
+          "scenario": "boat-provider-racing-and-sweep",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/local-sandbox-host.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-001",
+          "scenario": "sandbox-provider-and-gateway-lifecycle",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxEc2.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-007",
+          "scenario": "ec2-provider-racing-and-sweep",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-fixtures/ec2Host.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-007",
+          "scenario": "ec2-provider-racing-and-sweep",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
+      "cases": [
+        {
+          "rule": "SBXACC-002",
+          "scenario": "isolated-sandbox-egress-and-tokens",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxHosted.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-008",
+          "scenario": "hosted-ec2-bucket-sleep-and-sweep",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/hosted-cell.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-008",
+          "scenario": "hosted-ec2-bucket-sleep-and-sweep",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxRootImport.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-009",
+          "scenario": "sandbox-root-ca-import-and-audit",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxHostedBoat.mjs",
+      "cases": [
+        {
+          "rule": "BSBX-012",
+          "scenario": "hosted-boat-key-and-sleep-pair",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sandboxAdopt.mjs",
+      "cases": [
+        {
+          "rule": "SBXLIFE-010",
+          "scenario": "sandbox-leader-failover-adopt",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

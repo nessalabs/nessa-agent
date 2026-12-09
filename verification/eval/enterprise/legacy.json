@@ -1,10 +1,8 @@
 {
   "area": "enterprise",
-  "stress": ["sandboxBoat", "sandboxEc2", "sandboxEgress", "sandboxHosted"],
-  "stressArgs": {
-    "sandboxEgress": ["--sandboxEgresses", "1"]
-  },
-  "pair": ["sandboxRootImport", "sandboxHostedBoat", "sandboxAdopt"],
+  "stress": [],
+  "stressArgs": {},
+  "pair": [],
   "checks": [
     "scripts/scale/gateway-scale.mjs",
     "verification/desktop/scripts/aws-setup-shots.mjs",
