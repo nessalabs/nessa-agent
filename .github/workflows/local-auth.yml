@@ -266,8 +266,7 @@ jobs:
       - run: cargo test -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws
       - run: cargo clippy -p nessa-aws -p nessa-kms-aws -p nessa-cognito-aws --all-targets -- -D warnings
       - name: Fetch the base branch for the old-places comparison
-        shell: bash
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
+        uses: ./.github/actions/fetch-base
       - run: node scripts/check-architecture.mjs
       # The official client and protocol checks do not require the desktop UI's
       # separate repository. Install only their tooling in an isolated harness.
@@ -364,8 +363,7 @@ jobs:
       # before the aggregate runs.
       - uses: taiki-e/install-action@just
       - name: Fetch the base branch for the old-places comparison
-        shell: bash
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
+        uses: ./.github/actions/fetch-base
       - run: pnpm frontend:check
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
@@ -619,7 +617,7 @@ jobs:
       # verification/eval/src/tiers.ts; tiers.test.ts holds it there.
       - name: Fetch the base branch for the eval pr tier
         if: github.event_name == 'pull_request'
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
+        uses: ./.github/actions/fetch-base
       - name: Test the eval core against a live gateway and window
         env:
           NESSA_EVAL_LIVE: required
@@ -1082,8 +1080,7 @@ jobs:
       - run: node --test scripts/architecture/*.test.mjs
       - run: node --test scripts/agents/*.test.mjs
       - name: Fetch the base branch for the old-places comparison
-        shell: bash
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/${GITHUB_BASE_REF:-main}:refs/remotes/origin/${GITHUB_BASE_REF:-main}"
+        uses: ./.github/actions/fetch-base
       - run: node scripts/check-architecture.mjs
       # Endpoint file publication crosses the platform-specific local-storage
       # adapters, so each OS gives a different answer. Lint this new crate before
