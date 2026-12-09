@@ -1605,6 +1605,16 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/coherence.mjs",
+      "cases": [
+        {
+          "rule": "COHERENCE-001",
+          "scenario": "coherence-workspace-and-settings-rows-aligned-and-clean",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

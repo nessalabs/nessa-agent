@@ -242,8 +242,12 @@ export function systemProcesses(): ProcessPort {
           request.onStdoutLine(trailing)
         }
       }
+      const drainStdout =
+        request.onStdout !== undefined || request.onStdoutLine !== undefined
+      const drainStderr = request.onStderr !== undefined
       child.stdout?.on("data", (chunk: Buffer) => {
         keep(chunk)
+        request.onStdout?.(chunk)
         if (request.onStdoutLine !== undefined) {
           stdoutBuffer += chunk.toString("utf8")
           for (;;) {
@@ -257,22 +261,39 @@ export function systemProcesses(): ProcessPort {
       })
       child.stdout?.once("end", flushStdoutLine)
       child.stdout?.once("close", flushStdoutLine)
-      child.stderr?.on("data", keep)
+      child.stderr?.on("data", (chunk: Buffer) => {
+        keep(chunk)
+        request.onStderr?.(chunk)
+      })
       let status: ExitStatus | undefined
       const exited = new Promise<ExitStatus>((resolve) => {
         child.once("exit", (code, signal) => {
           status = { code, signal }
-          if (request.onStdoutLine === undefined) {
+          if (!drainStdout) {
             child.stdout?.destroy()
           }
-          child.stderr?.destroy()
-          if (
-            request.onStdoutLine !== undefined &&
-            child.stdout &&
-            !child.stdout.readableEnded
-          ) {
-            child.stdout.once("end", () => resolve(status!))
-            child.stdout.once("close", () => resolve(status!))
+          if (!drainStderr) {
+            child.stderr?.destroy()
+          }
+          const pending: Promise<void>[] = []
+          for (const [shouldDrain, stream] of [
+            [drainStdout, child.stdout],
+            [drainStderr, child.stderr],
+          ] as const) {
+            if (shouldDrain && stream && !stream.readableEnded) {
+              pending.push(
+                new Promise<void>((done) => {
+                  stream.once("end", done)
+                  stream.once("close", done)
+                }),
+              )
+            }
+          }
+          if (pending.length > 0) {
+            void Promise.all(pending).then(() => {
+              flushStdoutLine()
+              resolve(status!)
+            })
           } else {
             flushStdoutLine()
             resolve(status)

@@ -183,7 +183,10 @@ async function launchBrowser(engine: string, channel?: string): Promise<Browser>
 }
 
 async function main(): Promise<void> {
+  const rawArgs = process.argv.slice(2)
+  const args = rawArgs[0] === "--" ? rawArgs.slice(1) : rawArgs
   const parsed = parseArgs({
+    args,
     options: {
       shots: { type: "string" },
       screens: { type: "string" },
@@ -252,10 +255,11 @@ async function main(): Promise<void> {
             )
             await screen.open?.(page)
             await waitForFrames(page)
-            const shot = join(options.shots, `${screen.name}-${theme}.png`)
+            const suffix = engines.length > 1 ? `${engine}-${theme}` : theme
+            const shot = join(options.shots, `${screen.name}-${suffix}.png`)
             await page.screenshot({ path: shot })
             const measured = await measureRows(page, screen.scope ?? options.scope)
-            const hover = join(options.shots, `${screen.name}-${theme}-hover.png`)
+            const hover = join(options.shots, `${screen.name}-${suffix}-hover.png`)
             const first = measured.rest[0]
             if (first) {
               await page

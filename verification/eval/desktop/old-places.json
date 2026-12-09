@@ -1510,13 +1510,6 @@
     "replacement": "deleted with lib/apps.mjs (eval/desktop self-test if logic survives)"
   },
   {
-    "path": "verification/desktop/scripts/lib/coherence.mjs",
-    "kind": "helper",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "helper in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/lib/coherence.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "desktop",

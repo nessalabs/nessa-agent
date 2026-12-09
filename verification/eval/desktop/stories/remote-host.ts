@@ -393,9 +393,8 @@ export default story(
       assert.equal(again.receipt?.ok, true)
       assert.equal(((call("remote.list").items ?? []) as readonly unknown[]).length, 1)
 
-      if (existsSync(holder)) {
-        await heldForward(rows[0])
-      }
+      assert.ok(existsSync(holder), `no hold example at ${holder}`)
+      await heldForward(rows[0])
 
       const openLines: string[] = []
       const opener = processes.spawn({

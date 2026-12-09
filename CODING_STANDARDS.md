@@ -338,7 +338,7 @@ for the first, or whose reviewed head is not the pull request's head: every
 push after the review needs the review again, so a green check never carries
 over to code nobody looked at. When a person or a later review still finds a
 visual inconsistency, the fix adds a probe to
-`verification/desktop/scripts/lib/coherence.mjs` or a screen to
+`verification/eval/desktop/coherence-measure.ts` or a screen to
 `coherence-screens.mjs` in the same change, so the next branch meets the check
 before the person.
 
