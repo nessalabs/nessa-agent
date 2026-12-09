@@ -349,3 +349,28 @@ fn a_malformed_artifact_name_is_an_invalid_argument_and_dials_nothing() {
     ));
     assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
 }
+
+#[test]
+fn an_unreadable_relay_is_an_invalid_argument() {
+    let address = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let root = PrivateFixture::new();
+    create_directory_beneath(root.path(), Path::new("private")).unwrap();
+    let session = NativeDeviceSession::open(
+        root.path().to_str().unwrap().to_owned(),
+        "private".to_owned(),
+        address.to_string(),
+        None,
+    )
+    .unwrap();
+    for bad in ["not a relay", "https://relay.example", "relay.example"] {
+        assert!(matches!(
+            session.remember_relay(bad.into()),
+            Err(NativeCallError::InvalidArgument)
+        ));
+    }
+    session.remember_relay("127.0.0.1:9".into()).unwrap();
+    session.remember_relay(String::new()).unwrap();
+}

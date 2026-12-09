@@ -562,7 +562,7 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
             wire::{self, NativePairingRequest},
             DevicePairingStatus, EnrollmentChannel,
         },
-        relay::{read_frame, write_frame, RelayFrame},
+        relay::{read_frame, write_frame, RelayAddress, RelayFrame},
         tunnel::TunnelSecret,
     };
     use std::net::TcpListener;
@@ -735,7 +735,11 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
         product: ProductDependencies::default(),
     })
     .unwrap();
-    session.remember_relay(relay_addr.to_string()).unwrap();
+    session
+        .remember_relay(Some(
+            RelayAddress::try_from(relay_addr.to_string()).unwrap(),
+        ))
+        .unwrap();
 
     let status = session.status().unwrap();
     assert!(status.settled_status().is_some());
@@ -767,7 +771,7 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
     );
 
     let relay_listener = offline_relay.join().unwrap();
-    session.remember_relay(String::new()).unwrap();
+    session.remember_relay(None).unwrap();
     let unrelayed = session.refresh(ReadStop::new()).unwrap();
     assert_eq!(
         unrelayed.read().unwrap().result(),

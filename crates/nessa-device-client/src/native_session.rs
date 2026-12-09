@@ -1122,7 +1122,17 @@ impl NativeDeviceSession {
     /// forget it when `relay` is empty because the answer named none. The
     /// session opens with none and dials no relay until one is remembered;
     /// the host calls this after each `server.reach`, as it keeps `tunnel`.
+    /// A relay this build cannot read is an invalid argument and changes
+    /// nothing.
     pub fn remember_relay(&self, relay: String) -> Result<(), NativeCallError> {
+        let relay = if relay.is_empty() {
+            None
+        } else {
+            Some(
+                nessa_protocol::relay::RelayAddress::try_from(relay)
+                    .map_err(|_| NativeCallError::InvalidArgument)?,
+            )
+        };
         self.value.remember_relay(relay).map_err(Into::into)
     }
     /// Pair using the existing code decoder and physical enrollment worker.

@@ -1826,7 +1826,7 @@ fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
         wire::{decode_request, NativePairingRequest},
         EnrollmentChannel,
     };
-    use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
+    use nessa_protocol::relay::{read_frame, write_frame, RelayAddress, RelayFrame};
 
     let root = fixtures::root(true);
     let session = NativeSession::open(
@@ -1875,7 +1875,11 @@ fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
         assert!(wire.request().is_none());
     });
 
-    session.remember_relay(relay_addr.to_string()).unwrap();
+    session
+        .remember_relay(Some(
+            RelayAddress::try_from(relay_addr.to_string()).unwrap(),
+        ))
+        .unwrap();
     let closed_lan = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -1887,7 +1891,7 @@ fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
     let child = session.open_product("phone-instance".into()).unwrap();
     let ready = child.session().wait_ready().unwrap();
     assert_eq!(ready.credential_id, "issued");
-    session.remember_relay(String::new()).unwrap();
+    session.remember_relay(None).unwrap();
     {
         let mut operation = session.enter(None).unwrap();
         assert!(operation.driver().product.relay.lock().unwrap().is_none());

@@ -980,23 +980,18 @@ impl NativeSession {
     }
 
     /// Remember the relay the paired gateway's `server.reach` last named, or
-    /// forget it when `relay` is empty because the answer named none. Product
-    /// dials, retained reads, live follows and artifact fetches fall back on
-    /// it when the direct dial does not connect. A session opens with none,
-    /// so it dials no relay until the host remembers the gateway's.
-    pub fn remember_relay(&self, relay: String) -> Result<(), SessionFailure> {
-        let address = if relay.is_empty() {
-            None
-        } else {
-            Some(
-                nessa_protocol::relay::RelayAddress::try_from(relay)
-                    .map_err(|_| SessionFailure::Runtime(std::io::ErrorKind::InvalidInput))?,
-            )
-        };
+    /// forget it with `None` because the answer named none. Product dials,
+    /// retained reads, live follows and artifact fetches fall back on it when
+    /// the direct dial does not connect. A session opens with none, so it
+    /// dials no relay until the host remembers the gateway's.
+    pub fn remember_relay(
+        &self,
+        relay: Option<nessa_protocol::relay::RelayAddress>,
+    ) -> Result<(), SessionFailure> {
         let mut operation = self.enter(None)?;
         let slot = operation.driver().product.relay.clone();
         drop(operation);
-        *slot.lock().unwrap_or_else(|error| error.into_inner()) = address;
+        *slot.lock().unwrap_or_else(|error| error.into_inner()) = relay;
         Ok(())
     }
     /// Compose a private session over its host's monotonic elapsed-time clock.
