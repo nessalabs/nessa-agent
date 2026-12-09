@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import {
   chmodSync,
   existsSync,
@@ -264,11 +265,22 @@ export default story(
     const egressPort = await freePort()
 
     try {
-      for (const port of [gatewayPort, workloadPort, upstreamPort]) {
-        bridges.push(
-          await startForwardBridge(port, join(scratch, `forward-${port}.sock`)),
-        )
-      }
+      const gatewayBridge = await startForwardBridge(
+        gatewayPort,
+        join(scratch, `forward-${gatewayPort}.sock`),
+      )
+      bridges.push(gatewayBridge)
+      const workloadBridge = await startForwardBridge(
+        workloadPort,
+        join(scratch, `forward-${workloadPort}.sock`),
+      )
+      bridges.push(workloadBridge)
+      const upstreamBridge = await startForwardBridge(
+        upstreamPort,
+        join(scratch, `forward-${upstreamPort}.sock`),
+      )
+      bridges.push(upstreamBridge)
+
       const claudeLaunch = readClaudeArgv(gatewayEndpoint.namespace)
       const wrapper = writeIsolatedEgressWrapper({
         scratch,
@@ -276,7 +288,11 @@ export default story(
         agentArgv: claudeLaunch.argv,
         caPath,
         hostsPath,
-        forwards: bridges,
+        forwards: [
+          { port: gatewayPort, socket: gatewayBridge.socket },
+          { port: workloadPort, socket: workloadBridge.socket },
+          { port: 443, socket: upstreamBridge.socket },
+        ],
       })
 
       await withModelProvider(world, async (probe) => {
@@ -384,10 +400,10 @@ export default story(
           }
 
           const allowedScript = [
-            `code=$(curl -sS -m 20 --cacert ${CA_INSIDE} -o /dev/null -w "%{http_code}" https://${ALLOWED_HOST}:${upstreamPort}/ 2>/dev/null || echo 0)`,
+            `code=$(curl -sS -m 20 --cacert ${CA_INSIDE} -o /dev/null -w "%{http_code}" https://${ALLOWED_HOST}/ 2>/dev/null || echo 0)`,
             'echo "allowed=$code"',
             'echo "proxy=$HTTPS_PROXY"',
-            `curl -sS -m 5 --cacert ${CA_INSIDE} -o /dev/null --noproxy "*" https://${ALLOWED_HOST}:${upstreamPort}/ 2>/dev/null; echo "directExit=$?"`,
+            `curl -sS -m 5 --cacert ${CA_INSIDE} -o /dev/null --noproxy "*" https://${ALLOWED_HOST}/ 2>/dev/null; echo "directExit=$?"`,
             'echo "uid=$(id -u)"',
           ].join("\n")
           await claude.queueTurn({
@@ -409,6 +425,16 @@ export default story(
           assert.ok(
             uid >= TURN_UIDS[0] && uid <= TURN_UIDS[1],
             `turn ran as isolated uid ${allowedKv.uid}`,
+          )
+          assert.equal(
+            allowedKv.allowed,
+            "200",
+            `allowed host answered ${allowedKv.allowed}`,
+          )
+          assert.equal(
+            seenHosts.includes(ALLOWED_HOST),
+            true,
+            "allowed host received request through runner proxy",
           )
           assert.ok(
             allowedKv.proxy?.startsWith("http://127.0.0.1:"),
@@ -457,23 +483,30 @@ export default story(
           await waitFor(
             () => {
               const connections = readEgressLog()
-              return connections.some(
-                (each) =>
-                  each.host === UNLISTED_HOST && each.port === 443 && !each.allowed,
+              return (
+                connections.some(
+                  (each) =>
+                    each.host === ALLOWED_HOST && each.port === 443 && each.allowed,
+                ) &&
+                connections.some(
+                  (each) =>
+                    each.host === UNLISTED_HOST && each.port === 443 && !each.allowed,
+                )
               )
             },
             (recorded) => recorded,
             AbortSignal.any([abort, AbortSignal.timeout(20_000)]),
-            "gateway to log refused unlisted egress connection",
+            "gateway to log both allowed and refused egress connections",
           )
 
+          const base = `eval-egress-${seed}`
           const listed = await client.groups.list()
           const root = listed.groups.find((each) => each.parentId === null)
           assert.ok(root, "root group exists")
           const team = await client.groups.create(
             listed.revision,
             root.id,
-            `eval-egress-team-${seed}`,
+            `${base} team`,
           )
           const session = await client.auth.session()
           assert.ok(session.membershipId)
@@ -482,15 +515,49 @@ export default story(
             team.groupId,
             session.membershipId,
           )
-          const keyName = `eval-egress-${seed}`
+          const profiles = await client.team.profiles(team.groupId)
+          const savedProfile = await client.team.saveProfile(profiles.revision, {
+            ownerId: team.groupId,
+            name: `${base} profile`,
+            agent: "claude",
+            model: claudeLaunch.model,
+          })
           const account = await client.modelAccounts.get(team.groupId)
           await client.modelAccounts.setKey(
-            keyName,
+            base,
             account.revision,
             team.groupId,
             "anthropic",
-            probe.key(keyName),
+            probe.key(base),
           )
+          const teamChannel = await client.channels.create({
+            requestId: `${base}-team-channel`,
+            name: `${base} project`,
+            agent: "claude",
+            model: claudeLaunch.model,
+            coordinator: false,
+          })
+          await client.channels.transfer({
+            requestId: `${base}-team-transfer`,
+            channelId: teamChannel.channelId,
+            to: { kind: "group", id: team.groupId },
+            profileId: savedProfile.profileId,
+          })
+          const teamChat = randomUUID()
+          await client.conversation.create({
+            conversationId: teamChat,
+            agent: "claude",
+            channelId: teamChannel.channelId,
+          })
+
+          const teamRow = window.page.locator(`[data-session-row="${teamChat}"]`).first()
+          await waitFor(
+            async () => (await teamRow.count()) > 0 && (await teamRow.isVisible()),
+            (visible) => visible,
+            AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
+            "team chat row to appear in sidebar",
+          )
+          await teamRow.click({ timeout: UI_TIMEOUT_MS })
 
           const beforeCalls = probe.seen().length
           await claude.queueTurn({
@@ -508,7 +575,7 @@ export default story(
           })
           const tokenPrompt = `egress model token ${seed}`
           await sendFollowUp(tokenPrompt)
-          const tokenTurn = await waitSettled(conversationId, tokenPrompt)
+          const tokenTurn = await waitSettled(teamChat, tokenPrompt)
           const tokenText = tokenTurn.parts
             .filter((part) => part.kind === "text")
             .map((part) => (part as { text?: string }).text ?? "")
