@@ -21,6 +21,8 @@ diagramLinks:
   ShrinkLoop: "tooling-shrink-loop"
   EvalPair: "tooling-eval-pair"
   EvalHosted: "tooling-eval-hosted"
+  EvalCells: "tooling-eval-cells"
+  EvalSandbox: "tooling-eval-sandbox"
 ---
 
 # Build and release tooling
@@ -47,6 +49,8 @@ flowchart TB
     ShrinkLoop["Eval shrink loop"]
     EvalPair["Eval pair"]
     EvalHosted["Eval hosted"]
+    EvalCells["Eval cells"]
+    EvalSandbox["Eval sandbox"]
 ```
 
 ## Browse this area
@@ -63,6 +67,8 @@ flowchart TB
 - [Eval shrink loop](shrink-loop.md)
 - [Eval pair](eval-pair.md)
 - [Eval hosted](eval-hosted.md)
+- [Eval cells](eval-cells.md)
+- [Eval sandbox](eval-sandbox.md)
 
 ## Model coverage
 
