@@ -54,7 +54,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
@@ -349,19 +348,7 @@ async function startStack(options) {
     process.platform === "win32"
       ? join(directory, "sockets")
       : mkdtempSync("/tmp/nessa-sock-")
-  const nativeContext =
-    knobs.drifts > 0
-      ? (() => {
-          const paths = Object.fromEntries(
-            ["directory", "workspace", "baseline"].map((key) => {
-              const path = join(directory, `native-context-${key}`)
-              mkdirSync(path)
-              return [key, realpathSync(path)]
-            }),
-          )
-          return { ...paths, channel: null }
-        })()
-      : undefined
+  const nativeContext = undefined
   // Stop's dispatch assertion also runs without an exported evidence folder.
   const recordingDirectory = options.evidence ?? join(directory, "recording")
   const scenario = join(directory, "stress.json")

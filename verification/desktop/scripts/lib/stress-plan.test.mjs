@@ -40,32 +40,17 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("onboarding"), knobs.onboardings)
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
-  assert.equal(count("drift"), knobs.drifts)
   assert.equal(count("github"), knobs.githubs)
   assert.equal(count("passphrase"), knobs.passphrases)
   assert.equal(count("restore"), knobs.restores)
   assert.equal(count("touchId"), knobs.touchIds)
   assert.equal(count("huddle"), knobs.huddles)
   assert.equal(count("webhook"), knobs.webhooks)
-  assert.ok(count("switch") >= knobs.switches)
   assert.ok(steps.length >= 40)
   assert.deepEqual(
     steps.map((step) => step.index),
     steps.map((_, index) => index + 1),
   )
-})
-
-test("a switch never picks the mode in force and is followed by permission", () => {
-  for (let seed = 0; seed < 50; seed += 1) {
-    const steps = plan(knobsFrom({ seed: String(seed), switches: "6" }, {}))
-    steps.forEach((step, index) => {
-      if (step.kind === "switch") {
-        assert.notEqual(step.from, step.to)
-        assert.equal(steps[index + 1]?.kind, "permission")
-        assert.equal(steps[index + 1]?.mode, step.to)
-      }
-    })
-  }
 })
 
 test("numbers come from flags, then NESSA_STRESS_*, then defaults, and a bad one throws", () => {
@@ -77,64 +62,6 @@ test("numbers come from flags, then NESSA_STRESS_*, then defaults, and a bad one
   assert.match(describe(plan(knobsFrom({}, {}))), /^1\. /)
 })
 
-/** The knobs the legacy seed ran with; every step added since is off. */
-const LEGACY_KNOBS = [
-  "seed",
-  "rounds",
-  "parallel",
-  "turns",
-  "followers",
-  "issueComments",
-  "restores",
-  "switches",
-  "pairedCatalogues",
-]
-
-test("the legacy seed preserves the existing non-model work's relative order", () => {
-  const steps = plan(
-    knobsFrom(
-      Object.fromEntries(
-        Object.keys(KNOBS)
-          .filter((knob) => !LEGACY_KNOBS.includes(knob))
-          .map((knob) => [knob, "0"]),
-      ),
-      {},
-    ),
-  )
-  // A forced Ask before a card has no following switch-witness permission.
-  // Keep the original seed's required work and its existing witness turns.
-  const original = steps.filter(
-    (step, index) =>
-      step.kind !== "pairedCatalogue" &&
-      !(step.kind === "switch" && steps[index + 1]?.after !== "switch"),
-  )
-  assert.deepEqual(
-    original.map((step) => step.kind),
-    [
-      "permission",
-      "permission",
-      "permission",
-      "reply",
-      "permission",
-      "reply",
-      "reply",
-      "switch",
-      "permission",
-      "reply",
-      "permission",
-      "reply",
-      "switch",
-      "permission",
-      "reply",
-      "switch",
-      "permission",
-      "permission",
-      "permission",
-      "restore",
-    ],
-  )
-})
-
 test("webhook capture/no-send runs once by default and three times at the raised count", () => {
   const count = (options) =>
     plan(knobsFrom(options, {})).filter((step) => step.kind === "webhook").length
@@ -142,14 +69,6 @@ test("webhook capture/no-send runs once by default and three times at the raised
   assert.equal(count({ webhooks: "3" }), 3)
   assert.equal(count({ webhooks: "0" }), 0)
   assert.equal(knobsFrom({}, { NESSA_STRESS_WEBHOOKS: "3" }).webhooks, 3)
-})
-
-test("native-context drift keeps its default and raised repetition counts", () => {
-  assert.equal(plan(knobsFrom({}, {})).filter((step) => step.kind === "drift").length, 1)
-  assert.equal(
-    plan(knobsFrom({ drifts: "2" }, {})).filter((step) => step.kind === "drift").length,
-    2,
-  )
 })
 
 test("passphrase change count raises independently and can be disabled", () => {
@@ -177,27 +96,8 @@ test("selected stress preserves the full plan, knobs and step identities", () =>
   assert.equal(selectedPlan({ ...knobs, passphrases: 3 }, "passphrase").length, 3)
 })
 
-test("selected Ask-only qualification filters that profile's plan without admitting Full", () => {
-  for (const seed of [1, 9, 42]) {
-    const knobs = knobsFrom({ seed: String(seed), switches: "9" }, {})
-    const before = structuredClone(knobs)
-    const complete = plan(knobs, "ask-only")
-    assert.deepEqual(selectedPlan(knobs, undefined, "ask-only"), complete)
-    assert.deepEqual(
-      selectedPlan(knobs, "refused-access,permission", "ask-only"),
-      complete.filter((step) => ["refused-access", "permission"].includes(step.kind)),
-    )
-    assert.equal(selectedPlan(knobs, "refused-access", "ask-only").length, 9)
-    assert.throws(
-      () => selectedPlan(knobs, "switch", "ask-only"),
-      /No planned stress step/,
-    )
-    assert.deepEqual(knobs, before)
-  }
-  assert.throws(
-    () => selectedPlan(knobsFrom({}, {}), "permission", "unknown"),
-    /scenario/,
-  )
+test("selected Ask-only qualification rejects unknown scenario names", () => {
+  assert.throws(() => selectedPlan(knobsFrom({}, {}), "reply", "unknown"), /scenario/)
 })
 
 test("the CI stress job's timeout grows with the largest shard it runs", async () => {
@@ -230,7 +130,7 @@ test("the CI stress job's timeout grows with the largest shard it runs", async (
 
 test("the shards of a plan run every planned step once, in the plan's order", () => {
   for (const seed of [1, 7, 42]) {
-    const knobs = knobsFrom({ seed: String(seed), switches: "9" }, {})
+    const knobs = knobsFrom({ seed: String(seed) }, {})
     const whole = plan(knobs)
     for (const count of [1, 2, 4, 7]) {
       const parts = Array.from({ length: count }, (_, n) =>
@@ -252,54 +152,13 @@ test("the shards of a plan run every planned step once, in the plan's order", ()
   }
 })
 
-test("every step of every shard runs at the access mode the whole plan has in force", () => {
-  for (let seed = 0; seed < 30; seed += 1) {
-    const knobs = knobsFrom({ seed: String(seed), switches: "9" }, {})
-    const whole = plan(knobs)
-    const inForce = new Map()
-    let mode = "ask"
-    for (const step of whole) {
-      inForce.set(step.index, mode)
-      if (step.kind === "switch" || step.kind === "raise") mode = step.to
-    }
-    const count = 4
-    for (let n = 1; n <= count; n += 1) {
-      let current = "ask"
-      for (const step of selectedPlan(
-        knobs,
-        undefined,
-        "full",
-        "claude",
-        `${n}/${count}`,
-      )) {
-        if (step.setup) {
-          assert.ok(n > 1)
-          assert.equal(step.kind, "switch")
-          assert.equal(step.from, current)
-          assert.notEqual(step.to, current)
-          current = step.to
-          continue
-        }
-        assert.equal(current, inForce.get(step.index), JSON.stringify(step))
-        if ("mode" in step) assert.equal(step.mode, current, JSON.stringify(step))
-        if (step.kind === "switch" || step.kind === "raise") {
-          assert.equal(n, 1)
-          assert.equal(step.from, current)
-          current = step.to
-        }
-      }
-    }
-  }
-})
-
 test("a step that follows another runs in the same shard as it", () => {
-  const knobs = knobsFrom({ switches: "2" }, {})
+  const knobs = knobsFrom({}, {})
   const whole = plan(knobs)
   const shards = shardOf(whole, 4)
   whole.forEach((step, n) => {
     if (step.after && n > 0) assert.equal(shards[n], shards[n - 1], JSON.stringify(step))
   })
-  assert.ok(whole.some((step) => step.after && step.kind === "permission"))
 })
 
 test("a new kind of step does not move the kinds already planned between shards", () => {
@@ -327,7 +186,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .sort()
   assert.deepEqual(shuffled, [
     "cloudbox",
-    "drift",
     "gatewayPairing",
     "github",
     "huddle",
@@ -336,7 +194,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "onboarding",
     "passphrase",
     "projectPlace",
-    "switch",
     "tunnel",
     "voice",
     "webhook",

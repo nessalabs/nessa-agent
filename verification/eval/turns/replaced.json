@@ -765,6 +765,86 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/switch.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-001",
+          "scenario": "pick-auto-then-full",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/permission.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-001",
+          "scenario": "pick-auto-then-full",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/refused-access.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-002",
+          "scenario": "unavailable-mode-refused",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-access-refusals.test.mjs",
+      "cases": [
+        {
+          "rule": "ACCESS-002",
+          "scenario": "unavailable-mode-refused",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/drift.mjs",
+      "cases": [
+        {
+          "rule": "TURN-004",
+          "scenario": "gateway-restarts-on-moved-runtime",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-native-context.mjs",
+      "cases": [
+        {
+          "rule": "TURN-004",
+          "scenario": "gateway-restarts-on-moved-runtime",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-native-context.test.mjs",
+      "cases": [
+        {
+          "rule": "TURN-004",
+          "scenario": "gateway-restarts-on-moved-runtime",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/agents/smoke-native-downloads.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-010",
+          "scenario": "native-downloads-survive-gateway-restart",
+          "tier": "nightly"
+        }
+      ]
     }
   ]
 }

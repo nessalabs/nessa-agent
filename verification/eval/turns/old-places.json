@@ -1,12 +1,5 @@
 [
   {
-    "path": "scripts/agents/smoke-native-downloads.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns (native downloads)"
-  },
-  {
     "path": "scripts/conversation-smoke/claude-acp-fixture.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
@@ -64,32 +57,11 @@
     "replacement": "deleted with approval-deadline fixture state; re-home assertion as eval/turns story or eval core self-test"
   },
   {
-    "path": "verification/desktop/scripts/lib/stress-access-refusals.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "deleted with stress-review-answers / refused-access; re-home assertion as eval/turns story or eval core self-test"
-  },
-  {
     "path": "verification/desktop/scripts/lib/stress-close.test.mjs",
     "kind": "unit-test-of-harness",
     "area": "turns",
     "phase": "A1",
     "replacement": "deleted with lib/stress-close.mjs (eval/turns self-test if logic survives)"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-native-context.mjs",
-    "kind": "helper",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "helper in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-native-context.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "deleted with lib/stress-native-context.mjs (eval/turns self-test if logic survives)"
   },
   {
     "path": "verification/desktop/scripts/lib/stress-shared/turns.mjs",
@@ -98,34 +70,6 @@
     "phase": "A1",
     "replacement": "helper in eval/turns",
     "note": "split out of its parent file: stress helpers only turns files use"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/drift.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/permission.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/refused-access.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/switch.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
   },
   {
     "path": "verification/hook-behavior/.gitignore",

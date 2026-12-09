@@ -427,6 +427,51 @@ describe("eval world", { skip: worldless }, () => {
       assert.deepEqual((await world.stop()).problems, [])
     }
   })
+
+  test("server.restart runs whileStopped strictly after exit and before relaunch, and stops cleanly if it throws", async () => {
+    const world = await startWorld(
+      { needs: [], gateway: variant([idle("gateway")], { count: 0 }) },
+      dependencies,
+    )
+    try {
+      const before = world.supervisor.child("gateway")
+      assert.ok(before)
+      assert.equal(before.exitStatus(), undefined)
+      const firstPid = before.pid
+
+      const events: string[] = []
+      await world.server.restart({
+        whileStopped: async () => {
+          const stopped = world.supervisor.child("gateway")
+          assert.ok(stopped)
+          assert.equal(stopped.pid, firstPid)
+          assert.notEqual(stopped.exitStatus(), undefined)
+          events.push("whileStopped")
+        },
+      })
+      assert.deepEqual(events, ["whileStopped"])
+      const after = world.supervisor.child("gateway")
+      assert.ok(after)
+      assert.notEqual(after.pid, firstPid)
+      assert.equal(after.exitStatus(), undefined)
+      const secondPid = after.pid
+
+      await assert.rejects(
+        world.server.restart({
+          whileStopped: () => {
+            throw new Error("whileStopped boom")
+          },
+        }),
+        /whileStopped boom/,
+      )
+      const stillStopped = world.supervisor.child("gateway")
+      assert.ok(stillStopped)
+      assert.equal(stillStopped.pid, secondPid)
+      assert.notEqual(stillStopped.exitStatus(), undefined)
+    } finally {
+      assert.deepEqual((await world.stop()).problems, [])
+    }
+  })
 })
 
 describe("eval build selection", () => {
