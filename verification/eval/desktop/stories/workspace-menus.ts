@@ -145,7 +145,7 @@ export default story(
       }
     }, OVERVIEW_FILTER_KEY)
 
-    await page.keyboard.press("Meta+Shift+KeyA")
+    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
     await page.locator(OVERVIEW_LISTED).waitFor()
     const filter = page.locator(OVERVIEW_FILTER)
     if (!(await filter.isVisible())) {

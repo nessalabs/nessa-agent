@@ -7,19 +7,26 @@ export const WITH_WINDOW: readonly Capability[] = [
   "world.window.chromium",
 ]
 
+export const WITH_HOST_WINDOW: readonly Capability[] = [
+  ...WITH_WINDOW,
+  "world.window.host",
+]
+
 export async function ownerWindow(
   people: Readonly<Record<string, Person>>,
+  options?: { readonly host?: "desktop" },
 ): Promise<Window> {
   const owner = people.owner
   if (owner === undefined) throw new Error("the world has no person named owner")
-  return owner.window("chromium")
+  return owner.window("chromium", options)
 }
 
 export async function chooseLayout(
   page: Page,
   label: "Issues" | "Three columns",
 ): Promise<void> {
-  if ((await page.$(".settings")) === null) await page.keyboard.press("Meta+Comma")
+  if ((await page.$(".settings")) === null)
+    await page.keyboard.press("ControlOrMeta+Comma")
   await page.locator(".settings-nav-item", { hasText: "Workspace" }).click()
   await page.locator('.settings-tabs [role="tab"]', { hasText: "Layout" }).click()
   await page.getByRole("radiogroup").getByText(label, { exact: true }).click()

@@ -5,7 +5,7 @@ import { FAKE_REPO, withFakeGithub } from "../fake-github.ts"
 import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
-import { openProject, openProjectTab } from "../window/projects.ts"
+import { ISSUES_PROJECT_ROW, openProject, openProjectTab } from "../window/projects.ts"
 
 export default story(
   {
@@ -34,10 +34,14 @@ export default story(
         )
         .waitFor({ timeout: 30_000 })
 
+      await page
+        .locator(ISSUES_PROJECT_ROW, { has: page.getByText(name, { exact: true }) })
+        .first()
+        .hover()
       const openSettings = page.locator(`[data-channel-settings-open="${projectId}"]`)
-      await openSettings.hover({ force: true })
-      await openSettings.click({ force: true })
+      await openSettings.click()
       const dialog = page.locator("[data-channel-settings]")
+      await dialog.waitFor({ state: "visible", timeout: 10_000 })
       await dialog.locator('[data-channel-settings-tab="general"]').click()
       const setting = dialog.locator("[data-channel-issues]")
       await page.waitForFunction(

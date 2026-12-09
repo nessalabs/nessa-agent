@@ -352,7 +352,7 @@ describe("eval world", { skip: worldless }, () => {
       assert.equal(launch.command, process.execPath)
       assert.match(launch.stagedRuntime[0] ?? "", /mock-codex\.js$/)
       assert.deepEqual(launch.args.slice(0, 3), ["acp", "--control", launch.control])
-      assert.equal(launch.model, "gpt-5.6-terra")
+      assert.equal(launch.model, "gpt-6-astra")
       assert.equal(world.agent("codex").kind, "codex")
       assert.throws(() => world.agent("claude"), /no agent named claude/)
     } finally {

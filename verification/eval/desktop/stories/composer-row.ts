@@ -176,7 +176,7 @@ export default story(
       await page.locator(`${FOCUSED_PANE} textarea`).focus()
       for (let index = 0; index < 2; index += 1) {
         const count = await page.locator(PANE).count()
-        await page.keyboard.press("Meta+Shift+Backslash")
+        await page.keyboard.press("ControlOrMeta+Shift+Backslash")
         await waitFor(
           () => page.locator(PANE).count(),
           (now) => now > count,
@@ -224,39 +224,41 @@ export default story(
       )
       await page.locator(`[data-pane-key="${drafted.key}"] textarea`).fill("")
     } finally {
-      const currentKeys = await page
-        .locator(PANE)
-        .evaluateAll((panes) =>
-          panes.map((pane) => (pane as HTMLElement).dataset.paneKey),
+      if (!abort.aborted) {
+        const currentKeys = await page
+          .locator(PANE)
+          .evaluateAll((panes) =>
+            panes.map((pane) => (pane as HTMLElement).dataset.paneKey),
+          )
+        const openedKeys = currentKeys.filter(
+          (key): key is string => Boolean(key) && !beforeKeys.includes(key),
         )
-      const openedKeys = currentKeys.filter(
-        (key): key is string => Boolean(key) && !beforeKeys.includes(key),
-      )
-      for (const key of openedKeys.reverse()) {
-        await page.locator(`[data-pane-key="${key}"] ${PANE_HEADER}`).click()
-        await page.keyboard.press("Meta+KeyW")
-        await waitFor(
-          () => page.locator(`[data-pane-key="${key}"]`).count(),
-          (count) => count === 0,
-          abort,
-          `Meta+KeyW to close pane ${key}`,
-        )
-      }
-      if (originalViewport) await page.setViewportSize(originalViewport)
-      if (homeKey) {
-        await page.locator(`[data-pane-key="${homeKey}"] ${PANE_HEADER}`).click()
-        await waitFor(
-          () =>
-            page.evaluate(
-              (selector) =>
-                (document.querySelector(selector) as HTMLElement | null)?.dataset
-                  .paneKey ?? null,
-              FOCUSED_PANE,
-            ),
-          (key) => key === homeKey,
-          abort,
-          "original pane to regain focus",
-        )
+        for (const key of openedKeys.reverse()) {
+          await page.locator(`[data-pane-key="${key}"] ${PANE_HEADER}`).click()
+          await page.keyboard.press("ControlOrMeta+KeyW")
+          await waitFor(
+            () => page.locator(`[data-pane-key="${key}"]`).count(),
+            (count) => count === 0,
+            abort,
+            `ControlOrMeta+KeyW to close pane ${key}`,
+          )
+        }
+        if (originalViewport) await page.setViewportSize(originalViewport)
+        if (homeKey) {
+          await page.locator(`[data-pane-key="${homeKey}"] ${PANE_HEADER}`).click()
+          await waitFor(
+            () =>
+              page.evaluate(
+                (selector) =>
+                  (document.querySelector(selector) as HTMLElement | null)?.dataset
+                    .paneKey ?? null,
+                FOCUSED_PANE,
+              ),
+            (key) => key === homeKey,
+            abort,
+            "original pane to regain focus",
+          )
+        }
       }
     }
 

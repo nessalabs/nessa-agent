@@ -88,7 +88,7 @@ export default story(
         (document.querySelector("[data-workspace]") as HTMLElement | null)?.dataset
           .sidebar !== "open",
     )
-    if (folded) await page.keyboard.press("Meta+KeyB")
+    if (folded) await page.keyboard.press("ControlOrMeta+KeyB")
     await assertSidebarOnTheRow(page, "at 100%")
 
     const zooms = async () => (await host.asked()).zooms
@@ -117,8 +117,8 @@ export default story(
     }
 
     const [, up, upAgain] = windowZoom.steps.filter((each) => each >= windowZoom.default)
-    await stepZoom("Meta+Equal", up, [...start.asked, up])
-    await stepZoom("Meta+Equal", upAgain, [...start.asked, up, upAgain])
+    await stepZoom("ControlOrMeta+Equal", up, [...start.asked, up])
+    await stepZoom("ControlOrMeta+Equal", upAgain, [...start.asked, up, upAgain])
     await assertZoomedWindowHolds(page, upAgain, abort)
     await assertSidebarOnTheRow(page, `at ${upAgain * 100}%`)
     await sendAndExpectReply(page, agent, "reply while zoomed", "answered zoomed", abort)
@@ -143,19 +143,27 @@ export default story(
     )
     await assertZoomedWindowHolds(page, upAgain, abort)
 
-    await stepZoom("Meta+Minus", up, [upAgain, up])
-    await stepZoom("Meta+Digit0", windowZoom.default, [upAgain, up, windowZoom.default])
+    await stepZoom("ControlOrMeta+Minus", up, [upAgain, up])
+    await stepZoom("ControlOrMeta+Digit0", windowZoom.default, [
+      upAgain,
+      up,
+      windowZoom.default,
+    ])
     await assertSidebarOnTheRow(page, "back at 100%")
     const back = await titlebarStart(page)
     assert.ok(Math.abs(back.control - rest.control) <= 0.5)
 
     const asked = [upAgain, up, windowZoom.default]
     await openSettings(page, abort, "Appearance")
-    await stepZoom("Meta+Equal", up, [...asked, up])
-    await stepZoom("Meta+Digit0", windowZoom.default, [...asked, up, windowZoom.default])
+    await stepZoom("ControlOrMeta+Equal", up, [...asked, up])
+    await stepZoom("ControlOrMeta+Digit0", windowZoom.default, [
+      ...asked,
+      up,
+      windowZoom.default,
+    ])
     await closeSettings(page, abort)
 
-    await page.keyboard.press("Meta+Shift+KeyA")
+    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
     const content = () =>
       page.evaluate(
         () =>

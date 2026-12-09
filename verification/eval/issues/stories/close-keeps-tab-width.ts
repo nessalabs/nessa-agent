@@ -39,7 +39,12 @@ export default story(
         .evaluateAll((tabs) =>
           tabs.map((each) => Math.round(each.getBoundingClientRect().width)),
         )
-    const before = await widths()
+    const before = await waitFor(
+      widths,
+      (ws) => ws.length === initial + 5 && new Set(ws).size === 1 && (ws[0] ?? 0) > 40,
+      AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+      "new tabs to settle to one width",
+    )
     assert.equal(new Set(before).size, 1, `tabs are not one width: ${before.join(", ")}`)
 
     const middle = page.locator(PROJECT_TAB).nth(Math.floor(before.length / 2))

@@ -93,7 +93,10 @@ export default story(
     assert.equal(image.size, TINY_PNG.length)
 
     const expected = `pasted: ${image.mimeType} ${image.size} bytes for ${promptText}`
-    const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
+    const said = (turn.parts ?? [])
+      .map((part) => part.text ?? "")
+      .join("")
+      .trim()
     assert.equal(said, expected)
 
     await waitFor(

@@ -2,7 +2,7 @@
   "area": "desktop",
   "budgetMinutes": {
     "pr": 10,
-    "merge": 20,
+    "merge": 25,
     "full": 40,
     "chaos": 60,
     "nightly": 60,
@@ -26,7 +26,8 @@
         "records.read",
         "world.window.chromium",
         "world.window.host"
-      ]
+      ],
+      "shards": 2
     },
     "full": {
       "profile": "default",

@@ -2,7 +2,7 @@
   "area": "turns",
   "budgetMinutes": {
     "pr": 8,
-    "merge": 15,
+    "merge": 20,
     "full": 40,
     "chaos": 60,
     "nightly": 60
@@ -31,7 +31,8 @@
         "agent.mock.opencode",
         "agent.mock.kiro",
         "world.window.chromium"
-      ]
+      ],
+      "shards": 2
     },
     "full": {
       "profile": "default",

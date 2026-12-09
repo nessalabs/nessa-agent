@@ -152,7 +152,9 @@ export async function hostedSignInToken(
   timer: Timer,
 ): Promise<string> {
   const { HostedSignIn } = await loadClient()
-  const signIn = await HostedSignIn.forGateway(gatewayUrl, { now: () => timer.now() })
+  const signIn = await HostedSignIn.forGateway(gatewayUrl, {
+    now: () => (timer.wallNow ? timer.wallNow() : timer.now()),
+  })
   if (!signIn) throw new Error("the hosted gateway does not describe a hosted sign-in")
   const pending = await signIn.begin(SIGN_IN_CALLBACK)
   const authorize = new URL(pending.url)

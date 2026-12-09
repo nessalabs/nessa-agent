@@ -151,7 +151,7 @@ export default story(
 
     await page.locator(".sidebar-view-toggle").click()
     await waitState(placesView, "sidebar on Places before Agents overview")
-    await page.keyboard.press("Meta+Shift+KeyA")
+    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
     await waitState(
       { view: "tasks", tasksHidden: false, cover: null },
       "Agents overview to flip sidebar back to Tasks",

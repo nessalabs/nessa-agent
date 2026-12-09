@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { openFilePicker } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const FIELD = 'textarea[aria-label="Message"]'
@@ -76,10 +77,7 @@ export default story(
       steps: [{ do: "text", chunks: ["input files received"] }, { do: "end" }],
     })
 
-    const [chooser] = await Promise.all([
-      raceAbort(page.waitForEvent("filechooser")),
-      focused.getByRole("button", { name: "Attach files" }).click(),
-    ])
+    const chooser = await raceAbort(openFilePicker(page, focused))
     await chooser.setFiles(files)
 
     for (const file of files) {

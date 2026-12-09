@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { createChatInWindow } from "../pages/workspace.ts"
+import { createChatInWindow, openFilePicker } from "../pages/workspace.ts"
 
 const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
 const TINY_PNG = Buffer.from(
@@ -35,14 +35,7 @@ export default story(
     )
 
     const dock = page.locator(FOCUSED_DOCK)
-    const pickFiles = async () => {
-      const attachButton = dock.getByRole("button", { name: "Attach files", exact: true })
-      const [chooser] = await Promise.all([
-        page.waitForEvent("filechooser"),
-        attachButton.click(),
-      ])
-      return chooser
-    }
+    const pickFiles = () => openFilePicker(page, dock)
 
     const notes = Buffer.from("notes for attach check\n")
     const chooser = await pickFiles()
@@ -116,7 +109,10 @@ export default story(
       "turn carries one notes.txt upload",
     )
 
-    const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
+    const said = (turn.parts ?? [])
+      .map((part) => part.text ?? "")
+      .join("")
+      .trim()
     const placed = new RegExp(
       `^${escapeRegExp(`attached: ${image.mimeType} ${image.size} bytes and `)}nessa\\\\?-[0-9a-f]{64}\\\\?-notes\\\\?\\.txt = ${escapeRegExp(JSON.stringify(notes.toString("utf8")))}${escapeRegExp(` for ${promptText}`)}$`,
     )
