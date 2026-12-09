@@ -28,6 +28,9 @@ The key change order is the ModelAccountKeys model
   Required scenarios: only-live-groups-and-well-formed-commands, members-are-refused, an-orphaned-key-of-a-deleted-team-is-cleared
 - **MACC-005**: The payer of a team turn is the owning team when it has a key for the provider, otherwise the organization (`fallback: true`), otherwise none (`model_account_missing`). It never depends on who started the turn and never walks through a parent group. `fallsBackToOrganization` says a team lacks a key the organization holds.
   Required scenarios: payer-is-the-team-or-the-root, a-parent-key-never-pays-for-a-child-team, a-team-falls-back-only-for-a-key-the-organization-holds
+- **MACC-006**: A message refused `model_account_missing` says "No model key" under it, not "Couldn't send", and where Settings has Teams it offers "Add a key", which opens Settings › Teams. Each team's page there (the top team is the organization) has a Model keys section, one row per provider the wire names (`ModelProviderName`), saying whether this group holds a key, as one `modelAccount.get` answers it, and, when that answer's `fallsBackToOrganization` is set, that the organization's key pays where the team has none. The window never works out who pays itself. Add or Replace sends the key once through `modelAccount.setKey` at the later of the revision last read and the one the window's last change answered, and says a refusal in words (the provider refused the key, did not answer, the keys changed); Remove sends `clearKey`; the section is read again after either. A member who follows "Add a key" is told on Settings › Teams that only an admin manages teams (the gateway refuses them `group.list` and `modelAccount.get` alike, both admin grants). A read that fails after a change says so and offers Try again rather than showing the keys as they were. The window keeps no key after its sheet closes.
+  Required scenarios: no-key-says-where-to-add-one
+  Tier: pr
 
 ## Plan
 
@@ -37,6 +40,7 @@ The key change order is the ModelAccountKeys model
 - [x] `probe` `ModelGateway::probe` on both provider adapters; `ModelKeyWriter` on the local key file.
 - [x] `wire` Move the three methods out of `pending-wire.json` with their handler; add `model_provider_unanswered`.
 - [x] `admission` Use `payer` at turn admission and refuse `model_account_missing` (`design/features/gateway/team-turns.md`).
+- [x] `window` Model keys on each team's page in Settings › Teams; the unsent row names a missing key and opens Teams (MACC-006).
 
 ## Adversarial review
 
@@ -73,3 +77,4 @@ zeroized (the gateway is the key's only reader until `SecretStore`).
 - `spec_macc_003_a_key_probe_reads_only_the_answer_status`, `the_key_file_keeps_each_key_until_it_is_cleared` in `crates/nessa-model-egress/tests/gateways.rs`.
 - Model `gateway-model-account-keys` with probes in `scripts/state-docs/probes/model-account-keys.mjs`.
 - Stress step `modelAccountKeys`.
+- `verification/eval/enterprise/stories/model-keys-missing.ts` (MACC-006 `no-key-says-where-to-add-one`: a message in an organization-owned project with no key shows "No model key", saves no turn, and "Add a key" opens the organization's page with no OpenAI key listed). The section's transitions: `src/desktop/teams/model/model-keys.test.ts` (every state reachable in six steps); its refusals and rows: `src/desktop/teams/ui/model-keys-section.test.tsx`.

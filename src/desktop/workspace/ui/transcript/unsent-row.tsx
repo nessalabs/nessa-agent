@@ -1,12 +1,15 @@
 import { useState } from "react"
 import { useClipboardWrite } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
+import { openSettings } from "../../../settings"
+import { useFeature } from "../../../app-mode"
 import { discardUnsent, resendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { entry } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
 import type { TurnMessage } from "../../model/transcript"
-import { failureCopy, resendable, unsentLabel } from "../failure-copy"
+import { parseQualifiedId } from "../../model/gateway-id"
+import { failureCopy, offersModelKeys, resendable, unsentLabel } from "../failure-copy"
 
 /**
  * Why the person's message did not go, right under it, in two or three
@@ -33,6 +36,7 @@ export function UnsentRow({
         (each) => each.role === "user" && each.delivery === undefined,
       ) ?? false,
   )
+  const teams = useFeature("teams")
   const [copied, setCopied] = useState<"done" | "failed" | null>(null)
   if (message.delivery?.state !== "failed") return null
   const { reason, diagnostic } = message.delivery
@@ -47,6 +51,16 @@ export function UnsentRow({
   return (
     <div className="workspace-unsent" role="status" data-unsent="">
       <span className="workspace-unsent-why">{label}</span>
+      {offersModelKeys(diagnostic?.code, parseQualifiedId(sessionId).gatewayId, teams) ? (
+        <button
+          type="button"
+          className="workspace-unsent-action"
+          data-unsent-model-keys=""
+          onClick={() => openSettings("teams")}
+        >
+          Add a key
+        </button>
+      ) : null}
       {resendable(diagnostic?.code) ? (
         <button
           type="button"

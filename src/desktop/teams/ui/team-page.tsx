@@ -43,6 +43,7 @@ type TeamPageProps = {
   inviteAction?: ReactNode
   invites?: ReactNode
   costLimit?: ReactNode
+  modelKeys?: ReactNode
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
 }
 
@@ -165,6 +166,7 @@ function OneTeamPage({
   inviteAction,
   invites,
   costLimit,
+  modelKeys,
   onPersonLimit,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
@@ -396,6 +398,8 @@ function OneTeamPage({
       {team.parentId === null ? invites : null}
 
       {costLimit}
+
+      {modelKeys}
 
       {profiles}
 

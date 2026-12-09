@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { resendable, unsentLabel } from "../ui/failure-copy"
+import { offersModelKeys, resendable, unsentLabel } from "../ui/failure-copy"
+import { LOCAL_GATEWAY_ID } from "./gateway-id"
 import { atWork, emptyTranscript } from "./transcript"
 import {
   SETUP_WORTH_A_LINE_MS,
@@ -49,6 +50,15 @@ describe("a cloud machine's setup", () => {
   })
 })
 
+describe("[MACC-006|test|no-key-says-where-to-add-one] where a missing model key is added", () => {
+  it("offers Settings › Teams only for a chat of the local gateway, with Teams on", () => {
+    expect(offersModelKeys("model_account_missing", LOCAL_GATEWAY_ID, true)).toBe(true)
+    expect(offersModelKeys("model_account_missing", "gw_remote", true)).toBe(false)
+    expect(offersModelKeys("model_account_missing", LOCAL_GATEWAY_ID, false)).toBe(false)
+    expect(offersModelKeys("agent_sign_in_required", LOCAL_GATEWAY_ID, true)).toBe(false)
+  })
+})
+
 describe("why a message did not go, in two or three words", () => {
   it("says the container when its machine never came up, else the cause a person acts on", () => {
     expect(unsentLabel("unavailable", "environment_unreachable", true)).toBe(
@@ -62,6 +72,9 @@ describe("why a message did not go, in two or three words", () => {
     )
     expect(unsentLabel("unavailable", "environment_unreachable", false)).toBe(
       "Machine unreachable",
+    )
+    expect(unsentLabel("not-supported", "model_account_missing", false)).toBe(
+      "No model key",
     )
     expect(unsentLabel("unavailable", "steering_unconfirmed", false)).toBe(
       "May not have reached the agent",

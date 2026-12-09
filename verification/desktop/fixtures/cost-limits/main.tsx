@@ -286,6 +286,16 @@ const client = Object.assign(local.client, {
   team: {
     profiles: async () => ({ revision: 1, profiles: [] }),
   } as unknown as TeamApi,
+  modelAccounts: {
+    get: async (groupId: string) => ({
+      groupId,
+      revision: 2,
+      keys: groupId === "design" ? ["openai"] : ["anthropic"],
+      fallsBackToOrganization: groupId === "design",
+    }),
+    setKey: async () => ({ requestId: "set", applied: true, revision: 3 }),
+    clearKey: async () => ({ requestId: "clear", applied: true, revision: 3 }),
+  } as unknown as import("@nessa/client").ModelAccountApi,
   budgets: budgets as BudgetApi,
   usage,
   people: {} as PeopleApi,

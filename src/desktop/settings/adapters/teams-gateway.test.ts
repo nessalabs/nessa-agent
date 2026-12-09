@@ -14,7 +14,7 @@ const invite = (at: number): PersonInvite => ({
 
 function gatewayWith(people: Partial<TeamsClient["people"]>) {
   const client = { people } as unknown as TeamsClient
-  return teamsGateway({ connected: () => Promise.resolve(client) })
+  return teamsGateway({ connected: () => Promise.resolve(client), newId: () => "req-1" })
 }
 
 describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Settings reads them", () => {
@@ -102,5 +102,57 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
       ["c@b.dev", "member", undefined],
     ])
     expect(withdrawn.mock.calls).toEqual([["inv_9"]])
+  })
+})
+
+describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings reads and changes them", () => {
+  function keysGateway() {
+    const get = vi.fn((groupId: string) =>
+      Promise.resolve({
+        groupId,
+        revision: 7,
+        keys: groupId === "org" ? ["anthropic" as const] : ["openai" as const],
+        fallsBackToOrganization: groupId !== "org",
+      }),
+    )
+    const setKey = vi.fn(() =>
+      Promise.resolve({ requestId: "x", applied: true, revision: 8 }),
+    )
+    const clearKey = vi.fn(() =>
+      Promise.resolve({ requestId: "x", applied: true, revision: 9 }),
+    )
+    let ids = 0
+    const client = { modelAccounts: { get, setKey, clearKey } } as unknown as TeamsClient
+    const gateway = teamsGateway({
+      connected: () => Promise.resolve(client),
+      newId: () => `req-${++ids}`,
+    })
+    return { gateway, get, setKey, clearKey }
+  }
+
+  it("reads one account and passes on the gateway's own fallback", async () => {
+    const { gateway, get } = keysGateway()
+    expect(await gateway.modelKeys("design")).toEqual({
+      revision: 7,
+      keys: ["openai"],
+      fallsBackToOrganization: true,
+    })
+    expect(get.mock.calls).toEqual([["design"]])
+  })
+
+  it("sends each change at the revision given, under a request id of its own, and answers the saved revision", async () => {
+    const { gateway, setKey, clearKey } = keysGateway()
+    expect(
+      await gateway.changeKey(7, "design", {
+        kind: "set",
+        provider: "openai",
+        key: "sk-one",
+      }),
+    ).toBe(8)
+    expect(
+      await gateway.changeKey(8, "design", { kind: "clear", provider: "openai" }),
+    ).toBe(9)
+    expect(setKey.mock.calls).toEqual([["req-1", 7, "design", "openai", "sk-one"]])
+    expect(clearKey.mock.calls).toEqual([["req-2", 8, "design", "openai"]])
   })
 })

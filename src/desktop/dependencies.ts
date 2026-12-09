@@ -575,7 +575,9 @@ export function createDesktopDependencies(
           })
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
-    teams: source ? teamsGateway({ connected: () => source.connected() }) : undefined,
+    teams: source
+      ? teamsGateway({ connected: () => source.connected(), newId })
+      : undefined,
     usage: source
       ? usageGateway({ connected: () => source.connected(), newId })
       : undefined,
