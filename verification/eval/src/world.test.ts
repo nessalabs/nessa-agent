@@ -480,6 +480,7 @@ describe("the world's clock", () => {
     const sim: ClockHandle = {
       kind: "sim",
       warps: ["monotonic", "wall"],
+      wallNow: () => 1_700_000_000_000,
       warp: async (kind, ms) => {
         warped.push(`${kind} ${ms}`)
       },
@@ -487,6 +488,7 @@ describe("the world's clock", () => {
     }
     const clock = gatedClock(sim, ["world.sandbox.root", "clock.warp.monotonic"])
     assert.deepEqual(clock.warps, ["monotonic"])
+    assert.equal(clock.wallNow(), 1_700_000_000_000)
     await clock.warp("monotonic", 1_000)
     await assert.rejects(
       clock.warp("wall", 1_000),

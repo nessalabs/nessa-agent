@@ -18,20 +18,6 @@
       "says": "the teammate cannot read the shared chat over the bridge"
     }
   ],
-  "resourceShare": [
-    {
-      "rule": "SHARE-002",
-      "scenario": "reads-while-it-lasts",
-      "says": "reading a chat shared to read:"
-    }
-  ],
-  "teamProfile": [
-    {
-      "rule": "TPROF-004",
-      "scenario": "read-policy",
-      "says": "a member lists another team's profile"
-    }
-  ],
   "usageSummary": [
     {
       "rule": "USESUM-001",

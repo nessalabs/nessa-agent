@@ -58,6 +58,10 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: turn-tools-follow-the-share
 - **SHARE-008**: The owner shares a live chat with a reader paired by themselves in their organization that holds `conversation.read` on this gateway, and with no other party.
   Required scenarios: paired-reader-share
+- **SHARE-009**: Sharing a single issue lets the sharee find its board in `share.received`, read it while shared, and comment only under a comment share (never editing, listing the board or project, resharing, or self-sharing); sharing its project lets the sharee list and read its issues until the end time passes (`docs/state/services/auth/auth-resource-shares.md`).
+  Required scenarios: issue-and-project-shares
+- **SHARE-010**: `share.chats` lists only the project chats a share reaches (dropping archived chats and empty for unknown projects); in the sharee's window, Shared with you opens the project read-only with only Chats and Tasks tabs, opens chats read-only, closes its board and shows the ended notice when shares stop, and restores Tasks cleanly when re-shared (`docs/state/services/desktop/workspace/shared-project.md`).
+  Required scenarios: shared-project-chats-and-window
 
 ## Expected outcomes
 
@@ -84,13 +88,13 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
   in `tests/conversation/shares_policy.rs`, one per scenario, and a mutation
   test that every `shares.cedar` mutant breaks at least one row.
 - [x] `sign` D1 to D9 decided 2026-12-08 for Saurav by delegation; all keep the policy's answer.
-- [x] `stress` `resourceShare` is tagged in
-  `verification/eval/rule-coverage/stress-tags.json`. `resourceShareUse` is
-  not: its subscription check runs only on Codex, so a held step on another
-  agent would credit a scenario it never looked at.
+- [x] `eval` `shares-conversation-lifecycle.ts`, `shares-issue-and-project.ts`, and `shares-project-window.ts` in `verification/eval/enterprise/stories/` replace `resourceShare`, `issueShare`, and `projectShare`. `resourceShareUse` remains in legacy until its agent-billing check moves.
 
 ## Verification
 
 - Table and mutation tests: `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
 - Model: `docs/state/tla/services/auth/ResourceShare.tla`, checked against
   Cedar by `every_share_state_answers_as_resource_share_tla_says`.
+- Eval stories: `verification/eval/enterprise/stories/shares-conversation-lifecycle.ts`,
+  `verification/eval/enterprise/stories/shares-issue-and-project.ts`, and
+  `verification/eval/enterprise/stories/shares-project-window.ts`.

@@ -133,7 +133,7 @@ its rule.
   gateway and project.
 - `sidebar-view.test.ts`: Shared with you opens a shared issue or a shared
   project, every state by every event.
-- Stress `projectShare`: the owner shares a project with two chats and a
+- Eval story `verification/eval/enterprise/stories/shares-project-window.ts`: the owner shares a project with two chats and a
   task; share.chats lists what each share reaches; the sharee's window opens
   the project from Shared with you with only Chats and Tasks and no New chat,
   New tab or New task, its Chats tab lists both chats and opens one read

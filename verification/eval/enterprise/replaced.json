@@ -170,6 +170,66 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/resourceShare.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-002",
+          "scenario": "reads-while-it-lasts",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/issueShare.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-009",
+          "scenario": "issue-and-project-shares",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/projectShare.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-010",
+          "scenario": "shared-project-chats-and-window",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/orgOffers.mjs",
+      "cases": [
+        {
+          "rule": "GUEST-005",
+          "scenario": "org-offers-attest-and-withdraw",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/teamProfile.mjs",
+      "cases": [
+        {
+          "rule": "TPROF-004",
+          "scenario": "read-policy",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/teamChatProfile.mjs",
+      "cases": [
+        {
+          "rule": "TPROF-008",
+          "scenario": "team-chat-profile-picker-in-window",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }

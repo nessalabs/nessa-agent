@@ -381,6 +381,7 @@ export type Jitter = {
 export type ClockHandle = {
   readonly kind: "real" | "sim"
   readonly warps: readonly WarpKind[]
+  wallNow(): number
   warp(kind: WarpKind, ms: number): Promise<void>
   bridge(page: ClockPage): Promise<void>
 }

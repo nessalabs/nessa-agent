@@ -1,5 +1,6 @@
 import type { ClockHandle, ClockPage, ProcessSpec, WarpKind } from "./api.ts"
 import type { Control } from "./control.ts"
+import { realTimer, type Timer } from "./time.ts"
 
 export function acknowledging(
   spec: ProcessSpec,
@@ -21,7 +22,7 @@ export function acknowledging(
   }
 }
 
-export function simClock(control: Control): ClockHandle {
+export function simClock(control: Control, timer: Timer = realTimer()): ClockHandle {
   const pages: ClockPage[] = []
   let queue: Promise<void> = Promise.resolve()
   const serial = <T>(step: () => Promise<T>): Promise<T> => {
@@ -35,6 +36,8 @@ export function simClock(control: Control): ClockHandle {
   return {
     kind: "sim",
     warps: ["monotonic", "wall"],
+    wallNow: () =>
+      (timer.wallNow ? timer.wallNow() : timer.now()) + control.totals().wallMs,
     warp: (kind: WarpKind, ms: number) =>
       serial(async () => {
         const clock = control.warp(kind, ms)
