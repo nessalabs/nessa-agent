@@ -64,6 +64,7 @@ export default story(
       return fresh
     }
 
+    let afterMockStarted: string | undefined
     const firstWindow = await people.owner.window("chromium")
     try {
       await openMockAgentsTab(firstWindow.page)
@@ -94,14 +95,15 @@ export default story(
       assert.equal((await readLaunchState(client, agent)).started, "default")
       assert.deepEqual(firstWindow.errors(), [])
       await restartButton.click({ timeout: STEP_MS })
+      afterMockStarted = (
+        await waitForGateway(
+          (started) => started === "mock" || started === "mockMissing",
+          `gateway to restart with ${agent} launchSource mock or mockMissing`,
+        )
+      ).started
     } finally {
       await firstWindow.close()
     }
-
-    const { started: afterMockStarted } = await waitForGateway(
-      (started) => started === "mock" || started === "mockMissing",
-      `gateway to restart with ${agent} launchSource mock or mockMissing`,
-    )
 
     const mockWindow = await people.owner.window("chromium")
     try {
