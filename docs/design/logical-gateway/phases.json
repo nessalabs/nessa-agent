@@ -108,8 +108,6 @@
         "verification/desktop/scripts/stress-steps/sandboxSleep.mjs",
         "verification/desktop/scripts/stress-steps/sandboxTurn.mjs",
         "verification/desktop/scripts/stress-steps/schemaRefusal.mjs",
-        "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-        "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgIsolation.mjs",
         "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs"
@@ -341,7 +339,6 @@
         "github",
         "attach",
         "restore",
-        "sharedChat",
         "attachmentGcVsHold",
         "ownerTransferVsCreate",
         "two-replica"
@@ -420,9 +417,7 @@
         "verification/desktop/scripts/chaos-actions/",
         "verification/desktop/scripts/stress-steps/egressLedger.mjs",
         "verification/desktop/scripts/stress-steps/egressFailover.mjs",
-        "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
-        "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-        "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs"
+        "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-4"],
@@ -447,9 +442,6 @@
         "egressLedger",
         "egressFailover",
         "egressTokenRefused",
-        "teamConnectorsOnly",
-        "enterpriseSmoke",
-        "budgetExhausted",
         "mcp",
         "github",
         "two-replica",
@@ -484,8 +476,7 @@
         "verification/desktop/scripts/stress-steps/sandboxLostWake.mjs",
         "verification/desktop/scripts/stress-steps/sandboxCrash.mjs",
         "verification/desktop/scripts/stress-steps/sandboxLifecycle.mjs",
-        "verification/desktop/scripts/stress-steps/sandboxEgress.mjs",
-        "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs"
+        "verification/desktop/scripts/stress-steps/sandboxEgress.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-5"],
@@ -498,7 +489,6 @@
         "sandboxCrash",
         "sandboxLifecycle",
         "sandboxEgress",
-        "teammatePlantsAgentConfig",
         "two-replica",
         "enterprise-chaos"
       ],

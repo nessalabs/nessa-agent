@@ -38,12 +38,16 @@ export type FakeTeamOAuth = {
   approve(authorizeUrl: string): string | null
   codes(): readonly { readonly code: string; readonly used: boolean | null }[]
   revocations(): readonly (Record<string, string> | null)[]
+  calls(): readonly { readonly account: string; readonly tool: string }[]
+  requests(): readonly { readonly method: string }[]
   close(): Promise<void>
 }
 
 export async function startFakeTeamOAuth(wallNow: () => number): Promise<FakeTeamOAuth> {
   const directory = mkdtempSync(join(tmpdir(), "nessa-eval-team-oauth-"))
   let tls: ReturnType<typeof createTlsAuthority>
+  const mcpCalls: { readonly account: string; readonly tool: string }[] = []
+  const mcpRequests: { readonly method: string }[] = []
   try {
     tls = createTlsAuthority(directory, {
       name: "localhost",
@@ -108,6 +112,7 @@ export async function startFakeTeamOAuth(wallNow: () => number): Promise<FakeTea
           response.end(JSON.stringify(body))
         }
         if (url.pathname === "/mcp") {
+          mcpRequests.push({ method: request.method ?? "GET" })
           const auth = request.headers.authorization
           const bearer =
             typeof auth === "string" ? /^Bearer\s+(.+)$/i.exec(auth)?.[1] : null
@@ -121,6 +126,62 @@ export async function startFakeTeamOAuth(wallNow: () => number): Promise<FakeTea
               },
             )
             return
+          }
+          if (request.method === "POST") {
+            const rpc = (await readBody(request)) as unknown as {
+              id?: unknown
+              method?: string
+              params?: { name?: string }
+            }
+            if (rpc.method === "initialize") {
+              send(200, {
+                jsonrpc: "2.0",
+                id: rpc.id ?? null,
+                result: {
+                  protocolVersion: "2025-03-26",
+                  capabilities: { tools: {} },
+                  serverInfo: { name: "fake-team-oauth", version: "1.0.0" },
+                },
+              })
+              return
+            }
+            if (rpc.method === "notifications/initialized") {
+              response.writeHead(202).end()
+              return
+            }
+            if (rpc.method === "tools/list") {
+              send(200, {
+                jsonrpc: "2.0",
+                id: rpc.id ?? null,
+                result: {
+                  tools: [
+                    {
+                      name: "whoami",
+                      description: "Return the signed-in account",
+                      inputSchema: { type: "object", properties: {} },
+                    },
+                  ],
+                },
+              })
+              return
+            }
+            if (rpc.method === "tools/call" && rpc.params?.name === "whoami") {
+              mcpCalls.push({ account: entry.account, tool: "whoami" })
+              send(200, {
+                jsonrpc: "2.0",
+                id: rpc.id ?? null,
+                result: {
+                  content: [
+                    {
+                      type: "text",
+                      text: JSON.stringify({ account: entry.account }),
+                    },
+                  ],
+                  structuredContent: { account: entry.account },
+                },
+              })
+              return
+            }
           }
           send(200, { ok: true })
           return
@@ -243,6 +304,8 @@ export async function startFakeTeamOAuth(wallNow: () => number): Promise<FakeTea
     approve: (authorizeUrl) => authorize(new URL(authorizeUrl)),
     codes: () => [...codeLog],
     revocations: () => [...revocations],
+    calls: () => [...mcpCalls],
+    requests: () => [...mcpRequests],
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.closeAllConnections()

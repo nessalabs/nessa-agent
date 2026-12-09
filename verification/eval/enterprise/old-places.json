@@ -247,27 +247,6 @@
     "replacement": "helper in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/lib/shared-with-you.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "helper in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/stress-directory-grants.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "deleted with stress-steps/peer.mjs; re-home assertion as eval/enterprise story or eval core self-test"
-  },
-  {
-    "path": "verification/desktop/scripts/lib/team-consent.mjs",
-    "kind": "helper",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "helper in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/lib/tenancy-race.mjs",
     "kind": "helper",
     "area": "enterprise",
@@ -380,13 +359,6 @@
     "replacement": "World fixture in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -435,13 +407,6 @@
     "note": "STUB not built"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/hostedFailover.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -488,13 +453,6 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (placeholder P2-3: build there or drop)",
     "note": "STUB not built"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/peer.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
@@ -621,27 +579,6 @@
     "phase": "A2",
     "replacement": "story in eval/enterprise (two-replica pair story)",
     "note": "pair step (two-replica.mjs)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/sharedChat.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/tenancyRace.mjs",

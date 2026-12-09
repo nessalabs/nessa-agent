@@ -430,6 +430,96 @@
           "tier": "full"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/budgetExhausted.mjs",
+      "cases": [
+        {
+          "rule": "USAGE-007",
+          "scenario": "chat-wire",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/enterpriseSmoke.mjs",
+      "cases": [
+        {
+          "rule": "TTOKEN-010",
+          "scenario": "local-team-egress-smoke",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/teamConnectorsOnly.mjs",
+      "cases": [
+        {
+          "rule": "CONN-008",
+          "scenario": "team-connectors-only-and-mid-turn-detach",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/team-consent.mjs",
+      "cases": [
+        {
+          "rule": "CONN-008",
+          "scenario": "team-connectors-only-and-mid-turn-detach",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/sharedChat.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-008",
+          "scenario": "shared-chat-follower-window",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/shared-with-you.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-011",
+          "scenario": "shares-comment-use-and-issue-window",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/peer.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-008",
+          "scenario": "peer-grant-comment-drive-and-folder",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-directory-grants.test.mjs",
+      "cases": [
+        {
+          "rule": "SHARE-008",
+          "scenario": "peer-grant-comment-drive-and-folder",
+          "tier": "full"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/teammatePlantsAgentConfig.mjs",
+      "cases": [
+        {
+          "rule": "SBXDEF-001",
+          "scenario": "sandbox-teammate-plants-agent-config",
+          "tier": "full"
+        }
+      ]
     }
   ]
 }

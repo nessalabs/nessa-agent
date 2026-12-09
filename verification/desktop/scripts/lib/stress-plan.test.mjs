@@ -49,8 +49,6 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("touchId"), knobs.touchIds)
   assert.equal(count("huddle"), knobs.huddles)
   assert.equal(count("webhook"), knobs.webhooks)
-  assert.equal(count("sharedChat"), knobs.sharedChats)
-  assert.equal(count("peer"), knobs.peers)
   assert.ok(count("switch") >= knobs.switches)
   assert.ok(steps.length >= 40)
   assert.deepEqual(
@@ -92,7 +90,6 @@ const LEGACY_KNOBS = [
   "restores",
   "switches",
   "pairedCatalogues",
-  "sharedChats",
 ]
 
 test("the legacy seed preserves the existing non-model work's relative order", () => {
@@ -111,7 +108,6 @@ test("the legacy seed preserves the existing non-model work's relative order", (
   const original = steps.filter(
     (step, index) =>
       step.kind !== "pairedCatalogue" &&
-      step.kind !== "sharedChat" &&
       !(step.kind === "switch" && steps[index + 1]?.after !== "switch"),
   )
   assert.deepEqual(
@@ -139,15 +135,6 @@ test("the legacy seed preserves the existing non-model work's relative order", (
       "restore",
     ],
   )
-})
-
-test("a granted peer comments and drives once by default and three times at the raised count", () => {
-  const count = (options) =>
-    plan(knobsFrom(options, {})).filter((step) => step.kind === "peer").length
-  assert.equal(count({}), 1)
-  assert.equal(count({ peers: "3" }), 3)
-  assert.equal(count({ peers: "0" }), 0)
-  assert.equal(knobsFrom({}, { NESSA_STRESS_PEERS: "3" }).peers, 3)
 })
 
 test("webhook capture/no-send runs once by default and three times at the raised count", () => {

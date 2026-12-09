@@ -562,10 +562,10 @@ jobs:
           # runner images keep the home folder closed to others.
           dir="$GITHUB_WORKSPACE"
           while [ "$dir" != / ]; do sudo chmod o+rx "$dir"; dir="$(dirname "$dir")"; done
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (!['seed', 'sandboxEgresses', 'teammatePlants'].includes(k)) console.log('--' + k + '\n0')")
+          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (!['seed', 'sandboxEgresses'].includes(k)) console.log('--' + k + '\n0')")
           evidence="$STRESS_EVIDENCE/sandbox-root"
           mkdir -p "$evidence"
-          sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --teammatePlants 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
+          sudo env "PATH=$PATH" "HOME=$HOME" node verification/desktop/scripts/conversation-stress.mjs --channel bundled "${zero[@]}" --sandboxEgresses 1 --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
           sudo chown -R "$(id -u):$(id -g)" "$STRESS_EVIDENCE" "$HOME"
         timeout-minutes: 15
       - name: Keep each run's results for the rule coverage page
@@ -701,15 +701,6 @@ jobs:
           mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'webhooks') console.log('--' + k + '\n0')")
           node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled --seed 1 "${zero[@]}" --webhooks 1 --evidence "$STRESS_EVIDENCE/webhook-webkit-default" 2>&1 | tee "$STRESS_EVIDENCE/webhook-webkit-default.log"
           node verification/desktop/scripts/conversation-stress.mjs --engine chromium,webkit --channel bundled --seed 1 "${zero[@]}" --webhooks 3 --evidence "$STRESS_EVIDENCE/webhook-raised-both" 2>&1 | tee "$STRESS_EVIDENCE/webhook-raised-both.log"
-        timeout-minutes: 10
-      # A linked gateway can act under its own grant, and the owner sees
-      # the note and turn in WebKit. Verify both audited uses of the grant.
-      - name: Run the linked peer stress step in WebKit
-        shell: bash
-        run: |
-          set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'peers') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --only peer --peers 1 --evidence "$STRESS_EVIDENCE/peer-webkit" --out "$STRESS_EVIDENCE/peer-webkit.json" 2>&1 | tee "$STRESS_EVIDENCE/peer-webkit.log"
         timeout-minutes: 10
       # A call's rim ships in WKWebView too: the drawn glow where the engine has
       # WebGL, a still ring where it has not, with the call pill carried between

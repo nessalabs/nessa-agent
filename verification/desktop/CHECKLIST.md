@@ -111,7 +111,7 @@ Opt-in. Not part of `run-all`. The contract is
   the retained cache stores it once. The follower's open transcript shows
   that exact message once without reopening the chat. Unsharing removes
   the chat from the follower's list.
-  _Check:_ `conversation-stress.mjs --only sharedChat` in Chromium and WebKit.
+  _Check:_ `verification/eval/enterprise/stories/shared-chat-follower-window.ts` in Chromium and WebKit.
 
 - [ ] **Native paired catalogue stress uses the actual protected product child.**
   `conversation-stress.mjs` runs `native_paired_catalogue_stress` while its window,

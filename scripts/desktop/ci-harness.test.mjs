@@ -1207,7 +1207,6 @@ test("the stress check and its companion checks run on two runners with the same
     "usage-limit.mjs",
     "drag.mjs",
     "--webhooks 3",
-    "--only peer --peers 1",
     "--voices 1",
     "--githubs 1",
     "--onboardings 1",
@@ -1215,10 +1214,6 @@ test("the stress check and its companion checks run on two runners with the same
   ])
     assert.equal(workflow.split(check).length - 1, 1, check)
   assert.doesNotMatch(checks, /--devices\b/)
-  assert.match(
-    checks,
-    /--engine webkit --channel bundled "\$\{zero\[@\]\}" --only peer --peers 1 --evidence "\$STRESS_EVIDENCE\/peer-webkit" --out "\$STRESS_EVIDENCE\/peer-webkit\.json"/,
-  )
   assert.ok(checks.includes("pnpm test:e2e:chaos"))
   // One cache writer: the companion job reads the stress job's cache.
   assert.match(evalWorld, /shared-key: conversation-stress\r?\n\s+save-if: false/)

@@ -1,9 +1,6 @@
 {
   "area": "enterprise",
   "stress": [
-    "budgetExhausted",
-    "enterpriseSmoke",
-    "peer",
     "sandboxBoat",
     "sandboxCrash",
     "sandboxEc2",
@@ -13,10 +10,7 @@
     "sandboxLostWake",
     "sandboxMcp",
     "sandboxSleep",
-    "sandboxTurn",
-    "sharedChat",
-    "teamConnectorsOnly",
-    "teammatePlantsAgentConfig"
+    "sandboxTurn"
   ],
   "stressArgs": {
     "sandboxEgress": ["--sandboxEgresses", "1"]
