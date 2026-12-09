@@ -526,8 +526,6 @@ jobs:
       # build chaos waits on.
       - name: Build the peer example
         run: cargo build -p nessa-client-core --example read_only_sync
-      # The dynamicApps step runs its app's server through this example.
-      # Built inside the run, it blocks the stress process for minutes.
       - name: Build the app server example
         run: cargo build -p nessa-app-package --example app_server
       # The hostedSignIn step signs the phone's Rust path in through this example.
@@ -544,7 +542,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$STRESS_EVIDENCE"
-          pnpm test:e2e:stress -- --inputFiles 0 --channel bundled --shard "$SHARD" --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
+          pnpm test:e2e:stress -- --channel bundled --shard "$SHARD" --evidence "$STRESS_EVIDENCE" --out "$STRESS_EVIDENCE/result.json" 2>&1 | tee "$STRESS_EVIDENCE/stress.log"
         env:
           SHARD: ${{ matrix.shard }}
         # The run builds its VM fixture gateway first (about 4 minutes, with
@@ -632,8 +630,6 @@ jobs:
       # build chaos waits on.
       - name: Build the peer example
         run: cargo build -p nessa-client-core --example read_only_sync
-      # The dynamicApps step runs its app's server through this example.
-      # Built inside the run, it blocks the stress process for minutes.
       - name: Build the app server example
         run: cargo build -p nessa-app-package --example app_server
       # The hostedSignIn step signs the phone's Rust path in through this example.
@@ -707,24 +703,6 @@ jobs:
           set -o pipefail
           mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'voices') console.log('--' + k + '\n0')")
           node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --voices 1 --evidence "$STRESS_EVIDENCE/voice-webkit" 2>&1 | tee "$STRESS_EVIDENCE/voice-webkit.log"
-        timeout-minutes: 10
-      # Settings' GitHub row runs in WebKit too: its actions show under the
-      # pointer or focus, take no pointer while hidden, and Tab between them.
-      - name: Run the GitHub stress step in WebKit
-        shell: bash
-        run: |
-          set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'githubs') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --githubs 1 --evidence "$STRESS_EVIDENCE/github-webkit" 2>&1 | tee "$STRESS_EVIDENCE/github-webkit.log"
-        timeout-minutes: 10
-      # First-run setup ships in WKWebView too: the welcome is whole as it
-      # opens, and a summon sends nothing through the light behind it.
-      - name: Run the onboarding stress step in WebKit
-        shell: bash
-        run: |
-          set -o pipefail
-          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'onboardings') console.log('--' + k + '\n0')")
-          node verification/desktop/scripts/conversation-stress.mjs --engine webkit --channel bundled "${zero[@]}" --onboardings 1 --evidence "$STRESS_EVIDENCE/onboarding-webkit" 2>&1 | tee "$STRESS_EVIDENCE/onboarding-webkit.log"
         timeout-minutes: 10
       # Seeded random actions from several clients at once on the same
       # gateway build (conversation-chaos.mjs): a few short seeds here, many

@@ -19,32 +19,14 @@ test("the same numbers and seed give the same plan, and another seed another", (
   assert.equal(random(7)(), random(7)())
 })
 
-test("default and raised plans exercise gateway pairing", () => {
-  const pairings = (knobs) =>
-    plan(knobs).filter((step) => step.kind === "gatewayPairing").length
-  assert.equal(pairings(knobsFrom({}, {})), 1)
-  assert.equal(pairings(knobsFrom({ gatewayPairings: "4" }, {})), 4)
-})
-
 test("every required step appears as often as its number says", () => {
   const knobs = knobsFrom({ rounds: "40", seed: "9" }, {})
   const steps = plan(knobs)
   const count = (kind) => steps.filter((step) => step.kind === kind).length
-  assert.equal(count("inputFiles"), knobs.inputFiles)
-  assert.equal(count("pairedCatalogue"), 1)
-  assert.equal(
-    steps.find((step) => step.kind === "pairedCatalogue").cycles,
-    knobs.pairedCatalogues,
-  )
-  assert.equal(count("linking"), knobs.linkings)
-  assert.equal(count("onboarding"), knobs.onboardings)
-  assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
-  assert.equal(count("github"), knobs.githubs)
   assert.equal(count("passphrase"), knobs.passphrases)
   assert.equal(count("restore"), knobs.restores)
   assert.equal(count("touchId"), knobs.touchIds)
-  assert.equal(count("huddle"), knobs.huddles)
   assert.equal(count("webhook"), knobs.webhooks)
   assert.ok(steps.length >= 40)
   assert.deepEqual(
@@ -111,7 +93,7 @@ test("the CI stress job's timeout grows with the largest shard it runs", async (
     /- name: Run the conversation stress check\n[\s\S]*?timeout-minutes: (\d+)/,
   )
   assert.ok(job, "the stress step in local-auth.yml")
-  const knobs = knobsFrom({ inputFiles: "0" }, {})
+  const knobs = knobsFrom({}, {})
   for (const count of [1, STRESS_SHARDS]) {
     const steps = Math.max(
       ...Array.from(
@@ -184,18 +166,5 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .filter(([, each]) => each && Number.isFinite(each.shuffled))
     .map(([kind]) => kind)
     .sort()
-  assert.deepEqual(shuffled, [
-    "cloudbox",
-    "gatewayPairing",
-    "github",
-    "huddle",
-    "inputFiles",
-    "linking",
-    "onboarding",
-    "passphrase",
-    "projectPlace",
-    "tunnel",
-    "voice",
-    "webhook",
-  ])
+  assert.deepEqual(shuffled, ["passphrase", "projectPlace", "tunnel", "voice", "webhook"])
 })

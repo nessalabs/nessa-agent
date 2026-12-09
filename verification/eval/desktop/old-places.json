@@ -1939,55 +1939,6 @@
     "note": "STUB not built"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/cloudbox.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/github.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/huddle.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/inputFiles.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/linking.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/passphrase.mjs",
     "kind": "step",
     "area": "desktop",

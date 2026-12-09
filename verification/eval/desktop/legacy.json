@@ -1,15 +1,6 @@
 {
   "area": "desktop",
   "stress": [
-    "cloudbox",
-    "dynamicApps",
-    "gatewayPairing",
-    "github",
-    "huddle",
-    "inputFiles",
-    "linking",
-    "onboarding",
-    "pairedCatalogue",
     "passphrase",
     "projectPlace",
     "remoteHost",

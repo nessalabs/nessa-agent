@@ -905,6 +905,106 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/cloudbox.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/dynamicApps.mjs",
+      "cases": [
+        {
+          "rule": "DYNAPP-001",
+          "scenario": "dynamic-node-app-install-and-uninstall",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/gatewayPairing.mjs",
+      "cases": [
+        {
+          "rule": "GWPAIR-001",
+          "scenario": "devices-add-gateway-tiles-and-choice",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/github.mjs",
+      "cases": [
+        {
+          "rule": "GHACCT-001",
+          "scenario": "github-account-connect-hover-and-disconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/huddle.mjs",
+      "cases": [
+        {
+          "rule": "HUDDLE-001",
+          "scenario": "app-always-allow-and-settings-revoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/inputFiles.mjs",
+      "cases": [
+        {
+          "rule": "INPUTFILES-001",
+          "scenario": "input-files-pdf-zip-txt-retained-across-reload",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/linking.mjs",
+      "cases": [
+        {
+          "rule": "LINKING-001",
+          "scenario": "linking-pairing-modal-claim-and-approve",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
+      "cases": [
+        {
+          "rule": "ONBOARD-001",
+          "scenario": "onboarding-setup-welcome-picker-back-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/setup-vault.test.mjs",
+      "cases": [
+        {
+          "rule": "ONBOARD-001",
+          "scenario": "onboarding-setup-welcome-picker-back-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/pairedCatalogue.mjs",
+      "cases": [
+        {
+          "rule": "PAIRCAT-001",
+          "scenario": "paired-catalogue-agents-and-model-picker",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

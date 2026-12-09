@@ -1178,13 +1178,6 @@
     "replacement": "helper in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
-    "path": "verification/desktop/scripts/lib/setup-vault.test.mjs",
-    "kind": "unit-test-of-harness",
-    "area": "core",
-    "phase": "final",
-    "replacement": "eval core self-test (vault.mjs) (deleted in final: files other areas delete still import it)"
-  },
-  {
     "path": "verification/desktop/scripts/lib/shape-sampler.mjs",
     "kind": "helper",
     "area": "core",
@@ -1443,20 +1436,6 @@
     "area": "core",
     "phase": "final",
     "replacement": "eval core runner (signed-out scripted lane)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/gatewayPairing.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/onboarding.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "final",
-    "replacement": "story in eval/desktop (deleted in final: files other areas delete still import it)"
   },
   {
     "path": "verification/desktop/scripts/stress-steps/reply.mjs",

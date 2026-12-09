@@ -24,11 +24,9 @@
  * must be at rest, every turn ended as
  * planned, and nothing denied automatically or hidden behind a display limit.
  *
- * Build the gateway first (`cargo build -p nessa-server`), the peer
+ * Build the gateway first (`cargo build -p nessa-server`) and the peer
  * example the `peer` step enrolls
- * (`cargo build -p nessa-client-core --example read_only_sync`) and the app
- * server runner the `dynamicApps` step starts
- * (`cargo build -p nessa-app-package --example app_server`). How to add
+ * (`cargo build -p nessa-client-core --example read_only_sync`). How to add
  * a step is in CODING_STANDARDS.md, "Conversation stress".
  *
  *   pnpm test:e2e:stress                        # the pull request's run
@@ -36,7 +34,7 @@
  *   NESSA_STRESS_ROUNDS=60 pnpm test:e2e:stress # the same, from the environment
  */
 import { css } from "./lib/selectors.mjs"
-import { CannotRun, closeAfterFailure, log } from "./lib/cli.mjs"
+import { closeAfterFailure, log } from "./lib/cli.mjs"
 import { FAKE_VOICE_KEY, startFakeRealtime } from "./lib/fake-realtime.mjs"
 import { Follower } from "./lib/stress-followers.mjs"
 import { random } from "./lib/seeded-random.mjs"
@@ -50,7 +48,6 @@ import {
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -64,7 +61,7 @@ import {
   startGatewayStack,
   waitFor,
 } from "./lib/gateway-stack.mjs"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { disposableGithubEnvironment, startFakeGithub } from "./lib/fake-github.mjs"
 import { endBoxes, prepareCloudBoxHost } from "./lib/cloud-box-host.mjs"
 import { freePort } from "./lib/server.mjs"
@@ -83,8 +80,6 @@ import {
   openStressConversation,
   selectedStressConversation,
 } from "./lib/stress-conversation.mjs"
-import { phoneFilesVerifier } from "./lib/stress-input-files.mjs"
-import { preparePairedCatalogue } from "./lib/stress-paired-catalogue.mjs"
 import { randomUUID } from "node:crypto"
 import { readFailureView } from "./lib/stress-close.mjs"
 import { readWithReviews } from "../../../scripts/conversation-smoke/reviews.mjs"
@@ -205,26 +200,6 @@ async function mainNotLeftAway(run, failures) {
 }
 
 /**
- * Nessa's own shell tool as the gateway's managed `nessa` server: the
- * `nessa-mcp` built beside the gateway, working in a directory of the run's.
- */
-function shellServer(directory) {
-  const gateway = process.env.MCP_LIVE_NESSA ?? join(repoRoot, "target/debug/nessa")
-  const command = join(dirname(gateway), "nessa-mcp")
-  if (!existsSync(command))
-    throw new CannotRun(
-      `build the shell tool first (cargo build -p nessa-mcp): ${command}`,
-    )
-  const workspace = join(directory, "shell-workspace")
-  mkdirSync(workspace)
-  return {
-    name: "nessa",
-    command,
-    args: ["--workspace", workspace, "--audit-directory", join(directory, "shell-audit")],
-  }
-}
-
-/**
  * How far the fake GitHub's clock runs behind this machine's: past the issue
  * sync's five-minute margin, so a scan that started on this machine's clock
  * would miss an edit (nessa-agent#1557).
@@ -335,9 +310,6 @@ async function startStack(options) {
     profile.agent,
     options.shard,
   )
-  if (selected.some((step) => step.kind === "inputFiles")) phoneFilesVerifier()
-  if (selected.some((step) => step.kind === "pairedCatalogue"))
-    await preparePairedCatalogue()
   // Linking listens on every interface, as Settings sets it up, so the
   // gateway announces itself; clients on this machine dial it on loopback.
   const nativePort = await freePort()
@@ -370,28 +342,13 @@ async function startStack(options) {
       `${JSON.stringify({ ...knobs, profile, desktopLiveRecord: options.desktopLiveRecord })}\n${options.only ? `SELECTED SCOPE: ${options.only}\n` : options.shard ? `SHARD ${options.shard} OF THE FULL PLAN\n` : "FULL PLAN\n"}${describe(selected)}\n`,
     )
   }
-  // The `github` step's GitHub, on this machine, which the gateway reads its
-  // app from, and Nessa's own shell tool, where an agent's git and gh run.
-  let servers = []
-  try {
-    if (knobs.githubs > 0) servers = [shellServer(directory)]
-  } catch (error) {
-    rmSync(directory, { recursive: true, force: true })
-    rmSync(sockets, { recursive: true, force: true })
-    throw error
-  }
-  const github =
-    knobs.githubs > 0 || selected.some((step) => step.kind === "teamGithubApp")
-      ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
-      : null
-  const boat =
-    knobs.projectPlaces > 0 || knobs.cloudBoxes > 0
-      ? await startFakeBoat({ expiresIn: 60 })
-      : null
-  // The `cloudbox` step's cloud: each box a directory here, running the
-  // real bootstrap helper, this checkout's gateway and the tunnel stand-in.
+  const servers = []
+  const github = selected.some((step) => step.kind === "teamGithubApp")
+    ? await startFakeGithub({ clockBehindSeconds: GITHUB_CLOCK_BEHIND })
+    : null
+  const boat = knobs.projectPlaces > 0 ? await startFakeBoat({ expiresIn: 60 }) : null
   const cloudBoxHost =
-    knobs.cloudBoxes > 0 || knobs.projectPlaces > 0
+    knobs.projectPlaces > 0
       ? prepareCloudBoxHost(directory, { cloudflared: fakeCloudflared(directory) })
       : null
   // The `voice` step's realtime provider, on this machine.
@@ -456,7 +413,6 @@ async function startStack(options) {
     ...(options.desktopLiveRecord
       ? { RUST_LOG: "info,nessa_client_core::retained::carrier::grant_live=debug" }
       : {}),
-    // The `cloudbox` step's cloud, on this machine (debug builds only).
     ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }
   let stack
