@@ -53,13 +53,23 @@ export default story(
       "a message after the rename keeps the person's title",
     )
     await waitFor(
-      async () => [
-        await rowTitled(window.page, id, renamed),
-        await rowTitled(window.page, id, "before the rename"),
-      ],
-      ([kept, replaced]) => kept > 0 && replaced === 0,
+      () =>
+        window.page
+          .locator(".workspace-conversation")
+          .getByText("after the rename", { exact: true })
+          .count(),
+      (shown) => shown > 0,
       abort,
-      "the window's row to keep the new title after the message",
+      "the window to show the message sent after the rename",
+    )
+    assert.ok(
+      (await rowTitled(window.page, id, renamed)) > 0,
+      "the window's row keeps the new title after the message",
+    )
+    assert.equal(
+      await rowTitled(window.page, id, "before the rename"),
+      0,
+      "the window's row does not go back to the first message's title",
     )
     assert.deepEqual(window.errors(), [])
   },

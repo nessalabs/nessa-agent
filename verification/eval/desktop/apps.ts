@@ -92,23 +92,27 @@ export function appWorld() {
 
 export const LONG_TURN = { steps: [{ do: "wait-cancel" }] }
 
-export async function queueLongTurn(world: World, abort: AbortSignal): Promise<void> {
+export async function startLongTurn(
+  world: World,
+  client: PersonClient,
+  conversationId: string,
+  text: string,
+  abort: AbortSignal,
+): Promise<void> {
+  const agent = world.agent(AGENT)
+  await agent.queueTurn(LONG_TURN)
+  await client.conversation.submit(client.conversation.prepare(conversationId, text))
   await waitFor(
-    () =>
-      world
-        .agent(AGENT)
-        .queueTurn(LONG_TURN)
-        .then(
-          () => true,
-          (error: unknown) => {
-            if (String(error).includes("has not played the turn queued before"))
-              return false
-            throw error
-          },
-        ),
-    (queued) => queued,
+    () => agent.frames(),
+    (frames) =>
+      frames.some(
+        ({ direction, frame }) =>
+          direction === "received" &&
+          (frame as { method?: unknown }).method === "session/prompt" &&
+          JSON.stringify(frame).includes(text),
+      ),
     abort,
-    "the mock agent to take the long turn queued before",
+    `the mock agent to take the long turn ${JSON.stringify(text)}`,
   )
 }
 

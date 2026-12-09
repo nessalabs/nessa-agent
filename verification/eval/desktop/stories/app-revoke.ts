@@ -7,7 +7,7 @@ import {
   appWorld,
   audited,
   installedApp,
-  queueLongTurn,
+  startLongTurn,
 } from "../apps.ts"
 import { refusal } from "../conversations.ts"
 
@@ -25,10 +25,7 @@ export default story(
       for (let index = 0; index < 3; index += 1) {
         const id = randomUUID()
         await app.conversation.create({ conversationId: id, agent: AGENT })
-        await queueLongTurn(world, abort)
-        await app.conversation.submit(
-          app.conversation.prepare(id, `keep working ${index}`),
-        )
+        await startLongTurn(world, app, id, `keep working ${index}`, abort)
         await waitFor(
           () => activity(owner, "busy"),
           (seen) => (seen?.running ?? 0) > index,
