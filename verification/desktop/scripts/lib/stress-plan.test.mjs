@@ -61,7 +61,6 @@ test("every required step appears as often as its number says", () => {
   )
   assert.equal(count("usageLimit"), knobs.usageLimits)
   assert.equal(count("restart"), knobs.restarts)
-  assert.equal(count("aside"), knobs.asides)
   assert.equal(count("large"), knobs.large)
   assert.equal(count("park"), knobs.parks)
   assert.equal(count("close"), knobs.closes)
@@ -69,16 +68,12 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("mcp"), knobs.mcpServers)
   assert.equal(count("browserTab"), knobs.browserTabs)
-  assert.equal(count("panel"), knobs.panels)
   assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("chatDetails"), knobs.chatDetails)
-  assert.equal(count("menu"), knobs.menus)
-  assert.equal(count("composer"), knobs.composers)
   assert.equal(count("waitingRow"), knobs.waitingRows)
   assert.equal(count("onboarding"), knobs.onboardings)
   assert.equal(count("table"), knobs.tables)
   assert.equal(count("trace"), knobs.traces)
-  assert.equal(count("transcriptView"), knobs.transcriptViews)
   assert.equal(count("notice"), knobs.notices)
   assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
@@ -174,7 +169,7 @@ test("positive model steps retain default and raised counts, run last but for un
         steps
           .slice(first)
           .every((step) =>
-            ["model", "picker", "failedControl", "unsigned"].includes(step.kind),
+            ["model", "failedControl", "unsigned"].includes(step.kind),
           ),
       )
       let mode = "ask"
@@ -205,7 +200,6 @@ const LEGACY_KNOBS = [
   "watches",
   "switches",
   "modelSwitches",
-  "asides",
   "large",
   "parks",
   "pairedCatalogues",
@@ -239,24 +233,24 @@ test("the legacy seed preserves the existing non-model work's relative order", (
   assert.deepEqual(
     original.map((step) => step.kind),
     [
+      "long",
       "switch",
       "permission",
-      "aside",
-      "reply",
-      "reviews",
+      "permission",
+      "large",
       "restart",
-      "aside",
+      "switch",
+      "permission",
+      "park",
+      "reply",
       "switch",
       "permission",
       "watch",
+      "reply",
       "permission",
       "permission",
-      "long",
-      "park",
-      "large",
-      "switch",
       "permission",
-      "permission",
+      "reviews",
       "restore",
     ],
   )
@@ -480,14 +474,12 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     .map(([kind]) => kind)
     .sort()
   assert.deepEqual(shuffled, [
-    "aside",
     "attach",
     "background",
     "boatSignIn",
     "channel",
     "close",
     "cloudbox",
-    "composer",
     "control",
     "drift",
     "failedControl",
@@ -500,16 +492,12 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "linking",
     "long",
     "mcp",
-    "menu",
     "menuPanel",
     "model",
     "notice",
     "onboarding",
-    "panel",
     "park",
     "passphrase",
-    "paste",
-    "picker",
     "projectPlace",
     "restart",
     "retryRow",
@@ -520,7 +508,6 @@ test("a new step is placed after the seeded shuffle, so recorded seeds replay", 
     "table",
     "terminal",
     "trace",
-    "transcriptView",
     "tunnel",
     "unsigned",
     "usageLimit",
