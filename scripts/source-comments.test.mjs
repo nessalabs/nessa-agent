@@ -4,9 +4,11 @@ import { test } from "node:test"
 import {
   addedProse,
   commentRanges,
+  isDoc,
   keepsDocumentation,
   moduleDeniesMissingDocs,
   strip,
+  stripAddedProse,
 } from "./source-comments.mjs"
 
 const stripped = (text, path) => strip(text, commentRanges(text, path))
@@ -253,5 +255,94 @@ test("only a real missing_docs deny keeps a doc comment, including one on a pare
   assert.deepEqual(
     addedProse(owned, "crates/not-a-real-crate/src/lib.rs", new Set([2, 4])),
     [4],
+  )
+  assert.equal(
+    moduleDeniesMissingDocs('#![deny(dead_code, reason = "hello, missing_docs")]\n'),
+    false,
+  )
+})
+
+test("a bash here-string does not swallow comments that follow it", () => {
+  const script = [
+    'IFS=/ read -ra segments <<< "$name"',
+    "# This prose comment follows a here-string.",
+    'echo "${segments[0]}"',
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(script, "scripts/terminal/example.sh", new Set([1, 2, 3])),
+    [2],
+  )
+})
+
+test("outer deny(missing_docs) keeps doc comments inside struct and inline mod bodies, and fix --base agrees", () => {
+  const source = [
+    "#[deny(missing_docs)]",
+    "/// Documented struct.",
+    "pub struct Account {",
+    "    /// Documented field.",
+    "    pub id: u64,",
+    "    // prose inside struct",
+    "}",
+    "#[deny(missing_docs)]",
+    "pub mod inline {",
+    "    /*! Inner block doc. */",
+    "    /// Documented function.",
+    "    pub fn run() {}",
+    "    // prose inside inline mod",
+    "}",
+    "/// Unguarded doc.",
+    "pub struct Other {",
+    "    /// Unguarded field.",
+    "    pub x: u64,",
+    "}",
+    "",
+  ].join("\n")
+  const file = "crates/not-a-real-crate/src/lib.rs"
+  const all = new Set(Array.from({ length: 19 }, (_, idx) => idx + 1))
+  assert.deepEqual(addedProse(source, file, all), [6, 13, 15, 17])
+  assert.equal(
+    stripAddedProse(source, file, all),
+    [
+      "#[deny(missing_docs)]",
+      "/// Documented struct.",
+      "pub struct Account {",
+      "    /// Documented field.",
+      "    pub id: u64,",
+      "}",
+      "#[deny(missing_docs)]",
+      "pub mod inline {",
+      "    /*! Inner block doc. */",
+      "    /// Documented function.",
+      "    pub fn run() {}",
+      "}",
+      "pub struct Other {",
+      "    pub x: u64,",
+      "}",
+      "",
+    ].join("\n"),
+  )
+})
+
+test("isDoc recognizes /*! and rejects non-doc ////, /***, and /**/", () => {
+  const check = (snippet) => isDoc(snippet, [0, snippet.length])
+  assert.equal(check("/// doc"), true)
+  assert.equal(check("//! inner"), true)
+  assert.equal(check("/** block */"), true)
+  assert.equal(check("/*! inner block */"), true)
+  assert.equal(check("//// divider"), false)
+  assert.equal(check("/*** divider ***/"), false)
+  assert.equal(check("/**/"), false)
+  assert.equal(check("// plain"), false)
+  const sdk = [
+    "/*! Kept inner block doc. */",
+    "//// Not a doc comment.",
+    "/*** Not a doc block. */",
+    "/**/",
+    "",
+  ].join("\n")
+  assert.deepEqual(
+    addedProse(sdk, "crates/nessa-sdk/src/lib.rs", new Set([1, 2, 3, 4])),
+    [2, 3, 4],
   )
 })

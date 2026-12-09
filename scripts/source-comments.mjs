@@ -317,7 +317,8 @@ function shellComments(text) {
     const c = text[i]
     const next = text[i + 1]
     if (c === "'" || c === '"') i = quotedEnd(text, i, c)
-    else if (c === "<" && next === "<") i = shellHeredocEnd(text, i) ?? i + 1
+    else if (c === "<" && next === "<" && text[i + 2] === "<") i += 3
+    else if (c === "<" && next === "<") i = shellHeredocEnd(text, i) ?? i + 2
     else if (c === "#" && (i === 0 || /[\s;|&()<>`]/u.test(text[i - 1])))
       i = lineComment(text, i, found, (line) => shellDirective.test(line))
     else i += 1
@@ -403,8 +404,14 @@ function addedLines(base, path) {
   return lines
 }
 
-export function isDoc(text, [start]) {
-  return /^(?:\/\/\/|\/\/!|\/\*\*)/u.test(text.slice(start, start + 3))
+export function isDoc(text, [start, end]) {
+  const comment = text.slice(start, end)
+  if (comment.startsWith("///")) return comment[3] !== "/"
+  if (comment.startsWith("//!")) return true
+  if (comment.startsWith("/**"))
+    return comment.length > 4 && comment[3] !== "*" && comment[3] !== "/"
+  if (comment.startsWith("/*!")) return true
+  return false
 }
 
 const readCache = new Map()
@@ -521,31 +528,15 @@ function attributeDeniesMissingDocs(body) {
       item = `${item}::${ident()}`
     }
     if (item === "missing_docs") return true
-    while (i < n && body[i] !== "," && body[i] !== ")") i += 1
+    while (i < n && body[i] !== "," && body[i] !== ")") {
+      const skipped = skipRustCommentOrLiteral(body, i)
+      i = skipped !== i ? skipped : i + 1
+    }
   }
   return false
 }
 
 const identChar = (c) => c !== undefined && /[A-Za-z0-9_]/u.test(c)
-
-function skipVisibility(text, i) {
-  let j = i + 3
-  while (/\s/u.test(text[j])) j += 1
-  if (text[j] !== "(") return j
-  let depth = 1
-  j += 1
-  while (j < text.length && depth > 0) {
-    const skipped = skipRustCommentOrLiteral(text, j)
-    if (skipped !== j) {
-      j = skipped
-      continue
-    }
-    if (text[j] === "(") depth += 1
-    else if (text[j] === ")") depth -= 1
-    j += 1
-  }
-  return j
-}
 
 function outerMissingDocs(text) {
   const modules = new Set()
@@ -553,23 +544,26 @@ function outerMissingDocs(text) {
   let i = 0
   let depth = 0
   let pending = false
+  let bodyDenied = false
+  let pendingMod = ""
   let group = []
   const n = text.length
-  const takeGroup = (name) => {
-    if (pending) for (const at of group) docs.add(at)
-    if (pending && name) modules.add(name)
+  const finishItem = (hasBody) => {
+    if (pending) {
+      for (const at of group) docs.add(at)
+      if (!hasBody && pendingMod) modules.add(pendingMod)
+    }
     group = []
     pending = false
+    pendingMod = ""
   }
   while (i < n) {
     const skipped = skipRustCommentOrLiteral(text, i)
     if (skipped !== i) {
-      if (
-        depth === 0 &&
-        ((text[i] === "/" && text[i + 1] === "/" && text[i + 2] === "/") ||
-          (text[i] === "/" && text[i + 1] === "*" && text[i + 2] === "*"))
-      )
-        group.push(i)
+      if (isDoc(text, [i, skipped])) {
+        if (depth === 0) group.push(i)
+        else if (bodyDenied) docs.add(i)
+      }
       i = skipped
       continue
     }
@@ -587,50 +581,41 @@ function outerMissingDocs(text) {
       continue
     }
     if (text[i] === "{") {
+      if (depth === 0) {
+        bodyDenied = pending
+        finishItem(true)
+      }
       depth += 1
-      takeGroup()
       i += 1
       continue
     }
     if (text[i] === "}") {
-      if (depth > 0) depth -= 1
-      takeGroup()
+      if (depth > 0) {
+        depth -= 1
+        if (depth === 0) bodyDenied = false
+      }
+      i += 1
+      continue
+    }
+    if (depth === 0 && text[i] === ";") {
+      finishItem(false)
       i += 1
       continue
     }
     if (
       depth === 0 &&
-      text.startsWith("pub", i) &&
+      text.startsWith("mod", i) &&
+      text[i - 1] !== "#" &&
       !identChar(text[i - 1]) &&
       !identChar(text[i + 3])
     ) {
-      i = skipVisibility(text, i)
-      continue
-    }
-    if (
-      depth === 0 &&
-      text.startsWith("unsafe", i) &&
-      !identChar(text[i - 1]) &&
-      !identChar(text[i + 6])
-    ) {
-      i += 6
-      continue
-    }
-    if (depth === 0 && identChar(text[i]) && !identChar(text[i - 1])) {
-      const start = i
+      i += 3
+      while (i < n && /\s/u.test(text[i])) i += 1
+      const nameAt = i
       while (identChar(text[i])) i += 1
-      const word = text.slice(start, i)
-      let name = ""
-      if (word === "mod") {
-        while (i < n && /\s/u.test(text[i])) i += 1
-        const nameAt = i
-        while (identChar(text[i])) i += 1
-        name = text.slice(nameAt, i)
-      }
-      takeGroup(name)
+      pendingMod = text.slice(nameAt, i)
       continue
     }
-    if (depth === 0 && !/\s/u.test(text[i])) takeGroup()
     i += 1
   }
   return { modules, docs }
@@ -697,13 +682,18 @@ export function keepsDocumentation(path, text, read = readCached) {
   return false
 }
 
-export function addedProse(text, path, added) {
+export function proseRanges(text, path) {
   const keepDoc = keepsDocumentation(path, text)
   const required = keepDoc || !path.endsWith(".rs") ? null : outerMissingDocs(text).docs
+  return commentRanges(text, path).filter(
+    (range) => !(isDoc(text, range) && (keepDoc || required?.has(range[0]))),
+  )
+}
+
+export function addedProse(text, path, added) {
   const lines = []
   const seen = new Set()
-  for (const range of commentRanges(text, path)) {
-    if (isDoc(text, range) && (keepDoc || required?.has(range[0]))) continue
+  for (const range of proseRanges(text, path)) {
     const last = range[1] > range[0] ? range[1] - 1 : range[0]
     for (let line = lineOf(text, range[0]); line <= lineOf(text, last); line += 1) {
       if (added.has(line) && !seen.has(line)) {
@@ -713,6 +703,10 @@ export function addedProse(text, path, added) {
     }
   }
   return lines
+}
+
+export function stripAddedProse(text, path, added) {
+  return strip(text, proseRanges(text, path), (line) => added.has(line))
 }
 
 function changedSources(base) {
@@ -767,19 +761,9 @@ function main(argv) {
     for (const path of paths.length ? paths : cleanFiles()) {
       const text = readFileSync(path, "utf8")
       const keep = base ? addedLines(base, path) : null
-      const ranges = commentRanges(text, path)
-      const keepDoc = keepsDocumentation(path, text)
-      const required =
-        keepDoc || !path.endsWith(".rs") ? null : outerMissingDocs(text).docs
-      const next = strip(
-        text,
-        keep
-          ? ranges.filter(
-              (range) => !(isDoc(text, range) && (keepDoc || required?.has(range[0]))),
-            )
-          : ranges,
-        keep ? (line) => keep.has(line) : undefined,
-      )
+      const next = keep
+        ? stripAddedProse(text, path, keep)
+        : strip(text, commentRanges(text, path))
       if (next !== text) writeFileSync(path, next)
     }
     return
