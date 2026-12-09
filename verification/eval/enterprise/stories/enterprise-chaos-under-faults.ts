@@ -1,0 +1,260 @@
+import type { ConversationView } from "@nessa/client"
+import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
+import { gateway, mock, modelRun, waitFor } from "../../src/index.ts"
+import {
+  CONVERSATION_VIEWS,
+  conversationRecords,
+} from "../../turns/records/conversations.ts"
+
+const TERMINAL = new Set(["completed", "failed", "cancelled"])
+
+const chatIdsByWorld = new WeakMap<object, string[]>()
+
+function chatsOf(world: object): string[] {
+  let ids = chatIdsByWorld.get(world)
+  if (!ids) {
+    ids = []
+    chatIdsByWorld.set(world, ids)
+  }
+  return ids
+}
+
+function viewsOf(snapshot: RecordSnapshot): readonly ConversationView[] {
+  return snapshot.rows
+    .filter((row) => row.record === CONVERSATION_VIEWS)
+    .map((row) => row.value as ConversationView)
+}
+
+function withViews(
+  snapshot: RecordSnapshot,
+  mutate: (views: readonly ConversationView[]) => readonly ConversationView[],
+): RecordSnapshot {
+  const other = snapshot.rows.filter((row) => row.record !== CONVERSATION_VIEWS)
+  const next = mutate(viewsOf(snapshot)).map((view) => ({
+    record: CONVERSATION_VIEWS,
+    key: [view.conversationId] as const,
+    value: view,
+  }))
+  return { ...snapshot, rows: [...other, ...next] }
+}
+
+const sendEnterpriseTurn: Action = {
+  name: "send-enterprise-turn",
+  async run(context, random) {
+    const client = await context.people.owner.app()
+    const codex = context.world.agent("codex")
+    const ids = chatsOf(context.world)
+    let conversationId =
+      ids.length > 0 && random.next() < 0.7 ? random.pick(ids) : undefined
+    if (conversationId === undefined) {
+      const created = await client.conversation
+        .create({ agent: "codex" })
+        .catch(() => null)
+      if (!created) return
+      conversationId = created.conversationId
+      ids.push(conversationId)
+    } else {
+      const reachable = await client.conversation.read(conversationId).catch(() => null)
+      if (!reachable) return
+    }
+    const token = `ent-chaos-${random.int(1_000_000)}`
+    const prepared = client.conversation.prepare(conversationId, `Prompt ${token}`)
+    await codex.queueTurn({
+      steps: [{ do: "text", chunks: [`Reply ${token}`] }, { do: "end" }],
+    })
+    const submitted = await client.conversation
+      .submit(prepared)
+      .then(() => true)
+      .catch(() => false)
+    if (!submitted) {
+      await waitFor(
+        async () =>
+          (await client.conversation.read(conversationId).catch(() => null)) !== null,
+        (up) => up,
+        context.abort,
+        "gateway to recover before retrying enterprise chaos turn",
+      )
+      await client.conversation.submit(prepared).catch(() => undefined)
+    }
+  },
+}
+
+const restartLeader: Action = {
+  name: "restart-leader",
+  async run(context) {
+    await context.world.server.restart().catch(() => undefined)
+  },
+}
+
+const createTeamGroup: Action = {
+  name: "create-team-group",
+  async run(context, random) {
+    const client = await context.people.owner.app()
+    const listed = await client.groups.list().catch(() => null)
+    const root = listed?.groups.find((each) => each.parentId === null)
+    if (!listed || !root) return
+    await client.groups
+      .create(listed.revision, root.id, `chaos-team-${random.int(1_000_000)}`)
+      .catch(() => undefined)
+  },
+}
+
+async function settleAtRest(context: CheckContext): Promise<void> {
+  const client = await context.people.owner.app()
+  await waitFor(
+    async () => {
+      const listed = await client.conversation.list().catch(() => null)
+      if (!listed) return false
+      for (const summary of listed.conversations) {
+        const view = await client.conversation
+          .read(summary.conversationId)
+          .catch(() => null)
+        if (!view) return false
+        if (view.permissions.length > 0 || view.pending.length > 0) return false
+        if (view.messages.some((message) => !TERMINAL.has(message.status))) return false
+      }
+      return true
+    },
+    (settled) => settled,
+    context.abort,
+    "all enterprise chaos turns to reach terminal state",
+  )
+}
+
+const noChatWorkingAtRest: Invariant = {
+  name: "no-chat-working-at-rest",
+  rule: "ENTCHAOS-001",
+  records: [CONVERSATION_VIEWS],
+  faults: ["restart"],
+  control: {
+    name: "a conversation still has pending work at rest",
+    plant: (snapshot) =>
+      withViews(snapshot, (views) =>
+        views.length === 0
+          ? views
+          : [
+              {
+                ...views[0]!,
+                permissions: [
+                  {
+                    review: "planted-review",
+                    origin: "harness",
+                    toolName: "planted",
+                    title: "Planted",
+                    kind: "execute",
+                  } as ConversationView["permissions"][number],
+                ],
+              },
+              ...views.slice(1),
+            ],
+      ),
+  },
+  check(snapshot) {
+    for (const view of viewsOf(snapshot)) {
+      if (view.permissions.length > 0 || view.pending.length > 0) {
+        return {
+          holds: false,
+          why: `${view.conversationId} still has ${view.permissions.length} permissions and ${view.pending.length} pending items`,
+        }
+      }
+    }
+    return { holds: true }
+  },
+}
+
+const everyTurnTerminalAndUnique: Invariant = {
+  name: "every-turn-terminal-and-unique",
+  rule: "ENTCHAOS-001",
+  records: [CONVERSATION_VIEWS],
+  faults: ["restart"],
+  control: {
+    name: "a turn is left running at rest",
+    plant: (snapshot) =>
+      withViews(snapshot, (views) => {
+        const idx = views.findIndex((view) => view.messages.length > 0)
+        if (idx < 0) return views
+        return views.map((view, index) =>
+          index === idx
+            ? {
+                ...view,
+                messages: [
+                  { ...view.messages[0]!, status: "running" as const },
+                  ...view.messages.slice(1),
+                ],
+              }
+            : view,
+        )
+      }),
+  },
+  check(snapshot) {
+    for (const view of viewsOf(snapshot)) {
+      const seen = new Set<string>()
+      for (const message of view.messages) {
+        if (!TERMINAL.has(message.status)) {
+          return {
+            holds: false,
+            why: `${view.conversationId} turn ${message.executionId} stayed ${message.status}`,
+          }
+        }
+        if (seen.has(message.executionId)) {
+          return {
+            holds: false,
+            why: `${view.conversationId} duplicated executionId ${message.executionId}`,
+          }
+        }
+        seen.add(message.executionId)
+      }
+    }
+    return { holds: true }
+  },
+}
+
+const transcriptsCompleteAtRest: Invariant = {
+  name: "transcripts-complete-at-rest",
+  rule: "ENTCHAOS-001",
+  records: [CONVERSATION_VIEWS],
+  faults: ["restart"],
+  control: {
+    name: "a transcript is unavailable at rest",
+    plant: (snapshot) =>
+      withViews(snapshot, (views) =>
+        views.length === 0
+          ? views
+          : [
+              {
+                ...views[0]!,
+                transcriptState: "unavailable" as ConversationView["transcriptState"],
+              },
+              ...views.slice(1),
+            ],
+      ),
+  },
+  check(snapshot) {
+    for (const view of viewsOf(snapshot)) {
+      if (view.transcriptState !== "complete") {
+        return {
+          holds: false,
+          why: `${view.conversationId} transcriptState is ${view.transcriptState}`,
+        }
+      }
+    }
+    return { holds: true }
+  },
+}
+
+export default modelRun({
+  name: "enterprise-chaos-under-faults",
+  rules: ["ENTCHAOS-001"],
+  needs: ["world.local", "agent.mock"],
+  world: {
+    gateway: gateway.local(),
+    agents: { codex: mock.codex() },
+    records: [conversationRecords],
+  },
+  actions: [sendEnterpriseTurn, restartLeader, createTeamGroup],
+  invariants: [],
+  settle: settleAtRest,
+  atEnd: [noChatWorkingAtRest, everyTurnTerminalAndUnique, transcriptsCompleteAtRest],
+  envelope: { faults: ["restart"] },
+  steps: 18,
+})

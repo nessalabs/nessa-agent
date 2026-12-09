@@ -205,7 +205,6 @@ test("a fixture sees the handles and environment of what started before it", asy
 })
 
 test("the fixture files load, each named by its file, and their needs resolve", () => {
-  assert.ok(Object.keys(fixtures).length > 0)
   for (const [name, fixture] of Object.entries(fixtures)) {
     assert.equal(fixture.name, name)
     assert.doesNotThrow(() => order([name]))

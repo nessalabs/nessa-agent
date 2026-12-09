@@ -539,7 +539,6 @@ export const FOLDER_POINTERS = {
     "scripts/mcp-test-server",
     "scripts/workspaces",
     "verification/desktop/scripts",
-    "verification/desktop/scripts/chaos-actions",
     "verification/desktop/scripts/lib",
     "verification/desktop/scripts/stress-steps",
   ],
@@ -560,7 +559,6 @@ export const FOLDER_POINTERS = {
   ],
   "verification/eval/src/layout.ts": [
     "verification/desktop/scripts",
-    "verification/desktop/scripts/chaos-actions",
     "verification/desktop/scripts/stress-steps",
   ],
 }

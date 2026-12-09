@@ -18,7 +18,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/sandbox_environment.rs
   - verification/eval/enterprise/stories/pair-sandbox-leader-adopt.ts
   - verification/eval/enterprise/stories/sandbox-lifecycle-provider-and-gateway.ts
-  - verification/desktop/scripts/stress-fixtures/sandboxRunners.mjs
+  - verification/eval/enterprise/stories/enterprise-chaos-under-faults.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxLifecycle.tla

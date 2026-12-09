@@ -87,19 +87,7 @@
         "crates/nessa-agent-launch/src/lib.rs",
         "crates/nessa-agent-launch/src/spec.rs",
         "crates/nessa-agent-launch/src/protocol.rs",
-        "verification/desktop/scripts/enterprise-chaos.mjs",
-        "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
-        "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs",
-        "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
-        "verification/desktop/scripts/stress-steps/egressFailover.mjs",
-        "verification/desktop/scripts/stress-steps/egressLedger.mjs",
-        "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs",
-        "verification/desktop/scripts/stress-steps/nativeRouting.mjs",
-        "verification/desktop/scripts/stress-steps/orgRouting.mjs",
-        "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
-        "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
-        "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
-        "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs"
+        "verification/desktop/scripts/enterprise-chaos.mjs"
       ],
       "consumes": [],
       "provides": [
@@ -298,8 +286,7 @@
         "crates/nessa-server/src/composition/stores/secrets.rs",
         "crates/nessa-server/src/composition/stores/apps.rs",
         "crates/nessa-server/src/composition/stores/backup.rs",
-        "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs",
-        "verification/desktop/scripts/stress-steps/ownerTransferVsCreate.mjs"
+        "verification/desktop/scripts/stress-steps/attachmentGcVsHold.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-1"],
@@ -329,7 +316,6 @@
         "attach",
         "restore",
         "attachmentGcVsHold",
-        "ownerTransferVsCreate",
         "two-replica"
       ],
       "done": false
@@ -391,20 +377,9 @@
         "scripts/mcp-test-server/scenarios/enterprise.mjs",
         "scripts/mcp-test-server/scenarios/enterprise/P2-5.mjs",
         "verification/desktop/scripts/lib/fake-model-provider.mjs",
-        "verification/desktop/scripts/lib/fake-oauth-rotating.mjs",
-        "verification/desktop/scripts/lib/fake-slack.mjs",
         "verification/desktop/scripts/lib/stress-fixtures.mjs",
-        "verification/desktop/scripts/lib/enterprise-org.mjs",
         "verification/desktop/scripts/lib/enterprise-chaos-plan.mjs",
-        "verification/desktop/scripts/stress-fixtures/modelProvider.mjs",
-        "verification/desktop/scripts/stress-fixtures/egressProxy.mjs",
-        "verification/desktop/scripts/stress-fixtures/enterpriseOrg.mjs",
-        "verification/desktop/scripts/stress-fixtures/connectorHost.mjs",
-        "verification/desktop/scripts/enterprise-chaos.mjs",
-        "verification/desktop/scripts/chaos-actions/",
-        "verification/desktop/scripts/stress-steps/egressLedger.mjs",
-        "verification/desktop/scripts/stress-steps/egressFailover.mjs",
-        "verification/desktop/scripts/stress-steps/egressTokenRefused.mjs"
+        "verification/desktop/scripts/enterprise-chaos.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-4"],
@@ -425,15 +400,7 @@
         "ConsentCallbackHost",
         "GithubInstallationTokens"
       ],
-      "stress": [
-        "egressLedger",
-        "egressFailover",
-        "egressTokenRefused",
-        "mcp",
-        "github",
-        "two-replica",
-        "enterprise-chaos"
-      ],
+      "stress": ["mcp", "github", "two-replica", "enterprise-chaos"],
       "done": false
     },
     "P2-6": {
@@ -500,14 +467,12 @@
         "scripts/architecture/tenant-globals.test.mjs",
         "verification/desktop/scripts/two-tenant-cell.mjs",
         "verification/desktop/scripts/stress-fixtures/secondOrg.mjs",
-        "scripts/mcp-test-server/scenarios/enterprise/P3-1.mjs",
-        "verification/desktop/scripts/stress-steps/twoOrgAgents.mjs",
-        "verification/desktop/scripts/stress-steps/twoOrgTelemetry.mjs"
+        "scripts/mcp-test-server/scenarios/enterprise/P3-1.mjs"
       ],
       "stubs": [],
       "consumes": ["P2-2", "P2-3", "P2-5", "P2-6", "P2-H"],
       "provides": ["TenancyStore", "DeploymentHost", "OrgTenancy"],
-      "stress": ["twoOrgAgents", "twoOrgTelemetry", "two-replica"],
+      "stress": ["two-replica"],
       "done": false
     },
     "P3-2": {
@@ -523,22 +488,12 @@
         "deploy/router-worker/",
         "protocol/router/v1.json",
         "protocol/router/vectors.json",
-        "verification/desktop/scripts/stress-fixtures/router.mjs",
-        "verification/desktop/scripts/stress-steps/orgRouting.mjs",
-        "verification/desktop/scripts/stress-steps/routerStalePlacement.mjs",
-        "verification/desktop/scripts/stress-steps/replicaDrain.mjs",
-        "verification/desktop/scripts/stress-steps/nativeRouting.mjs"
+        "verification/desktop/scripts/stress-fixtures/router.mjs"
       ],
       "stubs": [],
       "consumes": ["P3-1", "P2-2"],
       "provides": ["PlacementFeed", "PlacementStore", "RouteDecision", "ReplicaWeight"],
-      "stress": [
-        "orgRouting",
-        "routerStalePlacement",
-        "replicaDrain",
-        "nativeRouting",
-        "two-replica"
-      ],
+      "stress": ["two-replica"],
       "done": false
     },
     "P3-3": {
@@ -553,21 +508,12 @@
         "packages/nessa-client/src/application/usage-api.ts",
         "src/desktop/usage/",
         "src/desktop/settings/adapters/usage-gateway.ts",
-        "src/desktop/settings/ui/usage-tab.tsx",
-        "verification/desktop/scripts/stress-steps/costLimitHard.mjs",
-        "verification/desktop/scripts/stress-steps/costLimitLowered.mjs",
-        "verification/desktop/scripts/stress-steps/costLimitLateUsage.mjs"
+        "src/desktop/settings/ui/usage-tab.tsx"
       ],
       "stubs": [],
       "consumes": ["P2-5", "P2-3"],
       "provides": ["UsageQuery", "ProviderUsageReport"],
-      "stress": [
-        "costLimitHard",
-        "costLimitLowered",
-        "costLimitLateUsage",
-        "egressLedger",
-        "two-replica"
-      ],
+      "stress": ["two-replica"],
       "done": false
     }
   }

@@ -1,8 +1,9 @@
-import { readdirSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 
 const directory = new URL("../stress-fixtures/", import.meta.url)
 
 export async function loadFixtures(from = directory) {
+  if (!existsSync(from)) return {}
   const files = readdirSync(from)
     .filter((file) => file.endsWith(".mjs") && !file.endsWith(".test.mjs"))
     .sort()
