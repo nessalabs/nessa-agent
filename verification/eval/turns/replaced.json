@@ -675,6 +675,96 @@
           "tier": "merge"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/refused-messages.mjs",
+      "cases": [
+        {
+          "rule": "TURN-012",
+          "scenario": "refused-messages-send-again",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/refused-messages/index.html",
+      "cases": [
+        {
+          "rule": "TURN-012",
+          "scenario": "refused-messages-send-again",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/refused-messages/main.tsx",
+      "cases": [
+        {
+          "rule": "TURN-012",
+          "scenario": "refused-messages-send-again",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/runtime-copy.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-001",
+          "scenario": "runtime-copy-keeps-agent-selectable",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/runtime-copy/main.tsx",
+      "cases": [
+        {
+          "rule": "AGENTSEL-001",
+          "scenario": "runtime-copy-keeps-agent-selectable",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/runtime-copy/vite.config.ts",
+      "cases": [
+        {
+          "rule": "AGENTSEL-001",
+          "scenario": "runtime-copy-keeps-agent-selectable",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/smoke-install-agent.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-010",
+          "scenario": "install-agent-cli-contract",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "scripts/e2e-agent.mjs",
+      "cases": [
+        {
+          "rule": "AGENT-003",
+          "scenario": "real-harness-end-to-end-turn",
+          "tier": "nightly"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/accountLaunch.mjs",
+      "cases": [
+        {
+          "rule": "AACCT-003",
+          "scenario": "folder-account-turn-is-isolated",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }

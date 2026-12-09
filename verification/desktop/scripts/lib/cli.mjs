@@ -163,7 +163,6 @@ export const devServerOnlyChecks = [
   "mcp-apps",
   // Source fixtures: the production build carries only index.html and desktop.html.
   "send-failure",
-  "refused-messages",
 ]
 
 /**

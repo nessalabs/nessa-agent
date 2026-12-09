@@ -117,7 +117,7 @@ Tests: rows 1 to 4 and 7 in `src/conversation/ui/notification.test.ts`; rows
 rows 2, 8, 9, 10 and 13's Send Again through the rendered control in
 `src/conversation/ui/conversation-notification.test.ts`, its attachments in
 `src/conversation/application/usecases/attachments.test.ts` (rows 11, 12 and 14 to 16 too), and in a real
-browser with `verification/desktop/scripts/refused-messages.mjs`.
+browser with `verification/eval/turns/stories/turn-refused-messages-send-again.ts`.
 
 ## Recovering a lost reply
 
