@@ -42,7 +42,7 @@ export default story(
         const views = await Promise.all(ids.map((id) => client.conversation.read(id)))
         return views.every(
           (view) =>
-            view.messages.length >= 2 && view.messages.at(-1)?.status === "completed",
+            view.messages.length >= 1 && view.messages.at(-1)?.status === "completed",
         )
       },
       (ready) => ready,

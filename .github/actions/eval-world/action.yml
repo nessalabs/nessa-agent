@@ -50,11 +50,12 @@ runs:
         scripts/terminal/assert-server-omits-ghostty.sh
         cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
         echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
-    - name: Build the fake key service
+    - name: Build the fake key and AWS setup services
       shell: bash
       run: |
         command -v openssl >/dev/null
         cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms
+        cargo build -p nessa-aws-setup --features fake --bin nessa-fake-cloudformation
     - uses: Swatinem/rust-cache@v2
       if: inputs.eval-binary == 'true'
       with:

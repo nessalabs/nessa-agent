@@ -38,7 +38,12 @@ export default story(
 
     await world.agent("codex").queueTurn({
       steps: [
-        { do: "permission", title: "Run guarded check", kind: "execute" },
+        {
+          do: "permission",
+          title: "Run guarded check",
+          kind: "execute",
+          rawInput: { command: "echo guarded" },
+        },
         { do: "end" },
       ],
     })

@@ -24,13 +24,14 @@ export default story(
     await openProject(page, name)
 
     const initial = (await tabIds(page)).length
-    for (let count = 0; count < 5; count += 1)
+    const added = 7
+    for (let count = 0; count < added; count += 1)
       await page.keyboard.press("ControlOrMeta+t")
     await waitFor(
       () => tabIds(page),
-      (ids) => ids.length === initial + 5,
+      (ids) => ids.length === initial + added,
       abort,
-      "all 5 new tabs to open",
+      `all ${added} new tabs to open`,
     )
 
     const widths = () =>
@@ -41,7 +42,8 @@ export default story(
         )
     const before = await waitFor(
       widths,
-      (ws) => ws.length === initial + 5 && new Set(ws).size === 1 && (ws[0] ?? 0) > 40,
+      (ws) =>
+        ws.length === initial + added && new Set(ws).size === 1 && (ws[0] ?? 0) > 40,
       AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
       "new tabs to settle to one width",
     )

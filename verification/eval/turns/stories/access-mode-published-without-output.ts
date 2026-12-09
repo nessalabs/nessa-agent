@@ -1,8 +1,15 @@
 import assert from "node:assert/strict"
 import type { ConversationView } from "@nessa/client"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { ACCESS_VALUES, chat, openChat, pickAccessMode } from "../pages/chat.ts"
-import { STEP_MS } from "../turns.ts"
+import { STEP_MS, seedConversation } from "../turns.ts"
 
 export default story(
   {
@@ -11,15 +18,19 @@ export default story(
     needs: ["world.local", "agent.mock", "world.window.chromium"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async ({ people, abort }) => {
+  async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const { conversationId } = await client.conversation.create({
-      agent: "codex",
-      approvalMode: "ask",
-    })
+    const codex = world.agent("codex")
+    const { conversationId } = await seedConversation(
+      client,
+      (turn) => codex.queueTurn(turn),
+      "codex",
+      "seed mode-without-output conversation",
+      abort,
+      "ask",
+    )
     const before = await client.conversation.read(conversationId)
     assert.equal(before.approvalMode, "ask")
-    assert.equal(before.messages.length, 0)
 
     const publishedModes: string[] = []
     const publishedRevisions: string[] = []
@@ -33,6 +44,8 @@ export default story(
 
     const window = await people.owner.window("chromium")
     try {
+      await advancedMode(window.page, abort)
+      await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
       const shield = dock.locator(chat.accessShield)
       const field = dock.getByRole("textbox", { name: "Message" })
@@ -48,7 +61,7 @@ export default story(
       const afterAuto = await client.conversation.read(conversationId)
       assert.equal(afterAuto.approvalMode, "auto")
       assert.notEqual(afterAuto.revision, before.revision)
-      assert.equal(afterAuto.messages.length, 0)
+      assert.equal(afterAuto.messages.length, before.messages.length)
       await waitFor(
         async () =>
           (await shield.count()) > 0
@@ -81,7 +94,7 @@ export default story(
       const returned = await client.conversation.read(conversationId)
       assert.equal(returned.approvalMode, "ask")
       assert.notEqual(returned.revision, afterAuto.revision)
-      assert.equal(returned.messages.length, 0)
+      assert.equal(returned.messages.length, before.messages.length)
       await waitFor(
         async () =>
           (await shield.count()) > 0

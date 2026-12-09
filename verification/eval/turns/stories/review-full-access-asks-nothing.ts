@@ -38,6 +38,7 @@ export default story(
           do: "permission",
           title: "Report the rows",
           kind: "execute",
+          rawInput: { command: "echo rows" },
           allow: [{ do: "text", chunks: [allowedReply] }],
           deny: [{ do: "text", chunks: ["Should not deny."] }],
         },

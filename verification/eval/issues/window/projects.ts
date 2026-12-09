@@ -87,11 +87,13 @@ export async function checkChatTabGeometry(
       const pane = sheet.querySelector(
         ":scope > .project-chat [data-pane-key][data-pane-focused]",
       )
-      const transcript = pane?.querySelector(".desktop-transcript[data-transcript-view]")
+      const transcript = pane?.querySelector(
+        ".workspace-transcript[data-transcript-view]",
+      )
       if (!transcript) return false
       const bubbles = Array.from(
         transcript.querySelectorAll(
-          '.desktop-message[data-role="user"] .workspace-bubble > p',
+          '.workspace-message[data-role="user"] .workspace-bubble > p',
         ),
       )
       return bubbles.some((each) => each.textContent?.trim() === said)
@@ -108,9 +110,11 @@ export async function checkChatTabGeometry(
       )
       const sheet = project.querySelector(":scope > .project-tab-body")
       const pane = sheet?.querySelector(
-        ':scope > .project-chat [data-pane-key][data-pane-focused="true"]',
+        ":scope > .project-chat [data-pane-key][data-pane-focused]",
       )
-      const transcript = pane?.querySelector(".desktop-transcript[data-transcript-view]")
+      const transcript = pane?.querySelector(
+        ".workspace-transcript[data-transcript-view]",
+      )
       if (!selected || !sheet || !pane || !transcript)
         return { failures: ["chat tab DOM incomplete"], transcriptFound: false }
       const laidOut = (el: Element | null) => Boolean(el?.getClientRects().length)

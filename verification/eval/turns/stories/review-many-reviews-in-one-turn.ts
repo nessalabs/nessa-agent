@@ -40,6 +40,7 @@ export default story(
           do: "permission",
           title: `Review ${index + 1} of ${REVIEW_COUNT}`,
           kind: "execute",
+          rawInput: { command: `echo review-${index + 1}` },
           allow: [],
           deny: [],
         })),

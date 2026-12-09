@@ -4,7 +4,7 @@ import type { Page } from "playwright"
 import {
   closeSettings,
   nessaClient,
-  openSettings,
+  openSettingsTab,
   waitFor,
   waitForDirectorySync,
   type HostedIdentityProvider,
@@ -288,7 +288,7 @@ export async function desktopSignInToOrg(
       "organization add flow to close",
     )
 
-    await openSettings(page, abort, "Gateways")
+    await openSettingsTab(page, abort, "Connections", "Gateways")
     const row = page.locator(
       `[data-gateway-url^="ws://127.0.0.1:${new URL(gatewayUrl).port}"]`,
     )
@@ -320,7 +320,7 @@ export async function forgetOrganizationGateway(
   abort: AbortSignal,
 ): Promise<void> {
   const port = new URL(gatewayUrl).port
-  await openSettings(page, abort, "Gateways").catch(() => {})
+  await openSettingsTab(page, abort, "Connections", "Gateways").catch(() => {})
   const row = page.locator(`[data-gateway-url^="ws://127.0.0.1:${port}"]`)
   const remove = row.getByRole("button", { name: "Remove" })
   if ((await remove.count()) > 0) await remove.click().catch(() => {})
