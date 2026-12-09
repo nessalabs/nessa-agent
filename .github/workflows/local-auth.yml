@@ -685,8 +685,6 @@ jobs:
         run: pnpm test:e2e:scripted -- --channel bundled --evidence "$STRESS_EVIDENCE/scripted"
       - name: Verify GitHub live-event opt-in in both browsers
         run: node verification/desktop/scripts/github-live-events.mjs --channel bundled --out "$STRESS_EVIDENCE/github-live-events.json" --shots "$STRESS_EVIDENCE/github-live-events"
-      - name: Verify usage-limit cards in both browsers
-        run: node verification/desktop/scripts/usage-limit.mjs --channel bundled --out "$STRESS_EVIDENCE/usage-limit.json" --shots "$STRESS_EVIDENCE/usage-limit"
       - name: Verify the chat details card and Outputs in both browsers
         run: node verification/desktop/scripts/chat-details.mjs --engine chromium,webkit --channel bundled --out "$STRESS_EVIDENCE/chat-details.json"
       - name: Verify pane dragging after deferred fitting in both browsers
@@ -1184,9 +1182,6 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: .ci-auth
       - run: node --test scripts/conversation-smoke/*.test.mjs
-        working-directory: .ci-auth
-        if: runner.os == 'Linux'
-      - run: node --import tsx scripts/smoke-conversation.mjs
         working-directory: .ci-auth
         if: runner.os == 'Linux'
       - run: node --import tsx scripts/smoke-windows-private-files.ts

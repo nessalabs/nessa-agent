@@ -50,13 +50,6 @@
     "note": "split out of its parent file: the stress scenario's phrases, sayings and turns only turns steps use"
   },
   {
-    "path": "scripts/smoke-conversation.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "scripts/smoke-install-agent.mjs",
     "kind": "check",
     "area": "turns",
@@ -149,13 +142,6 @@
     "note": "split out of its parent file: stress helpers only turns files use"
   },
   {
-    "path": "verification/desktop/scripts/provider-sign-in.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/refused-messages.mjs",
     "kind": "check",
     "area": "turns",
@@ -164,13 +150,6 @@
   },
   {
     "path": "verification/desktop/scripts/runtime-copy.mjs",
-    "kind": "check",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/scripted-scenarios.mjs",
     "kind": "check",
     "area": "turns",
     "phase": "A1",
@@ -207,13 +186,6 @@
   {
     "path": "verification/desktop/scripts/stress-steps/switch.mjs",
     "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/usage-limit.mjs",
-    "kind": "check",
     "area": "turns",
     "phase": "A1",
     "replacement": "story in eval/turns"

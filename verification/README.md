@@ -176,7 +176,6 @@ verification/
     scripts/
       settings-action-owners.mjs pending settings admission, rereads and source retirement
       page-load-regression/ synthetic host diagnostic reproduction; see its README (#916)
-      provider-sign-in.mjs compact login recovery geometry, keyboard launch and replacement
       attachments-races.mjs pending image admission and concurrent URL-drop refusals
       onboarding-readiness.mjs readiness deadline and retry in both browser engines
       run-all.mjs           every check, summarised
@@ -195,7 +194,6 @@ verification/
       gateway-states.mjs    the desktop app's window when it cannot read the gateway: says why, never the sample
       conversation-unread.mjs a listed conversation the window could not read: the transcript and the Agents peek say what (#433)
       gateway-window.mjs    the desktop app's window over a real gateway (#419, #574): its handshake, a conversation, a live turn, and the test server's MCP App inline (starts its own gateway and dev server; needs the agent, `--agent claude|codex`, signed in, or `--scripted` for the text-reply scenario and none; the app step needs the dev server)
-      scripted-scenarios.mjs  a scenario through the gateway and the window (#510): permission, a mid-turn failure, cancel (signed out; `--mode prod` previews a production build)
       resize-observers.mjs  native ErrorEvent and pageerror checks on initial pane fitting and viewport changes, Chromium and WebKit
       scripted-e2e.mjs      one signed-out command: native resize and gateway-backed checks in Chromium and WebKit, one verdict line (`pnpm test:e2e:scripted`)
       lib/stress-native-context.mjs focused native request/marker and durable audit evidence for the drift cold-reopen boundary

@@ -1,0 +1,115 @@
+import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { asImageAttachment, permissionTargets } from "@nessa/client"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { replyText, waitForTurn } from "../turns.ts"
+
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=",
+  "base64",
+)
+
+export default story(
+  {
+    rule: "TURN-001",
+    scenario: "conversation-lifecycle-and-attachments",
+    needs: ["world.local", "agent.mock", "agent.mock.claude"],
+    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
+  },
+  async ({ world, people, abort }) => {
+    const client = await people.owner.app()
+    const claude = world.agent("claude")
+    const { conversationId } = await client.conversation.create({
+      agent: "claude",
+      approvalMode: "ask",
+    })
+
+    const digest = `sha256:${createHash("sha256").update(TINY_PNG).digest("hex")}`
+    const beginning = await client.attachments.begin(
+      conversationId,
+      { digest, mimeType: "image/png", size: TINY_PNG.length },
+      { requestId: `eval-attachment-${world.id}` },
+    )
+    assert.equal(beginning.state, "upload_required")
+    const uploaded = await client.attachments.upload(beginning.ticket, {
+      mimeType: "image/png",
+      bytes: new Blob([TINY_PNG], { type: "image/png" }),
+    })
+    const imageReference = asImageAttachment(uploaded)
+    assert.ok(imageReference, "uploaded PNG must produce an image attachment reference")
+
+    const reviewTitle = "Inspect attached image"
+    await claude.queueTurn({
+      steps: [
+        {
+          do: "permission",
+          title: reviewTitle,
+          kind: "execute",
+          rawInput: { command: "echo image-check" },
+          allow: [
+            { do: "text", chunks: ["Attachment accepted: ", "${prompt.images}"] },
+            { do: "end" },
+          ],
+          deny: [{ do: "text", chunks: ["Attachment denied."] }, { do: "end" }],
+        },
+      ],
+    })
+
+    const prompt = "describe the uploaded image after review"
+    const prepared = client.conversation.prepare(conversationId, prompt, [imageReference])
+    await client.conversation.submit(prepared)
+
+    const reviewEntry = await waitFor(
+      async () => (await client.conversation.read(conversationId)).permissions[0],
+      (entry) => entry !== undefined,
+      abort,
+      "permission review to open on attachment turn",
+    )
+    assert.ok(reviewEntry)
+    const detail = await client.conversation.permissionReview(
+      conversationId,
+      reviewEntry.review,
+    )
+    const allow = detail.options.find((each) => each.effect === "allow")
+    assert.ok(allow, "review must offer an allow option")
+    const [target] = permissionTargets({
+      conversationId,
+      permissions: [
+        {
+          review: reviewEntry.review,
+          executionId: detail.executionId,
+          permissionId: detail.permissionId,
+          options: detail.options,
+        },
+      ],
+    })
+    assert.ok(target)
+    await client.conversation.answer(target, allow.id)
+
+    const { view, turn } = await waitForTurn(
+      client,
+      conversationId,
+      new Set(),
+      prompt,
+      abort,
+      "attachment turn to complete after allow",
+    )
+    assert.equal(turn.status, "completed")
+    assert.equal(view.permissions.length, 0)
+    assert.ok(replyText(turn).includes("Attachment accepted:"))
+    assert.equal(turn.attachments.length, 1)
+
+    await world.server.restart()
+    const reread = await waitFor(
+      async () => {
+        const snapshot = await client.conversation.read(conversationId).catch(() => null)
+        return snapshot?.messages.find((each) => each.executionId === turn.executionId)
+      },
+      (found) => found !== undefined,
+      abort,
+      "attachment turn to persist across gateway restart",
+    )
+    assert.equal(reread?.status, "completed")
+    assert.equal(reread?.attachments.length, 1)
+  },
+)

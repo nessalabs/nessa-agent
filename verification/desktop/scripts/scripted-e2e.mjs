@@ -89,7 +89,6 @@ const checks = [
     skipProd: "not run: dev server only",
   },
   { name: "gateway-pairing", layout: "columns,sidebar", args: [] },
-  { name: "scripted-scenarios", args: [] },
 ]
 
 let values
