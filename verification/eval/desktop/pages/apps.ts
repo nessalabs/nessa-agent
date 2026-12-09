@@ -1,0 +1,42 @@
+import type { Page } from "playwright"
+import type { DesktopHost, Person, Window } from "../../src/api.ts"
+import { waitFor } from "../../src/index.ts"
+import { openSettingsTab } from "../../src/window-settings.ts"
+
+export async function hostWindow(
+  person: Person,
+  abort: AbortSignal,
+): Promise<{ readonly window: Window; readonly host: DesktopHost }> {
+  const window = await person.window("chromium", { host: "desktop" })
+  if (window.host === undefined) throw new Error("the window opened without its host")
+  await openAppsSettings(window.page, abort)
+  return { window, host: window.host }
+}
+
+export async function openAppsSettings(page: Page, abort: AbortSignal): Promise<void> {
+  await openSettingsTab(page, abort, "Workspace", "Apps")
+  await page.locator("[data-create-app-id]:enabled").waitFor()
+}
+
+export async function createApp(
+  page: Page,
+  host: DesktopHost,
+  appId: string,
+  install: boolean,
+  abort: AbortSignal,
+): Promise<string> {
+  const before = (await host.asked()).appConfirms.length
+  await host.answerApps([install])
+  await page.locator("[data-create-app-id]").fill(appId)
+  await page.locator("[data-create-app]").click()
+  const asked = await waitFor(
+    () => host.asked(),
+    (seen) => seen.appConfirms.length > before,
+    abort,
+    `the system's dialog to be asked about ${appId}`,
+  )
+  const confirm = asked.appConfirms[before]
+  if (confirm.appId !== appId || confirm.digest === undefined)
+    throw new Error(`the system's dialog was asked ${JSON.stringify(confirm)}`)
+  return confirm.digest
+}

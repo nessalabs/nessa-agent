@@ -2169,13 +2169,6 @@
     "replacement": "story in eval/desktop"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/apps.mjs",
-    "kind": "step",
-    "area": "desktop",
-    "phase": "A4",
-    "replacement": "story in eval/desktop"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/aside.mjs",
     "kind": "step",
     "area": "desktop",

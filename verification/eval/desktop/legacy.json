@@ -3,7 +3,6 @@
   "stress": [
     "appDesktop",
     "appMode",
-    "apps",
     "aside",
     "attach",
     "browserTab",

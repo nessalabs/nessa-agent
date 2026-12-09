@@ -150,6 +150,26 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/apps.mjs",
+      "cases": [
+        {
+          "rule": "INSTAPP-001",
+          "scenario": "cancel-keeps-nothing",
+          "tier": "pr"
+        },
+        {
+          "rule": "INSTAPP-001",
+          "scenario": "install-keeps-reviewed-package",
+          "tier": "pr"
+        },
+        {
+          "rule": "INSTAPP-002",
+          "scenario": "open-stop-uninstall-one",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

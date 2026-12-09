@@ -340,7 +340,9 @@ const world = await World.start({
   (`asked()`: app dialogs, launchers placed, opened and removed, app
   credentials and grants, pickers, zooms, setup replays), queues the
   answers a person gives the system's dialogs (`answerApps`, `queuePicks`)
-  and sends host events (`emit`).
+  and sends host events (`emit`). The records live in the page, so a
+  reload or a navigation starts them again: a story that reloads reads
+  `asked()` before it.
 - **Gateway control.** `world.server` holds the gateway's `directory` (to
   prepare a store), `restart({ args, env })` (a planned stop, then a start
   with the extra server arguments and environment on top of the first ones),

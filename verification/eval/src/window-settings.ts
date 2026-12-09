@@ -91,3 +91,8 @@ export async function advancedMode(page: Page, abort: AbortSignal): Promise<void
     "Advanced mode to turn on",
   )
 }
+
+export async function closeSettings(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+  await page.locator(settingsPanel).waitFor({ state: "detached" })
+}
