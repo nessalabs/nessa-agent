@@ -35,8 +35,6 @@ sources:
   - scripts/state-docs/coverage.mjs
   - scripts/state-docs/coverage.test.mjs
   - verification/README.md
-  - verification/desktop/CHECKLIST.md
-  - verification/desktop/scripts/run-all.mjs
   - scripts/workspaces/README.md
   - scripts/subagent-contracts/README.md
 diagramLinks: {}

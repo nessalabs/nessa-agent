@@ -1027,7 +1027,7 @@ struct FixtureProcess {
 impl FixtureProcess {
     fn spawn(sse: bool) -> Self {
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../scripts/mcp-test-server/http-server.mjs");
+            .join("../../verification/eval/fixtures/mcp-server/http-server.mjs");
         let mut command = Command::new("node");
         command
             .arg(&script)

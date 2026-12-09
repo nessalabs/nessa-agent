@@ -299,10 +299,13 @@ test("a step names its file: a stress-steps module, or a path of its own", () =>
     stepPath("leaderKill"),
     "verification/desktop/scripts/stress-steps/leaderKill.mjs",
   )
-  assert.equal(stepPath("two-replica"), "verification/desktop/scripts/two-replica.mjs")
+  assert.equal(
+    stepPath("two-replica"),
+    "verification/eval/enterprise/stories/pair-leader-zombie.ts",
+  )
   assert.equal(
     stepPath("enterprise-chaos"),
-    "verification/desktop/scripts/enterprise-chaos.mjs",
+    "verification/eval/enterprise/stories/enterprise-chaos-under-faults.ts",
   )
   for (const inherited of ["constructor", "toString", "__proto__"])
     assert.equal(

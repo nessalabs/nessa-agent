@@ -38,7 +38,7 @@ test("workflow installs go through the shared pnpm action", () => {
       (step) =>
         step !== optional && step.includes("uses: ./.github/actions/pnpm-install"),
     ).length,
-    5,
+    4,
   )
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
   assert.match(evalWorld, /uses: \.\/\.github\/actions\/pnpm-install\n/)

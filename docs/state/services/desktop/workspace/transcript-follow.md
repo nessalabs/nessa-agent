@@ -14,7 +14,6 @@ sources:
   - .vendor/nessa_ui/packages/react/src/components/virtual-stack.tsx
   - .vendor/nessa_ui/packages/react/src/lib/virtual-window.ts
   - .vendor/nessa_ui/packages/react/src/lib/virtual-window.test.ts
-  - verification/desktop/scripts/stress-steps/longChat.mjs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/transcript-follow.tla

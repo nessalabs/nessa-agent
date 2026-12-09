@@ -12,7 +12,6 @@ sources:
   - src/host/startup-screen.css
   - src-tauri/src/startup.rs
   - src-tauri/src/startup/install.rs
-  - verification/desktop/scripts/load-fallback.mjs
 diagramLinks: {}
 work:
   - id: recover-unanswered-move

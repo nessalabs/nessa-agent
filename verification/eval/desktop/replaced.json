@@ -1615,6 +1615,2296 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-build.test.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-evidence.test.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-fixture.test.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-launch.test.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-processes.test.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-provider.test.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/native-smoke-webdriver.test.mjs",
+      "cases": [
+        {
+          "rule": "NATIVESMOKE-001",
+          "scenario": "desktop-window-mounts-and-completes-turn-with-zero-errors",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/desktop/updater-harness.test.mjs",
+      "cases": [
+        {
+          "rule": "LOADFALL-001",
+          "scenario": "load-fallback-and-macos-install-guidance-lifecycle",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/boat-local-files.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/boat-local-files.test.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/http-server.test.mjs",
+      "cases": [
+        {
+          "rule": "MCPHOST-001",
+          "scenario": "mcp-app-sandbox-view-and-origin-isolation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/panel-pin.test.mjs",
+      "cases": [
+        {
+          "rule": "PANEL-001",
+          "scenario": "panel-open-expand-new-session-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/mcp-test-server/scenarios/stress/desktop.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/measure-auth.mjs",
+      "cases": [
+        {
+          "rule": "AUTHSMOKE-001",
+          "scenario": "gateway-auth-session-credential-lifecycle-and-browser-csrf",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/measure-subscription-bytes.mjs",
+      "cases": [
+        {
+          "rule": "LISTCOST-001",
+          "scenario": "chat-list-websocket-frame-ledger-and-bounded-open-traffic",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/measure-subscription-bytes.test.mjs",
+      "cases": [
+        {
+          "rule": "LISTCOST-001",
+          "scenario": "chat-list-websocket-frame-ledger-and-bounded-open-traffic",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/approvals.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/approvals.test.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/boat-e2e.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/boat-sign-in-live.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/cleanup.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/cleanup.test.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/evidence.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "scripts/workspaces/evidence.test.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDBOX-001",
+          "scenario": "cloudbox-gateways-clean-before-creation",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/background.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/checks.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-fixed.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-probe.py",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-restored.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-delay-reverted.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/account-wait-mutant.diff",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/architecture-tests.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/architecture.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/background.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/binary-tests.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-both-control.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-control.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-pool-vm.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-vm-before.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-vm-combined.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/channel-vm-webkit.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/checks.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-7e05-first-failure.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-7e05-jobs.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-a851-first-failure.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ci-a851-jobs.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/cli.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/clippy.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/complete-vm-background-chromium-16.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/container-zombie.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-full-bare.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-full.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-vm-raised.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/current-main-webkit.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/driver-format.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/driver-lint.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-chromium-repeat.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-chromium.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-cli-sha256.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-reaped.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/full-reaped.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/loopback-background.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/loopback-background.py",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/mcp-pool-vm.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/pool-control.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/pool-vm.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/preview-fixed.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/preview-restored.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/preview-reverted.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/prior-pool-control.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/prior-pool-vm.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-chromium-18.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-chromium-23.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-chromium-37.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-webkit-18.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-webkit-23.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/raised-vm-background-webkit-37.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/README.md",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/review-node.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/runtime-settings.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/rustfmt.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/source-manifest.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ssh-adapter.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/ssh-vm-after.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/subreaper-control.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/table-preview-probe.py",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/vm-raised.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/with-subreaper.py",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-followup/workspaces.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ci-selection-clippy.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/cli.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/architecture-tests.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/architecture.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/background.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/browser-default.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/browser-default.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/browser-raised.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/browser-raised.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/checks.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/cli.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/clippy.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/default-vm-background-chromium-19.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/default-vm-background-webkit-19.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/disk-recovery.txt",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/driver-tests.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/format-all.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/format-js.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/format.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/helper-binary.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/js-tests.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/lint.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-chromium-18.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-chromium-23.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-chromium-37.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-webkit-18.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-webkit-23.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/raised-vm-background-webkit-37.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/browser.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/browser.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/integration.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/results.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/sources.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/startup-stop.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/startup-stop.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/revert-probes/vm-admission.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/review.md",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/ssh-environment.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/verified-sources.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/windows-imports-clippy.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/windows-imports.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/followup/workspaces.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/helper-binary.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/PR_DESCRIPTION.md",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/README.md",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/eof-cancellation.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/eof-cancellation.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/exact-shell-arguments.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/exact-shell-arguments.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/results.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/socket-output.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/socket-output.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/terminal-evidence.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/terminal-evidence.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-admission.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-admission.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-in-use.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/revert-probes/vm-in-use.patch",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/socket-before-fix.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/ssh-environment.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/stdin-before-fix.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/verified-sources.json",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/vm-stress-raised.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/evidence/1218-vm-background/workspaces.log",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/fixture-state.test.ts",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/fixture-state.ts",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/fixture.html",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/fixture.tsx",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/lease-fixture.html",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/lease-fixture.tsx",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/lifetime-counters.test.tsx",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/lifetime-counters.ts",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/lifetime-fixture.html",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/lifetime-fixture.tsx",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/provider-alpha.md",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/README.md",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/conversation/vite.config.ts",
+      "cases": [
+        {
+          "rule": "FLOWORDER-001",
+          "scenario": "cross-chat-drafts-and-in-flight-sends-preserve-ownership",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/alpha-stress/reply.json",
+      "cases": [
+        {
+          "rule": "GWWIN-001",
+          "scenario": "desktop-window-gateway-handshake-list-open-and-live-turn",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/attachments-races/main.tsx",
+      "cases": [
+        {
+          "rule": "ATTACH-001",
+          "scenario": "composer-attachment-isolation-and-retention",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/attachments-races/vite.config.ts",
+      "cases": [
+        {
+          "rule": "ATTACH-001",
+          "scenario": "composer-attachment-isolation-and-retention",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/chat-details/index.html",
+      "cases": [
+        {
+          "rule": "CHATDET-001",
+          "scenario": "chat-details-card-and-decisions-focus-view",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/chat-details/main.tsx",
+      "cases": [
+        {
+          "rule": "CHATDET-001",
+          "scenario": "chat-details-card-and-decisions-focus-view",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/clock-snapshots/index.html",
+      "cases": [
+        {
+          "rule": "CLOCK-001",
+          "scenario": "clock-provider-snapshots-and-cleanup",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/clock-snapshots/main.tsx",
+      "cases": [
+        {
+          "rule": "CLOCK-001",
+          "scenario": "clock-provider-snapshots-and-cleanup",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/linux-linger/main.tsx",
+      "cases": [
+        {
+          "rule": "LINGER-001",
+          "scenario": "linux-linger-offer-enable-and-unsupported-states",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/linux-linger/vite.config.ts",
+      "cases": [
+        {
+          "rule": "LINGER-001",
+          "scenario": "linux-linger-offer-enable-and-unsupported-states",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/message-sync/vite.config.ts",
+      "cases": [
+        {
+          "rule": "MSGSYNC-001",
+          "scenario": "live-message-sync-without-extra-subscriptions",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/onboarding-readiness/main.tsx",
+      "cases": [
+        {
+          "rule": "ONBOARD-001",
+          "scenario": "onboarding-setup-welcome-picker-back-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/onboarding-readiness/vite.config.ts",
+      "cases": [
+        {
+          "rule": "ONBOARD-001",
+          "scenario": "onboarding-setup-welcome-picker-back-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/resource-read/index.html",
+      "cases": [
+        {
+          "rule": "MCPHOST-001",
+          "scenario": "mcp-resource-read-integrity-and-mount-cancellation",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/send-failure/index.html",
+      "cases": [
+        {
+          "rule": "SENDFAIL-001",
+          "scenario": "send-failure-compact-recovery-retry-without-duplication-and-dismiss",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/send-failure/main.tsx",
+      "cases": [
+        {
+          "rule": "SENDFAIL-001",
+          "scenario": "send-failure-compact-recovery-retry-without-duplication-and-dismiss",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/ssh-hosts/index.html",
+      "cases": [
+        {
+          "rule": "REMOTEHOST-001",
+          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-gateways-settings",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/ssh-hosts/main.tsx",
+      "cases": [
+        {
+          "rule": "REMOTEHOST-001",
+          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-gateways-settings",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/terminal-resume/index.html",
+      "cases": [
+        {
+          "rule": "TERMRESUME-001",
+          "scenario": "terminal-resume-settings-rule-kept-programs-and-disable",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/fixtures/terminal-resume/main.tsx",
+      "cases": [
+        {
+          "rule": "TERMRESUME-001",
+          "scenario": "terminal-resume-settings-rule-kept-programs-and-disable",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/browser-window.swift",
+      "cases": [
+        {
+          "rule": "BROWTAB-001",
+          "scenario": "browser-tab-open-hide-restore-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/cloud-preview/drive-tab.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDPREV-001",
+          "scenario": "preview-conversation-streams-and-cleans-up-on-delete",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/cloud-preview/fixture.mjs",
+      "cases": [
+        {
+          "rule": "CLOUDPREV-001",
+          "scenario": "preview-conversation-streams-and-cleans-up-on-delete",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/demo.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/fixtures/resume-probe.sh",
+      "cases": [
+        {
+          "rule": "TERMRESUME-001",
+          "scenario": "terminal-resume-settings-rule-kept-programs-and-disable",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/adopted-pill.mjs",
+      "cases": [
+        {
+          "rule": "APPREV-001",
+          "scenario": "mcp-app-tool-and-message-review-cards",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/alpha-gateway.mjs",
+      "cases": [
+        {
+          "rule": "GWWIN-001",
+          "scenario": "desktop-window-gateway-handshake-list-open-and-live-turn",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/alpha-gateway.test.mjs",
+      "cases": [
+        {
+          "rule": "GWWIN-001",
+          "scenario": "desktop-window-gateway-handshake-list-open-and-live-turn",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/app-caption.mjs",
+      "cases": [
+        {
+          "rule": "INSTAPP-001",
+          "scenario": "install-keeps-reviewed-package",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/apps.test.mjs",
+      "cases": [
+        {
+          "rule": "INSTAPP-001",
+          "scenario": "install-keeps-reviewed-package",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/coherence.test.mjs",
+      "cases": [
+        {
+          "rule": "COHERENCE-001",
+          "scenario": "coherence-workspace-and-settings-rows-aligned-and-clean",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/demo-plan.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/demo-plan.test.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/demo-seed.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/demo-tour.test.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/demo-window.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/demo-window.test.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/fake-github.test.mjs",
+      "cases": [
+        {
+          "rule": "GHACCT-001",
+          "scenario": "github-account-connect-hover-and-disconnect",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/flat-surface.test.mjs",
+      "cases": [
+        {
+          "rule": "WINPANE-001",
+          "scenario": "window-beside-panes-sidebar-parking-flat-surface-and-headers",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/layout-shift.mjs",
+      "cases": [
+        {
+          "rule": "CLS-001",
+          "scenario": "desktop-cold-load-cumulative-layout-shift-within-budget",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/layout-shift.test.mjs",
+      "cases": [
+        {
+          "rule": "CLS-001",
+          "scenario": "desktop-cold-load-cumulative-layout-shift-within-budget",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/mdns-probe.mjs",
+      "cases": [
+        {
+          "rule": "GWPAIR-001",
+          "scenario": "devices-add-gateway-tiles-and-choice",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/mdns-probe.test.mjs",
+      "cases": [
+        {
+          "rule": "GWPAIR-001",
+          "scenario": "devices-add-gateway-tiles-and-choice",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/overview-keyboard.mjs",
+      "cases": [
+        {
+          "rule": "FOCUS-001",
+          "scenario": "desktop-focus-follows-focused-pane-switcher-settings-and-overview",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/overview-keyboard.test.mjs",
+      "cases": [
+        {
+          "rule": "FOCUS-001",
+          "scenario": "desktop-focus-follows-focused-pane-switcher-settings-and-overview",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/pane-settlement.mjs",
+      "cases": [
+        {
+          "rule": "DRAG-001",
+          "scenario": "pane-drag-placement-cancel-swap-and-resize",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/pane-settlement.test.mjs",
+      "cases": [
+        {
+          "rule": "DRAG-001",
+          "scenario": "pane-drag-placement-cancel-swap-and-resize",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/resource-read-evidence.test.mjs",
+      "cases": [
+        {
+          "rule": "MCPHOST-001",
+          "scenario": "mcp-resource-read-integrity-and-mount-cancellation",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/resource-read-liveness.test.mjs",
+      "cases": [
+        {
+          "rule": "MCPHOST-001",
+          "scenario": "mcp-resource-read-integrity-and-mount-cancellation",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/review-notices.mjs",
+      "cases": [
+        {
+          "rule": "APPREV-001",
+          "scenario": "mcp-app-tool-and-message-review-cards",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/review-notices.test.mjs",
+      "cases": [
+        {
+          "rule": "APPREV-001",
+          "scenario": "mcp-app-tool-and-message-review-cards",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/seeded-load.test.mjs",
+      "cases": [
+        {
+          "rule": "WSLOAD-001",
+          "scenario": "workspace-seeded-list-search-overview-and-split-journeys",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/session-row-menu.mjs",
+      "cases": [
+        {
+          "rule": "SESSROW-001",
+          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/session-row-menu.test.mjs",
+      "cases": [
+        {
+          "rule": "SESSROW-001",
+          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/session-row-target.mjs",
+      "cases": [
+        {
+          "rule": "SESSROW-001",
+          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/settings-tabs.test.mjs",
+      "cases": [
+        {
+          "rule": "SETPAGE-001",
+          "scenario": "settings-masthead-condense-arrival-search-hooks-studio-and-focus-ring",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/settings.mjs",
+      "cases": [
+        {
+          "rule": "SETPAGE-001",
+          "scenario": "settings-masthead-condense-arrival-search-hooks-studio-and-focus-ring",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/startup-sample.mjs",
+      "cases": [
+        {
+          "rule": "STARTLOAD-001",
+          "scenario": "desktop-cold-startup-first-row-and-resource-budget",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/startup-sample.test.mjs",
+      "cases": [
+        {
+          "rule": "STARTLOAD-001",
+          "scenario": "desktop-cold-startup-first-row-and-resource-budget",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-paired-catalogue.test.mjs",
+      "cases": [
+        {
+          "rule": "PAIRCAT-001",
+          "scenario": "paired-catalogue-agents-and-model-picker",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/stress-shared/desktop.mjs",
+      "cases": [
+        {
+          "rule": "SMOKE-001",
+          "scenario": "desktop-workspace-smoke",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/lib/voice-fixture-evidence.test.mjs",
+      "cases": [
+        {
+          "rule": "VOICECALL-001",
+          "scenario": "voice-call-key-dialog-listening-mute-pause-resume-and-end",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/specs/browser/browser.md",
+      "cases": [
+        {
+          "rule": "BROWTAB-001",
+          "scenario": "browser-tab-open-hide-restore-and-close",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/specs/cloud-previews.md",
+      "cases": [
+        {
+          "rule": "CLOUDPREV-001",
+          "scenario": "preview-conversation-streams-and-cleans-up-on-delete",
+          "tier": "pr"
+        }
+      ]
     }
   ]
 }

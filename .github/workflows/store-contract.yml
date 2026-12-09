@@ -1,7 +1,6 @@
 # One logical gateway per organization (ADR 1705), phase P2-2: the deployment
-# ports' contract suites against a real Postgres, and the two-replica check
-# (verification/desktop/scripts/two-replica.mjs) with both replicas sharing
-# that database: the leader killed mid-turn, then paused and woken as a zombie.
+# ports' contract suites against a real Postgres. Two-replica failover checks
+# run in the eval suite (verification/eval/enterprise/stories/pair-*.ts).
 name: Shared store contract
 on:
   pull_request:
@@ -62,17 +61,3 @@ jobs:
           cargo build -p nessa-sandbox --features contract-tests --bins
       - name: Build the tenancy race example
         run: cargo build -p nessa-postgres --example tenancy_chaos
-      - name: Run the two-replica check
-        run: |
-          set -euo pipefail
-          only="$(jq -r '.pair // [] | join(",")' verification/eval/enterprise/legacy.json)"
-          if [ -z "$only" ]; then exit 0; fi
-          node verification/desktop/scripts/two-replica.mjs --only "$only" --rounds 3 --out "${{ runner.temp }}/two-replica.json"
-        timeout-minutes: 10
-      - if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: two-replica-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/two-replica.json
-          if-no-files-found: ignore

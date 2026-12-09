@@ -25,7 +25,7 @@ function configureMcpTestServer(configPath: string): void {
     {
       name: SERVER,
       command: process.execPath,
-      args: [join(repoRoot, "scripts/mcp-test-server/server.mjs")],
+      args: [join(repoRoot, "verification/eval/fixtures/mcp-server/server.mjs")],
     },
   ]
   writeFileSync(configPath, JSON.stringify(config))

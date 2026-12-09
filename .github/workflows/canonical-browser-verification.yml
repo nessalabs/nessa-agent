@@ -44,20 +44,9 @@ jobs:
         run: |
           mkdir -p "$BROWSER_EVIDENCE"
           node scripts/prepare-browser-verification.mjs 2>&1 | tee "$BROWSER_EVIDENCE/prepare.log"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: local-auth
-          save-if: false
-      - uses: ./.github/actions/pnpm-install
-      - name: Install the pinned Playwright browsers and official runtime dependencies
-        run: pnpm exec playwright install --with-deps chromium webkit 2>&1 | tee "$BROWSER_EVIDENCE/browser-install.log"
-        timeout-minutes: 15
+      - uses: ./.github/actions/eval-world
       - name: Verify pending action ordering in both engines
         run: |
-          cargo build -p nessa-server
-          pnpm build
-          mkdir -p target/eval && rm -rf target/eval/web && cp -r dist target/eval/web
           pnpm eval --only FLOWORDER-001
         timeout-minutes: 15
       - name: Verify settings action owners
@@ -65,7 +54,9 @@ jobs:
           node verification/eval/src/run.ts --only SETPAGE-001 --out "$BROWSER_EVIDENCE/settings-action-owners"
         timeout-minutes: 5
       - name: Run the canonical signed-out suite in both engines
-        run: pnpm test:e2e:scripted -- --channel bundled --evidence "$BROWSER_EVIDENCE" 2>&1 | tee "$BROWSER_EVIDENCE/canonical.log"
+        run: |
+          set -o pipefail
+          pnpm eval --only desktop --tier pr --out "$BROWSER_EVIDENCE/eval" 2>&1 | tee "$BROWSER_EVIDENCE/canonical.log"
         timeout-minutes: 35
       - name: Preserve provenance and complete browser evidence
         if: always()

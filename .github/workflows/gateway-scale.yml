@@ -70,7 +70,7 @@ jobs:
           set -o pipefail
           mkdir -p "$SCALE_EVIDENCE"
           ulimit -n "$(ulimit -Hn)"
-          pnpm test:scale -- --out "$SCALE_EVIDENCE" 2>&1 | tee "$SCALE_EVIDENCE/scale.log"
+          pnpm test:scale --out "$SCALE_EVIDENCE" 2>&1 | tee "$SCALE_EVIDENCE/scale.log"
         timeout-minutes: 80
       - name: Keep the evidence
         if: always()

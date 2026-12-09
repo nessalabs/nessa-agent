@@ -536,31 +536,10 @@ export const FOLDER_POINTERS = {
   "scripts/architecture/eval-old-places.mjs": [
     "scripts/agents",
     "scripts/desktop",
-    "scripts/mcp-test-server",
     "scripts/workspaces",
-    "verification/desktop/scripts",
-    "verification/desktop/scripts/lib",
-    "verification/desktop/scripts/stress-steps",
-  ],
-  "scripts/architecture/eval-old-places.test.mjs": [
-    "scripts/mcp-test-server",
-    "verification/desktop/scripts",
-    "verification/desktop/scripts/stress-steps",
   ],
   "scripts/check-desktop.mjs": ["scripts/desktop"],
   "scripts/cloud/startup.test.mjs": ["scripts/desktop"],
-  "src/desktop/styles.test.ts": ["verification/desktop/scripts"],
-  "verification/desktop/scripts/lib/server-cache.test.mjs": [
-    "verification/desktop/scripts/lib",
-  ],
-  "verification/desktop/scripts/scripted-e2e.mjs": ["verification/desktop/scripts"],
-  "verification/eval/rule-coverage/stress-junit.mjs": [
-    "verification/desktop/scripts/stress-steps",
-  ],
-  "verification/eval/src/layout.ts": [
-    "verification/desktop/scripts",
-    "verification/desktop/scripts/stress-steps",
-  ],
 }
 
 function folderPointer(file, path) {

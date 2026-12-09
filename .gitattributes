@@ -1,9 +1,9 @@
 # Provenance hashes refer to checkout bytes; keep these sources LF on every host.
 scripts/subagent-contracts/*.mjs text eol=lf
 crates/nessa-sdk/harnesses/codex-acp/package-lock.json text eol=lf
-scripts/mcp-test-server/server.mjs text eol=lf
-scripts/mcp-test-server/http-server.mjs text eol=lf
-scripts/mcp-test-server/capture-http.mjs text eol=lf
+verification/eval/fixtures/mcp-server/server.mjs text eol=lf
+verification/eval/fixtures/mcp-server/http-server.mjs text eol=lf
+verification/eval/fixtures/mcp-server/capture-http.mjs text eol=lf
 # Golden evidence is compared byte for byte; keep it LF on every host.
 crates/nessa-conversation/tests/conversation/golden/*.txt text eol=lf
 verification/agents/golden/* text eol=lf

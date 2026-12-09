@@ -8,12 +8,7 @@ summary: "`pnpm demo` starts a gateway on scripted agents, seeds made-up
   projects and chats from a seed, and only then prints a sign-in link; any stop
   removes the gateway and its temporary folder."
 parent: tooling
-sources:
-  - verification/desktop/scripts/demo.mjs
-  - verification/desktop/scripts/lib/demo-plan.mjs
-  - verification/desktop/scripts/lib/demo-seed.mjs
-  - scripts/mcp-test-server/scenarios/demo.mjs
-  - verification/desktop/scripts/stress-steps/longChat.mjs
+sources: []
 diagramLinks: {}
 model:
   spec: tla/services/tooling/DemoRun.tla

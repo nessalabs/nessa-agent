@@ -10,7 +10,6 @@ summary: The conversation view lists only its newest turns. A message that
 sources:
   - docs/state/tla/services/sdk/MidTurnInputWindow.tla
   - crates/nessa-projection/src/projection.rs
-  - scripts/mcp-test-server/evidence.mjs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/MidTurnInputWindow.tla

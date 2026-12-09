@@ -10,7 +10,7 @@ const files = [
   "src/new file.test.ts",
   "scripts/pre-push.mjs",
   "packages/github-webhooks/src/worker.ts",
-  "verification/desktop/scripts/run-all.mjs",
+  "verification/eval/desktop/coherence.ts",
 ]
 
 test("format and lint receive existing owned files; the related graph also receives deletions", () => {
@@ -32,7 +32,7 @@ test("format and lint receive existing owned files; the related graph also recei
         "./src/new file.test.ts",
         "./scripts/pre-push.mjs",
         "./packages/github-webhooks/src/worker.ts",
-        "./verification/desktop/scripts/run-all.mjs",
+        "./verification/eval/desktop/coherence.ts",
       ],
     ],
     [
@@ -41,7 +41,7 @@ test("format and lint receive existing owned files; the related graph also recei
         "./src/new file.ts",
         "./src/new file.test.ts",
         "./packages/github-webhooks/src/worker.ts",
-        "./verification/desktop/scripts/run-all.mjs",
+        "./verification/eval/desktop/coherence.ts",
       ],
     ],
     ["vitest", ["./src/desktop/styles.test.ts"]],
@@ -106,10 +106,7 @@ test("filesystem inputs select their test files explicitly, even when the inputs
 })
 
 test("a source scan runs the desktop styles test without adding the CSS-only suites", () => {
-  for (const file of [
-    "src/desktop/view.tsx",
-    "verification/desktop/scripts/example.mjs",
-  ]) {
+  for (const file of ["src/desktop/view.tsx", "verification/eval/desktop/example.ts"]) {
     const status = checkFrontend(
       [file],
       (tool, args) => {

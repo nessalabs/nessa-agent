@@ -1,6 +1,6 @@
 const FILESYSTEM_TESTS = [
   [
-    /^(src\/desktop\/|verification\/desktop\/scripts\/).+\.(css|tsx?|mjs)$/,
+    /^(src\/desktop\/|verification\/eval\/desktop\/).+\.(css|tsx?|mjs)$/,
     ["src/desktop/styles.test.ts"],
   ],
   [

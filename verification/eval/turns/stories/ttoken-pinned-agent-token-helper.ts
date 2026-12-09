@@ -147,8 +147,7 @@ export default story(
     assert.ok(existsSync(launcher), `missing launch example at ${launcher}`)
 
     const fakeModule = (await import(
-      new URL("../../../desktop/scripts/lib/fake-model-provider.mjs", import.meta.url)
-        .href
+      new URL("../helpers/fake-model-provider.mjs", import.meta.url).href
     )) as {
       FAKE_MODELS: { readonly anthropic: string; readonly responses: string }
       startFakeModelProvider(options: { readonly seed: number }): Promise<FakeProvider>

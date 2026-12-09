@@ -74,8 +74,6 @@
   },
   "include": [
     "src",
-    "vite.config.ts",
-    "verification/desktop/fixtures",
-    "verification/conversation"
+    "vite.config.ts"
   ]
 }

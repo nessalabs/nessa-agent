@@ -39,7 +39,6 @@ sources:
   - "src/desktop/adapters/window-preferences.ts"
   - "src/desktop/model/right-panel.test.ts"
   - "src/desktop/workspace/ui/layouts/layouts.test.tsx"
-  - "verification/desktop/scripts/conversation-stress.mjs"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/open-resize-expand-and-restore-the-right-panel.tla

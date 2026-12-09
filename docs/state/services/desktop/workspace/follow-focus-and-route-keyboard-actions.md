@@ -13,7 +13,6 @@ sources:
   - "src/desktop/workspace/application/usecases/navigation.ts"
   - "src/desktop/workspace/adapters/dom/focus.test.tsx"
   - "src/desktop/workspace/ui/layouts/shortcuts.test.ts"
-  - "verification/desktop/scripts/focus.mjs"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/follow-focus-and-route-keyboard-actions.tla

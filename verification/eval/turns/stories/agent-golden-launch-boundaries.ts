@@ -7,7 +7,7 @@ import { replyText, seedConversation } from "../turns.ts"
 
 const GOLDEN_DIR = join(repoRoot, "verification/agents/golden")
 const GOLDEN_AGENTS = ["claude", "codex", "opencode", "kiro", "antigravity"] as const
-const RECORDER = join(repoRoot, "scripts/mcp-test-server/acp-launch-recorder.mjs")
+const RECORDER = join(repoRoot, "scripts/fixtures/acp-recorder/acp-launch-recorder.mjs")
 
 type GoldenFile = {
   readonly agent: string

@@ -5,7 +5,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { prepareSandboxGateway } from "../sandbox-gateway.ts"
 
 const MCP_SERVER = "mcptest"
-const MCP_SCRIPT = join(repoRoot, "scripts/mcp-test-server/server.mjs")
+const MCP_SCRIPT = join(repoRoot, "verification/eval/fixtures/mcp-server/server.mjs")
 
 const TRACE_CALLS = [
   { tool: "report_rows", arguments: {}, status: "completed" },
