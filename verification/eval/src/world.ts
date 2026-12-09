@@ -450,6 +450,7 @@ export async function startWorld(
       if (!command) throw new NotReachedError(["world.local"])
       if (supervisor.child(command.process)?.exitStatus() === undefined)
         await supervisor.kill(command.process, "SIGTERM")
+      if (change.whileStopped) await change.whileStopped()
       await supervisor.restart(command.process, change)
     },
     async run(args, runOptions = {}) {

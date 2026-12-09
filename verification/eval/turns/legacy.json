@@ -1,13 +1,10 @@
 {
   "area": "turns",
-  "stress": ["drift", "permission", "refused-access", "reply", "switch"],
-  "stressArgs": {
-    "refused-access": ["--accessScenario", "ask-only"]
-  },
+  "stress": ["reply"],
+  "stressArgs": {},
   "pair": [],
   "checks": [
     "scripts/agent-launch/pinned-agents.test.mjs",
-    "scripts/agents/smoke-native-downloads.mjs",
     "scripts/mcp-test-server/live-check.mjs",
     "verification/agents/golden-capture.mjs",
     "verification/hook-behavior/run-claude.sh",

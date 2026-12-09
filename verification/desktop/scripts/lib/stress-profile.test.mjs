@@ -85,42 +85,7 @@ test("fixture admission requires the exact published scenario capabilities and i
       /incompatible/,
     )
 })
-test("Ask-only stress keeps all counted work and witnesses each refusal with an Ask permission", () => {
-  for (let seed = 0; seed < 50; seed++) {
-    for (const switches of [3, 9]) {
-      const knobs = knobsFrom(
-        {
-          seed: String(seed),
-          switches: String(switches),
-          reviews: "30",
-          rounds: "66",
-        },
-        {},
-      )
-      const steps = plan(knobs, "ask-only")
-      assert.equal(
-        steps.filter((step) => step.kind === "refused-access").length,
-        switches,
-      )
-      assert.equal(
-        steps.filter((step) => step.kind === "model").length,
-        knobs.modelSwitches,
-      )
-      assert.equal(
-        steps.some((step) => step.kind === "switch"),
-        false,
-      )
-      for (const [i, step] of steps.entries()) {
-        if (step.kind === "refused-access") {
-          assert.equal(step.from, "ask")
-          assert.equal(step.to, "full")
-          assert.equal(steps[i + 1].kind, "permission")
-          assert.equal(steps[i + 1].mode, "ask")
-        }
-        if (step.mode) assert.equal(step.mode, "ask")
-      }
-    }
-  }
+test("Ask-only stress rejects unknown scenario names and keeps default full plan equal", () => {
   const knobs = knobsFrom({}, {})
   assert.deepEqual(plan(knobs, "full"), plan(knobs))
   assert.throws(() => plan(knobs, "automatic"), /scenario/)

@@ -240,6 +240,7 @@ export type Person = {
 export type GatewayRestart = {
   readonly args?: readonly string[]
   readonly env?: Readonly<Record<string, string>>
+  readonly whileStopped?: () => Promise<void> | void
 }
 
 export type GatewayRun = {

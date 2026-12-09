@@ -196,7 +196,6 @@ verification/
       gateway-window.mjs    the desktop app's window over a real gateway (#419, #574): its handshake, a conversation, a live turn, and the test server's MCP App inline (starts its own gateway and dev server; needs the agent, `--agent claude|codex`, signed in, or `--scripted` for the text-reply scenario and none; the app step needs the dev server)
       resize-observers.mjs  native ErrorEvent and pageerror checks on initial pane fitting and viewport changes, Chromium and WebKit
       scripted-e2e.mjs      one signed-out command: native resize and gateway-backed checks in Chromium and WebKit, one verdict line (`pnpm test:e2e:scripted`)
-      lib/stress-native-context.mjs focused native request/marker and durable audit evidence for the drift cold-reopen boundary
       drag.mjs              pane drag: pointer path, zones, cancels, selection
       focus.mjs             where the caret lands after each pane and dialog change
       lib/overview-keyboard.mjs atomic observation/action for incrementally mounted overview rows
@@ -249,7 +248,6 @@ verification/
         stress-profile.mjs  explicit stress scenario/model requirements and refusal provider-effect checks; stress-profile.test.mjs covers incompatible fixtures and counted Ask-only work
         stress-close.mjs    exact close-thread tool acceptance, fresh-target failure views and sanitized bounded parking diagnostics; stress-close.test.mjs covers refusal, identity and evidence redaction
         acp-recording.mjs   complete JSONL and JSON-RPC envelope validation shared by parent Stop and access-refusal evidence
-        stress-access-refusals.test.mjs exact window Full-request refusal correlation, sharing the review command observer
         scripted-evidence.mjs the scripted command's verdict line and the pull-request summary; page lines are read from the checks' own results
         fake-host.mjs       re-exports the faked desktop host (owner: eval/src/desktop-host.mjs): its gateway endpoint and credential answers
         gateway-view.mjs    a real gateway's view, for mcp-apps-gateway.mjs and gateway-window.mjs: setup's one admitted call, the review a step opened and how long that step waits for it (#474), what a text-only turn said

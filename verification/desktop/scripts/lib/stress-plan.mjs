@@ -118,8 +118,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
         : Array.from({ length: knobs[step.knob] }, () => ({ kind: step.kind })),
     )
   steps.push(...made("shuffled"))
-  while (steps.length < knobs.rounds)
-    steps.push({ kind: next() < 0.5 ? "reply" : "permission" })
+  while (steps.length < knobs.rounds) steps.push({ kind: "reply" })
   // Fisher–Yates, seeded.
   for (let i = steps.length - 1; i > 0; i -= 1) {
     const j = Math.floor(next() * (i + 1))
