@@ -1,0 +1,95 @@
+import type { Page } from "playwright"
+import zoom from "../../../src/host/window-zoom.json" with { type: "json" }
+import type { DesktopHost, HostAsks } from "./api.ts"
+import { gatewayHost } from "./desktop-host.mjs"
+
+export const HOST_PAGE = "/desktop.html"
+
+export async function openHostPage(
+  page: Page,
+  options: { readonly url: string; readonly credential: string },
+): Promise<void> {
+  await page.addInitScript(gatewayHost, {
+    endpoint: options.url.replace(/^http/, "ws"),
+    credential: options.credential,
+    notices: true,
+    zoomSteps: zoom.steps,
+  })
+  await page.goto(`${options.url}${HOST_PAGE}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 60_000,
+  })
+}
+
+type HostGlobals = {
+  __fakeHostAppConfirms: HostAsks["appConfirms"]
+  __fakeHostAppPlaced: HostAsks["appPlaced"]
+  __fakeHostAppOpens: HostAsks["appOpens"]
+  __fakeHostAppRemoved: HostAsks["appRemoved"]
+  __fakeHostAppCredentials: HostAsks["appCredentials"]
+  __fakeHostAppGrantChanges: HostAsks["appGrantChanges"]
+  __fakeHostPicked: HostAsks["picked"]
+  __fakeHostZooms: HostAsks["zooms"]
+  __fakeHostReplays: number
+  __fakeHostAppAnswers: boolean[]
+  __fakeHostPicks: { folders: (string | null)[]; resources: (readonly string[])[] }
+  __fakeHostEmit(event: string, payload: unknown): number
+  __TAURI_INTERNALS__: { invoke(command: string, args: unknown): Promise<unknown> }
+}
+
+export function desktopHost(page: Page): DesktopHost {
+  return {
+    asked: () =>
+      page.evaluate((): HostAsks => {
+        const host = window as unknown as HostGlobals
+        return structuredClone({
+          appConfirms: host.__fakeHostAppConfirms,
+          appPlaced: host.__fakeHostAppPlaced,
+          appOpens: host.__fakeHostAppOpens,
+          appRemoved: host.__fakeHostAppRemoved,
+          appCredentials: host.__fakeHostAppCredentials,
+          appGrantChanges: host.__fakeHostAppGrantChanges,
+          picked: host.__fakeHostPicked,
+          zooms: host.__fakeHostZooms,
+          replays: host.__fakeHostReplays,
+        })
+      }),
+    answerApps: (answers) =>
+      page.evaluate((queued) => {
+        ;(window as unknown as HostGlobals).__fakeHostAppAnswers.push(...queued)
+      }, answers),
+    queuePicks: (picks) =>
+      page.evaluate(
+        ({ folders, resources }) => {
+          const queue = (window as unknown as HostGlobals).__fakeHostPicks
+          queue.folders.push(...folders)
+          queue.resources.push(...resources)
+        },
+        { folders: [...(picks.folders ?? [])], resources: [...(picks.resources ?? [])] },
+      ),
+    appGrants: (appId) =>
+      page.evaluate(
+        (id) =>
+          (window as unknown as HostGlobals).__TAURI_INTERNALS__.invoke(
+            "installed_app_grants",
+            { appId: id },
+          ) as Promise<{ requested: string[]; granted: string[] }>,
+        appId,
+      ),
+    appHasCredential: (appId) =>
+      page.evaluate(
+        (id) =>
+          (window as unknown as HostGlobals).__TAURI_INTERNALS__.invoke(
+            "installed_app_has_credential",
+            { appId: id },
+          ) as Promise<boolean>,
+        appId,
+      ),
+    emit: (event, payload) =>
+      page.evaluate(
+        ({ event, payload }) =>
+          (window as unknown as HostGlobals).__fakeHostEmit(event, payload),
+        { event, payload },
+      ),
+  }
+}

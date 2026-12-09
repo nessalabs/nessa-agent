@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
-import { NotReachedError, type Person } from "./api.ts"
+import type { Page } from "playwright"
+import { NotReachedError, UndeclaredError, type Person } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
@@ -257,4 +258,79 @@ describe("a live world", { skip: noGateway }, () => {
       assert.deepEqual(report.problems, [])
     }
   })
+
+  test(
+    "a window under the desktop host installs an app through the system's dialog; the served window and an undeclared host cannot",
+    { skip: noWindow },
+    async () => {
+      const plain = await startWorld(
+        {
+          needs: ["world.local", "world.window.chromium"],
+          gateway: gateway.local(),
+        },
+        systemWorldDependencies(),
+      )
+      try {
+        await assert.rejects(
+          plain.person("owner").window("chromium", { host: "desktop" }),
+          (error) =>
+            error instanceof UndeclaredError && error.capability === "world.window.host",
+        )
+      } finally {
+        const report = await plain.stop()
+        assert.deepEqual(report.problems, [])
+      }
+      const world = await startWorld(
+        {
+          needs: ["world.local", "world.window.chromium", "world.window.host"],
+          gateway: gateway.local(),
+        },
+        systemWorldDependencies(),
+      )
+      const stop = new AbortController()
+      const limit = setTimeout(() => stop.abort(), 120_000)
+      try {
+        const owner = world.person("owner")
+        const create = async (page: Page, appId: string) => {
+          await openSettingsTab(page, stop.signal, "Workspace", "Apps")
+          await page.locator("[data-create-app-id]:enabled").fill(appId)
+          await page.locator("[data-create-app]").click()
+        }
+        const served = await owner.window("chromium")
+        assert.equal(served.host, undefined)
+        await create(served.page, "served-app")
+        await served.page.locator("[data-create-app]:enabled").waitFor()
+        await served.close()
+
+        const hosted = await owner.window("chromium", { host: "desktop" })
+        const host = hosted.host
+        assert.ok(host)
+        await host.answerApps([true])
+        await create(hosted.page, "hosted-app")
+        const asked = await waitFor(
+          () => host.asked(),
+          (seen) => seen.appPlaced.some((each) => each.appId === "hosted-app"),
+          stop.signal,
+          "the host to place the installed app's launcher",
+        )
+        assert.deepEqual(
+          asked.appConfirms.map((each) => each.appId),
+          ["hosted-app"],
+        )
+        assert.equal(
+          asked.appPlaced.find((each) => each.appId === "hosted-app")?.digest,
+          asked.appConfirms[0].digest,
+        )
+        const installed = (await (await owner.client()).apps.installed()).map(
+          (app) => app.appId,
+        )
+        assert.deepEqual(installed, ["hosted-app"])
+        assert.deepEqual(hosted.errors(), [])
+      } finally {
+        clearTimeout(limit)
+        const report = await world.stop()
+        assert.deepEqual(report.problems, [])
+      }
+    },
+  )
 })

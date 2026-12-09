@@ -1,9 +1,7 @@
 {
   "area": "desktop",
   "stress": [
-    "appDesktop",
     "appMode",
-    "apps",
     "aside",
     "attach",
     "browserTab",
@@ -24,7 +22,6 @@
     "menu",
     "menuPanel",
     "onboarding",
-    "outsideKey",
     "pairedCatalogue",
     "panel",
     "passphrase",
