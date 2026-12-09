@@ -17,7 +17,13 @@ export default story(
   {
     rule: "THREAD-008",
     scenario: "channel-made-from-sidebar",
-    needs: ["world.local", "agent.mock", "agent.mock.claude", "world.window.chromium"],
+    needs: [
+      "world.local",
+      "agent.mock",
+      "agent.mock.claude",
+      "world.window.chromium",
+      "world.window.host",
+    ],
     world: {
       gateway: gateway.local(),
       agents: { codex: mock.codex(), claude: mock.claude() },
@@ -35,7 +41,7 @@ export default story(
     const resource = join(attached, "brief.md")
     writeFileSync(resource, "# Brief\n")
 
-    const window = await people.owner.window("chromium")
+    const window = await people.owner.window("chromium", { host: "desktop" })
     try {
       const host = window.host
       assert.ok(host, "desktop window must expose fake host bridge")

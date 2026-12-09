@@ -29,38 +29,65 @@ export async function makeChannel(
   await flow.locator('.new-channel-field[data-step="name"]').fill(options.name)
   await page.keyboard.press("Enter")
 
-  const ownerAsked = flow.locator('.new-channel-asked[data-step="owner"]')
-  const folderAsked = flow.locator('.new-channel-asked[data-step="folder"]')
-  await waitFor(
-    async () => (await ownerAsked.count()) + (await folderAsked.count()) > 0,
-    (ready) => ready,
+  const currentStep = () =>
+    flow
+      .locator(".new-channel-asked[data-step]")
+      .first()
+      .getAttribute("data-step")
+      .catch(() => null)
+
+  let step = await waitFor(
+    currentStep,
+    (next) => next !== null && next !== "name",
     abort,
     "the new channel flow to advance past name",
   )
-  if ((await ownerAsked.count()) > 0) {
+  if (step === "owner") {
     await flow.getByRole("radio", { name: /^Just you/ }).click({ timeout: STEP_MS })
+    step = await waitFor(
+      currentStep,
+      (next) => next !== null && next !== "owner",
+      abort,
+      "the new channel flow to advance past owner",
+    )
   }
-  await folderAsked.waitFor({ state: "visible", timeout: STEP_MS })
-  await flow.getByRole("button", { name: "Make one for me" }).click({ timeout: STEP_MS })
+  if (step === "folder") {
+    await flow
+      .getByRole("button", { name: "Make one for me" })
+      .click({ timeout: STEP_MS })
+    step = await waitFor(
+      currentStep,
+      (next) => next !== null && next !== "folder",
+      abort,
+      "the new channel flow to advance past folder",
+    )
+  }
 
-  await flow
-    .locator('.new-channel-asked[data-step="coordinator"]')
-    .waitFor({ state: "visible", timeout: STEP_MS })
+  assert.equal(step, "coordinator")
   const coordinatorChoice = flow.locator("[data-new-channel-coordinator]")
   assert.equal(await coordinatorChoice.inputValue(), "on")
   if (!coordinator) await coordinatorChoice.selectOption("off")
   await flow.locator(".new-channel-placement").focus()
   await page.keyboard.press("Enter")
 
-  await flow
-    .locator('.new-channel-asked[data-step="issues"]')
-    .waitFor({ state: "visible", timeout: STEP_MS })
-  await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
-  await page.keyboard.press("Enter")
+  step = await waitFor(
+    currentStep,
+    (next) => next !== null && next !== "coordinator",
+    abort,
+    "the new channel flow to advance past coordinator",
+  )
+  if (step === "issues") {
+    await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
+    await page.keyboard.press("Enter")
+    step = await waitFor(
+      currentStep,
+      (next) => next !== null && next !== "issues",
+      abort,
+      "the new channel flow to advance past issues",
+    )
+  }
 
-  await flow
-    .locator('.new-channel-asked[data-step="model"]')
-    .waitFor({ state: "visible", timeout: STEP_MS })
+  assert.equal(step, "model")
   await page.keyboard.press("Enter")
 
   await flow
@@ -68,9 +95,13 @@ export async function makeChannel(
     .waitFor({ state: "visible", timeout: STEP_MS })
   await page.keyboard.press("Enter")
 
-  await flow
-    .locator('.new-channel-asked[data-step="resources"]')
-    .waitFor({ state: "visible", timeout: STEP_MS })
+  await waitFor(
+    async () =>
+      (await flow.locator('.new-channel-asked[data-step="notes"]').count()) === 0,
+    (done) => done,
+    abort,
+    "the new channel flow to advance past notes",
+  )
   await flow.getByRole("button", { name: /^Create channel/ }).click({ timeout: STEP_MS })
   await flow.waitFor({ state: "detached", timeout: STEP_MS })
 

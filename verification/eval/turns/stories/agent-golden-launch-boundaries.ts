@@ -24,6 +24,7 @@ type GoldenFile = {
 
 type RuntimeEntry = {
   command?: string
+  stagedRuntime?: string[]
   args?: string[]
 }
 
@@ -38,11 +39,19 @@ function wrapWithRecorder(configPath: string, recordingDir: string): void {
     const runtime = runtimes[agentName]
     if (!runtime?.command) continue
     const originalCommand = runtime.command
+    const originalStaged = runtime.stagedRuntime ?? []
     const originalArgs = runtime.args ?? []
     const markerPath = join(recordingDir, `${agentName}.marker`)
     writeFileSync(markerPath, "")
     runtime.command = process.execPath
-    runtime.args = [RECORDER, markerPath, originalCommand, ...originalArgs]
+    runtime.stagedRuntime = []
+    runtime.args = [
+      RECORDER,
+      markerPath,
+      originalCommand,
+      ...originalStaged,
+      ...originalArgs,
+    ]
   }
   writeFileSync(configPath, JSON.stringify(config))
   chmodSync(configPath, 0o600)

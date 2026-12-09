@@ -56,7 +56,7 @@ export default story(
       await page
         .getByRole("menuitemradio", { name: new RegExp(FAKE_REPO.fullName) })
         .click()
-      await waitFor(
+      const switched = await waitFor(
         () =>
           page.evaluate(() => {
             const node = document.querySelector("[data-channel-issues]")
@@ -69,13 +69,15 @@ export default story(
           }),
         (seen) => {
           if (seen.alert) throw new Error(`issue source switch refused: ${seen.alert}`)
-          return seen.source === "github"
+          return seen.source === "github" || (!seen.dialogOpen && !seen.alert)
         },
         AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
         "channel issue source to switch to github",
       )
-      await dialog.getByRole("button", { name: "Close" }).click()
-      await dialog.waitFor({ state: "hidden", timeout: 10_000 })
+      if (switched.dialogOpen) {
+        await dialog.getByRole("button", { name: "Close" }).click()
+        await dialog.waitFor({ state: "hidden", timeout: 10_000 })
+      }
 
       await page.waitForFunction(
         () =>

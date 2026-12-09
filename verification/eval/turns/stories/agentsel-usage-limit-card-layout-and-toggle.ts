@@ -53,6 +53,24 @@ export default story(
 
       for (const width of [360, 1000]) {
         await window.page.setViewportSize({ width, height: 800 })
+        await waitFor(
+          () =>
+            window.page.evaluate(
+              () =>
+                document
+                  .getAnimations()
+                  .filter(
+                    (animation) =>
+                      animation.playState === "running" &&
+                      Number.isFinite(
+                        Number(animation.effect?.getComputedTiming().endTime),
+                      ),
+                  ).length,
+            ),
+          (running) => running === 0,
+          abort,
+          `layout animations to settle at width ${width}`,
+        )
         await card.evaluate(async () => {
           const frame = () =>
             new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))

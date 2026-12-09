@@ -27,7 +27,7 @@
         "world.window.chromium",
         "world.window.host"
       ],
-      "shards": 2
+      "shards": 4
     },
     "full": {
       "profile": "default",

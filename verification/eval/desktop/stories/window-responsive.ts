@@ -21,7 +21,11 @@ async function waitAnimationsSettled(page: Page, abort: AbortSignal): Promise<vo
         () =>
           document
             .getAnimations()
-            .filter((animation) => animation.playState === "running").length,
+            .filter(
+              (animation) =>
+                animation.playState === "running" &&
+                Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+            ).length,
       ),
     (running) => running === 0,
     abort,
