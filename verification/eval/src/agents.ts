@@ -155,8 +155,8 @@ export async function agentHandle(
       queueTurn: unsupported("queueTurn"),
       holdTool: unsupported("holdTool"),
       releaseTool: unsupported("releaseTool"),
-      calls: async () => [],
-      frames: async () => [],
+      calls: unsupported("calls"),
+      frames: unsupported("frames"),
       adversarial: unsupported("adversarial"),
     }
   }

@@ -33,12 +33,12 @@ export const probes = [
   },
   {
     document: "tooling-eval-cells",
-    name: "A tenant gateway spawns without an active tenancy row",
-    expectedRules: ["SpawnRequiresActiveTenancy"],
+    name: "A tenant gateway spawns without a serving tenancy row",
+    expectedRules: ["SpawnRequiresServingTenancy"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        '/\\ phase = "checking"\n  /\\ cell = "up"\n  /\\ tenancy[d] = "active"\n  /\\ d \\notin gateways\n',
+        '/\\ phase = "checking"\n  /\\ cell = "up"\n  /\\ tenancy[d] = "serving"\n  /\\ d \\notin gateways\n',
         '/\\ phase = "checking"\n  /\\ cell = "up"\n  /\\ d \\notin gateways\n',
       ),
   },

@@ -13,24 +13,24 @@ import {
 } from "./cells.ts"
 
 describe("world.cells helpers and harness", () => {
-  test("parseTenancyRows parses and sorts tenancy output", () => {
+  test("parseTenancyRows parses and sorts tenancy output matching cell.rs format", () => {
     const output = [
-      "beta organization=org_beta state=stopped placement_epoch=2 revision=4",
-      "alpha organization=org_alpha state=active placement_epoch=1 revision=3",
+      "beta organization=org_beta state=suspended placement-epoch=2 revision=4",
+      "alpha organization=org_alpha state=serving placement-epoch=1 revision=3",
       "unrelated header line",
     ].join("\n")
     assert.deepEqual(parseTenancyRows(output), [
       {
         deployment: "alpha",
         organization: "org_alpha",
-        state: "active",
+        state: "serving",
         placementEpoch: 1,
         revision: 3,
       },
       {
         deployment: "beta",
         organization: "org_beta",
-        state: "stopped",
+        state: "suspended",
         placementEpoch: 2,
         revision: 4,
       },
@@ -42,7 +42,7 @@ describe("world.cells helpers and harness", () => {
   test("cellRecords reads cell.tenancy via runUntil and throws on non-zero exit", async () => {
     const ok = cellRecords("http://127.0.0.1:1", "/bin/nessa", {}, async () => ({
       status: 0,
-      stdout: "alpha organization=org_alpha state=active placement_epoch=1 revision=2\n",
+      stdout: "alpha organization=org_alpha state=serving placement-epoch=1 revision=2\n",
       stderr: "",
     }))
     assert.deepEqual(ok.records, ["gateway.health", CELL_TENANCY_RECORD])
@@ -88,7 +88,8 @@ describe("world.cells helpers and harness", () => {
     }
   })
 
-  test("prepare succeeds with mocked auth init, writes deployment env files, and disposes cleanly", async () => {
+  test("prepare writes deployment env files (including NESSA_EVAL_CONTROL on eval builds), sets acknowledges false, and disposes cleanly", async () => {
+    const { readFileSync } = await import("node:fs")
     const root = mkdtempSync(join(tmpdir(), "eval-cells-ok-"))
     const fakeBinary = join(root, "nessa")
     writeFileSync(fakeBinary, "")
@@ -99,7 +100,7 @@ describe("world.cells helpers and harness", () => {
       }).prepare({
         worldId: "w-cell-ok",
         controlDir: join(root, "control"),
-        build: "stress",
+        build: "eval",
         run: (_cmd, args, env) => {
           const tokenIdx = args.indexOf("--owner-token-file")
           if (tokenIdx >= 0) writeFileSync(args[tokenIdx + 1], "owner-tok")
@@ -119,7 +120,13 @@ describe("world.cells helpers and harness", () => {
       })
       assert.equal(prepared.processes.length, 1)
       assert.deepEqual(prepared.processes[0].args, ["cell", "serve"])
-      assert.equal(existsSync(join(root, "cell", "deployments", "alpha.env")), true)
+      assert.equal(prepared.processes[0].acknowledges, false)
+      assert.equal(typeof prepared.processes[0].leaves, "function")
+      const alphaEnv = readFileSync(
+        join(root, "cell", "deployments", "alpha.env"),
+        "utf8",
+      )
+      assert.match(alphaEnv, /NESSA_EVAL_CONTROL=/)
       assert.equal(existsSync(join(root, "cell", "deployments", "beta.env")), true)
       await prepared.dispose()
       assert.equal(existsSync(join(root, "cell")), false)

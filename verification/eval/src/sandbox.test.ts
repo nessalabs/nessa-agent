@@ -20,16 +20,18 @@ import {
 } from "./sandbox.ts"
 
 describe("world.sandbox.root helpers and harness", () => {
-  test("sandboxRunnerPids reads valid runner PIDs and ignores invalid or missing entries", () => {
+  test("sandboxRunnerPids parses {pid} {started} format and ignores invalid or empty entries", () => {
     const dir = mkdtempSync(join(tmpdir(), "eval-sandbox-pids-"))
     try {
       assert.deepEqual(sandboxRunnerPids(dir), [])
       mkdirSync(join(dir, "instances", "sb-b"), { recursive: true })
       mkdirSync(join(dir, "instances", "sb-a"), { recursive: true })
       mkdirSync(join(dir, "instances", "sb-bad"), { recursive: true })
-      writeFileSync(join(dir, "instances", "sb-b", "runner.pid"), "2002\n")
-      writeFileSync(join(dir, "instances", "sb-a", "runner.pid"), "1001\n")
-      writeFileSync(join(dir, "instances", "sb-bad", "runner.pid"), "not-a-pid\n")
+      mkdirSync(join(dir, "instances", "sb-empty"), { recursive: true })
+      writeFileSync(join(dir, "instances", "sb-b", "runner.pid"), "2002 987654321\n")
+      writeFileSync(join(dir, "instances", "sb-a", "runner.pid"), "1001 123456789\n")
+      writeFileSync(join(dir, "instances", "sb-bad", "runner.pid"), "not-a-pid 123\n")
+      writeFileSync(join(dir, "instances", "sb-empty", "runner.pid"), "   \n")
       assert.deepEqual(sandboxRunnerPids(dir), [
         { instance: "sb-a", pid: 1001 },
         { instance: "sb-b", pid: 2002 },
@@ -43,7 +45,7 @@ describe("world.sandbox.root helpers and harness", () => {
     const dir = mkdtempSync(join(tmpdir(), "eval-sandbox-rec-"))
     try {
       mkdirSync(join(dir, "instances", "sb-1"), { recursive: true })
-      writeFileSync(join(dir, "instances", "sb-1", "runner.pid"), "4242")
+      writeFileSync(join(dir, "instances", "sb-1", "runner.pid"), "4242 555555")
       const records = sandboxRecords("http://127.0.0.1:1", dir)
       assert.deepEqual(records.records, ["gateway.health", SANDBOX_RUNNERS_RECORD])
       const rows = await records.rows(SANDBOX_RUNNERS_RECORD)
@@ -59,20 +61,29 @@ describe("world.sandbox.root helpers and harness", () => {
     }
   })
 
-  test("writeSandboxWrapper writes executable netns wrapper and startForwardBridge binds and closes cleanly", async () => {
+  test("writeSandboxWrapper wires sandbox-netns-inside.ts and startForwardBridge closes cleanly even with an active socket", async () => {
+    const { connect, createServer } = await import("node:net")
     const dir = mkdtempSync(join(tmpdir(), "eval-sandbox-wrap-"))
+    const upstream = createServer(() => {})
+    await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()))
+    const port = (upstream.address() as { port: number }).port
     try {
-      const wrapper = writeSandboxWrapper(dir, "/opt/nessa-sandbox-runner")
+      const socket = join(dir, `forward-${port}.sock`)
+      const bridge = await startForwardBridge(port, socket)
+      const wrapper = writeSandboxWrapper(dir, "/opt/nessa-sandbox-runner", [bridge])
       const text = readFileSync(wrapper, "utf8")
       assert.match(text, /unshare -m --propagation private/)
       assert.match(text, /unshare -n/)
+      assert.match(text, /sandbox-netns-inside\.ts/)
       assert.match(text, /'\/opt\/nessa-sandbox-runner'/)
 
-      const socket = join(dir, "forward-1234.sock")
-      const bridge = await startForwardBridge(1234, socket)
       assert.equal(existsSync(socket), true)
+      const client = connect(socket)
+      await new Promise<void>((resolve) => client.once("connect", () => resolve()))
       await bridge.close()
+      client.destroy()
     } finally {
+      await new Promise<void>((resolve) => upstream.close(() => resolve()))
       rmSync(dir, { recursive: true, force: true })
     }
   })

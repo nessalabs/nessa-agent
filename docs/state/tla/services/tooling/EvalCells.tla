@@ -10,7 +10,7 @@ vars == <<phase, cell, tenancy, gateways, verdict>>
 TypeOK ==
   /\ phase \in {"preparing", "starting", "checking", "ending", "done"}
   /\ cell \in {"down", "up"}
-  /\ tenancy \in [D -> {"none", "active", "stopped"}]
+  /\ tenancy \in [D -> {"none", "serving", "suspended", "gone"}]
   /\ gateways \subseteq D
   /\ verdict \in {"none", "pass", "fail", "couldNotStart"}
 
@@ -49,16 +49,16 @@ CellFailStart ==
 PutTenancy(d, state) ==
   /\ phase = "checking"
   /\ cell = "up"
-  /\ state \in {"active", "stopped"}
+  /\ state \in {"serving", "suspended", "gone"}
   /\ tenancy[d] # state
   /\ tenancy' = [tenancy EXCEPT ![d] = state]
-  /\ gateways' = IF state = "stopped" THEN gateways \ {d} ELSE gateways
+  /\ gateways' = IF state # "serving" THEN gateways \ {d} ELSE gateways
   /\ UNCHANGED <<phase, cell, verdict>>
 
 SpawnTenantGateway(d) ==
   /\ phase = "checking"
   /\ cell = "up"
-  /\ tenancy[d] = "active"
+  /\ tenancy[d] = "serving"
   /\ d \notin gateways
   /\ gateways' = gateways \cup {d}
   /\ UNCHANGED <<phase, cell, tenancy, verdict>>
@@ -101,7 +101,7 @@ Step ==
   \/ PrepareFail
   \/ StartCell
   \/ CellFailStart
-  \/ \E d \in D : (\E s \in {"active", "stopped"} : PutTenancy(d, s)) \/ SpawnTenantGateway(d)
+  \/ \E d \in D : (\E s \in {"serving", "suspended", "gone"} : PutTenancy(d, s)) \/ SpawnTenantGateway(d)
   \/ RestartCell
   \/ CellBack
   \/ \E v \in {"pass", "fail"} : EndCheck(v)
@@ -111,12 +111,12 @@ Step ==
 CheckOnlyWhenCellUpStep ==
   (phase # "checking" /\ phase' = "checking") => cell' = "up"
 
-SpawnRequiresActiveTenancyStep ==
-  \A d \in D : (d \notin gateways /\ d \in gateways') => (cell = "up" /\ tenancy[d] = "active")
+SpawnRequiresServingTenancyStep ==
+  \A d \in D : (d \notin gateways /\ d \in gateways') => (cell = "up" /\ tenancy[d] = "serving")
 
 Slips ==
   (IF CheckOnlyWhenCellUpStep THEN {} ELSE {"CheckOnlyWhenCellUp"})
-  \cup (IF SpawnRequiresActiveTenancyStep THEN {} ELSE {"SpawnRequiresActiveTenancy"})
+  \cup (IF SpawnRequiresServingTenancyStep THEN {} ELSE {"SpawnRequiresServingTenancy"})
 
 Next == Step /\ slipped' = slipped \cup Slips
 
@@ -129,7 +129,7 @@ Spec == Init /\ [][Next]_<<vars, slipped>>
 
 GatewaysNeedCell == gateways # {} => cell = "up"
 CheckOnlyWhenCellUp == "CheckOnlyWhenCellUp" \notin slipped
-SpawnRequiresActiveTenancy == "SpawnRequiresActiveTenancy" \notin slipped
+SpawnRequiresServingTenancy == "SpawnRequiresServingTenancy" \notin slipped
 NothingLeftUpAtDone == phase = "done" => (cell = "down" /\ gateways = {})
 NoDeadEnd == phase # "done" => ENABLED Step
 AlwaysEnds == <>(phase = "done")

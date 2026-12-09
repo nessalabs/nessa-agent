@@ -7,10 +7,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs"
-import { connect, createServer, type Server } from "node:net"
+import { connect, createServer, type Server, type Socket } from "node:net"
 import { dirname, join } from "node:path"
 import type { HarnessVariant, ProcessContext, RecordRow, RecordSource } from "./api.ts"
-import { repoRoot } from "./capabilities.ts"
+import { evalRoot, repoRoot } from "./capabilities.ts"
 import type { LocalGatewayOptions } from "./gateway.ts"
 import {
   appTokenOf,
@@ -62,7 +62,9 @@ export function sandboxRunnerPids(sandboxesDir: string): readonly SandboxRunnerR
     if (!entry.isDirectory()) continue
     const pidFile = join(instancesDir, entry.name, "runner.pid")
     if (!existsSync(pidFile)) continue
-    const parsed = Number(readFileSync(pidFile, "utf8").trim())
+    const first = readFileSync(pidFile, "utf8").trim().split(/\s+/)[0] ?? ""
+    if (!/^\d+$/.test(first)) continue
+    const parsed = Number(first)
     if (Number.isInteger(parsed) && parsed > 0)
       found.push({ instance: entry.name, pid: parsed })
   }
@@ -94,11 +96,20 @@ export async function startForwardBridge(
   port: number,
   socket: string,
 ): Promise<ForwardBridge> {
+  const sockets = new Set<Socket>()
   const server: Server = createServer((from) => {
     const up = connect(port, "127.0.0.1")
+    sockets.add(from)
+    sockets.add(up)
+    const drop = () => {
+      sockets.delete(from)
+      sockets.delete(up)
+    }
     from.pipe(up).pipe(from)
     from.on("error", () => up.destroy())
     up.on("error", () => from.destroy())
+    from.on("close", drop)
+    up.on("close", drop)
   })
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)
@@ -109,13 +120,30 @@ export async function startForwardBridge(
     socket,
     close: () =>
       new Promise<void>((resolve) => {
+        for (const sock of sockets) sock.destroy()
+        sockets.clear()
         server.close(() => resolve())
       }),
   }
 }
 
-export function writeSandboxWrapper(scratch: string, runner: string): string {
+export function writeSandboxWrapper(
+  scratch: string,
+  runner: string,
+  forwards: readonly { readonly port: number; readonly socket: string }[],
+): string {
   const wrapper = join(scratch, "runner")
+  const inside = join(evalRoot, "src/sandbox-netns-inside.ts")
+  const forwardSpec = forwards.map(({ port, socket }) => `${port}@${socket}`).join(",")
+  const readyFile = join(scratch, "netns-ready")
+  const insideScript = [
+    "ip link set lo up",
+    `rm -f ${shellQuote(readyFile)}`,
+    `${shellQuote(process.execPath)} ${shellQuote(inside)} ${shellQuote(forwardSpec)} ${shellQuote(readyFile)} &`,
+    "tries=0",
+    `while [ ! -e ${shellQuote(readyFile)} ] && [ "$tries" -lt 200 ]; do sleep 0.05; tries=$((tries + 1)); done`,
+    'exec "$@"',
+  ].join("\n")
   const script = [
     "#!/bin/sh",
     "set -eu",
@@ -123,7 +151,7 @@ export function writeSandboxWrapper(scratch: string, runner: string): string {
     '  NESSA_EVAL_NETNS_ENTERED=1 exec unshare -m --propagation private "$0" "$@"',
     "fi",
     "unset NESSA_EVAL_NETNS_ENTERED",
-    `exec unshare -n sh -c 'ip link set lo up && exec "$@"' sh ${shellQuote(runner)} "$@"`,
+    `exec unshare -n sh -c ${shellQuote(insideScript)} sh ${shellQuote(runner)} "$@"`,
     "",
   ].join("\n")
   writeFileSync(wrapper, script, { mode: 0o755 })
@@ -193,7 +221,7 @@ export function sandbox(options: SandboxGatewayOptions = {}): HarnessVariant {
             ),
           )
         }
-        const wrapper = writeSandboxWrapper(scratch, runner)
+        const wrapper = writeSandboxWrapper(scratch, runner, bridges)
         const env = gatewayEnvironment(
           {
             environment: {

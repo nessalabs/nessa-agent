@@ -8,6 +8,7 @@ import {
   EVAL_BUILD_COMMAND,
   freePort,
   gatewayExecutable,
+  keptByGateway,
   signedOutEnvironment,
   writeAgentConfig,
 } from "./gateway-env.ts"
@@ -51,8 +52,8 @@ export function parseTenancyRows(output: string): readonly CellTenancyRow[] {
       deployment,
       organization: Object.hasOwn(fields, "organization") ? fields.organization : "",
       state: Object.hasOwn(fields, "state") ? fields.state : "",
-      placementEpoch: Object.hasOwn(fields, "placement_epoch")
-        ? Number(fields.placement_epoch)
+      placementEpoch: Object.hasOwn(fields, "placement-epoch")
+        ? Number(fields["placement-epoch"])
         : 0,
       revision: Object.hasOwn(fields, "revision") ? Number(fields.revision) : 0,
     })
@@ -177,6 +178,9 @@ export function cells(options: CellGatewayOptions = {}): HarnessVariant {
             NESSA_DATA_DIR: dataDir,
             NESSA_INSTANCE: deployment,
             NESSA_PUBLIC_ORIGIN: cellOriginOf(deployment),
+            ...(context.build === "eval"
+              ? { NESSA_EVAL_CONTROL: context.controlDir }
+              : {}),
           })
             .map(([key, value]) => `${key}=${value}\n`)
             .join("")
@@ -207,8 +211,9 @@ export function cells(options: CellGatewayOptions = {}): HarnessVariant {
               args: ["cell", "serve", ...(options.serverArgs ?? [])],
               env,
               startTimeoutMs: 60_000,
-              acknowledges: context.build === "eval",
+              acknowledges: false,
               graceMs: CELL_STOP_GRACE_MS,
+              leaves: () => keptByGateway(directory),
               ready: (_child, abort) => waitHealthy(url, abort),
             },
           ],
