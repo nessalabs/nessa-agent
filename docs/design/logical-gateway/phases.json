@@ -217,7 +217,7 @@
         "ChangeNotify",
         "RegistryStore"
       ],
-      "stress": ["two-replica", "restart", "resume", "groupRemoval"],
+      "stress": ["two-replica", "restart", "resume"],
       "done": true
     },
     "P2-3": {
@@ -348,7 +348,6 @@
         "attach",
         "restore",
         "channel",
-        "groupChannel",
         "sharedChat",
         "attachmentGcVsHold",
         "ownerTransferVsCreate",

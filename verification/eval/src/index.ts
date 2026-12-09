@@ -15,6 +15,7 @@ export { story } from "./story.ts"
 export { waitFor } from "./wait.ts"
 export {
   advancedMode,
+  closeSettings,
   openSettings,
   openSettingsTab,
   settingsPanel,

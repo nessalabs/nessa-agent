@@ -477,34 +477,6 @@
     "replacement": "story in eval/enterprise"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/groupAsk.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupChannel.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupRemoval.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/groupStoreOffline.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/guestShare.mjs",
     "kind": "step",
     "area": "enterprise",
@@ -813,13 +785,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/teammateReach.mjs",
-    "kind": "step",
-    "area": "enterprise",
-    "phase": "A2",
-    "replacement": "story in eval/enterprise"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/teams.mjs",
     "kind": "step",
     "area": "enterprise",
     "phase": "A2",
