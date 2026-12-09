@@ -298,7 +298,9 @@ const world = await World.start({
   `nessa-fake-kms`, `openssl` and `psql` are available. Otherwise the check is
   not reached. A core test that prepares a pair follows that absence for the
   gateway, the fake key service and openssl, and supplies its own URL, so a
-  missing one skips the test.
+  missing one skips the test. The job that runs those tests builds the
+  gateway binary and the fake key service first, and that runner has openssl,
+  so the tests run. The skip is the fallback when one of them is still absent.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
   `member`. E4 changed this signature from E0's `person({ admin })`, because
   a world needs to name its one owner; `Person` carries `role` only. A world has exactly one owner, signed in with the gateway's owner
