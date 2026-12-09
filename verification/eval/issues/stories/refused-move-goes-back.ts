@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import type { Page, WebSocketRoute } from "playwright"
 import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { agentWorld } from "../world.ts"
@@ -11,7 +12,33 @@ import {
   showBoard,
 } from "../window/issues-view.ts"
 
-const TITLE = "Handed to an agent that is not here"
+const TITLE = "Moved while someone else changed it"
+const RENAMED = "Renamed while it was being moved"
+
+type HeldFeed = { hold(): void; release(): void }
+
+async function holdableFeed(page: Page): Promise<HeldFeed> {
+  let holding = false
+  const held: Array<() => void> = []
+  await page.routeWebSocket(/.*/, (socket: WebSocketRoute) => {
+    const server = socket.connectToServer()
+    server.onMessage((message) => {
+      const deliver = () => socket.send(message)
+      if (holding) held.push(deliver)
+      else deliver()
+    })
+  })
+  await page.reload()
+  return {
+    hold: () => {
+      holding = true
+    },
+    release: () => {
+      holding = false
+      for (const deliver of held.splice(0)) deliver()
+    },
+  }
+}
 
 export default story(
   {
@@ -26,6 +53,7 @@ export default story(
     )
     const window = await ownerWindow(people)
     const page = window.page
+    const feed = await holdableFeed(page)
     await openProjectTasks(page)
     await showBoard(page)
     await settledIn(page, TITLE, "todo")
@@ -34,22 +62,32 @@ export default story(
     await page.keyboard.press("ArrowRight")
     await page.keyboard.press("Space")
     const picker = page.getByRole("dialog", { name: "Hand it to an agent" })
-    await picker
+    const codex = picker
       .getByRole("list", { name: "Start a new thread" })
-      .getByRole("button", { name: /Claude/ })
-      .click()
+      .getByRole("button", { name: /Codex/ })
+    await codex.waitFor()
+    feed.hold()
+    const renamed = await asApp(people, (client) =>
+      client.issues.update({
+        issue: opened.issueId,
+        version: opened.version,
+        title: RENAMED,
+      }),
+    )
+    await codex.click()
+    feed.release()
     const notice = page.locator(".issues-notice")
     await notice.first().waitFor({ timeout: 10_000 })
-    await settledIn(page, TITLE, "todo")
+    await settledIn(page, RENAMED, "todo")
     assert.equal(await notice.count(), 1, "the refusal is said more than once")
-    assert.equal(await notice.getAttribute("data-notice"), "issue_thread_not_started")
+    assert.equal(await notice.getAttribute("data-notice"), "issue_stale")
     assert.equal(
       await notice.textContent(),
-      "Its agent could not start a thread. Nothing changed.",
+      "It changed since you moved it. It is back where it is now.",
     )
     const stored = await asApp(people, (client) => client.issues.read(opened.issueId))
     assert.equal(stored.issue.status, "todo")
-    assert.equal(stored.issue.version, opened.version)
+    assert.equal(stored.issue.version, renamed.version)
     assert.equal(stored.issue.lead, undefined)
     assert.deepEqual(window.errors(), [])
   },
