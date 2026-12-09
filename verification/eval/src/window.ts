@@ -68,6 +68,14 @@ export type Windows = {
   close(): Promise<void>
 }
 
+function isFaviconUrl(url: string): boolean {
+  try {
+    return new URL(url).pathname === "/favicon.ico"
+  } catch {
+    return false
+  }
+}
+
 async function load() {
   return import("playwright")
 }
@@ -110,7 +118,14 @@ export function windows(controlDir: string): Windows {
         const page = await context.newPage()
         page.on("pageerror", (error) => errors.push(error.message))
         page.on("console", (message) => {
-          if (message.type() === "error") errors.push(message.text())
+          if (message.type() !== "error") return
+          const url = message.location().url
+          if (url && isFaviconUrl(url)) return
+          errors.push(
+            url && message.text().startsWith("Failed to load resource:")
+              ? `${message.text()} (${url})`
+              : message.text(),
+          )
         })
         await signIn(page)
         return {

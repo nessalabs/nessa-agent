@@ -65,12 +65,17 @@ export default story(
           await frame()
         })
         const cardBox = await card.boundingBox()
+        const paneBox = await pane.boundingBox()
         const buttonBox = await signInButton.boundingBox()
-        assert.ok(cardBox && buttonBox, "card and sign-in button must have boxes")
+        assert.ok(
+          cardBox && paneBox && buttonBox,
+          "card, pane, and sign-in button must have boxes",
+        )
         assert.ok(cardBox.height <= 130, `card height ${cardBox.height} exceeds 130px`)
         assert.ok(
-          cardBox.x >= 0 && cardBox.x + cardBox.width <= width + 1,
-          `card overflows viewport width ${width}`,
+          cardBox.x >= paneBox.x - 1 &&
+            cardBox.x + cardBox.width <= paneBox.x + paneBox.width + 1,
+          `card overflows pane at viewport width ${width}`,
         )
         assert.ok(
           buttonBox.x + buttonBox.width <= cardBox.x + cardBox.width + 1,

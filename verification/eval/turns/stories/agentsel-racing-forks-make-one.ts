@@ -50,9 +50,9 @@ export default story(
     const racedId = randomUUID()
     const racedRequest = randomUUID()
     const racers = await Promise.all([
-      people.owner.connect(),
-      people.owner.connect(),
-      people.owner.connect(),
+      people.owner.connect({ app: true }),
+      people.owner.connect({ app: true }),
+      people.owner.connect({ app: true }),
     ])
     let raced: readonly PromiseSettledResult<{ readonly conversationId: string }>[]
     try {

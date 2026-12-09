@@ -75,7 +75,7 @@ export async function pickModel(
   await search.waitFor({ state: "visible", timeout: STEP_MS })
   await search.fill(displayName)
   const option = picker.locator(chat.modelOption).filter({
-    has: picker.locator(chat.modelOptionLabel).getByText(displayName, { exact: true }),
+    has: page.locator(chat.modelOptionLabel).getByText(displayName, { exact: true }),
   })
   await option.first().waitFor({ state: "visible", timeout: STEP_MS })
   await option.first().locator(chat.modelOptionLabel).click({ timeout: STEP_MS })

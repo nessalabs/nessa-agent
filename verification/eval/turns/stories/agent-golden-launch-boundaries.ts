@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, mock, story } from "../../src/index.ts"
@@ -39,13 +39,10 @@ function wrapWithRecorder(configPath: string, recordingDir: string): void {
     if (!runtime?.command) continue
     const originalCommand = runtime.command
     const originalArgs = runtime.args ?? []
+    const markerPath = join(recordingDir, `${agentName}.marker`)
+    writeFileSync(markerPath, "")
     runtime.command = process.execPath
-    runtime.args = [
-      RECORDER,
-      join(recordingDir, `${agentName}.jsonl`),
-      originalCommand,
-      ...originalArgs,
-    ]
+    runtime.args = [RECORDER, markerPath, originalCommand, ...originalArgs]
   }
   writeFileSync(configPath, JSON.stringify(config))
   chmodSync(configPath, 0o600)
@@ -104,23 +101,29 @@ export default story(
         const deleted = await client.conversation.delete(forked.conversationId)
         assert.equal(deleted.applied, true)
 
-        const recordingPath = join(recordingDir, `${agentName}.jsonl`)
+        const recordingFiles = readdirSync(recordingDir)
+          .filter(
+            (name) => name.startsWith(`${agentName}.marker-`) && name.endsWith(".jsonl"),
+          )
+          .sort()
         assert.ok(
-          existsSync(recordingPath),
+          recordingFiles.length > 0,
           `missing ACP launch recording for ${agentName}`,
         )
-        const recorded = readFileSync(recordingPath, "utf8")
-          .split("\n")
-          .filter(Boolean)
-          .map(
-            (line) =>
-              JSON.parse(line) as {
-                readonly kind?: string
-                readonly frame?: { readonly method?: string }
-              },
-          )
+        const recorded = recordingFiles.flatMap((name) =>
+          readFileSync(join(recordingDir, name), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map(
+              (line) =>
+                JSON.parse(line) as {
+                  readonly direction?: string
+                  readonly frame?: { readonly method?: string }
+                },
+            ),
+        )
         assert.ok(
-          recorded.some((entry) => entry.kind === "launch"),
+          recorded.some((entry) => entry.direction === "launch"),
           `${agentName} recording must capture launch argv and environment`,
         )
         const methods = new Set(

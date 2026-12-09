@@ -79,8 +79,25 @@ export default story(
       abort,
       "rightmost tab to close",
     )
-    const afterRight = await widths()
-    const rightAfter = await page.locator(PROJECT_TAB).last().boundingBox()
+    const settledRight = await waitFor(
+      async () => {
+        const ws = await widths()
+        const box = await page.locator(PROJECT_TAB).last().boundingBox()
+        return { ws, box }
+      },
+      ({ ws, box }) =>
+        ws.length === afterMiddle.length - 1 &&
+        new Set(ws).size === 1 &&
+        (ws[0] ?? 0) >= (afterMiddle[0] ?? 0) &&
+        (!rightBefore ||
+          (box !== null &&
+            Math.abs(rightBefore.x + rightBefore.width - (box.x + box.width)) <=
+              ws.length)),
+      AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
+      "remaining tabs to settle to the strip end after rightmost close",
+    )
+    const afterRight = settledRight.ws
+    const rightAfter = settledRight.box
     assert.equal(new Set(afterRight).size, 1)
     assert.ok(
       (afterRight[0] ?? 0) >= (afterMiddle[0] ?? 0),

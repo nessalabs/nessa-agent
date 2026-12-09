@@ -2,7 +2,14 @@ import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import {
   SIGN_IN_REQUIRED_NOTE,
   assertComposerSaysNothing,
@@ -49,6 +56,8 @@ export default story(
 
     const window = await people.owner.window("chromium")
     try {
+      await advancedMode(window.page, abort)
+      await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
       const picker = dock.locator(chat.modelChip)
       const pickerNote = dock.locator(chat.pickerNote)

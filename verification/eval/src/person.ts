@@ -296,7 +296,13 @@ export function createPeople(options: PeopleOptions): People {
             return fetch(`${gateway.url}${path}`, { ...init, headers })
           },
           client,
-          connect: () => clients.another(name),
+          async connect(connectOptions = {}) {
+            if (!connectOptions.app) return clients.another(name)
+            if (gateway === undefined) throw new NotReachedError(["world.local"])
+            if (name !== owner && !options.peopleWindow)
+              throw new UndeclaredError("people.window")
+            return apps.another(name)
+          },
           async app() {
             if (gateway === undefined) throw new NotReachedError(["world.local"])
             if (name !== owner && !options.peopleWindow)
