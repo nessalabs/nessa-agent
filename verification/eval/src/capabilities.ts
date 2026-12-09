@@ -39,7 +39,7 @@ export type CapabilityEnv = {
   browserExecutable(engine: WindowEngine): Lookup
   webWindow(): string
   postgresUrl(): string | undefined
-  tool(name: "openssl" | "fake-kms"): Lookup
+  tool(name: "openssl" | "psql" | "fake-kms"): Lookup
 }
 
 export type EvalFeature = "sim-clock" | "slow-store" | "flags"
@@ -448,6 +448,8 @@ function deploymentWorld(env: CapabilityEnv): string | undefined {
   if ("error" in kms) return kms.error
   const openssl = env.tool("openssl")
   if ("error" in openssl) return openssl.error
+  const psql = env.tool("psql")
+  if ("error" in psql) return psql.error
   return undefined
 }
 

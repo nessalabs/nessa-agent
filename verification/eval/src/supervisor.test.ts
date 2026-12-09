@@ -522,13 +522,16 @@ describe(
       await waitFor(() => stateOf(pid).startsWith("T"))
       assert.throws(() => paused.pause("replica-a"), /not running unpaused/)
       writeFileSync(go, "1")
+      const exit = paused.exited("replica-a", new AbortController().signal)
       paused.resume("replica-a")
       assert.throws(() => paused.resume("replica-a"), /not paused/)
-      await waitFor(() =>
-        paused
-          .events()
-          .some((event) => event.kind === "exited" && event.name === "replica-a"),
+      assert.deepEqual(await exit, { status: { code: 75, signal: null }, planned: true })
+      assert.deepEqual(
+        await paused.exited("replica-a", new AbortController().signal),
+        { status: { code: 75, signal: null }, planned: true },
+        "a process that already exited answers with that exit",
       )
+      assert.throws(() => paused.resume("replica-a"), /not paused/)
       assert.deepEqual(
         paused
           .events()
@@ -543,11 +546,27 @@ describe(
       const unpaused = newSupervisor()
       await unpaused.start([node("replica-a", lease, { GO: never }, [], [75])])
       writeFileSync(never, "1")
-      await waitFor(() => unpaused.events().some((event) => event.kind === "exited"))
+      assert.deepEqual(await unpaused.exited("replica-a", new AbortController().signal), {
+        status: { code: 75, signal: null },
+        planned: false,
+      })
       const report = await unpaused.stop()
       assert.equal(report.verdict, "fail")
       assert.match(report.problems[0], /^unplanned exit of replica-a \(exit status 75\)/)
       nothingLeft(unpaused)
+    })
+
+    test("waiting for a running process to exit stops with the abort and names the process", async () => {
+      const supervisor = newSupervisor()
+      await supervisor.start([
+        node("gateway", OBEDIENT, { STOP_FILE: join(scratch, "exit-abort") }),
+      ])
+      const abort = new AbortController()
+      const waiting = supervisor.exited("gateway", abort.signal)
+      abort.abort()
+      await assert.rejects(waiting, /stopped waiting for gateway to exit/)
+      assert.deepEqual(await supervisor.stop(), { verdict: "pass", problems: [] })
+      nothingLeft(supervisor)
     })
 
     test("[EVALWORLD-017|test|a-paused-process-is-woken-to-stop] stopping a paused process wakes it, so it stops on its own signal without escalation", async () => {

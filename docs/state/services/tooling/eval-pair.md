@@ -15,6 +15,7 @@ sources:
   - verification/eval/src/store-link.ts
   - verification/eval/src/gateway-health.ts
   - verification/eval/src/supervisor.ts
+  - verification/eval/src/world.ts
 diagramLinks: {}
 model:
   spec: tla/services/tooling/EvalPair.tla
@@ -86,7 +87,7 @@ stateDiagram-v2
 | Starting, a death | the dead replica is down | open | none for it | could not start, and the phase is ending |
 | Checking | up at entry; a later stop takes one down | open until a cut | one leader, or none in the gap after a cut drops the lead | none until the check ends |
 | Checking, a crash | the crashed replica is down and its link is still open | open | none for it | the finished run fails |
-| Checking, paused | the paused replica is up and stopped (SIGSTOP) | unchanged | not leader | none |
+| Checking, paused | the paused replica is up and stopped (SIGSTOP); `pair.replicas` still shows its last line, and the lease row moves on once its term lapses | unchanged | not leader | none |
 | Checking, deposed | the cut, or once-paused and now resumed, replica stops itself | cut, or open after a pause | none for it | not a crash |
 | Ending | stop whatever is still up | unchanged | none as each stops | the check's verdict, or fail when a crash happened |
 | Done | none up | unchanged | none | pass, fail, or could not start |
@@ -97,6 +98,10 @@ spec names 75, and the supervisor counts that exit as planned only after the
 world has cut that replica's link or paused it, and only once the world is
 checking. A paused replica cannot renew its lease, so another replica can take
 the lead while it sleeps; once resumed it finds the lease gone and exits 75.
+The world makes that true rather than hoping for it: `world.faults.resume`
+refuses a paused replica until the deployment's lease row (`deployment.lease`)
+has moved past the epoch it read at the pause, so a pause always ends after a
+takeover, as the model's `Pause` step assumes.
 An exit 75 from a replica whose link is open and that was never paused fails
 the run. Stopping or killing a paused replica sends SIGCONT right after the
 signal, so it takes the signal itself instead of being escalated to SIGKILL. During start the same
@@ -104,7 +109,8 @@ code is "could not start", because the world never reached the check.
 
 The pair does not enter the check when `/health` answers. A standby answers
 ready too. The replicas start one after another, and the last one's ready
-waits until exactly one replica's log says it is leading. Both are already
+waits until the deployment's lease row is held and names the one replica
+whose log says it is leading. Both are already
 running during that wait. That is the checking entry on the chart above.
 
 ## Alternatives

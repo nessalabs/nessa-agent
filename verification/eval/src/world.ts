@@ -1,4 +1,4 @@
-import { REPLICA_PROCESS } from "./pair.ts"
+import { LEASE_RECORD, REPLICA_PROCESS } from "./pair.ts"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { tmpdir } from "node:os"
@@ -389,7 +389,9 @@ export async function startWorld(
     timer: dependencies.timer,
   })
   const people = crowd.people
+  const pausedAtEpoch = new Map<string, number>()
   supervisor.watch((event) => {
+    if (event.kind === "exited") pausedAtEpoch.delete(event.name)
     if (event.kind === "exited" && event.name === gatewayProcess) crowd.gatewayExited()
     if (event.kind === "exited" && event.name.startsWith(REPLICA_PROCESS))
       crowd.replicaExited(event.name.slice(REPLICA_PROCESS.length))
@@ -443,6 +445,12 @@ export async function startWorld(
       )
     return name
   }
+  const leaseEpoch = async (): Promise<number | undefined> => {
+    if (!records.records.includes(LEASE_RECORD)) return undefined
+    const [row] = await records.rows(LEASE_RECORD)
+    const epoch = (row?.value as { epoch?: unknown } | undefined)?.epoch
+    return typeof epoch === "number" ? epoch : undefined
+  }
   const faults: Faults = {
     proxy: proxy?.controls ?? {
       delay: undeclared("fault.proxy"),
@@ -491,8 +499,26 @@ export async function startWorld(
         .names()
         .filter((name) => !windowSpecs.some((spec) => spec.name === name)),
     kill: async (name, signal) => supervisor.kill(owned(name), signal),
-    pause: (name) => supervisor.pause(owned(name)),
-    resume: (name) => supervisor.resume(owned(name)),
+    pause: async (name) => {
+      const target = owned(name)
+      const lease = target.startsWith(REPLICA_PROCESS) ? await leaseEpoch() : undefined
+      supervisor.pause(target)
+      if (lease !== undefined) pausedAtEpoch.set(target, lease)
+    },
+    resume: async (name) => {
+      const target = owned(name)
+      const at = pausedAtEpoch.get(target)
+      if (at !== undefined) {
+        const now = await leaseEpoch()
+        if (now === undefined || now <= at)
+          throw new Error(
+            `${target} may resume only once another replica took the lease past epoch ${at}: a pause counts as losing it`,
+          )
+      }
+      supervisor.resume(target)
+      pausedAtEpoch.delete(target)
+    },
+    exited: (name, abort) => supervisor.exited(owned(name), abort),
     restart: async (name) => supervisor.restart(owned(name)),
   }
   let stopping: Promise<WorldReport> | undefined

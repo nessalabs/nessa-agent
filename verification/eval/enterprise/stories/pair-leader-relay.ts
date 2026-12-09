@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import {
   echo,
   firstClose,
   lastMessage,
+  lease,
   leader,
-  processOf,
   roleOf,
   standingBy,
 } from "../pair-leader.ts"
@@ -25,17 +25,24 @@ export default story(
     await standingBy(world, abort, standby)
     const viaStandby = await people.owner.client({ replica: standby })
     const before = await echo(viaStandby, abort, "through the standby")
-    assert.equal(
-      await roleOf(world, standby),
-      "standby",
-      "the standby relayed the turn instead of serving it itself",
+    assert.deepEqual(
+      await lease(world),
+      { epoch: first.epoch, slot: first.slot, held: true },
+      "the turn was served while the leader kept the lease, so the standby relayed it",
+    )
+    assert.equal(await roleOf(world, standby), "standby")
+    const viaLeader = await people.owner.client({ replica: first.slot })
+    assert.deepEqual(
+      await lastMessage(viaLeader, before),
+      await lastMessage(viaStandby, before),
+      "the leader's own records hold the turn the standby relayed",
     )
 
-    const died = firstClose(viaStandby)
-    await world.faults.kill(processOf(first), "SIGKILL")
+    const died = firstClose(viaStandby, abort)
+    await world.faults.kill(first.process, "SIGKILL")
     assert.notEqual(await died, DRAINING, "a leader that died never says it drains")
     const next = await leader(world, abort, first)
-    await world.faults.restart(processOf(first))
+    await world.faults.restart(first.process)
     await standingBy(world, abort, first.slot)
 
     const viaRestarted = await people.owner.client({ replica: first.slot })
@@ -43,16 +50,11 @@ export default story(
     const old = await lastMessage(viaRestarted, before)
     assert.equal(old?.status, "completed", "the first turn is still there, completed")
 
-    const drained = firstClose(viaRestarted)
-    await world.faults.kill(processOf(next), "SIGTERM")
+    const drained = firstClose(viaRestarted, abort)
+    await world.faults.kill(next.process, "SIGTERM")
     assert.equal(await drained, DRAINING, "a leader that hands over says it drains")
-    await waitFor(
-      () => roleOf(world, first.slot),
-      (role) => role === "leader",
-      abort,
-      "the restarted replica to take the lead from the draining one",
-    )
-    await world.faults.restart(processOf(next))
+    await leader(world, abort, next)
+    await world.faults.restart(next.process)
     await standingBy(world, abort, next.slot)
   },
 )

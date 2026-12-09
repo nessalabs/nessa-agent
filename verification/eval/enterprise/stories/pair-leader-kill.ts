@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { lastMessage, leader, processOf, sentPrompt, standingBy } from "../pair-leader.ts"
+import { holdTurn, lastMessage, leader, sentPrompt, standingBy } from "../pair-leader.ts"
 
 const HOLD_MS = 15_000
 
@@ -14,13 +14,7 @@ export default story(
   async ({ world, people, agents, abort }) => {
     const first = await leader(world, abort)
     const client = await people.owner.client({ replica: first.slot })
-    await agents.codex.queueTurn({
-      steps: [
-        { do: "text", chunks: ["working"] },
-        { do: "pause", ms: HOLD_MS },
-        { do: "end" },
-      ],
-    })
+    await agents.codex.queueTurn(holdTurn(HOLD_MS))
     const { conversationId } = await client.conversation.create({ agent: "codex" })
     await client.conversation.submit(
       client.conversation.prepare(conversationId, "carry this turn on"),
@@ -31,14 +25,9 @@ export default story(
       abort,
       "the turn to run on the leader",
     )
-    await world.faults.kill(processOf(first), "SIGKILL")
+    await world.faults.kill(first.process, "SIGKILL")
     const next = await leader(world, abort, first)
-    assert.ok(
-      (next.epoch ?? 0) > (first.epoch ?? 0),
-      "the next leader leads at a higher epoch",
-    )
-    await world.faults.restart(processOf(first))
-    await standingBy(world, abort, first.slot)
+    assert.ok(next.epoch > first.epoch, "the lease moved to a higher epoch")
     const successor = await people.owner.client({ replica: next.slot })
     const carried = await waitFor(
       () => lastMessage(successor, conversationId),
@@ -48,13 +37,15 @@ export default story(
     )
     assert.equal(carried?.retried, true, "the carried turn is marked retried")
     assert.equal(carried?.userText, "carry this turn on")
-    const resent = (await agents.codex.frames())
-      .flatMap((frame) => sentPrompt(frame.frame))
-      .at(-1)
-    assert.match(
-      resent ?? "",
-      /^\[Nessa restarted before this message reached you[^\n]*\]\n\ncarry this turn on$/,
-      "the next leader's agent was asked the cut-off turn again, told it was resent",
+    const prompts = (await agents.codex.frames()).flatMap((frame) =>
+      sentPrompt(frame.frame),
     )
+    assert.match(
+      prompts.at(-1) ?? "",
+      /^\[Nessa restarted while you were working on this request[^\n]*\]\n\nThe request was:\n\ncarry this turn on$/,
+      `the next leader's agent was asked the running turn again, told it was cut off mid-work; it was asked ${JSON.stringify(prompts)}`,
+    )
+    await world.faults.restart(first.process)
+    await standingBy(world, abort, first.slot)
   },
 )

@@ -264,8 +264,10 @@ const world = await World.start({
   world sent, or with status 0, is planned. A process may also name exit codes
   that are its own planned stop: a replica that loses the deployment lease
   exits 75. That exit is planned once the world is checking and the world has
-  cut that replica's store link. The same exit during start, or while the link
-  is still open, fails the run. Any other exit fails the run,
+  cut that replica's store link or paused it. The same exit during start, or
+  from a replica whose link is open and that was never paused, fails the run.
+  `world.faults.exited(process, abort)` answers a process's last exit, or its
+  next one if it is running, with whether it was planned. Any other exit fails the run,
   including a non-zero exit after SIGTERM. Processes start only through
   `src/process.ts`, and the core reads time only through `src/time.ts`.
 - **Postgres and a pair.** `gateway.postgres()` is one replica whose
@@ -276,13 +278,23 @@ const world = await World.start({
   database, with the fake key service already up, so the owner exists in the
   registry the replica opens. `gateway.pair()` is two replicas on that
   database. The pair is ready, and
-  the check starts, only once exactly one replica is observed leading.
+  the check starts, only once the deployment's lease row is held and names
+  the one replica whose log says it leads. The pair serves two records:
+  `deployment.lease` (`{epoch, slot, held}`, read with `psql` from the
+  deployment's own `deployment_lease` row, the fact the product fences by)
+  and `pair.replicas` (each replica's `process`, the `role` its own log last
+  states, and `serving`, whether its `/health` answers). A person's client on
+  one replica is `person.client({ replica: slot })`; it is not reached in a
+  world of one gateway. `world.faults.pause(process)` stops a process group
+  (SIGSTOP) and `resume` wakes it. A paused replica counts as having lost its
+  lease, so `resume` refuses one until the lease row has moved past the epoch
+  read at the pause.
   Each replica reaches
   Postgres through a store link the world owns (`link-<slot>`).
   `fault.partition` kills that link. The cut replica loses the lease and stops
   itself, and the replica whose link is still open takes the lead. These
   capabilities are present only when the URL is set and the gateway,
-  `nessa-fake-kms` and `openssl` are available. Otherwise the check is not
+  `nessa-fake-kms`, `openssl` and `psql` are available. Otherwise the check is not
   reached.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
   `member`. E4 changed this signature from E0's `person({ admin })`, because

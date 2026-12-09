@@ -13,10 +13,10 @@ import {
   kmsEnvironment,
   kmsLaunch,
   replicaDns,
-  replicaEpoch,
+  leaseQuery,
+  leaseRow,
   replicaRole,
   TERM_ENDED_EXIT,
-  waitForSingleLeader,
   writeWorkloadIdentity,
 } from "./pair.ts"
 import { realTimer } from "./time.ts"
@@ -36,23 +36,41 @@ test("a replica that is stopping is not still the leader, even when the lead lin
     replicaRole("leading the deployment\nanother replica leads the deployment; stopping"),
     "stopping",
   )
-  assert.equal(replicaRole("stopping\nleading the deployment"), "leader")
+  assert.equal(
+    replicaRole(
+      "leading the deployment\nthe deployment lease could not be renewed in time; stopping",
+    ),
+    "stopping",
+  )
+  assert.equal(
+    replicaRole("another replica leads the deployment; stopping\nleading the deployment"),
+    "leader",
+  )
   assert.equal(replicaRole(""), "unknown")
 })
 
-test("a replica's epoch is the one it last said it leads at, in text or JSON logs", () => {
-  assert.equal(replicaEpoch(""), null)
-  assert.equal(replicaEpoch("standing by: relaying sockets to the leader"), null)
+test("only the leader's own stop lines make a replica stopping, not any line that says stopping", () => {
   assert.equal(
-    replicaEpoch(
-      "INFO leading the deployment epoch=3\nstopping\nINFO leading the deployment epoch=5",
+    replicaRole(
+      "INFO leading the deployment epoch=2\nWARN the agent hung; stopping it\nINFO stopping background task",
     ),
-    5,
+    "leader",
   )
+  assert.equal(replicaRole("standing by\n"), "unknown")
+})
+
+test("the deployment lease is read from the deployment's own schema and parsed strictly", () => {
   assert.equal(
-    replicaEpoch('{"fields":{"message":"leading the deployment","epoch":12}}'),
-    12,
+    leaseQuery("eval0a1b-2c"),
+    `SELECT epoch, coalesce(slot, ''), deadline >= clock_timestamp() FROM "d_eval0a1b_2c".deployment_lease`,
   )
+  assert.throws(() => leaseQuery("x".repeat(62)), /does not name its schema/)
+  assert.throws(() => leaseQuery('a"; drop'), /does not name its schema/)
+  assert.equal(leaseRow(""), undefined)
+  assert.deepEqual(leaseRow("3|b|t\n"), { epoch: 3, slot: "b", held: true })
+  assert.deepEqual(leaseRow("0||f"), { epoch: 0, slot: null, held: false })
+  assert.throws(() => leaseRow("3|b"), /lease row reads/)
+  assert.throws(() => leaseRow("x|b|t"), /lease row reads/)
 })
 
 test("the fake KMS is the binary itself, with its stdin held open rather than fed forever", () => {
@@ -213,40 +231,22 @@ test("a pair's HTTP port and store link are different, and both worlds keep the 
   }
 })
 
-test("waitForSingleLeader returns only once exactly one replica leads", async () => {
-  const roles: Array<"leader" | "standby" | "stopping" | "unknown"> = [
-    "unknown",
-    "unknown",
-  ]
-  let done = false
-  const pending = waitForSingleLeader(() => roles, new AbortController().signal).then(
-    () => {
-      done = true
-    },
-  )
-  await realTimer().sleep(60)
-  assert.equal(done, false)
-  roles[0] = "leader"
-  roles[1] = "leader"
-  await realTimer().sleep(60)
-  assert.equal(done, false)
-  roles[1] = "standby"
-  await pending
-  assert.equal(done, true)
-})
-
-test("a pair replica stays unready until exactly one log says it leads", async () => {
+test("a pair replica stays unready until the lease is held by the one replica whose log says it leads", async () => {
   const root = mkdtempSync(join(tmpdir(), "nessa-eval-pair-ready-"))
   const host = {
     PATH: process.env.PATH,
     NESSA_EVAL_POSTGRES_URL: "postgres://postgres:postgres@127.0.0.1:1/postgres",
   }
   const processes = systemProcesses()
+  let leaseOutput = ""
   const prepared = await gateway.pair({ host }).prepare({
     worldId: "w",
     controlDir: join(root, "control"),
     build: "stress",
-    run: (command, args, env) => processes.run(command, args, env, "pair-ready"),
+    run: (command, args, env) =>
+      command === "psql"
+        ? { status: 0, stdout: leaseOutput, stderr: "" }
+        : processes.run(command, args, env, "pair-ready"),
   })
   const replica = prepared.processes.find((spec) => spec.name === "replica-b")
   assert.ok(replica)
@@ -273,9 +273,23 @@ test("a pair replica stays unready until exactly one log says it leads", async (
     writeFileSync(join(root, "replica-b.log"), "leading the deployment\n")
     await realTimer().sleep(80)
     assert.equal(done, false)
-    writeFileSync(join(root, "replica-b.log"), "standing by\n")
+    writeFileSync(
+      join(root, "replica-b.log"),
+      "standing by: relaying sockets to the leader\n",
+    )
+    await realTimer().sleep(80)
+    assert.equal(done, false)
+    leaseOutput = "1|b|t\n"
+    await realTimer().sleep(80)
+    assert.equal(done, false)
+    leaseOutput = "1|a|t\n"
     await pending
     assert.equal(done, true)
+    assert.deepEqual((await prepared.records.rows("deployment.lease"))[0]?.value, {
+      epoch: 1,
+      slot: "a",
+      held: true,
+    })
   } finally {
     abort.abort()
     await new Promise<void>((resolve) => server.close(() => resolve()))

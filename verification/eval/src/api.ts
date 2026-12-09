@@ -349,8 +349,12 @@ export type Faults = {
   readonly flags: FaultFlags
   processes(): readonly string[]
   kill(process: string, signal?: NodeJS.Signals): Promise<ExitStatus>
-  pause(process: string): void
-  resume(process: string): void
+  pause(process: string): Promise<void>
+  resume(process: string): Promise<void>
+  exited(
+    process: string,
+    abort: AbortSignal,
+  ): Promise<{ readonly status: ExitStatus; readonly planned: boolean }>
   restart(process: string): Promise<void>
 }
 

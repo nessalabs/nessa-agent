@@ -4,49 +4,87 @@ import { waitFor } from "../src/index.ts"
 
 export type Replica = {
   readonly slot: string
+  readonly process: string
   readonly role: string
-  readonly epoch: number | null
   readonly serving: boolean
+}
+
+export type Lease = {
+  readonly epoch: number
+  readonly slot: string | null
+  readonly held: boolean
+}
+
+export type Leader = {
+  readonly slot: string
+  readonly process: string
+  readonly epoch: number
+}
+
+type Standing = {
+  readonly lease: Lease | undefined
+  readonly replicas: readonly Replica[]
 }
 
 const replicas = async (world: World) =>
   (await world.records.read<Replica>("pair.replicas")).map((row) => row.value)
 
-export const processOf = (replica: Replica) => `replica-${replica.slot}`
+export const lease = async (world: World) =>
+  (await world.records.read<Lease>("deployment.lease")).at(0)?.value
+
+const standing = async (world: World): Promise<Standing> => ({
+  lease: await lease(world),
+  replicas: await replicas(world),
+})
+
+function leading(now: Standing): Leader | undefined {
+  const held = now.lease
+  if (held === undefined || !held.held || held.slot === null) return undefined
+  const believers = now.replicas.filter((each) => each.role === "leader" && each.serving)
+  const holder = believers.find((each) => each.slot === held.slot)
+  if (believers.length !== 1 || holder === undefined) return undefined
+  return { slot: holder.slot, process: holder.process, epoch: held.epoch }
+}
 
 export async function leader(
   world: World,
   abort: AbortSignal,
-  after?: Replica,
-): Promise<Replica> {
+  after?: Leader,
+): Promise<Leader> {
   const read = await waitFor(
-    () => replicas(world),
+    () => standing(world),
     (now) => {
-      const leading = now.filter((each) => each.role === "leader" && each.serving)
-      if (leading.length !== 1 || leading[0].epoch === null) return false
+      const found = leading(now)
       return (
-        after === undefined ||
-        (leading[0].slot !== after.slot && leading[0].epoch > (after.epoch ?? 0))
+        found !== undefined &&
+        (after === undefined || (found.slot !== after.slot && found.epoch > after.epoch))
       )
     },
     abort,
     after === undefined
-      ? "one replica to lead at a known epoch"
-      : `the other replica to lead above epoch ${after.epoch}`,
+      ? "the lease to be held by the one serving replica that says it leads"
+      : `the other replica to hold the lease above epoch ${after.epoch}`,
   )
-  const found = read.find((each) => each.role === "leader" && each.serving)
+  const found = leading(read)
   assert.ok(found)
   return found
 }
 
 export async function standingBy(world: World, abort: AbortSignal, slot: string) {
   await waitFor(
-    () => replicas(world),
+    () => standing(world),
     (now) =>
-      now.some((each) => each.slot === slot && each.role === "standby" && each.serving),
+      now.lease?.slot !== slot &&
+      now.replicas.some(
+        (each) => each.slot === slot && each.role === "standby" && each.serving,
+      ),
     abort,
-    `replica ${slot} to stand by`,
+    `replica ${slot} to stand by while the other holds the lease`,
   )
+}
+
+export async function roleOf(world: World, slot: string): Promise<string | undefined> {
+  return (await replicas(world)).find((each) => each.slot === slot)?.role
 }
 
 export async function lastMessage(client: PersonClient, conversationId: string) {
@@ -67,25 +105,20 @@ export function sentPrompt(frame: unknown): string[] {
   )
 }
 
-export async function stopped(world: World, abort: AbortSignal, slot: string) {
-  await waitFor(
-    () => replicas(world),
-    (now) =>
-      now.some((each) => each.slot === slot && each.role === "stopping" && !each.serving),
-    abort,
-    `replica ${slot} to say it stops and stop serving`,
-  )
-}
-
 export const holdTurn = (ms: number) => ({
   steps: [{ do: "text", chunks: ["working"] }, { do: "pause", ms }, { do: "end" }],
 })
 
-export function firstClose(client: PersonClient): Promise<number> {
-  return new Promise((resolve) => {
+export function firstClose(client: PersonClient, abort: AbortSignal): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      off()
+      reject(new Error("stopped waiting for the client's connection to close"))
+    }
     const off = client.onConnectionStateChange((state) => {
       if (state.status === "connected") return
       off()
+      abort.removeEventListener("abort", stop)
       const error: unknown = state.error
       resolve(
         typeof error === "object" && error !== null && "code" in error
@@ -93,6 +126,8 @@ export function firstClose(client: PersonClient): Promise<number> {
           : -1,
       )
     })
+    if (abort.aborted) stop()
+    else abort.addEventListener("abort", stop, { once: true })
   })
 }
 
@@ -110,8 +145,4 @@ export async function echo(
     `the turn "${text}" to complete`,
   )
   return conversationId
-}
-
-export async function roleOf(world: World, slot: string): Promise<string | undefined> {
-  return (await replicas(world)).find((each) => each.slot === slot)?.role
 }

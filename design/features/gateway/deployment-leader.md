@@ -30,25 +30,47 @@ Source: [Leader relay](../../../docs/state/services/gateway/leader-relay.md):
 
 - The stories run on the eval world's replica pair (`gateway.pair()`): two
   replicas on one Postgres, each reached by its own person client
-  (`person.client({ replica })`). A replica's role, lease epoch and whether
-  it answers `/health` are read from `pair.replicas`.
-- A leader "dies" by SIGKILL and "freezes" by SIGSTOP (`world.faults.pause`);
-  a frozen leader's later exit 75 is a planned stop.
+  (`person.client({ replica })`). Who holds the lease, and at what epoch, is
+  read from the deployment's own lease row (`deployment.lease`, the
+  `deployment_lease` table the product fences by). What each replica says it
+  is (its leader, standby or stop lines) and whether it answers `/health` are
+  read from `pair.replicas`. A replica leads when the lease row names it, it
+  says it leads, and it answers.
+- A leader "dies" by SIGKILL and "freezes" by SIGSTOP (`world.faults.pause`).
+  A pause stands for a lost lease: the world refuses to resume a paused
+  replica until the lease row has moved past the epoch it held, and its later
+  exit 75, read from the world's own exit record (`world.faults.exited`), is a
+  planned stop.
 - A cut-off turn is a mock Codex turn that pauses for 15 s. The mock keeps a
   queued turn until it is played to its end, so the next leader's agent plays
-  the same turn again; the check is that it was asked again, told the message
-  was resent, and that the turn completes marked retried.
-- A chat is readable on the next leader within 20 s of the takeover.
+  the same turn again; the check is that it was asked again, told it was cut
+  off while it was working (the dead leader had already handed it over), and
+  that the turn completes marked retried.
+- Saves are in flight when a leader dies: each chat streams a mock turn of
+  160 text parts, more than one 64-event commit, and the kill lands while the
+  last one is still running.
+- A chat is readable on the next leader once it holds the lease; the check
+  waits under the area's deadline, with no bound of its own.
+- A late write is owed: the frozen leader was running a turn when it froze.
+  The check does not see the late write being refused; it sees that the
+  records are exactly what the successor wrote after the old leader woke and
+  exited.
+- A standby that relays is told apart from one that serves by the lease: the
+  relayed turn completes while the lease row still names the leader at the
+  same epoch, and the leader's own records hold it.
+- The old `leaderZombie` step also failed when the next leader's log said its
+  MCP servers were off. That is not a leader rule, and no story here carries
+  it.
 
 ## Requirements
 
-- **LEAD-001**: When the leader dies, the other replica leads at a higher epoch, every chat made before is readable on it, and a turn the dead leader was running is sent to the agent again, says it was resent, and completes marked retried.
+- **LEAD-001**: When the leader dies, the other replica takes the lease at a higher epoch, every chat made before, even one cut mid-save, is readable on it, and a turn the dead leader was running is sent to the agent again, says it was cut off mid-work, and completes marked retried.
   Required scenarios: killed-leader-turn-carried-on, kills-mid-save-leave-every-chat-readable
   Tier: pr
-- **LEAD-002**: A leader frozen while another replica takes the lead writes nothing into the records once it wakes, and stops itself; the new leader carries the frozen leader's turn on and keeps serving.
+- **LEAD-002**: A leader frozen while another replica takes the lead writes nothing into the records once it wakes, and stops itself with exit 75 after saying it lost the lease; the new leader carries the frozen leader's turn on and keeps serving.
   Required scenarios: paused-leader-late-writes-dropped
   Tier: pr
-- **LEAD-003**: A standby replica serves a person by relaying to the leader and does not lead itself; when the leader dies, the relayed socket closes without 4010, and when a leader drains on purpose, it closes with 4010 and the other replica takes the lead.
+- **LEAD-003**: A standby replica serves a person by relaying to the leader, which keeps the lease and stores the turn, and does not lead itself; when the leader dies, the relayed socket closes without 4010, and when a leader drains on purpose, it closes with 4010 and the other replica takes the lead.
   Required scenarios: standby-relays-and-drain-says-so
   Tier: pr
 

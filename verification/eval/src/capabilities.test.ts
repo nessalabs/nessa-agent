@@ -222,7 +222,7 @@ describe("capability registry", () => {
     )
   })
 
-  test("[EVALWORLD-018|test|postgres-url-makes-them-present] a Postgres URL, the fake KMS and openssl make the deployment worlds present, and a missing piece names itself", () => {
+  test("[EVALWORLD-018|test|postgres-url-makes-them-present] a Postgres URL, the fake KMS, openssl and psql make the deployment worlds present, and a missing piece names itself", () => {
     const gateway = { gateway: true }
     const why = absences(fakeEnv({}, gateway))
     assert.match(why("world.postgres") ?? "", /no Postgres URL/)
@@ -236,7 +236,11 @@ describe("capability registry", () => {
         {
           ...gateway,
           postgres: "postgres://db/nessa",
-          tools: { "fake-kms": "/kms", openssl: "/usr/bin/openssl" },
+          tools: {
+            "fake-kms": "/kms",
+            openssl: "/usr/bin/openssl",
+            psql: "/usr/bin/psql",
+          },
         },
       ),
     )
@@ -251,6 +255,19 @@ describe("capability registry", () => {
         ),
       )("world.pair") ?? "",
       /openssl is not available/,
+    )
+    assert.match(
+      absences(
+        fakeEnv(
+          {},
+          {
+            ...gateway,
+            postgres: "postgres://db/nessa",
+            tools: { "fake-kms": "/kms", openssl: "/usr/bin/openssl" },
+          },
+        ),
+      )("world.pair") ?? "",
+      /psql is not available/,
     )
   })
 
