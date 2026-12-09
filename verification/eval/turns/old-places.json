@@ -226,20 +226,6 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/ask.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/channel.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/drift.mjs",
     "kind": "step",
     "area": "turns",
@@ -247,42 +233,7 @@
     "replacement": "story in eval/turns"
   },
   {
-    "path": "verification/desktop/scripts/stress-steps/failedControl.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/long.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/mockAgents.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/notice.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
     "path": "verification/desktop/scripts/stress-steps/permission.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/providerConversation.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",
@@ -297,13 +248,6 @@
   },
   {
     "path": "verification/desktop/scripts/stress-steps/switch.mjs",
-    "kind": "step",
-    "area": "turns",
-    "phase": "A1",
-    "replacement": "story in eval/turns"
-  },
-  {
-    "path": "verification/desktop/scripts/stress-steps/unsigned.mjs",
     "kind": "step",
     "area": "turns",
     "phase": "A1",

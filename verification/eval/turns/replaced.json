@@ -475,6 +475,86 @@
           "tier": "pr"
         }
       ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/failedControl.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-003",
+          "scenario": "failed-model-control-settles",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/unsigned.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-005",
+          "scenario": "unsigned-switch-refused",
+          "tier": "pr"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/notice.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-004",
+          "scenario": "notice-opens-and-withdraws",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/ask.mjs",
+      "cases": [
+        {
+          "rule": "REVIEW-006",
+          "scenario": "ask-owner-decided-in-decisions",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/long.mjs",
+      "cases": [
+        {
+          "rule": "TURN-008",
+          "scenario": "long-chat-pages-older-turns",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/mockAgents.mjs",
+      "cases": [
+        {
+          "rule": "AGENTSEL-008",
+          "scenario": "mock-agents-apply-after-restart",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/providerConversation.mjs",
+      "cases": [
+        {
+          "rule": "TURN-001",
+          "scenario": "provider-conversation-lifecycle",
+          "tier": "merge"
+        }
+      ]
+    },
+    {
+      "path": "verification/desktop/scripts/stress-steps/channel.mjs",
+      "cases": [
+        {
+          "rule": "THREAD-008",
+          "scenario": "channel-made-from-sidebar",
+          "tier": "merge"
+        }
+      ]
     }
   ]
 }

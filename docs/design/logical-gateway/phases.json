@@ -341,7 +341,6 @@
         "github",
         "attach",
         "restore",
-        "channel",
         "sharedChat",
         "attachmentGcVsHold",
         "ownerTransferVsCreate",
@@ -375,7 +374,7 @@
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3"],
       "provides": ["IdentityVerifier", "DirectoryFeed"],
-      "stress": ["webLogin", "refused-access", "unsigned", "two-replica"],
+      "stress": ["webLogin", "refused-access", "two-replica"],
       "done": false
     },
     "P2-5": {

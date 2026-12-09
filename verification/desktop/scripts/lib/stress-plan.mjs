@@ -192,15 +192,11 @@ export function describe(steps) {
           ? ` ${step.from}→${step.to}${step.during ? " during a turn" : ""}${step.setup ? " (shard setup)" : ""}`
           : step.kind === "restart"
             ? ` ${step.signal}`
-            : step.kind === "long"
-              ? ` ${step.turns} turns`
-              : step.kind === "providerConversation"
-                ? ` ${step.agent}`
-                : step.answer
-                  ? ` ${step.answer} (${step.mode})`
-                  : step.after
-                    ? ` after ${step.after}`
-                    : ""
+            : step.answer
+              ? ` ${step.answer} (${step.mode})`
+              : step.after
+                ? ` after ${step.after}`
+                : ""
       return `${step.index}. ${step.kind}${extra}`
     })
     .join("\n")
