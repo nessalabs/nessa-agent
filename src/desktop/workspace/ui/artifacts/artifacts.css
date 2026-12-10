@@ -93,7 +93,13 @@
   height: 56px;
   padding-block: 0;
   padding-inline-start: 16px;
-  border-bottom: 1px solid var(--desktop-rim, var(--border));
+  transition: box-shadow 200ms ease;
+}
+
+:is(.artifact-view, .chat-outputs-view)
+  [data-slot="focus-view-main"][data-scrolled]
+  [data-slot="focus-view-toolbar"] {
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
 .artifact-view [data-slot="focus-view-actions"] {
@@ -141,11 +147,8 @@
   flex: 1;
 }
 
-.artifact-toolbar-divider {
-  width: 1px;
-  height: 18px;
-  margin-inline: 6px 2px;
-  background: var(--desktop-rim, var(--border));
+.artifact-toolbar > :last-child {
+  margin-inline-end: 10px;
 }
 
 .artifact-action {
@@ -326,7 +329,7 @@
   width: 300px;
   flex: none;
   flex-direction: column;
-  border-inline-start: 1px solid var(--desktop-rim, var(--border));
+  background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
   animation: artifact-fade-in 150ms ease;
 }
 
@@ -467,14 +470,14 @@
   gap: 6px;
   margin: 8px;
   padding: 10px 10px 8px 12px;
-  border: 1px solid var(--desktop-rim, var(--border));
+  border: 0;
   border-radius: 14px;
-  background: color-mix(in oklab, var(--foreground) 3%, transparent);
-  transition: border-color 150ms ease;
+  background: color-mix(in oklab, var(--foreground) 5.5%, transparent);
+  transition: background-color 150ms ease;
 }
 
 .artifact-comment-composer:focus-within {
-  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
 .artifact-comment-composer textarea {

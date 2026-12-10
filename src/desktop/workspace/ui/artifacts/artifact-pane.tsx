@@ -255,7 +255,6 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
               </span>
               <span className="artifact-toolbar-spacer" />
               {actions}
-              <span className="artifact-toolbar-divider" aria-hidden="true" />
             </div>
           }
         >
@@ -341,6 +340,7 @@ function MarkdownArtifact({
   const scroller = useRef<HTMLDivElement>(null)
   const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
   useArtifactLinks(scroller, mode === "editing")
+  useScrolledEdge(scroller)
   useCommentHighlights(
     scroller,
     comments,
@@ -574,4 +574,19 @@ function spokenAgent(model: ModelRef): string {
   const agent = agentOf(model)
   const name = agentName(agent)
   return name === agent ? (modelName(model).split(" ")[0] ?? name) : name
+}
+
+function useScrolledEdge(surface: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = surface.current
+    const main = root?.closest("[data-slot=focus-view-main]")
+    if (!root || !main) return
+    const mark = () => main.toggleAttribute("data-scrolled", root.scrollTop > 2)
+    mark()
+    root.addEventListener("scroll", mark, { passive: true })
+    return () => {
+      root.removeEventListener("scroll", mark)
+      main.removeAttribute("data-scrolled")
+    }
+  }, [surface])
 }

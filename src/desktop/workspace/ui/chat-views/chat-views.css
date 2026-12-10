@@ -36,10 +36,10 @@
 .chat-outputs-row {
   display: flex;
   width: 100%;
-  height: 34px;
+  min-height: 46px;
   align-items: center;
   gap: 10px;
-  padding: 0 10px;
+  padding: 6px 10px;
   border: 0;
   border-radius: 9px;
   background: none;
@@ -74,6 +74,18 @@
   flex: none;
 }
 
+.chat-outputs-row-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.chat-outputs-row-kind {
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+}
+
 .chat-outputs-row-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -85,12 +97,6 @@
   padding: 8px 10px;
   color: var(--muted-foreground);
   font-size: 13px;
-}
-
-.chat-outputs-tabs {
-  display: flex;
-  min-width: 0;
-  flex: 0 1 auto;
 }
 
 .chat-outputs-view [data-slot="file-browser-file-head"] {
@@ -110,4 +116,8 @@
   display: flex;
   overflow: hidden;
   padding: 0;
+}
+
+.chat-outputs-view [data-slot="focus-view-sidebar"] {
+  border-inline-end-color: transparent;
 }

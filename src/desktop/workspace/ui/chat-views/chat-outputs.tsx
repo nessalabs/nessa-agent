@@ -3,7 +3,12 @@ import { Download } from "lucide-react"
 import { Tooltip } from "@nessa-ui/react/tooltip"
 import { ArtifactDocument } from "../artifacts/artifact-pane"
 import { ArtifactGlyph } from "../artifacts/artifact-glyph"
-import { artifactKind, type ArtifactMode } from "../artifacts/open-artifact"
+import { useArtifactBody } from "../artifacts/artifact-body"
+import {
+  artifactKind,
+  artifactTitle,
+  type ArtifactMode,
+} from "../artifacts/open-artifact"
 import "../artifacts/artifacts.css"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import {
@@ -74,12 +79,25 @@ export function ChatOutputs({
     if (activeId) setModes({ ...modes, [activeId]: next })
   }
   const kind = active ? artifactKind(active) : undefined
+  const scrolls = useRef(new Map<string, number>())
+  const open = (id: string) => {
+    const scroller = document.querySelector(".chat-outputs-view .artifact-markdown")
+    if (activeId && scroller) scrolls.current.set(activeId, scroller.scrollTop)
+    set(openFileTab(shown, id))
+  }
+  useEffect(() => {
+    const top = activeId ? scrolls.current.get(activeId) : undefined
+    if (!top) return
+    let tries = 0
+    const timer = setInterval(() => {
+      const scroller = document.querySelector(".chat-outputs-view .artifact-markdown")
+      if (scroller && scroller.scrollHeight > top) scroller.scrollTop = top
+      if ((scroller && scroller.scrollTop === top) || ++tries > 20) clearInterval(timer)
+    }, 50)
+    return () => clearInterval(timer)
+  }, [activeId])
   const list = (
-    <OutputsList
-      files={keyed}
-      active={activeId}
-      onOpen={(id) => set(openFileTab(shown, id))}
-    />
+    <OutputsList sessionId={sessionId} files={keyed} active={activeId} onOpen={open} />
   )
   return (
     <>
@@ -88,14 +106,14 @@ export function ChatOutputs({
         total={total}
         open={shown.open}
         active={shown.active}
-        onOpen={(id) => set(openFileTab(shown, id))}
+        onOpen={open}
         onClose={(id) => set(closeFileTab(shown, id))}
         onActivate={(id) => set(activateFileTab(shown, id))}
         load={load}
         label="Outputs"
       >
-        {({ tabs: tabStrip, preview }) => {
-          const view = (toolbarEnd: ReactNode, body: ReactNode, leading?: ReactNode) => (
+        {({ preview }) => {
+          const view = (toolbarEnd: ReactNode, body: ReactNode, heading: string) => (
             <FocusView
               open
               onOpenChange={(next) => {
@@ -118,14 +136,10 @@ export function ChatOutputs({
               sideChat={frame.sideChat}
               toolbar={
                 <div className="artifact-toolbar">
-                  {leading}
-                  <div className="chat-outputs-tabs">{tabStrip}</div>
+                  <span className="artifact-toolbar-title">{heading}</span>
                   <span className="artifact-toolbar-spacer" />
                   {toolbarEnd}
                   {active ? <SaveOutput sessionId={sessionId} file={active} /> : null}
-                  {active ? (
-                    <span className="artifact-toolbar-divider" aria-hidden="true" />
-                  ) : null}
                 </div>
               }
             >
@@ -141,10 +155,10 @@ export function ChatOutputs({
                 mode={mode}
                 onModeChange={setMode}
               >
-                {({ actions, body, outlineButton }) => view(actions, body, outlineButton)}
+                {({ actions, body, title: heading }) => view(actions, body, heading)}
               </ArtifactDocument>
             )
-          return view(null, preview)
+          return view(null, preview, active?.name ?? "")
         }}
       </FileBrowser>
       {dialogs}
@@ -153,10 +167,12 @@ export function ChatOutputs({
 }
 
 function OutputsList({
+  sessionId,
   files,
   active,
   onOpen,
 }: {
+  sessionId: string
   files: readonly { file: FilePart; key: string }[]
   active: string | undefined
   onOpen: (id: string) => void
@@ -176,7 +192,14 @@ function OutputsList({
               kind={artifactKind(file) ?? "file"}
               className="chat-outputs-row-icon"
             />
-            <span className="chat-outputs-row-name">{file.name}</span>
+            <span className="chat-outputs-row-text">
+              {artifactKind(file) ? (
+                <ArtifactRowTitle sessionId={sessionId} file={file} />
+              ) : (
+                <span className="chat-outputs-row-name">{file.name}</span>
+              )}
+              <span className="chat-outputs-row-kind">{kindLabel(file)}</span>
+            </span>
           </button>
         </li>
       ))}
@@ -243,4 +266,16 @@ function SaveOutput({ sessionId, file }: { sessionId: string; file: FilePart }) 
 function extension(name: string): string {
   const dot = name.lastIndexOf(".")
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : ""
+}
+
+function ArtifactRowTitle({ sessionId, file }: { sessionId: string; file: FilePart }) {
+  const { text } = useArtifactBody(sessionId, file)
+  return <span className="chat-outputs-row-name">{artifactTitle(file, text)}</span>
+}
+
+function kindLabel(file: FilePart): string {
+  const kind = artifactKind(file)
+  if (kind === "markdown") return "Document"
+  if (kind === "html") return "Page"
+  return extension(file.name).toUpperCase() || "File"
 }
