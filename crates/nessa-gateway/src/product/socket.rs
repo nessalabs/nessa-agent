@@ -1878,6 +1878,12 @@ async fn forward_pairing_waiting(
     state: ProductRouteState,
     session: AuthenticatedSession,
 ) {
+    if !matches!(
+        super::owner_phone::current(&state, &session).await,
+        Ok(None)
+    ) {
+        return;
+    }
     loop {
         let generation = *changes.borrow_and_update();
         let Some((payload, expires)) = super::pairing::waiting(&state, &session).await else {
