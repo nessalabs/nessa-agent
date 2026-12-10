@@ -107,6 +107,60 @@ fn listed(
 }
 
 #[test]
+fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() {
+    use nessa_catalog::application::{CatalogInputs, CatalogReader};
+    use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let document = serde_json::json!({
+        "models": [{
+            "provider": "gemini",
+            "modelId": "gemini-test-1",
+            "displayName": "Gemini Test",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true,
+            "reasoning": null,
+            "fastMode": false,
+            "maxContextWindowTokens": 200000,
+            "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-06",
+            "documentationUrl": "https://example.com/gemini-test"
+        }]
+    });
+    let catalog = nessa_catalog::application::Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs
+            .members(Some(&serde_json::to_vec(&document).unwrap()))
+            .unwrap(),
+        nessa_catalog::domain::OverrideState::None,
+    )
+    .current();
+    let ids = |model: &str| {
+        super::super::agent::offered_modes(AgentId::ANTIGRAVITY, &catalog, model)
+            .into_iter()
+            .map(|choice| choice.id)
+            .collect::<Vec<_>>()
+    };
+    assert!(nessa_sdk::infrastructure::acp::vendors::approval_modes(
+        AgentId::ANTIGRAVITY,
+        "gemini-test-1"
+    )
+    .iter()
+    .any(|choice| choice.id == ApprovalMode::Auto));
+    assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
+    let baseline = catalog
+        .models()
+        .models()
+        .iter()
+        .find(|model| model.provider == "gemini" && model.model_id != "gemini-test-1")
+        .unwrap()
+        .model_id
+        .clone();
+    assert!(ids(&baseline).contains(&ApprovalMode::Auto));
+}
+
+#[test]
 fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();

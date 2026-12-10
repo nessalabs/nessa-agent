@@ -73,6 +73,13 @@ impl PriceBook {
     }
 }
 
+pub fn override_sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OverrideState {
     None,

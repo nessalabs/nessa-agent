@@ -793,7 +793,7 @@ impl CurrentAgentResolver {
         if !hosted && !self.fixed.contains_key(&agent) {
             return Ok(None);
         }
-        let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, &model);
+        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), &model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
@@ -883,7 +883,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         if !hosted && !self.fixed.contains_key(&agent) {
             return Box::pin(async { Ok(None) });
         }
-        let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model);
+        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }

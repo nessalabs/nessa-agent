@@ -1,8 +1,7 @@
 use super::Catalog;
 use super::CatalogMembers;
-use crate::domain::{CatalogSource, OverrideState};
+use crate::domain::{override_sha256, CatalogSource, OverrideState};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
-use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -110,7 +109,7 @@ impl Accepted {
         match &self.bytes {
             None => OverrideState::None,
             Some(bytes) => OverrideState::Applied {
-                sha256: sha256(bytes),
+                sha256: override_sha256(bytes),
             },
         }
     }
@@ -189,15 +188,21 @@ impl CatalogService {
             refused: HashSet::new(),
         };
         let read = ports.file.read();
-        held.seen = Some(identity_of(&read));
-        let evaluated = evaluate(
+        let identity = identity_of(&read);
+        let evaluated = match evaluate(
             &ports,
             &mut held,
             read,
             CatalogChangeCause::GatewayStart,
             None,
             SnapshotId::FIRST,
-        );
+        ) {
+            Ok(evaluated) => {
+                held.seen = Some(identity);
+                evaluated
+            }
+            Err(Unaudited(problem)) => kept(&held, Some(problem)),
+        };
         let catalog = Catalog::start(
             ports.inputs.revision(),
             ports.inputs.source(),
@@ -223,27 +228,36 @@ impl CatalogService {
             }
         }
         let read = self.ports.file.read();
-        held.seen = Some(identity_of(&read));
+        let identity = identity_of(&read);
         let current = super::CatalogReader::current(&self.catalog);
+        let next = current.id().next();
         let evaluated = evaluate(
             &self.ports,
             &mut held,
             read,
             CatalogChangeCause::OverrideFileChanged,
             Some(current.id()),
-            current.id().next(),
-        );
+            next,
+        )
+        .ok()?;
         if evaluated.members.same_as(current.members())
             && &evaluated.state == current.override_state()
         {
+            held.seen = Some(identity);
             return None;
         }
-        Some(self.catalog.publish(
-            self.ports.inputs.revision(),
-            self.ports.inputs.source(),
-            evaluated.members,
-            evaluated.state,
-        ))
+        let published = self
+            .catalog
+            .publish(
+                next,
+                self.ports.inputs.revision(),
+                self.ports.inputs.source(),
+                evaluated.members,
+                evaluated.state,
+            )
+            .ok()?;
+        held.seen = Some(identity);
+        Some(published)
     }
 }
 
@@ -267,12 +281,7 @@ fn identity_of(read: &OverrideRead) -> Option<FileIdentity> {
     }
 }
 
-fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
+struct Unaudited(String);
 
 fn kept(held: &Held, problem: Option<String>) -> Evaluated {
     let state = match problem.or_else(|| held.reported.clone()) {
@@ -292,7 +301,7 @@ fn evaluate(
     cause: CatalogChangeCause,
     before: Option<SnapshotId>,
     after: SnapshotId,
-) -> Evaluated {
+) -> Result<Evaluated, Unaudited> {
     let candidate = match read {
         OverrideRead::Missing => None,
         OverrideRead::Present { bytes, .. } => Some(bytes),
@@ -309,9 +318,9 @@ fn evaluate(
     };
     if candidate == held.accepted.bytes {
         held.reported = None;
-        return kept(held, None);
+        return Ok(kept(held, None));
     }
-    let candidate_sha = candidate.as_deref().map(sha256);
+    let candidate_sha = candidate.as_deref().map(override_sha256);
     let members = match ports.inputs.members(candidate.as_deref()) {
         Ok(members) => members,
         Err(problem) => {
@@ -327,31 +336,27 @@ fn evaluate(
         },
         cause,
         override_sha256: candidate_sha,
-        before_sha256: held.accepted.bytes.as_deref().map(sha256),
+        before_sha256: held.accepted.bytes.as_deref().map(override_sha256),
         snapshot_before: before,
         snapshot_after: Some(after),
         problem: None,
     };
     if ports.audit.record(&record).is_err() {
-        return kept(
-            held,
-            Some("the catalog audit could not be written, so override.json is not applied".into()),
-        );
+        return Err(Unaudited(
+            "the catalog audit could not be written, so override.json is not applied".into(),
+        ));
     }
     if let Err(problem) = ports.accepted.save(candidate.as_deref()) {
-        return kept(
-            held,
-            Some(format!(
-                "accepted-override.json could not be written, so override.json is not applied: {problem}"
-            )),
-        );
+        return Err(Unaudited(format!(
+            "accepted-override.json could not be written, so override.json is not applied: {problem}"
+        )));
     }
     held.accepted = Accepted {
         bytes: candidate,
         members,
     };
     held.reported = None;
-    kept(held, None)
+    Ok(kept(held, None))
 }
 
 fn refuse(
@@ -361,21 +366,24 @@ fn refuse(
     before: Option<SnapshotId>,
     key: String,
     problem: String,
-) -> Evaluated {
+) -> Result<Evaluated, Unaudited> {
     if held.refused.insert(key.clone()) {
         let record = CatalogAuditRecord {
             outcome: CatalogOutcome::Refused,
             cause,
             override_sha256: (!key.starts_with("unreadable:") && !key.is_empty())
                 .then(|| key.clone()),
-            before_sha256: held.accepted.bytes.as_deref().map(sha256),
+            before_sha256: held.accepted.bytes.as_deref().map(override_sha256),
             snapshot_before: before,
             snapshot_after: None,
             problem: Some(problem.clone()),
         };
         if ports.audit.record(&record).is_err() {
             held.refused.remove(&key);
+            return Err(Unaudited(format!(
+                "the catalog audit could not be written, so the refusal is not reported: {problem}"
+            )));
         }
     }
-    kept(held, Some(problem))
+    Ok(kept(held, Some(problem)))
 }

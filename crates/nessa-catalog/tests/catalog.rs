@@ -1,4 +1,4 @@
-use nessa_catalog::application::{CatalogInputs, CatalogMembers, CatalogReader};
+use nessa_catalog::application::{Catalog, CatalogInputs, CatalogMembers, CatalogReader};
 use nessa_catalog::domain::{
     BandAdapter, CatalogSource, CliVersion, OverrideState, Platform, RuntimeRules,
     RuntimeRulesError,
@@ -200,6 +200,41 @@ fn a_rules_file_is_refused_whole_for_any_field_outside_its_shape() {
     }
 }
 
+fn publish_next(
+    catalog: &Catalog,
+    revision: CatalogRevision,
+    source: CatalogSource,
+    members: CatalogMembers,
+    state: OverrideState,
+) -> SnapshotId {
+    let mut expected = catalog.current().id().next();
+    loop {
+        match catalog.publish(expected, revision, source, members.clone(), state.clone()) {
+            Ok(id) => return id,
+            Err(stale) => expected = stale.current,
+        }
+    }
+}
+
+#[test]
+fn a_publish_under_a_stale_id_changes_nothing() {
+    let catalog = baseline().unwrap();
+    let stale = catalog.publish(
+        SnapshotId::FIRST,
+        CatalogRevision::new(2).unwrap(),
+        CatalogSource::Baseline,
+        members(),
+        OverrideState::None,
+    );
+    assert_eq!(
+        stale,
+        Err(nessa_catalog::application::StalePublish {
+            current: SnapshotId::FIRST.next()
+        })
+    );
+    assert_eq!(catalog.current().id(), SnapshotId::FIRST);
+}
+
 #[test]
 fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
     let catalog = baseline().unwrap();
@@ -209,7 +244,8 @@ fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
     let publisher = catalog.clone();
     let revision = CatalogRevision::new(2).unwrap();
     let handle = thread::spawn(move || {
-        done.send(publisher.publish(
+        done.send(publish_next(
+            &publisher,
             revision,
             CatalogSource::Baseline,
             members(),
@@ -236,7 +272,8 @@ fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dr
     let admitted_on = admission.snapshot().id();
     let process_running = admitted_on;
     drop(admission);
-    let id = catalog.publish(
+    let id = publish_next(
+        &catalog,
         CatalogRevision::new(2).unwrap(),
         CatalogSource::Baseline,
         members(),
@@ -249,7 +286,8 @@ fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dr
 async fn every_publish_is_announced_with_its_new_snapshot_id() {
     let catalog = baseline().unwrap();
     let mut changes = catalog.changes();
-    let id = catalog.publish(
+    let id = publish_next(
+        &catalog,
         CatalogRevision::new(1).unwrap(),
         CatalogSource::Baseline,
         members(),
@@ -260,7 +298,7 @@ async fn every_publish_is_announced_with_its_new_snapshot_id() {
 }
 
 #[test]
-fn two_waiting_publishes_keep_new_admissions_out_and_announce_the_highest_id_last() {
+fn two_waiting_publishes_keep_the_waiting_admission_out_and_announce_the_highest_id_last() {
     for _ in 0..20 {
         two_waiting_publishes_round();
     }
@@ -276,7 +314,8 @@ fn two_waiting_publishes_round() {
             let publisher = catalog.clone();
             let done = done.clone();
             thread::spawn(move || {
-                let id = publisher.publish(
+                let id = publish_next(
+                    &publisher,
                     CatalogRevision::new(revision).unwrap(),
                     CatalogSource::Baseline,
                     members(),
@@ -302,10 +341,7 @@ fn two_waiting_publishes_round() {
     ids.sort();
     let last = SnapshotId::FIRST.next().next();
     assert_eq!(ids, vec![SnapshotId::FIRST.next(), last]);
-    assert_eq!(
-        admissions.recv_timeout(Duration::from_secs(5)).unwrap(),
-        last
-    );
+    assert!(admissions.recv_timeout(Duration::from_secs(5)).unwrap() > SnapshotId::FIRST);
     for publisher in publishers {
         publisher.join().unwrap();
     }

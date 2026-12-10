@@ -311,24 +311,26 @@ fn spec_catalog_012_a_failed_audit_write_applies_nothing() {
     let namespace = private_namespace();
     let audit = recorded();
     let service = service(namespace.path(), audit.clone());
+    let before = service.catalog().current().id();
     *audit.failing.lock().unwrap() = true;
     write_override(namespace.path(), &adds("gpt-test-1"));
-    service.refresh();
+    assert_eq!(service.refresh(), None);
+    assert_eq!(service.catalog().current().id(), before);
     assert!(!listed(&service, "gpt-test-1"));
+    assert_eq!(service.catalog().current().override_state(), &OverrideState::None);
     assert!(!namespace
         .path()
         .join("catalog/accepted-override.json")
         .exists());
-    assert!(service
-        .catalog()
-        .current()
-        .override_state()
-        .problem()
-        .unwrap()
-        .contains("audit"));
+    write_override(namespace.path(), &json!({ "models": "nope" }));
+    assert_eq!(service.refresh(), None);
+    assert_eq!(service.catalog().current().id(), before);
     *audit.failing.lock().unwrap() = false;
     write_override(namespace.path(), &adds("gpt-test-1"));
-    service.refresh();
+    *audit.failing.lock().unwrap() = true;
+    assert_eq!(service.refresh(), None);
+    *audit.failing.lock().unwrap() = false;
+    assert!(service.refresh().is_some());
     assert!(listed(&service, "gpt-test-1"));
 }
 
@@ -402,4 +404,23 @@ fn spec_catalog_001_the_price_digest_names_the_bytes_it_was_taken_of() {
         nessa_catalog::domain::PriceDigest::parse_hex(&prices.digest().hex()),
         Some(prices.digest())
     );
+}
+
+#[test]
+fn the_wire_bounds_the_override_problem_as_the_state_does() {
+    let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../protocol/product/v1.json"
+    )))
+    .unwrap();
+    let problem = &schema["$defs"]["AgentCatalogStatus"]["properties"]["overrideProblem"];
+    assert_eq!(
+        problem["x-utf8MaxBytes"].as_u64(),
+        Some(OverrideState::PROBLEM_BYTES as u64)
+    );
+    let long = OverrideState::invalid("é".repeat(OverrideState::PROBLEM_BYTES));
+    assert!(long.problem().unwrap().len() <= OverrideState::PROBLEM_BYTES);
+    assert!(OverrideState::invalid("")
+        .problem()
+        .is_some_and(|text| !text.is_empty()));
 }

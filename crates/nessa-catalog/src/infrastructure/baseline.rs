@@ -2,8 +2,8 @@ use super::parse_runtime_rules;
 use super::runtime_rules_json::{catalog_agent, catalog_provider};
 use crate::application::{Catalog, CatalogInputs, CatalogMembers};
 use crate::domain::{
-    CatalogSource, CliVersion, OverrideState, PriceBook, RuntimeRules, RuntimeRulesError,
-    RuntimeTightening,
+    override_sha256, CatalogSource, CliVersion, OverrideState, PriceBook, RuntimeRules,
+    RuntimeRulesError, RuntimeTightening,
 };
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_model_egress::infrastructure::price_book;
@@ -13,7 +13,6 @@ use nessa_types::agents::runtimes::CatalogRevision;
 use nessa_types::agents::AgentId;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -279,13 +278,6 @@ fn row_key(row: &Value) -> Option<(&str, &str)> {
 
 fn egress_priced(provider: &str) -> bool {
     serde_json::from_value::<EgressProvider>(Value::String(provider.to_owned())).is_ok()
-}
-
-pub fn override_sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 impl CatalogInputs for CompiledBaseline {

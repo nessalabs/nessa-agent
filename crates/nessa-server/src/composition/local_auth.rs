@@ -2474,20 +2474,14 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
                             && (!one_model || &model.model_id == default_model)
                     })
                     .map(|model| {
-                        let added = snapshot.added_by_override(&model.provider, &model.model_id);
-                        let modes = nessa_sdk::infrastructure::acp::vendors::approval_modes(
-                            agent,
-                            &model.model_id,
-                        )
-                        .iter()
-                        .filter(|mode| !added || mode.id == ApprovalMode::Ask);
+                        let modes = super::agent::offered_modes(agent, snapshot, &model.model_id);
                         AgentModelOption {
                             model_id: model.model_id.clone(),
                             display_name: model.display_name.clone(),
                             max_context_window_tokens: u64::from(model.max_context_window_tokens),
                             reasoning: model.reasoning.is_some(),
                             image_input: self.uploads_offer_images && model.image_input.is_some(),
-                            approval_modes: modes.copied().map(wire_mode_choice).collect(),
+                            approval_modes: modes.into_iter().map(wire_mode_choice).collect(),
                             effort_levels: model
                                 .reasoning
                                 .as_ref()

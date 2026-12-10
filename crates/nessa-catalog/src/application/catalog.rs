@@ -89,11 +89,12 @@ impl Catalog {
 
     pub fn publish(
         &self,
+        expected: SnapshotId,
         revision: CatalogRevision,
         source: CatalogSource,
         members: CatalogMembers,
         override_state: OverrideState,
-    ) -> SnapshotId {
+    ) -> Result<SnapshotId, StalePublish> {
         let mut gate = self.shared.gate();
         gate.writers_waiting += 1;
         while gate.readers > 0 {
@@ -104,6 +105,11 @@ impl Catalog {
                 .unwrap_or_else(PoisonError::into_inner);
         }
         let id = self.shared.snapshot().id().next();
+        if id != expected {
+            gate.writers_waiting -= 1;
+            self.shared.turn.notify_all();
+            return Err(StalePublish { current: id });
+        }
         *self
             .shared
             .current
@@ -119,7 +125,7 @@ impl Catalog {
         gate.writers_waiting -= 1;
         self.shared.turn.notify_all();
         drop(gate);
-        id
+        Ok(id)
     }
 }
 
@@ -149,4 +155,9 @@ impl CatalogReader for Catalog {
             snapshot,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StalePublish {
+    pub current: SnapshotId,
 }

@@ -99,7 +99,8 @@ from a snapshot enters the restoration fingerprint.
 
 `<namespace>/catalog/override.json` is written only by a person. What it may
 contain is owned by [contract C6](https://github.com/nessalabs/nessa-agent/issues/2109).
-The merge: an added model must carry a price row and limits, is Ask only, and
+The merge: an added model must carry a price row and limits, is Ask only (the
+listing and the launch both read `composition::agent::offered_modes`), and
 takes images only when it gives image limits; a minimum version is the higher
 of the two; blocked versions are the union. No field grants an approval mode,
 lowers a minimum, removes a model, names a path or maps a model id.

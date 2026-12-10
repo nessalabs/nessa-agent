@@ -542,6 +542,19 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
     agent.descriptor().catalog_provider
 }
 
+pub(super) fn offered_modes(
+    agent: AgentId,
+    catalog: &CatalogSnapshot,
+    model_id: &str,
+) -> Vec<nessa_sdk::application::agent_execution::providers::ApprovalModeChoice> {
+    let added = catalog.added_by_override(catalog_provider(agent), model_id);
+    nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+        .iter()
+        .filter(|choice| !added || choice.id == ApprovalMode::Ask)
+        .copied()
+        .collect()
+}
+
 /// The model this agent runs, as the catalog records it.
 ///
 /// Read here rather than inside the provider because two things need it: the
