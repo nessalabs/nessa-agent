@@ -473,7 +473,13 @@ fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
 fn a_guest_calls_only_the_methods_listed_here() {
     use nessa_protocol::product::generated::ProductMethod;
     let listed = [
+        "artifact.comment",
+        "artifact.comments",
+        "artifact.get",
         "artifact.read",
+        "artifact.reply",
+        "artifact.resolve",
+        "artifact.versions",
         "conversation.answer",
         "conversation.answerQuestion",
         "conversation.decisions",

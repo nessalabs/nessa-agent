@@ -241,6 +241,30 @@ pub enum ConversationErrorCode {
     SandboxResetDenied,
     #[serde(rename = "model_account_missing")]
     ModelAccountMissing,
+    #[serde(rename = "method_unavailable")]
+    MethodUnavailable,
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "stale_version")]
+    StaleVersion,
+    #[serde(rename = "replace_required")]
+    ReplaceRequired,
+    #[serde(rename = "edit_not_found")]
+    EditNotFound,
+    #[serde(rename = "edit_ambiguous")]
+    EditAmbiguous,
+    #[serde(rename = "not_a_document")]
+    NotADocument,
+    #[serde(rename = "version_cap")]
+    VersionCap,
+    #[serde(rename = "quota")]
+    Quota,
+    #[serde(rename = "outputs_full")]
+    OutputsFull,
+    #[serde(rename = "comment_target_gone")]
+    CommentTargetGone,
+    #[serde(rename = "rate_limited")]
+    RateLimited,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -320,6 +344,18 @@ impl ConversationErrorCode {
             Self::OwnerRequired => "owner_required",
             Self::SandboxResetDenied => "sandbox_reset_denied",
             Self::ModelAccountMissing => "model_account_missing",
+            Self::MethodUnavailable => "method_unavailable",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::StaleVersion => "stale_version",
+            Self::ReplaceRequired => "replace_required",
+            Self::EditNotFound => "edit_not_found",
+            Self::EditAmbiguous => "edit_ambiguous",
+            Self::NotADocument => "not_a_document",
+            Self::VersionCap => "version_cap",
+            Self::Quota => "quota",
+            Self::OutputsFull => "outputs_full",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::RateLimited => "rate_limited",
         }
     }
 }

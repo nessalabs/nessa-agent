@@ -1742,17 +1742,18 @@ pub enum ConversationLeaseRefusal {
     EnvironmentInstallFailed,
 }
 
-/// One artifact the conversation recorded: a file its agent published under
-/// a lease, collected, verified by its digest and held when it was recorded.
 /// The record outlives the hold.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationArtifact {
+    pub artifact_id: String,
+    pub version: u32,
+    pub source: ConversationArtifactSource,
+    pub actor: ConversationArtifactActor,
+    pub recorded_at: u64,
     /// The turn that was running when it was recorded, if one was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
-    /// The lease it was published under.
-    pub lease: String,
     /// The name it was published under, for people only.
     pub name: String,
     /// SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits.
@@ -1761,6 +1762,36 @@ pub struct ConversationArtifact {
     pub mime_type: String,
     /// Its length in bytes.
     pub size: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationArtifactSource {
+    pub kind: ConversationArtifactSourceKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lease: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationArtifactSourceKind {
+    Lease,
+    Person,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationArtifactActor {
+    pub kind: ConversationArtifactActorKind,
+    pub person: String,
+    pub surface: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_id: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationArtifactActorKind {
+    Person,
+    Agent,
 }
 
 /// One note left in the conversation, as everyone who reads it sees it: who

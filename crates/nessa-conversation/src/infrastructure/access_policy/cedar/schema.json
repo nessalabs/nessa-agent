@@ -702,6 +702,24 @@
           }
         }
       },
+      "artifact.revise": {
+        "appliesTo": {
+          "principalTypes": ["Person", "Reader", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "artifact.comment": {
+        "appliesTo": {
+          "principalTypes": ["Person", "Reader", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "note.deliver": {
         "appliesTo": {
           "principalTypes": ["GrantHolder", "WebhookReader"],
