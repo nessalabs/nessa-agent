@@ -28,6 +28,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     asks_before_every_command: true,
     terminal_sign_in: named("quokka sign-in"),
     catalog_provider: named("quokka-models"),
+    model_maker: named("Quokka"),
     reports_usage_limits: false,
     offered_at_setup: true,
     launch: LaunchFacts {

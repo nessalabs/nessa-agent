@@ -30,6 +30,7 @@ import {
   selectDraft,
   selectNextModel,
   selectSession,
+  selectSessionModels,
   selectTranscript,
 } from "./selectors"
 
@@ -101,4 +102,8 @@ export function useRememberedValue<T>(sessionId: string, live: T): T {
 export function useNextModel(sessionId: string): ModelRef | undefined {
   const live = useWorkspaceSelector((state) => selectNextModel(state, sessionId))
   return useRememberedValue(sessionId, live)
+}
+
+export function useSessionModels(sessionId: string) {
+  return useWorkspaceSelector((state) => selectSessionModels(state, sessionId))
 }

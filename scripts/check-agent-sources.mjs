@@ -66,7 +66,7 @@ export function forbiddenRuns(list) {
       const run = tokens(value)
       if (counts.get(value) !== 1 || run.length === 0) continue
       if (run.length === 1 && /^v?\d+$/.test(run[0])) continue
-      if (run.length === 1 && MODEL_PROVIDERS.has(run[0])) continue
+      if (MODEL_PROVIDERS.has(run.join(""))) continue
       if (PROVIDER_NAMESPACES.has(run[0])) continue
       runs.push({ agent: descriptor.name, run, value })
     }

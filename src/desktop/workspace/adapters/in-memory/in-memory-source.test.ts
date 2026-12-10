@@ -11,6 +11,8 @@ import {
 import { inMemorySource, type Schedule } from "./in-memory-source"
 import { sampleWorkspace } from "./sample-workspace"
 import { scriptTiming } from "./scripted-replies"
+import { fixtureCatalog } from "./fixture-catalog"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 
 /** A clock and timers the test moves by hand. */
 function manualSchedule() {
@@ -74,10 +76,18 @@ function started() {
   const source = inMemorySource(clock.schedule)
   const updates: WorkspaceUpdate[] = []
   source.subscribe((update) => updates.push(update))
-  return { ...clock, source, updates }
+  const listed = updates.splice(0)
+  return { ...clock, source, updates, listed }
 }
 
 describe("the in-memory source", () => {
+  it("tells each new listener the models it lists before anything else", () => {
+    const { listed } = started()
+    expect(listed).toEqual([
+      { kind: "catalog", gatewayId: LOCAL_GATEWAY_ID, catalog: fixtureCatalog },
+    ])
+  })
+
   it("offers the sample index and every session's conversation", async () => {
     const { source } = started()
     const index = await source.index()
@@ -801,10 +811,11 @@ describe("the in-memory source", () => {
     }
     expect(source.audit().at(-1)?.outcome).toBe("taken")
     expect(heard).toContain("session")
-    // The listener's fault is said, once, with what it threw.
-    expect(logged).toHaveLength(1)
-    expect(logged[0][0]).toBe("A workspace listener failed")
-    expect(String(logged[0][1])).toMatch(/a listener's own fault/)
+    expect(logged).toHaveLength(2)
+    for (const [said, thrown] of logged) {
+      expect(said).toBe("A workspace listener failed")
+      expect(String(thrown)).toMatch(/a listener's own fault/)
+    }
   })
 
   it("begins no session again under an archived id", async () => {

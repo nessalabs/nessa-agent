@@ -103,6 +103,11 @@ test("a model provider's own variables are not agent identity", () => {
   assert.ok(runs.some((run) => run.run.join(" ") === "one token"))
 })
 
+test("a model provider's name is shared however it is spelled", () => {
+  const runs = forbiddenRuns([{ name: "one", values: ["one", "openai", "OpenAI"] }])
+  assert.ok(!runs.some((run) => run.run.join("") === "openai"))
+})
+
 test("every allowance names a stored spelling still in its file", async () => {
   const { readFileSync } = await import("node:fs")
   const { allowed } = await import("./check-agent-sources.mjs")

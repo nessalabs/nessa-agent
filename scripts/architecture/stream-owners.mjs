@@ -99,9 +99,17 @@ export const streamOwners = [
   },
   {
     stream: "the gateway's agent catalogue",
-    owners: { "src/desktop/": null, "src/": "src/panel/adapters/agent-choices.ts" },
-    fakes: [],
-    patterns: [/\bsubscriptions\s*\.\s*agents\s*\(/, /["'`]agents\.subscribe["'`]/],
+    owners: {
+      "src/desktop/": "src/desktop/workspace/adapters/gateway/gateway-source.ts",
+      "src/": "src/panel/adapters/agent-choices.ts",
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\bsubscriptions\s*\.\s*agents\s*\(/,
+      /["'`]agents\.subscribe["'`]/,
+      /\bagents\s*\.\s*list\s*\(/,
+      /["'`]agents\.list["'`]/,
+    ],
   },
   {
     stream: "the gateway's subscriptions API",

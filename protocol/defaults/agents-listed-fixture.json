@@ -1,0 +1,233 @@
+{
+  "agents": [
+    {
+      "agent": "claude",
+      "defaultModel": "claude-opus-5",
+      "models": [
+        {
+          "modelId": "claude-fable-5-1",
+          "displayName": "Claude Fable 5.1",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": false
+        },
+        {
+          "modelId": "claude-opus-5",
+          "displayName": "Claude Opus 5",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "claude-sonnet-5",
+          "displayName": "Claude Sonnet 5",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": false
+        },
+        {
+          "modelId": "claude-haiku-4-5-20251001",
+          "displayName": "Claude Haiku 4.5",
+          "maxContextWindowTokens": 200000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        }
+      ],
+      "launchSource": "default"
+    },
+    {
+      "agent": "codex",
+      "defaultModel": "gpt-6-astra",
+      "models": [
+        {
+          "modelId": "gpt-6-astra",
+          "displayName": "GPT-6 Astra",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-5.6-sol",
+          "displayName": "GPT-5.6 Sol",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-5.6-terra",
+          "displayName": "GPT-5.6 Terra",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-5.6-luna",
+          "displayName": "GPT-5.6 Luna",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        }
+      ],
+      "launchSource": "default"
+    },
+    {
+      "agent": "opencode",
+      "defaultModel": "opencode/minimax-m3",
+      "models": [
+        {
+          "modelId": "opencode/minimax-m3",
+          "displayName": "MiniMax M3",
+          "maxContextWindowTokens": 512000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        },
+        {
+          "modelId": "opencode/nemotron-3-ultra-free",
+          "displayName": "Nemotron 3 Ultra Free",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": false,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        },
+        {
+          "modelId": "opencode/big-pickle",
+          "displayName": "Big Pickle",
+          "maxContextWindowTokens": 200000,
+          "reasoning": true,
+          "imageInput": false,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        },
+        {
+          "modelId": "opencode/mimo-v2.5-free",
+          "displayName": "MiMo V2.5 Free",
+          "maxContextWindowTokens": 200000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        }
+      ],
+      "launchSource": "default"
+    },
+    {
+      "agent": "kiro",
+      "defaultModel": "kiro_default",
+      "models": [
+        {
+          "modelId": "kiro_default",
+          "displayName": "Kiro Default",
+          "maxContextWindowTokens": 200000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        },
+        {
+          "modelId": "kiro_planner",
+          "displayName": "Kiro Planner",
+          "maxContextWindowTokens": 200000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        },
+        {
+          "modelId": "kiro_guide",
+          "displayName": "Kiro Guide",
+          "maxContextWindowTokens": 200000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": [],
+          "fastMode": false
+        }
+      ],
+      "launchSource": "default"
+    },
+    {
+      "agent": "antigravity",
+      "defaultModel": "gemini-4-neon",
+      "models": [
+        {
+          "modelId": "gemini-4-neon",
+          "displayName": "Gemini 4 Neon",
+          "maxContextWindowTokens": 1048576,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh"],
+          "fastMode": false
+        },
+        {
+          "modelId": "gemini-4-carbon",
+          "displayName": "Gemini 4 Carbon",
+          "maxContextWindowTokens": 1048576,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high"],
+          "fastMode": false
+        },
+        {
+          "modelId": "gemini-4-hydrogen",
+          "displayName": "Gemini 4 Hydrogen",
+          "maxContextWindowTokens": 1048576,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh"],
+          "fastMode": false
+        }
+      ],
+      "launchSource": "default"
+    }
+  ],
+  "defaultAgent": "claude",
+  "nativeHooks": {
+    "claude": "off",
+    "codex": "off"
+  },
+  "launchSources": [],
+  "runtimes": [],
+  "catalog": {
+    "revision": 1,
+    "source": "baseline",
+    "overrideState": "none"
+  },
+  "snapshotId": 1,
+  "gatewayEpoch": "00000000000000000000000000000000"
+}

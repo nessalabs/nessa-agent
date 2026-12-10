@@ -12,6 +12,7 @@ import {
   type SessionStatus,
   type SessionSummary,
 } from "./workspace-index"
+import type { ComposerModel } from "../../model/composer-options"
 
 /**
  * What each state is called wherever it is named — the list's groups, a
@@ -97,10 +98,14 @@ export function groupByStatus(
 }
 
 /** Whether a session answers the list's search, by title, preview, model or agent. */
-export function matchesSearch(session: SessionSummary, query: string): boolean {
+export function matchesSearch(
+  session: SessionSummary,
+  query: string,
+  models: readonly ComposerModel[],
+): boolean {
   const wanted = query.trim().toLowerCase()
   if (!wanted) return true
-  return `${session.title} ${session.preview} ${modelName(session.model)} ${agentName(agentOf(session.model))}`
+  return `${session.title} ${session.preview} ${modelName(session.model, models)} ${agentName(agentOf(session.model))}`
     .toLowerCase()
     .includes(wanted)
 }

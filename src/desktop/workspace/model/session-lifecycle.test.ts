@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { listedModels } from "../../../test/listed-models"
 import { agentOf, modelName } from "./workspace-index"
 import { keepShownDrafts, startSession, type Draft } from "./session-lifecycle"
 
@@ -40,10 +41,10 @@ describe("a session's model", () => {
     expect(agentOf({ provider: "elsewhere", modelId: "x" })).toBe("claude")
   })
 
-  it("names the model from the catalogue, or by its id when the catalogue lacks it", () => {
-    expect(modelName(opus)).toBe("Claude Opus 5")
-    expect(modelName({ provider: "anthropic", modelId: "claude-unknown" })).toBe(
-      "claude-unknown",
-    )
+  it("names the model from the gateway listing, or by its id when the listing lacks it", () => {
+    expect(modelName(opus, listedModels())).toBe("Claude Opus 5")
+    expect(
+      modelName({ provider: "anthropic", modelId: "claude-unknown" }, listedModels()),
+    ).toBe("claude-unknown")
   })
 })

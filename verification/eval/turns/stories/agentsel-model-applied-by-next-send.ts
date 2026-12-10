@@ -1,8 +1,7 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, openChat, pickModel } from "../pages/chat.ts"
+import { listedModels, otherModel } from "../pages/listed-models.ts"
 import {
   STEP_MS,
   replyText,
@@ -10,16 +9,6 @@ import {
   sendFromDock,
   waitForTurn,
 } from "../turns.ts"
-
-type CatalogModel = {
-  readonly modelId: string
-  readonly provider: string
-  readonly displayName: string
-}
-
-const catalog = JSON.parse(
-  readFileSync(resolve(import.meta.dirname, "../../../../catalog/models.json"), "utf8"),
-) as { readonly models: readonly CatalogModel[] }
 
 export default story(
   {
@@ -41,12 +30,13 @@ export default story(
     )
 
     const before = await client.conversation.read(conversationId)
-    const current = catalog.models.find((m) => m.modelId === before.runtime?.model)
-    assert.ok(current, `catalog must list ${before.runtime?.model}`)
-    const target = catalog.models.find(
-      (m) => m.provider === current.provider && m.modelId !== current.modelId,
+    const listed = await listedModels(client)
+    const current = listed.find(
+      (m) => m.agent === "codex" && m.modelId === before.runtime?.model,
     )
-    assert.ok(target, `catalog must list a second model for ${current.provider}`)
+    assert.ok(current, `the gateway must list ${before.runtime?.model}`)
+    const target = otherModel(listed, current)
+    assert.ok(target, `the gateway must list a second model for ${current.agent}`)
 
     const window = await people.owner.window("chromium")
     try {

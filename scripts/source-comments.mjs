@@ -656,7 +656,7 @@ function rustModuleChain(normalized) {
   const parts = normalized.slice(root.length + 1).split("/")
   const file = parts.pop()
   const stem = file.slice(0, -3)
-  const dirs = stem === "mod" ? parts.slice(0, -1) : parts
+  const dirs = parts
   const names =
     stem === "mod" || stem === "lib" || stem === "main" ? [...dirs] : [...dirs, stem]
   return names.map((name, index) => {

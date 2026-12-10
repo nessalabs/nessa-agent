@@ -9,6 +9,7 @@ import { tooltip } from "../../../ui/tooltip"
 import { useNow } from "../../../../clock"
 import { labelOf } from "../../../adapters/key-bindings"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { useSessionModels } from "../../adapters/store/remembered-session"
 import {
   selectAnswer,
   selectChannel,
@@ -87,6 +88,7 @@ export const SessionPeek = memo(function SessionPeek({
     summary ? selectChannel(state, summary.channelId)?.name : undefined,
   )
   const now = useNow(30_000)
+  const models = useSessionModels(sessionId)
   const waiting = settling !== undefined || live?.status === "needs-you"
   const approval =
     settling?.approval ?? (waiting ? (transcript?.approvals[0] ?? null) : null)
@@ -125,7 +127,7 @@ export const SessionPeek = memo(function SessionPeek({
           <div className="agents-peek-titles">
             <h2>{summary.title}</h2>
             <p className="agents-truncate">
-              {agent} · {modelName(summary.model)}
+              {agent} · {modelName(summary.model, models)}
               {channel ? ` · #${channel}` : ""}
             </p>
           </div>

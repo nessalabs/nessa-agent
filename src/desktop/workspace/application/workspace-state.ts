@@ -1,5 +1,6 @@
 import type { PlaceSwitch } from "../model/project-place"
-import { agentForProvider } from "../../model/composer-options"
+import { agentForProvider, type ComposerModel } from "../../model/composer-options"
+import { catalogModels, type ModelCatalog } from "../../model/model-catalog"
 import {
   DEFAULT_CHANNEL_ID,
   parseQualifiedId,
@@ -173,6 +174,8 @@ export interface WorkspaceState {
   readonly drafts: Readonly<Record<string, Draft>>
   /** The person's terminals, by id, as the gateway last listed them (`model/terminal.ts`). */
   readonly terminals: Readonly<Record<string, TerminalEntry>>
+  readonly catalogs: Readonly<Record<string, ModelCatalog>>
+  readonly describedRevision: number
   /**
    * The conversations as the source last gave them, by session: every one a
    * pane shows, and a few others (`model/retention.ts`).
@@ -535,6 +538,8 @@ export const initialWorkspace: WorkspaceState = {
   guests: {},
   drafts: {},
   terminals: {},
+  catalogs: {},
+  describedRevision: 0,
   transcripts: {},
   heldSession: null,
   conversationRevisions: {},
@@ -617,6 +622,26 @@ export function channelOf(state: WorkspaceState, channelId: string): Channel | u
   return state.channels.find((channel) => channel.id === channelId)
 }
 
+export function gatewayModels(
+  state: WorkspaceState,
+  gatewayId: string,
+): readonly ComposerModel[] {
+  return catalogModels(entry(state.catalogs, gatewayId))
+}
+
+export function modelsWhere(state: WorkspaceState, id: string): readonly ComposerModel[] {
+  return gatewayModels(state, parseQualifiedId(id).gatewayId)
+}
+
+export function sessionModels(
+  state: WorkspaceState,
+  sessionId: string,
+): readonly ComposerModel[] {
+  const channelId =
+    entry(state.drafts, sessionId)?.channelId ?? sessionOf(state, sessionId)?.channelId
+  return modelsWhere(state, channelId ?? sessionId)
+}
+
 /**
  * The model a new session in `channelId` starts on when nobody picked one:
  * the channel's own default, which for a gateway's default channel is the
@@ -630,7 +655,8 @@ export function channelStartsOn(
   channelId: string,
 ): ModelRef | undefined {
   const channel = channelOf(state, channelId)
-  if (!channel?.agents) return channel?.defaults?.model ?? defaultModel()
+  if (!channel?.agents)
+    return channel?.defaults?.model ?? defaultModel(modelsWhere(state, channelId))
   const model = channel.defaults?.model
   return model && channelRuns(state, channelId, model) ? model : undefined
 }
@@ -666,7 +692,7 @@ export function gatewayStartsOn(
   const home = qualifyEntityId(gatewayId, DEFAULT_CHANNEL_ID)
   if (held.some((channel) => channel.id === home)) return channelStartsOn(state, home)
   return held.length > 0 && !held.some((channel) => channel.agents)
-    ? defaultModel()
+    ? defaultModel(gatewayModels(state, gatewayId))
     : undefined
 }
 

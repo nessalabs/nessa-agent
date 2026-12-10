@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { focusedPane } from "../../../split-panes/model/pane-layout"
 import { sessionListLimits, sidebarLimits } from "../../model/window-fit"
-import { roomyGrid, shownBy, shownIn, testIndex } from "../../testing"
+import { roomyGrid, shownBy, shownIn, testIndex, listedWorkspace } from "../../testing"
 import {
   drawnColumns,
-  initialWorkspace,
   overviewShows,
   sameContent,
   type WorkspaceState,
@@ -30,7 +29,7 @@ import { closePane, openBeside } from "./panes"
 import { indexLoaded, sessionRemoved } from "./updates"
 
 const loaded = () =>
-  indexLoaded(initialWorkspace, {
+  indexLoaded(listedWorkspace, {
     index: testIndex(),
     draftId: "unused",
     read: "r",
@@ -440,6 +439,6 @@ describe("closing what is in front (⌘W)", () => {
   })
 
   it("does nothing before the index arrives", () => {
-    expect(closeInFront(initialWorkspace, { draftId: "fresh" })).toBe(initialWorkspace)
+    expect(closeInFront(listedWorkspace, { draftId: "fresh" })).toBe(listedWorkspace)
   })
 })

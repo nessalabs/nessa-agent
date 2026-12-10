@@ -2,13 +2,14 @@ import {
   channelOf,
   draftOf,
   entry,
+  sessionModels,
   sessionOf,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { knownToSource } from "../../model/revision"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { channelOnGateway } from "../../model/project-join"
-import { agentForProvider, composerModels } from "../../../model/composer-options"
+import { agentForProvider } from "../../../model/composer-options"
 import {
   profileToBind,
   shownProfile,
@@ -87,15 +88,15 @@ export function profileStartNow(
   if (!teamChat(state, sessionId)) return undefined
   const profile = profileForNextTurn(state, sessionId)
   if (!profile) return undefined
-  const listed = composerModels.find(
+  const models = sessionModels(state, sessionId)
+  const listed = models.find(
     (model) =>
       model.modelId === profile.model &&
       agentForProvider(model.provider) === profile.agent,
   )
   const provider =
     listed?.provider ??
-    composerModels.find((model) => agentForProvider(model.provider) === profile.agent)
-      ?.provider
+    models.find((model) => agentForProvider(model.provider) === profile.agent)?.provider
   return provider === undefined
     ? undefined
     : { model: { provider, modelId: profile.model }, access: profile.access }

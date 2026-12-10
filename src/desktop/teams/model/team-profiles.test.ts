@@ -9,6 +9,7 @@ import {
   type ProfilesState,
   type TeamProfile,
 } from "./team-profiles"
+import { listedModels } from "../../../test/listed-models"
 
 const kept: TeamProfile = {
   id: "pf_one",
@@ -24,26 +25,32 @@ const run = (...events: ProfilesEvent[]): ProfilesState =>
 
 describe("team profiles section", () => {
   it("starts a new profile on Claude with one of its models", () => {
-    const draft = newDraft()
+    const draft = newDraft(listedModels())
     expect(draft.agent).toBe("claude")
-    expect(modelsFor("claude").map((model) => model.modelId)).toContain(draft.model)
+    expect(modelsFor("claude", listedModels()).map((model) => model.modelId)).toContain(
+      draft.model,
+    )
   })
 
   it("picks one of the new agent's models when the agent changes", () => {
-    const draft = withAgent(newDraft(), "codex")
-    expect(modelsFor("codex").map((model) => model.modelId)).toContain(draft.model)
-    expect(withAgent(draft, "codex")).toBe(draft)
+    const draft = withAgent(newDraft(listedModels()), "codex", listedModels())
+    expect(modelsFor("codex", listedModels()).map((model) => model.modelId)).toContain(
+      draft.model,
+    )
+    expect(withAgent(draft, "codex", listedModels())).toBe(draft)
   })
 
   it("does not save a draft with no name", () => {
-    expect(run({ type: "add" }, { type: "save" }).kind).toBe("editing")
+    expect(run({ type: "add", models: listedModels() }, { type: "save" }).kind).toBe(
+      "editing",
+    )
   })
 
   it("sends the trimmed draft once and settles only for its own send", () => {
-    const editing = run({ type: "add" })
+    const editing = run({ type: "add", models: listedModels() })
     if (editing.kind !== "editing") throw new Error("not editing")
     const sending = run(
-      { type: "add" },
+      { type: "add", models: listedModels() },
       { type: "draft", draft: { ...editing.draft, name: "  Reviewer " } },
       { type: "save" },
     )
@@ -75,7 +82,9 @@ describe("team profiles section", () => {
 
   it("says why a remove was refused and takes no second change while one is on its way", () => {
     const sending = run({ type: "remove", id: "pf_one" })
-    expect(profilesReducer(sending, { type: "add" })).toBe(sending)
+    expect(profilesReducer(sending, { type: "add", models: listedModels() })).toBe(
+      sending,
+    )
     expect(profilesReducer(sending, { type: "remove", id: "pf_two" })).toBe(sending)
     expect(
       profilesReducer(sending, {

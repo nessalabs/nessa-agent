@@ -1,5 +1,6 @@
 import { parseBrowserInput, searchUrl, siteOf } from "../../browser/browser-address"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
+import type { ComposerModel } from "../../model/composer-options"
 import { chatsGroups } from "./project-chats"
 
 export { searchUrl, siteOf }
@@ -13,13 +14,29 @@ export const newTabChatLimit = 6
 
 export function newTabRows(
   sessions: readonly SessionSummary[],
-  { project, lead, query }: { project: string; lead: string | undefined; query: string },
+  {
+    project,
+    lead,
+    query,
+    models,
+  }: {
+    project: string
+    lead: string | undefined
+    query: string
+    models: readonly ComposerModel[]
+  },
 ): NewTabRow[] {
   const parsed = parseBrowserInput(query)
   if (parsed.kind === "empty") return []
   if (parsed.kind === "site") return [{ kind: "site", url: parsed.url }]
   const text = query.trim()
-  const chats = chatsGroups(sessions, { project, lead, query: text, sort: "activity" })
+  const chats = chatsGroups(sessions, {
+    project,
+    lead,
+    query: text,
+    sort: "activity",
+    models,
+  })
     .flatMap((group) => group.sessions)
     .slice(0, newTabChatLimit)
     .map((session): NewTabRow => ({ kind: "chat", sessionId: session.id }))

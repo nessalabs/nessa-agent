@@ -8,9 +8,8 @@ import {
 } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import { appWidget } from "../../../widgets/app/model/app-ref"
-import { composerModels } from "../../../model/composer-options"
+import { fixtureListing } from "../in-memory/fixture-catalog"
 import { messageText, shownWhole, type TurnMessage } from "../../model/transcript"
-import { defaultModel } from "../../model/workspace-index"
 import {
   approvalId,
   askFrom,
@@ -1552,9 +1551,8 @@ describe("a list row as a summary", () => {
 })
 
 describe("the model a session runs on", () => {
-  it("is the catalogue's entry for what the gateway runs, or none it does not list", () => {
-    // A model the catalogue lists, whichever it is: the catalogue is the SDK's.
-    const listed = composerModels[composerModels.length - 1]
+  it("is the gateway listing's entry for what the gateway runs, or none it does not list", () => {
+    const listed = { provider: "openai", modelId: "gpt-6-astra" }
     const runs = (model: string) =>
       view("c", {
         model,
@@ -1568,26 +1566,34 @@ describe("the model a session runs on", () => {
           reasoning: true,
         },
       })
-    expect(runningModel(runs(listed.modelId))).toEqual({
+    expect(runningModel(runs(listed.modelId), undefined)).toBeUndefined()
+    expect(runningModel(runs(listed.modelId), fixtureListing)).toEqual({
       provider: listed.provider,
       modelId: listed.modelId,
     })
-    expect(runningModel(runs("a-model-no-catalogue-lists"))).toBeUndefined()
-    expect(runningModel(view("c", { runtime: undefined }))).toBeUndefined()
     expect(
-      runningModel(view("c", { model: listed.modelId, runtime: undefined })),
+      runningModel(runs("a-model-no-catalogue-lists"), fixtureListing),
+    ).toBeUndefined()
+    expect(
+      runningModel(view("c", { runtime: undefined }), fixtureListing),
+    ).toBeUndefined()
+    expect(
+      runningModel(
+        view("c", { model: listed.modelId, runtime: undefined }),
+        fixtureListing,
+      ),
     ).toEqual({
       provider: listed.provider,
       modelId: listed.modelId,
     })
   })
 
-  it("is said as the known one, else the gateway's default, else the composer's", () => {
+  it("is said as the known one, else the gateway's default, else none", () => {
     const known = { provider: "openai", modelId: "gpt-5" }
     const gatewayDefault = { provider: "openai", modelId: "gpt-5.6-terra" }
     expect(modelFor(known, gatewayDefault)).toBe(known)
     expect(modelFor(undefined, gatewayDefault)).toBe(gatewayDefault)
-    expect(modelFor(undefined, undefined)).toEqual(defaultModel())
+    expect(modelFor(undefined, undefined)).toEqual({ provider: "", modelId: "" })
   })
 })
 
@@ -1923,7 +1929,7 @@ it("retains an unknown Codex runtime agent independently of catalogue fallback",
   const source = view("auth")
   source.runtime = { ...source.runtime!, agent: "codex", model: "unknown-codex-model" }
   source.messages = [turn({ status: "failed", authenticationRequired: true })]
-  expect(runningModel(source)).toBeUndefined()
+  expect(runningModel(source, fixtureListing)).toBeUndefined()
   expect(transcriptFrom(source, 1, at, GATEWAY_NOW_MS).agent).toBe("codex")
 })
 
