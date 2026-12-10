@@ -49,8 +49,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.9.1(jiti@2.7.0))
       '@nessalabs/lightbox':
-        specifier: github:nessalabs/lightbox#870e41f
-        version: https://codeload.github.com/nessalabs/lightbox/tar.gz/870e41f56062c597776a3ec592c915fac1324624(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))
+        specifier: github:nessalabs/lightbox#20e3130
+        version: https://codeload.github.com/nessalabs/lightbox/tar.gz/20e3130ca1ca548bbce4f2b54c4c0562aedec8d3(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
@@ -959,8 +959,8 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@nessalabs/lightbox@https://codeload.github.com/nessalabs/lightbox/tar.gz/870e41f56062c597776a3ec592c915fac1324624':
-    resolution: {gitHosted: true, integrity: sha512-wbdzejXhibXcPDJsEe9v6WtzCEjp4760j4mH15NDtICu6edeFO7yPA9wE+JG2iBJZ9HPshfrKNCja6VWXNQEew==, tarball: https://codeload.github.com/nessalabs/lightbox/tar.gz/870e41f56062c597776a3ec592c915fac1324624}
+  '@nessalabs/lightbox@https://codeload.github.com/nessalabs/lightbox/tar.gz/20e3130ca1ca548bbce4f2b54c4c0562aedec8d3':
+    resolution: {gitHosted: true, integrity: sha512-Xc4a0RQICQiJNJSQiwfAOu3JkFrJ6xqCMxFR9bH1wzSJ5bYjn/vzbcYk4qnsJF3T5OMNfITRxjf0usHsSp/SlA==, tarball: https://codeload.github.com/nessalabs/lightbox/tar.gz/20e3130ca1ca548bbce4f2b54c4c0562aedec8d3}
     version: 0.1.0
     hasBin: true
     peerDependencies:
@@ -3143,7 +3143,7 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
-  '@nessalabs/lightbox@https://codeload.github.com/nessalabs/lightbox/tar.gz/870e41f56062c597776a3ec592c915fac1324624(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))':
+  '@nessalabs/lightbox@https://codeload.github.com/nessalabs/lightbox/tar.gz/20e3130ca1ca548bbce4f2b54c4c0562aedec8d3(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))':
     dependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
