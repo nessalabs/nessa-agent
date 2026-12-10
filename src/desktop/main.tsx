@@ -261,9 +261,6 @@ function startWindow(
     })
     window.addEventListener("focus", showWaitingReviews)
   }
-  // The system's pickers for a new channel's paths, in the app on macOS and
-  // Windows. Linux has no picker of its own yet, and a browser none at all, so
-  // there a channel's folder is made for it and it takes no resources.
   const runtimeHost: AgentRuntimesHost =
     backend === "host"
       ? { kind: "local", name: host.kind === "macos" ? "this Mac" : "this computer" }
@@ -272,6 +269,9 @@ function startWindow(
     backend === "host" && (host.kind === "macos" || host.kind === "other")
       ? chooseAgentProgram
       : undefined
+  // The system's pickers for a new channel's paths, in the app on macOS and
+  // Windows. Linux has no picker of its own yet, and a browser none at all, so
+  // there a channel's folder is made for it and it takes no resources.
   const channelPaths: PathPicker | undefined =
     backend === "host" && (host.kind === "macos" || host.kind === "other")
       ? {
