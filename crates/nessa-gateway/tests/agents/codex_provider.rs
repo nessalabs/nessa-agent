@@ -177,3 +177,22 @@ fn spec_hostrt_013_a_provider_with_a_credential_command_needs_no_key() {
     let inline = "model_provider = \"corp\"\nmodel_providers = { corp = { env_key = \"K\" } }\n";
     assert_eq!(from_config(inline), custom(Some("K")));
 }
+
+#[test]
+fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let process = environment(&[("CODEX_HOME", root.path().to_str().unwrap())]);
+    assert!(!crate::agents::infrastructure::third_party(
+        AgentId::CODEX,
+        &process
+    ));
+    std::fs::write(
+        root.path().join("config.toml"),
+        "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"K\"\n",
+    )
+    .unwrap();
+    assert!(crate::agents::infrastructure::third_party(
+        AgentId::CODEX,
+        &process
+    ));
+}

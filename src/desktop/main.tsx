@@ -18,6 +18,7 @@ import {
   refreshedAgentReadiness,
 } from "../onboarding/adapters/agents"
 import type { NessaClient } from "@nessa/client"
+import type { SignInAgent } from "../provider-authentication/model/recovery"
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -289,10 +290,9 @@ function startWindow(
   }
   const dependencies = createDesktopDependencies({
     vault: hasNativeHost() ? nativeVault : undefined,
-    signInToProvider,
+    terminalSignIn: { open: signInToProvider, available: providerLoginAvailable },
     paths: channelPaths,
     openInBrowser: openInBrowser(hasNativeHost()),
-    providerLoginAvailable,
     // The window's navigation policy hands an http(s) address to the person's
     // browser and keeps the window where it is (src-tauri/src/links.rs).
     gateway,
@@ -330,8 +330,11 @@ function startWindow(
             dependencies.readinessClient,
           ),
           apiKeys: nativeAgentApiKeys,
-          signIn: signInToProvider,
-          loginAvailable: providerLoginAvailable,
+          signIn: (agent: SignInAgent) =>
+            dependencies.signInToProvider?.(agent) ??
+            Promise.reject(new Error("Provider sign-in is unavailable on this host.")),
+          loginAvailable: (agent: SignInAgent) =>
+            dependencies.providerLoginAvailable?.(agent) ?? Promise.resolve(false),
         }
       : undefined
   const store = makeDesktopStore(dependencies)

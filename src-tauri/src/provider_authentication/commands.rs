@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use tauri::{State, WebviewWindow};
 
-use super::{LoginFailure, Provider, ProviderLogin};
+use super::{checked, CheckedSignIn, LoginFailure, Provider, ProviderLogin, SignInCommand};
 use crate::{composition::HostDependencies, desktop_window, panel};
 
-async fn launch(login: Arc<dyn ProviderLogin>, provider: Provider) -> Result<(), LoginFailure> {
-    tauri::async_runtime::spawn_blocking(move || login.open(provider))
+async fn launch(login: Arc<dyn ProviderLogin>, sign_in: CheckedSignIn) -> Result<(), LoginFailure> {
+    tauri::async_runtime::spawn_blocking(move || login.open(&sign_in))
         .await
         .map_err(|_| LoginFailure::LaunchFailed)?
 }
@@ -17,9 +17,11 @@ pub async fn sign_in_to_provider(
     window: WebviewWindow,
     deps: State<'_, HostDependencies>,
     provider: Provider,
+    command: SignInCommand,
 ) -> Result<(), LoginFailure> {
     admit(window.label())?;
-    launch(deps.provider_login.clone(), provider).await
+    let sign_in = checked(provider, &command)?;
+    launch(deps.provider_login.clone(), sign_in).await
 }
 
 /// Publish the injected launcher's capability before offering a login action.

@@ -19,11 +19,12 @@ pub enum LoginFailure {
     UntrustedCaller,
     Unavailable,
     LaunchFailed,
+    InvalidCommand,
 }
 
 /// Outside-process login launch, supplied by host composition.
 pub trait ProviderLogin: Send + Sync {
     /// Whether this host implements a provider login launcher.
     fn available(&self) -> bool;
-    fn open(&self, provider: Provider) -> Result<(), LoginFailure>;
+    fn open(&self, sign_in: &super::CheckedSignIn) -> Result<(), LoginFailure>;
 }

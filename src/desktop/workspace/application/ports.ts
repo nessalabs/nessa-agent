@@ -633,7 +633,7 @@ export interface DroppedPath {
  */
 export interface WorkspaceDependencies {
   /** Opens the provider login flow; resolution confirms launch, not sign-in. */
-  readonly providerLoginAvailable?: () => Promise<boolean>
+  readonly providerLoginAvailable?: (provider: SignInAgent) => Promise<boolean>
   readonly signInToProvider?: (provider: SignInAgent) => Promise<void>
   readonly workspace: WorkspaceSource
   readonly now: () => number

@@ -21,7 +21,7 @@ export interface AgentSetupSource {
   readonly apiKeys?: AgentApiKeySink
   readonly readiness: AgentReadinessSource
   readonly signIn: (agent: AgentId) => Promise<void>
-  readonly loginAvailable: () => Promise<boolean>
+  readonly loginAvailable: (agent: AgentId) => Promise<boolean>
 }
 
 const Setup = React.createContext<AgentSetupSource | undefined>(undefined)
@@ -138,7 +138,7 @@ function SelectedSetup({
     setChecking(false)
     // Login-launch availability is independent of a runtime readiness answer.
     void source
-      .loginAvailable()
+      .loginAvailable(agent)
       .catch(() => false)
       .then((available) => {
         if (lifetime === generation.current && request === revision.current)

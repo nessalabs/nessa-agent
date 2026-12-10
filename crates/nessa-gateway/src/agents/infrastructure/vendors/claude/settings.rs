@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 const SETTINGS_FILE: &str = "settings.json";
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
+const PROVIDER_SWITCHES: [&str; 2] = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"];
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct UserSettings {
@@ -85,6 +86,31 @@ fn accepted(key: &str, value: &Value) -> bool {
             .as_str()
             .is_some_and(|command| !command.trim().is_empty()),
     }
+}
+
+pub(crate) fn third_party(process: &BTreeMap<OsString, OsString>) -> bool {
+    let settings = account_folder(process)
+        .map(|folder| user_settings(&folder))
+        .unwrap_or_default();
+    PROVIDER_SWITCHES.iter().any(|name| {
+        settings
+            .env
+            .get(*name)
+            .map(String::as_str)
+            .or_else(|| {
+                process
+                    .get(OsStr::new(name))
+                    .and_then(|value| value.to_str())
+            })
+            .is_some_and(switched_on)
+    })
+}
+
+fn switched_on(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
 }
 
 #[cfg(test)]

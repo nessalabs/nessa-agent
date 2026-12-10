@@ -3,15 +3,17 @@ use super::*;
 #[test]
 fn unavailable_launcher_never_offers_login() {
     assert!(!LinuxProviderLogin.available());
-    for provider in [
-        Provider(nessa_types::agents::AgentId::CLAUDE),
-        Provider(nessa_types::agents::AgentId::CODEX),
-        Provider(nessa_types::agents::AgentId::OPENCODE),
-        Provider(nessa_types::agents::AgentId::KIRO),
-    ] {
-        assert_eq!(
-            LinuxProviderLogin.open(provider),
-            Err(LoginFailure::Unavailable)
-        );
-    }
+    let sign_in = crate::provider_authentication::checked(
+        crate::provider_authentication::Provider(nessa_types::agents::AgentId::CODEX),
+        &crate::provider_authentication::SignInCommand {
+            program: "/usr/bin/codex".to_owned(),
+            args: vec!["login".to_owned()],
+            environment: Vec::new(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        LinuxProviderLogin.open(&sign_in),
+        Err(LoginFailure::Unavailable)
+    );
 }

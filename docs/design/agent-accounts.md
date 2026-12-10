@@ -308,10 +308,16 @@ refused at delivery and shows the same card a send would.
   serving. After a removal it sweeps only the removed account's own path:
   sweeping every folder without a row would delete the folder of an add still
   in flight.
-- **Sign in.** `agentAccount.signInCommand` answers only for an active
-  `folder` account on the local gateway: the bundled CLI's path and the
-  canonical folder path, byte for byte the spelling the probe and the vendor
-  keyring use. The desktop runs it in Terminal, escaping twice (a shell word
+- **Sign in.** `agentAccount.signInCommand` answers for an active `default`
+  or `folder` account on the local gateway: the program HostRuntimes resolved
+  for the agent (HOSTRT-010), its `terminal_sign_in` words, and for a folder
+  account the canonical folder path, byte for byte the spelling the probe and
+  the vendor keyring use. It refuses `agent_signs_in_with_its_provider` when
+  the account runs on a third-party provider (Claude on Bedrock or Vertex by
+  its launch environment or settings, Codex on a custom `model_providers`
+  entry), because the agent's own login would not reach that provider. The
+  desktop's sign-in card asks for the person's default account for the agent
+  and offers Terminal sign-in only for the built-in `default` kind. The desktop runs it in Terminal, escaping twice (a shell word
   inside an AppleScript string), with a test for a path with spaces and
   quotes. That Terminal login is the person's own process and takes no lease.
 - **Remove.** Not allowed for `default`. The registry marks the row
@@ -341,7 +347,7 @@ refused at delivery and shows the same card a send would.
 | `agentAccount.add {agent, label, kind, requestId}` | the account | folder made before the row commits; a crash leaves an orphan folder the next start sweeps |
 | `agentAccount.rename {id, label, expectedRevision}` | the account | |
 | `agentAccount.remove {agent, id, expectedRevision}` | the account, `removing`; gone from the next list once its removal ends | how its logout ended is in the change record |
-| `agentAccount.signInCommand {id}` | program and environment for the desktop to run | local gateway only; the desktop quotes it |
+| `agentAccount.signInCommand {id}` | program and environment for the desktop to run (`default` or `folder`) | local gateway only; the desktop quotes it; third-party providers refused |
 | `agentAccount.setKey {agent, id, key, expectedRevision, requestId}` | the account (`keySet`, never the key) | Claude `apiKey` accounts, the owner's own; the registry is the only keychain writer |
 | `agentAccount.setDefault {agent, id}` | | the person's own default per agent |
 | `conversation.switchAgent` | gains optional `account` | same-agent account switch allowed |
@@ -534,8 +540,8 @@ Phase 1, fourth part (an API key account's key), as built
 Phase 1, fifth part (signing a folder account in), as built:
 
 - `agentAccount.signInCommand {agent, id}` (grant `conversation.write`,
-  Cedar action `signIn`: the owner's own accounts only, never `default`)
-  answers for an active `folder` account the agent's own program, the words
+  Cedar action `signIn`: the owner's own accounts, and the shared `default`
+  for an admin) answers for an active `folder` account the agent's own program, the words
   after the program in its descriptor's `terminal_sign_in` (`codex login`,
   `claude auth login`), and one variable: the descriptor's `account_home`
   set to the account's folder, spelled by `AccountFolders::path`, the same
@@ -551,8 +557,9 @@ Phase 1, fifth part (signing a folder account in), as built:
   under "Remove" above.
 - Checked by registry tests (the command, every refusal), a socket test (the
   wire answer and its refusals) and the eval story
-  `aacct-add-two-folder-accounts` (`default` and an API key account are
-  refused). The answer for a folder account, the installed program with
+  `aacct-add-two-folder-accounts` (an API key account is refused). The
+  `default` answer and the third-party refusal (HOSTRT-010) are checked by
+  the eval story `hostrt-terminal-sign-in`. The answer for a folder account, the installed program with
   `login` and `CODEX_HOME` at the account's folder, is checked by the registry
   test `spec_aacct_001_folder_sign_in_command` with a stand-in program.
 

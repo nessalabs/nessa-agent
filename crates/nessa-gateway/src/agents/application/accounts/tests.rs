@@ -624,8 +624,7 @@ impl AgentAccountManagementPolicyEvaluator for Owners {
             && match &facts.account_owner {
                 Some(owner) => owner == &caller.principal,
                 None => match what {
-                    AccountManagement::Rename => caller.role == "admin",
-                    AccountManagement::SignIn => false,
+                    AccountManagement::Rename | AccountManagement::SignIn => caller.role == "admin",
                     _ => true,
                 },
             };
@@ -1898,17 +1897,27 @@ fn a_key_change_whose_record_is_not_written_puts_back_the_key_it_found() {
     assert_eq!(key_in(&shared, &made).as_deref(), Some(&b"sk-one"[..]));
 }
 
-struct Programs(Result<Option<std::path::PathBuf>, ProgramUnknown>);
+struct Programs(
+    Result<Option<std::path::PathBuf>, ProgramUnknown>,
+    Option<(AgentId, Option<std::path::PathBuf>)>,
+);
 
 impl AgentPrograms for Programs {
     fn program(&self, _: AgentId) -> Result<Option<std::path::PathBuf>, ProgramUnknown> {
         self.0.clone()
+    }
+
+    fn third_party(&self, agent: AgentId, folder: Option<&std::path::Path>) -> bool {
+        self.1
+            .as_ref()
+            .is_some_and(|(on, at)| *on == agent && at.as_deref() == folder)
     }
 }
 
 fn with_program(shared: &Shared, program: Result<Option<&str>, ProgramUnknown>) -> AgentAccounts {
     registry(shared).with_programs(Arc::new(Programs(
         program.map(|found| found.map(std::path::PathBuf::from)),
+        None,
     )))
 }
 
@@ -2002,6 +2011,73 @@ fn only_the_owners_active_folder_account_is_signed_in_and_only_with_an_installed
         refused(&accounts, "p1", AgentId::CODEX, folder.id()),
         Some(AccountCommandError::NotActive)
     );
+}
+
+#[test]
+fn spec_hostrt_010_an_admin_signs_the_shared_default_in_with_the_resolved_program() {
+    let shared = Shared::default();
+    let accounts = with_program(&shared, Ok(Some("/opt/my tools/codex")));
+    let default = AgentAccountId::default_account();
+    assert_eq!(
+        accounts.sign_in_command(&admin("p1"), AgentId::CODEX, &default),
+        Ok(SignInCommand {
+            program: "/opt/my tools/codex".into(),
+            args: vec!["login".to_owned()],
+            environment: Vec::new(),
+        })
+    );
+    assert_eq!(
+        accounts
+            .sign_in_command(&caller("p1"), AgentId::CODEX, &default)
+            .err(),
+        Some(AccountCommandError::Forbidden)
+    );
+}
+
+#[test]
+fn spec_hostrt_010_an_account_on_a_third_party_provider_is_not_offered_a_sign_in() {
+    let shared = Shared::default();
+    let plain = with_program(&shared, Ok(Some("/bin/claude")));
+    let folder = plain
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work",
+            AccountKind::Folder,
+            "r1",
+        ))
+        .expect("add");
+    let home = plain
+        .launch(AgentId::CLAUDE, folder.id())
+        .expect("launch")
+        .home;
+    let default = AgentAccountId::default_account();
+    let on_default = registry(&shared).with_programs(Arc::new(Programs(
+        Ok(Some("/bin/claude".into())),
+        Some((AgentId::CLAUDE, None)),
+    )));
+    assert_eq!(
+        on_default
+            .sign_in_command(&admin("p1"), AgentId::CLAUDE, &default)
+            .err(),
+        Some(AccountCommandError::SignsInWithItsProvider)
+    );
+    assert!(on_default
+        .sign_in_command(&caller("p1"), AgentId::CLAUDE, folder.id())
+        .is_ok());
+    let on_folder = registry(&shared).with_programs(Arc::new(Programs(
+        Ok(Some("/bin/claude".into())),
+        Some((AgentId::CLAUDE, home)),
+    )));
+    assert_eq!(
+        on_folder
+            .sign_in_command(&caller("p1"), AgentId::CLAUDE, folder.id())
+            .err(),
+        Some(AccountCommandError::SignsInWithItsProvider)
+    );
+    assert!(on_folder
+        .sign_in_command(&admin("p1"), AgentId::CLAUDE, &default)
+        .is_ok());
 }
 
 /// `ReadLocked`: a launch's read of the key waits for a key change in
@@ -2226,9 +2302,10 @@ fn a_removal_keeps_the_folder_while_the_sign_outs_group_may_run() {
     }
     let accounts = Arc::new(
         registry_in_run(&shared, &groups, "7/run-1")
-            .with_programs(Arc::new(Programs(Ok(Some(
-                "/nessa/agents/codex/bin/codex".into(),
-            )))))
+            .with_programs(Arc::new(Programs(
+                Ok(Some("/nessa/agents/codex/bin/codex".into())),
+                None,
+            )))
             .with_removal(Arc::new(NoIdleHarnesses), Arc::new(sign_outs.clone())),
     );
     let made = accounts

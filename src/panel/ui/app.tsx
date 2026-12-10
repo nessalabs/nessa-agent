@@ -136,7 +136,7 @@ export function App({
   sessionError?: string
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
-  canSignInToProvider?: () => Promise<boolean>
+  canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"

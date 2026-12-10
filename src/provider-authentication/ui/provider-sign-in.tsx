@@ -20,7 +20,7 @@ export function ProviderSignInCard({
 }: {
   provider: SignInAgent
   onSignIn?: (provider: SignInAgent) => Promise<void>
-  canSignIn?: () => Promise<boolean>
+  canSignIn?: (provider: SignInAgent) => Promise<boolean>
   /** Sends the refused message again; absent when there is nothing to resend. */
   onRetry?: () => Promise<unknown>
 }) {
@@ -38,7 +38,7 @@ export function ProviderSignInCard({
   useEffect(() => {
     let current = true
     if (canSignIn)
-      void canSignIn().then(
+      void canSignIn(provider).then(
         (supported) => {
           if (current) setCapability({ check: canSignIn, action: onSignIn, supported })
         },
@@ -50,7 +50,7 @@ export function ProviderSignInCard({
     return () => {
       current = false
     }
-  }, [canSignIn, onSignIn])
+  }, [canSignIn, onSignIn, provider])
   const inFlight = useRef(false)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)

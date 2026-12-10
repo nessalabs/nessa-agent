@@ -179,6 +179,20 @@ impl nessa_gateway::agents::application::AgentPrograms for HostLaunch {
             HostProgram::NotRunnable(_) => Err(ProgramUnknown),
         }
     }
+
+    fn third_party(&self, agent: AgentId, folder: Option<&Path>) -> bool {
+        let process = match folder {
+            None => super::agent::process_environment(agent, &self.environment.current()),
+            Some(folder) => agent
+                .descriptor()
+                .launch
+                .account_home
+                .map(|variable| (variable.into(), folder.as_os_str().to_owned()))
+                .into_iter()
+                .collect(),
+        };
+        nessa_gateway::agents::infrastructure::third_party(agent, &process)
+    }
 }
 
 struct HostExecutableUse {

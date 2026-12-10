@@ -59,6 +59,7 @@ const settingsParts = {
   shares: {} as import("@nessa/client").ShareApi,
   org: {} as import("@nessa/client").OrgApi,
   issues: {} as import("@nessa/client").IssueApi,
+  agentAccounts: {} as import("@nessa/client").AgentAccountsApi,
 }
 
 describe("the window's widget plugins", () => {

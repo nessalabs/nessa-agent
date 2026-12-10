@@ -3,7 +3,7 @@
 #![allow(clippy::disallowed_types)]
 use std::{process::Child, time::Duration};
 
-use crate::provider_authentication::{LoginFailure, Provider, ProviderLogin};
+use crate::provider_authentication::{CheckedSignIn, LoginFailure, ProviderLogin};
 
 /// Login opened in the macOS Terminal, selected by host composition.
 pub struct MacosProviderLogin;
@@ -12,23 +12,26 @@ impl ProviderLogin for MacosProviderLogin {
     fn available(&self) -> bool {
         true
     }
-    fn open(&self, provider: Provider) -> Result<(), LoginFailure> {
-        open(provider)
+    fn open(&self, sign_in: &CheckedSignIn) -> Result<(), LoginFailure> {
+        open(sign_in)
     }
 }
 
-fn script(provider: Provider) -> String {
-    let command = provider.0.descriptor().terminal_sign_in;
+fn script(sign_in: &CheckedSignIn) -> String {
+    let command = sign_in
+        .shell_line()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
     format!("tell application \"Terminal\"\nactivate\ndo script \"{command}\"\nend tell")
 }
 
 // First-use Automation consent waits on the person; retain a bounded wait.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(120);
 
-fn open(provider: Provider) -> Result<(), LoginFailure> {
+fn open(sign_in: &CheckedSignIn) -> Result<(), LoginFailure> {
     use std::process::{Command, Stdio};
     let mut child = Command::new("/usr/bin/osascript")
-        .args(["-e", &script(provider)])
+        .args(["-e", &script(sign_in)])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

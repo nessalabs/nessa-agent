@@ -78,3 +78,26 @@ fn debug_names_keys_but_never_values() {
     assert!(!shown.contains("s3cr3t"));
     assert!(!shown.contains("print-key"));
 }
+
+#[test]
+fn spec_hostrt_010_bedrock_or_vertex_by_environment_or_settings_is_a_third_party_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().to_str().unwrap();
+    let process = |pairs: &[(&str, &str)]| -> BTreeMap<OsString, OsString> {
+        [("CLAUDE_CONFIG_DIR", folder)]
+            .iter()
+            .chain(pairs)
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .collect()
+    };
+    assert!(!third_party(&process(&[])));
+    assert!(third_party(&process(&[("CLAUDE_CODE_USE_BEDROCK", "1")])));
+    assert!(third_party(&process(&[("CLAUDE_CODE_USE_VERTEX", "true")])));
+    assert!(!third_party(&process(&[("CLAUDE_CODE_USE_BEDROCK", "0")])));
+    std::fs::write(
+        root.path().join("settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}"#,
+    )
+    .unwrap();
+    assert!(third_party(&process(&[])));
+}

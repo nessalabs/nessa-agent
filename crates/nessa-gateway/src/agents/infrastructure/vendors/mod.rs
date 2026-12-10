@@ -36,6 +36,14 @@ pub fn account_settings(
     }
 }
 
+pub fn third_party(agent: AgentId, process: &BTreeMap<OsString, OsString>) -> bool {
+    match agent {
+        AgentId::CLAUDE => claude::settings::third_party(process),
+        AgentId::CODEX => matches!(codex::provider::selected(process), Ok(Some(_))),
+        _ => false,
+    }
+}
+
 pub fn provider_credentials(
     agent: AgentId,
     process: &BTreeMap<OsString, OsString>,

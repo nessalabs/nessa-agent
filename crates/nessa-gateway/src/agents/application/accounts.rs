@@ -326,6 +326,7 @@ pub enum AccountCommandError {
     NotInstalled,
     /// The person already has [`MAX_OWN_ACCOUNTS`] accounts.
     TooMany,
+    SignsInWithItsProvider,
     Unavailable,
 }
 
