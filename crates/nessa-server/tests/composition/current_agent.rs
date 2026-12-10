@@ -38,18 +38,12 @@ use crate::{
         RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
     },
 };
-use nessa_agent_install::{
-    application::{
-        ManagedExecutableUse, ManagedExecutableUseAdmissionFailure, ManagedExecutableUseFailure,
-        ManagedExecutableUseGuard, ManagedLaunchSnapshot, Publication, PublicationLease,
-        PublishFailure, RuntimeStore, StagedArchive, StoreFailure,
-    },
-    domain::{
-        preferred_release, AgentName, ArchiveDigest, HostPlatform, PinnedRelease, ReleasePlatform,
-    },
-    infrastructure::{host_platform, releases_for},
-};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_catalog::{application::CatalogAdmission, infrastructure::baseline};
+use nessa_gateway::agents::application::{
+    AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
+    HostRuntimes, RuntimeCommandRefusal,
+};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::{
     application::agent_execution::providers::{
@@ -58,118 +52,131 @@ use nessa_sdk::{
     domain::agent_execution::prompts::ImageReference,
     infrastructure::session_storage::InMemoryStorage,
 };
+use nessa_types::agents::runtimes::{AgentRuntimeStatus, RuntimeRefusal, RuntimeState};
 use std::os::unix::fs::PermissionsExt;
 
 #[derive(Clone)]
-enum StoreAnswer {
+enum RuntimeAnswer {
     Missing,
-    Ready(ManagedLaunchSnapshot),
-    Failed(StoreFailure),
+    Ready(PathBuf),
+    Unknown,
+    Refused(RuntimeRefusal),
 }
 
-struct Store {
-    answer: Mutex<StoreAnswer>,
-    published_pin: Mutex<Option<(String, String, String)>>,
+struct Runtimes {
+    answer: Mutex<RuntimeAnswer>,
+    refused_admission: Mutex<Option<RuntimeRefusal>>,
     reads: AtomicUsize,
+    admissions: AtomicUsize,
 }
 
-impl Store {
-    fn new(answer: StoreAnswer) -> Self {
+impl Runtimes {
+    fn new(answer: RuntimeAnswer) -> Self {
         Self {
             answer: Mutex::new(answer),
-            published_pin: Mutex::new(None),
+            refused_admission: Mutex::new(None),
             reads: AtomicUsize::new(0),
+            admissions: AtomicUsize::new(0),
         }
     }
 
-    fn answer(&self, answer: StoreAnswer) {
+    fn answer(&self, answer: RuntimeAnswer) {
         *self.answer.lock().unwrap() = answer;
     }
 
-    fn publish_current(&self, release: &PinnedRelease, snapshot: ManagedLaunchSnapshot) {
-        *self.published_pin.lock().unwrap() = Some((
-            release.version().as_str().to_owned(),
-            release.archive_digest().as_str().to_owned(),
-            release.launch().as_str().to_owned(),
-        ));
-        self.answer(StoreAnswer::Ready(snapshot));
-    }
-
-    fn publish_mismatched(&self, snapshot: ManagedLaunchSnapshot) {
-        *self.published_pin.lock().unwrap() = Some((
-            "not-the-current-version".into(),
-            "sha256:not-the-current-digest".into(),
-            "not-the-current-launch".into(),
-        ));
-        self.answer(StoreAnswer::Ready(snapshot));
+    fn status_of(&self, agent: AgentId) -> AgentRuntimeStatus {
+        let resolving = AgentRuntimeStatus::resolving(agent, 1);
+        match self.answer.lock().unwrap().clone() {
+            RuntimeAnswer::Missing => AgentRuntimeStatus {
+                state: RuntimeState::Missing,
+                ..resolving
+            },
+            RuntimeAnswer::Ready(path) => AgentRuntimeStatus {
+                state: RuntimeState::Ready,
+                path: Some(path.display().to_string()),
+                ..resolving
+            },
+            RuntimeAnswer::Unknown => resolving,
+            RuntimeAnswer::Refused(refusal) => AgentRuntimeStatus {
+                state: match refusal {
+                    RuntimeRefusal::Blocked => RuntimeState::Blocked,
+                    RuntimeRefusal::Outdated => RuntimeState::Outdated,
+                    _ => RuntimeState::Invalid,
+                },
+                ..resolving
+            },
+        }
     }
 }
 
-impl RuntimeStore for Store {
-    fn installed(
-        &self,
-        _agent: &AgentName,
-        _release: &PinnedRelease,
-    ) -> Result<Option<PathBuf>, StoreFailure> {
-        unreachable!("current-agent resolution retains a managed launch")
-    }
-
-    fn managed_launch(
-        &self,
-        _agent: &AgentName,
-        release: &PinnedRelease,
-    ) -> Result<Option<ManagedLaunchSnapshot>, StoreFailure> {
+impl HostRuntimes for Runtimes {
+    fn status(&self, agent: AgentId) -> AgentRuntimeStatus {
         self.reads.fetch_add(1, Ordering::SeqCst);
-        if let Some(expected) = self.published_pin.lock().unwrap().as_ref() {
-            let requested = (
-                release.version().as_str(),
-                release.archive_digest().as_str(),
-                release.launch().as_str(),
-            );
-            if requested
-                != (
-                    expected.0.as_str(),
-                    expected.1.as_str(),
-                    expected.2.as_str(),
-                )
-            {
-                return Ok(None);
-            }
-        }
-        match self.answer.lock().unwrap().clone() {
-            StoreAnswer::Missing => Ok(None),
-            StoreAnswer::Ready(snapshot) => Ok(Some(snapshot)),
-            StoreAnswer::Failed(failure) => Err(failure),
-        }
+        self.status_of(agent)
     }
 
-    fn reclamation_lease(
+    fn statuses(&self) -> Vec<AgentRuntimeStatus> {
+        AgentId::ALL
+            .iter()
+            .map(|agent| self.status_of(*agent))
+            .collect()
+    }
+
+    fn changes(&self) -> tokio::sync::watch::Receiver<()> {
+        tokio::sync::watch::channel(()).1
+    }
+
+    fn recheck(&self, _: Option<AgentId>) -> Result<Vec<(AgentId, u64)>, RuntimeCommandRefusal> {
+        Err(RuntimeCommandRefusal::Unavailable)
+    }
+
+    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<CandidateFacts, CandidateRefusal> {
+        Err(CandidateRefusal::Unavailable)
+    }
+
+    fn after_pin_change(&self, _: AgentId) -> u64 {
+        0
+    }
+
+    fn admit(
         &self,
-        _agent: &AgentName,
-    ) -> Result<Box<dyn PublicationLease>, StoreFailure> {
-        unreachable!("resolution does not reclaim runtimes")
+        agent: AgentId,
+        _: &CatalogAdmission,
+    ) -> Result<AdmittedRuntime, RuntimeRefusal> {
+        self.admissions.fetch_add(1, Ordering::SeqCst);
+        if let Some(refusal) = *self.refused_admission.lock().unwrap() {
+            return Err(refusal);
+        }
+        let status = self.status_of(agent);
+        match (status.state, status.path) {
+            (RuntimeState::Ready, Some(path)) => Ok(AdmittedRuntime {
+                executable: PathBuf::from(path),
+                identity: FileIdentity {
+                    device: 1,
+                    inode: 1,
+                    length: 1,
+                    modified_nanoseconds: 1,
+                },
+                version: "1.0.0".into(),
+                environment: Arc::new(CapturedEnvironment::new(
+                    Vec::new(),
+                    std::collections::BTreeMap::new(),
+                    std::collections::BTreeMap::new(),
+                    Vec::new(),
+                )),
+                generation: 1,
+            }),
+            (state, _) => Err(state.refusal().unwrap_or(RuntimeRefusal::Resolving)),
+        }
     }
+}
 
-    fn stage(&self, _agent: &AgentName) -> Result<StagedArchive, StoreFailure> {
-        unreachable!("resolution does not stage runtimes")
-    }
-
-    fn digest(&self, _staged: &mut StagedArchive) -> Result<ArchiveDigest, StoreFailure> {
-        unreachable!("resolution does not hash runtimes")
-    }
-
-    fn publish(
-        &self,
-        _agent: &AgentName,
-        _release: &PinnedRelease,
-        _staged: &mut StagedArchive,
-    ) -> Result<Publication, PublishFailure> {
-        unreachable!("resolution does not publish runtimes")
-    }
-
-    fn discard(&self, _staged: StagedArchive) {
-        unreachable!("resolution stages nothing to discard")
-    }
+fn host(runtimes: Arc<dyn HostRuntimes>) -> HostLaunch {
+    HostLaunch::new(
+        runtimes,
+        Arc::new(baseline().unwrap()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    )
 }
 
 #[derive(Clone)]
@@ -265,20 +272,18 @@ fn config(root: &Path, selected: AgentId) -> AgentsConfig {
 
 fn resolver(
     root: &Path,
-    store: Arc<dyn RuntimeStore>,
+    runtimes: Arc<dyn HostRuntimes>,
     credentials: Arc<dyn AgentCredentialSource>,
     fixed: HashMap<AgentId, ConversationAgent>,
 ) -> CurrentAgentResolver {
     let config = config(root, AgentId::OPENCODE);
-    let host = host_platform();
     resolver_from(
         root,
         ResolverTestInput {
             config,
             packaged: true,
-            host,
             captured_environment: None,
-            store,
+            runtimes,
             credentials,
             fixed,
         },
@@ -288,9 +293,8 @@ fn resolver(
 struct ResolverTestInput {
     config: AgentsConfig,
     packaged: bool,
-    host: HostPlatform,
     captured_environment: Option<OsString>,
-    store: Arc<dyn RuntimeStore>,
+    runtimes: Arc<dyn HostRuntimes>,
     credentials: Arc<dyn AgentCredentialSource>,
     fixed: HashMap<AgentId, ConversationAgent>,
 }
@@ -316,24 +320,22 @@ fn resolver_keyed(
     let ResolverTestInput {
         config,
         packaged,
-        host,
         captured_environment,
-        store,
+        runtimes,
         credentials,
         fixed,
     } = input;
     let keyed = vec![(
         keyed_agent,
-        EffectiveKeyedProfile::decide(keyed_agent, &config, packaged, &host, captured_environment),
+        EffectiveKeyedProfile::decide(keyed_agent, &config, packaged, captured_environment),
     )];
     CurrentAgentResolver::new(CurrentAgentResolverInput {
-        managed_adapters: HashSet::new(),
+        host_adapters: HashSet::new(),
         fixed,
         fixed_probe: LocalAgentProbe::from_environment(HashMap::new(), credentials.clone()),
         keyed,
         config,
-        store,
-        host,
+        host: host(runtimes),
         credentials,
         provider_directory: root.join("providers"),
         clock: Arc::new(SystemClock),
@@ -372,10 +374,10 @@ fn resolver_keyed(
     })
 }
 
-fn executable(root: &Path) -> ManagedLaunchSnapshot {
+fn executable(root: &Path) -> PathBuf {
     let executable = root.join("opencode");
     std::fs::write(&executable, "fixture").unwrap();
-    ManagedLaunchSnapshot::unmanaged(executable)
+    executable
 }
 
 fn explicit_opencode(
@@ -418,18 +420,15 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
         72_000,
         3072,
     );
-    let store = Arc::new(Store::new(StoreAnswer::Ready(
-        ManagedLaunchSnapshot::unmanaged(managed_path.clone()),
-    )));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(managed_path.clone())));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
     let resolver = resolver_from(
         root.path(),
         ResolverTestInput {
             config: config.clone(),
             packaged: true,
-            host: host_platform(),
             captured_environment: None,
-            store,
+            runtimes,
             credentials,
             fixed: HashMap::new(),
         },
@@ -439,7 +438,7 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
     assert_eq!(resolver.default_agent().unwrap(), AgentId::OPENCODE);
     let profile = resolver.keyed_profile(AgentId::OPENCODE).unwrap();
     let launch = profile
-        .managed_runtime(ExecutableUseSnapshot::unmanaged(managed_path.clone()))
+        .host_runtime(ExecutableUseSnapshot::unmanaged(managed_path.clone()))
         .unwrap();
     assert_eq!(launch.command.executable(), managed_path);
     assert_eq!(launch.args, ["acp"]);
@@ -494,16 +493,15 @@ async fn invalid_packaged_policy_is_unconfigured_without_runtime_or_credential_e
             context,
             output,
         );
-        let store = Arc::new(Store::new(StoreAnswer::Missing));
+        let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
         let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
         let resolver = resolver_from(
             root.path(),
             ResolverTestInput {
                 config,
                 packaged: true,
-                host: host_platform(),
                 captured_environment: None,
-                store: store.clone(),
+                runtimes: runtimes.clone(),
                 credentials: credentials.clone(),
                 fixed: HashMap::new(),
             },
@@ -512,45 +510,19 @@ async fn invalid_packaged_policy_is_unconfigured_without_runtime_or_credential_e
         assert!(resolver.evidence(AgentId::OPENCODE).is_none());
         assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
         assert!(resolver.default_agent().is_err());
-        assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+        assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
         assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
     }
 }
 
 #[tokio::test]
-async fn unsupported_packaged_host_is_unconfigured_without_effects_while_supported_missing_is_not_installed(
-) {
+async fn a_packaged_agent_missing_from_this_computer_is_not_installed() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
-    let unsupported = resolver_from(
-        root.path(),
-        ResolverTestInput {
-            config: config(root.path(), AgentId::OPENCODE),
-            packaged: true,
-            host: HostPlatform::new(
-                ReleasePlatform::new("plan9", "sparc64").unwrap(),
-                None,
-                false,
-            ),
-            captured_environment: None,
-            store: store.clone(),
-            credentials: credentials.clone(),
-            fixed: HashMap::new(),
-        },
-    );
-    assert!(unsupported.evidence(AgentId::OPENCODE).is_none());
-    assert!(unsupported
-        .resolve(AgentId::OPENCODE)
-        .await
-        .unwrap()
-        .is_none());
-    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
-    assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
-
     let supported = resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         credentials.clone(),
         HashMap::new(),
     );
@@ -558,23 +530,22 @@ async fn unsupported_packaged_host_is_unconfigured_without_effects_while_support
         ReadAgentReadiness { probe: &supported }.execute(AgentId::OPENCODE),
         Readiness::NotInstalled
     );
-    assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 1);
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 1);
 }
 
 #[test]
 fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_when_standalone() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Ready(executable(root.path()))));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(executable(root.path()))));
     let missing = Arc::new(Credentials::new(CredentialAnswer::Missing));
     let packaged = resolver_from(
         root.path(),
         ResolverTestInput {
             config: config(root.path(), AgentId::OPENCODE),
             packaged: true,
-            host: host_platform(),
             captured_environment: Some(OsString::from("ambient-must-be-ignored")),
-            store: store.clone(),
+            runtimes: runtimes.clone(),
             credentials: missing.clone(),
             fixed: HashMap::new(),
         },
@@ -605,9 +576,8 @@ fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_w
         ResolverTestInput {
             config: config.clone(),
             packaged: false,
-            host: host_platform(),
             captured_environment: None,
-            store: store.clone(),
+            runtimes: runtimes.clone(),
             credentials: keychain.clone(),
             fixed: HashMap::new(),
         },
@@ -623,9 +593,8 @@ fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_w
         ResolverTestInput {
             config,
             packaged: false,
-            host: host_platform(),
             captured_environment: Some(OsString::from("  \t")),
-            store,
+            runtimes,
             credentials: keychain.clone(),
             fixed: HashMap::new(),
         },
@@ -640,11 +609,11 @@ fn credential_authority_is_scoped_store_when_packaged_and_captured_environment_w
 #[test]
 fn one_observation_reads_runtime_and_credential_once_and_keeps_failures_distinct() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
     let resolver = resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         credentials.clone(),
         HashMap::new(),
     );
@@ -652,18 +621,16 @@ fn one_observation_reads_runtime_and_credential_once_and_keeps_failures_distinct
     let missing = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(missing.installed, Ok(false));
     assert_eq!(missing.authenticated, Some(Ok(true)));
-    assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 1);
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 1);
 
-    store.answer(StoreAnswer::Failed(StoreFailure::Unreadable(
-        "record".into(),
-    )));
+    runtimes.answer(RuntimeAnswer::Unknown);
     credentials.answer(CredentialAnswer::Missing);
     let unknown = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(unknown.installed, Err(ProbeFailure::Unanswered));
     assert_eq!(unknown.authenticated, Some(Ok(false)));
 
-    store.answer(StoreAnswer::Ready(executable(root.path())));
+    runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     credentials.answer(CredentialAnswer::OAuth("oauth".into()));
     let unsupported = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(unsupported.installed, Ok(true));
@@ -686,35 +653,35 @@ fn one_observation_reads_runtime_and_credential_once_and_keeps_failures_distinct
 #[tokio::test]
 async fn cold_resolution_reobserves_after_readiness_in_both_directions() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
-    let resolver = resolver(root.path(), store.clone(), credentials, HashMap::new());
+    let resolver = resolver(root.path(), runtimes.clone(), credentials, HashMap::new());
 
     assert_eq!(
         resolver.evidence(AgentId::OPENCODE).unwrap().installed,
         Ok(false)
     );
-    store.answer(StoreAnswer::Ready(executable(root.path())));
+    runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_some());
 
     assert_eq!(
         resolver.evidence(AgentId::OPENCODE).unwrap().installed,
         Ok(true)
     );
-    store.answer(StoreAnswer::Missing);
+    runtimes.answer(RuntimeAnswer::Missing);
     assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
-    assert_eq!(store.reads.load(Ordering::SeqCst), 4);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 6);
 }
 
 #[test]
 fn opencode_is_registered_to_delete_sessions_only_when_configured() {
     use crate::conversation::application::ProviderSessionErasers;
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
     let configured = Arc::new(resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         credentials.clone(),
         HashMap::new(),
     ));
@@ -727,9 +694,8 @@ fn opencode_is_registered_to_delete_sessions_only_when_configured() {
         ResolverTestInput {
             config: config(root.path(), AgentId::CLAUDE),
             packaged: false,
-            host: host_platform(),
             captured_environment: None,
-            store,
+            runtimes,
             credentials,
             fixed: HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
         },
@@ -744,11 +710,11 @@ async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     use crate::conversation::application::{ConversationError, ProviderSessionEraser};
     use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
     let resolver = Arc::new(resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         credentials,
         HashMap::new(),
     ));
@@ -759,34 +725,33 @@ async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
         eraser.erase(session()).await,
         Err(ConversationError::AgentNotConfigured)
     ));
-    assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 1);
     // Installed since: observed afresh, and that generation's binding is
     // launched to ask — here a file that is not a program, so the launch fails.
-    store.answer(StoreAnswer::Ready(executable(root.path())));
+    runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     assert!(matches!(
         eraser.erase(session()).await,
         Err(ConversationError::Agent(_))
     ));
-    assert_eq!(store.reads.load(Ordering::SeqCst), 2);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 2);
     eraser.settled().await;
 }
 
 #[tokio::test]
 async fn cold_resolution_refuses_pin_and_credential_contradictions_without_redeciding_policy() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
     let mut resolver = resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         credentials.clone(),
         HashMap::new(),
     );
-    let current = current_release();
-    store.publish_mismatched(executable(root.path()));
-    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
+    runtimes.answer(RuntimeAnswer::Refused(RuntimeRefusal::Blocked));
+    assert!(resolver.resolve(AgentId::OPENCODE).await.is_err());
 
-    store.publish_current(&current, executable(root.path()));
+    runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     credentials.answer(CredentialAnswer::Missing);
     assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
     credentials.answer(CredentialAnswer::OAuth("oauth".into()));
@@ -835,7 +800,7 @@ impl AgentCredentialSource for BlockingCredentials {
 #[tokio::test(start_paused = true)]
 async fn timed_out_and_cancelled_callers_do_not_release_or_multiply_blocking_work() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Ready(executable(root.path()))));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(executable(root.path()))));
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let (finished_tx, finished_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = mpsc::channel();
@@ -847,7 +812,7 @@ async fn timed_out_and_cancelled_callers_do_not_release_or_multiply_blocking_wor
     });
     let resolver = Arc::new(resolver(
         root.path(),
-        store,
+        runtimes.clone(),
         credentials.clone(),
         HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
     ));
@@ -890,7 +855,7 @@ fn configured_set_and_default_share_the_deferred_agent_authority() {
     let root = tempfile::tempdir().unwrap();
     let resolver = resolver(
         root.path(),
-        Arc::new(Store::new(StoreAnswer::Missing)),
+        Arc::new(Runtimes::new(RuntimeAnswer::Missing)),
         Arc::new(Credentials::new(CredentialAnswer::Missing)),
         HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
     );
@@ -900,36 +865,6 @@ fn configured_set_and_default_share_the_deferred_agent_authority() {
         HashSet::from([AgentId::CLAUDE, AgentId::OPENCODE])
     );
     assert_eq!(resolver.default_agent().unwrap(), AgentId::OPENCODE);
-}
-
-#[derive(Default)]
-struct UseAuthority {
-    admissions: AtomicUsize,
-    releases: Arc<AtomicUsize>,
-}
-
-impl ManagedExecutableUse for UseAuthority {
-    fn admit(
-        &self,
-    ) -> Result<Box<dyn ManagedExecutableUseGuard>, ManagedExecutableUseAdmissionFailure> {
-        self.admissions.fetch_add(1, Ordering::SeqCst);
-        Ok(Box::new(UseGuard(self.releases.clone())))
-    }
-}
-
-struct UseGuard(Arc<AtomicUsize>);
-
-impl ManagedExecutableUseGuard for UseGuard {
-    fn release(&mut self) -> Result<(), ManagedExecutableUseFailure> {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        Ok(())
-    }
-}
-
-fn current_release() -> PinnedRelease {
-    let agent = AgentName::parse(AgentId::OPENCODE.name()).unwrap();
-    preferred_release(releases_for(&agent).unwrap(), &host_platform())
-        .expect("test host has a current OpenCode pin")
 }
 
 fn fixture_wrapper(root: &Path, name: &str, expected_model: &str) -> PathBuf {
@@ -1147,13 +1082,13 @@ fn service(root: &Path, resolver: Arc<CurrentAgentResolver>) -> ConversationServ
 #[tokio::test]
 async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_owned() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey(
         "synthetic-non-secret".into(),
     )));
     let resolver = Arc::new(resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         credentials,
         HashMap::new(),
     ));
@@ -1164,14 +1099,8 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
         readiness.execute(AgentId::OPENCODE),
         Readiness::NotInstalled
     );
-
-    let release = current_release();
-    let first_authority = Arc::new(UseAuthority::default());
     let first_path = fixture_wrapper(root.path(), "opencode-first", "opencode/minimax-m3");
-    store.publish_current(
-        &release,
-        ManagedLaunchSnapshot::new(first_path.clone(), first_authority.clone()),
-    );
+    runtimes.answer(RuntimeAnswer::Ready(first_path.clone()));
     assert_eq!(readiness.execute(AgentId::OPENCODE), Readiness::Ready);
     let packaged = resolver.resolve(AgentId::OPENCODE).await.unwrap().unwrap();
     assert_eq!(
@@ -1233,15 +1162,10 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
     assert_eq!(first_launch["credentialPresent"], true);
     let first_pid = i32::try_from(first_launch["pid"].as_i64().unwrap()).unwrap();
     assert_process(first_pid, true);
-    assert_eq!(first_authority.admissions.load(Ordering::SeqCst), 2);
-
-    let second_authority = Arc::new(UseAuthority::default());
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 3);
     let second_path = fixture_wrapper(root.path(), "opencode-second", "opencode/minimax-m3");
-    store.publish_current(
-        &release,
-        ManagedLaunchSnapshot::new(second_path.clone(), second_authority.clone()),
-    );
-    let reads_before_reopen = store.reads.load(Ordering::SeqCst);
+    runtimes.answer(RuntimeAnswer::Ready(second_path.clone()));
+    let reads_before_reopen = runtimes.reads.load(Ordering::SeqCst);
     service
         .create(
             first.clone(),
@@ -1250,7 +1174,7 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
         )
         .await
         .unwrap();
-    assert_eq!(store.reads.load(Ordering::SeqCst), reads_before_reopen);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), reads_before_reopen);
     assert_process(first_pid, true);
 
     let second = conversation_id();
@@ -1294,14 +1218,12 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
     assert_eq!(second_launch["credentialPresent"], true);
     let second_pid = i32::try_from(second_launch["pid"].as_i64().unwrap()).unwrap();
     assert_process(second_pid, true);
-    assert_eq!(second_authority.admissions.load(Ordering::SeqCst), 2);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 7);
 
     service.close(first, caller("close-first")).await.unwrap();
     service.close(second, caller("close-second")).await.unwrap();
     assert_process(first_pid, false);
     assert_process(second_pid, false);
-    assert_eq!(first_authority.releases.load(Ordering::SeqCst), 2);
-    assert_eq!(second_authority.releases.load(Ordering::SeqCst), 2);
 }
 
 fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerprint {
@@ -1318,17 +1240,12 @@ fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerp
 #[tokio::test]
 async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_prompt() {
     let root = tempfile::tempdir().unwrap();
-    let authority = Arc::new(UseAuthority::default());
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
-    let release = current_release();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let path = fixture_wrapper(root.path(), "opencode-startup", "opencode/minimax-m3");
-    store.publish_current(
-        &release,
-        ManagedLaunchSnapshot::new(path, authority.clone()),
-    );
+    runtimes.answer(RuntimeAnswer::Ready(path));
     let resolver = Arc::new(resolver(
         root.path(),
-        store,
+        runtimes.clone(),
         Arc::new(Credentials::new(CredentialAnswer::ApiKey(
             "synthetic-non-secret".into(),
         ))),
@@ -1348,20 +1265,13 @@ async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_pr
     .await;
     let pid = i32::try_from(launch["pid"].as_i64().unwrap()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
-        while authority.releases.load(Ordering::SeqCst) != 1 {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("startup preparation closes its session and managed use");
-    assert_process(pid, false);
-    tokio::time::timeout(Duration::from_secs(5), async {
         while resolver.warm_up_may_hold_resources() {
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("a released warm-up holds nothing");
+    .expect("startup preparation closes its session and releases what it held");
+    assert_process(pid, false);
     assert!(
         FileWarmUpRecords::new(root.path().join("warm-up-records"))
             .unwrap()
@@ -1370,7 +1280,7 @@ async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_pr
             .unwrap(),
         "successful startup warm-up completion must be recorded for its exact runtime"
     );
-    assert_eq!(authority.admissions.load(Ordering::SeqCst), 1);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 2);
     // No ConversationService or submission exists in this test. The fixture's
     // launch therefore covers initialize, session/new/configuration and close;
     // there is no path that can send session/prompt.
@@ -1379,8 +1289,7 @@ async fn proactive_current_warm_up_opens_and_closes_without_a_conversation_or_pr
 #[tokio::test]
 async fn proactive_failed_initialization_has_launch_history_but_no_completed_warm_up() {
     let root = tempfile::tempdir().unwrap();
-    let authority = Arc::new(UseAuthority::default());
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let path = fixture_wrapper(
         root.path(),
         "opencode-failed-startup",
@@ -1397,13 +1306,10 @@ async fn proactive_failed_initialization_has_launch_history_but_no_completed_war
         ),
     )
     .unwrap();
-    store.publish_current(
-        &current_release(),
-        ManagedLaunchSnapshot::new(path, authority.clone()),
-    );
+    runtimes.answer(RuntimeAnswer::Ready(path));
     let resolver = Arc::new(resolver(
         root.path(),
-        store,
+        runtimes.clone(),
         Arc::new(Credentials::new(CredentialAnswer::ApiKey(
             "synthetic-non-secret".into(),
         ))),
@@ -1420,9 +1326,7 @@ async fn proactive_failed_initialization_has_launch_history_but_no_completed_war
     )
     .await;
     tokio::time::timeout(Duration::from_secs(5), async {
-        while authority.releases.load(Ordering::SeqCst) != 1
-            || resolver.warm_up_may_hold_resources()
-        {
+        while resolver.warm_up_may_hold_resources() {
             tokio::task::yield_now().await;
         }
     })
@@ -1432,7 +1336,7 @@ async fn proactive_failed_initialization_has_launch_history_but_no_completed_war
         i32::try_from(launch["pid"].as_i64().unwrap()).unwrap(),
         false,
     );
-    assert_eq!(authority.admissions.load(Ordering::SeqCst), 1);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 1);
     assert!(
         !FileWarmUpRecords::new(root.path().join("warm-up-records"))
             .unwrap()
@@ -1446,19 +1350,16 @@ async fn proactive_failed_initialization_has_launch_history_but_no_completed_war
 #[tokio::test]
 async fn missing_key_skips_startup_warm_up_and_a_later_key_recovers_on_the_cold_slot() {
     let root = tempfile::tempdir().unwrap();
-    let authority = Arc::new(UseAuthority::default());
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
-    store.publish_current(
-        &current_release(),
-        ManagedLaunchSnapshot::new(
-            fixture_wrapper(root.path(), "opencode-key-recovery", "opencode/minimax-m3"),
-            authority.clone(),
-        ),
-    );
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
+    runtimes.answer(RuntimeAnswer::Ready(fixture_wrapper(
+        root.path(),
+        "opencode-key-recovery",
+        "opencode/minimax-m3",
+    )));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
     let resolver = Arc::new(resolver(
         root.path(),
-        store,
+        runtimes.clone(),
         credentials.clone(),
         HashMap::new(),
     ));
@@ -1466,7 +1367,7 @@ async fn missing_key_skips_startup_warm_up_and_a_later_key_recovers_on_the_cold_
     for _ in 0..64 {
         tokio::task::yield_now().await;
     }
-    assert_eq!(authority.admissions.load(Ordering::SeqCst), 0);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 0);
 
     credentials.answer(CredentialAnswer::ApiKey("saved-after-startup".into()));
     let service = service(root.path(), resolver);
@@ -1502,32 +1403,28 @@ async fn missing_key_skips_startup_warm_up_and_a_later_key_recovers_on_the_cold_
     )
     .await;
     assert_eq!(launch["credentialPresent"], true);
-    assert_eq!(authority.admissions.load(Ordering::SeqCst), 2);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 3);
     service
         .close(conversation, caller("close-after-save"))
         .await
         .unwrap();
-    assert_eq!(authority.releases.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
 async fn rotated_key_shares_runtime_preparation_but_the_conversation_uses_fresh_credentials() {
     let root = tempfile::tempdir().unwrap();
-    let authority = Arc::new(UseAuthority::default());
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
-    store.publish_current(
-        &current_release(),
-        ManagedLaunchSnapshot::new(
-            fixture_wrapper(root.path(), "opencode-key-rotation", "opencode/minimax-m3"),
-            authority.clone(),
-        ),
-    );
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
+    runtimes.answer(RuntimeAnswer::Ready(fixture_wrapper(
+        root.path(),
+        "opencode-key-rotation",
+        "opencode/minimax-m3",
+    )));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey(
         "first-synthetic-key".into(),
     )));
     let resolver = Arc::new(resolver(
         root.path(),
-        store,
+        runtimes.clone(),
         credentials.clone(),
         HashMap::new(),
     ));
@@ -1572,12 +1469,11 @@ async fn rotated_key_shares_runtime_preparation_but_the_conversation_uses_fresh_
     .await;
     assert_eq!(launch["credentialPresent"], true);
     assert!(!launch.to_string().contains("synthetic-key"));
-    assert_eq!(authority.admissions.load(Ordering::SeqCst), 2);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 3);
     service
         .close(conversation, caller("close-after-rotation"))
         .await
         .unwrap();
-    assert_eq!(authority.releases.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -1594,9 +1490,7 @@ async fn standalone_explicit_profile_launches_with_captured_environment_and_no_m
         72_000,
         3072,
     );
-    let store = Arc::new(Store::new(StoreAnswer::Failed(StoreFailure::Unreadable(
-        "must not be read".into(),
-    ))));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Unknown));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Failed(
         AgentCredentialFailure::Unavailable,
     )));
@@ -1605,9 +1499,8 @@ async fn standalone_explicit_profile_launches_with_captured_environment_and_no_m
         ResolverTestInput {
             config,
             packaged: false,
-            host: host_platform(),
             captured_environment: Some(OsString::from("captured-private-value")),
-            store: store.clone(),
+            runtimes: runtimes.clone(),
             credentials: credentials.clone(),
             fixed: HashMap::new(),
         },
@@ -1635,7 +1528,7 @@ async fn standalone_explicit_profile_launches_with_captured_environment_and_no_m
     );
     assert_eq!(resolved.provider.capabilities().limits().max_output(), 3072);
     assert_eq!(resolved.reserved_output_tokens, 3072);
-    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
 
     let service = service(root.path(), resolver);
@@ -1687,17 +1580,17 @@ async fn standalone_explicit_profile_launches_with_captured_environment_and_no_m
         .await
         .unwrap();
     assert_process(pid, false);
-    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
 async fn stopping_during_native_resolution_prevents_provider_launch_and_preserves_work_ownership() {
     let root = tempfile::tempdir().unwrap();
-    let authority = Arc::new(UseAuthority::default());
-    let store = Arc::new(Store::new(StoreAnswer::Ready(ManagedLaunchSnapshot::new(
-        fixture_wrapper(root.path(), "opencode-stopped", "opencode/minimax-m3"),
-        authority.clone(),
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(fixture_wrapper(
+        root.path(),
+        "opencode-stopped",
+        "opencode/minimax-m3",
     ))));
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let (finished_tx, finished_rx) = tokio::sync::oneshot::channel();
@@ -1710,7 +1603,7 @@ async fn stopping_during_native_resolution_prevents_provider_launch_and_preserve
     });
     let resolver = Arc::new(resolver(
         root.path(),
-        store,
+        runtimes.clone(),
         credentials.clone(),
         HashMap::new(),
     ));
@@ -1732,7 +1625,7 @@ async fn stopping_during_native_resolution_prevents_provider_launch_and_preserve
     service.stop_active_agents().await.unwrap();
     assert!(opening.await.unwrap().is_err());
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 1);
-    assert_eq!(authority.admissions.load(Ordering::SeqCst), 0);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 0);
     assert!(!root
         .path()
         .join("workspace/launch-opencode-stopped.json")
@@ -1756,20 +1649,20 @@ async fn stopping_during_native_resolution_prevents_provider_launch_and_preserve
 #[tokio::test]
 async fn managed_adapter_observes_installation_and_removal_without_restart() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(ClaudeCredentials);
-    let mut source = resolver(root.path(), store.clone(), credentials, HashMap::new());
-    source.managed_adapters.insert(AgentId::CLAUDE);
+    let mut source = resolver(root.path(), runtimes.clone(), credentials, HashMap::new());
+    source.host_adapters.insert(AgentId::CLAUDE);
     source.config.selected = Some("claude".into());
     std::fs::write(root.path().join("claude"), "adapter").unwrap();
     assert_eq!(source.default_agent().unwrap(), AgentId::CLAUDE);
     assert!(!source.evidence(AgentId::CLAUDE).unwrap().installed.unwrap());
     assert!(source.resolve(AgentId::CLAUDE).await.unwrap().is_none());
-    store.answer(StoreAnswer::Ready(executable(root.path())));
+    runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     assert!(source.evidence(AgentId::CLAUDE).unwrap().installed.unwrap());
     let provider = source.resolve(AgentId::CLAUDE).await.unwrap().unwrap();
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
-    store.answer(StoreAnswer::Missing);
+    runtimes.answer(RuntimeAnswer::Missing);
     assert!(source.resolve(AgentId::CLAUDE).await.unwrap().is_none());
     // The already-created provider retains the generation it observed.
     assert_eq!(provider.provider.identity().model_id(), "claude-sonnet-5");
@@ -1778,13 +1671,11 @@ async fn managed_adapter_observes_installation_and_removal_without_restart() {
 #[tokio::test]
 async fn managed_adapter_store_failures_are_unknown_not_missing() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
-    let mut source = resolver(root.path(), store.clone(), credentials, HashMap::new());
-    source.managed_adapters.insert(AgentId::CLAUDE);
-    store.answer(StoreAnswer::Failed(StoreFailure::Unreadable(
-        "unreadable".into(),
-    )));
+    let mut source = resolver(root.path(), runtimes.clone(), credentials, HashMap::new());
+    source.host_adapters.insert(AgentId::CLAUDE);
+    runtimes.answer(RuntimeAnswer::Unknown);
     assert!(source.evidence(AgentId::CLAUDE).unwrap().installed.is_err());
     assert!(matches!(
         source.resolve(AgentId::CLAUDE).await,
@@ -1821,14 +1712,14 @@ impl ExecutableUseGuard for ProbeGuard {
 #[test]
 fn managed_probe_retries_the_same_release_before_observing_another_runtime() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let mut source = resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         Arc::new(ClaudeCredentials),
         HashMap::new(),
     );
-    source.managed_adapters.insert(AgentId::CLAUDE);
+    source.host_adapters.insert(AgentId::CLAUDE);
     let calls = Arc::new(AtomicUsize::new(0));
     source.probe_cleanup.lock().unwrap().insert(
         AgentId::CLAUDE,
@@ -1837,12 +1728,9 @@ fn managed_probe_retries_the_same_release_before_observing_another_runtime() {
             fail: true,
         })),
     );
-    assert!(source.managed_evidence(AgentId::CLAUDE).installed.is_err());
+    assert!(source.host_evidence(AgentId::CLAUDE).installed.is_err());
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        source.managed_evidence(AgentId::CLAUDE).installed,
-        Ok(false)
-    );
+    assert_eq!(source.host_evidence(AgentId::CLAUDE).installed, Ok(false));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert!(source.probe_cleanup.lock().unwrap().is_empty());
 }
@@ -1850,10 +1738,10 @@ fn managed_probe_retries_the_same_release_before_observing_another_runtime() {
 #[test]
 fn unknown_probe_cleanup_retains_one_owner_without_releasing_or_admitting_again() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let source = resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         Arc::new(ClaudeCredentials),
         HashMap::new(),
     );
@@ -1868,130 +1756,69 @@ fn unknown_probe_cleanup_retains_one_owner_without_releasing_or_admitting_again(
         },
     );
     for _ in 0..3 {
-        assert!(source.managed_evidence(AgentId::CODEX).installed.is_err());
+        assert!(source.host_evidence(AgentId::CODEX).installed.is_err());
     }
     assert_eq!(calls.load(Ordering::SeqCst), 0);
-    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
     assert_eq!(source.probe_cleanup.lock().unwrap().len(), 1);
 }
 
-struct ProbeAdmission {
-    admissions: Arc<AtomicUsize>,
-    releases: Arc<AtomicUsize>,
-    partial: Option<bool>,
-    fail_release: bool,
-}
-struct ProbeRelease {
-    releases: Arc<AtomicUsize>,
-    fail: bool,
-}
-impl ManagedExecutableUseGuard for ProbeRelease {
-    fn release(&mut self) -> Result<(), ManagedExecutableUseFailure> {
-        self.releases.fetch_add(1, Ordering::SeqCst);
-        if std::mem::take(&mut self.fail) {
-            Err(ManagedExecutableUseFailure::new("release write failed"))
-        } else {
-            Ok(())
-        }
-    }
-}
-impl ManagedExecutableUse for ProbeAdmission {
-    fn admit(
-        &self,
-    ) -> Result<Box<dyn ManagedExecutableUseGuard>, ManagedExecutableUseAdmissionFailure> {
-        self.admissions.fetch_add(1, Ordering::SeqCst);
-        let guard = Box::new(ProbeRelease {
-            releases: self.releases.clone(),
-            fail: self.fail_release,
-        });
-        let failure = ManagedExecutableUseFailure::new("admission write failed");
-        match self.partial {
-            Some(true) => {
-                Err(ManagedExecutableUseAdmissionFailure::with_confirmed_generation(failure, guard))
-            }
-            Some(false) => {
-                Err(ManagedExecutableUseAdmissionFailure::with_uncertain_generation(failure, guard))
-            }
-            None => Ok(guard),
-        }
-    }
+#[test]
+fn a_probe_whose_program_moved_before_admission_observes_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(
+        root.path().join("native"),
+    )));
+    *runtimes.refused_admission.lock().unwrap() = Some(RuntimeRefusal::Changed);
+    let source = resolver(
+        root.path(),
+        runtimes.clone(),
+        Arc::new(ClaudeCredentials),
+        HashMap::new(),
+    );
+    let evidence = source.host_evidence_with(AgentId::CLAUDE, |_| {
+        panic!("a refused admission must not observe the program")
+    });
+    assert!(evidence.installed.is_err());
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 1);
+    assert!(source.probe_cleanup.lock().unwrap().is_empty());
 }
 
 #[test]
-fn managed_probe_failure_transitions_retain_the_admitted_owner_until_its_release() {
-    // Both partial admission kinds, successful observation with failed release,
-    // and uncertain process cleanup enter through the production observation path.
-    for (partial, unknown) in [
-        (Some(true), false),
-        (Some(false), false),
-        (None, false),
-        (None, true),
-    ] {
-        let root = tempfile::tempdir().unwrap();
-        let admissions = Arc::new(AtomicUsize::new(0));
-        let releases = Arc::new(AtomicUsize::new(0));
-        let store = Arc::new(Store::new(StoreAnswer::Ready(ManagedLaunchSnapshot::new(
-            root.path().join("native"),
-            Arc::new(ProbeAdmission {
-                admissions: admissions.clone(),
-                releases: releases.clone(),
-                partial,
-                fail_release: !unknown,
-            }),
-        ))));
-        let source = resolver(
-            root.path(),
-            store.clone(),
-            Arc::new(ClaudeCredentials),
-            HashMap::new(),
-        );
-        let observed = AtomicUsize::new(0);
-        let evidence = source.managed_evidence_with(AgentId::CLAUDE, |_| {
-            observed.fetch_add(1, Ordering::SeqCst);
-            Some(AgentProbeEvidence {
-                installed: Ok(true),
-                authenticated: Some(if unknown {
-                    Err(ProbeFailure::CleanupUnconfirmed)
-                } else {
-                    Ok(true)
-                }),
-            })
-        });
-        assert_eq!(admissions.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            observed.load(Ordering::SeqCst),
-            usize::from(partial.is_none())
-        );
-        assert_eq!(source.probe_cleanup.lock().unwrap().len(), 1);
-        if unknown {
-            assert_eq!(
-                evidence.authenticated,
-                Some(Err(ProbeFailure::CleanupUnconfirmed))
-            );
-            assert_eq!(releases.load(Ordering::SeqCst), 0);
-            for _ in 0..2 {
-                assert!(source
-                    .managed_evidence_with(AgentId::CLAUDE, |_| panic!(
-                        "uncertain child must block another observation"
-                    ))
-                    .installed
-                    .is_err());
-            }
-            assert_eq!(admissions.load(Ordering::SeqCst), 1);
-            assert_eq!(releases.load(Ordering::SeqCst), 0);
-        } else {
-            assert!(evidence.installed.is_err());
-            assert_eq!(releases.load(Ordering::SeqCst), 1);
-            store.answer(StoreAnswer::Missing);
-            assert_eq!(
-                source.managed_evidence(AgentId::CLAUDE).installed,
-                Ok(false)
-            );
-            assert_eq!(releases.load(Ordering::SeqCst), 2);
-            assert_eq!(admissions.load(Ordering::SeqCst), 1);
-            assert!(source.probe_cleanup.lock().unwrap().is_empty());
-        }
+fn a_probe_with_an_unconfirmed_child_blocks_another_observation() {
+    let root = tempfile::tempdir().unwrap();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(
+        root.path().join("native"),
+    )));
+    let source = resolver(
+        root.path(),
+        runtimes.clone(),
+        Arc::new(ClaudeCredentials),
+        HashMap::new(),
+    );
+    let observed = AtomicUsize::new(0);
+    let evidence = source.host_evidence_with(AgentId::CLAUDE, |_| {
+        observed.fetch_add(1, Ordering::SeqCst);
+        Some(AgentProbeEvidence {
+            installed: Ok(true),
+            authenticated: Some(Err(ProbeFailure::CleanupUnconfirmed)),
+        })
+    });
+    assert_eq!(observed.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        evidence.authenticated,
+        Some(Err(ProbeFailure::CleanupUnconfirmed))
+    );
+    assert_eq!(source.probe_cleanup.lock().unwrap().len(), 1);
+    for _ in 0..2 {
+        assert!(source
+            .host_evidence_with(AgentId::CLAUDE, |_| panic!(
+                "an uncertain child must block another observation"
+            ))
+            .installed
+            .is_err());
     }
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -2001,10 +1828,10 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
         (AgentId::CODEX, "gpt-6-astra"),
     ] {
         let root = tempfile::tempdir().unwrap();
-        let store = Arc::new(Store::new(StoreAnswer::Ready(executable(root.path()))));
+        let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(executable(root.path()))));
         let mut source = resolver(
             root.path(),
-            store.clone(),
+            runtimes.clone(),
             Arc::new(ClaudeCredentials),
             HashMap::new(),
         );
@@ -2013,7 +1840,7 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
         runtime.tools_enabled = agent == AgentId::CODEX;
         std::fs::write(runtime.command.executable(), "adapter fixture").unwrap();
         source.config.runtimes.insert(agent.name().into(), runtime);
-        source.managed_adapters.insert(agent);
+        source.host_adapters.insert(agent);
         assert!(source
             .resolve_for(agent, model, ConversationApprovalMode::Ask)
             .await
@@ -2025,7 +1852,7 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
                 .await,
             Err(ConversationError::ModelUnavailable)
         ));
-        let reads = store.reads.load(Ordering::SeqCst);
+        let reads = runtimes.reads.load(Ordering::SeqCst);
         assert!(matches!(
             source
                 .resolve_for(agent, "not-a-model", ConversationApprovalMode::Auto)
@@ -2033,9 +1860,9 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
             Err(ConversationError::ApprovalModeUnavailable)
         ));
         assert_eq!(
-            store.reads.load(Ordering::SeqCst),
+            runtimes.reads.load(Ordering::SeqCst),
             reads,
-            "unsupported presets are refused before managed-store lookup"
+            "unsupported presets are refused before managed-runtimes lookup"
         );
     }
 }
@@ -2052,9 +1879,8 @@ fn a_selected_agent_whose_mock_is_missing_stays_configured_with_no_provider() {
         ResolverTestInput {
             config: config(root.path(), AgentId::CLAUDE),
             packaged: false,
-            host: host_platform(),
             captured_environment: None,
-            store: Arc::new(Store::new(StoreAnswer::Missing)),
+            runtimes: Arc::new(Runtimes::new(RuntimeAnswer::Missing)),
             credentials: Arc::new(Credentials::new(CredentialAnswer::Missing)),
             fixed: HashMap::new(),
         },
@@ -2067,7 +1893,7 @@ fn a_selected_agent_whose_mock_is_missing_stays_configured_with_no_provider() {
 #[test]
 fn a_managed_agent_started_on_its_mock_never_asks_the_real_install_or_account() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Missing));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
     let started = super::super::agent::StartedSources::from(HashMap::from([(
         AgentId::CLAUDE,
@@ -2078,18 +1904,17 @@ fn a_managed_agent_started_on_its_mock_never_asks_the_real_install_or_account() 
         ResolverTestInput {
             config: config(root.path(), AgentId::CLAUDE),
             packaged: true,
-            host: host_platform(),
             captured_environment: None,
-            store: store.clone(),
+            runtimes: runtimes.clone(),
             credentials: credentials.clone(),
             fixed: HashMap::new(),
         },
         Arc::new(started),
     );
-    let evidence = resolver.managed_evidence(AgentId::CLAUDE);
+    let evidence = resolver.host_evidence(AgentId::CLAUDE);
     assert_eq!(evidence.installed, Ok(true));
     assert_eq!(evidence.authenticated, None);
-    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
 }
 
@@ -2106,9 +1931,8 @@ fn a_fixed_agent_started_on_its_mock_is_ready_without_the_real_install_or_accoun
         ResolverTestInput {
             config: config(root.path(), AgentId::CLAUDE),
             packaged: false,
-            host: host_platform(),
             captured_environment: None,
-            store: Arc::new(Store::new(StoreAnswer::Missing)),
+            runtimes: Arc::new(Runtimes::new(RuntimeAnswer::Missing)),
             credentials: credentials.clone(),
             fixed: HashMap::from([(AgentId::CLAUDE, fixed_agent())]),
         },
@@ -2147,10 +1971,10 @@ impl crate::agents::application::AccountLaunches for OneFolderAccount {
 #[tokio::test]
 async fn a_chat_on_an_account_is_built_for_it_and_one_on_an_unknown_account_is_opened_nowhere() {
     let root = tempfile::tempdir().unwrap();
-    let store = Arc::new(Store::new(StoreAnswer::Ready(executable(root.path()))));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(executable(root.path()))));
     let mut source = resolver(
         root.path(),
-        store.clone(),
+        runtimes.clone(),
         Arc::new(ClaudeCredentials),
         HashMap::new(),
     );
@@ -2160,7 +1984,7 @@ async fn a_chat_on_an_account_is_built_for_it_and_one_on_an_unknown_account_is_o
     runtime.model = model.into();
     std::fs::write(runtime.command.executable(), "adapter fixture").unwrap();
     source.config.runtimes.insert(agent.name().into(), runtime);
-    source.managed_adapters.insert(agent);
+    source.host_adapters.insert(agent);
     source.launches = Arc::new(OneFolderAccount(root.path().join("accounts/work")));
     let on = |id: &str| crate::conversation::application::AgentBrief {
         account: Some(nessa_types::agents::accounts::AgentAccountId::parse(id).unwrap()),
@@ -2172,7 +1996,7 @@ async fn a_chat_on_an_account_is_built_for_it_and_one_on_an_unknown_account_is_o
         .await
         .unwrap()
         .is_some());
-    let reads = store.reads.load(Ordering::SeqCst);
+    let reads = runtimes.reads.load(Ordering::SeqCst);
     let unknown = on("acct_zzzzzzzzzz");
     assert!(matches!(
         source
@@ -2181,14 +2005,14 @@ async fn a_chat_on_an_account_is_built_for_it_and_one_on_an_unknown_account_is_o
         Err(ConversationError::Unavailable)
     ));
     assert_eq!(
-        store.reads.load(Ordering::SeqCst),
+        runtimes.reads.load(Ordering::SeqCst),
         reads,
         "an unknown account is refused before anything is built"
     );
 }
 
 #[cfg(unix)]
-fn kiro_status(root: &Path, body: &str) -> (ManagedLaunchSnapshot, PathBuf) {
+fn kiro_status(root: &Path, body: &str) -> (PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     let asked = root.join("kiro-asked");
     let script = root.join("kiro-cli");
@@ -2201,7 +2025,7 @@ fn kiro_status(root: &Path, body: &str) -> (ManagedLaunchSnapshot, PathBuf) {
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    (ManagedLaunchSnapshot::unmanaged(script), asked)
+    (script, asked)
 }
 
 #[cfg(unix)]
@@ -2216,9 +2040,8 @@ fn kiro_resolver(
         ResolverTestInput {
             config: config(root, AgentId::KIRO),
             packaged: true,
-            host: host_platform(),
             captured_environment: None,
-            store: Arc::new(Store::new(StoreAnswer::Ready(snapshot))),
+            runtimes: Arc::new(Runtimes::new(RuntimeAnswer::Ready(snapshot))),
             credentials: Arc::new(Credentials::of(AgentId::KIRO, credential)),
             fixed: HashMap::new(),
         },
@@ -2394,10 +2217,56 @@ fn spec_kirosi_002_install_unknown() {
 fn an_agent_without_its_own_login_is_never_asked_for_one() {
     let root = tempfile::tempdir().unwrap();
     let (snapshot, asked) = kiro_status(root.path(), KIRO_SIGNED_IN);
-    let store = Arc::new(Store::new(StoreAnswer::Ready(snapshot)));
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(snapshot)));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::Missing));
-    let resolver = resolver(root.path(), store, credentials, HashMap::new());
+    let resolver = resolver(root.path(), runtimes, credentials, HashMap::new());
     let evidence = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(evidence.authenticated, Some(Ok(false)));
     assert!(!asked.exists());
+}
+
+#[test]
+fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
+    let catalog = baseline().unwrap();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(PathBuf::from(
+        "/home/person/.local/bin/claude",
+    ))));
+    let launch = HostLaunch::new(
+        runtimes,
+        Arc::new(catalog.clone()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
+    let command = launch.use_of(
+        AgentId::CLAUDE,
+        PathBuf::from("/home/person/.local/bin/claude"),
+        PathBuf::from("/home/person/.local/bin/claude"),
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
+    );
+    let mut pending = HashMap::new();
+    let answer = admitted(
+        &mut pending,
+        AgentId::CLAUDE,
+        &command,
+        || false,
+        |held| *held,
+        || true,
+    );
+    assert!(answer);
+    assert_eq!(pending.len(), 1);
+    let (done, published) = mpsc::channel();
+    let publisher = thread::spawn(move || {
+        catalog.publish(
+            nessa_types::agents::runtimes::CatalogRevision::new(2).unwrap(),
+            nessa_catalog::domain::CatalogSource::Baseline,
+            nessa_catalog::infrastructure::parse_runtime_rules(include_bytes!(
+                "../../../../catalog/runtimes.json"
+            ))
+            .unwrap(),
+        );
+        done.send(()).unwrap();
+    });
+    assert!(published.recv_timeout(Duration::from_secs(5)).is_ok());
+    publisher.join().unwrap();
 }

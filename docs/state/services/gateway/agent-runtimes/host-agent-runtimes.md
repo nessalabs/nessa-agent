@@ -18,10 +18,14 @@ sources:
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-server/src/composition/mcp_servers.rs
   - crates/nessa-server/src/composition/current_agent.rs
-  - crates/nessa-server/src/composition/installed_launch.rs
+  - crates/nessa-server/src/composition/host_adapter.rs
+  - crates/nessa-gateway/src/agents/domain/runtime_resolution.rs
+  - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-gateway/src/agents/infrastructure/runtime_probe.rs
   - crates/nessa-gateway/src/agents/application/launch_sources.rs
   - crates/nessa-gateway/src/agents/application/readiness.rs
   - crates/nessa-gateway/src/agents/entrypoint/http.rs
+sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeResolution.tla
@@ -150,6 +154,36 @@ with `provisional`: display only. A provisional Ready never admits a launch,
 and nothing (launch or readiness answer) runs before the capture of the current
 generation has finished or failed (C2). After a failed capture the launch
 environment is the gateway's own plus user settings, and the status says so.
+
+## As built (R1b)
+
+`LocalHostRuntimes` (nessa-gateway) implements `HostRuntimes`. The decision
+over probed candidates is the pure `runtime_resolution::decide`; the file
+checks and the version question are the `RuntimeProbe` port, whose local
+adapter `LocalRuntimeProbe` is a registered process adapter. Pins come through
+the `RuntimePins` port (`NoRuntimePins` until the pin store lands).
+
+- Each agent has its own generation. A capture tick re-probes every agent; a
+  catalog publish recomputes every status from the stored facts under the new
+  snapshot without asking the files again; Re-check asks `HostEnvironment`
+  for a new capture and forgets cached version answers.
+- A probe's answer is applied only if its generation is still current.
+- The version question runs with a cleared environment (`PATH` from the
+  capture, `HOME`, run from home), no stdin, its own process group, 3 s and
+  64 KiB at most, at most four at once; on timeout its whole process group
+  is killed. The folder the program was found in comes first on that `PATH`,
+  so an npm or nvm `#!/usr/bin/env node` script finds its own node. Only an
+  answer is cached, by file, identity, arguments and search path; a cache
+  cleared by Re-check is not refilled by a question asked before it.
+- A publish whose detection rules (names, fallback paths, version question or
+  pattern) differ for an agent re-probes that agent; otherwise it only
+  recomputes.
+- A candidate whose path has a `shims` folder or names a version manager's
+  shim, that lives under a temporary folder, that is not a regular file or not
+  executable, or whose file or any folder above it others can write is
+  `invalid` with that reason; resolution skips it.
+- The composition reads `status` only once it settles (at most 5 s at a cold
+  open), so a turn never sees a status of an older capture.
 
 ## Candidates and order
 

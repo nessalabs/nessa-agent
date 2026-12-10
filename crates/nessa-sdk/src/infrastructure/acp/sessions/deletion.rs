@@ -115,7 +115,7 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
     // The executable is held in use for this launch exactly as an opening
     // holds it, and let go only once what the launch made is confirmed gone;
     // every cleanup owner below keeps retrying after it is dropped.
-    let executable_use = match config.executable.admit() {
+    let mut executable_use = match config.executable.admit() {
         Ok(guard) => guard,
         Err(failure) => {
             let (error, owner) = failure.into_parts();
@@ -131,7 +131,9 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
             )));
         }
     };
-    let mut scope = match process() {
+    let spawned = process();
+    executable_use.spawned();
+    let mut scope = match spawned {
         Ok(scope) => scope,
         Err(failure) => {
             let (cause, recovery) = failure.into_parts();

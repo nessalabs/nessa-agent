@@ -4,11 +4,13 @@
 \* the catalog service (SnapshotId publish under the write guard; here an
 \* override that raises the minimum to 2 and blocks version 3), the pin
 \* store (setExecutablePath), HostRuntimes (per-agent generation, one probe,
-\* the published status) and one conversation that takes an AccountGate
-\* lease (outside the catalog lock) and then HostRuntimes::admit at spawn.
-\* admit runs under the catalog's synchronous read guard, dropped once the
-\* spawn returns, so a publish cannot land between its check and the spawn. Files X (on PATH) and Y (the pin target) keep their versions; a
-\* file replaced on disk is HostRuntimeLaunch's concern.
+\* the published status) and one conversation start. As built: the SDK takes
+\* the catalog's synchronous read guard, runs HostRuntimes::admit, takes the
+\* AccountGate lease without waiting (refused while a logout holds the
+\* account), spawns, and drops the guard, all in one step, so a publish cannot
+\* land between the check and the spawn and never waits on a lease. Files X
+\* (on PATH) and Y (the pin target) keep their versions; a file replaced on
+\* disk is HostRuntimeLaunch's concern.
 EXTENDS Naturals
 Files == {"X", "Y"}
 Min(s) == IF s = 1 THEN 1 ELSE 2
@@ -19,6 +21,7 @@ None == [f |-> "none", v |-> 0, stale |-> TRUE]
 NoRun == [f |-> "none", v |-> 0, sx |-> 0, env |-> FALSE, pin |-> "none"]
 
 AdmitAtSpawn == TRUE
+LeaseNeverWaits == TRUE
 AdmitChecksBlocked == TRUE
 AdmitWaitsForEnv == TRUE
 PublishBumps == TRUE
@@ -50,8 +53,9 @@ Recheck ==
   /\ capture' = IF RecheckRestartsCapture THEN "inflight" ELSE "killed"
   /\ Bump(TRUE)
   /\ UNCHANGED <<ver, snap, pin, pub, conv, checked, run>>
+GuardHeld == conv = "waiting"
 Publish ==
-  /\ snap = 1 /\ snap' = 2 /\ Bump(PublishBumps)
+  /\ ~GuardHeld /\ snap = 1 /\ snap' = 2 /\ Bump(PublishBumps)
   /\ UNCHANGED <<ver, capture, rechecked, pin, pub, conv, checked, run>>
 SetPin ==
   /\ pin = "X" /\ pin' = "Y" /\ Bump(PinBumps)
@@ -67,18 +71,22 @@ ProbeFinish ==
        ELSE UNCHANGED <<pub, fresh>>
   /\ UNCHANGED <<ver, capture, rechecked, snap, pin, conv, checked, run>>
 
-\* AccountGate lease, then HostRuntimes::admit at spawn.
-Lease ==
-  /\ conv = "idle" /\ AdmitAtSpawn /\ conv' = "leased"
-  /\ UNCHANGED <<ver, capture, rechecked, snap, pin, probe, pub, fresh, checked, run>>
+\* Under one read guard: admit, a lease that never waits, spawn, guard dropped.
 Ready == fresh /\ (AdmitWaitsForEnv => capture = "done")
+Started == [f |-> pub.f, v |-> ver[pub.f], sx |-> snap, env |-> capture = "done", pin |-> pin]
 AdmitSpawn ==
-  /\ conv = "leased" /\ Ready
-  /\ IF AdmitOk(pub.v, pub.f, snap)
-       THEN conv' = "running" /\ run' = [f |-> pub.f, v |-> ver[pub.f], sx |-> snap, env |-> capture = "done", pin |-> pin]
-       ELSE conv' = "refused" /\ UNCHANGED run
+  /\ conv = "idle" /\ AdmitAtSpawn /\ Ready
+  /\ IF ~AdmitOk(pub.v, pub.f, snap) THEN conv' = "refused" /\ UNCHANGED run
+     ELSE \/ conv' = "running" /\ run' = Started
+          \/ conv' = "refused" /\ UNCHANGED run
+          \/ ~LeaseNeverWaits /\ conv' = "waiting" /\ UNCHANGED run
   /\ UNCHANGED <<ver, capture, rechecked, snap, pin, probe, pub, fresh, checked>>
-\* The order the contract forbids: admit first, then wait for the lease.
+\* The control: a lease that waits (behind a logout) while the read guard is held.
+LeaseGranted ==
+  /\ conv = "waiting"
+  /\ conv' = "running" /\ run' = Started
+  /\ UNCHANGED <<ver, capture, rechecked, snap, pin, probe, pub, fresh, checked>>
+\* The order the contract forbids: admit, release the guard, then lease and spawn.
 EarlyAdmit ==
   /\ conv = "idle" /\ ~AdmitAtSpawn /\ Ready
   /\ IF AdmitOk(pub.v, pub.f, snap)
@@ -91,8 +99,9 @@ LeaseThenSpawn ==
   /\ UNCHANGED <<ver, capture, rechecked, snap, pin, probe, pub, fresh, checked>>
 
 Next == CaptureFinish \/ Recheck \/ Publish \/ SetPin \/ ProbeStart \/ ProbeFinish
-        \/ Lease \/ AdmitSpawn \/ EarlyAdmit \/ LeaseThenSpawn
+        \/ AdmitSpawn \/ LeaseGranted \/ EarlyAdmit \/ LeaseThenSpawn
 Spec == Init /\ [][Next]_vars /\ WF_vars(CaptureFinish) /\ WF_vars(ProbeStart) /\ WF_vars(ProbeFinish)
+        /\ WF_vars(Publish) /\ WF_vars(LeaseGranted)
 
 TypeOK == /\ snap \in 1..2 /\ pin \in Files /\ capture \in {"inflight", "done", "killed"}
 SpawnSatisfiesSnapshot == run /= NoRun => run.v >= Min(run.sx)
@@ -101,4 +110,6 @@ SpawnHasCurrentEnv == run /= NoRun => run.env
 SpawnRunsPin == run /= NoRun => run.f = run.pin
 StatusCurrent == fresh => (pub.f = pin /\ pub.st = Truth)
 Converges == <>[](capture = "done" /\ fresh /\ pub.st = Truth)
+GuardNeverWaits == conv /= "waiting"
+PublishLands == <>(snap = 2)
 =============================================================================

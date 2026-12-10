@@ -1,30 +1,3 @@
-//! Current agent observations for readiness and cold conversation opening.
-//!
-//! Composition owns the relationship between each keyed agent's static policy
-//! (OpenCode, Kiro), launch
-//! evidence, credentials, and provider construction. Readiness and a cold slot
-//! each take a fresh observation; packaged observations read the managed store
-//! and stage-scoped credential source, while standalone observations retain the
-//! explicit launch and environment credential captured when composition began.
-//! A live conversation keeps the provider generation it already owns.
-//!
-//! ```text
-//! readiness ─┐
-//!            ├─▶ CurrentAgentResolver ─▶ effective keyed profile, per agent
-//! cold slot ─┘                         ├─▶ fresh managed evidence, when packaged
-//!                                      ├─▶ owned provider generation
-//!                                      └─▶ automatic warm-up lane
-//! ```
-//!
-//! Arrows are calls. Keyed agents' blocking observations share one bounded
-//! lane. Deleting a keyed agent's own record of a session observes the current generation
-//! the same way, in the same lane, and asks that generation's binding
-//! ([`CurrentAgentEraser`]). The
-//! blocking task owns its permit through actual completion, even when its
-//! awaiting caller times out or is dropped. A different warm-up fingerprint
-//! waits without retaining that observation, then resolves every external fact
-//! again after the active run confirms physical release.
-
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
@@ -46,12 +19,11 @@ use tokio::sync::Semaphore;
 
 use super::{
     agent::{self, AgentRuntime, AgentsConfig, ProviderDependencies, ValidatedKeyedPolicy},
-    installed_launch::{installed_launch, supports_installed_launch, InstalledLaunch},
+    host_adapter::{HostAdapter, HostLaunch, HostProgram},
     keyed_profile::{
         captured_credential_environment, is_keyed, EffectiveKeyedProfile, KeyedCredentialMode,
         KeyedProfile,
     },
-    managed_adapter::ManagedAdapter,
     warm_up::{CurrentKeyedWarmUp, CurrentWarmUpAdmission},
 };
 use crate::{
@@ -71,7 +43,6 @@ use crate::{
     },
     core::RunError,
 };
-use nessa_agent_install::{application::RuntimeStore, domain::HostPlatform};
 use nessa_protocol::{agents::AgentId, conversation::domain::ConversationApprovalMode};
 
 const RESOLUTION_DEADLINE: Duration = Duration::from_secs(5);
@@ -79,13 +50,12 @@ const RESOLUTION_DEADLINE: Duration = Duration::from_secs(5);
 #[derive(Clone)]
 pub(super) struct CurrentAgentResolver {
     fixed: HashMap<AgentId, ConversationAgent>,
-    managed_adapters: HashSet<AgentId>,
+    host_adapters: HashSet<AgentId>,
     probe_cleanup: Arc<Mutex<HashMap<AgentId, ProbeCleanup>>>,
     fixed_probe: Arc<LocalAgentProbe>,
     config: AgentsConfig,
     keyed: Arc<HashMap<AgentId, EffectiveKeyedProfile>>,
-    store: Arc<dyn RuntimeStore>,
-    host: HostPlatform,
+    host: HostLaunch,
     credentials: Arc<dyn AgentCredentialSource>,
     provider: ProviderDependencies,
     warm_up: CurrentKeyedWarmUp,
@@ -98,12 +68,11 @@ pub(super) struct CurrentAgentResolver {
 
 pub(super) struct CurrentAgentResolverInput {
     pub(super) fixed: HashMap<AgentId, ConversationAgent>,
-    pub(super) managed_adapters: HashSet<AgentId>,
+    pub(super) host_adapters: HashSet<AgentId>,
     pub(super) fixed_probe: LocalAgentProbe,
     pub(super) config: AgentsConfig,
     pub(super) keyed: Vec<(AgentId, EffectiveKeyedProfile)>,
-    pub(super) store: Arc<dyn RuntimeStore>,
-    pub(super) host: HostPlatform,
+    pub(super) host: HostLaunch,
     pub(super) credentials: Arc<dyn AgentCredentialSource>,
     pub(super) provider_directory: PathBuf,
     pub(super) clock: Arc<dyn Clock>,
@@ -135,12 +104,11 @@ impl CurrentAgentResolver {
     pub(super) fn new(input: CurrentAgentResolverInput) -> Self {
         Self {
             fixed: input.fixed,
-            managed_adapters: input.managed_adapters,
+            host_adapters: input.host_adapters,
             probe_cleanup: Arc::new(Mutex::new(HashMap::new())),
             fixed_probe: Arc::new(input.fixed_probe),
             config: input.config,
             keyed: Arc::new(input.keyed.into_iter().collect()),
-            store: input.store,
             host: input.host,
             credentials: input.credentials.clone(),
             provider: ProviderDependencies {
@@ -171,7 +139,7 @@ impl CurrentAgentResolver {
             .fixed
             .keys()
             .copied()
-            .chain(self.managed_adapters.iter().copied())
+            .chain(self.host_adapters.iter().copied())
             .collect();
         configured.extend(self.configured_keyed());
         configured.extend(self.mock_missing());
@@ -207,7 +175,7 @@ impl CurrentAgentResolver {
                 Arc::new(CurrentAgentEraser::new(self.clone(), agent)),
             );
         }
-        for agent in &self.managed_adapters {
+        for agent in &self.host_adapters {
             erasers.register(
                 *agent,
                 Arc::new(CurrentAgentEraser::new(self.clone(), *agent)),
@@ -219,18 +187,22 @@ impl CurrentAgentResolver {
         self.config.selected_from(&self.configured())
     }
 
-    fn managed_native(
-        &self,
-        agent: AgentId,
-    ) -> Result<Option<ExecutableUseSnapshot>, ConversationError> {
-        match installed_launch(agent, &self.host, self.store.as_ref()) {
-            Ok(InstalledLaunch::Ready(native)) => Ok(Some(native)),
-            Ok(InstalledLaunch::Missing | InstalledLaunch::UnsupportedHost) => Ok(None),
-            Ok(InstalledLaunch::Unknown(_)) | Err(_) => Err(ConversationError::Unavailable),
+    fn host_program(&self, agent: AgentId) -> Result<Option<PathBuf>, ConversationError> {
+        match self.host.program(agent) {
+            HostProgram::Ready(program) => Ok(Some(program)),
+            HostProgram::Absent => Ok(None),
+            HostProgram::NotRunnable(refusal) => {
+                tracing::info!(
+                    agent = agent.name(),
+                    refusal = refusal.code(),
+                    "agent program on this computer cannot run"
+                );
+                Err(ConversationError::Unavailable)
+            }
         }
     }
 
-    fn managed_provider(
+    fn host_provider(
         &self,
         agent: AgentId,
         model: &str,
@@ -252,22 +224,29 @@ impl CurrentAgentResolver {
                 ConversationError::ModelUnavailable
             });
         }
-        let Some(native) = self.managed_native(agent)? else {
+        let Some(program) = self.host_program(agent)? else {
             return Ok(None);
         };
-        agent::provider_for_managed_adapter(
-            agent,
-            &self.config,
-            model,
-            mode,
-            &self.provider,
-            native,
-        )
-        .map(Some)
-        .map_err(|error| {
-            tracing::warn!(%error, "managed agent adapter could not be composed");
-            ConversationError::ModelUnavailable
-        })
+        let adapter = self
+            .config
+            .runtime(agent)
+            .ok_or(ConversationError::AgentNotConfigured)?;
+        HostAdapter::new(agent, adapter, program, &self.host, &self.provider.capture)
+            .and_then(|launch| {
+                agent::provider_for_host_adapter(
+                    agent,
+                    &self.config,
+                    model,
+                    mode,
+                    &self.provider,
+                    launch,
+                )
+            })
+            .map(Some)
+            .map_err(|error| {
+                tracing::warn!(%error, "agent adapter could not be composed");
+                ConversationError::ModelUnavailable
+            })
     }
 
     /// Readiness of an agent started on its mock, from the started source
@@ -286,11 +265,11 @@ impl CurrentAgentResolver {
         })
     }
 
-    fn managed_evidence(&self, agent: AgentId) -> AgentProbeEvidence {
-        self.managed_evidence_with(agent, |probe| probe.evidence(agent))
+    fn host_evidence(&self, agent: AgentId) -> AgentProbeEvidence {
+        self.host_evidence_with(agent, |probe| probe.evidence(agent))
     }
 
-    fn managed_evidence_with(
+    fn host_evidence_with(
         &self,
         agent: AgentId,
         observe: impl FnOnce(LocalAgentProbe) -> Option<AgentProbeEvidence>,
@@ -308,20 +287,22 @@ impl CurrentAgentResolver {
         if !clear_pending(&mut pending, agent) {
             return unavailable();
         }
-        let native = match self.managed_native(agent) {
-            Ok(Some(native)) => native,
-            Ok(None) => {
+        let program = match self.host.program(agent) {
+            HostProgram::Ready(program) => program,
+            HostProgram::NotRunnable(_) => return unavailable(),
+            HostProgram::Absent => {
                 return AgentProbeEvidence {
                     installed: Ok(false),
                     authenticated: None,
                 }
             }
-            Err(_) => return unavailable(),
         };
         let Some(runtime) = self.config.runtime(agent) else {
             return unavailable();
         };
-        let Ok(launch) = ManagedAdapter::new(agent, runtime, native) else {
+        let Ok(launch) =
+            HostAdapter::new(agent, runtime, program, &self.host, &self.provider.capture)
+        else {
             return unavailable();
         };
         let mut environment = agent::launch_environment(agent, &self.provider.capture);
@@ -359,7 +340,7 @@ impl CurrentAgentResolver {
         settled
     }
 
-    async fn resolve_managed(
+    async fn resolve_host(
         &self,
         agent: AgentId,
         model: String,
@@ -367,16 +348,17 @@ impl CurrentAgentResolver {
     ) -> Result<Option<ConversationAgent>, ConversationError> {
         self.settled()
             .await
-            .resolve_managed_settled(agent, model, mode)
+            .resolve_host_settled(agent, model, mode)
             .await
     }
 
-    async fn resolve_managed_settled(
+    async fn resolve_host_settled(
         &self,
         agent: AgentId,
         model: String,
         mode: ApprovalMode,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
+        self.host.settled(agent, RESOLUTION_DEADLINE).await;
         nessa_timer::clock::timeout(RESOLUTION_DEADLINE, async {
             let permit = self
                 .slots
@@ -387,7 +369,7 @@ impl CurrentAgentResolver {
             let source = self.clone();
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                let Some(built) = source.managed_provider(agent, &model, mode)? else {
+                let Some(built) = source.host_provider(agent, &model, mode)? else {
                     return Ok(None);
                 };
                 Ok(Some(ConversationAgent {
@@ -397,7 +379,7 @@ impl CurrentAgentResolver {
                     reserved_output_tokens: source
                         .config
                         .runtime(agent)
-                        .expect("configured managed adapter")
+                        .expect("configured host adapter")
                         .output_tokens,
                     readiness: None,
                     sandbox: built.sandbox,
@@ -528,6 +510,15 @@ impl CurrentAgentResolver {
         }
     }
 
+    async fn settle_keyed(&self, agent: AgentId) {
+        if self
+            .keyed_profile(agent)
+            .is_some_and(KeyedProfile::runs_host_program)
+        {
+            self.host.settled(agent, RESOLUTION_DEADLINE).await;
+        }
+    }
+
     fn started(&self, profile: &KeyedProfile) -> crate::agents::application::StartedSource {
         self.provider.started_sources.get(profile.spec().agent)
     }
@@ -537,25 +528,16 @@ impl CurrentAgentResolver {
             return Ok(Some(runtime));
         }
         let agent = profile.spec().agent;
-        if profile.managed() {
-            return match installed_launch(agent, &self.host, self.store.as_ref()) {
-                Ok(InstalledLaunch::Ready(command)) => Ok(profile.managed_runtime(command)),
-                Ok(InstalledLaunch::Missing) => Ok(None),
-                Ok(InstalledLaunch::UnsupportedHost) => {
-                    tracing::error!(
-                        agent = agent.name(),
-                        "configured managed host became unsupported"
-                    );
-                    Err(ProbeFailure::Unanswered)
-                }
-                Ok(InstalledLaunch::Unknown(failure)) => {
-                    tracing::warn!(agent = agent.name(), %failure, "managed installation state is unknown");
-                    Err(ProbeFailure::Unanswered)
-                }
-                Err(error) => {
-                    tracing::error!(agent = agent.name(), %error, "managed release could not be resolved");
-                    Err(ProbeFailure::Unanswered)
-                }
+        if profile.runs_host_program() {
+            return match self.host.program(agent) {
+                HostProgram::Ready(program) => Ok(profile.host_runtime(self.host.use_of(
+                    agent,
+                    program.clone(),
+                    program,
+                    &self.provider.capture,
+                ))),
+                HostProgram::NotRunnable(_) => Err(ProbeFailure::Unanswered),
+                HostProgram::Absent => Ok(None),
             };
         }
         let runtime = profile
@@ -656,6 +638,7 @@ impl CurrentAgentResolver {
         agent: AgentId,
         model: Option<String>,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
+        self.settle_keyed(agent).await;
         loop {
             let permit = self
                 .slots
@@ -746,16 +729,11 @@ impl AgentProbe for CurrentAgentResolver {
                 return Some(mocked);
             }
         }
-        if self.managed_adapters.contains(&agent) {
-            match supports_installed_launch(agent, &self.host) {
-                Ok(false) => return None,
-                Err(_) => return Some(unknown_probe()),
-                Ok(true) => {}
-            }
+        if self.host_adapters.contains(&agent) {
             let Ok(_permit) = self.slots.clone().try_acquire_owned() else {
                 return Some(unknown_probe());
             };
-            return Some(self.managed_evidence(agent));
+            return Some(self.host_evidence(agent));
         }
         if !is_keyed(agent) {
             return self.fixed_probe.evidence(agent);
@@ -810,6 +788,7 @@ impl CurrentAgentResolver {
                 return Err(ConversationError::ApprovalModeUnavailable);
             }
             let source = self.settled().await;
+            source.settle_keyed(agent).await;
             let permit = self
                 .slots
                 .clone()
@@ -834,16 +813,16 @@ impl CurrentAgentResolver {
                 other => Ok(other),
             };
         }
-        let managed = self.managed_adapters.contains(&agent);
-        if !managed && !self.fixed.contains_key(&agent) {
+        let hosted = self.host_adapters.contains(&agent);
+        if !hosted && !self.fixed.contains_key(&agent) {
             return Ok(None);
         }
         let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, &model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
-        if managed {
-            return self.resolve_managed(agent, model, selected).await;
+        if hosted {
+            return self.resolve_host(agent, model, selected).await;
         }
         let readiness = self
             .fixed
@@ -867,14 +846,14 @@ impl CurrentAgentResolver {
 
 impl ConversationAgentSource for CurrentAgentResolver {
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
-        if self.managed_adapters.contains(&agent) {
+        if self.host_adapters.contains(&agent) {
             let model = self
                 .config
                 .runtime(agent)
-                .expect("configured managed adapter")
+                .expect("configured host adapter")
                 .model
                 .clone();
-            return Box::pin(self.resolve_managed(agent, model, ApprovalMode::Ask));
+            return Box::pin(self.resolve_host(agent, model, ApprovalMode::Ask));
         }
         if !is_keyed(agent) {
             let configured = self.fixed.get(&agent).cloned();
@@ -926,16 +905,16 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 }
             });
         }
-        let managed = self.managed_adapters.contains(&agent);
-        if !managed && !self.fixed.contains_key(&agent) {
+        let hosted = self.host_adapters.contains(&agent);
+        if !hosted && !self.fixed.contains_key(&agent) {
             return Box::pin(async { Ok(None) });
         }
         let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
-        if managed {
-            return Box::pin(self.resolve_managed(agent, model.to_owned(), selected));
+        if hosted {
+            return Box::pin(self.resolve_host(agent, model.to_owned(), selected));
         }
         let default = self.fixed.get(&agent).expect("configured fixed agent");
         if mode == ConversationApprovalMode::Ask && default.provider.identity().model_id() == model
@@ -1066,7 +1045,7 @@ impl CurrentAgentEraser {
                     .runtime(agent)
                     .ok_or(ConversationError::AgentNotConfigured)?;
                 resolver
-                    .managed_provider(agent, &runtime.model, ApprovalMode::Ask)
+                    .host_provider(agent, &runtime.model, ApprovalMode::Ask)
                     .map(|built| built.map(|value| value.session_eraser))
             }
         })
@@ -1170,6 +1149,7 @@ fn admitted<T>(
         }
     };
     let answer = run();
+    guard.spawned();
     if unconfirmed(&answer) {
         pending.insert(agent, ProbeCleanup::UnknownProcess { _guard: guard });
         return answer;

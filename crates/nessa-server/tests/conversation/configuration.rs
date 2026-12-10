@@ -4,7 +4,7 @@ use super::*;
 #[cfg(unix)]
 use crate::agents::application::{AgentCredential, AgentCredentialFailure, AgentCredentialSource};
 #[cfg(unix)]
-use crate::agents::application::{CaptureGeneration, CapturedEnvironment};
+use crate::agents::application::{CaptureGeneration, CaptureState, CapturedEnvironment};
 #[cfg(unix)]
 use crate::composition::local_auth::SystemClock;
 #[cfg(unix)]

@@ -62,6 +62,19 @@ impl CapturedEnvironment {
     }
 }
 
+pub fn launch_search_path(capture: &Capture, process: &[PathBuf]) -> Vec<PathBuf> {
+    let mut entries = match &capture.state {
+        CaptureState::Ready(environment) => environment.search_path().to_vec(),
+        CaptureState::InFlight | CaptureState::Failed(_) => Vec::new(),
+    };
+    for entry in process {
+        if entry.is_absolute() && !entries.contains(entry) {
+            entries.push(entry.clone());
+        }
+    }
+    entries
+}
+
 impl fmt::Debug for CapturedEnvironment {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter

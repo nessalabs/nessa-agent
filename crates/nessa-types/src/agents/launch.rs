@@ -49,10 +49,8 @@ impl LaunchIdentity {
 pub enum LaunchSource {
     /// The adapter shipped inside Nessa.
     Bundled,
-    /// The adapter the person installed on this machine.
+    /// The program the person installed on this machine.
     Installed,
-    /// An adapter Nessa downloaded and keeps up to date.
-    Managed,
     /// The agent's mock, the descriptor's `mock_command`: no account and no
     /// credential, for tests and demos.
     Mock,

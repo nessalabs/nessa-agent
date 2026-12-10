@@ -6,9 +6,6 @@
 //!                                  ├─▶ configured/default + image limits
 //!                                  └─▶ fresh launch/credential observation
 //! ```
-//!
-//! Arrows mean composition decisions. The profile contains no managed launch:
-//! each readiness or cold-open call resolves the current exact-pin snapshot.
 
 use std::os::unix::ffi::OsStrExt;
 use std::{ffi::OsString, path::PathBuf};
@@ -17,10 +14,9 @@ use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 
 use super::{
     agent::{self, AgentRuntime, AgentsConfig, ValidatedKeyedPolicy},
-    installed_launch::{installed_arguments, supports_installed_launch},
+    host_adapter::host_arguments,
 };
 use crate::agents::application::{AgentCredential, AgentCredentialKind, ProbeFailure};
-use nessa_agent_install::domain::HostPlatform;
 use nessa_protocol::agents::AgentId;
 use nessa_types::agents::launch::ApiKeyLaunch;
 
@@ -55,7 +51,6 @@ pub(super) fn warms_up_at_start(agent: AgentId) -> bool {
 /// agent.
 pub(super) enum EffectiveKeyedProfile {
     Configured(Box<KeyedProfile>),
-    UnsupportedHost,
     InvalidPolicy(String),
     Absent,
 }
@@ -69,7 +64,7 @@ pub(super) struct KeyedProfile {
 }
 
 enum KeyedLaunchPolicy {
-    ManagedCurrentPin {
+    Host {
         arguments: Vec<String>,
     },
     Explicit {
@@ -100,11 +95,7 @@ pub(super) enum CapturedKeyedCredential {
 
 impl EffectiveKeyedProfile {
     /// Every keyed agent's profile, decided once at composition.
-    pub(super) fn decide_all(
-        config: &AgentsConfig,
-        packaged: bool,
-        host: &HostPlatform,
-    ) -> Vec<(AgentId, Self)> {
+    pub(super) fn decide_all(config: &AgentsConfig, packaged: bool) -> Vec<(AgentId, Self)> {
         AgentId::ALL
             .iter()
             .filter_map(|agent| keyed(*agent))
@@ -114,7 +105,7 @@ impl EffectiveKeyedProfile {
                     .flatten();
                 (
                     spec.agent,
-                    Self::decide(spec.agent, config, packaged, host, captured),
+                    Self::decide(spec.agent, config, packaged, captured),
                 )
             })
             .collect()
@@ -124,28 +115,23 @@ impl EffectiveKeyedProfile {
         agent: AgentId,
         config: &AgentsConfig,
         packaged: bool,
-        host: &HostPlatform,
         captured_environment: Option<OsString>,
     ) -> Self {
         let Some(spec) = keyed(agent) else {
             return Self::Absent;
         };
         if packaged {
-            return match supports_installed_launch(agent, host) {
-                Ok(false) => Self::UnsupportedHost,
-                Err(error) => Self::InvalidPolicy(error.to_string()),
-                Ok(true) => Self::packaged(spec, config),
-            };
+            return Self::packaged(spec, config);
         }
         Self::standalone(spec, config, captured_environment)
     }
 
     fn packaged(spec: KeyedAgent, config: &AgentsConfig) -> Self {
-        let arguments = installed_arguments(spec.agent);
+        let arguments = host_arguments(spec.agent);
         let runtime = match config.runtime(spec.agent) {
             Some(explicit) if explicit.args != arguments => {
                 return Self::InvalidPolicy(format!(
-                    "managed {} arguments must be exactly {arguments:?}",
+                    "{} launched from this computer takes exactly the arguments {arguments:?}",
                     spec.agent.descriptor().display_name
                 ));
             }
@@ -161,7 +147,7 @@ impl EffectiveKeyedProfile {
         Self::validated(
             spec,
             config,
-            KeyedLaunchPolicy::ManagedCurrentPin { arguments },
+            KeyedLaunchPolicy::Host { arguments },
             runtime,
             KeyedCredentialMode::ScopedStore,
         )
@@ -220,14 +206,14 @@ impl EffectiveKeyedProfile {
     pub(super) fn configured(&self) -> Option<&KeyedProfile> {
         match self {
             Self::Configured(profile) => Some(profile),
-            Self::UnsupportedHost | Self::InvalidPolicy(_) | Self::Absent => None,
+            Self::InvalidPolicy(_) | Self::Absent => None,
         }
     }
 
     pub(super) fn invalid_reason(&self) -> Option<&str> {
         match self {
             Self::InvalidPolicy(reason) => Some(reason),
-            Self::Configured(_) | Self::UnsupportedHost | Self::Absent => None,
+            Self::Configured(_) | Self::Absent => None,
         }
     }
 }
@@ -249,13 +235,13 @@ impl KeyedProfile {
         &self.credential
     }
 
-    pub(super) fn managed(&self) -> bool {
-        matches!(self.launch, KeyedLaunchPolicy::ManagedCurrentPin { .. })
+    pub(super) fn runs_host_program(&self) -> bool {
+        matches!(self.launch, KeyedLaunchPolicy::Host { .. })
     }
 
-    pub(super) fn managed_runtime(&self, command: ExecutableUseSnapshot) -> Option<AgentRuntime> {
+    pub(super) fn host_runtime(&self, command: ExecutableUseSnapshot) -> Option<AgentRuntime> {
         match &self.launch {
-            KeyedLaunchPolicy::ManagedCurrentPin { arguments } => {
+            KeyedLaunchPolicy::Host { arguments } => {
                 Some(self.runtime.runtime(command, arguments.clone()))
             }
             KeyedLaunchPolicy::Explicit { .. } => None,
@@ -284,7 +270,7 @@ impl KeyedProfile {
             KeyedLaunchPolicy::Explicit { command, arguments } => {
                 Some(self.runtime.runtime(command.clone(), arguments.clone()))
             }
-            KeyedLaunchPolicy::ManagedCurrentPin { .. } => None,
+            KeyedLaunchPolicy::Host { .. } => None,
         }
     }
 }
@@ -292,7 +278,7 @@ impl KeyedProfile {
 impl KeyedLaunchPolicy {
     fn arguments(&self) -> &[String] {
         match self {
-            Self::ManagedCurrentPin { arguments } | Self::Explicit { arguments, .. } => arguments,
+            Self::Host { arguments } | Self::Explicit { arguments, .. } => arguments,
         }
     }
 }

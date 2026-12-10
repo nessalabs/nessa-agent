@@ -219,6 +219,12 @@ const controls = [
   },
   {
     document: "gateway-agent-runtime-start",
+    name: "X-lease-waits-under-guard",
+    expectedRules: ["GuardNeverWaits"],
+    mutate: (spec) => swap(spec, [["LeaseNeverWaits == TRUE", "LeaseNeverWaits == FALSE"]]),
+  },
+  {
+    document: "gateway-agent-runtime-start",
     name: "X-admit-ignores-blocked-list",
     expectedRules: ["BlockNeverBypassed"],
     mutate: (spec) =>

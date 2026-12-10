@@ -242,6 +242,9 @@ pub(super) async fn product_state(
         nessa_catalog::infrastructure::baseline()
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
+    #[cfg(unix)]
+    let host_launch =
+        super::host_adapter::HostLaunch::start(&gateway_catalog, host_environment.clone());
     let policy = Arc::new(CedarPolicyEvaluator::new().map_err(setup_error)?);
     let owner_phone_policy = Arc::new(
         crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
@@ -637,7 +640,12 @@ pub(super) async fn product_state(
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
     > = None;
     let agent_accounts = match (&settings.agents, &receivers) {
-        (Some(_), Some(_)) => Some(agent_accounts(directory, credential_namespace.clone())?),
+        (Some(_), Some(_)) => Some(agent_accounts(
+            directory,
+            credential_namespace.clone(),
+            #[cfg(unix)]
+            host_launch.clone(),
+        )?),
         _ => None,
     };
     let (conversations, agent_probe, warm_ups, mcp, (conversation_work, channel_work)) =
@@ -653,6 +661,8 @@ pub(super) async fn product_state(
                     ConversationSettings {
                         gateway_catalog: gateway_catalog.clone(),
                         host_environment: host_environment.clone(),
+                        #[cfg(unix)]
+                        host: host_launch.clone(),
                         record_origin: record_origin.clone(),
                         stop_children_on_parent_stop: settings
                             .subagents
@@ -914,6 +924,10 @@ pub(super) async fn product_state(
         product = product.with_model_accounts(accounts);
     }
     product = product.with_gateway_catalog(gateway_catalog.clone());
+    #[cfg(unix)]
+    {
+        product = product.with_host_runtimes(host_launch.runtimes().clone());
+    }
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }
@@ -1285,6 +1299,8 @@ struct BuiltConversations {
 struct ConversationSettings {
     gateway_catalog: nessa_gateway::agents::application::GatewayCatalog,
     host_environment: Arc<dyn nessa_gateway::agents::application::HostEnvironment>,
+    #[cfg(unix)]
+    host: super::host_adapter::HostLaunch,
     stop_children_on_parent_stop: bool,
     live_threads: Option<usize>,
     /// How much work one passive read may do.
@@ -1656,6 +1672,7 @@ async fn conversations(
     let ConversationSettings {
         gateway_catalog,
         host_environment,
+        host: host_launch,
         stop_children_on_parent_stop,
         live_threads,
         read_work_budget,
@@ -1780,8 +1797,7 @@ async fn conversations(
     // How far a conversation's environment got toward running its agent, for its view.
     let setup_steps = crate::conversation::application::SetupSteps::new(Arc::new(SystemClock));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let host = nessa_agent_install::infrastructure::host_platform();
-    let keyed_profiles = EffectiveKeyedProfile::decide_all(agents, packaged_agents, &host);
+    let keyed_profiles = EffectiveKeyedProfile::decide_all(agents, packaged_agents);
     for (agent, profile) in &keyed_profiles {
         if let Some(reason) = profile.invalid_reason() {
             tracing::error!(agent = agent.name(), %reason, "configured keyed agent policy is invalid");
@@ -1844,7 +1860,7 @@ async fn conversations(
         ),
         clock.clone(),
     )?;
-    let managed_adapters: HashSet<AgentId> = if packaged_agents {
+    let host_adapters: HashSet<AgentId> = if packaged_agents {
         AgentId::ALL
             .iter()
             .copied()
@@ -1859,7 +1875,7 @@ async fn conversations(
         .map(|(agent, _)| *agent)
         .collect();
     let mut deferred = configured_keyed.clone();
-    deferred.extend(managed_adapters.iter().copied());
+    deferred.extend(host_adapters.iter().copied());
     // One clock for every agent binding this server composes, including the
     // ones a later model change switches to (`ProviderDependencies`).
     let agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock> =
@@ -1984,7 +2000,7 @@ async fn conversations(
         .any(|agent| super::keyed_profile::warms_up_at_start(*agent));
     let mut configured: HashSet<AgentId> = built.providers.keys().copied().collect();
     configured.extend(configured_keyed.iter().copied());
-    configured.extend(managed_adapters.iter().copied());
+    configured.extend(host_adapters.iter().copied());
     configured.extend(
         built
             .started_sources
@@ -1997,17 +2013,11 @@ async fn conversations(
         .collect::<Vec<_>>();
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
         fixed: built.providers,
-        managed_adapters,
+        host_adapters,
         fixed_probe,
         config: agents.clone(),
         keyed: keyed_profiles,
-        store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
-            directory
-                .parent()
-                .expect("conversation root already validated")
-                .join("agents"),
-        )),
-        host,
+        host: host_launch,
         credentials,
         provider_directory: root.clone(),
         clock: clock.clone(),
@@ -2706,6 +2716,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 fn agent_accounts(
     directory: &std::path::Path,
     credentials: CredentialNamespace,
+    #[cfg(unix)] host: super::host_adapter::HostLaunch,
 ) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
     use nessa_gateway::agents::application::{
         gateway_run, AdmissionParts, AgentAccounts, ProcessGroups,
@@ -2743,15 +2754,7 @@ fn agent_accounts(
         Arc::new(ProcessAccountSignOut),
     );
     #[cfg(unix)]
-    let accounts = accounts.with_programs(Arc::new(super::installed_launch::InstalledPrograms {
-        host: nessa_agent_install::infrastructure::host_platform(),
-        store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
-            directory
-                .parent()
-                .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
-                .join("agents"),
-        )),
-    }));
+    let accounts = accounts.with_programs(Arc::new(host));
     accounts
         .start()
         .map_err(|_| RunError::Agent("the agent accounts start could not run".into()))?;
