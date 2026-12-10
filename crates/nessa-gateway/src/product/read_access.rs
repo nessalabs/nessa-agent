@@ -489,9 +489,7 @@ fn paired_action(method: &str) -> AccessAction {
         | "conversation.cancel"
         | "conversation.receipt" => AccessAction::Drive,
         "conversation.message" | "conversation.messageStatus" => AccessAction::Comment,
-        "artifact.comment" | "artifact.reply" | "artifact.resolve" => {
-            AccessAction::ArtifactComment
-        }
+        "artifact.comment" | "artifact.reply" | "artifact.resolve" => AccessAction::ArtifactComment,
         _ => AccessAction::Write,
     }
 }

@@ -1086,7 +1086,9 @@ impl continuation::Continuation {
                 if snapshot.comments_owed.contains(artifact)
                     || snapshot.comments_owed.len() >= super::ArtifactRecord::MAX_PER_CONVERSATION
                 {
-                    return Err(corrupt("artifact removal owes its comments twice or too many"));
+                    return Err(corrupt(
+                        "artifact removal owes its comments twice or too many",
+                    ));
                 }
                 snapshot.comments_owed.push(*artifact);
                 undo.push(ChangeUndo::ArtifactCommentsOwed);

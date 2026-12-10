@@ -111,7 +111,12 @@ impl CommentAnchor {
     }
 
     pub fn taken_from(&self, version: &[u8]) -> bool {
-        let whole = [self.prefix.as_bytes(), self.quote.as_bytes(), self.suffix.as_bytes()].concat();
+        let whole = [
+            self.prefix.as_bytes(),
+            self.quote.as_bytes(),
+            self.suffix.as_bytes(),
+        ]
+        .concat();
         contains(version, &whole)
     }
 
@@ -121,7 +126,10 @@ impl CommentAnchor {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    needle.len() <= haystack.len() && haystack.windows(needle.len()).any(|window| window == needle)
+    needle.len() <= haystack.len()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

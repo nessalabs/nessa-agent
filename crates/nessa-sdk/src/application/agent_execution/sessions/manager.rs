@@ -224,11 +224,15 @@ pub struct ListedArtifact {
 impl ListedArtifact {
     /// Its newest version.
     pub fn newest(&self) -> &ListedVersion {
-        self.versions.last().expect("a listed artifact has a version")
+        self.versions
+            .last()
+            .expect("a listed artifact has a version")
     }
     /// Version `version`, if it has one.
     pub fn version(&self, version: u32) -> Option<&ListedVersion> {
-        self.versions.iter().find(|listed| listed.version == version)
+        self.versions
+            .iter()
+            .find(|listed| listed.version == version)
     }
 }
 
@@ -1901,6 +1905,7 @@ impl SessionManager {
             (false, false) => ArtifactRemoval::NotFound,
         })
     }
+
     /// Run `work` with the versions `artifact` has now, `None` when the
     /// conversation lists none of it, while holding the lock every record of
     /// the conversation is made under, so no version is recorded and the
@@ -1935,6 +1940,7 @@ impl SessionManager {
         drop(evidence);
         Ok(answer)
     }
+
     /// Remove through `remove` the comments of every removed artifact still
     /// owed that ([`SessionSnapshot::comments_owed`]), then save each one
     /// removed. Every owed artifact is tried; the first failure is answered

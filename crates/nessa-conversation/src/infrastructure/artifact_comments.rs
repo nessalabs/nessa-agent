@@ -283,9 +283,9 @@ fn thread_from(
     let suffix: Option<String> = row.get(4)?;
     let anchor = match (quote, prefix, suffix) {
         (None, None, None) => None,
-        (Some(quote), Some(prefix), Some(suffix)) => Some(
-            CommentAnchor::new(quote, prefix, suffix).map_err(|_| corrupt("an anchor"))?,
-        ),
+        (Some(quote), Some(prefix), Some(suffix)) => {
+            Some(CommentAnchor::new(quote, prefix, suffix).map_err(|_| corrupt("an anchor"))?)
+        }
         _ => return Err(corrupt("a partial anchor")),
     };
     let replies = replies_of(tx, conversation, artifact, &id)?;
@@ -472,7 +472,13 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
     tx.execute(
         "INSERT INTO receipts(conversation, principal, request, artifact, thread)
          VALUES (?, ?, ?, ?, ?)",
-        params![conversation, write.principal, write.request, artifact, target],
+        params![
+            conversation,
+            write.principal,
+            write.request,
+            artifact,
+            target
+        ],
     )?;
     tx.execute(
         "INSERT INTO author_writes(principal, at) VALUES (?, ?)",
@@ -566,3 +572,7 @@ impl ArtifactCommentStore for SqlArtifactComments {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/conversation/artifact_comments_store.rs"]
+mod tests;
