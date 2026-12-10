@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   heldForwards,
   newerForward,
   olderVersion,
   readHostListing,
+  failureWord,
   refusalOf,
+  refusalWords,
+  shellWord,
   sshHostRows,
   type SshForwardView,
   type SshHostRowsInput,
@@ -44,6 +48,46 @@ function input(over: Partial<SshHostRowsInput> = {}): SshHostRowsInput {
 }
 
 describe("SSH host rows", () => {
+  it("names one state per row, with the address, version and last failure it knows", () => {
+    const lab = (over: Partial<SshHostRowsInput>) =>
+      sshHostRows(input(over)).find((row) => row.alias === "lab")
+    expect(lab({})).toMatchObject({
+      state: "connected",
+      resolves: "lab.example.com",
+      version: "0.2.1",
+    })
+    expect(lab({ forwards: new Map() })?.state).toBe("connecting")
+    expect(
+      lab({ forwards: new Map([["gw-lab", forward({ phase: "needsAuth" })]]) })?.state,
+    ).toBe("needsAuth")
+    expect(
+      lab({
+        forwards: new Map([["gw-lab", forward({ phase: "unreachable", fails: 3 })]]),
+      })?.state,
+    ).toBe("unreachable")
+    expect(lab({ statuses: new Map([["gw-lab", "auth-refused"]]) })?.state).toBe(
+      "refused",
+    )
+    expect(
+      lab({ runs: new Map([["lab", { kind: "running", action: "update" }]]) }),
+    ).toMatchObject({ state: "busy", busy: "update", version: "0.2.1" })
+    expect(
+      lab({
+        runs: new Map([
+          ["lab", { kind: "failed", action: "update", code: "busy", detail: "busy" }],
+        ]),
+      }),
+    ).toMatchObject({
+      state: "connected",
+      failed: "Could not update: busy",
+      detail: expect.not.stringContaining("Could not"),
+    })
+    const pi = sshHostRows(input()).find((row) => row.alias === "pi")
+    expect(pi).toMatchObject({ state: "notAdded" })
+    expect(pi?.version).toBeUndefined()
+    expect(pi?.resolves).toBeUndefined()
+  })
+
   it("offers Update only when the host runs an older release than the app", () => {
     const [lab, pi] = sshHostRows(input())
     expect(lab).toMatchObject({
@@ -63,7 +107,11 @@ describe("SSH host rows", () => {
     const [needs] = sshHostRows(
       input({ forwards: new Map([["gw-lab", forward({ phase: "needsAuth" })]]) }),
     )
-    expect(needs).toMatchObject({ command: "ssh lab", buttons: ["retry", "remove"] })
+    expect(needs).toMatchObject({
+      command: "ssh lab",
+      afterSignIn: "retry",
+      buttons: ["retry", "remove"],
+    })
     const [gaveUp] = sshHostRows(
       input({
         forwards: new Map([["gw-lab", forward({ phase: "unreachable", fails: 5 })]]),
@@ -100,12 +148,22 @@ describe("SSH host rows", () => {
     const [, failed] = sshHostRows(
       input({
         runs: new Map([
-          ["pi", { kind: "failed", action: "add", detail: "musl is not supported" }],
+          [
+            "pi",
+            {
+              kind: "failed",
+              action: "add",
+              code: "unsupported_platform",
+              detail: "musl is not supported",
+            },
+          ],
         ]),
       }),
     )
     expect(failed).toMatchObject({
-      detail: "Could not add: musl is not supported",
+      detail: "",
+      failed: "Could not add: musl is not supported",
+      failedWord: "Not supported",
       buttons: ["add"],
     })
   })
@@ -169,9 +227,76 @@ describe("versions and receipts", () => {
     ).toEqual([{ name: "lab", resolves: "lab.example.com" }, { name: "pi" }])
     expect(readHostListing("nope")).toEqual([])
     expect(refusalOf({ ok: true })).toBeUndefined()
-    expect(refusalOf({ ok: false, refusal: "unsupported_libc", detail: "musl" })).toBe(
-      "musl",
+    expect(refusalOf({ ok: false, refusal: "unsupported_libc", detail: "musl" })).toEqual(
+      {
+        code: "unsupported_libc",
+        text: "musl",
+      },
     )
-    expect(refusalOf({ ok: false, refusal: "unreachable" })).toBe("unreachable")
+    expect(refusalOf({ ok: false, refusal: "unreachable" })).toEqual({
+      code: "unreachable",
+      text: "unreachable",
+    })
+    expect(failureWord("unsupported_platform", "add")).toBe("Not supported")
+    expect(failureWord("locked", "update")).toBe("Could not update")
+  })
+})
+
+describe("words for what the host CLI refused", () => {
+  it("name only refusal codes the CLI can send", () => {
+    const causes = readFileSync(
+      new URL("../../../../crates/nessa-host-core/src/client/cause.rs", import.meta.url),
+      "utf8",
+    )
+    for (const code of Object.keys(refusalWords))
+      expect(causes, code).toContain(`=> "${code}"`)
+  })
+
+  it("quote a host name that is not one plain shell word", () => {
+    expect(shellWord("gpu-box.internal")).toBe("gpu-box.internal")
+    expect(shellWord("my box")).toBe("'my box'")
+    expect(
+      sshHostRows({
+        listing: [{ name: "-oProxyCommand=x" }],
+        registrations: [],
+        forwards: new Map(),
+        statuses: new Map(),
+        runs: new Map([
+          [
+            "-oProxyCommand=x",
+            { kind: "failed", action: "add", code: "needs_interactive_auth", detail: "" },
+          ],
+        ]),
+      })[0]?.command,
+    ).toBe("ssh -- -oProxyCommand=x")
+    expect(shellWord("a'b;rm")).toBe("'a'\\''b;rm'")
+  })
+})
+
+describe("a host not added yet that needs sign-in", () => {
+  it("offers its ssh command", () => {
+    const rows = sshHostRows({
+      listing: [{ name: "fresh" }],
+      registrations: [],
+      forwards: new Map(),
+      statuses: new Map(),
+      runs: new Map([
+        [
+          "fresh",
+          {
+            kind: "failed",
+            action: "add",
+            code: "needs_interactive_auth",
+            detail: "auth",
+          },
+        ],
+      ]),
+    })
+    expect(rows[0]).toMatchObject({
+      state: "notAdded",
+      failedWord: "Needs sign-in",
+      command: "ssh fresh",
+      afterSignIn: "add",
+    })
   })
 })

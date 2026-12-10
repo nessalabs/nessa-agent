@@ -198,7 +198,11 @@ async fn offline_show_lists_the_artifacts_a_fetch_names() {
     assert_eq!(
         value["view"]["artifacts"],
         serde_json::json!([{
-            "lease":"lease-1","name":"report.txt","digest":ARTIFACT_DIGEST,
+            "artifactId":"01".repeat(16),"version":1,
+            "source":{"kind":"lease","lease":"lease-1"},
+            "actor":{"kind":"agent","person":"person","surface":"desktop"},
+            "recordedAt":0,
+            "name":"report.txt","digest":ARTIFACT_DIGEST,
             "mimeType":"text/plain","size":12,
         }])
     );

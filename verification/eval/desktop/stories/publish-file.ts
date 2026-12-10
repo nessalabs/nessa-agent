@@ -72,7 +72,7 @@ export default story(
           call: {
             server: "nessa-agents",
             tool: "publish_file",
-            arguments: { path: "../outside.txt" },
+            arguments: { path: "/etc/hosts" },
           },
           save: "outside",
           keepErrors: true,
@@ -80,7 +80,7 @@ export default story(
         {
           do: "text",
           chunks: [
-            "Published: ${first.digest} | ${second.digest} | ${second.status} | ${outside.error}",
+            "Published: ${first.digest} | ${second.digest} | ${second.kept} | ${outside.error}",
           ],
         },
         { do: "end" },

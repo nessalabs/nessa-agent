@@ -189,6 +189,8 @@ describe("messages the person sent", () => {
   it("gathers files published one after another into one list, and ends it at anything else", () => {
     const file = (name: string): Part => ({
       kind: "file",
+      artifactId: "00000000000000000000000000000001",
+      version: 1,
       name,
       digest: `sha256:${"a".repeat(64)}`,
       mimeType: "text/plain",
