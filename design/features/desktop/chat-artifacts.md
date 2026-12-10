@@ -93,7 +93,10 @@ Sources, each quoted where a rule below rests on it:
   "not reached" until their phase.
 - [ ] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
   `artifact.get`/`versions`, version events.
-- [ ] B: comment store, tombstones, draining owed removals, chat delete.
+- [x] B: comment store, tombstones, draining owed removals, chat delete;
+  `model` ArtifactChangeNumbers (the change number, read under the session
+  lock); `eval` ARTIFACT-008 (unpublish-racing-comment), ARTIFACT-009 and
+  ARTIFACT-011 run.
 - [ ] C: Ask agent on send and steer, agent tools.
 - [ ] D: the desktop artifact view, drafts, merge, comments, HTML sandbox.
 

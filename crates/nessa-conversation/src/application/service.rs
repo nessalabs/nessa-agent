@@ -31,6 +31,8 @@ mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+mod artifact_comments;
+pub use artifact_comments::{ArtifactCommentsView, CommentAnswer, CommentAsk, ShownThread};
 mod shared_chats;
 mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
@@ -1227,6 +1229,7 @@ struct Inner {
     channel_switches: tokio::sync::Mutex<()>,
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
+    artifact_comments: OnceLock<Arc<dyn super::ArtifactCommentStore>>,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
     /// What each credential was issued to, for telling which device sent a
@@ -1907,6 +1910,7 @@ impl ConversationService {
                 reply_styles: Default::default(),
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
+                artifact_comments: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 team_profiles: OnceLock::new(),
@@ -7413,6 +7417,9 @@ impl ConversationService {
                 {
                     failures.schedule = Some(error);
                 }
+            }
+            if let Err(error) = self.erase_artifact_comments(&id).await {
+                failures.comments = Some(error);
             }
         }
         drop(lease);

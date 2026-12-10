@@ -34,6 +34,7 @@
 //! database. A write on that chat is refused here; the grantor is not called.
 
 mod admission;
+mod artifact_comments;
 pub(crate) mod agents_describe;
 mod app_conversations;
 mod app_session;

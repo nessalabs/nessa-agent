@@ -53,6 +53,7 @@ use nessa_protocol::product::generated::{
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
+    ArtifactCommentParams, ArtifactCommentsParams, ArtifactReplyParams, ArtifactResolveParams,
     ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
     ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
     ConversationMessageStatusParams, ConversationMessageStatusResult, WorkOwner,
@@ -1084,6 +1085,60 @@ async fn answer(
                         applied,
                     },
                 ))
+            }
+            "artifact.comments" => {
+                let params = params!(ArtifactCommentsParams);
+                let conversation = conversation_id(&params.conversation_id)?;
+                if let Err(code) =
+                    super::read_access::admit_conversation(state, session, &conversation).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let target = super::artifact_comments::CommentTarget {
+                    conversation,
+                    caller: session_caller(frame.id.clone()),
+                    artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                };
+                super::artifact_comments::read(state, session, service, &frame.id, target).await
+            }
+            "artifact.comment" => {
+                let params = target_params!(ArtifactCommentParams);
+                let ask = super::artifact_comments::thread_ask(&params)?;
+                {
+                    let target = super::artifact_comments::CommentTarget {
+                        conversation: conversation_id(&params.conversation_id)?,
+                        caller: caller(params.request_id.clone()),
+                        artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                    };
+                    super::artifact_comments::write(state, session, service, &frame.id, target, ask)
+                        .await
+                }
+            }
+            "artifact.reply" => {
+                let params = target_params!(ArtifactReplyParams);
+                let ask = super::artifact_comments::reply_ask(&params)?;
+                {
+                    let target = super::artifact_comments::CommentTarget {
+                        conversation: conversation_id(&params.conversation_id)?,
+                        caller: caller(params.request_id.clone()),
+                        artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                    };
+                    super::artifact_comments::write(state, session, service, &frame.id, target, ask)
+                        .await
+                }
+            }
+            "artifact.resolve" => {
+                let params = target_params!(ArtifactResolveParams);
+                let ask = super::artifact_comments::resolve_ask(&params)?;
+                {
+                    let target = super::artifact_comments::CommentTarget {
+                        conversation: conversation_id(&params.conversation_id)?,
+                        caller: caller(params.request_id.clone()),
+                        artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                    };
+                    super::artifact_comments::write(state, session, service, &frame.id, target, ask)
+                        .await
+                }
             }
             "artifact.unpublish" => {
                 let params = target_params!(ArtifactUnpublishParams);
