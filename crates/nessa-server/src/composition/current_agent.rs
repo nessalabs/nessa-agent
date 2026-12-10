@@ -44,7 +44,6 @@ use crate::{
     core::RunError,
 };
 use nessa_protocol::{agents::AgentId, conversation::domain::ConversationApprovalMode};
-use nessa_types::agents::runtimes::RuntimeRefusal;
 
 const RESOLUTION_DEADLINE: Duration = Duration::from_secs(5);
 
@@ -285,8 +284,8 @@ impl CurrentAgentResolver {
         }
         let program = match self.host.program(agent) {
             HostProgram::Ready(program) => program,
-            HostProgram::NotRunnable(RuntimeRefusal::Resolving) => return unavailable(),
-            HostProgram::Absent | HostProgram::NotRunnable(_) => {
+            HostProgram::NotRunnable(_) => return unavailable(),
+            HostProgram::Absent => {
                 return AgentProbeEvidence {
                     installed: Ok(false),
                     authenticated: None,
@@ -508,10 +507,8 @@ impl CurrentAgentResolver {
                 HostProgram::Ready(program) => {
                     Ok(profile.host_runtime(self.host.use_of(agent, program.clone(), program)))
                 }
-                HostProgram::NotRunnable(RuntimeRefusal::Resolving) => {
-                    Err(ProbeFailure::Unanswered)
-                }
-                HostProgram::Absent | HostProgram::NotRunnable(_) => Ok(None),
+                HostProgram::NotRunnable(_) => Err(ProbeFailure::Unanswered),
+                HostProgram::Absent => Ok(None),
             };
         }
         let runtime = profile
@@ -1120,6 +1117,7 @@ fn admitted<T>(
         }
     };
     let answer = run();
+    guard.spawned();
     if unconfirmed(&answer) {
         pending.insert(agent, ProbeCleanup::UnknownProcess { _guard: guard });
         return answer;

@@ -28,17 +28,18 @@ model:
     SetPin: agents.setExecutablePath pins copy Y; generation + 1.
     ProbeStart: HostRuntimes asks the current program for its version.
     ProbeFinish: An answer of the current generation becomes the published status.
-    Lease: The conversation holds its AccountGate lease.
-    AdmitSpawn: HostRuntimes::admit at spawn, under the catalog read guard; start or
-      refuse.
+    AdmitSpawn: Under the catalog read guard, HostRuntimes::admit, the AccountGate
+      lease without waiting, then the spawn; or refuse.
+    LeaseGranted: (control) a lease that waited for a logout while the guard was held.
     EarlyAdmit: (forbidden order, used by a control) admit before the lease.
     LeaseThenSpawn: (forbidden order) spawn after the lease with the early answer.
 modelCheck:
+  sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:47.224Z
+  date: 2026-12-10T10:08:36.847Z
   config: tla/services/gateway/RuntimeLaunchCross.cfg
-  modelDigest: 83e88a40382c4eab5299a5fc9ac5310a4cbc8c86d767f0ab20fdf08047cf049d
-  states: 1285
+  modelDigest: d88332c3d47f5ab8757f2764763c1ff8cf098139e686b4e6f3ddf69878535b1f
+  states: 985
   held:
     - TypeOK
     - SpawnSatisfiesSnapshot
@@ -46,16 +47,22 @@ modelCheck:
     - SpawnHasCurrentEnv
     - SpawnRunsPin
     - StatusCurrent
+    - GuardNeverWaits
     - Converges
+    - PublishLands
   broke: []
   unchecked: []
 ---
 # One conversation start across its owners
 
-The lease is taken first and outside the catalog lock (contract N4); only
-the check and the spawn run under the read guard. A block published after a
-process started applies to the next spawn: a new session, a resume or a
-respawn.
+As built, one synchronous step runs under the catalog read guard: the
+HostRuntimes check, the AccountGate lease, and the spawn; the guard is dropped
+when the spawn returns. The lease never waits: `AccountGate::admit` takes a
+short mutex and a record write and refuses (`account_unavailable`) when a
+logout or removal holds the account, so a publish never waits behind a lease
+(`GuardNeverWaits`, `PublishLands`). This replaces contract N4's lease-first
+order. A block published after a process started applies to the next spawn: a
+new session, a resume or a respawn.
 
 ~~~mermaid card=handoff
 sequenceDiagram
@@ -64,16 +71,17 @@ sequenceDiagram
     participant H as HostRuntimes
     participant E as HostEnvironment
     participant K as Catalog service
-    C->>G: lease (account slot)
-    G-->>C: lease held
-    C->>H: admit(agent, purpose)
+    C->>K: take the read guard
+    K-->>C: current snapshot
+    C->>H: admit(agent, snapshot)
     H->>E: launch environment of current capture?
-    E-->>H: ready (or wait: capture in flight)
-    H->>K: take the read guard
-    K-->>H: current snapshot
+    E-->>H: ready (or refuse: capture in flight)
     H->>H: entry for current pin, same identity, in band, not blocked
-    H-->>C: spawn with the canonical file and the captured env
-    H->>K: drop the read guard once the spawn returns
+    H-->>C: the checked file
+    C->>G: lease (account slot), never waits
+    G-->>C: lease held, or refused
+    C->>C: spawn
+    C->>K: drop the read guard once the spawn returns
     Note over K: a publish takes the write guard, waits only for spawns in progress, then bumps every agent's generation
 ~~~
 
@@ -85,7 +93,9 @@ sequenceDiagram
 | HOSTRT-003 A spawn runs the file the pin named at spawn | `SpawnRunsPin` |
 | HOSTRT-024 A published status is the one the current inputs give | `StatusCurrent` |
 | HOSTRT-005 The status converges after every input | `Converges` (liveness) |
+| HOSTRT-022 The read guard is never held while a lease waits | `GuardNeverWaits` |
+| HOSTRT-022 A publish always lands | `PublishLands` (liveness) |
 
 Bounds: one agent, two copies (Y the pin target at version 2, X at 1..3), one
 capture plus at most one Re-check, one publish, one pin change, one
-conversation start. File replacement is page 2's model.
+conversation start (whose lease may be refused). File replacement is page 2's model.

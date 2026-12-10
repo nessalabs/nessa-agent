@@ -741,7 +741,7 @@ async fn cold_resolution_refuses_pin_and_credential_contradictions_without_redec
         HashMap::new(),
     );
     runtimes.answer(RuntimeAnswer::Refused(RuntimeRefusal::Blocked));
-    assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_none());
+    assert!(resolver.resolve(AgentId::OPENCODE).await.is_err());
 
     runtimes.answer(RuntimeAnswer::Ready(executable(root.path())));
     credentials.answer(CredentialAnswer::Missing);
@@ -2215,4 +2215,43 @@ fn an_agent_without_its_own_login_is_never_asked_for_one() {
     let evidence = resolver.evidence(AgentId::OPENCODE).unwrap();
     assert_eq!(evidence.authenticated, Some(Ok(false)));
     assert!(!asked.exists());
+}
+
+#[test]
+fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
+    let catalog = baseline().unwrap();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(PathBuf::from(
+        "/home/person/.local/bin/claude",
+    ))));
+    let launch = HostLaunch::new(runtimes, Arc::new(catalog.clone()));
+    let command = launch.use_of(
+        AgentId::CLAUDE,
+        PathBuf::from("/home/person/.local/bin/claude"),
+        PathBuf::from("/home/person/.local/bin/claude"),
+    );
+    let mut pending = HashMap::new();
+    let answer = admitted(
+        &mut pending,
+        AgentId::CLAUDE,
+        &command,
+        || false,
+        |held| *held,
+        || true,
+    );
+    assert!(answer);
+    assert_eq!(pending.len(), 1);
+    let (done, published) = mpsc::channel();
+    let publisher = thread::spawn(move || {
+        catalog.publish(
+            nessa_types::agents::runtimes::CatalogRevision::new(2).unwrap(),
+            nessa_catalog::domain::CatalogSource::Baseline,
+            nessa_catalog::infrastructure::parse_runtime_rules(include_bytes!(
+                "../../../../catalog/runtimes.json"
+            ))
+            .unwrap(),
+        );
+        done.send(()).unwrap();
+    });
+    assert!(published.recv_timeout(Duration::from_secs(5)).is_ok());
+    publisher.join().unwrap();
 }

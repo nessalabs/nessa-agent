@@ -71,8 +71,8 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - **HOSTRT-019** [model]: A wrapped adapter's CLI is the verified file and satisfies the snapshot current at session creation.
   Model rules: gateway-host-agent-runtime-launch#CliIsVerified, gateway-host-agent-runtime-launch#CliSatisfiesSnapshotAtExec
   Required scenarios: adapter-cli-rechecked
-- **HOSTRT-022** [model]: One admission shape: the `AccountGate` lease is taken first, outside; then the synchronous `ExecutableUse::admit` takes a catalog read guard, checks status and generation, spawns, and drops the guard right after the spawn returns. A catalog publish takes the write guard, so a spawn satisfies the snapshot current at spawn and a block published before it is never bypassed; a publish completes while an agent process runs.
-  Model rules: gateway-agent-runtime-start#SpawnSatisfiesSnapshot, gateway-agent-runtime-start#BlockNeverBypassed, gateway-agent-registry#GuardOnlyAroundSpawn
+- **HOSTRT-022** [model]: One admission shape: one synchronous step under a catalog read guard checks the status and generation (`ExecutableUse::admit`), takes the `AccountGate` lease without waiting (refused while a logout or removal holds the account), spawns, and drops the guard right after the spawn returns. A catalog publish takes the write guard, so a spawn satisfies the snapshot current at spawn, a block published before it is never bypassed, a publish never waits behind a lease, and a publish completes while an agent process runs.
+  Model rules: gateway-agent-runtime-start#SpawnSatisfiesSnapshot, gateway-agent-runtime-start#BlockNeverBypassed, gateway-agent-runtime-start#GuardNeverWaits, gateway-agent-runtime-start#PublishLands, gateway-agent-registry#GuardOnlyAroundSpawn
   Required scenarios: publish-during-admit, publish-while-agent-runs
 - **HOSTRT-020**: Bundled adapters answer exactly the shipped version; direct agents answer the version verified for the started file, inside its band.
   Required scenarios: adapter-version-exact, direct-version-in-band
@@ -114,9 +114,8 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - The residual window where a wrapped adapter's CLI file is replaced between Nessa's check and the adapter's own exec is accepted for alpha (HOSTRT-019 re-checks at session creation).
 - Windows still refuses ACP agents; nothing here changes that.
 - `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway.
-- R1b order at spawn: the SDK admits the executable before its process factory takes the `AccountGate` lease, so the catalog read guard is held across the lease and the spawn and dropped when the spawn returns (`ExecutableUseGuard::spawned`). The guard still never spans an await and never outlives the spawn, which is what HOSTRT-022 protects.
 - R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry. HOSTRT-029 completes when P1-R1d deletes `nessa agent install`.
-- A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable; the status names the reason.
+- A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable and its readiness is undetermined, never "not installed"; the runtime status names the reason and the update command.
 
 ## Verification
 

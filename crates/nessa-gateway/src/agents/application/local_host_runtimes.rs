@@ -661,6 +661,9 @@ impl HostRuntimes for LocalHostRuntimes {
             return Err(RuntimeRefusal::Changed);
         }
         let snapshot = admission.snapshot();
+        if resolved.detection != snapshot.runtimes().agent(agent).map(DetectionKey::of) {
+            return Err(RuntimeRefusal::Resolving);
+        }
         let (decision, rules) = self.shared.decision(agent, &resolved, snapshot);
         if !decision.admits() {
             return Err(decision

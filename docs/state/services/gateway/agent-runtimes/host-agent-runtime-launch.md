@@ -56,8 +56,8 @@ modelCheck:
 
 Related: [One conversation start across its owners](agent-runtime-start.md).
 
-Admission has one shape (C7, N4). The `AccountGate` lease is taken first,
-outside any catalog lock. Spawn admission then runs in the synchronous
+Admission has one shape (C7; as built, see below for the lease). Spawn
+admission runs in the synchronous
 `ExecutableUse::admit()` that the SDK's session binding calls right before it
 starts the process (`binding.rs`, admit then spawn with no await between).
 `admit` takes a synchronous catalog read guard (a std `RwLock`), checks the
@@ -121,12 +121,11 @@ handed. The guard it returns keeps the catalog admission only until the SDK
 calls `ExecutableUseGuard::spawned` right after the process factory returns,
 in `binding.rs` and `deletion.rs`; release drops it too.
 
-The SDK admits before its process factory takes the `AccountGate` lease, so on
-main the read guard spans the lease and the spawn. Neither awaits, and the
-guard never outlives the spawn, so a publish still waits only for spawns in
-progress (`spec_hostrt_022_publish_during_admit`). The rule's "lease first"
-order is not what runs; moving the lease ahead of `admit` belongs to the SDK
-binding.
+The SDK admits before its process factory takes the `AccountGate` lease, so
+the read guard spans the lease and the spawn. The lease never waits (it refuses
+while a logout holds the account) and nothing awaits, so a publish still waits
+only for spawns in progress (`spec_hostrt_022_publish_during_admit`); the
+order is modelled in [one conversation start](agent-runtime-start.md).
 
 The session-creation check is `ExecutableUse::check_session`, which the ACP
 worker calls right before `session/new` or `session/resume`. It takes a fresh
