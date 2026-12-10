@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
+import { artifactBounds } from "@nessa/client"
 import { personName } from "../../../../conversation"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import {
   artifactCommentsWidth,
   artifactCommentsWidths,
 } from "../../adapters/storage/artifact-preferences"
-import type {
-  ArtifactAnchor,
-  ArtifactAuthor,
-  ArtifactComment,
-  ArtifactRefusal,
+import {
+  commentTextOf,
+  type ArtifactAnchor,
+  type ArtifactAuthor,
+  type ArtifactComment,
+  type ArtifactRefusal,
 } from "../../model/artifacts"
+import type { PendingComment } from "../../model/artifact-comment-pending"
 
 export interface CommentDraft {
   readonly quote?: string
@@ -40,8 +43,12 @@ export function CommentsRail({
   onResolve,
   quotable,
   offered,
+  pending,
+  resolveRefusal,
 }: {
   comments: readonly ArtifactComment[]
+  pending: readonly PendingComment[]
+  resolveRefusal?: ArtifactRefusal | undefined
   agent: string
   draft: CommentDraft | undefined
   active: string | undefined
@@ -83,13 +90,22 @@ export function CommentsRail({
     field.current?.focus()
   }, [draft])
   const shown = comments.filter((thread) => !thread.resolved)
+  const newThreads = pending.filter((row) => row.replyTo === undefined)
+  const repliesTo = (commentId: string) =>
+    pending.filter((row) => row.replyTo === commentId)
   const send = async () => {
-    const body = text.trim()
-    if (!body || sending) return
+    if (sending) return
+    const checked = commentTextOf(text, artifactBounds)
+    if ("refused" in checked) {
+      setRefused(checked.refused)
+      return
+    }
+    const typed = text
     setSending(true)
     setRefused(undefined)
+    setText("")
     const refusal = await onPost({
-      text: body,
+      text: checked.text,
       ask: ask && !replyTo,
       ...(replyTo ? { replyTo: replyTo.commentId } : {}),
       ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
@@ -97,10 +113,10 @@ export function CommentsRail({
     })
     setSending(false)
     if (refusal) {
+      setText((now) => (now === "" ? typed : now))
       setRefused(refusal)
       return
     }
-    setText("")
     setContext(undefined)
     setReplyTo(undefined)
     setAsk(false)
@@ -152,69 +168,83 @@ export function CommentsRail({
             <p className="artifact-comments-empty">
               Comments are not available here yet.
             </p>
-          ) : shown.length === 0 ? (
+          ) : shown.length === 0 && newThreads.length === 0 ? (
             <p className="artifact-comments-empty">
               {quotable
                 ? "Select text to comment on it."
                 : "Ask the agent to change this page."}
             </p>
           ) : (
-            shown.map((thread) => (
-              <article
-                key={thread.commentId}
-                className="artifact-thread"
-                data-thread={thread.commentId}
-                data-outdated={thread.outdated || undefined}
-                onPointerEnter={() => onHover(thread.commentId)}
-                onPointerLeave={() => onHover(undefined)}
-                data-active={
-                  replyTo?.commentId === thread.commentId ||
-                  active === thread.commentId ||
-                  undefined
-                }
-              >
-                {thread.anchor ? (
-                  <blockquote className="artifact-thread-quote">
-                    {thread.anchor.quote}
-                  </blockquote>
-                ) : null}
-                <CommentBody
-                  author={thread.author}
-                  at={thread.createdAt}
-                  text={thread.text}
-                  agent={agent}
-                />
-                {thread.replies.map((reply) => (
+            <>
+              {shown.map((thread) => (
+                <article
+                  key={thread.commentId}
+                  className="artifact-thread"
+                  data-thread={thread.commentId}
+                  data-outdated={thread.outdated || undefined}
+                  onPointerEnter={() => onHover(thread.commentId)}
+                  onPointerLeave={() => onHover(undefined)}
+                  data-active={
+                    replyTo?.commentId === thread.commentId ||
+                    active === thread.commentId ||
+                    undefined
+                  }
+                >
+                  {thread.anchor ? (
+                    <blockquote className="artifact-thread-quote">
+                      {thread.anchor.quote}
+                    </blockquote>
+                  ) : null}
                   <CommentBody
-                    key={reply.replyId}
-                    author={reply.author}
-                    at={reply.createdAt}
-                    text={reply.text}
+                    author={thread.author}
+                    at={thread.createdAt}
+                    text={thread.text}
                     agent={agent}
                   />
-                ))}
-                <div className="artifact-thread-actions">
-                  <button
-                    type="button"
-                    className="artifact-thread-reply"
-                    onClick={() => {
-                      setReplyTo(thread)
-                      setContext(undefined)
-                      field.current?.focus()
-                    }}
-                  >
-                    Reply
-                  </button>
-                  <button
-                    type="button"
-                    className="artifact-thread-reply"
-                    onClick={() => onResolve(thread.commentId, true)}
-                  >
-                    Resolve
-                  </button>
-                </div>
-              </article>
-            ))
+                  {thread.replies.map((reply) => (
+                    <CommentBody
+                      key={reply.replyId}
+                      author={reply.author}
+                      at={reply.createdAt}
+                      text={reply.text}
+                      agent={agent}
+                    />
+                  ))}
+                  {repliesTo(thread.commentId).map((row) => (
+                    <PendingBody key={row.requestId} text={row.text} agent={agent} />
+                  ))}
+                  <div className="artifact-thread-actions">
+                    <button
+                      type="button"
+                      className="artifact-thread-reply"
+                      onClick={() => {
+                        setReplyTo(thread)
+                        setContext(undefined)
+                        field.current?.focus()
+                      }}
+                    >
+                      Reply
+                    </button>
+                    <button
+                      type="button"
+                      className="artifact-thread-reply"
+                      onClick={() => onResolve(thread.commentId, true)}
+                    >
+                      Resolve
+                    </button>
+                  </div>
+                </article>
+              ))}
+              {newThreads.map((row) => (
+                <article
+                  key={row.requestId}
+                  className="artifact-thread"
+                  data-pending="true"
+                >
+                  <PendingBody text={row.text} agent={agent} />
+                </article>
+              ))}
+            </>
           )}
         </div>
         {offered ? (
@@ -242,9 +272,9 @@ export function CommentsRail({
                 </button>
               </div>
             ) : null}
-            {refused ? (
+            {(refused ?? resolveRefusal) ? (
               <p className="artifact-composer-refused" role="status">
-                {refusalWords(refused)}
+                {refusalWords(refused ?? resolveRefusal ?? "unavailable")}
               </p>
             ) : null}
             <textarea
@@ -283,7 +313,7 @@ export function CommentsRail({
                 type="submit"
                 className="artifact-send"
                 aria-label="Send"
-                disabled={!text.trim() || sending}
+                disabled={sending}
               >
                 <ArrowUp />
               </button>
@@ -304,6 +334,12 @@ export function refusalWords(refusal: ArtifactRefusal): string {
       return "This was deleted."
     case "quota":
       return "This has as many comments as it can hold."
+    case "blank-text":
+      return "Write something first."
+    case "text-too-long":
+      return "This is too long to send. Shorten it."
+    case "text-not-allowed":
+      return "This text has a character that can't be sent."
     case "version-cap":
       return "This document has as many versions as it can hold."
     case "unavailable":
@@ -318,6 +354,10 @@ function authorName(author: ArtifactAuthor, agent: string): string {
   return personName({ displayName: author.personName })
 }
 
+function PendingBody({ text, agent }: { text: string; agent: string }) {
+  return <CommentBody author={{ kind: "person", person: "" }} text={text} agent={agent} />
+}
+
 function CommentBody({
   author,
   at,
@@ -325,7 +365,7 @@ function CommentBody({
   agent,
 }: {
   author: ArtifactAuthor
-  at: number
+  at?: number
   text: string
   agent: string
 }) {
@@ -341,9 +381,13 @@ function CommentBody({
           {author.kind === "agent" ? <Sparkle /> : name.slice(0, 1)}
         </span>
         <strong>{name}</strong>
-        <time>
-          {new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-        </time>
+        {at === undefined ? (
+          <span className="artifact-comment-sending">Sending…</span>
+        ) : (
+          <time>
+            {new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+          </time>
+        )}
       </div>
       <p>{text}</p>
     </div>

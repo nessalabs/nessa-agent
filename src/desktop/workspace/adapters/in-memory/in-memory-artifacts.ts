@@ -171,7 +171,7 @@ export function inMemoryArtifacts({
       })
       tell(key, { kind: "comments", key, change: found.change })
     }
-    return { comment, change: found.change }
+    return { commentId: comment.commentId, change: found.change }
   }
 
   return {

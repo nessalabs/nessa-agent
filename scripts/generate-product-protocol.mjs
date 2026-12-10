@@ -937,6 +937,14 @@ const bounds = {
     schema.$defs.ArtifactAnchor.properties.quote["x-utf8MaxBytes"],
     schema.$defs.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"],
   ]),
+  artifactCommentTextPattern: agreeing("artifact comment text pattern", [
+    schema.$defs.ArtifactCommentParams.properties.text.pattern,
+    schema.$defs.ArtifactReplyParams.properties.text.pattern,
+  ]),
+  maxArtifactCommentTextBytes: agreeing("artifact comment text bytes", [
+    schema.$defs.ArtifactCommentParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.ArtifactReplyParams.properties.text["x-utf8MaxBytes"],
+  ]),
   maxArtifactAnchorContextCharacters: agreeing("artifact anchor context characters", [
     schema.$defs.ArtifactAnchor.properties.prefix.maxLength,
     schema.$defs.ArtifactAnchor.properties.suffix.maxLength,

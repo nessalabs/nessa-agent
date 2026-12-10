@@ -11,6 +11,7 @@ import {
   type ArtifactVersion,
 } from "../../model/artifacts"
 import { parseQualifiedId } from "../../model/gateway-id"
+import { readAllComments } from "./artifact-comment-pages"
 
 type ConversationArtifact = Awaited<ReturnType<ArtifactsApi["get"]>>["artifact"]
 type WireComment = Awaited<ReturnType<ArtifactsApi["comment"]>>["comment"]
@@ -118,6 +119,7 @@ export function artifactsGateway(
     try {
       return await run()
     } catch (error) {
+      if (error instanceof ArtifactRefused) throw error
       throw new ArtifactRefused(refusalOf(error) ?? "unavailable")
     }
   }
@@ -126,7 +128,7 @@ export function artifactsGateway(
   ): Promise<ArtifactCommentAnswer> => {
     try {
       const answer = await run()
-      return { comment: commentOf(answer.comment), change: answer.change }
+      return { commentId: answer.comment.commentId, change: answer.change }
     } catch (error) {
       return { refused: refusalOf(error) ?? "unavailable" }
     }
@@ -144,11 +146,18 @@ export function artifactsGateway(
     comments: (key) =>
       reading(async () => {
         const { api, conversationId } = await on(key)
-        const answer = await api.artifacts.comments({
-          conversationId,
-          artifactId: key.artifactId,
+        const { artifactId } = key
+        const listed = await readAllComments({
+          threads: (cursor) =>
+            api.artifacts.comments({
+              conversationId,
+              artifactId,
+              ...(cursor === undefined ? {} : { cursor }),
+            }),
+          replies: (commentId, before) =>
+            api.artifacts.replies({ conversationId, artifactId, commentId, before }),
         })
-        return { comments: answer.comments.map(commentOf), change: answer.change }
+        return { comments: listed.comments.map(commentOf), change: listed.change }
       }),
     comment: (key, requestId, { version, anchor, text }) =>
       commentWrite(async () => {

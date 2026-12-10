@@ -65,8 +65,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: version-cap
 - **ARTIFACT-008**: Deleting an artifact names it by id and removes every version of it and nothing of another artifact, even one with the same bytes; its comments go with it, and a comment racing the delete is refused.
   Required scenarios: unpublish-takes-only-its-artifact, unpublish-racing-comment
-- **ARTIFACT-009**: Comments live in their own store per artifact: each names a listed artifact, replies name an existing thread, caps and the per-author rate hold, and a retry makes one write; another ask under the same request id is refused. An anchor quotes the Markdown version it is on, with its context, and shows as outdated once the newest version drops the quote. A comment-level share holder can comment. Every answer fits the frame: threads come in pages filled up to 48 KiB, a thread names its earlier replies, `artifact.replies` pages them, and a write answers only the reply it wrote.
-  Required scenarios: comment-thread-retry-makes-one, comment-pages-fit-the-frame, comment-share-holder-comments, anchors-follow-the-newest-version
+- **ARTIFACT-009**: Comments live in their own store per artifact: each names a listed artifact, replies name an existing thread, caps and the per-author rate hold, and a retry makes one write; another ask under the same request id is refused. An anchor quotes the Markdown version it is on, with its context, and shows as outdated once the newest version drops the quote. A comment-level share holder can comment. Every answer fits the frame: threads come in pages filled up to 48 KiB, a thread names its earlier replies, `artifact.replies` pages them, and a write answers only the reply it wrote. The window's comments rail shows every page and every reply, read at one change number, and shows what the person sent until a listing holds it.
+  Required scenarios: comment-thread-retry-makes-one, comment-pages-fit-the-frame, comment-share-holder-comments, anchors-follow-the-newest-version, window-rail-reads-every-page
 - **ARTIFACT-010**: Who may: reading an artifact, its versions and comments follows read; commenting, replying and resolving follows comment (owner, comment and use shares); recording a version and deleting stay with the owner.
   Required scenarios: artifact-reads-follow-read, artifact-comments-follow-comment, artifact-writes-stay-with-owner
 - **ARTIFACT-011**: Deleting a chat removes its artifact comments, and no comment is written for it afterwards.
@@ -106,8 +106,12 @@ Sources, each quoted where a rule below rests on it:
   trace replays in `scripts/state-docs/replays/artifact-view.mjs`,
   `artifact-draft.mjs` and `chat-details-card.mjs`; tests
   `src/desktop/workspace/model/artifact-merge.test.ts` and
-  `application/artifact-drafts.test.ts`. `artifact.window` is shipped: the
-  ARTIFACT-013 story runs now; ARTIFACT-005, -006, -007 and -012 run once A
+  `application/artifact-drafts.test.ts`, and the comments rail on B's
+  contract in `adapters/gateway/artifact-comment-pages.test.ts` (every page
+  at one change number, starting again when it moves) and
+  `model/artifact-comment-pending.test.ts` (pending rows keyed by request
+  id). `artifact.window` is shipped: the ARTIFACT-013 story and ARTIFACT-009
+  `window-rail-reads-every-page` run now; ARTIFACT-005, -006, -007 and -012 run once A
   (and C) land. In a window with no app sandbox (the gateway-served browser
   window) a page says it cannot be shown; the story checks the sandbox
   wherever the window has one.

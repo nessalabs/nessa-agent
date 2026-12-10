@@ -68,6 +68,9 @@ export type ArtifactRefusal =
   | "outputs-full"
   | "comment-target-gone"
   | "rate-limited"
+  | "blank-text"
+  | "text-too-long"
+  | "text-not-allowed"
   | "unavailable"
 
 export interface ArtifactAnchorLimits {
@@ -88,7 +91,7 @@ export function artifactTextOf(bytes: ArrayBuffer): string {
 }
 
 export type ArtifactCommentAnswer =
-  | { readonly comment: ArtifactComment; readonly change: number }
+  | { readonly commentId: string; readonly change: number }
   | { readonly refused: ArtifactRefusal }
 
 export type ArtifactRevision =
@@ -153,4 +156,21 @@ export function clipUtf8(text: string, bytes: number): string {
     end += character.length
   }
   return text.slice(0, end)
+}
+
+export interface CommentTextRules {
+  readonly commentTextBytes: number
+  readonly commentTextPattern: string
+}
+
+export function commentTextOf(
+  raw: string,
+  rules: CommentTextRules,
+): { readonly text: string } | { readonly refused: ArtifactRefusal } {
+  const text = raw.trim()
+  if (!new RegExp(rules.commentTextPattern, "u").test(text))
+    return { refused: text === "" ? "blank-text" : "text-not-allowed" }
+  if (new TextEncoder().encode(text).length > rules.commentTextBytes)
+    return { refused: "text-too-long" }
+  return { text }
 }

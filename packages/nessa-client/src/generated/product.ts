@@ -8479,6 +8479,8 @@ export const bounds = {
   maxIssueTitleBytes: 256,
   maxIssueTextBytes: 16384,
   maxArtifactQuoteBytes: 2048,
+  artifactCommentTextPattern: "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
+  maxArtifactCommentTextBytes: 4096,
   maxArtifactAnchorContextCharacters: 32,
   maxReviewInputBytes: 33554432,
   maxReviewOptions: 64,

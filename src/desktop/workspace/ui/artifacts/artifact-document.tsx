@@ -56,6 +56,13 @@ import {
   type CommentDraft,
   type CommentPost,
 } from "./artifact-comments"
+import {
+  pendingAcknowledged,
+  pendingRefused,
+  pendingSent,
+  pendingStillShown,
+  type PendingComment,
+} from "../../model/artifact-comment-pending"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { HtmlPage } from "./html-page"
@@ -107,7 +114,35 @@ export function ArtifactDocument({
   )
   const { drafts, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
-  const { version, comments, commentsOffered, gone, reread } = useArtifact(key, file)
+  const {
+    version,
+    comments,
+    commentsChange,
+    relistComments,
+    commentsOffered,
+    gone,
+    reread,
+  } = useArtifact(key, file)
+  const [pendingRows, setPendingRows] = useState<readonly PendingComment[]>([])
+  const pendingShown = useMemo(
+    () => pendingStillShown(pendingRows, commentsChange),
+    [pendingRows, commentsChange],
+  )
+  useEffect(() => {
+    setPendingRows((rows) => {
+      const kept = pendingStillShown(rows, commentsChange)
+      return kept.length === rows.length ? rows : kept
+    })
+  }, [commentsChange])
+  const [resolveRefusal, setResolveRefusal] = useState<ArtifactRefusal>()
+  const listedChange = useRef(commentsChange)
+  listedChange.current = commentsChange
+  const acknowledge = useCallback(
+    (change: number) => {
+      if (change > listedChange.current) relistComments()
+    },
+    [relistComments],
+  )
   const { text, heldVersion, failed } = useArtifactText(key, version)
   const { draft, loaded } = useArtifactDraft(key)
   const kind = version
@@ -190,19 +225,29 @@ export function ArtifactDocument({
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
       const shown = heldVersion ?? version
       if (!shown) return "unavailable"
-      let commentId = post.replyTo
-      if (!source || (!commentsOffered && post.ask)) commentId = undefined
-      else if (post.replyTo) {
-        const answer = await source.reply(key, requestId(), post.replyTo, post.text)
-        if ("refused" in answer) return answer.refused
-      } else {
-        const answer = await source.comment(key, requestId(), {
-          version: shown.version,
-          ...(post.anchor ? { anchor: post.anchor } : {}),
+      let commentId: string | undefined
+      if (source && (commentsOffered || !post.ask)) {
+        const id = requestId()
+        const sent: PendingComment = {
+          requestId: id,
           text: post.text,
-        })
-        if ("refused" in answer) return answer.refused
-        commentId = answer.comment.commentId
+          ...(post.replyTo ? { replyTo: post.replyTo } : {}),
+        }
+        setPendingRows((rows) => pendingSent(rows, sent))
+        const answer = post.replyTo
+          ? await source.reply(key, id, post.replyTo, post.text)
+          : await source.comment(key, id, {
+              version: shown.version,
+              ...(post.anchor ? { anchor: post.anchor } : {}),
+              text: post.text,
+            })
+        if ("refused" in answer) {
+          setPendingRows((rows) => pendingRefused(rows, id))
+          return answer.refused
+        }
+        setPendingRows((rows) => pendingAcknowledged(rows, id, answer.change))
+        acknowledge(answer.change)
+        commentId = post.replyTo ?? answer.commentId
       }
       if (post.ask)
         await dispatch(
@@ -223,6 +268,7 @@ export function ArtifactDocument({
       return undefined
     },
     [
+      acknowledge,
       artifactId,
       commentsOffered,
       dispatch,
@@ -237,9 +283,15 @@ export function ArtifactDocument({
 
   const resolve = useCallback(
     (commentId: string, resolved: boolean) => {
-      void source?.resolve(key, requestId(), commentId, resolved)
+      if (!source) return
+      setResolveRefusal(undefined)
+      void source.resolve(key, requestId(), commentId, resolved).then((answer) => {
+        if (!mounted.current) return
+        if ("refused" in answer) setResolveRefusal(answer.refused)
+        else acknowledge(answer.change)
+      })
     },
-    [key, requestId, source],
+    [acknowledge, key, requestId, source],
   )
 
   const quoteFromSelection = useCallback(
@@ -415,6 +467,8 @@ export function ArtifactDocument({
       {choices.comments && (commentsOffered || commentDraft?.ask) ? (
         <CommentsRail
           comments={visibleComments}
+          pending={pendingShown}
+          resolveRefusal={resolveRefusal}
           agent={agent}
           draft={commentDraft}
           active={hovered ?? commentDraft?.thread}

@@ -23,6 +23,8 @@ export const artifactBounds = {
   quoteBytes: bounds.maxArtifactQuoteBytes,
   anchorContextCharacters: bounds.maxArtifactAnchorContextCharacters,
   versions: bounds.maxArtifactVersions,
+  commentTextBytes: bounds.maxArtifactCommentTextBytes,
+  commentTextPattern: bounds.artifactCommentTextPattern,
 } as const
 
 export type ArtifactsApi = {

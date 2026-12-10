@@ -11,6 +11,8 @@ sources:
   - design/features/desktop/chat-artifacts.md
   - src/desktop/workspace/model/artifact-view.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
+  - src/desktop/workspace/adapters/gateway/artifact-comment-pages.ts
+  - src/desktop/workspace/model/artifact-comment-pending.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ArtifactView.tla
@@ -60,6 +62,23 @@ stateDiagram-v2
   newer version was shown is still newer than the comments the view shows,
   and applies. So a read answered before a later change never brings back an
   older version or older comments, and never holds back the other part.
+- **One comment list is one change number.** `artifact.comments` answers a
+  page at a time, and a thread's older replies come from `artifact.replies`.
+  The gateway adapter reads every page and every older reply before it
+  answers the view; when any page carries a change number other than the
+  first page's, the threads moved between pages and it starts again from the
+  first page. After a few attempts that all see the threads move it answers
+  unavailable, and the next `artifact.changed` reads again. So the view only
+  ever applies a whole list read at one change number.
+- **A comment write only acknowledges.** The answer to `artifact.comment`,
+  `artifact.reply` or `artifact.resolve` is never merged into the list. When
+  its change number is higher than the list's, the view reads the list
+  again. Until then the rail shows what the person sent as a pending row,
+  keyed by the write's request id; the row goes when a list at the
+  acknowledged change number or later applies, or at once when the write is
+  refused, whose reason shows under the composer. The rail trims the text
+  and refuses blank text, text holding NUL, and text over the protocol's
+  byte limit before it sends.
 - **Removal is final, for both parts.** Once the artifact is gone (the event
   says `unpublished`, or a version read is refused `artifact_not_found`),
   nothing else applies to either part, and the view reads nothing more, until

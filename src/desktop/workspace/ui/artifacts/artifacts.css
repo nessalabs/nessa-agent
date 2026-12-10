@@ -409,9 +409,15 @@
   font-weight: 500;
 }
 
-.artifact-comment-by time {
+.artifact-comment-by time,
+.artifact-comment-sending {
   color: var(--muted-foreground);
   font-size: var(--desktop-text-footnote);
+}
+
+.artifact-thread[data-pending] .artifact-comment p,
+.artifact-comment:has(.artifact-comment-sending) p {
+  color: var(--muted-foreground);
 }
 
 .artifact-avatar {

@@ -79,7 +79,9 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     source
       .newest({ sessionId, artifactId })
       .then(({ version, change }) => {
-        if (live) apply({ kind: "version", change, version })
+        if (!live) return
+        apply({ kind: "version", change, version })
+        setUnavailable((before) => withoutRead(before, "version"))
       })
       .catch((error: unknown) => {
         if (!live) return
@@ -97,7 +99,9 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     source
       .comments({ sessionId, artifactId })
       .then(({ comments, change }) => {
-        if (live) apply({ kind: "comments", change, comments })
+        if (!live) return
+        apply({ kind: "comments", change, comments })
+        setUnavailable((before) => withoutRead(before, "comments"))
       })
       .catch(() => {
         if (live) setUnavailable((before) => new Set([...before, "comments"]))
@@ -124,10 +128,19 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     shown,
     version,
     comments: shown.comments,
+    commentsChange: shown.commentsChange,
+    relistComments: askComments,
     commentsOffered: !unavailable.has("comments"),
     gone: shown.gone,
     reread: ask,
   }
+}
+
+function withoutRead(before: ReadonlySet<Read>, read: Read): ReadonlySet<Read> {
+  if (!before.has(read)) return before
+  const after = new Set(before)
+  after.delete(read)
+  return after
 }
 
 function useLatest(shown: ArtifactShown) {

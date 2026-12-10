@@ -45,6 +45,7 @@ export function ArtifactFocus({
   return (
     <>
       <ArtifactDocument
+        key={`${sessionId}\n${artifactId}`}
         sessionId={sessionId}
         artifactId={artifactId}
         file={file}
