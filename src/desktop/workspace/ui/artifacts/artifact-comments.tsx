@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react"
 import { useClock } from "../../../../clock"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
+import { ResizeEdge } from "../../../ui/resize-edge"
+
+const railDefault = 320
+const railMin = 280
+let railWidth = railDefault
 
 export interface ArtifactComment {
   readonly id: string
@@ -105,6 +110,13 @@ export function CommentsRail({
   const [replyTo, setReplyTo] = useState<ArtifactComment>()
   const field = useRef<HTMLTextAreaElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const rail = useRef<HTMLElement>(null)
+  const [width, setWidth] = useState(railWidth)
+  const drag = useRef({ from: width, max: 640 })
+  const resize = (next: number) => {
+    railWidth = next
+    setWidth(next)
+  }
   const focused = active
   useEffect(() => {
     onQuote(quote)
@@ -152,116 +164,142 @@ export function CommentsRail({
     setReplyTo(undefined)
   }
   return (
-    <aside className="artifact-comments" aria-label="Comments">
-      <header className="artifact-comments-header">
-        <span>Comments</span>
-        <button
-          type="button"
-          className="artifact-icon-button"
-          aria-label="Close comments"
-          onClick={onClose}
+    <>
+      <ResizeEdge
+        label="Resize comments"
+        className="artifact-comments-edge"
+        value={{ now: width, min: railMin, max: drag.current.max }}
+        onStart={() => {
+          const room = rail.current?.parentElement?.getBoundingClientRect().width ?? 1280
+          drag.current = { from: width, max: Math.max(railMin, room / 2) }
+        }}
+        onMove={(delta) =>
+          resize(Math.min(drag.current.max, Math.max(railMin, drag.current.from - delta)))
+        }
+        onReset={() => resize(railDefault)}
+      />
+      <aside
+        ref={rail}
+        className="artifact-comments"
+        aria-label="Comments"
+        style={{ width }}
+      >
+        <header className="artifact-comments-header">
+          <span>Comments</span>
+          <button
+            type="button"
+            className="artifact-icon-button"
+            aria-label="Close comments"
+            onClick={onClose}
+          >
+            <X />
+          </button>
+        </header>
+        <div className="artifact-comments-list" ref={list}>
+          {comments.length === 0 ? (
+            <p className="artifact-comments-empty">Select text to comment on it.</p>
+          ) : (
+            comments.map((thread) => (
+              <article
+                key={thread.id}
+                className="artifact-thread"
+                data-thread={thread.id}
+                onPointerEnter={() => onHover(thread.id)}
+                onPointerLeave={() => onHover(undefined)}
+                data-active={
+                  replyTo?.id === thread.id || focused === thread.id || undefined
+                }
+              >
+                {thread.quote ? (
+                  <blockquote className="artifact-thread-quote">
+                    {thread.quote}
+                  </blockquote>
+                ) : null}
+                <CommentBody comment={thread} agent={agent} />
+                {thread.replies.map((reply) => (
+                  <CommentBody key={reply.id} comment={reply} agent={agent} />
+                ))}
+                <button
+                  type="button"
+                  className="artifact-thread-reply"
+                  onClick={() => {
+                    setReplyTo(thread)
+                    setQuote(undefined)
+                    field.current?.focus()
+                  }}
+                >
+                  Reply
+                </button>
+              </article>
+            ))
+          )}
+        </div>
+        <form
+          className="artifact-comment-composer"
+          onSubmit={(event) => {
+            event.preventDefault()
+            send()
+          }}
         >
-          <X />
-        </button>
-      </header>
-      <div className="artifact-comments-list" ref={list}>
-        {comments.length === 0 ? (
-          <p className="artifact-comments-empty">Select text to comment on it.</p>
-        ) : (
-          comments.map((thread) => (
-            <article
-              key={thread.id}
-              className="artifact-thread"
-              data-thread={thread.id}
-              onPointerEnter={() => onHover(thread.id)}
-              onPointerLeave={() => onHover(undefined)}
-              data-active={
-                replyTo?.id === thread.id || focused === thread.id || undefined
-              }
-            >
-              {thread.quote ? (
-                <blockquote className="artifact-thread-quote">{thread.quote}</blockquote>
-              ) : null}
-              <CommentBody comment={thread} agent={agent} />
-              {thread.replies.map((reply) => (
-                <CommentBody key={reply.id} comment={reply} agent={agent} />
-              ))}
+          {quote || replyTo ? (
+            <div className="artifact-composer-context">
+              <span>{replyTo ? `Replying to ${replyTo.author}` : quote}</span>
               <button
                 type="button"
-                className="artifact-thread-reply"
+                aria-label="Clear"
                 onClick={() => {
-                  setReplyTo(thread)
                   setQuote(undefined)
-                  field.current?.focus()
+                  setReplyTo(undefined)
                 }}
               >
-                Reply
+                <X />
               </button>
-            </article>
-          ))
-        )}
-      </div>
-      <form
-        className="artifact-comment-composer"
-        onSubmit={(event) => {
-          event.preventDefault()
-          send()
-        }}
-      >
-        {quote || replyTo ? (
-          <div className="artifact-composer-context">
-            <span>{replyTo ? `Replying to ${replyTo.author}` : quote}</span>
+            </div>
+          ) : null}
+          <textarea
+            ref={field}
+            rows={2}
+            aria-label="Comment"
+            placeholder={
+              replyTo
+                ? "Reply…"
+                : ask
+                  ? "Ask the agent to change this…"
+                  : "Add a comment…"
+            }
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault()
+                send()
+              }
+            }}
+          />
+          <div className="artifact-composer-row">
+            {replyTo ? null : (
+              <button
+                type="button"
+                className="artifact-ask-chip"
+                aria-pressed={ask}
+                onClick={() => setAsk(!ask)}
+              >
+                <Sparkle />
+                Ask agent
+              </button>
+            )}
             <button
-              type="button"
-              aria-label="Clear"
-              onClick={() => {
-                setQuote(undefined)
-                setReplyTo(undefined)
-              }}
+              type="submit"
+              className="artifact-send"
+              aria-label="Send"
+              disabled={!text.trim()}
             >
-              <X />
+              <ArrowUp />
             </button>
           </div>
-        ) : null}
-        <textarea
-          ref={field}
-          rows={2}
-          aria-label="Comment"
-          placeholder={
-            replyTo ? "Reply…" : ask ? "Ask the agent to change this…" : "Add a comment…"
-          }
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault()
-              send()
-            }
-          }}
-        />
-        <div className="artifact-composer-row">
-          {replyTo ? null : (
-            <button
-              type="button"
-              className="artifact-ask-chip"
-              aria-pressed={ask}
-              onClick={() => setAsk(!ask)}
-            >
-              <Sparkle />
-              Ask agent
-            </button>
-          )}
-          <button
-            type="submit"
-            className="artifact-send"
-            aria-label="Send"
-            disabled={!text.trim()}
-          >
-            <ArrowUp />
-          </button>
-        </div>
-      </form>
-    </aside>
+        </form>
+      </aside>
+    </>
   )
 }
 

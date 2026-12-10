@@ -358,23 +358,45 @@ function MarkdownArtifact({
     )
   }, [headings])
   useEffect(() => {
-    goTo.current = (index) =>
-      nodes()[index]?.scrollIntoView({ block: "start", behavior: "smooth" })
+    let chosen: number | undefined
     const root = scroller.current
+    goTo.current = (index) => {
+      chosen = index
+      onCurrent(index)
+      nodes()[index]?.scrollIntoView({ block: "start", behavior: "smooth" })
+    }
     if (!root) return
     const track = () => {
+      if (chosen !== undefined) return
       const box = root.getBoundingClientRect()
-      const end = root.scrollTop + root.clientHeight >= root.scrollHeight - 2
-      const top = end ? box.bottom - 48 : box.top + 96
+      const top = box.top + box.height / 4
       let index = 0
       nodes().forEach((node, at) => {
         if (node && node.getBoundingClientRect().top <= top) index = at
       })
       onCurrent(index)
     }
+    const settle = () => {
+      chosen = undefined
+    }
+    const release = () => {
+      if (chosen === undefined) return
+      chosen = undefined
+      track()
+    }
     track()
     root.addEventListener("scroll", track, { passive: true })
-    return () => root.removeEventListener("scroll", track)
+    root.addEventListener("scrollend", settle)
+    root.addEventListener("wheel", release, { passive: true })
+    root.addEventListener("touchmove", release, { passive: true })
+    root.addEventListener("keydown", release)
+    return () => {
+      root.removeEventListener("scroll", track)
+      root.removeEventListener("scrollend", settle)
+      root.removeEventListener("wheel", release)
+      root.removeEventListener("touchmove", release)
+      root.removeEventListener("keydown", release)
+    }
   }, [nodes, onCurrent, goTo])
   return (
     <div className="artifact-markdown-frame" data-outline={outline || undefined}>
