@@ -748,7 +748,8 @@ fn command_actor<'a>(current: &'a CurrentLease, command: &LeaseId) -> Option<&'a
     })
 }
 
-/// Why [`ArtifactRecord::admit`] refused a record.
+/// Whether `lease` is `current`'s live lease (`false`) or a command running
+/// under it (`true`); refused otherwise.
 pub(super) fn live_under(current: &CurrentLease, lease: &LeaseId) -> Result<bool, ArtifactRefusal> {
     match current.state() {
         CurrentLeaseState::Unreadable { .. } => Err(ArtifactRefusal::LeaseUnreadable),
@@ -762,6 +763,7 @@ pub(super) fn live_under(current: &CurrentLease, lease: &LeaseId) -> Result<bool
     }
 }
 
+/// Why [`ArtifactRecord::admit`] refused a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ArtifactRefusal {
     /// The conversation already records its most artifacts.

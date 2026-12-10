@@ -58,7 +58,7 @@ stateDiagram-v2
 - **The ask is stored, what it shows is not.** The turn's message keeps the
   ask exactly as sent (`artifact` on the saved user message and on the
   conversation view). Each time the turn is given to the agent, its first
-  dispatch, a restart or a native steer, the gateway reads the chat's
+  dispatch, a restart or a native steer, the agent's session reads the chat's
   records for that artifact under the session and tells the agent its name,
   media type and newest version, or that it was removed. A version published
   between the send and the delivery is the one the agent is told about.
@@ -75,7 +75,8 @@ stateDiagram-v2
   whose author is the agent, for the person who started the turn, with the
   turn's execution, through B's write path, so caps, rate and tombstones
   hold. It is written under the session lock only while the turn's lease is
-  still the chat's live lease and the artifact is still listed.
+  still the chat's live lease (`lease_ended` otherwise) and the artifact is
+  still listed.
 - **Who may.** Reading and listing are admitted as reading the chat's turns;
   replying and editing as publishing. Both run in report-started turns, which
   are not owner-initiated.

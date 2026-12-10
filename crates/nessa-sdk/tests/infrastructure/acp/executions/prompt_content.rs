@@ -6,8 +6,8 @@ use crate::domain::{
     agent_execution::{
         executions::{AgentSource, ExecutionId},
         prompts::{
-            AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, CarriedTurn, LinkedFile,
-            McpAppSource, MessageSender, NoteContext, PromptText,
+            AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
+            LinkedFile, McpAppSource, MessageSender, NoteContext, PromptText,
         },
         tools::{McpTool, ToolCallId},
     },
@@ -837,7 +837,22 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
             u32::MAX,
         )
         .unwrap(),
-    );
+    )
+    .asking(Some(
+        ArtifactAsk::new(
+            &"a".repeat(32),
+            ArtifactId::MAX_VERSIONS,
+            Some("q"),
+            Some(&"b".repeat(32)),
+        )
+        .unwrap(),
+    ))
+    .with_artifact_shown(ArtifactShown::Listed {
+        name: "n".into(),
+        media_type: "m".into(),
+        newest: ArtifactId::MAX_VERSIONS,
+    });
+    let artifact = 1 + 1 + 1;
     let text = 2;
     let images = UserMessage::MAX_IMAGES * 4;
     // A path of three bytes, `/` copied into the URI, and a name of two.
@@ -850,7 +865,8 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     // Each carried turn said one byte and was answered with one.
     let history = CarriedHistory::MAX_TURNS * (1 + 1 + origin.payload_bytes());
     let content =
-        (text + images + files + contexts + notes + history + origin.payload_bytes()) as u64;
+        (text + images + files + contexts + notes + history + artifact + origin.payload_bytes())
+            as u64;
     assert_eq!(figure(&largest), content + LARGEST_MESSAGE_SYNTAX_BYTES);
     assert_eq!(
         AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES as u64,

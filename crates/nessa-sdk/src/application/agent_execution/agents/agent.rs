@@ -1864,11 +1864,7 @@ impl Agent {
             .manager
             .artifact_shown(ask)
             .await
-            .ok_or_else(|| {
-                AgentError::Storage(StorageError::Corrupt(
-                    "an asked artifact has no session".into(),
-                ))
-            })?;
+            .ok_or(AgentError::Storage(StorageError::Closed))?;
         Ok(ExecutionRequest {
             user_message: input.user_message.with_artifact_shown(shown),
             ..input

@@ -855,27 +855,47 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         "invalid_request"
     );
 
+    let reply_count = || async {
+        fixture
+            .service
+            .artifact_comments(
+                fixture.source.clone(),
+                caller("read"),
+                CommentReader::Checked,
+                artifact,
+                None,
+            )
+            .await
+            .unwrap()
+            .threads[0]
+            .thread
+            .reply_count
+    };
+    let _ = release.send(());
+    let probe = json!({"artifactId": id, "commentId": "0".repeat(32), "text": "late"});
+    for _ in 0..500 {
+        if refused(&tools.call("reply_to_artifact_comment", probe.clone()).await)
+            != "comment_target_gone"
+        {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    let late = tools.call("reply_to_artifact_comment", reply.clone()).await;
+    assert_eq!(late["isError"], true, "{late}");
+    assert_eq!(
+        reply_count().await,
+        1,
+        "a reply after its turn ended writes nothing"
+    );
+
     fixture
         .service
         .unpublish(fixture.source.clone(), caller("write"), artifact)
         .await
         .unwrap();
     let removed = tools.call("reply_to_artifact_comment", reply.clone()).await;
-    assert_eq!(refused(&removed), "artifact_not_found");
-    let _ = release.send(());
-    let reply = json!({"artifactId": id, "commentId": "0".repeat(32), "text": "late"});
-    let mut ended = String::new();
-    for _ in 0..50 {
-        ended = refused(&tools.call("reply_to_artifact_comment", reply.clone()).await).to_owned();
-        if ended != "comment_target_gone" {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    assert_ne!(
-        ended, "comment_target_gone",
-        "a reply needs its turn running"
-    );
+    assert_eq!(removed["isError"], true, "{removed}");
 }
 
 #[cfg(unix)]

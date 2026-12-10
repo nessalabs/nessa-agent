@@ -237,7 +237,8 @@ impl ConversationService {
             execution: None,
         };
         self.write_comment(id, access, actor, (author, None), artifact, ask)
-            .await
+            .await?
+            .ok_or(ConversationError::Unavailable)
     }
 
     pub async fn agent_reply_to_artifact_comment(
@@ -246,7 +247,7 @@ impl ConversationService {
         artifact: ArtifactId,
         thread: CommentId,
         text: CommentText,
-    ) -> Result<CommentAnswer, ConversationError> {
+    ) -> Result<Option<CommentAnswer>, ConversationError> {
         let caller = source.caller();
         let author = CommentAuthor {
             kind: CommentAuthorKind::Agent,
@@ -273,7 +274,7 @@ impl ConversationService {
         (author, lease): (CommentAuthor, Option<&LeaseId>),
         artifact: ArtifactId,
         ask: CommentAsk,
-    ) -> Result<CommentAnswer, ConversationError> {
+    ) -> Result<Option<CommentAnswer>, ConversationError> {
         let action = actor.actor()?;
         let store = self.comment_store()?;
         let _admission = self.admit().await?;
@@ -345,11 +346,14 @@ impl ConversationService {
                 .with_listed_artifact(&artifact, work)
                 .await
                 .map_err(not_loaded)??,
-            Some(lease) => manager
+            Some(lease) => match manager
                 .with_listed_artifact_under(&artifact, lease, work)
                 .await
                 .map_err(not_loaded)?
-                .ok_or(ConversationError::Unavailable)??,
+            {
+                Some(written) => written?,
+                None => return Ok(None),
+            },
         };
         self.inner.live_changes.publish(&id);
         let change = artifact_change(listed.newest().version, written.changes);
@@ -358,7 +362,7 @@ impl ConversationService {
             .await?
             .pop()
             .ok_or(ConversationError::Unavailable)?;
-        Ok(CommentAnswer { thread, change })
+        Ok(Some(CommentAnswer { thread, change }))
     }
 
     async fn shown(

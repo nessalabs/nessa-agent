@@ -92,7 +92,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": REPLY_TO_ARTIFACT_COMMENT_TOOL,
-            "description": "Reply to a comment thread on an artifact of this chat, as the agent, for the person who started this turn. Use it to answer a comment you were asked about or to say what you changed for it. text is at most 4 KiB. Refused: artifact_not_found, comment_target_gone (the thread or the artifact was removed), comments_full, rate_limited.",
+            "description": "Reply to a comment thread on an artifact of this chat, as the agent, for the person who started this turn. Use it to answer a comment you were asked about or to say what you changed for it. text is at most 4 KiB. Refused: artifact_not_found, comment_target_gone (the thread or the artifact was removed), comments_full, rate_limited, lease_ended (your turn ended).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -225,7 +225,8 @@ pub(super) async fn run(
             let answer = service
                 .agent_reply_to_artifact_comment(&admitted, artifact, thread, text)
                 .await
-                .map_err(super::conversation_tools::code)?;
+                .map_err(super::conversation_tools::code)?
+                .ok_or_else(|| "lease_ended".to_owned())?;
             let written = answer
                 .thread
                 .thread
@@ -311,16 +312,28 @@ fn fitted_thread(shown: &ShownThread) -> Value {
         thread_value(shown, &replies[from..], earlier)
     };
     let mut kept = replies.len();
-    while kept > 0 && !super::conversation_tools::fits(&json!({"threads": [fits(kept)]})) {
+    while kept > 0 && !fits_alone(&fits(kept)) {
         kept -= 1;
     }
     let mut value = fits(kept);
     let mut keep = MAX_THREAD_CHARS;
-    while !super::conversation_tools::fits(&json!({"threads": [&value]})) && keep > 0 {
+    while !fits_alone(&value) && keep > 0 {
         keep /= 2;
         value = cut(fits(0), keep);
     }
     value
+}
+
+fn fits_answer(answer: &Value) -> bool {
+    super::conversation_tools::fits(answer)
+}
+
+fn fits_alone(thread: &Value) -> bool {
+    fits_answer(&json!({
+        "artifactId": "0".repeat(ArtifactId::TEXT_BYTES),
+        "threads": [thread],
+        "next": u64::MAX,
+    }))
 }
 
 const MAX_THREAD_CHARS: usize = ArtifactCommentLimits::MAX_TEXT_BYTES;
@@ -371,18 +384,22 @@ async fn list_comments(
                 "threadId": thread.to_string(),
                 "replies": replies[from..].iter().map(reply_value).collect::<Vec<_>>(),
             });
-            let earlier = replies
-                .get(from)
-                .filter(|_| from > 0)
-                .map(|reply| reply.position)
-                .or(page.earlier);
+            let earlier = if from > 0 {
+                Some(
+                    replies
+                        .get(from)
+                        .map_or(ArtifactCommentLimits::PAST_NEWEST, |reply| reply.position),
+                )
+            } else {
+                page.earlier
+            };
             if let Some(earlier) = earlier {
                 value["earlier"] = json!(earlier);
             }
             value
         };
         let mut kept = replies.len();
-        while kept > 0 && !super::conversation_tools::fits(&answer(kept)) {
+        while kept > 0 && !fits_answer(&answer(kept)) {
             kept -= 1;
         }
         return Ok(answer(kept));
@@ -420,7 +437,7 @@ async fn list_comments(
         value
     };
     let mut count = threads.len();
-    while count > 1 && !super::conversation_tools::fits(&answer(count)) {
+    while count > 1 && !fits_answer(&answer(count)) {
         count -= 1;
     }
     Ok(answer(count))

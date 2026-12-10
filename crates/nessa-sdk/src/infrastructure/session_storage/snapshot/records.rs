@@ -1401,16 +1401,15 @@ mod asked_artifact_tests {
         let text = checkpoint(&asking(
             ArtifactAsk::new("0123456789abcdef0123456789abcdef", 1, None, None).unwrap(),
         ));
-        for (from, to) in [
-            (r#""version":1"#, r#""version":0"#),
-            (
-                r#""artifact":"0123456789abcdef0123456789abcdef""#,
-                r#""artifact":"0123456789ABCDEF0123456789abcdef""#,
-            ),
-            (r#""version":1"#, r#""version":1,"quote":"""#),
-            (r#""version":1"#, r#""version":1,"extra":1"#),
+        let saved = r#""artifact":"0123456789abcdef0123456789abcdef","version":1"#;
+        assert_eq!(text.matches(saved).count(), 1);
+        for to in [
+            r#""artifact":"0123456789abcdef0123456789abcdef","version":0"#,
+            r#""artifact":"0123456789ABCDEF0123456789abcdef","version":1"#,
+            r#""artifact":"0123456789abcdef0123456789abcdef","version":1,"quote":"""#,
+            r#""artifact":"0123456789abcdef0123456789abcdef","version":1,"extra":1"#,
         ] {
-            assert!(text.contains(from));
+            let from = saved;
             assert!(
                 matches!(
                     decode(&text.replacen(from, to, 1)),

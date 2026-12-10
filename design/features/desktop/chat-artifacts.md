@@ -121,3 +121,12 @@ Sources, each quoted where a rule below rests on it:
 - A comment share holder's reach (ARTIFACT-009, ARTIFACT-010) is the policy
   table's; B's story adds the store's side.
 - Eval stories: `verification/eval/desktop/stories/chat-artifacts-*.ts`.
+- ARTIFACT-015 beyond its story: the ask kept on the turn and rendered per
+  delivery, listed or removed (`an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts`),
+  paged reads of one version (`an_agent_reads_one_version_of_a_document_in_pages`),
+  listing, replies, late and removed replies
+  (`an_agent_lists_comments_and_replies_as_the_agent_for_the_person`), a
+  thread cut to fit (`a_thread_too_long_for_one_answer_is_cut_to_fit`), a
+  retry naming another artifact (`a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request`),
+  turns the owner did not start (`agent_tools_relay_create_send_replay_and_refuse_a_foreign_target`),
+  and the frame figure (`largest_message_syntax_is_what_the_frame_figure_adds_to_its_content`).
