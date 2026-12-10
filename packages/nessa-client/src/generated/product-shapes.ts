@@ -552,6 +552,7 @@ export type ProductShapeName =
   | "NessaCloudDeadLetter"
   | "NessaCloudDeadLetterReason"
   | "NessaCloudDeadLettersResult"
+  | "NessaCloudDirectoryState"
   | "NessaCloudDismissDeadLetterParams"
   | "NessaCloudErrorCode"
   | "NessaCloudHookCreateParams"
@@ -604,6 +605,7 @@ export type ProductShapeName =
   | "PairingErrorCode"
   | "PairingInitiator"
   | "PairingInitiatorKind"
+  | "PairingIntroduction"
   | "PairingInvitationParams"
   | "PairingLinkingApply"
   | "PairingOwnerPhase"
@@ -619,6 +621,7 @@ export type ProductShapeName =
   | "PairingTunnelMode"
   | "PairingTunnelResult"
   | "PairingTunnelStatus"
+  | "PairingWaiting"
   | "PeerEnrollParams"
   | "PeerErrorCode"
   | "PeerFollowParams"
@@ -1142,6 +1145,7 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   "issue.githubChanged": ["IssueGithubChanged"],
   "issue.subscriptionEnded": ["ConversationSubscriptionEnded"],
   "permission.reviewWaiting": ["PermissionReviewWaiting"],
+  "pairing.waiting": ["PairingWaiting"],
   "workspace.command": ["WorkspaceCommand"],
   "conversation.events": ["ConversationEvents"],
   "terminal.output": ["TerminalOutput"],
@@ -2212,6 +2216,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["unknown_hook","unknown_key","decryption_failed","invalid_envelope","missing_signature","duplicate_signature","invalid_signature","stale_timestamp","budget_exceeded","unauthorized_creator","conversation_unavailable"]}',
   NessaCloudDeadLettersResult:
     '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":64,"items":{"$ref":"NessaCloudDeadLetter"}}}}',
+  NessaCloudDirectoryState:
+    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["listed","notListed"]},"listedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"reason":{"type":["string"],"enum":["linkingOff","noRelay","failed","pending"]}}}',
   NessaCloudDismissDeadLetterParams:
     '{"type":["object"],"additionalProperties":false,"required":["id"],"properties":{"id":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}}}',
   NessaCloudErrorCode:
@@ -2242,7 +2248,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NessaCloudSignInState:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["waiting","failed"]},"url":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"provider":{"$ref":"NessaCloudProvider"},"cause":{"$ref":"NessaCloudSignInCause"}}}',
   NessaCloudStatus:
-    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"account":{"$ref":"NessaCloudAccount"},"signIn":{"$ref":"NessaCloudSignInState"}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"account":{"$ref":"NessaCloudAccount"},"signIn":{"$ref":"NessaCloudSignInState"},"directory":{"$ref":"NessaCloudDirectoryState"}}}',
   NessaCloudTier: '{"type":["string"],"enum":["free","pro","max","custom"]}',
   OfferSubject:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"type":["string"],"enum":["person","group"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["kind","id"]}',
@@ -2311,13 +2317,15 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"PairingInitiatorKind"},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"deviceKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":32,"minItems":32}},"required":["kind"]}',
   PairingInitiatorKind:
     '{"type":["string"],"enum":["local_operator","principal","device","system"]}',
+  PairingIntroduction:
+    '{"type":["object"],"additionalProperties":false,"required":["source","deviceName","platform","phoneKey"],"properties":{"source":{"type":["string"],"const":"nessaCloud"},"deviceName":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"platform":{"type":["string"],"enum":["ios"]},"phoneKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":32,"maxItems":32}}}',
   PairingInvitationParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"invitationId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16}},"required":["invitationId"]}',
   PairingLinkingApply: '{"type":["string"],"enum":["unchanged","restarting"]}',
   PairingOwnerPhase:
     '{"type":["string"],"enum":["available","claimed","approved","staging","active","terminal"]}',
   PairingOwnerStatus:
-    '{"type":["object"],"additionalProperties":false,"properties":{"samePerson":{"type":["boolean"]},"invitationId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16},"consentId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16},"generation":{"type":["integer"],"minimum":1},"class":{"type":["string"],"minLength":1,"maxLength":64},"grant":{"$ref":"ProductGrant"},"createdAtMs":{"type":["integer"],"minimum":0},"expiresAtMs":{"type":["integer"],"minimum":0},"phase":{"$ref":"PairingOwnerPhase"},"claimedDeviceKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":32,"minItems":32},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"receiver":{"$ref":"PairingReceiver"},"terminal":{"$ref":"PairingTerminal"},"cleanupPending":{"type":["boolean"]}},"required":["invitationId","consentId","generation","class","grant","createdAtMs","expiresAtMs","phase","cleanupPending"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"samePerson":{"type":["boolean"]},"invitationId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16},"consentId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16},"generation":{"type":["integer"],"minimum":1},"class":{"type":["string"],"minLength":1,"maxLength":64},"grant":{"$ref":"ProductGrant"},"createdAtMs":{"type":["integer"],"minimum":0},"expiresAtMs":{"type":["integer"],"minimum":0},"phase":{"$ref":"PairingOwnerPhase"},"claimedDeviceKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":32,"minItems":32},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"receiver":{"$ref":"PairingReceiver"},"terminal":{"$ref":"PairingTerminal"},"cleanupPending":{"type":["boolean"]},"introduction":{"$ref":"PairingIntroduction"}},"required":["invitationId","consentId","generation","class","grant","createdAtMs","expiresAtMs","phase","cleanupPending"]}',
   PairingPendingResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"items":{"type":["array"],"items":{"$ref":"PairingOwnerStatus"}}},"required":["complete","items"]}',
   PairingReceiver:
@@ -2338,6 +2346,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   PairingTunnelResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"mode":{"$ref":"PairingTunnelMode"},"hostname":{"type":["string"],"maxLength":270},"hasToken":{"type":["boolean"]},"ingress":{"type":["string"],"maxLength":64},"status":{"$ref":"PairingTunnelStatus"},"address":{"type":["string"],"maxLength":270},"failure":{"type":["string"],"maxLength":32},"relay":{"type":["string"],"minLength":3,"maxLength":255,"x-utf8MaxBytes":255}},"required":["enabled","mode","hasToken","ingress","status"]}',
   PairingTunnelStatus: '{"type":["string"],"enum":["off","starting","ready","failed"]}',
+  PairingWaiting:
+    '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":4,"items":{"$ref":"PairingOwnerStatus"}}}}',
   PeerEnrollParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"address":{"type":["string"],"minLength":1,"maxLength":64},"code":{"type":["string"],"maxLength":9,"minLength":9},"relay":{"type":["string"],"minLength":3,"maxLength":255,"x-utf8MaxBytes":255}},"required":["address","code"]}',
   PeerErrorCode:

@@ -146,16 +146,19 @@ fn map_status_wire(view: CloudStatusView) -> NessaCloudStatus {
             state: "locked".into(),
             account: None,
             sign_in: None,
+            directory: None,
         },
         CloudStatusView::Disconnected { sign_in } => NessaCloudStatus {
             state: "disconnected".into(),
             account: None,
             sign_in: sign_in.map(to_wire_sign_in),
+            directory: None,
         },
         CloudStatusView::Connected { account, sign_in } => NessaCloudStatus {
             state: "connected".into(),
             account: Some(to_wire_account(account)),
             sign_in: sign_in.map(to_wire_sign_in),
+            directory: None,
         },
     }
 }

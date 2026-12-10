@@ -183,6 +183,7 @@ pub(super) fn owner_status(record: &PairingRecord) -> PairingOwnerStatus {
             PairingPhase::Terminal => PairingOwnerPhase::Terminal,
         },
         claimed_device_key: record.claim_binding().map(|(_, key)| *key.bytes()),
+        introduction: None,
         credential_id: record.credential().map(|id| id.as_str().to_owned()),
         receiver: record
             .receiver_binding()

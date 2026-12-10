@@ -10056,6 +10056,10 @@
         "cleanupPending": {
           "type": "boolean",
           "description": "Whether physical cleanup of a staged receiver is still owed. Read from the record, never stored separately."
+        },
+        "introduction": {
+          "$ref": "#/$defs/PairingIntroduction",
+          "description": "Present when a phone signed in to this gateway's Nessa Cloud account asked to pair, rather than a device redeeming a code. The account check proves who asked; approval still names claimedDeviceKey."
         }
       },
       "required": [
@@ -10070,6 +10074,53 @@
         "cleanupPending"
       ],
       "description": "An owner's view of one enrollment. This is historical enrollment, not read authority: every later read is authorized again."
+    },
+    "PairingIntroduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "deviceName", "platform", "phoneKey"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "const": "nessaCloud",
+          "description": "Where the introduction came from: a phone signed in to the same Nessa Cloud account."
+        },
+        "deviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The name the phone gave for itself, checked against the device directory's name rules."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["ios"],
+          "description": "The phone's platform."
+        },
+        "phoneKey": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "minItems": 32,
+          "maxItems": 32,
+          "description": "The phone's Nessa Cloud account key the issuer attested, as its bytes. Approval names claimedDeviceKey, never this key."
+        }
+      },
+      "description": "How a phone signed in to Nessa Cloud introduced itself."
+    },
+    "PairingWaiting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 4,
+          "x-whole": "crates/nessa-auth/src/application/pairing/introductions.rs#MAX_OPEN_INTRODUCTIONS",
+          "items": { "$ref": "#/$defs/PairingOwnerStatus" },
+          "description": "Every introduced enrollment still waiting for the owner (phase claimed), oldest first. At most the gateway's open introduction cap, so the list is always whole."
+        }
+      },
+      "description": "Phones waiting for the owner's Allow. A later event replaces this one; an empty list means none are waiting."
     },
     "PairingActivationStop": {
       "type": "string",
@@ -19890,9 +19941,37 @@
         "signIn": {
           "$ref": "#/$defs/NessaCloudSignInState",
           "description": "Present when a sign-in is waiting for the browser or last ended in failure."
+        },
+        "directory": {
+          "$ref": "#/$defs/NessaCloudDirectoryState",
+          "description": "Present when state is connected: whether this gateway is on the account's device list, so a phone signed in to the same account can find it."
         }
       },
       "description": "Secret-free Nessa Cloud account status."
+    },
+    "NessaCloudDirectoryState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["listed", "notListed"],
+          "description": "Listed when the account's device list holds this gateway's current record."
+        },
+        "listedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the current record was last listed, Unix milliseconds. Present when state is listed."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["linkingOff", "noRelay", "failed", "pending"],
+          "description": "Why it is not listed. Present when state is notListed: native linking is off, no relay is served, the last attempt failed (it is tried again), or it has not been listed yet."
+        }
+      },
+      "description": "This gateway's place on the Nessa Cloud account device list."
     },
     "NessaCloudHookProvider": {
       "type": "string",

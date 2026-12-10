@@ -3860,6 +3860,24 @@ export interface PairingOwnerStatus {
   terminal?: PairingTerminal
   /** Whether physical cleanup of a staged receiver is still owed. Read from the record, never stored separately. */
   cleanupPending: boolean
+  /** Present when a phone signed in to this gateway's Nessa Cloud account asked to pair, rather than a device redeeming a code. The account check proves who asked; approval still names claimedDeviceKey. */
+  introduction?: PairingIntroduction
+}
+/** How a phone signed in to Nessa Cloud introduced itself. */
+export interface PairingIntroduction {
+  /** Where the introduction came from: a phone signed in to the same Nessa Cloud account. */
+  source: "nessaCloud"
+  /** The name the phone gave for itself, checked against the device directory's name rules. */
+  deviceName: string
+  /** The phone's platform. */
+  platform: "ios"
+  /** The phone's Nessa Cloud account key the issuer attested, as its bytes. Approval names claimedDeviceKey, never this key. */
+  phoneKey: number[]
+}
+/** Phones waiting for the owner's Allow. A later event replaces this one; an empty list means none are waiting. */
+export interface PairingWaiting {
+  /** Every introduced enrollment still waiting for the owner (phase claimed), oldest first. At most the gateway's open introduction cap, so the list is always whole. */
+  items: PairingOwnerStatus[]
 }
 /** Why an approval stopped before active. retryable: a failure that can clear (storage, receiver or worker unavailable, another approval of the same enrollment in progress, or the owner's session expired or membership is inactive, cleared by signing in again or an admin re-enabling the membership); approving again continues from status. permanent: approving again would stop the same way (the receiver no longer holds the pairing, the owner no longer holds the grant, a conflicting record); cancel the enrollment and pair again. */
 export const PairingActivationStop = {
@@ -7809,6 +7827,17 @@ export interface NessaCloudStatus {
   account?: NessaCloudAccount
   /** Present when a sign-in is waiting for the browser or last ended in failure. */
   signIn?: NessaCloudSignInState
+  /** Present when state is connected: whether this gateway is on the account's device list, so a phone signed in to the same account can find it. */
+  directory?: NessaCloudDirectoryState
+}
+/** This gateway's place on the Nessa Cloud account device list. */
+export interface NessaCloudDirectoryState {
+  /** Listed when the account's device list holds this gateway's current record. */
+  state: "listed" | "notListed"
+  /** When the current record was last listed, Unix milliseconds. Present when state is listed. */
+  listedAtMs?: number
+  /** Why it is not listed. Present when state is notListed: native linking is off, no relay is served, the last attempt failed (it is tried again), or it has not been listed yet. */
+  reason?: "linkingOff" | "noRelay" | "failed" | "pending"
 }
 /** Webhook sender preset determining which signature header and payload extractor the gateway applies locally. */
 export const NessaCloudHookProvider = {
@@ -8577,6 +8606,7 @@ export const ProductEvent = {
   IssueGithubChanged: "issue.githubChanged",
   IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
+  PairingWaiting: "pairing.waiting",
   WorkspaceCommand: "workspace.command",
   ConversationEvents: "conversation.events",
   TerminalOutput: "terminal.output",
