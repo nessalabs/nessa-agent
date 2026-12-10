@@ -26,11 +26,16 @@ mod plans;
 mod principals;
 mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+mod artifact_comments;
 mod records;
 mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+pub use artifact_comments::{
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ShownThread,
+};
 mod shared_chats;
 mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
@@ -1227,6 +1232,7 @@ struct Inner {
     channel_switches: tokio::sync::Mutex<()>,
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
+    artifact_comments: OnceLock<Arc<dyn super::ArtifactCommentStore>>,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
     /// What each credential was issued to, for telling which device sent a
@@ -1907,6 +1913,7 @@ impl ConversationService {
                 reply_styles: Default::default(),
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
+                artifact_comments: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 team_profiles: OnceLock::new(),
@@ -7414,6 +7421,9 @@ impl ConversationService {
                     failures.schedule = Some(error);
                 }
             }
+            if let Err(error) = self.erase_artifact_comments(&id).await {
+                failures.comments = Some(error);
+            }
         }
         drop(lease);
         if failures.is_empty() {
@@ -8231,6 +8241,21 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<Vec<PublishedFile>, ConversationError> {
+        Ok(self
+            .committed_artifacts(id)
+            .await?
+            .into_iter()
+            .map(|record| record.file)
+            .collect())
+    }
+
+    pub(super) async fn committed_artifacts(
+        &self,
+        id: &ConversationId,
+    ) -> Result<
+        Vec<nessa_sdk::application::agent_execution::sessions::ArtifactRecord>,
+        ConversationError,
+    > {
         let mut target = None;
         let mut reached = None;
         for _ in 0..PUBLISHED_FILES_READS {
@@ -8247,13 +8272,7 @@ impl ConversationService {
             if covers_published_files(&committed, target) {
                 return Ok(committed
                     .snapshot()
-                    .map(|snapshot| {
-                        snapshot
-                            .artifacts
-                            .iter()
-                            .map(|record| record.file.clone())
-                            .collect()
-                    })
+                    .map(|snapshot| snapshot.artifacts.clone())
                     .unwrap_or_default());
             }
             if reached.is_some_and(|reached| committed.downloaded() <= reached) {

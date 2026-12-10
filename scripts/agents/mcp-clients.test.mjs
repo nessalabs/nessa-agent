@@ -1,29 +1,9 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import {
-  CANDIDATES,
-  RECORDING,
-  RELEASES,
-  recordedRelease,
-} from "./record-mcp-clients.mjs"
+import { CANDIDATES, RECORDING, programsFrom } from "./record-mcp-clients.mjs"
 
-const releases = JSON.parse(readFileSync(RELEASES, "utf8"))
 const recording = JSON.parse(readFileSync(RECORDING, "utf8"))
-
-test("every pinned agent's MCP handshake is recorded from the pinned version", () => {
-  assert.deepEqual(
-    Object.keys(recording.agents).sort(),
-    Object.keys(releases.agents).sort(),
-  )
-  for (const [agent, recorded] of Object.entries(recording.agents)) {
-    assert.equal(
-      recorded.version,
-      recordedRelease(releases, agent).version,
-      `${agent}'s pin moved; run node scripts/agents/record-mcp-clients.mjs`,
-    )
-  }
-})
 
 test("each recording names what the agent asks and a set of answers it accepts", () => {
   for (const [agent, recorded] of Object.entries(recording.agents)) {
@@ -33,4 +13,19 @@ test("each recording names what the agent asks and a set of answers it accepts",
     for (const version of recorded.accepts)
       assert.ok(CANDIDATES.includes(version), `${agent}: ${version}`)
   }
+})
+
+test("a recording names the program it runs, never a download", () => {
+  assert.throws(() => programsFrom(["opencode"]), /usage/)
+  assert.throws(
+    () => programsFrom(["nobody", process.execPath, "1.0.0"]),
+    /no MCP opener/,
+  )
+  assert.throws(
+    () => programsFrom(["opencode", "/nowhere/opencode", "1.0.0"]),
+    /does not exist/,
+  )
+  assert.deepEqual(programsFrom(["opencode", process.execPath, "1.18.31"]), [
+    { agent: "opencode", binary: process.execPath, version: "1.18.31" },
+  ])
 })

@@ -126,7 +126,7 @@ test("the real workspace's runner inputs exist and include the runner's own crat
     "nessa-sandbox-runner",
     "nessa-protocol",
     "nessa-timer",
-    "nessa-agent-install",
+    "nessa-https-archives",
   ])
     assert.ok(inputs.includes(`crates/${crate}/`), crate)
 })

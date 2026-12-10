@@ -2067,6 +2067,113 @@ mod artifact_records {
     }
 
     #[tokio::test]
+    async fn a_removed_artifact_owes_its_comments_until_they_are_removed() {
+        let (manager, lease) = leased().await;
+        let id = manager
+            .record_artifact(artifact("lease-1", Some("active")), async { true })
+            .await
+            .unwrap()
+            .id;
+        let listed = manager
+            .with_listed_artifact(&id, |listed| async move { listed })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(listed.newest().version, 1);
+        manager
+            .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(true) })
+            .await
+            .unwrap();
+        assert!(manager
+            .with_listed_artifact(&id, |listed| async move { listed })
+            .await
+            .unwrap()
+            .is_none());
+        let owed = |lease: Arc<FaultLease>| async move {
+            lease
+                .load()
+                .await
+                .unwrap()
+                .snapshot()
+                .unwrap()
+                .comments_owed
+                .clone()
+        };
+        assert_eq!(owed(lease.clone()).await, vec![id]);
+        assert_eq!(
+            manager
+                .remove_owed_comments(|_| async { Err("store") })
+                .await,
+            Err(ArtifactRemoveError::Release("store"))
+        );
+        assert_eq!(owed(lease.clone()).await, vec![id]);
+        let removed = std::sync::Mutex::new(Vec::new());
+        manager
+            .remove_owed_comments::<(), _>(|artifact| {
+                removed.lock().unwrap().push(artifact);
+                async { Ok(()) }
+            })
+            .await
+            .unwrap();
+        assert_eq!(removed.into_inner().unwrap(), vec![id]);
+        assert!(owed(lease.clone()).await.is_empty());
+        manager
+            .remove_owed_comments::<(), _>(|_| async { unreachable!() })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn no_version_is_recorded_or_removed_while_a_listed_artifact_is_held() {
+        let (manager, _lease) = leased().await;
+        let manager = Arc::new(manager);
+        let id = manager
+            .record_artifact(artifact("lease-1", Some("active")), async { true })
+            .await
+            .unwrap()
+            .id;
+        let (entered, held) = (Arc::new(Barrier::new(2)), Arc::new(Semaphore::new(0)));
+        let holder = {
+            let (manager, entered, held) = (manager.clone(), entered.clone(), held.clone());
+            tokio::spawn(async move {
+                manager
+                    .with_listed_artifact(&id, |listed| async move {
+                        entered.wait().await;
+                        let _permit = held.acquire().await.unwrap();
+                        listed.map(|listed| listed.newest().version)
+                    })
+                    .await
+                    .unwrap()
+            })
+        };
+        entered.wait().await;
+        let recording = {
+            let manager = manager.clone();
+            tokio::spawn(async move {
+                manager
+                    .record_artifact(artifact("lease-1", Some("active")), async { true })
+                    .await
+            })
+        };
+        let removing = {
+            let manager = manager.clone();
+            tokio::spawn(async move {
+                manager
+                    .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(true) })
+                    .await
+            })
+        };
+        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert!(!recording.is_finished());
+        assert!(!removing.is_finished());
+        held.add_permits(1);
+        assert_eq!(holder.await.unwrap(), Some(1));
+        recording.await.unwrap().unwrap();
+        removing.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
     async fn removing_an_artifact_keeps_bytes_another_artifact_shows() {
         let (manager, _lease) = leased().await;
         let older = artifact("lease-1", Some("active"));

@@ -47,10 +47,6 @@ fn a_name_longer_than_a_path_component_is_not_a_name() {
 
 #[test]
 fn a_refusal_names_the_rule_that_was_broken_and_no_other() {
-    // The message is the whole of what a person gets back from
-    // `nessa install-agent`. A line naming a rule the name already satisfies
-    // reads as a contradiction and leaves nothing to act on — so each rule has
-    // to answer for itself, and for itself only.
     let long = "a".repeat(65);
     for (offered, expected, wrong) in [
         ("Opencode", "lowercase letters", "device"),

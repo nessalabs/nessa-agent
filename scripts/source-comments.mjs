@@ -28,6 +28,7 @@ export const cleanRust = [
   "crates/nessa-server/src/composition/stores/secrets.rs",
   "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
+  "crates/nessa-https-archives/",
   "crates/nessa-gateway/src/host_client/",
   "crates/nessa-host-core/",
   "crates/nessa-login-shell/",

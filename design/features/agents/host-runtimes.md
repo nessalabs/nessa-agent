@@ -113,7 +113,8 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - Team sandboxes and hosted team images keep image-pinned binaries: status `managed`, no pin, no Re-check.
 - The residual window where a wrapped adapter's CLI file is replaced between Nessa's check and the adapter's own exec is accepted for alpha (HOSTRT-019 re-checks at session creation).
 - Windows still refuses ACP agents; nothing here changes that.
-- `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway.
+- `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway. Its scenario `missing-then-recheck` waits on mock-agents MA-1 and MA-5.
+- P1-R1d lands in two parts. Part 1 deletes the installer's entry points: `nessa install-agent`, its composition, the desktop download views and the pin script. Part 2 deletes what is left of `nessa-agent-install`: the managed store, the pins and the journals.
 - R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry. HOSTRT-029 completes when P1-R1d deletes `nessa agent install`.
 - A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable and its readiness is undetermined, never "not installed"; the runtime status names the reason and the update command.
 

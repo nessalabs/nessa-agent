@@ -2162,17 +2162,22 @@ launch from the resolved program and admits it at spawn under the catalog
 guard. `agents/application/gateway_catalog.rs` holds the snapshot and
 the per-process gateway epoch, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
-`crates/nessa-agent-install/src/` (crate `nessa-agent-install`) still installs
-the bundled Node and JavaScript ACP adapters into the private stage/instance
-namespace; `src/onboarding/application/agent-installations.ts` offers no
-downloads (`noAgentInstallations`).
+`crates/nessa-agent-install/src/` (crate `nessa-agent-install`) keeps the
+managed runtime store, its pins and journals until R1d part 2 deletes them;
+nothing installs into it or launches from it any more. `crates/nessa-https-archives/` (crate
+`nessa-https-archives`) holds the bounded HTTPS download into a staged file and
+`install_tls_backend`, which installs *ring* as the process TLS provider when
+none is installed; most gateway HTTPS clients call it, and a few still install
+*ring* themselves. `HttpsArchives` stays on HTTPS, follows a bounded redirect
+chain, and stops a body at the length the caller passes; a staged archive is an
+open file rather than a path, so what is hashed is what is unpacked.
 `ui/selected-agent-setup.tsx` supplies native panel/desktop first-use hints and
 refusal recovery through one provider. `ui/agent-api-key-save.tsx` keeps the
 existing API-key save audit warning visible after a successful save retires its
-form, shared with onboarding. It reuses readiness and the download hook;
-install, sign-in and Retry are explicit and never replay a message. Its steps
+form, shared with onboarding. It reuses readiness;
+sign-in and Retry are explicit and never replay a message. Its steps
 sit in the same `provider-authentication/ui/agent-action-card.tsx` card as
-sign-in recovery, so download and sign-in prompts look alike. An agent whose
+sign-in recovery, so setup and sign-in prompts look alike. An agent whose
 description says `ownSignIn` (it runs on the login its terminal command makes
 when no key is kept) offers that sign-in first, and its key form only behind a quiet "Use an API
 key instead" (directly, when the host cannot open the sign-in). The
@@ -2240,7 +2245,9 @@ publication and do not change that semantic identity.
 first recovers an admitted publication for the account and then resumes its
 durable superseded-runtime work before it does
 installed-already, download, hash, accept, publish, and never unpacks
-an archive that was not accepted. Its ports are `ArchiveSource` (the network),
+an archive that was not accepted. Nothing calls it since `nessa install-agent`
+went; it is deleted with the crate. Its ports are `ArchiveSource` (the network,
+now in `nessa-https-archives`),
 `RuntimeStore` (this machine's disk), `InstallAudit` (durable transition
 evidence), `InstallationDelivery` (publication admission and recovery), and
 `ReclamationAudit` (immutable evidence for each bounded removal attempt), with
@@ -2289,14 +2296,13 @@ cleanup failure, and the confirmed or explicitly unconfirmed remaining state
 travel as separate typed facts through the audit attempt and back to the caller
 when the sink also fails.
 
-`infrastructure/` holds the four outside things: `pinned_releases.rs` reads
+`infrastructure/` holds the three outside things: `pinned_releases.rs` reads
 `data/agent-releases.json`, compiled in so the tested version cannot depend on
 what is beside the binary, and is also the one boundary that reads *the
 machine* — `host_platform()` builds a `HostPlatform` from the compiler's own
 target, the C library this binary was linked against and what the processor
 reports, so everything above it chooses by comparing two values rather than by
-asking the operating system; `https_archives.rs` fetches over HTTPS only,
-through a bounded redirect chain and a bounded body; `managed_runtimes.rs`
+asking the operating system; `managed_runtimes.rs`
 keeps installed runtimes under one private directory, one directory per
 artifact rather than per version, serialising publication behind a per-agent
 lock and writing its record durably once the executable is really there. Every
@@ -2355,21 +2361,11 @@ the check/effect interval inside the journal leaf from a malicious process
 running as the same user and deliberately ignoring that advisory lock; detected
 directory, lock, or record replacement is still refused.
 
-`composition/install_command.rs` wires those for `nessa install-agent NAME`,
-picks the build for this machine — the most demanding of the pinned releases
-that run on it — supplies a fresh correlation identity and the effective local
-account whose private data receives the runtime, and reports one line of JSON on
-stdout. After pin and platform admission, composition creates or verifies the
-selected private data namespace before it constructs the audit and publication
-delivery journal beneath that root; an unsafe namespace stops the command
-before download or publication.
-`scripts/agents/pin-agents.mjs` regenerates the pin file by downloading
-and hashing every platform's archives. Composition no longer launches from this store; agents run from the
+Composition no longer launches from this store; agents run from the
 programs `HostRuntimes` found on the computer. Tests under
 `crates/nessa-agent-install/tests/` split the domain's rules, application ordering and
-failure reporting, the three adapters, concurrent publication authority, and
-the command's output; the gateway and command tests stay in
-`crates/nessa-server/tests/agent_install/`.
+failure reporting, the store and journal adapters, and concurrent publication
+authority.
 
 ## Command-line surface
 
@@ -2418,12 +2414,6 @@ machine and not sent. The gateway appends first-token samples
 through `product/turn_timing.rs`.
 `scripts/measure-subscription-bytes.mjs` counts `conversation.view` bytes for
 one streamed turn over a local proxy shaped like a slow link.
-`install-agent` is parsed here too — its agent name is read into `AgentName` at
-this edge, so nothing further in holds a name it still has to doubt — and
-`composition/install_command.rs` runs it on a blocking thread, because the work
-is a download, a hash and an unpack and the HTTP client it uses declines to run
-inside the async runtime. See [installing an agent
-runtime](#installing-an-agent-runtime).
 Tests mirror those responsibilities under `tests/cli/`; `scripts/smoke-auth.mjs`
 checks actual process output and authenticated server effects.
 `scripts/smoke-conversation.mjs` drives the real gateway and `@nessa/client`
