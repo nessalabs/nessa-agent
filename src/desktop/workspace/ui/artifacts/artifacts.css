@@ -766,3 +766,36 @@
   font-size: 12px;
   font-weight: 500;
 }
+
+.artifact-composer-row {
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.artifact-composer-row .artifact-ask-chip,
+.artifact-composer-row .artifact-send {
+  height: 28px;
+}
+
+.artifact-composer-row .artifact-send {
+  width: 28px;
+  margin-inline-start: auto;
+}
+
+.artifact-markdown[data-comment-hover] .nessa-document-content {
+  cursor: pointer;
+}
+
+::highlight(artifact-comment) {
+  background-color: color-mix(in oklab, var(--nessa-attention) 18%, transparent);
+  text-decoration: underline 1.5px
+    color-mix(in oklab, var(--nessa-attention) 55%, transparent);
+  text-underline-offset: 4px;
+}
+
+::highlight(artifact-comment-active) {
+  background-color: color-mix(in oklab, var(--nessa-attention) 34%, transparent);
+  text-decoration: underline 2px var(--nessa-attention);
+  text-underline-offset: 4px;
+}

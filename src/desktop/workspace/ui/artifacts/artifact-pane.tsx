@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   Copy,
   Download,
@@ -38,6 +38,8 @@ import {
   CommentsRail,
   SelectionActions,
   useArtifactComments,
+  useCommentHighlights,
+  type ArtifactComment,
   type CommentDraft,
 } from "./artifact-comments"
 import { openView } from "../../adapters/store/commands"
@@ -67,7 +69,13 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
   const threads = useArtifactComments(file.name)
   const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
   const agent = session?.model ? spokenAgent(session.model) : "the agent"
-  const comment = (draft: CommentDraft) => setComments(draft)
+  const comment = useCallback((draft: CommentDraft) => setComments(draft), [])
+  const [hovered, setHovered] = useState<string>()
+  const [pending, setPending] = useState<string>()
+  const hover = useCallback((thread?: string) => setHovered(thread), [])
+  const pend = useCallback((quote?: string) => setPending(quote), [])
+  const activeThread =
+    hovered ?? (comments && comments !== "open" ? comments.thread : undefined)
   return (
     <FocusView
       open
@@ -141,8 +149,11 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
             text={text}
             mode={mode}
             outline={outline}
-            agent={agent}
             onComment={comment}
+            comments={threads}
+            activeThread={activeThread}
+            pendingQuote={comments ? pending : undefined}
+            onHoverThread={hover}
             onChange={(next) => saveArtifactEdit(sessionId, file, next)}
           />
         ) : (
@@ -158,6 +169,9 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
             name={file.name}
             agent={agent}
             draft={comments === "open" ? undefined : comments}
+            active={activeThread}
+            onHover={hover}
+            onQuote={pend}
             onClose={() => setComments(undefined)}
           />
         ) : null}
@@ -197,16 +211,22 @@ function MarkdownArtifact({
   text,
   mode,
   outline,
-  agent,
   onComment,
   onChange,
+  comments,
+  activeThread,
+  pendingQuote,
+  onHoverThread,
 }: {
   text: string
   mode: ArtifactMode
   outline: boolean
-  agent: string
   onComment: (draft: CommentDraft) => void
   onChange: (text: string) => void
+  comments: readonly ArtifactComment[]
+  activeThread: string | undefined
+  pendingQuote: string | undefined
+  onHoverThread: (thread?: string) => void
 }) {
   const [initial] = useState(text)
   const headings = useMemo(
@@ -218,6 +238,13 @@ function MarkdownArtifact({
     [text],
   )
   const scroller = useRef<HTMLDivElement>(null)
+  const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
+  useCommentHighlights(
+    scroller,
+    comments,
+    { active: activeThread, pending: pendingQuote },
+    { open: openThread, hover: onHoverThread },
+  )
   return (
     <div
       className="artifact-markdown"
@@ -256,11 +283,11 @@ function MarkdownArtifact({
             onClick={() => onComment({ ask: true })}
           >
             <Sparkle />
-            Ask {agent}
+            Ask agent
           </button>
         }
       />
-      <SelectionActions surface={scroller} agent={agent} onComment={onComment} />
+      <SelectionActions surface={scroller} onComment={onComment} />
     </div>
   )
 }

@@ -77,17 +77,24 @@ function addComment(
 export interface CommentDraft {
   readonly quote?: string
   readonly ask?: boolean
+  readonly thread?: string
 }
 
 export function CommentsRail({
   name,
   agent,
   draft,
+  active,
+  onHover,
+  onQuote,
   onClose,
 }: {
   name: string
   agent: string
   draft: CommentDraft | undefined
+  active: string | undefined
+  onHover: (thread?: string) => void
+  onQuote: (quote?: string) => void
   onClose: () => void
 }) {
   const comments = useArtifactComments(name)
@@ -97,8 +104,20 @@ export function CommentsRail({
   const [ask, setAsk] = useState(draft?.ask ?? false)
   const [replyTo, setReplyTo] = useState<ArtifactComment>()
   const field = useRef<HTMLTextAreaElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const focused = active
   useEffect(() => {
-    if (!draft) return
+    onQuote(quote)
+  }, [quote, onQuote])
+  useEffect(() => () => onQuote(undefined), [onQuote])
+  useEffect(() => {
+    if (!focused) return
+    list.current
+      ?.querySelector(`[data-thread="${CSS.escape(focused)}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [focused])
+  useEffect(() => {
+    if (!draft || draft.thread) return
     setQuote(draft.quote)
     setAsk(draft.ask ?? false)
     setReplyTo(undefined)
@@ -145,7 +164,7 @@ export function CommentsRail({
           <X />
         </button>
       </header>
-      <div className="artifact-comments-list">
+      <div className="artifact-comments-list" ref={list}>
         {comments.length === 0 ? (
           <p className="artifact-comments-empty">Select text to comment on it.</p>
         ) : (
@@ -153,7 +172,12 @@ export function CommentsRail({
             <article
               key={thread.id}
               className="artifact-thread"
-              data-active={replyTo?.id === thread.id || undefined}
+              data-thread={thread.id}
+              onPointerEnter={() => onHover(thread.id)}
+              onPointerLeave={() => onHover(undefined)}
+              data-active={
+                replyTo?.id === thread.id || focused === thread.id || undefined
+              }
             >
               {thread.quote ? (
                 <blockquote className="artifact-thread-quote">{thread.quote}</blockquote>
@@ -204,7 +228,7 @@ export function CommentsRail({
           rows={2}
           aria-label="Comment"
           placeholder={
-            replyTo ? "Reply…" : ask ? `Ask ${agent} to change this…` : "Add a comment…"
+            replyTo ? "Reply…" : ask ? "Ask the agent to change this…" : "Add a comment…"
           }
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -224,10 +248,9 @@ export function CommentsRail({
               onClick={() => setAsk(!ask)}
             >
               <Sparkle />
-              {ask ? `${agent} will act on it` : `Send to ${agent}`}
+              Ask agent
             </button>
           )}
-          <span className="artifact-pane-spacer" />
           <button
             type="submit"
             className="artifact-send"
@@ -269,11 +292,9 @@ function CommentBody({
 
 export function SelectionActions({
   surface,
-  agent,
   onComment,
 }: {
   surface: RefObject<HTMLElement | null>
-  agent: string
   onComment: (draft: CommentDraft) => void
 }) {
   const [place, setPlace] = useState<{ quote: string; left: number; top: number }>()
@@ -340,8 +361,129 @@ export function SelectionActions({
         }}
       >
         <Sparkle />
-        Ask {agent}
+        Ask agent
       </button>
     </div>
   )
+}
+
+const restingHighlight = "artifact-comment"
+const strongHighlight = "artifact-comment-active"
+
+export function useCommentHighlights(
+  surface: RefObject<HTMLElement | null>,
+  comments: readonly ArtifactComment[],
+  marked: { readonly active: string | undefined; readonly pending: string | undefined },
+  on: {
+    readonly open: (thread: string) => void
+    readonly hover: (thread?: string) => void
+  },
+) {
+  const ranges = useRef(new Map<string, Range[]>())
+  const handlers = useRef(on)
+  handlers.current = on
+  const { active, pending } = marked
+  useEffect(() => {
+    const root = surface.current
+    if (!root || typeof CSS === "undefined" || !("highlights" in CSS)) return
+    const paint = () => {
+      const content = root.querySelector(".nessa-document-content")
+      const found = new Map<string, Range[]>()
+      if (content)
+        for (const thread of comments)
+          if (thread.quote) found.set(thread.id, findText(content, thread.quote))
+      ranges.current = found
+      const resting = [...found.entries()]
+        .filter(([id]) => id !== active)
+        .flatMap(([, list]) => list)
+      const strong = [
+        ...(active ? (found.get(active) ?? []) : []),
+        ...(pending && content ? findText(content, pending).slice(0, 1) : []),
+      ]
+      CSS.highlights.set(restingHighlight, new Highlight(...resting))
+      CSS.highlights.set(strongHighlight, new Highlight(...strong))
+    }
+    paint()
+    const observer = new MutationObserver(paint)
+    observer.observe(root, { subtree: true, childList: true, characterData: true })
+    return () => {
+      observer.disconnect()
+      CSS.highlights.delete(restingHighlight)
+      CSS.highlights.delete(strongHighlight)
+    }
+  }, [surface, comments, active, pending])
+  useEffect(() => {
+    const root = surface.current
+    if (!root) return
+    let hovered: string | undefined
+    const threadAt = (event: PointerEvent) =>
+      [...ranges.current.entries()].find(([, list]) =>
+        list.some((range) =>
+          [...range.getClientRects()].some(
+            (rect) =>
+              event.clientX >= rect.left &&
+              event.clientX <= rect.right &&
+              event.clientY >= rect.top &&
+              event.clientY <= rect.bottom,
+          ),
+        ),
+      )?.[0]
+    const move = (event: PointerEvent) => {
+      const thread = threadAt(event)
+      root.toggleAttribute("data-comment-hover", thread !== undefined)
+      if (thread === hovered) return
+      hovered = thread
+      handlers.current.hover(thread)
+    }
+    const leave = () => {
+      root.removeAttribute("data-comment-hover")
+      if (hovered === undefined) return
+      hovered = undefined
+      handlers.current.hover(undefined)
+    }
+    const up = (event: PointerEvent) => {
+      if (root.ownerDocument.getSelection()?.isCollapsed === false) return
+      const thread = threadAt(event)
+      if (thread) handlers.current.open(thread)
+    }
+    root.addEventListener("pointermove", move)
+    root.addEventListener("pointerleave", leave)
+    root.addEventListener("pointerup", up)
+    return () => {
+      root.removeEventListener("pointermove", move)
+      root.removeEventListener("pointerleave", leave)
+      root.removeEventListener("pointerup", up)
+    }
+  }, [surface])
+}
+
+function findText(root: Element, quote: string): Range[] {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const nodes: { node: Text; start: number }[] = []
+  let text = ""
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    nodes.push({ node: node as Text, start: text.length })
+    text += node.nodeValue ?? ""
+  }
+  const at = (offset: number, end: boolean) => {
+    let found: { node: Text; start: number } | undefined
+    for (const entry of nodes)
+      if (end ? entry.start < offset : entry.start <= offset) found = entry
+    return found ? { node: found.node, offset: offset - found.start } : undefined
+  }
+  const found: Range[] = []
+  for (
+    let index = text.indexOf(quote);
+    index >= 0 && quote;
+    index = text.indexOf(quote, index + quote.length)
+  ) {
+    const start = at(index, false)
+    const end = at(index + quote.length, true)
+    if (!start || !end) continue
+    const range = root.ownerDocument.createRange()
+    range.setStart(start.node, start.offset)
+    range.setEnd(end.node, end.offset)
+    found.push(range)
+  }
+  return found
 }
