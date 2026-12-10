@@ -64,3 +64,4 @@ __pycache__/
 
 # TLC writes its state queue next to the model it checks.
 docs/state/tla/**/states/
+.lightbox/

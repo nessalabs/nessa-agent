@@ -11,13 +11,13 @@ use std::sync::{
 };
 
 use crate::application::{
-    ArchiveSource, AuditAcknowledgement, AuditFailure, AuditFailureStage, InstallAudit,
-    InstallDeliveryFailure, InstallationDelivery, InstallationDeliverySession,
-    ManagedLaunchSnapshot, PendingInstallationDelivery, PreparedInstallation, Publication,
-    PublicationChange, PublicationCleanupFailure, PublicationLease, PublicationRecovery,
-    PublishFailure, ReclamationAudit, ReclamationAuditFailure, ReclamationOperationIds,
+    AuditAcknowledgement, AuditFailure, AuditFailureStage, InstallAudit, InstallDeliveryFailure,
+    InstallationDelivery, InstallationDeliverySession, ManagedLaunchSnapshot,
+    PendingInstallationDelivery, PreparedInstallation, Publication, PublicationChange,
+    PublicationCleanupFailure, PublicationLease, PublicationRecovery, PublishFailure,
+    ReclamationAudit, ReclamationAuditFailure, ReclamationOperationIds,
     ReclamationPersistenceFailure, ReclamationPersistenceStage, RollbackChange,
-    RuntimeReclamationEffect, RuntimeStore, SourceFailure, StagedArchive, StoreFailure,
+    RuntimeReclamationEffect, RuntimeStore, StoreFailure,
 };
 use crate::domain::{
     AgentName, ArchiveDigest, ArchivePath, ArchiveSize, ArchiveUrl, FileRole, HostPlatform,
@@ -26,6 +26,7 @@ use crate::domain::{
     ReclamationEvent, ReclamationOperationId, ReleaseContents, ReleaseFile, ReleasePlatform,
     ReleaseRequirements, ReleaseVersion, RuntimeArtifact,
 };
+use nessa_https_archives::application::{ArchiveSource, SourceFailure, StagedArchive};
 
 /// The digest of an archive no test ever produces, used wherever a test needs a
 /// pin that the downloaded bytes will not match.

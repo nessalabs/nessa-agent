@@ -5,7 +5,6 @@
 //!
 //! Only composition opens sockets: nessa-auth's adapters take the two HTTP
 //! ports implemented here.
-use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
 use nessa_auth::adapters::listing::{ListingFeed, MemberList};
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::adapters::oidc::{
@@ -27,6 +26,7 @@ use nessa_gateway::env::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
 };
 use nessa_gateway::product::HostedPeopleRoutes;
+use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

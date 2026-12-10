@@ -57,7 +57,7 @@ pub struct WebSocketLeader {
 
 impl WebSocketLeader {
     pub fn new(url: String) -> Self {
-        nessa_agent_install::infrastructure::https_archives::install_tls_backend();
+        nessa_https_archives::infrastructure::https_archives::install_tls_backend();
         Self {
             url,
             next: AtomicU64::new(1),

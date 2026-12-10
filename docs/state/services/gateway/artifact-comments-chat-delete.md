@@ -2,20 +2,22 @@
 id: gateway-artifact-comments-chat-delete
 title: Comments when their chat is deleted
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A chat's delete removes its artifact comments through the existing
   conversation-delete release owner, with a per-chat tombstone that refuses any
   later comment write for the chat.
 sources:
   - design/features/desktop/chat-artifacts.md
+  - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/infrastructure/artifact_comments.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CommentsChatDelete.tla
   config: tla/services/gateway/CommentsChatDelete.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T06:17:56.612Z
+  date: 2026-12-10T07:22:36.908Z
   config: tla/services/gateway/CommentsChatDelete.cfg
   modelDigest: 28f5c857f5c1bfdf3c2897abd302d8ca89a186c018348fa831f9fd451d643e7a
   states: 181
@@ -40,7 +42,16 @@ stateDiagram-v2
     Gone --> Gone: a late comment write / comment_target_gone
 ```
 
-Status: proposed, built with the comment store.
+The release is one of the deletion's steps (`finish_deletion_steps`); a
+failed erase is reported in `DeletionFailures::comments` and the delete is
+carried on, like any other step, until it succeeds. The erase first marks
+the chat's row erased, and every comment write first upserts that row, so
+on Postgres a write and the erase wait for each other rather than
+interleave. A chat delete does not
+take the session lock, so the chat tombstone, not the session's artifact
+list, is what refuses a write racing the delete.
+
+Status: implemented.
 
 ## Rules the model checks
 

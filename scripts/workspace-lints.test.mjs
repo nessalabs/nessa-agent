@@ -90,6 +90,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-gateway/src/agents/infrastructure/vendors/kiro.rs",
   "crates/nessa-gateway/src/agents/infrastructure/accounts/sign_out.rs",
   "crates/nessa-gateway/src/agents/infrastructure/credentials.rs",
+  "crates/nessa-gateway/src/agents/infrastructure/runtime_probe.rs",
   "crates/nessa-gateway/src/cell/infrastructure/process.rs",
   "crates/nessa-gateway/src/host_client/infrastructure/browser.rs",
   "crates/nessa-gateway/src/host_install/infrastructure/files.rs",

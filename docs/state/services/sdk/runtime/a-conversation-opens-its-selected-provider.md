@@ -9,7 +9,7 @@ parent: "sdk-runtime"
 sources:
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-server/src/composition/current_agent.rs"
-  - "crates/nessa-server/src/composition/installed_launch.rs"
+  - "crates/nessa-server/src/composition/host_adapter.rs"
   - "crates/nessa-sdk/src/application/agent_execution/agents/agent.rs"
   - "crates/nessa-sdk/src/application/agent_execution/agents/attachment.rs"
   - "crates/nessa-sdk/src/application/agent_execution/agents/initialization.rs"
