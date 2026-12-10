@@ -49,4 +49,5 @@ pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;
 #[cfg(unix)]
 pub use runtime_probe::LocalRuntimeProbe;
+pub use vendors::claude::settings::{user_settings as claude_user_settings, ClaudeUserSettings};
 pub use vendors::{own_sign_in, OwnSignIn};

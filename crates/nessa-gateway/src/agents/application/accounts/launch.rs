@@ -122,7 +122,14 @@ pub fn account_environment(
         return;
     };
     let facts = &launch.agent.descriptor().launch;
-    for variable in facts.login_variables {
+    let selectors = facts
+        .shell_environment
+        .iter()
+        .filter(|variable| {
+            variable.role != nessa_types::agents::launch::ShellVariableRole::Plumbing
+        })
+        .map(|variable| variable.name);
+    for variable in facts.login_variables.iter().copied().chain(selectors) {
         process.remove(std::ffi::OsStr::new(variable));
         credentials.remove(std::ffi::OsStr::new(variable));
     }
@@ -160,6 +167,12 @@ mod tests {
             .login_variables
             .iter()
             .chain(facts.inherited_environment)
+            .chain(
+                facts
+                    .shell_environment
+                    .iter()
+                    .map(|variable| &variable.name),
+            )
             .chain(&["HOME", "PATH"])
             .map(|variable| (OsString::from(variable), OsString::from("gateway's")))
             .collect()
@@ -181,7 +194,8 @@ mod tests {
     }
 
     #[test]
-    fn spec_launch_on_an_account_hands_no_login_variable_and_points_home_at_its_folder() {
+    fn spec_launch_on_an_account_hands_no_login_or_provider_variable_and_points_home_at_its_folder()
+    {
         for agent in AgentId::ALL.iter().copied() {
             for kind in every_kind_of(agent).filter(|kind| *kind != AccountKind::Default) {
                 let mut process = everything(agent);
@@ -201,7 +215,18 @@ mod tests {
                 );
                 for (variable, value) in everything(agent) {
                     let login = facts.login_variables.iter().any(|login| variable == *login);
-                    if !login && variable != home {
+                    let provider = facts.shell_environment.iter().any(|shell| {
+                        variable == shell.name
+                            && shell.role
+                                != nessa_types::agents::launch::ShellVariableRole::Plumbing
+                    });
+                    if provider {
+                        assert!(
+                            !process.contains_key(&variable),
+                            "{variable:?} left the gateway's provider on an account"
+                        );
+                        assert!(!credentials.contains_key(&variable));
+                    } else if !login && variable != home {
                         assert_eq!(process.get(&variable), Some(&value), "kept {variable:?}");
                     }
                 }

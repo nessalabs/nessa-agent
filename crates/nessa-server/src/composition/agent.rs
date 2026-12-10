@@ -65,6 +65,8 @@ use nessa_sdk::{
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
 };
+#[cfg(unix)]
+use nessa_types::agents::launch::ShellVariableRole;
 use serde::{Deserialize, Deserializer};
 #[cfg(any(unix, test))]
 use std::collections::HashSet;
@@ -421,11 +423,48 @@ fn output_tokens() -> u32 {
 
 #[cfg(unix)]
 fn process_environment(agent: AgentId, captured: &Capture) -> BTreeMap<OsString, OsString> {
-    inherited_environment(
+    let mut environment = inherited_environment(
         agent,
         agent_search_path(captured, std::env::var_os("PATH")),
         |key: &str| std::env::var_os(key),
-    )
+    );
+    environment.extend(shell_environment(agent, captured, |key: &str| {
+        std::env::var_os(key)
+    }));
+    environment
+}
+
+#[cfg(unix)]
+pub(super) fn shell_environment(
+    agent: AgentId,
+    captured: &Capture,
+    lookup: impl Fn(&str) -> Option<OsString>,
+) -> BTreeMap<OsString, OsString> {
+    let ready = match &captured.state {
+        crate::agents::application::CaptureState::Ready(environment) => Some(environment),
+        _ => None,
+    };
+    agent
+        .descriptor()
+        .launch
+        .shell_environment
+        .iter()
+        .filter_map(|variable| {
+            let captured = match variable.role {
+                ShellVariableRole::Selector => {
+                    ready.and_then(|ready| ready.selectors().get(variable.name))
+                }
+                ShellVariableRole::Plumbing => {
+                    ready.and_then(|ready| ready.plumbing().get(variable.name))
+                }
+                ShellVariableRole::Credential => return None,
+            };
+            let value = captured
+                .map(OsString::from)
+                .or_else(|| lookup(variable.name))?;
+            Some((OsString::from(variable.name), value))
+        })
+        .collect()
 }
 
 /// `process_environment` with the search path already decided, and the rest
@@ -1175,8 +1214,8 @@ pub(super) fn remembered_rules(
 pub(super) mod build {
     use super::super::agent_budgets as budgets;
     use super::{
-        AgentId, AgentRuntime, AgentsConfig, ProviderDependencies, RunError, StartedSource,
-        ValidatedKeyedPolicy,
+        AgentId, AgentRuntime, AgentsConfig, ProviderDependencies, RunError, ShellVariableRole,
+        StartedSource, ValidatedKeyedPolicy,
     };
     use crate::agents::infrastructure::{Launch, LaunchedProvider};
     use crate::conversation::{
@@ -1376,7 +1415,21 @@ pub(super) mod build {
                 .as_ref()
                 .map(|adapter| adapter.executable_variable)
         });
-        for key in RUNTIME_ENVIRONMENT.iter().copied().chain(adapters) {
+        let plumbing = AgentId::ALL.iter().flat_map(|agent| {
+            agent
+                .descriptor()
+                .launch
+                .shell_environment
+                .iter()
+                .filter(|variable| variable.role == ShellVariableRole::Plumbing)
+                .map(|variable| variable.name)
+        });
+        for key in RUNTIME_ENVIRONMENT
+            .iter()
+            .copied()
+            .chain(adapters)
+            .chain(plumbing)
+        {
             if let Some(value) = environment.remove(std::ffi::OsStr::new(key)) {
                 runtime.insert(OsString::from(key), value);
             }
@@ -1409,6 +1462,7 @@ pub(super) mod build {
             runtime_environment,
             credential_environment,
             open_credentials: nessa_sdk::infrastructure::acp::sessions::OpenCredentials::none(),
+            provider_settings: Default::default(),
             workspace,
             tools_enabled: runtime.tools_enabled,
             // MCP servers are tools: a runtime with tools off is given none,
@@ -1503,6 +1557,67 @@ pub(super) mod build {
             .find(|candidate| candidate.is_file())
     }
 
+    pub(super) fn provider_settings(
+        agent: AgentId,
+        environment: &mut LaunchEnvironment,
+    ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
+        if agent != AgentId::CLAUDE {
+            return Default::default();
+        }
+        let Some(directory) = account_directory(agent, &environment.process) else {
+            return Default::default();
+        };
+        user_settings(
+            agent,
+            crate::agents::infrastructure::claude_user_settings(&directory),
+            &mut environment.process,
+            &mut environment.credentials,
+        )
+    }
+
+    pub(super) fn user_settings(
+        agent: AgentId,
+        settings: crate::agents::infrastructure::ClaudeUserSettings,
+        process: &mut BTreeMap<OsString, OsString>,
+        credentials: &mut BTreeMap<OsString, OsString>,
+    ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
+        let mut forwarded = nessa_sdk::infrastructure::acp::sessions::ProviderSettings::default();
+        let shell = &agent.descriptor().launch.shell_environment;
+        for (name, value) in settings.env {
+            let named = shell
+                .iter()
+                .find(|variable| variable.name == name)
+                .map(|variable| variable.role);
+            match named {
+                Some(ShellVariableRole::Selector | ShellVariableRole::Plumbing) => {
+                    credentials.remove(std::ffi::OsStr::new(&name));
+                    process.insert(name.into(), value.into());
+                }
+                Some(ShellVariableRole::Credential) | None => {
+                    forwarded.environment.insert(name.into(), value.into());
+                }
+            }
+        }
+        forwarded.session = settings.session;
+        forwarded
+    }
+
+    pub(super) fn account_directory(
+        agent: AgentId,
+        process: &BTreeMap<OsString, OsString>,
+    ) -> Option<PathBuf> {
+        let variable = agent.descriptor().launch.account_home?;
+        process
+            .get(std::ffi::OsStr::new(variable))
+            .map(PathBuf::from)
+            .or_else(|| {
+                process
+                    .get(std::ffi::OsStr::new("HOME"))
+                    .map(|home| PathBuf::from(home).join(".claude"))
+            })
+            .filter(|directory| directory.is_absolute())
+    }
+
     pub(super) struct LaunchEnvironment {
         pub process: BTreeMap<OsString, OsString>,
         credentials: BTreeMap<OsString, OsString>,
@@ -1559,6 +1674,7 @@ pub(super) mod build {
             );
             environment.sign_in_folder = None;
         }
+        let provider_settings = provider_settings(agent, &mut environment);
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {
@@ -1609,6 +1725,7 @@ pub(super) mod build {
         );
         acp.runtime_environment
             .extend(nessa_eval_control::agent_environment());
+        acp.provider_settings = provider_settings;
         let (permission_rules, review_notices) = super::remembered_rules(agent, dependencies);
         acp.permission_rules = permission_rules;
         acp.review_notices = review_notices;

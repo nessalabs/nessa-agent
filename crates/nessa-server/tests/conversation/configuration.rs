@@ -781,3 +781,117 @@ impl nessa_sdk::application::agent_execution::providers::UserImageSource for NoI
         unreachable!("no test here prompts an agent")
     }
 }
+
+#[cfg(unix)]
+fn provider_capture() -> Capture {
+    Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+                ("AWS_PROFILE".to_owned(), "work".to_owned()),
+            ]),
+            BTreeMap::from([("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())]),
+            vec!["AWS_SECRET_ACCESS_KEY".to_owned()],
+        ))),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_the_captured_selectors_and_plumbing_reach_the_launch() {
+    let gateway = |key: &str| match key {
+        "AWS_PROFILE" => Some(OsString::from("gateway")),
+        "AWS_REGION" => Some(OsString::from("eu-west-1")),
+        "AWS_SECRET_ACCESS_KEY" => Some(OsString::from("never")),
+        _ => None,
+    };
+    let launched = shell_environment(AgentId::CLAUDE, &provider_capture(), gateway);
+    assert_eq!(
+        launched,
+        BTreeMap::from([
+            (OsString::from("AWS_PROFILE"), OsString::from("work")),
+            (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+            (OsString::from("CLAUDE_CODE_USE_BEDROCK"), OsString::from("1")),
+            (OsString::from("HTTPS_PROXY"), OsString::from("http://proxy:3128")),
+        ]),
+        "the capture wins, the gateway's own value fills a name it lacks, and no credential value is passed"
+    );
+    let unsettled = shell_environment(AgentId::CLAUDE, &uncaptured(), gateway);
+    assert_eq!(
+        unsettled.get(OsStr::new("AWS_PROFILE")),
+        Some(&OsString::from("gateway")),
+        "without a capture the gateway's own environment decides"
+    );
+    assert!(
+        shell_environment(AgentId::CODEX, &provider_capture(), gateway)
+            .keys()
+            .all(|name| name == "HTTPS_PROXY")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_user_settings_set_selectors_and_pass_the_rest_unhashed() {
+    let settings = crate::agents::infrastructure::ClaudeUserSettings {
+        env: BTreeMap::from([
+            ("AWS_REGION".to_owned(), "us-west-2".to_owned()),
+            ("HTTPS_PROXY".to_owned(), "http://settings:8080".to_owned()),
+            ("AWS_BEARER_TOKEN_BEDROCK".to_owned(), "secret".to_owned()),
+            ("ANTHROPIC_SMALL_FAST_MODEL".to_owned(), "haiku".to_owned()),
+        ]),
+        session: serde_json::Map::from_iter([(
+            "modelOverrides".to_owned(),
+            serde_json::json!({"claude-sonnet-5": "arn:x"}),
+        )]),
+    };
+    let mut process = BTreeMap::from([
+        (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+        (
+            OsString::from("HTTPS_PROXY"),
+            OsString::from("http://captured:3128"),
+        ),
+    ]);
+    let mut credentials = BTreeMap::new();
+    let forwarded = build::user_settings(AgentId::CLAUDE, settings, &mut process, &mut credentials);
+    assert_eq!(
+        process.get(OsStr::new("AWS_REGION")),
+        Some(&OsString::from("us-west-2"))
+    );
+    assert_eq!(
+        process.get(OsStr::new("HTTPS_PROXY")),
+        Some(&OsString::from("http://settings:8080"))
+    );
+    assert_eq!(
+        forwarded.environment.keys().collect::<Vec<_>>(),
+        [
+            OsStr::new("ANTHROPIC_SMALL_FAST_MODEL"),
+            OsStr::new("AWS_BEARER_TOKEN_BEDROCK")
+        ]
+    );
+    assert!(!process.contains_key(OsStr::new("AWS_BEARER_TOKEN_BEDROCK")));
+    assert!(forwarded.session.contains_key("modelOverrides"));
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
+    let account = BTreeMap::from([
+        (
+            OsString::from("CLAUDE_CONFIG_DIR"),
+            OsString::from("/accounts/work"),
+        ),
+        (OsString::from("HOME"), OsString::from("/home/me")),
+    ]);
+    assert_eq!(
+        build::account_directory(AgentId::CLAUDE, &account),
+        Some(PathBuf::from("/accounts/work"))
+    );
+    let default = BTreeMap::from([(OsString::from("HOME"), OsString::from("/home/me"))]);
+    assert_eq!(
+        build::account_directory(AgentId::CLAUDE, &default),
+        Some(PathBuf::from("/home/me/.claude"))
+    );
+    assert_eq!(build::account_directory(AgentId::KIRO, &default), None);
+}

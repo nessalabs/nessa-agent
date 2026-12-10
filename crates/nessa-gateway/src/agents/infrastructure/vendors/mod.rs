@@ -66,7 +66,7 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
             AgentId::CLAUDE,
             SignIn {
                 credentials: CredentialsFile::found(claude::probe::credentials_path()),
-                vendor_store: Some(|_| claude::probe::keychain_sign_in()),
+                vendor_store: Some(claude::probe::sign_in),
                 vendor_version: Some(claude::probe::keychain_version),
             },
         ),

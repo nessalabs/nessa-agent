@@ -227,6 +227,13 @@ impl AcpProfile for ClaudeProfile {
         if let Some(helper) = &self.api_key_helper {
             params["_meta"]["claudeCode"]["options"]["settings"]["apiKeyHelper"] = json!(helper);
         }
+        let settings = params
+            .pointer_mut("/_meta/claudeCode/options/settings")
+            .and_then(Value::as_object_mut)
+            .expect("claude settings are an object");
+        for (key, value) in &config.provider_settings.session {
+            settings.entry(key.clone()).or_insert_with(|| value.clone());
+        }
         if let Some(prompt) = &self.system_prompt {
             params["_meta"]["systemPrompt"] = json!(prompt.text().as_str());
         }

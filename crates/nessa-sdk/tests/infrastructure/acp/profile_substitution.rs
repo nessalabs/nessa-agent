@@ -681,6 +681,7 @@ pub(crate) fn profile_setup() -> (tempfile::TempDir, AcpConfig, EffectiveCapabil
         runtime_environment: BTreeMap::new(),
         credential_environment: BTreeMap::new(),
         open_credentials: Default::default(),
+        provider_settings: Default::default(),
         workspace: root.path().to_owned(),
         tools_enabled: true,
         mcp_servers: crate::infrastructure::acp::sessions::McpServerList::none(),

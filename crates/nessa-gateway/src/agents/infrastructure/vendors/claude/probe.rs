@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 use crate::agents::application::ProbeFailure;
 use crate::agents::infrastructure::credentials;
+use crate::agents::infrastructure::local::AgentLaunchFiles;
 use crate::agents::infrastructure::vendors::keychain::{self, KeychainItem};
 
 /// Where Claude Code keeps its sign-in on macOS. Asked after, never read.
@@ -44,4 +45,15 @@ pub(in crate::agents) fn keychain_sign_in() -> Result<bool, ProbeFailure> {
 /// new sign-in.
 pub(in crate::agents) fn keychain_version() -> Option<String> {
     keychain::modified(KEYCHAIN_ITEM)
+}
+
+pub(in crate::agents) fn sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
+    let keychain = keychain_sign_in();
+    if keychain == Ok(true) {
+        return keychain;
+    }
+    match files.filter(|files| super::auth_status::program(files).is_some()) {
+        Some(files) => super::auth_status::signed_in(files),
+        None => keychain,
+    }
 }
