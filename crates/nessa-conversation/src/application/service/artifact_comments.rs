@@ -1,7 +1,7 @@
 use super::{load_conversation, ConversationService, LiveConversation};
 use crate::application::{
-    AccessAction, ArtifactCommentStore, CommentStoreError, CommentWrite, ConversationCaller,
-    ConversationError, HeldRange, HeldRangeError,
+    AccessAction, AgentToolSource, ArtifactCommentStore, CommentStoreError, CommentWrite,
+    ConversationCaller, ConversationError, HeldRange, HeldRangeError,
 };
 use crate::domain::{
     anchor_admitted, anchorable, artifact_change, fill_reply_page, fill_thread_page, outdated,
@@ -13,6 +13,7 @@ use nessa_sdk::application::agent_execution::sessions::StorageError;
 use nessa_sdk::application::agent_execution::sessions::{
     ArtifactId, ArtifactRemoveError, ListedArtifact, PublishedFile, SessionManager,
 };
+use nessa_sdk::domain::agent_execution::leases::LeaseId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
@@ -229,6 +230,51 @@ impl ConversationService {
         artifact: ArtifactId,
         ask: CommentAsk,
     ) -> Result<CommentAnswer, ConversationError> {
+        let author = CommentAuthor {
+            kind: CommentAuthorKind::Person,
+            person: actor.principal_id.as_str().to_owned(),
+            surface: actor.surface_id.clone(),
+            execution: None,
+        };
+        self.write_comment(id, access, actor, (author, None), artifact, ask)
+            .await?
+            .ok_or(ConversationError::Unavailable)
+    }
+
+    pub async fn agent_reply_to_artifact_comment(
+        &self,
+        source: &AgentToolSource,
+        artifact: ArtifactId,
+        thread: CommentId,
+        text: CommentText,
+    ) -> Result<Option<CommentAnswer>, ConversationError> {
+        let caller = source.caller();
+        let author = CommentAuthor {
+            kind: CommentAuthorKind::Agent,
+            person: source.asked_of().as_str().to_owned(),
+            surface: caller.surface_id.clone(),
+            execution: Some(source.execution().to_owned()),
+        };
+        self.write_comment(
+            source.conversation().clone(),
+            caller.clone(),
+            caller,
+            (author, Some(&source.lease)),
+            artifact,
+            CommentAsk::Reply { thread, text },
+        )
+        .await
+    }
+
+    async fn write_comment(
+        &self,
+        id: ConversationId,
+        access: ConversationCaller,
+        actor: ConversationCaller,
+        (author, lease): (CommentAuthor, Option<&LeaseId>),
+        artifact: ArtifactId,
+        ask: CommentAsk,
+    ) -> Result<Option<CommentAnswer>, ConversationError> {
         let action = actor.actor()?;
         let store = self.comment_store()?;
         let _admission = self.admit().await?;
@@ -281,28 +327,34 @@ impl ConversationService {
             artifact,
             principal: actor.principal_id.as_str().to_owned(),
             request: action.request_id().to_owned(),
-            author: CommentAuthor {
-                kind: CommentAuthorKind::Person,
-                person: actor.principal_id.as_str().to_owned(),
-                surface: actor.surface_id.clone(),
-                execution: None,
-            },
+            author,
             at_ms: self.inner.clock.unix_milliseconds(),
             change,
         };
-        let (listed, written) = manager
-            .with_listed_artifact(&artifact, |listed| async move {
-                let listed = listed.ok_or(ConversationError::CommentTargetGone)?;
-                if let CommentChange::Thread { version, .. } = &write.change {
-                    listed
-                        .version(*version)
-                        .ok_or(ConversationError::CommentTargetGone)?;
-                }
-                let written = store.write(write).await.map_err(store_error)?;
-                Ok::<_, ConversationError>((listed, written))
-            })
-            .await
-            .map_err(not_loaded)??;
+        let work = |listed: Option<ListedArtifact>| async move {
+            let listed = listed.ok_or(ConversationError::CommentTargetGone)?;
+            if let CommentChange::Thread { version, .. } = &write.change {
+                listed
+                    .version(*version)
+                    .ok_or(ConversationError::CommentTargetGone)?;
+            }
+            let written = store.write(write).await.map_err(store_error)?;
+            Ok::<_, ConversationError>((listed, written))
+        };
+        let (listed, written) = match lease {
+            None => manager
+                .with_listed_artifact(&artifact, work)
+                .await
+                .map_err(not_loaded)??,
+            Some(lease) => match manager
+                .with_listed_artifact_under(&artifact, lease, work)
+                .await
+                .map_err(not_loaded)?
+            {
+                Some(written) => written?,
+                None => return Ok(None),
+            },
+        };
         self.inner.live_changes.publish(&id);
         let change = artifact_change(listed.newest().version, written.changes);
         let thread = self
@@ -310,7 +362,7 @@ impl ConversationService {
             .await?
             .pop()
             .ok_or(ConversationError::Unavailable)?;
-        Ok(CommentAnswer { thread, change })
+        Ok(Some(CommentAnswer { thread, change }))
     }
 
     async fn shown(

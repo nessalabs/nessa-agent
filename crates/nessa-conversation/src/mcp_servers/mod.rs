@@ -36,6 +36,7 @@
 //! `docs/design/mcp-connections.md`.
 pub mod application;
 #[cfg(unix)]
+mod artifact_tools;
 mod change_tools;
 #[cfg(unix)]
 pub mod conversation_tools;

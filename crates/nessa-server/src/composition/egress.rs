@@ -22,14 +22,14 @@ use nessa_model_egress::application::{
     BudgetRefusal, BudgetRefusalWatch, NoRefusalWatch, TurnRevocations,
 };
 use nessa_model_egress::application::{
-    Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, TokenVerifier,
+    Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, PriceSource,
+    TokenVerifier,
 };
 use nessa_model_egress::domain::{
-    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, PriceTable, RunRef, UtcDay,
+    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, RunRef, UtcDay,
 };
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
-use nessa_model_egress::infrastructure::price_book;
 use nessa_model_egress::infrastructure::route_term::CachedTerm;
 use nessa_model_egress::infrastructure::usage_reports::{
     AnthropicCostReport, FileReportAccounts, OpenaiCostReport, ProviderReports,
@@ -71,7 +71,6 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
     let listen = variable("NESSA_EGRESS_LISTEN").ok_or_else(|| {
         RunError::Agent("nessa egress serve: NESSA_EGRESS_LISTEN is not set".into())
     })?;
-    let prices = Arc::new(prices()?);
     let certificate_ttl = server_certificate_ttl(variable("NESSA_EGRESS_CERTIFICATE_TTL_SECS"))?;
     let config = Environment::from_system()?;
     let place = Place::of(&config)?;
@@ -96,6 +95,7 @@ pub(super) async fn execute(help: bool) -> Result<(), RunError> {
         workloads,
         refusals: Arc::new(NoRefusalWatch),
     };
+    let prices = place.prices();
     serve_holding(held, prices, store, check, keys, renewing, stopped()).await
 }
 
@@ -144,7 +144,7 @@ async fn serve_in_process(
     listener: std::net::TcpListener,
     refusals: Arc<dyn BudgetRefusalWatch>,
 ) -> Result<(), RunError> {
-    let prices = Arc::new(prices()?);
+    let prices = place.prices();
     let ledger = place.ledger().await?;
     let store: Arc<dyn EgressStore> = Arc::new(ledger);
     let (check, keys, _) = secrets(config).await?;
@@ -209,7 +209,7 @@ fn workload_listener(
 
 async fn serve_holding(
     held: Serving<'_>,
-    prices: Arc<PriceTable>,
+    prices: Arc<dyn PriceSource>,
     store: Arc<dyn EgressStore>,
     check: StoredTurnTokenCheck,
     keys: Arc<dyn ModelKeys>,
@@ -376,19 +376,6 @@ async fn keep_hold(store: Arc<dyn EgressStore>) -> RunError {
     }
 }
 
-fn prices() -> Result<PriceTable, RunError> {
-    let Some(path) = variable("NESSA_EGRESS_PRICE_BOOK") else {
-        use nessa_catalog::application::CatalogInputs;
-        let members = nessa_catalog::infrastructure::CompiledBaseline::load()
-            .map_err(|error| failed("catalog")(&error))?
-            .members(None)
-            .map_err(|error| failed("catalog")(&error))?;
-        return Ok(members.prices().table().as_ref().clone());
-    };
-    let text = std::fs::read_to_string(&path).map_err(|error| failed(&path)(&error))?;
-    price_book::load(&text).map_err(|error| failed("price book")(&error))
-}
-
 struct Place {
     namespace: PathBuf,
 }
@@ -413,6 +400,12 @@ impl Place {
         Ok(Self {
             namespace: namespace.to_path_buf(),
         })
+    }
+
+    fn prices(&self) -> Arc<dyn PriceSource> {
+        Arc::new(nessa_catalog::infrastructure::PriceFiles::in_namespace(
+            &self.namespace,
+        ))
     }
 
     fn deployment_name(&self) -> String {

@@ -383,6 +383,7 @@ pub(crate) fn validate_configured_input(
     // message carrying them is text input even with no text of its own.
     if input.user_message.text().is_some()
         || !input.user_message.app_model_context().is_empty()
+        || input.user_message.artifact().is_some()
         || !input.user_message.files().is_empty()
         || !input.user_message.uploads().is_empty()
     {

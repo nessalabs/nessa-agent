@@ -8,13 +8,12 @@ use crate::application::{
 };
 use crate::application::{
     AccessRequestOutcome, ChainEnd, DirectoryToolAnswer, DirectoryToolRequest, PublishKept,
-    PublishOver, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL,
-    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL,
+    PublishOver, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL, MAX_DIRECTORY_WRITE_BYTES,
+    MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
-    ArtifactEdit, ArtifactEdits, OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel,
-    WindowShowing, WindowSide, WindowView,
+    OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
+    WindowView,
 };
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
@@ -117,11 +116,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Keeping your plan\n\
 - Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing the person your work\n\
-- Call `publish_file` with a file's path when you made a deliverable the person should see (a report, a plan, a page, an image). It appears in the chat's Outputs. Publish deliverables only, not every file you touch. To change a markdown or HTML document you published, call `edit_artifact` with its artifactId; publishing another file of that name is refused unless you mean to replace all of it.\n\n\
+- Call `publish_file` with a file's path when you made a deliverable the person should see (a report, a plan, a page, an image). It appears in the chat's Outputs. Publish deliverables only, not every file you touch. Change a markdown or HTML document with `edit_artifact` and its artifactId, never by publishing a new file over it: that is refused unless you mean to replace all of it. Read one with `read_artifact`. When the person asks about an artifact, the message names it, its version and any passage they selected or comment they asked from: read it, change it with `edit_artifact`, and answer a comment with `reply_to_artifact_comment` (`list_artifact_comments` shows the threads).\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `read_turn`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `edit_artifact` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: send a made thread its work or close it, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `read_turn`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: send a made thread its work or close it, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -330,33 +329,6 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
             }),
             json!({
-                "name": EDIT_ARTIFACT_TOOL,
-                "description": "Change a markdown or HTML document you or the person published in this chat, by its artifactId. Each edit replaces old with new; old must occur exactly once in the document as it stands after the edits before it (edit_not_found, edit_ambiguous), matched byte for byte. Edits apply to the newest version, so the person's changes stay; read the document again after a refusal. Answers artifactId and the new version. A document whose newest version is not markdown or HTML is refused not_a_document.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "artifactId": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$", "description": "The document, as publish_file answered it."},
-                        "edits": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": ArtifactEdits::MAX_EDITS,
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "old": {"type": "string", "minLength": 1, "description": "Text that occurs exactly once."},
-                                    "new": {"type": "string", "description": "What replaces it; empty deletes it."},
-                                },
-                                "required": ["old", "new"],
-                                "additionalProperties": false,
-                            },
-                        },
-                    },
-                    "required": ["artifactId", "edits"],
-                    "additionalProperties": false,
-                },
-                "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
-            }),
-            json!({
                 "name": "directory_list",
                 "description": "List a folder inside the one folder its owner shared with the person who started this turn. Only such a turn can use it (no_folder_grant). path is relative to the shared folder; leave it empty for the folder itself. A path or link that leads outside is refused (outside_folder). Answers each entry's name and whether it is a folder or a file, by name, at most 1000 in all. When the answer has after, call again with it for the next entries.",
                 "inputSchema": {
@@ -413,6 +385,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .into_iter()
         .chain([super::plan_tool::definition()])
         .chain(super::change_tools::definitions())
+        .chain(super::artifact_tools::definitions())
         .collect()
     }
     fn call(
@@ -448,6 +421,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::change_tools::is_change_tool(&tool) {
                 super::change_tools::run(service, source, call, tool, arguments, stop, failed).await
+            } else if super::artifact_tools::is_artifact_tool(&tool) {
+                match super::artifact_tools::run(service, source, call, tool, arguments, stop).await
+                {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
             } else {
                 match run(service, source, call, tool, arguments, stop, &mut delivered).await {
                     Ok(value) => answer(value),
@@ -478,18 +457,6 @@ struct Publish {
     base_version: Option<u32>,
     #[serde(default, deserialize_with = "supplied")]
     replace: Option<bool>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct EditArtifact {
-    artifact_id: String,
-    edits: Vec<EditPair>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct EditPair {
-    old: String,
-    new: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1274,42 +1241,6 @@ async fn run(
                 })),
             }
         }
-        EDIT_ARTIFACT_TOOL => {
-            let args: EditArtifact = parse(arguments)?;
-            let artifact =
-                ArtifactId::parse(&args.artifact_id).map_err(|_| "invalid_request".to_owned())?;
-            let action = identity(&source, &call, "edit_artifact");
-            let source = service
-                .admit_agent_tool(
-                    source,
-                    call.clone(),
-                    tool,
-                    None,
-                    AgentToolRequest {
-                        logical: call,
-                        command: action,
-                    },
-                    stop,
-                )
-                .await
-                .map_err(code)?;
-            let edits = args
-                .edits
-                .into_iter()
-                .map(|pair| ArtifactEdit {
-                    old: pair.old,
-                    new: pair.new,
-                })
-                .collect();
-            let recorded = service
-                .edit_artifact(source, artifact, edits)
-                .await
-                .map_err(|error| error.code().to_owned())?;
-            Ok(json!({
-                "artifactId": recorded.id.to_string(),
-                "version": recorded.version,
-            }))
-        }
         PUBLISH_FILE_TOOL => {
             let args: Publish = parse(arguments)?;
             let action = identity(&source, &call, "publish");
@@ -1578,7 +1509,7 @@ fn cut_text(text: &str, most: usize) -> (String, bool) {
     }
     (text[..end].to_owned(), true)
 }
-fn fits(value: &Value) -> bool {
+pub(super) fn fits(value: &Value) -> bool {
     serde_json::to_string(value).is_ok_and(|text| text.len() <= MAX_ANSWER_BYTES)
 }
 
@@ -1630,7 +1561,11 @@ fn listed_page(entries: &[crate::application::DirectoryEntry], after: Option<&st
 
 /// As much of `text` from byte `offset` as one answer holds once encoded,
 /// cut on a character; `next` is where the rest starts.
-fn read_page(text: &str, offset: usize) -> Result<Value, String> {
+pub(super) fn read_page(text: &str, offset: usize) -> Result<Value, String> {
+    read_page_into(text, offset, &json!({}))
+}
+
+pub(super) fn read_page_into(text: &str, offset: usize, base: &Value) -> Result<Value, String> {
     if !text.is_char_boundary(offset) {
         return Err("bad_offset".to_owned());
     }
@@ -1642,12 +1577,12 @@ fn read_page(text: &str, offset: usize) -> Result<Value, String> {
     };
     let page = |end: usize| {
         let end = boundary(end);
-        json!({
-            "content": &text[offset..end],
-            "offset": offset,
-            "bytes": text.len(),
-            "next": (end < text.len()).then_some(end),
-        })
+        let mut page = base.clone();
+        page["content"] = json!(&text[offset..end]);
+        page["offset"] = json!(offset);
+        page["bytes"] = json!(text.len());
+        page["next"] = json!((end < text.len()).then_some(end));
+        page
     };
     Ok(page(most_that_fits(offset, text.len(), |end| {
         fits(&page(end))
@@ -2460,7 +2395,18 @@ mod tests {
                     parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
                 }
                 "publish_file" => parse::<Publish>(arguments).map(|_| ()),
-                "edit_artifact" => parse::<EditArtifact>(arguments).map(|_| ()),
+                "edit_artifact" => {
+                    parse::<super::super::artifact_tools::EditArtifact>(arguments).map(|_| ())
+                }
+                "read_artifact" => {
+                    parse::<super::super::artifact_tools::ReadArtifact>(arguments).map(|_| ())
+                }
+                "list_artifact_comments" => {
+                    parse::<super::super::artifact_tools::ListComments>(arguments).map(|_| ())
+                }
+                "reply_to_artifact_comment" => {
+                    parse::<super::super::artifact_tools::ReplyToComment>(arguments).map(|_| ())
+                }
                 "directory_list" => parse::<DirectoryPath>(arguments).map(|_| ()),
                 "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
@@ -2790,14 +2736,17 @@ mod tests {
                 "ask_owner",
                 "request_access",
                 "publish_file",
-                "edit_artifact",
                 "directory_list",
                 "directory_read",
                 "directory_write",
                 "close_thread",
                 "update_plan",
                 "read_changes",
-                "set_change_guide"
+                "set_change_guide",
+                "read_artifact",
+                "edit_artifact",
+                "list_artifact_comments",
+                "reply_to_artifact_comment"
             ]
         );
         for tool in tools {

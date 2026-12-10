@@ -204,6 +204,19 @@
       },
       "required": ["kind", "group", "fallback"]
     },
+    "TurnPrices": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "nessa_agent_launch::protocol::TurnPrices: the price table the turn started on, fixed at turn start and copied from the turn's facts. The gateway writes the table to <namespace>/catalog/prices/<digest>.json before it stamps a turn; the egress prices every request of the turn with that table and refuses with nessa_prices_pending (503, retryable) while it cannot read it.",
+      "properties": {
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256 of the merged price book bytes, lowercase hex."
+        }
+      },
+      "required": ["digest"]
+    },
     "TurnTokenClaims": {
       "type": "object",
       "additionalProperties": false,
@@ -266,6 +279,9 @@
           "type": "string",
           "description": "The mTLS peer name the forwarding connection must present: <sandbox>-<inc8>-g<generation>.sandboxes.<deployment>.nessa.internal; local composition: local:<deployment>."
         },
+        "prices": {
+          "$ref": "#/$defs/TurnPrices"
+        },
         "exp": {
           "type": "integer",
           "minimum": 0,
@@ -286,6 +302,7 @@
         "accounts",
         "provider",
         "workload",
+        "prices",
         "exp"
       ]
     },

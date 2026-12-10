@@ -546,6 +546,9 @@ mod tests {
                 profile_revision: 4,
                 agent: "claude".into(),
                 model: "the-model".into(),
+                prices: nessa_agent_launch::protocol::TurnPrices {
+                    digest: "ab".repeat(32),
+                },
             })
         }
     }

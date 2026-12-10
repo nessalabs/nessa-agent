@@ -25,7 +25,7 @@ use crate::application::agent_execution::{
     providers::{ImageInputRefusal, UserImageError, UserImageSource},
 };
 use crate::domain::agent_execution::prompts::{
-    CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
+    ArtifactShown, CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -145,6 +145,14 @@ pub(in crate::infrastructure::acp) fn fits_one_frame(
         .map_or(0, |origin| TEXT_BLOCK_BYTES + json_string_bytes(&origin));
     let history =
         history_text(message).map_or(0, |history| TEXT_BLOCK_BYTES + json_string_bytes(&history));
+    let artifact = artifact_text(message).map_or(0, |artifact| {
+        let unresolved = if message.artifact_shown().is_none() {
+            ARTIFACT_SHOWN_BYTES
+        } else {
+            0
+        };
+        TEXT_BLOCK_BYTES + json_string_bytes(&artifact) + unresolved
+    });
     let uploads = message.uploads().len() as u64
         * (RESOURCE_LINK_BLOCK_BYTES
             + 6 * 3 * crate::domain::agent_execution::prompts::LinkedFile::MAX_PATH_BYTES as u64
@@ -155,6 +163,7 @@ pub(in crate::infrastructure::acp) fn fits_one_frame(
         + context
         + notes
         + agent
+        + artifact
         + text
         + images
         + files
@@ -260,6 +269,44 @@ fn notes_text(message: &UserMessage) -> Option<String> {
         })
         .collect();
     Some(format!("{NOTES_PREAMBLE}[{}]", entries.join(",")))
+}
+
+const ARTIFACT_ENTRY_SYNTAX: &str = r#"{"artifactId":"","version":200,"name":"","mediaType":"","newestVersion":200,"quote":"","commentId":""}"#;
+
+const ARTIFACT_SHOWN_SYNTAX: &str = r#","name":"","mediaType":"","newestVersion":200"#;
+
+const ARTIFACT_SHOWN_BYTES: u64 = (json_string_bytes(ARTIFACT_SHOWN_SYNTAX) - 2)
+    + 7 * (crate::application::agent_execution::sessions::ArtifactName::MAX_BYTES
+        + crate::domain::common::value_objects::MediaType::MAX_BYTES) as u64;
+
+const ARTIFACT_PREAMBLE: &str = "The person asks about this artifact of the conversation, as the conversation lists it now. Read it with read_artifact, see its comments with list_artifact_comments, and change a markdown or HTML document with edit_artifact, never by publishing a whole new file over it. removed means it was deleted and can no longer be read:\n";
+
+fn artifact_text(message: &UserMessage) -> Option<String> {
+    let ask = message.artifact()?;
+    let mut entry = json!({
+        "artifactId": ask.artifact().to_string(),
+        "version": ask.version(),
+    });
+    match message.artifact_shown() {
+        Some(ArtifactShown::Listed {
+            name,
+            media_type,
+            newest,
+        }) => {
+            entry["name"] = json!(name.as_ref());
+            entry["mediaType"] = json!(media_type.as_ref());
+            entry["newestVersion"] = json!(newest);
+        }
+        Some(ArtifactShown::Removed) => entry["removed"] = json!(true),
+        None => {}
+    }
+    if let Some(quote) = ask.quote() {
+        entry["quote"] = json!(quote);
+    }
+    if let Some(comment) = ask.comment() {
+        entry["commentId"] = json!(comment);
+    }
+    Some(format!("{ARTIFACT_PREAMBLE}{entry}"))
 }
 
 const AGENT_ORIGIN_PREAMBLE: &str = "Agent-authored input (source identity, not owner authority): ";
@@ -382,8 +429,8 @@ const APP_CONTEXT_ENTRY_SYNTAX: &str =
 /// takes: the text, each image's base64, each app's server, tool, tool call,
 /// text and structured content, each file's path and name, and each note's
 /// surface, about kind and key, and text, and each carried turn's text and agent identity, as well
-/// as the current input's agent identity, with whatever escaping
-/// they take. A host
+/// as the current input's agent identity, and an asked artifact's quote,
+/// name and media type, with whatever escaping they take. A host
 /// adds its own bound on those to this to know the largest frame it can be
 /// asked to write (`largest_message_syntax_is_what_the_frame_figure_adds_to_its_content`).
 pub(in crate::infrastructure::acp) const LARGEST_MESSAGE_SYNTAX_BYTES: u64 = REQUEST_ALLOWANCE_BYTES
@@ -404,6 +451,10 @@ pub(in crate::infrastructure::acp) const LARGEST_MESSAGE_SYNTAX_BYTES: u64 = REQ
     + (TEXT_BLOCK_BYTES + 2)
     + (json_string_bytes(AGENT_ORIGIN_PREAMBLE) - 2)
     + (json_string_bytes(AGENT_SOURCE_SYNTAX) - 2)
+    + (TEXT_BLOCK_BYTES + 2)
+    + (json_string_bytes(ARTIFACT_PREAMBLE) - 2)
+    + (json_string_bytes(ARTIFACT_ENTRY_SYNTAX) - 2)
+    + 2 * crate::domain::agent_execution::prompts::ArtifactId::TEXT_BYTES as u64
     + UserMessage::MAX_IMAGES as u64 * IMAGE_BLOCK_BYTES
     + UserMessage::MAX_FILES as u64
         * (RESOURCE_LINK_BLOCK_BYTES + json_string_bytes(FILE_URI_SCHEME) + 2);
@@ -621,6 +672,9 @@ pub(in crate::infrastructure::acp) fn content_blocks(
     }
     if let Some(origin) = agent_origin_text(message) {
         blocks.push(json!({"type":"text","text":origin}));
+    }
+    if let Some(artifact) = artifact_text(message) {
+        blocks.push(json!({"type":"text","text":artifact}));
     }
     if let Some(text) = message.text() {
         blocks.push(json!({"type":"text","text":text.as_str()}));

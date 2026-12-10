@@ -734,6 +734,7 @@ impl ConversationService {
                     text: message.text,
                     images: Vec::new(),
                     files: Vec::new(),
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
                 Writer::App {
