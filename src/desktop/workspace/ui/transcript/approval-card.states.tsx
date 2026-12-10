@@ -12,7 +12,7 @@ import { ApprovalCard } from "./approval-card"
 
 const now = 1_700_000_000_000
 const sessionId = "b"
-const model = { provider: "anthropic", modelId: "claude-sonnet-4-5" }
+const model = { provider: "provider", modelId: "model" }
 const agentOptions = [
   { id: "deny", label: "Deny", choice: "deny" },
   { id: "always", label: "Always Allow", choice: "always" },
