@@ -368,14 +368,31 @@ fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
 fn spec_runupd_004_stored_pins_reach_the_runtimes_once_and_start_a_generation_for_each_pin() {
     let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/usr/bin/claude");
     let pins = Arc::new(StoredPins::default());
+    let environment = Recapturing::new();
     let launch = HostLaunch::with_pins(
         runtimes.clone(),
         Arc::new(baseline().unwrap()),
-        Recapturing::new(),
+        environment.clone(),
         pins.clone(),
     );
     assert_eq!(pins.pin(AgentId::CLAUDE), None);
+    assert_eq!(
+        launch.program(AgentId::CLAUDE),
+        HostProgram::NotRunnable(RuntimeRefusal::Resolving)
+    );
+    let command = launch.use_of(
+        AgentId::CLAUDE,
+        PathBuf::from("/bundle/node"),
+        PathBuf::from("/usr/bin/claude"),
+        &crate::agents::application::HostEnvironment::current(&*environment),
+    );
+    assert!(command.admit().is_err());
     launch.read_pins_from(Arc::new(Pinned(AgentId::CLAUDE)));
+    assert_eq!(
+        launch.program(AgentId::CLAUDE),
+        HostProgram::Ready(PathBuf::from("/usr/bin/claude"))
+    );
+    command.admit().unwrap().release().unwrap();
     assert_eq!(
         pins.pin(AgentId::CLAUDE),
         Some(PathBuf::from("/opt/claude/bin/claude"))

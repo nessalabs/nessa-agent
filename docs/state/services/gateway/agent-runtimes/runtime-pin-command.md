@@ -103,7 +103,7 @@ stateDiagram-v2
 
 `agents.recheckRuntimes` is a command under `runtime.manage`. A managed gateway
 refuses it first. A request id the same principal used among the gateway's
-last 64 Re-checks answers that Re-check's generations again (the same agent) or
+last `x-recheckBudget.remembered` Re-checks answers that Re-check's generations again (the same agent) or
 `request_reused` (another), and spends nothing. Each gateway then accepts
 `x-recheckBudget.perWindow` Re-checks in any `x-recheckBudget.windowMs` of the
 monotonic clock (`RecheckCommands`, reading the generated

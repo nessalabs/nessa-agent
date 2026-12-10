@@ -41,7 +41,7 @@ A launch the status does not admit is refused with
   Required scenarios: managed-refuses-commands
 - **RUNUPD-008**: `agents.install` and `agents.installOptions` exist nowhere in the protocol, client, CLI or desktop.
   Required scenarios: install-methods-gone
-- **RUNUPD-009**: Re-check is a rate-limited command and never a flag on a read: six per gateway in any 60 seconds; a burst beyond the limit is `rate_limited` with `retryAfterMs`, spends nothing and starts no capture.
+- **RUNUPD-009**: Re-check is a rate-limited command and never a flag on a read: `x-recheckBudget.perWindow` per gateway in any `x-recheckBudget.windowMs`; a burst beyond the limit is `rate_limited` with `retryAfterMs`, spends nothing and starts no capture.
   Required scenarios: recheck-rate-limited
 - **RUNUPD-010** [model]: A client holds the newest status it was sent: an answer of an older generation in the same epoch never replaces a newer one, and a new epoch replaces everything.
   Model rules: gateway-agent-runtime-status#ClientCurrent
@@ -61,8 +61,8 @@ A launch the status does not admit is refused with
   `LocalHostRuntimes` reads the stored pin at each probe through
   `RuntimePins`. RUNUPD-005's spawn scenario needs a real second program on
   the gateway's computer, which the mock-agent eval world does not have yet.
-- The Re-check limit (`x-recheckBudget`, six a minute per gateway) is the
-  brief's recommended answer; each Re-check runs the person's shell profile.
+- The Re-check limit (`x-recheckBudget`) is the brief's recommended
+  answer; each Re-check runs the person's shell profile.
 - A `launch-sources.json` that cannot be read loses its pins as it loses its
   mock choices; the file is only replaced atomically, so this needs outside
   damage.

@@ -9492,6 +9492,7 @@ pub const MAX_MCP_CONTEXT_BYTES: usize = 8192;
 /// Published bound from the product schema.
 pub const MIN_MCP_MESSAGE_CHARACTERS: usize = 1;
 pub const RECHECKS_PER_WINDOW: usize = 6;
+pub const REMEMBERED_RECHECKS: usize = 64;
 pub const RECHECK_WINDOW_MS: u64 = 60000;
 /// Published request-frame maximum from the product schema, in bytes.
 pub const MAX_PAYLOAD_BYTES: i64 = 65536;

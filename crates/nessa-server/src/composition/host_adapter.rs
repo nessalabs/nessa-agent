@@ -17,6 +17,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsString,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, OnceLock},
     time::Duration,
 };
@@ -30,11 +31,14 @@ pub(super) struct HostLaunch {
 }
 
 #[derive(Default)]
-struct StoredPins(OnceLock<Arc<dyn RuntimePins>>);
+struct StoredPins {
+    pins: OnceLock<Arc<dyn RuntimePins>>,
+    handed_over: AtomicBool,
+}
 
 impl RuntimePins for StoredPins {
     fn pin(&self, agent: AgentId) -> Option<PathBuf> {
-        self.0.get().and_then(|pins| pins.pin(agent))
+        self.pins.get().and_then(|pins| pins.pin(agent))
     }
 }
 
@@ -72,12 +76,13 @@ impl HostLaunch {
     }
 
     pub(super) fn read_pins_from(&self, pins: Arc<dyn RuntimePins>) {
-        if self.pins.0.set(pins).is_ok() {
+        if self.pins.pins.set(pins).is_ok() {
             for agent in AgentId::ALL.iter().copied() {
                 if self.pins.pin(agent).is_some() {
                     self.runtimes.after_pin_change(agent);
                 }
             }
+            self.pins.handed_over.store(true, Ordering::Release);
         }
     }
 
@@ -106,7 +111,7 @@ impl HostLaunch {
     }
 
     pub(super) fn program(&self, agent: AgentId) -> HostProgram {
-        if self.pins.0.get().is_none() {
+        if !self.pins.handed_over.load(Ordering::Acquire) {
             return HostProgram::NotRunnable(RuntimeRefusal::Resolving);
         }
         let status = self.runtimes.status(agent);
@@ -151,7 +156,7 @@ impl HostLaunch {
         spawning_with: Option<&Capture>,
         admission: &CatalogAdmission,
     ) -> Result<(), RuntimeRefusal> {
-        if self.pins.0.get().is_none() {
+        if !self.pins.handed_over.load(Ordering::Acquire) {
             return Err(RuntimeRefusal::Resolving);
         }
         let admitted = self.runtimes.admit(agent, admission)?;

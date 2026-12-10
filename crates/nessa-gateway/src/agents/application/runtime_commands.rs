@@ -1,6 +1,6 @@
 use super::host_runtimes::{CandidateRefusal, HostRuntimes, RuntimeCommandRefusal};
 use super::launch_sources::{ExecutablePin, LaunchSourceChange, LaunchSourceSetting};
-use nessa_protocol::agents::RECHECK_WINDOW_MS;
+use nessa_protocol::agents::{RECHECK_WINDOW_MS, REMEMBERED_RECHECKS};
 use nessa_timer::clock::Instant;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeState};
 use nessa_types::agents::AgentId;
@@ -11,7 +11,6 @@ use std::time::Duration;
 
 pub use nessa_protocol::agents::RECHECKS_PER_WINDOW;
 pub const RECHECK_WINDOW: Duration = Duration::from_millis(RECHECK_WINDOW_MS);
-const REMEMBERED_RECHECKS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PinStoreFailure {
