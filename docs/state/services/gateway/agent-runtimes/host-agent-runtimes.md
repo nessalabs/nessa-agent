@@ -20,6 +20,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/launch_sources.rs
   - crates/nessa-gateway/src/agents/application/readiness.rs
   - crates/nessa-gateway/src/agents/entrypoint/http.rs
+sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeResolution.tla
@@ -132,8 +133,14 @@ the `RuntimePins` port (`NoRuntimePins` until the pin store lands).
 - A probe's answer is applied only if its generation is still current.
 - The version question runs with a cleared environment (`PATH` from the
   capture, `HOME`, run from home), no stdin, its own process group, 3 s and
-  64 KiB at most, at most four at once. Answers are cached by file and
-  identity.
+  64 KiB at most, at most four at once; on timeout its whole process group
+  is killed. The folder the program was found in comes first on that `PATH`,
+  so an npm or nvm `#!/usr/bin/env node` script finds its own node. Only an
+  answer is cached, by file, identity, arguments and search path; a cache
+  cleared by Re-check is not refilled by a question asked before it.
+- A publish whose detection rules (names, fallback paths, version question or
+  pattern) differ for an agent re-probes that agent; otherwise it only
+  recomputes.
 - A candidate whose path has a `shims` folder or names a version manager's
   shim, that lives under a temporary folder, that is not a regular file or not
   executable, or whose file or any folder above it others can write is

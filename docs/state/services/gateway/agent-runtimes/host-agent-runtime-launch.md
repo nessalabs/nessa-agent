@@ -17,6 +17,7 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
   - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
   - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
+sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeLaunch.tla
@@ -140,6 +141,17 @@ snapshot runs, and the file still has the verified identity; a moved pin or
 identity re-probes and answers `agent_runtime_changed`
 (`spec_hostrt_003_file_swapped_before_spawn`, `spec_hostrt_003_pin_changed_before_spawn`).
 A version above an unenforced max-tested is admitted with a warning in the log.
+
+A readiness probe (the agent's own sign-in status command) is admitted the same
+way and keeps the admission for its bounded run, spawn and wait together, on a
+blocking thread; a publish waits for it. A conversation's spawn drops it as
+soon as the process starts.
+
+Until the login-shell capture lands (P1-R1a), the capture fails and both the
+search and the launch read one search path: `NESSA_AGENT_PATH` when the
+desktop set it, else the process `PATH` (`agent_search_path`). After R1a the
+launch must take `AdmittedRuntime.environment`; R1b does not yet hand it to
+the spawn.
 
 Bounds: one agent, two files (PATH copy with versions 0..3, pin target at an
 in-band version), one file change, one publish, one pin change, one Re-check.

@@ -14,6 +14,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/accounts/admission.rs
   - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
   - crates/nessa-server/src/composition/host_adapter.rs
+sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RuntimeLaunchCross.tla
