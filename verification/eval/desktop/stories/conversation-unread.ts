@@ -197,7 +197,11 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
           payload: {
             defaultAgent: "claude",
             nativeHooks: { claude: "off", codex: "off" },
+            catalog: { revision: 1, source: "baseline", overrideState: "none" },
+            snapshotId: 1,
+            gatewayEpoch: "0123456789abcdef0123456789abcdef",
             launchSources: [],
+            runtimes: [],
             agents: [
               {
                 agent: "claude",
@@ -217,6 +221,8 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
                         description: "The provider requests approval where required.",
                       },
                     ],
+                    effortLevels: [],
+                    fastMode: false,
                   },
                 ],
               },
@@ -231,9 +237,9 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
   }
 }
 
-async function openAgents(page: Page): Promise<void> {
+async function openAgents(page: Page, sidebarOpen: boolean): Promise<void> {
   const entry = page.locator(OVERVIEW_ENTRY)
-  if ((await entry.count()) === 1 && (await entry.isVisible())) {
+  if (sidebarOpen && (await entry.count()) === 1 && (await entry.isVisible())) {
     await entry.click()
     return
   }
@@ -310,7 +316,7 @@ export default story(
         assert.ok(inside(note.note, note.chat), "transcript note sits inside chat area")
         assert.ok(seen.reads >= 1, "gateway received conversation.subscribe attempt")
 
-        await openAgents(page)
+        await openAgents(page, peek === "beside")
         await waitFor(
           () => page.locator(OVERVIEW).count(),
           (count) => count > 0,
