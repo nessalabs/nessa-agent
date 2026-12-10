@@ -62,6 +62,8 @@ fn spec_hostrt_013_a_custom_provider_is_usable_when_its_key_is_in_the_launch() {
     assert!(custom(None).unwrap().usable(&environment(&[])));
 }
 
+const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+
 #[test]
 fn spec_hostrt_013_the_config_is_read_from_codex_home_then_home() {
     let root = tempfile::tempdir().unwrap();
@@ -82,12 +84,12 @@ fn spec_hostrt_013_the_config_is_read_from_codex_home_then_home() {
     let home_value = home.to_str().unwrap();
     let codex_value = codex_home.to_str().unwrap();
     assert_eq!(
-        selected(&environment(&[("HOME", home_value)])),
+        selected(&environment(&[(HOME, home_value)])),
         Ok(custom(Some("HOME_KEY")))
     );
     assert_eq!(
         selected(&environment(&[
-            ("HOME", home_value),
+            (HOME, home_value),
             ("CODEX_HOME", codex_value)
         ])),
         Ok(custom(Some("CODEX_HOME_KEY")))
