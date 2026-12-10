@@ -87,12 +87,12 @@ refused `quota` and recorded nowhere. A file already held counts once.
 
 **Who reads.** `artifact.get` and `artifact.versions` follow
 `conversation.read`: the gateway's read admission, then the policy's
-`conversation.read` on the chat. A chat read through a peer grant answers
-them `method_unavailable` for now. Writes (`artifact.revise`) stay with the
-owner.
+`conversation.read` on the chat. A chat read through a peer grant is
+admitted by that grant, the same way artifact comments are read. Writes
+(`artifact.revise`) stay with the owner.
 
 **The change number** of an artifact is its newest version plus its comment
-changes (0 until comments land); its removal is announced with that number
+changes; its removal is announced with that number
 plus one. The chat's view subscription compares each artifact's (version,
 change) with what it last sent and sends `artifact.changed` with kind
 `version`, `comments` or `unpublished`; the first read of a subscription only
