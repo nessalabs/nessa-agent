@@ -276,8 +276,6 @@ function startWindow(
         folder: chooseChannelFolder,
         resources: chooseChannelResources,
         drops: (watch) => {
-          // Listening is asked for, and answers later: a watch stopped before
-          // then stops the listener as soon as it is there.
           let stop: (() => void) | null = null
           let stopped = false
           void onPathsDragged(watch).then(
