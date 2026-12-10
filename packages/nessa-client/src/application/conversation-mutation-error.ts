@@ -196,6 +196,19 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     case ConversationErrorCode.OwnerRequired:
     case ConversationErrorCode.SandboxResetDenied:
       return true
+    case ConversationErrorCode.MethodUnavailable:
+    case ConversationErrorCode.ArtifactNotFound:
+    case ConversationErrorCode.StaleVersion:
+    case ConversationErrorCode.ReplaceRequired:
+    case ConversationErrorCode.EditNotFound:
+    case ConversationErrorCode.EditAmbiguous:
+    case ConversationErrorCode.NotADocument:
+    case ConversationErrorCode.VersionCap:
+    case ConversationErrorCode.Quota:
+    case ConversationErrorCode.OutputsFull:
+    case ConversationErrorCode.CommentTargetGone:
+    case ConversationErrorCode.RateLimited:
+      return true
     // `temporarily_unavailable` is the one worth naming: a supervising task
     // also reports it when work it had already admitted was lost, so it is not
     // a refusal at all. The rest are either certainly after dispatch, or not

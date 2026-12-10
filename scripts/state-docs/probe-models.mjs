@@ -21,6 +21,10 @@ import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
+import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
+import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
+import { probes as artifactVersions } from "./probes/artifact-versions.mjs"
+import { probes as artifactComments } from "./probes/artifact-comments.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
@@ -134,6 +138,10 @@ const probes = [
   ...turnProgress,
   ...midTurnInput,
   ...publishFile,
+  ...outputUnpublish,
+  ...artifactEdits,
+  ...artifactVersions,
+  ...artifactComments,
   ...chatDetails,
   ...changesService,
   ...projectPlace,

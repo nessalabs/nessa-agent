@@ -16,7 +16,7 @@ model:
   config: tla/services/gateway/attachments/PublishAgain.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T10:14:41.616Z
+  date: 2026-12-10T06:18:02.415Z
   config: tla/services/gateway/attachments/PublishAgain.cfg
   modelDigest: 9a07f58f1a3b1dfeba69e35f430f1557e2608876bdcfd53dcd1e393a5123ba4d
   states: 1348
@@ -43,6 +43,10 @@ stateDiagram-v2
     Appended --> [*]
     Refused --> [*]
 ```
+
+Every record of a name is a version of one artifact
+([Artifact ids and versions](../artifact-versions.md)); a publish answered
+here adds no version.
 
 Matching against any earlier record breaks Outputs: publish `v1`, then
 `v2`, then `v1` again, and the third call would be told `held` while

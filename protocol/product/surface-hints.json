@@ -269,6 +269,13 @@
     "readOnly": false,
     "destructive": true
   },
+  "artifact.get": { "readOnly": true, "destructive": false },
+  "artifact.versions": { "readOnly": true, "destructive": false },
+  "artifact.revise": { "readOnly": false, "destructive": false },
+  "artifact.comments": { "readOnly": true, "destructive": false },
+  "artifact.comment": { "readOnly": false, "destructive": false },
+  "artifact.reply": { "readOnly": false, "destructive": false },
+  "artifact.resolve": { "readOnly": false, "destructive": false },
   "attachment.begin": {
     "readOnly": false,
     "destructive": false

@@ -283,12 +283,8 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
         .call("publish_file", json!({"path": "page.html"}))
         .await;
     assert_eq!(first["isError"], false, "{first}");
-    let file = nessa_sdk::application::agent_execution::sessions::PublishedFile::new(
-        nessa_sdk::domain::common::value_objects::Sha256Digest::from_bytes(
-            Sha256::digest(b"<p>one</p>").into(),
-        ),
-        nessa_sdk::domain::common::value_objects::MediaType::parse("text/html").unwrap(),
-        10,
+    let artifact = nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(
+        first["structuredContent"]["artifactId"].as_str().unwrap(),
     )
     .unwrap();
     let held = |fixture: &Published| {
@@ -303,7 +299,7 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
 
     fixture
         .service
-        .unpublish(fixture.source.clone(), caller("write"), file)
+        .unpublish(fixture.source.clone(), caller("write"), artifact)
         .await
         .unwrap();
     assert!(outputs(&fixture).await.is_empty());

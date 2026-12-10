@@ -12,6 +12,7 @@ import { createCloudApi, type CloudApi } from "./cloud-api.js"
 import { createDevicesApi, type DevicesApi } from "./devices-api.js"
 import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
 import { createChangesApi, type ChangesApi } from "./changes-api.js"
+import { createArtifactsApi, type ArtifactsApi } from "./artifacts-api.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ManagedSession, ConnectionState } from "../application/managed-session.js"
@@ -129,6 +130,7 @@ export class NessaClient {
   readonly replyStyle: ReplyStyleApi
   /** What changed in the repository that holds a conversation's folder, and its guide. */
   readonly changes: ChangesApi
+  readonly artifacts: ArtifactsApi
   /** Authorized gateway health. */
   readonly server: ServerApi
   /** Gateways on SSH hosts this Mac added with `nessa host add`, and their credentials. */
@@ -216,6 +218,7 @@ export class NessaClient {
     this.devices = createDevicesApi(wire)
     this.replyStyle = createReplyStyleApi(wire)
     this.changes = createChangesApi(wire)
+    this.artifacts = createArtifactsApi(wire)
     this.conversation = createConversationApi(wire, newRequestId)
     this.threadCommands = createThreadCommands(this.conversation, newRequestId, wire)
     this.records = createRecordReadApi(wire)

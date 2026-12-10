@@ -130,12 +130,13 @@ when {
     principal.organization == resource.organization
 };
 
-// A share that includes comment leaves notes in the chat it reaches, while
-// it lasts.
 @id("share.comment")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"conversation.comment",
+    action in [
+        NessaConversation::Action::"conversation.comment",
+        NessaConversation::Action::"artifact.comment"
+    ],
     resource is NessaConversation::Conversation
 )
 when {

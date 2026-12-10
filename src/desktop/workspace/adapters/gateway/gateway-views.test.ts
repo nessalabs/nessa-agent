@@ -706,7 +706,11 @@ describe("a conversation view as a transcript", () => {
   it("ends a turn's reply with the files it published, and puts the rest after the last turn", () => {
     const file = (name: string, executionId?: string) => ({
       ...(executionId === undefined ? {} : { executionId }),
-      lease: "lease-1",
+      artifactId: Buffer.from(name).toString("hex").padEnd(32, "0").slice(0, 32),
+      version: 1,
+      source: { kind: "lease" as const, lease: "lease-1" },
+      actor: { kind: "agent" as const, person: "owner", surface: "panel" },
+      recordedAt: 0,
       name,
       digest: `sha256:${"a".repeat(64)}`,
       mimeType: "image/png",
@@ -758,6 +762,8 @@ describe("a conversation view as a transcript", () => {
     // Named exactly as the conversation holds it, and nothing of the lease.
     expect(transcript.messages[2]!.parts[1]).toEqual({
       kind: "file",
+      artifactId: Buffer.from("chart.png").toString("hex").padEnd(32, "0"),
+      version: 1,
       name: "chart.png",
       digest: `sha256:${"a".repeat(64)}`,
       mimeType: "image/png",
@@ -777,7 +783,11 @@ describe("a conversation view as a transcript", () => {
         artifacts: [
           {
             executionId: "e1",
-            lease: "lease-1",
+            artifactId: "c".repeat(32),
+            version: 1,
+            source: { kind: "lease", lease: "lease-1" },
+            actor: { kind: "agent", person: "owner", surface: "panel", executionId: "e1" },
+            recordedAt: 0,
             name: "chart.png",
             digest: `sha256:${"a".repeat(64)}`,
             mimeType: "image/png",

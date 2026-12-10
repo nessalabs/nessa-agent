@@ -1,0 +1,99 @@
+# Chat artifacts
+
+## User intent
+
+A chat can produce markdown and HTML artifacts. A person sees each as a card in
+the transcript and opens it in the focus view, alone or beside the chat. A
+markdown document can be edited and commented on, and edits never silently lose
+anyone's text: the person's edits, the agent's edits and other people's comments
+all survive, and content is replaced only when someone explicitly chose to
+replace it. Any artifact can be handed to the chat's agent with "Ask agent",
+optionally with a quote or a comment, and the agent's change shows as a new
+version. An HTML page is only viewed, never shows its source, and cannot reach
+the network or the app.
+
+Sources, each quoted where a rule below rests on it:
+
+- Build plan v6 (`/mnt/project-files/chat-artifacts/build/plan.md`, project
+  files), decisions 1 to 14. Approved by Saurav on 2026-12-10.
+- [Artifact ids and versions](../../../docs/state/services/gateway/artifact-versions.md),
+  [Writes to a document or page](../../../docs/state/services/gateway/artifact-edits.md),
+  [Delete an artifact a chat published](../../../docs/state/services/gateway/output-unpublish.md),
+  [Comments on an artifact](../../../docs/state/services/gateway/artifact-comments.md),
+  [Comments when their chat is deleted](../../../docs/state/services/gateway/artifact-comments-chat-delete.md).
+- [Publishing files and deleting outputs](publish-file.md): PUBLISH-001 is
+  unchanged; a plain output's republish behaves as before.
+
+## Observations and assumptions
+
+- The gateway decides a write only from facts it owns: the newest version of
+  the artifact, its write receipts, and what the request asks (`replace`). It
+  never trusts a caller's claim about which content it holds.
+- An artifact is a published name in a chat. Markdown is a document, HTML is a
+  page, anything else is a plain output; the rules for documents and pages
+  apply whenever the name's newest version is markdown or HTML.
+- Checks run on a local world with mock agents; window checks run in Chromium.
+  Each story names the capability of the phase that ships it and reports "not
+  reached" until then (`artifact.versions` A, `artifact.comments` B,
+  `artifact.agent` C, `artifact.window` D).
+
+## Requirements
+
+- **ARTIFACT-001**: The first record of a published name mints a random 128-bit artifact id; every later record of that name is its next version (1, 2, 3, at most 200); a name published after its artifact was removed is a new artifact, and an id is never reused. A saved record whose id and version do not follow the records before it is corrupt.
+  Required scenarios: ids-and-versions
+- **ARTIFACT-002**: A retried write (the same request id, or the same tool call) is answered with its first answer before anything else is decided, and makes at most one version.
+  Required scenarios: retry-makes-one-version
+- **ARTIFACT-003**: The agent changes a document with `edit_artifact` patches applied to the newest version in order; each old text must occur exactly once (`edit_not_found`, `edit_ambiguous`), and a person's edit made before the patch is still there after it.
+  Required scenarios: agent-patch-keeps-person-edit
+- **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`stale_version`, `replace_required`), whatever media type it declares, and it is audited as a replacement.
+  Required scenarios: replacement-needs-replace
+- **ARTIFACT-005**: A person's edits autosave to a local draft and become a version on Done, close, switching file, or every five minutes while the draft differs from the version it is built on; a retry resends its request id and makes one version.
+  Required scenarios: edit-done-new-version
+- **ARTIFACT-006**: A stale commit on the desktop merges block by block with the newest version: clean blocks merge, deletions included, conflicting blocks are shown inline, and "Keep mine" replaces only those blocks, audited.
+  Required scenarios: stale-merges-and-shows-conflicts
+- **ARTIFACT-007**: An artifact holding 200 versions refuses another with `version_cap`, and the window says so.
+  Required scenarios: version-cap
+- **ARTIFACT-008**: Deleting an artifact names it by id and removes every version of it and nothing of another artifact, even one with the same bytes; its comments go with it, and a comment racing the delete is refused.
+  Required scenarios: unpublish-takes-only-its-artifact, unpublish-racing-comment
+- **ARTIFACT-009**: Comments live in their own store per artifact: each names a listed artifact, replies name an existing thread, caps and the per-author rate hold, and a retry makes one write. A comment-level share holder can comment.
+  Required scenarios: comment-thread-retry-makes-one
+- **ARTIFACT-010**: Who may: reading an artifact, its versions and comments follows read; commenting, replying and resolving follows comment (owner, comment and use shares); recording a version and deleting stay with the owner.
+  Required scenarios: artifact-reads-follow-read, artifact-comments-follow-comment, artifact-writes-stay-with-owner
+- **ARTIFACT-011**: Deleting a chat removes its artifact comments, and no comment is written for it afterwards.
+  Required scenarios: chat-delete-removes-comments
+- **ARTIFACT-012**: Ask agent sends a turn naming the artifact, its version and optionally a quote or comment; the agent reads it and its edit shows as a new version.
+  Required scenarios: ask-agent-with-quote
+- **ARTIFACT-013**: An HTML page renders sandboxed: no network, no app IPC, links only through the host opener, view-only, never its source.
+  Required scenarios: html-page-sandboxed
+- **ARTIFACT-014**: Until its phase lands, each artifact method that phase owns, and a send or steer naming an artifact, answers `method_unavailable` and changes nothing; each phase removes its methods from this rule as it builds them.
+  Required scenarios: unbuilt-methods-answer-unavailable
+
+## Plan
+
+- [x] `model` ArtifactVersions, ArtifactEdits, OutputUnpublish (by id),
+  ArtifactComments, CommentsChatDelete in `docs/state/tla/services/gateway/`,
+  each with negative controls in `scripts/state-docs/probes/`.
+- [x] `test` Ids, versions, the version cap, removal by id, the person-source
+  refusal and owed comments in
+  `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`.
+- [x] `policy-table` ARTIFACT-010 rows and a `share.comment` mutant in
+  `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+- [x] `eval` ARTIFACT-001, ARTIFACT-008 (unpublish-takes-only-its-artifact)
+  and ARTIFACT-014 run now; the other stories in `verification/eval/desktop/stories/` report
+  "not reached" until their phase.
+- [ ] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
+  `artifact.get`/`versions`, version events.
+- [ ] B: comment store, tombstones, draining owed removals, chat delete.
+- [ ] C: Ask agent on send and steer, agent tools.
+- [ ] D: the desktop artifact view, drafts, merge, comments, HTML sandbox.
+
+## Verification
+
+- Models: `docs/state/tla/services/gateway/ArtifactVersions.tla`,
+  `ArtifactEdits.tla`, `OutputUnpublish.tla`, `ArtifactComments.tla`,
+  `CommentsChatDelete.tla`; controls in
+  `scripts/state-docs/probes/artifact-versions.mjs`, `artifact-edits.mjs`,
+  `output-unpublish.mjs`, `artifact-comments.mjs`.
+- Tests: `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`,
+  `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+- Eval stories: `verification/eval/desktop/stories/chat-artifacts-*.ts`.

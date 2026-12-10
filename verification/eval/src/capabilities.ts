@@ -733,6 +733,26 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "memory, file descriptors, CPU, latency, frame time",
     absence: notShipped,
   },
+  "artifact.versions": {
+    phase: "artifacts-A",
+    means: "artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise",
+    absence: notShipped,
+  },
+  "artifact.comments": {
+    phase: "artifacts-B",
+    means: "comment threads on artifacts, their store and its tombstones",
+    absence: notShipped,
+  },
+  "artifact.agent": {
+    phase: "artifacts-C",
+    means: "Ask agent on send and steer, and the agent's artifact tools",
+    absence: notShipped,
+  },
+  "artifact.window": {
+    phase: "artifacts-D",
+    means: "the desktop artifact view, drafts, merge and comments",
+    absence: notShipped,
+  },
   ...legacyEntries,
   "legacy.junit": {
     phase: "S1",

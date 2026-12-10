@@ -547,6 +547,55 @@
       "destructive": true
     },
     {
+      "name": "artifact.get",
+      "params": "ArtifactGetParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifact.versions",
+      "params": "ArtifactVersionsParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifact.revise",
+      "params": "ArtifactReviseParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifact.comments",
+      "params": "ArtifactCommentsParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifact.comment",
+      "params": "ArtifactCommentParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifact.reply",
+      "params": "ArtifactReplyParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifact.resolve",
+      "params": "ArtifactResolveParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "attachment.begin",
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",

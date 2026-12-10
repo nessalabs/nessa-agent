@@ -885,23 +885,14 @@ export function fakeGateway(
             truncated: false,
           }
         }) as never,
-      // As the gateway: every record of the file and of its names leaves
-      // the view; nothing recorded is not found.
       unpublish: (...args) =>
         answer("unpublish", args, () => {
-          const [id, file, options] = args
+          const [id, artifactId, options] = args
           const current = views.get(id)
-          const same = (artifact: { digest: string; mimeType: string; size: number }) =>
-            artifact.digest === file.digest &&
-            artifact.mimeType === file.mimeType &&
-            artifact.size === file.size
-          const names = new Set(
-            current?.artifacts.filter(same).map((artifact) => artifact.name),
-          )
-          if (!current || names.size === 0)
-            throw new NessaRpcError("attachment_not_found", "No such file")
+          if (!current?.artifacts.some((artifact) => artifact.artifactId === artifactId))
+            throw new NessaRpcError("artifact_not_found", "No such artifact")
           const artifacts = current.artifacts.filter(
-            (artifact) => !same(artifact) && !names.has(artifact.name),
+            (artifact) => artifact.artifactId !== artifactId,
           )
           views.set(id, {
             ...current,

@@ -66,7 +66,7 @@ use nessa_protocol::{
         ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
     },
 };
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
     commands::{
@@ -78,7 +78,6 @@ use nessa_sdk::application::agent_execution::{
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
 use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -618,6 +617,9 @@ async fn answer(
             }
             "conversation.send" | "conversation.steer" => {
                 let params = target_params!(ConversationSendParams);
+                if let Some(code) = unavailable_artifact_ask(&params) {
+                    return Ok(failure(&frame.id, code));
+                }
                 if let Err(code) =
                     super::owner_phone::admit_submission_input(state, session, params.files.len())
                         .await
@@ -1085,19 +1087,13 @@ async fn answer(
             }
             "artifact.unpublish" => {
                 let params = target_params!(ArtifactUnpublishParams);
-                let file = PublishedFile::new(
-                    Sha256Digest::parse(&params.digest)
-                        .map_err(|_| ConversationError::InvalidInput)?,
-                    MediaType::parse(&params.mime_type)
-                        .map_err(|_| ConversationError::InvalidInput)?,
-                    params.size,
-                )
-                .map_err(|_| ConversationError::InvalidInput)?;
+                let artifact = ArtifactId::parse(&params.artifact_id)
+                    .map_err(|_| ConversationError::InvalidInput)?;
                 service
                     .unpublish(
                         conversation_id(&params.conversation_id)?,
                         session_caller(params.request_id.clone()),
-                        file,
+                        artifact,
                     )
                     .await?;
                 Ok(success(
@@ -1796,6 +1792,13 @@ fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
 }
 /// What `params` asks to send, with where it says it came from: `client`,
 /// the connection's handshake client id, and whether it was spoken.
+fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static str> {
+    params.artifact.as_ref().map(|_| {
+        nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
+            .as_str()
+    })
+}
+
 fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> SubmittedMessage {
     SubmittedMessage {
         sent_from: client.map(|client| SentFrom {
@@ -2671,7 +2674,7 @@ mod wire_model_changes;
 mod wire_observe_room;
 #[cfg(test)]
 mod sent_from {
-    use super::submitted_message;
+    use super::{submitted_message, unavailable_artifact_ask};
     use nessa_protocol::product::generated::ConversationSendParams;
 
     fn params(spoken: Option<bool>) -> ConversationSendParams {
@@ -2689,6 +2692,20 @@ mod sent_from {
 
     /// A send keeps the client its connection named and whether it was
     /// spoken; a send with no connection's client keeps neither.
+    #[test]
+    fn a_send_naming_an_artifact_is_refused_until_agents_can_be_given_one() {
+        assert_eq!(unavailable_artifact_ask(&params(None)), None);
+        let mut asked = params(None);
+        asked.artifact = Some(
+            serde_json::from_value(serde_json::json!({
+                "artifactId": "0123456789abcdef0123456789abcdef",
+                "version": 1,
+            }))
+            .unwrap(),
+        );
+        assert_eq!(unavailable_artifact_ask(&asked), Some("method_unavailable"));
+    }
+
     #[test]
     fn a_send_keeps_its_client_and_whether_it_was_spoken() {
         let spoken = submitted_message(&params(Some(true)), Some("nessa-browser"))

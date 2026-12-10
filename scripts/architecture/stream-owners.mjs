@@ -34,6 +34,19 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "a session's artifacts, their versions and comments",
+    owners: {
+      "src/desktop/": "src/desktop/workspace/adapters/gateway/artifacts-gateway.ts",
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /["'`]artifact\.(?:get|versions|revise|comments|comment|reply|resolve|changed)["'`]/,
+      /\bProductMethod\s*\.\s*Artifact(?:Get|Versions|Revise|Comments|Comment|Reply|Resolve)\b/,
+      /\bartifacts\s*\.\s*(?:get|versions|revise|comments|comment|reply|resolve)\s*\(/,
+    ],
+  },
+  {
     stream: "an issue's reads and comments",
     owners: {
       "src/desktop/": "src/desktop/issues/adapters/gateway/issue-gateway.ts",

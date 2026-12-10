@@ -13,6 +13,8 @@ pub enum ConversationError {
     ImagesUnsupported,
     /// The message refers to an image this conversation has not uploaded.
     AttachmentNotFound,
+    ArtifactNotFound,
+    MethodUnavailable,
     /// The conversation closed, but letting go of its uploads did not complete.
     AttachmentRelease(Box<ConversationError>),
     /// What a release of uploads could not complete, after all of it was

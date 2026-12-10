@@ -8,6 +8,7 @@ import {
   conversationReorder as readConversationReorder,
   conversationView as readConversationView,
   maxPolicyRevision,
+  maxArtifactVersions,
   minExpectedPolicyRevision,
   minPolicyRevision,
   conversationPermission as readConversationPermission,
@@ -1882,8 +1883,12 @@ describe("the view's lease", () => {
 
 describe("the view's artifacts", () => {
   const artifact = {
+    artifactId: "0f".repeat(16),
+    version: 1,
+    source: { kind: "lease", lease: "lease-1" },
+    actor: { kind: "agent", person: "owner", surface: "panel", executionId: "running" },
+    recordedAt: 1_700_000_000_000,
     executionId: "running",
-    lease: "lease-1",
     name: "report.pdf",
     digest: `sha256:${"0f".repeat(32)}`,
     mimeType: "application/pdf",
@@ -1933,8 +1938,15 @@ describe("the view's artifacts", () => {
       ["report.pdf", /Invalid conversation response/],
       [{ ...artifact, path: "/outbox/1" }, /unknown fields/],
       [{ ...artifact, executionId: "" }, /executionId/],
-      [{ ...artifact, lease: undefined }, /lease/],
-      [{ ...artifact, lease: "l".repeat(129) }, /lease/],
+      [{ ...artifact, artifactId: "0F".repeat(16) }, /artifactId/],
+      [{ ...artifact, artifactId: undefined }, /artifactId/],
+      [{ ...artifact, version: 0 }, /version/],
+      [{ ...artifact, version: maxArtifactVersions + 1 }, /version/],
+      [{ ...artifact, source: { kind: "lease" } }, /lease/],
+      [{ ...artifact, source: { kind: "lease", lease: "l".repeat(129) } }, /lease/],
+      [{ ...artifact, source: { kind: "person", lease: "lease-1" } }, /source/],
+      [{ ...artifact, actor: { ...artifact.actor, kind: "person" } }, /actor/],
+      [{ ...artifact, recordedAt: -1 }, /recordedAt/],
       [{ ...artifact, name: "" }, /name/],
       [{ ...artifact, name: "😀".repeat(63) + "abcd" }, /name/],
       [{ ...artifact, digest: `sha256:${"0F".repeat(32)}` }, /artifact digest/],
@@ -1954,6 +1966,7 @@ describe("the view's artifacts", () => {
     const defs = protocolFile("v1.json").$defs
     const keys = Object.keys(defs.ConversationArtifact.properties).sort()
     expect(keys).toEqual(Object.keys(artifact).sort())
+    expect(defs.ArtifactVersion.maximum).toBe(maxArtifactVersions)
   })
 })
 

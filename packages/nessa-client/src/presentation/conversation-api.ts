@@ -435,10 +435,9 @@ export type ConversationApi = {
     title: string,
     options?: ConversationActionOptions,
   ) => Promise<ConversationMutationResult>
-  /** Delete a file `conversationId`'s agent published, named as its view names it: every record of it leaves the view, and its bytes are erased unless a message the person sent shows them. The owner's alone. `attachment_not_found` when nothing records or holds it; `attachment_cleanup_unavailable` when the records are gone and erasing did not finish, which asking again finishes. */
   unpublish: (
     conversationId: string,
-    file: { digest: string; mimeType: string; size: number },
+    artifactId: string,
     options?: ConversationActionOptions,
   ) => Promise<ConversationMutationResult>
   /** What `conversationId`'s agents asked its owner with `ask_owner`, and what became of each — waiting, decided by the owner's next message, or replaced by a newer ask — newest first, at most 100. The owner's alone: anyone else is refused `conversation_not_found`. */
@@ -1328,18 +1327,12 @@ export function createConversationApi(
         false,
       )
     },
-    unpublish: (id, file, options = {}) => {
+    unpublish: (id, artifactId, options = {}) => {
       validConversationId(id)
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
       return mutate(
         ProductMethod.ArtifactUnpublish,
-        {
-          conversationId: id,
-          requestId,
-          digest: file.digest,
-          mimeType: file.mimeType,
-          size: file.size,
-        },
+        { conversationId: id, requestId, artifactId },
         (value) => conversationMutation(value, requestId),
         false,
       )

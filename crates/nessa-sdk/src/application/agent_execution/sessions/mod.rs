@@ -117,7 +117,8 @@ pub use transcript::{
 };
 pub(crate) mod validation;
 pub use artifacts::{
-    published_files, ArtifactName, ArtifactRecord, ArtifactValueError, PublishedFile,
+    published_files, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecorded, ArtifactSource,
+    ArtifactValueError, NewArtifact, PublishedFile,
 };
 pub use fetches::{EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchRefusalReason};
 pub use handoffs::{HandoffId, HandoffIntent, HandoffKind, HandoffRecord};

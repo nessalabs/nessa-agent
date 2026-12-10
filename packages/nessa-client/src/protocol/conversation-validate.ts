@@ -1164,11 +1164,45 @@ function lease(value: unknown) {
 /** A paired environment's name: `peer:` and its 32-byte key in lowercase hex. */
 const PEER_ENVIRONMENT = /^peer:[0-9a-f]{64}$/
 
+const ARTIFACT_ID = /^[0-9a-f]{32}$/
+export const maxArtifactVersions = 200
+
 /** One artifact the view lists: the published shape, closed. The conversation
  * keeps an artifact as one of its uploads, so it is bounded as an upload is. */
 function conversationArtifact(item: Record<string, unknown>) {
+  if (typeof item.artifactId !== "string" || !ARTIFACT_ID.test(item.artifactId))
+    throw new Error("Invalid conversation artifact artifactId")
+  if (
+    typeof item.version !== "number" ||
+    !Number.isSafeInteger(item.version) ||
+    item.version < 1 ||
+    item.version > maxArtifactVersions
+  )
+    throw new Error("Invalid conversation artifact version")
+  const source = record(item.source)
+  const kind = text(source, "kind")
+  oneOf(kind, ["lease", "person"])
+  if (kind === "lease") text(source, "lease", 128, false)
+  else if (source.lease !== undefined) throw new Error("Invalid conversation artifact source")
+  const actor = record(item.actor)
+  const acting = text(actor, "kind")
+  oneOf(acting, ["person", "agent"])
+  if ((acting === "agent") !== (kind === "lease"))
+    throw new Error("Invalid conversation artifact actor")
+  identity(actor, "person")
+  identity(actor, "surface")
+  if (actor.personName !== undefined) text(actor, "personName", 256, false)
+  if (actor.executionId !== undefined) {
+    if (acting !== "agent") throw new Error("Invalid conversation artifact actor")
+    identity(actor, "executionId")
+  }
+  if (
+    typeof item.recordedAt !== "number" ||
+    !Number.isSafeInteger(item.recordedAt) ||
+    item.recordedAt < 0
+  )
+    throw new Error("Invalid conversation artifact recordedAt")
   if (item.executionId !== undefined) identity(item, "executionId")
-  text(item, "lease", 128, false)
   text(item, "name", 255, false)
   if (!validDigest(item.digest)) throw new Error("Invalid conversation artifact digest")
   if (!validMediaType(item.mimeType))
