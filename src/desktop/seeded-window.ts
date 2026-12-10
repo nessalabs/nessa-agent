@@ -8,6 +8,7 @@
  */
 import {
   inMemorySource,
+  learnFixtureAgents,
   seededWorkspace,
   seededWorkspaceSpec,
   SeededWorkspaceRefusal,
@@ -36,6 +37,7 @@ function schedule(now: () => number) {
 
 /** The workspace and clock for a seeded page. A refusal is written on the document and rethrown. */
 export function seededWindow(search: string): SeededWindow {
+  learnFixtureAgents()
   try {
     const spec = seededWorkspaceSpec(search)
     if (!spec) throw new SeededWorkspaceRefusal("seed")

@@ -33,6 +33,7 @@ import {
   type ConversationView,
   type ConversationViewCursor,
   type ListSubscriptionHandlers,
+  type AgentsSubscriptionHandlers,
   type Subscription,
   type SubscriptionEnd,
   type TerminalApi,
@@ -111,6 +112,7 @@ export const gatewayConversationIds = {
 type Method =
   | "subscribe"
   | "subscribeList"
+  | "subscribeAgents"
   | "unsubscribe"
   | "create"
   | "attachmentBegin"
@@ -186,6 +188,7 @@ export const fakeCallMethods = {
   listChannels: "channel.list",
   createChannel: "channel.create",
   listAgents: "agents.list",
+  subscribeAgents: "agents.subscribe",
   profilesFor: "profile.list",
   setProfile: "conversation.setProfile",
 } as const satisfies Record<
@@ -540,6 +543,11 @@ type Live =
       readonly kind: "list"
       readonly handlers: ListSubscriptionHandlers
     }
+  | {
+      readonly target: "agents"
+      readonly kind: "agents"
+      readonly handlers: AgentsSubscriptionHandlers
+    }
 
 export function fakeGateway(
   options: {
@@ -587,26 +595,33 @@ export function fakeGateway(
     sharedConversationIds: null as string[] | null,
     firstListParts: null as number | null,
     firstListRest: null as Promise<void> | null,
-    agentsCatalog: {
-      agents: [
-        {
-          agent: "fixture",
-          defaultModel: "unlisted",
-          models: [],
-          launchSource: "default",
-        },
-      ],
-      defaultAgent: "fixture",
-      nativeHooks: Object.fromEntries(
-        Object.values(NativeHooksAgent).map((agent) => [agent, "off"]),
-      ) as Record<NativeHooksAgent, "off">,
-      launchSources: [],
-      runtimes: [],
-      catalog: { revision: 1, source: "baseline", overrideState: "none" },
-      snapshotId: 1,
-      gatewayEpoch: "0123456789abcdef0123456789abcdef",
-    } as AgentsListResult,
+    get agentsCatalog() {
+      return agentsCatalog
+    },
+    set agentsCatalog(listing: AgentsListResult) {
+      agentsCatalog = listing
+      for (const [id, live] of subscriptions) if (live.kind === "agents") sendAgents(id)
+    },
   }
+  let agentsCatalog: AgentsListResult = {
+    agents: [
+      {
+        agent: "fixture",
+        defaultModel: "unlisted",
+        models: [],
+        launchSource: "default",
+      },
+    ],
+    defaultAgent: "fixture",
+    nativeHooks: Object.fromEntries(
+      Object.values(NativeHooksAgent).map((agent) => [agent, "off"]),
+    ) as Record<NativeHooksAgent, "off">,
+    launchSources: [],
+    runtimes: [],
+    catalog: { revision: 1, source: "baseline", overrideState: "none" },
+    snapshotId: 1,
+    gatewayEpoch: "0123456789abcdef0123456789abcdef",
+  } as AgentsListResult
   const listed = (): ConversationListResult => ({
     conversations: [...rows.values()],
     serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
@@ -653,6 +668,10 @@ export function fakeGateway(
           cursor: cursor(live.target),
           view: options.now ? { ...held, serverNowMs: options.now() } : held,
         })
+    })
+  const sendAgents = (id: string) =>
+    deliver(id, (live) => {
+      if (live.kind === "agents") live.handlers.catalog(agentsCatalog)
     })
   const firstListSent = new Set<string>()
   const sendList = (id: string) =>
@@ -1200,6 +1219,17 @@ export function fakeGateway(
             openingViews -= 1
           })
         }) as never,
+      agents: (handlers, { signal } = {}) =>
+        gated(
+          "agents",
+          signal,
+          () =>
+            answer("subscribeAgents", [], () => {
+              const handle = opened({ target: "agents", kind: "agents", handlers })
+              sendAgents(handle.id)
+              return handle
+            }) as Promise<Subscription>,
+        ) as never,
       list: (handlers, { signal, ...options } = {}) =>
         gated(
           `list:${options.archived ?? false}`,

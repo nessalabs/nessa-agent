@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** An activation belonging to the old control cannot become its opposite act. */
+import { listedModels } from "../../test/listed-models"
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -36,6 +37,7 @@ async function render(running: boolean) {
           text={draft}
           onTextChange={() => {}}
           model={undefined}
+          models={listedModels()}
           onModelChange={() => {}}
           onSend={(text) => sent.push(text)}
           onStop={running ? { stop: () => stops++ } : undefined}

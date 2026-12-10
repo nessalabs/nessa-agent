@@ -20,6 +20,7 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import { selectSession } from "../../workspace/adapters/store/selectors"
+import { modelsWhere } from "../../workspace/application/workspace-state"
 import { sessionTime } from "../../workspace/model/time-labels"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
@@ -123,9 +124,10 @@ export function ChatsList({
   children?: (order: readonly string[]) => ReactNode
 }) {
   const [query, setQuery] = useState("")
+  const models = useWorkspaceSelector((state) => modelsWhere(state.workspace, project))
   const groups = useMemo(
-    () => chatsGroups(sessions, { project, lead, query, sort }),
-    [sessions, project, lead, query, sort],
+    () => chatsGroups(sessions, { project, lead, query, sort, models }),
+    [sessions, project, lead, query, sort, models],
   )
   const order = useMemo(
     () => groups.flatMap((group) => group.sessions.map((session) => session.id)),

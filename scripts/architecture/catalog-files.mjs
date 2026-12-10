@@ -12,6 +12,7 @@ const PRODUCT = [
   /^crates\/[^/]+\/examples\//,
   /^crates\/[^/]+\/build\.rs$/,
   /^src-tauri\/src\//,
+  /^src\//,
   /^scripts\//,
 ]
 

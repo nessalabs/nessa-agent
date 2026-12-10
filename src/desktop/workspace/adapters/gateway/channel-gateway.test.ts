@@ -31,38 +31,43 @@ const made: WireChannel = {
 
 const unread = (): Promise<AgentsListResult> => Promise.reject(new Error("unread"))
 
+const runnable = (modelId: string) => ({
+  modelId,
+  displayName: modelId,
+  maxContextWindowTokens: 1,
+  reasoning: false,
+  imageInput: false,
+  effortLevels: [],
+  fastMode: false,
+  approvalModes: [],
+})
+
+const codexLists =
+  (...modelIds: string[]) =>
+  async (): Promise<AgentsListResult> => ({
+    agents: [
+      {
+        agent: "codex",
+        defaultModel: "gpt-5.6-terra",
+        models: modelIds.map(runnable),
+        launchSource: "default",
+      },
+    ],
+    defaultAgent: "codex",
+    nativeHooks: { claude: "off", codex: "off" },
+    catalog: { revision: 1, source: "baseline", overrideState: "none" },
+    snapshotId: 1,
+    gatewayEpoch: "0123456789abcdef0123456789abcdef",
+    launchSources: [],
+    runtimes: [],
+  })
+
 describe("making a channel on the gateway", () => {
-  it("AGENTSEL-011: answers a channel on a model the catalogue lacks on another model its agent runs", async () => {
+  it("AGENTSEL-011: answers a channel on a model the gateway does not list on another model its agent runs", async () => {
     const create = vi.fn().mockResolvedValue({ ...made, model: "gpt-7-unreleased" })
-    const runnable = (modelId: string) => ({
-      modelId,
-      displayName: modelId,
-      maxContextWindowTokens: 1,
-      reasoning: false,
-      imageInput: false,
-      effortLevels: [],
-      fastMode: false,
-      approvalModes: [],
-    })
     const source = channelGateway({
       connected: async () => ({ channels: { create } }),
-      agents: async () => ({
-        agents: [
-          {
-            agent: "codex",
-            defaultModel: "gpt-5.6-terra",
-            models: [runnable("gpt-7-unreleased"), runnable("gpt-5.6-luna")],
-            launchSource: "default",
-          },
-        ],
-        defaultAgent: "codex",
-        nativeHooks: { claude: "off", codex: "off" },
-        catalog: { revision: 1, source: "baseline", overrideState: "none" },
-        snapshotId: 1,
-        gatewayEpoch: "0123456789abcdef0123456789abcdef",
-        launchSources: [],
-        runtimes: [],
-      }),
+      agents: codexLists("gpt-5.6-luna"),
     })
     const channel = await source.create({ ...emptyDraft(model), name: "x" }, "r")
     expect(channel.defaults?.model).toEqual({
@@ -75,7 +80,7 @@ describe("making a channel on the gateway", () => {
     const create = vi.fn().mockResolvedValue(made)
     const source = channelGateway({
       connected: async () => ({ channels: { create } }),
-      agents: unread,
+      agents: codexLists("gpt-5.6-terra"),
     })
     const channel = await source.create(
       {
@@ -101,11 +106,11 @@ describe("making a channel on the gateway", () => {
       name: "design-review",
       folder: made.folder,
       defaults: { model, access: "auto" },
-      agents: [],
+      agents: [{ agent: "codex", model }],
     })
   })
 
-  it("names a chosen folder and leaves out what was left empty", async () => {
+  it("names a chosen folder, leaves out what was left empty, and keeps the gateway's own model while its listing is unread", async () => {
     const create = vi
       .fn()
       .mockResolvedValue({ ...made, folderMade: false, folder: "/repo" })
@@ -113,7 +118,11 @@ describe("making a channel on the gateway", () => {
       connected: async () => ({ channels: { create } }),
       agents: unread,
     })
-    await source.create({ ...emptyDraft(model), name: "x", folder: "/repo" }, "r")
+    const channel = await source.create(
+      { ...emptyDraft(model), name: "x", folder: "/repo" },
+      "r",
+    )
+    expect(channel.defaults?.model).toEqual(model)
     expect(create.mock.calls[0]?.[0]).toEqual({
       requestId: "r",
       name: "x",

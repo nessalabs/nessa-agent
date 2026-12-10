@@ -31,7 +31,7 @@ afterEach(async () => {
 })
 
 const store = configureStore({
-  reducer: () => ({ workspace: { channels: [], sessions: {} } }),
+  reducer: () => ({ workspace: { channels: [], sessions: {}, catalogs: {} } }),
 })
 
 function teamsWith(

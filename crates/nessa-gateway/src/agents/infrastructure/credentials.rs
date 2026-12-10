@@ -92,11 +92,42 @@ fn holds_a_credential(contents: &str) -> bool {
 /// leaves nowhere to look, which the caller reports as a question it could not
 /// ask rather than as a sign-in ruled out.
 pub(in crate::agents) fn config_directory(variable: &str, default: &str) -> Option<PathBuf> {
-    std::env::var(variable).map(PathBuf::from).ok().or_else(|| {
-        std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-            .ok()
+    config_directory_in(|name| std::env::var_os(name), variable, default)
+}
+
+pub(in crate::agents) fn config_directory_in(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+    variable: &str,
+    default: &str,
+) -> Option<PathBuf> {
+    lookup(variable).map(PathBuf::from).or_else(|| {
+        lookup(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(|home| PathBuf::from(home).join(default))
     })
+}
+
+pub(in crate::agents) fn read_capped(
+    path: &Path,
+    cap: u64,
+) -> Result<Option<String>, ProbeFailure> {
+    use std::io::Read;
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ProbeFailure::Unanswered),
+    };
+    let metadata = file.metadata().map_err(|_| ProbeFailure::Unanswered)?;
+    if !metadata.is_file() {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    file.take(cap + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| ProbeFailure::Unanswered)?;
+    if text.len() as u64 > cap {
+        return Err(ProbeFailure::Unanswered);
+    }
+    Ok(Some(text))
 }
 
 /// How often the waiting thread looks to see whether a tool has finished.
@@ -208,6 +239,72 @@ pub(in crate::agents) fn wait_status_group(
             return Err(ProbeFailure::CleanupUnconfirmed);
         }
         clock::os::sleep(Duration::from_millis(20));
+    }
+}
+
+const STATUS_DEADLINE: Duration = Duration::from_secs(5);
+const STATUS_READ_GRACE: Duration = Duration::from_secs(1);
+const MAX_STATUS_BYTES: u64 = 16 * 1024;
+
+pub(in crate::agents) struct StatusQuery<'a> {
+    pub agent: &'a str,
+    pub program: &'a Path,
+    pub arguments: &'a [&'a str],
+    pub environment: &'a std::collections::BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+}
+
+pub(in crate::agents) fn ask_status(
+    query: StatusQuery<'_>,
+    answer: impl FnOnce(Option<i32>, &[u8]) -> Result<bool, ProbeFailure>,
+) -> Result<bool, ProbeFailure> {
+    use std::io::Read;
+    #[cfg(unix)]
+    use std::os::unix::process::CommandExt;
+    let mut process = std::process::Command::new(query.program);
+    #[cfg(unix)]
+    {
+        process.process_group(0);
+    }
+    let mut child = match process
+        .args(query.arguments)
+        .env_clear()
+        .envs(query.environment)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return Err(ProbeFailure::NothingToAsk)
+        }
+        Err(_) => return Err(ProbeFailure::Unanswered),
+    };
+    let stdout = child.stdout.take();
+    let (read, output) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut output = Vec::new();
+        let finished = stdout.map_or(Ok(0), |stdout| {
+            stdout.take(MAX_STATUS_BYTES).read_to_end(&mut output)
+        });
+        let _ = read.send(finished.map(|_| output));
+    });
+    #[cfg(unix)]
+    let status = wait_status_group(&mut child, STATUS_DEADLINE)?;
+    #[cfg(not(unix))]
+    let status = wait_or_kill(&mut child, STATUS_DEADLINE);
+    match output.recv_timeout(STATUS_READ_GRACE) {
+        Ok(Ok(output)) => answer(status.and_then(|status| status.code()), &output),
+        Ok(Err(_)) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(ProbeFailure::Unanswered)
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            tracing::warn!(
+                agent = query.agent,
+                "a sign-in check left a process holding its output; its login is not asked again until Nessa restarts"
+            );
+            Err(ProbeFailure::CleanupUnconfirmed)
+        }
     }
 }
 

@@ -2,12 +2,15 @@ import { useMemo } from "react"
 import { shallowEqual } from "react-redux"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
-import { composerModels } from "../../model/composer-options"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
 import type { LeadPick } from "../application/ports"
-import { channelOf, channelStartsOn } from "../../workspace/application/workspace-state"
+import {
+  channelOf,
+  channelStartsOn,
+  modelsWhere,
+} from "../../workspace/application/workspace-state"
 import { leadChoices } from "./lead-choice"
 import { ThreadAvatar } from "./thread-avatar"
 
@@ -38,9 +41,10 @@ export function ThreadPicker({
   const agents = useWorkspaceSelector(
     (state) => channelOf(state.workspace, project)?.agents,
   )
+  const models = useWorkspaceSelector((state) => modelsWhere(state.workspace, project))
   const choices = useMemo(
-    () => leadChoices(composerModels, startsOn, agents),
-    [startsOn, agents],
+    () => leadChoices(models, startsOn, agents),
+    [models, startsOn, agents],
   )
   return (
     <Dialog

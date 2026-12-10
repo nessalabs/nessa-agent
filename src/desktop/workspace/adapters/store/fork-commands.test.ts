@@ -3,6 +3,7 @@ import { expect, it } from "vitest"
 import { fakeSource, settle, testStore } from "../../testing"
 import { paneShowingSession } from "../../application/workspace-state"
 import { handoffLine } from "../../model/handoff"
+import { listedModels } from "../../../../test/listed-models"
 import { followWorkspace, forkSession, loadWorkspace, newSession } from "./commands"
 
 async function ready() {
@@ -31,19 +32,25 @@ it("forks a session the source has spoken of and opens the new one, and asks not
 
 it("says a switch by the agent and model it went to, and a fork by what it left out", () => {
   expect(
-    handoffLine({
-      kind: "switch",
-      from: { agent: "claude", model: "claude-opus-5" },
-      to: { agent: "codex", model: "unlisted-model" },
-    }),
+    handoffLine(
+      {
+        kind: "switch",
+        from: { agent: "claude", model: "claude-opus-5" },
+        to: { agent: "codex", model: "unlisted-model" },
+      },
+      listedModels(),
+    ),
   ).toEqual({ label: "Switched to Codex", meta: "unlisted-model" })
   expect(
-    handoffLine({ kind: "switch", from: { model: "a" }, to: { model: "b" } }).label,
+    handoffLine(
+      { kind: "switch", from: { model: "a" }, to: { model: "b" } },
+      listedModels(),
+    ).label,
   ).toBe("Switched to another agent")
-  expect(handoffLine({ kind: "fork", omittedTurns: 0 })).toEqual({
+  expect(handoffLine({ kind: "fork", omittedTurns: 0 }, [])).toEqual({
     label: "Forked from another chat",
   })
-  expect(handoffLine({ kind: "fork", omittedTurns: 1 }).meta).toBe(
+  expect(handoffLine({ kind: "fork", omittedTurns: 1 }, []).meta).toBe(
     "1 earlier turn not shown",
   )
 })

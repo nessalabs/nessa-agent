@@ -17,6 +17,8 @@ import { leadWaits } from "./issue-card"
 import { useThreadOf } from "./threads"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
+import { shows, showsProject } from "../model/computers"
+import { useComputers } from "./computers"
 import { useFollowProject } from "./issues-context"
 import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
 import { NewIssue, useCanCreate, useNewTask } from "./issues-view"
@@ -28,10 +30,19 @@ export function AllIssuesView({
   onOpenPage: (project: string, issueId: string, inTab?: boolean) => void
   onOpenThread: (threadId: string) => void
 }) {
-  const copies = useEveryCopies()
+  const every = useEveryCopies()
+  const { computers, filter } = useComputers()
+  const copies = useMemo(
+    () => every.filter(({ gatewayId }) => shows(filter, gatewayId)),
+    [every, filter],
+  )
   const projectOf = useProjectOf()
   const threadOf = useThreadOf()
-  const channels = useWorkspaceSelector(selectChannels)
+  const allChannels = useWorkspaceSelector(selectChannels)
+  const channels = useMemo(
+    () => allChannels.filter((channel) => showsProject(filter, channel)),
+    [allChannels, filter],
+  )
   const chosen = useWorkspaceSelector(selectView).channelId
   const [tab, setTab] = useState<IssueTab>("active")
   const [query, setQuery] = useState("")
@@ -100,7 +111,14 @@ export function AllIssuesView({
       }}
     >
       <header className="issues-bar issues-header">
-        <h1 className="issues-title">Tasks</h1>
+        <h1 className="issues-title">
+          Tasks
+          {filter !== "all" ? (
+            <span className="issues-title-on">
+              on {computers.find((each) => each.gatewayId === filter.gatewayId)?.label}
+            </span>
+          ) : null}
+        </h1>
         <span className="issues-spacer" />
         {target ? (
           <Button
@@ -161,6 +179,11 @@ export function AllIssuesView({
         ) : (
           <IssuesList
             projectOf={projectFor}
+            computerOf={
+              filter === "all" && computers.length > 1
+                ? (card) => byId.get(card.issueId)?.gatewayId
+                : undefined
+            }
             rows={rows}
             pending={(issueId) => {
               const copy = copyOf.get(byId.get(issueId)?.gatewayId ?? "")

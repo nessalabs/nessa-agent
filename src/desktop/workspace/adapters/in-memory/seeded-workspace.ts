@@ -8,11 +8,9 @@
  * not gateway conversation UUIDs. The builder does not call the gateway's
  * title, preview, list, or view owners, and it does not write a fixture file.
  */
-import {
-  composerModels,
-  defaultComposerModel,
-  type ComposerModel,
-} from "../../../model/composer-options"
+import { defaultComposerModel, type ComposerModel } from "../../../model/composer-options"
+import { catalogModels } from "../../../model/model-catalog"
+import { fixtureCatalog } from "./fixture-catalog"
 import {
   consistentIndex,
   type IndexContradictions,
@@ -485,7 +483,7 @@ function reportFor(
 /** Build a workspace for `spec`. The same spec returns the same sessions. */
 export function seededWorkspace(
   spec: SeededWorkspaceSpec,
-  models: readonly ComposerModel[] = composerModels,
+  models: readonly ComposerModel[] = catalogModels(fixtureCatalog),
 ): SeededWorkspace {
   accepted(spec)
   const model = modelOf(models)

@@ -554,6 +554,7 @@ fn a_note_context_holds_a_bounded_surface_and_text_that_are_not_blank() {
     assert_eq!(note.author(), NoteAuthor::Owner);
     assert_eq!(note.surface(), surface);
     assert_eq!(note.text(), longest);
+    assert_eq!(note.subject(), None);
     for (surface, text, refusal) in [
         (" ", "a note", ExecutionError::EmptyValue("note surface")),
         ("phone", "\n", ExecutionError::EmptyValue("note text")),
@@ -579,6 +580,119 @@ fn a_note_context_holds_a_bounded_surface_and_text_that_are_not_blank() {
             Err(refusal)
         );
     }
+
+    let max_kind = "k".repeat(NoteContext::MAX_ABOUT_KIND_BYTES);
+    let max_key = "v".repeat(NoteContext::MAX_ABOUT_KEY_BYTES);
+    let about_note = NoteContext::new(NoteAuthor::Agent, "desktop", "comment")
+        .unwrap()
+        .about(&max_kind, &max_key)
+        .unwrap();
+    assert_eq!(
+        about_note.subject(),
+        Some((max_kind.as_str(), max_key.as_str()))
+    );
+    for (kind, key, refusal) in [
+        (
+            " ",
+            "issue-1",
+            ExecutionError::EmptyValue("note about kind"),
+        ),
+        ("issue", "\t", ExecutionError::EmptyValue("note about key")),
+        (
+            &*"k".repeat(NoteContext::MAX_ABOUT_KIND_BYTES + 1),
+            "issue-1",
+            ExecutionError::ValueTooLong {
+                field: "note about kind",
+                max_bytes: NoteContext::MAX_ABOUT_KIND_BYTES,
+            },
+        ),
+        (
+            "issue",
+            &*"v".repeat(NoteContext::MAX_ABOUT_KEY_BYTES + 1),
+            ExecutionError::ValueTooLong {
+                field: "note about key",
+                max_bytes: NoteContext::MAX_ABOUT_KEY_BYTES,
+            },
+        ),
+    ] {
+        assert_eq!(
+            NoteContext::new(NoteAuthor::Grant, "phone", "a note")
+                .unwrap()
+                .about(kind, key),
+            Err(refusal)
+        );
+    }
+}
+
+#[test]
+fn an_artifact_ask_validates_identity_version_comment_and_quote() {
+    let raw = [
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd,
+        0xef,
+    ];
+    let id_text = "0123456789abcdef0123456789abcdef";
+    let comment_text = "fedcba9876543210fedcba9876543210";
+    let id = ArtifactId::from_bytes(raw);
+    assert_eq!(id.to_string(), id_text);
+    assert_eq!(ArtifactId::read(id_text), Some(id));
+    for bad in [
+        "",
+        "0123456789abcdef",
+        "0123456789ABCDEF0123456789ABCDEF",
+        "0123456789abcdef0123456789abcdeg",
+    ] {
+        assert_eq!(ArtifactId::read(bad), None, "{bad:?}");
+    }
+
+    let max_quote = "q".repeat(ArtifactAsk::MAX_QUOTE_BYTES);
+    let ask = ArtifactAsk::new(
+        id_text,
+        ArtifactId::MAX_VERSIONS,
+        Some(&max_quote),
+        Some(comment_text),
+    )
+    .unwrap();
+    assert_eq!(ask.artifact(), id);
+    assert_eq!(ask.version(), ArtifactId::MAX_VERSIONS);
+    assert_eq!(ask.quote(), Some(max_quote.as_str()));
+    assert_eq!(ask.comment().as_deref(), Some(comment_text));
+
+    let minimal = ArtifactAsk::new(id_text, 1, None, None).unwrap();
+    assert_eq!(minimal.quote(), None);
+    assert_eq!(minimal.comment(), None);
+
+    assert_eq!(
+        ArtifactAsk::new("not-an-id", 1, None, None),
+        Err(ExecutionError::InvalidArtifactReference)
+    );
+    assert_eq!(
+        ArtifactAsk::new(id_text, 0, None, None),
+        Err(ExecutionError::InvalidArtifactReference)
+    );
+    assert_eq!(
+        ArtifactAsk::new(id_text, ArtifactId::MAX_VERSIONS + 1, None, None),
+        Err(ExecutionError::InvalidArtifactReference)
+    );
+    assert_eq!(
+        ArtifactAsk::new(id_text, 1, None, Some("not-a-comment-id")),
+        Err(ExecutionError::InvalidArtifactReference)
+    );
+    assert_eq!(
+        ArtifactAsk::new(id_text, 1, Some(""), None),
+        Err(ExecutionError::EmptyValue("artifact quote"))
+    );
+    assert_eq!(
+        ArtifactAsk::new(
+            id_text,
+            1,
+            Some(&"q".repeat(ArtifactAsk::MAX_QUOTE_BYTES + 1)),
+            None
+        ),
+        Err(ExecutionError::ValueTooLong {
+            field: "artifact quote",
+            max_bytes: ArtifactAsk::MAX_QUOTE_BYTES,
+        })
+    );
 }
 
 #[test]

@@ -14,6 +14,39 @@ pub(crate) mod codex;
 pub(crate) mod keychain;
 pub(crate) mod kiro;
 
+pub use claude::settings::UserSettings;
+
+pub fn account_folder(agent: AgentId, process: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
+    match agent {
+        AgentId::CLAUDE => claude::settings::account_folder(process),
+        AgentId::CODEX => codex::provider::account_folder(process),
+        _ => None,
+    }
+}
+
+pub fn account_settings(
+    agent: AgentId,
+    process: &BTreeMap<OsString, OsString>,
+) -> Option<UserSettings> {
+    match agent {
+        AgentId::CLAUDE => {
+            account_folder(agent, process).map(|folder| claude::settings::user_settings(&folder))
+        }
+        _ => None,
+    }
+}
+
+pub fn provider_credentials(
+    agent: AgentId,
+    process: &BTreeMap<OsString, OsString>,
+    lookup: impl Fn(&str) -> Option<OsString>,
+) -> BTreeMap<OsString, OsString> {
+    match agent {
+        AgentId::CODEX => codex::provider::credentials(process, lookup),
+        _ => BTreeMap::new(),
+    }
+}
+
 pub(crate) type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>;
 
 /// Where one agent's sign-in could be on this machine, resolved once.
@@ -66,7 +99,7 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
             AgentId::CLAUDE,
             SignIn {
                 credentials: CredentialsFile::found(claude::probe::credentials_path()),
-                vendor_store: Some(|_| claude::probe::keychain_sign_in()),
+                vendor_store: Some(claude::probe::sign_in),
                 vendor_version: Some(claude::probe::keychain_version),
             },
         ),

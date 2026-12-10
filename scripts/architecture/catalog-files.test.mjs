@@ -50,6 +50,20 @@ test("only the catalog crate and tests name a catalog file", () => {
   )
   assert.equal(
     readsCatalogFile(
+      "src/desktop/model/composer-options.ts",
+      'import catalog from "../../../catalog/models.json"',
+    ),
+    true,
+  )
+  assert.equal(
+    readsCatalogFile(
+      "src/desktop/model/composer-options.test.ts",
+      'import catalog from "../../../catalog/models.json"',
+    ),
+    false,
+  )
+  assert.equal(
+    readsCatalogFile(
       "scripts/fixtures/scripted-agent/frames.mjs",
       '"catalog/models.json"',
     ),

@@ -5,6 +5,7 @@ import { NessaRpcError } from "@nessa/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProfileChange, TeamProfile } from "../model/team-profiles"
 import { ProfilesSection } from "./profiles-section"
+import { listedModels } from "../../../test/listed-models"
 
 const reviewer: TeamProfile = {
   id: "pf_one",
@@ -43,6 +44,7 @@ function shown(
     root.render(
       <ProfilesSection
         profiles={{ kind: "read", value: { revision: 3, profiles } }}
+        models={listedModels()}
         onChange={onChange}
       />,
     ),

@@ -54,10 +54,14 @@ fn private_namespace() -> tempfile::TempDir {
     namespace
 }
 
+#[cfg(unix)]
 fn private(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
 }
+
+#[cfg(not(unix))]
+fn private(_path: &Path) {}
 
 fn write_override(namespace: &Path, value: &Value) {
     let directory = namespace.join("catalog");

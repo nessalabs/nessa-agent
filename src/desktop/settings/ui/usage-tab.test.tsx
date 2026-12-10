@@ -81,7 +81,7 @@ function gateway(over: Partial<UsageGateway> = {}): UsageGateway {
 }
 
 const store = configureStore({
-  reducer: () => ({ workspace: { channels: [], sessions: {} } }),
+  reducer: () => ({ workspace: { channels: [], sessions: {}, catalogs: {} } }),
 })
 
 async function show(usage: UsageGateway, Tab = UsageTab) {

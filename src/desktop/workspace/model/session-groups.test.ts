@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { listedModels } from "../../../test/listed-models"
 import type { SessionStatus, SessionSummary } from "./workspace-index"
 import {
   branchCap,
@@ -116,12 +117,13 @@ describe("views and search", () => {
       title: "Rain density",
       preview: "Tuned the far layer",
     })
-    expect(matchesSearch(a, "  ")).toBe(true)
-    expect(matchesSearch(a, "RAIN")).toBe(true)
-    expect(matchesSearch(a, "far layer")).toBe(true)
-    expect(matchesSearch(a, "opus")).toBe(true)
-    expect(matchesSearch(a, "claude")).toBe(true)
-    expect(matchesSearch(a, "codex")).toBe(false)
+    const models = listedModels()
+    expect(matchesSearch(a, "  ", models)).toBe(true)
+    expect(matchesSearch(a, "RAIN", models)).toBe(true)
+    expect(matchesSearch(a, "far layer", models)).toBe(true)
+    expect(matchesSearch(a, "opus", models)).toBe(true)
+    expect(matchesSearch(a, "claude", models)).toBe(true)
+    expect(matchesSearch(a, "codex", models)).toBe(false)
   })
 })
 

@@ -15,6 +15,7 @@ import {
   inMemorySharing,
   inMemoryArtifacts,
   inMemorySource,
+  learnFixtureAgents,
   sampleAppSession,
   sampleArtifactDigest,
   sampleArtifactSeeds,
@@ -52,6 +53,7 @@ export interface SampleParts {
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
 
 export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
+  learnFixtureAgents()
   const source = inMemorySource({ now, after })
   return {
     source,

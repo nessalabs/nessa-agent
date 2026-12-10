@@ -1,3 +1,7 @@
+import type { AgentsListResult } from "@nessa/client"
+import listed from "../../../protocol/defaults/agents-listed-fixture.json"
+import { catalogModels } from "../model/model-catalog"
+import { modelCatalog } from "../workspace/adapters/listed-catalog"
 import { useCallback, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { NessaRpcError, type GroupView } from "@nessa/client"
@@ -193,6 +197,7 @@ function Preview() {
             invites={invitesShown.section}
             profiles={
               <ProfilesSection
+                models={catalogModels(modelCatalog(listed as AgentsListResult))}
                 profiles={{
                   kind: "read",
                   value: { revision: 1, profiles: teamId === "design" ? profiles : [] },

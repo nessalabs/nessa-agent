@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import catalog from "../../../../catalog/models.json" with { type: "json" }
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, openChat } from "../pages/chat.ts"
+import { listedModels, otherModel } from "../pages/listed-models.ts"
 import {
   STEP_MS,
   agentControlDir,
@@ -178,16 +178,12 @@ export default story(
     const kiroState = sessions.get("kiro")
     assert.ok(kiroState)
     const kiroView = await client.conversation.read(kiroState.conversationId)
-    const kiroCurrent = catalog.models.find(
-      (row) => row.modelId === kiroView.runtime?.model,
+    const listed = await listedModels(client)
+    const kiroCurrent = listed.find(
+      (row) => row.agent === "kiro" && row.modelId === kiroView.runtime?.model,
     )
-    const kiroOther =
-      kiroCurrent &&
-      catalog.models.find(
-        (row) =>
-          row.provider === kiroCurrent.provider && row.modelId !== kiroCurrent.modelId,
-      )
-    assert.ok(kiroCurrent && kiroOther, "catalog must offer a second kiro model")
+    const kiroOther = otherModel(listed, kiroCurrent)
+    assert.ok(kiroCurrent && kiroOther, "the gateway must list a second kiro model")
 
     assert.ok(world.gateway)
     const modeElsewhere = join(

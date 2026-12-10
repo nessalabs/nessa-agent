@@ -1,6 +1,11 @@
 import { modelChanging, modelRequesting } from "../../adapters/store/model-commands"
 import { QuietNote } from "../../../ui/quiet-note"
-import { useNextModel, useRememberedValue } from "../../adapters/store/remembered-session"
+import type { ComposerModel } from "../../../model/composer-options"
+import {
+  useNextModel,
+  useRememberedValue,
+  useSessionModels,
+} from "../../adapters/store/remembered-session"
 import { entry, type ComposerSelection } from "../../application/workspace-state"
 import { WorkspaceSendRecovery } from "../send-failure"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
@@ -93,6 +98,7 @@ function useStop(sessionId: string) {
   return working ? { stop, stopping } : undefined
 }
 
+const noModels: readonly ComposerModel[] = []
 /**
  * A new session's home in a pane: the window's scene, greeting and composer,
  * the composer wired to this session, so the model chosen here is the one it
@@ -109,6 +115,7 @@ export const PaneHome = memo(function PaneHome({
   onSend: (sessionId: string, selection: ComposerSelection) => void
 }) {
   const model = useNextModel(sessionId)
+  const models = useSessionModels(sessionId)
   const { changeModel } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
   const access = useComposerAccess(sessionId)
@@ -121,6 +128,7 @@ export const PaneHome = memo(function PaneHome({
   return (
     <Home
       model={model}
+      models={models}
       profile={profile}
       onSend={sendHome}
       onModelChange={changeModel}
@@ -211,6 +219,7 @@ function ConversationVoice({ sessionId }: { sessionId: string }) {
 /** The docked composer, showing the model the session's next message is sent with. */
 const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: string }) {
   const model = useNextModel(sessionId)
+  const models = useSessionModels(sessionId)
   const { send, changeModel } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
   const stop = useStop(sessionId)
@@ -233,7 +242,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
     modelChanging(state.workspace, sessionId),
   )
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
-  const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy)
+  const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
   const sendDraft = () =>
     send({ draft, imageIds: images.images.map((image) => image.id) })
   const profile = useComposerProfile(sessionId)
@@ -246,6 +255,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         page={false}
         onPageChange={stayCard}
         model={model}
+        models={models}
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
@@ -308,6 +318,7 @@ function GuestFoot({
         page={false}
         onPageChange={stayCard}
         model={undefined}
+        models={noModels}
         settings={false}
         onSend={() => {
           setRefused(false)

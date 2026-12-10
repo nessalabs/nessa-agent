@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import catalog from "../../../../catalog/models.json" with { type: "json" }
 import {
   advancedMode,
   gateway,
@@ -107,16 +106,14 @@ export default story(
     await waitRow(false, "composer controls to fold under + in Simple mode")
 
     const before = await client.conversation.read(chatId)
-    const current = catalog.models.find(
-      (model) => model.modelId === before.runtime?.model,
+    const { agents } = await client.agents.list()
+    const runs = agents.find(
+      (entry) =>
+        entry.agent === before.runtime?.agent &&
+        entry.models.some((model) => model.modelId === before.runtime?.model),
     )
-    const target =
-      current &&
-      catalog.models.find(
-        (model) =>
-          model.provider === current.provider && model.modelId !== current.modelId,
-      )
-    assert.ok(target, "catalog has a second model for this provider")
+    const target = runs?.models.find((model) => model.modelId !== before.runtime?.model)
+    assert.ok(target, "the gateway lists a second model for this agent")
 
     await more.click()
     const modelItem = page.getByRole("menuitem", { name: /^Model/ })

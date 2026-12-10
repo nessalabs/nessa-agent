@@ -1,0 +1,14 @@
+{
+  "measured": {
+    "cli": "2.1.257",
+    "adapter": "0.76.0",
+    "date": "2026-12-10"
+  },
+  "rows": [
+    { "requested": "claude-sonnet-5", "settings": "bedrock", "wire": "us.anthropic.claude-sonnet-5", "reported": "claude-sonnet-5" },
+    { "requested": "claude-sonnet-5", "settings": "bedrock + modelOverrides claude-sonnet-5 -> inference profile", "wire": "arn:aws:bedrock:us-west-2:123:application-inference-profile/abc", "reported": "claude-sonnet-5" },
+    { "requested": "claude-opus-5", "settings": "bedrock + modelOverrides claude-opus-5 -> eu.anthropic.claude-opus-5", "wire": "eu.anthropic.claude-opus-5", "reported": "claude-opus-5" },
+    { "requested": "claude-sonnet-5", "settings": "bedrock + env ANTHROPIC_MODEL=claude-opus-5", "wire": "us.anthropic.claude-sonnet-5", "reported": "claude-sonnet-5" },
+    { "requested": "claude-sonnet-5", "settings": "first party", "wire": "claude-sonnet-5", "reported": "claude-sonnet-5" }
+  ]
+}

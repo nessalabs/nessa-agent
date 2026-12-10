@@ -3708,6 +3708,8 @@ export interface AgentDescription {
   offeredAtSetup: boolean
   /** The model catalog provider whose models it runs. */
   catalogProvider: string
+  /** The name people know the maker of its models by, which a model picker groups its models under. */
+  modelMaker: string
   /** Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs. */
   asksBeforeEveryTool: boolean
   /** The id of the logo a client draws for it, a key of the client's own table of published marks. */

@@ -7,6 +7,8 @@
  * rows are the desktop rows of `docs/design/record-subscriptions.md`.
  */
 import { createHash } from "node:crypto"
+import described from "../../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../../onboarding/model/onboarding"
 import {
   NessaAttachmentError,
   NessaConnectionClosedError,
@@ -17,6 +19,7 @@ import {
   NessaRpcError,
   questionTargetConversation,
   type ConversationPermission,
+  type AgentsDescribeResult,
   type AgentsListResult,
 } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
@@ -24,7 +27,8 @@ import { conversationView } from "../../../../../packages/nessa-client/src/proto
 import { HostRefusalError } from "../../../../host/startup-refusals"
 import { SessionHealthError } from "../../../../session/adapters/client/dev-session"
 import { WorkspaceSourceError, type WorkspaceUpdate } from "../../application/ports"
-import { composerModels } from "../../../model/composer-options"
+import { catalogModels } from "../../../model/model-catalog"
+import { fixtureCatalog, fixtureListing } from "../in-memory/fixture-catalog"
 import { atWork, messageText } from "../../model/transcript"
 import { settle, testStore } from "../../testing"
 import { followWorkspace, loadWorkspace, sendMessage } from "../store/commands"
@@ -109,20 +113,32 @@ function started(
   return { gateway, source, updates, follow, advance }
 }
 
-const runtime = (modelId: string) => ({
+const runtime = (modelId: string, agent = "x") => ({
   model: modelId,
   provider: "x",
   workspace: "/",
-  agent: "x",
+  agent,
   modelName: "x",
   contextWindowTokens: 1,
   reasoning: false,
 })
 
+const lastListed = () => {
+  const models = catalogModels(fixtureCatalog)
+  const agent = fixtureCatalog.agents[fixtureCatalog.agents.length - 1]
+  const model = models.find(
+    (each) => each.modelId === agent.models[agent.models.length - 1].modelId,
+  )!
+  return [model, agent.agent] as const
+}
+
 const rpcCode = (code: string) => new NessaRpcError(code, "message text nobody parses")
 
+const told = (updates: readonly WorkspaceUpdate[]) =>
+  updates.filter((update) => update.kind !== "catalog")
+
 const kinds = (updates: readonly WorkspaceUpdate[]) =>
-  updates.map((update) => update.kind)
+  told(updates).map((update) => update.kind)
 
 const quiet = () => vi.spyOn(console, "warn").mockImplementation(() => {})
 
@@ -300,6 +316,7 @@ describe("the index and the list subscription", () => {
 
   it("C1: lists the person's channels after the default one, each conversation in its own", async () => {
     const { gateway, source } = started()
+    gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
     await gateway.client.channels.create({
       requestId: "made",
       name: "design-review",
@@ -330,17 +347,6 @@ describe("the index and the list subscription", () => {
     expect(channelOf(conversationB)).toBe("gateway-conversations")
   })
 
-  const codexOnly = (defaultModel: string): AgentsListResult => ({
-    agents: [{ agent: "codex", defaultModel, models: [], launchSource: "default" }],
-    defaultAgent: "codex",
-    nativeHooks: { claude: "off", codex: "off" },
-    catalog: { revision: 1, source: "baseline", overrideState: "none" },
-    snapshotId: 1,
-    gatewayEpoch: "0123456789abcdef0123456789abcdef",
-    launchSources: [],
-    runtimes: [],
-  })
-
   const runnable = (modelId: string) => ({
     modelId,
     displayName: modelId,
@@ -350,6 +356,27 @@ describe("the index and the list subscription", () => {
     effortLevels: [],
     fastMode: false,
     approvalModes: [],
+  })
+
+  const codexOnly = (
+    defaultModel: string,
+    listed: readonly string[] = [defaultModel],
+  ): AgentsListResult => ({
+    agents: [
+      {
+        agent: "codex",
+        defaultModel,
+        models: listed.map(runnable),
+        launchSource: "default",
+      },
+    ],
+    defaultAgent: "codex",
+    nativeHooks: { claude: "off", codex: "off" },
+    catalog: { revision: 1, source: "baseline", overrideState: "none" },
+    snapshotId: 1,
+    gatewayEpoch: "0123456789abcdef0123456789abcdef",
+    launchSources: [],
+    runtimes: [],
   })
 
   it("AGENTSEL-011: the default channel starts new sessions on the gateway's default agent", async () => {
@@ -405,7 +432,10 @@ describe("the index and the list subscription", () => {
         if (answer === "lost")
           gateway.once("listAgents", () => Promise.reject(new Error("lost")))
         else {
-          gateway.agentsCatalog = codexOnly(modelOf[answer])
+          gateway.agentsCatalog = codexOnly(
+            modelOf[answer],
+            answer === "unlisted" ? [] : [modelOf[answer]],
+          )
           expected = answer === "unlisted" ? undefined : modelOf[answer]
         }
         if (answer === "lost" && !read) {
@@ -430,7 +460,7 @@ describe("the index and the list subscription", () => {
     })
   })
 
-  it("AGENTSEL-011: a default model the catalogue does not list starts on another model the default agent runs", async () => {
+  it("AGENTSEL-011: a default model the gateway does not list starts on another model the default agent runs", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = {
       ...codexOnly("not-in-the-catalogue"),
@@ -438,7 +468,7 @@ describe("the index and the list subscription", () => {
         {
           agent: "codex",
           defaultModel: "not-in-the-catalogue",
-          models: [runnable("also-not-listed"), runnable("gpt-5.6-sol")],
+          models: [runnable("gpt-5.6-sol")],
           launchSource: "default",
         },
       ],
@@ -496,7 +526,7 @@ describe("the index and the list subscription", () => {
         {
           agent: "codex",
           defaultModel: "gpt-5.6-terra",
-          models: [],
+          models: [runnable("gpt-5.6-terra")],
           launchSource: "default",
         },
         { agent: "kiro", defaultModel: "unlisted", models: [], launchSource: "default" },
@@ -535,7 +565,7 @@ describe("the index and the list subscription", () => {
     })
   })
 
-  it("AGENTSEL-011: a made channel on a model the catalogue does not list starts on another model its agent runs", async () => {
+  it("AGENTSEL-011: a made channel on a model the gateway does not list starts on another model its agent runs", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = {
       ...codexOnly("gpt-5.6-terra"),
@@ -543,7 +573,7 @@ describe("the index and the list subscription", () => {
         {
           agent: "codex",
           defaultModel: "gpt-5.6-terra",
-          models: [runnable("gpt-7-unreleased"), runnable("gpt-5.6-luna")],
+          models: [runnable("gpt-5.6-luna")],
           launchSource: "default",
         },
       ],
@@ -563,9 +593,9 @@ describe("the index and the list subscription", () => {
     expect(made?.defaults?.model).toEqual({ provider: "openai", modelId: "gpt-5.6-luna" })
   })
 
-  it("AGENTSEL-011: a default agent running no model the catalogue lists gives the default channel no defaults", async () => {
+  it("AGENTSEL-011: a default agent running no model the gateway lists gives the default channel no defaults", async () => {
     const { gateway, source } = started()
-    gateway.agentsCatalog = codexOnly("not-in-the-catalogue")
+    gateway.agentsCatalog = codexOnly("not-in-the-catalogue", [])
     expect((await source.index()).channels[0].defaults).toBeUndefined()
   })
 
@@ -665,12 +695,15 @@ describe("the index and the list subscription", () => {
     expect(gateway.count("subscribeList")).toBe(1)
   })
 
-  it("D1: a listener opens one list subscription, and nothing is asked on a timer", async () => {
+  it("D1: a listener opens one list subscription and one agents subscription, and nothing is asked on a timer", async () => {
     const { gateway, follow, advance } = started()
     gateway.rows.set(conversationA, row(conversationA))
     follow()
     await advance(timing.callMs * 3)
-    expect(gateway.calls.map((call) => call.method)).toEqual(["subscribeList"])
+    expect(gateway.calls.map((call) => call.method)).toEqual([
+      "subscribeList",
+      "subscribeAgents",
+    ])
   })
 
   it("S1: a list frame says a changed summary at its next revision, and an unchanged one not at all", async () => {
@@ -1266,13 +1299,17 @@ describe("conversations", () => {
 
   it("a summary is said again when what its conversation runs on comes to be known", async () => {
     const { gateway, source, updates, follow } = started()
-    const listed = composerModels[composerModels.length - 1]
+    gateway.agentsCatalog = fixtureListing
+    const [listed, agent] = lastListed()
     gateway.rows.set(conversationA, row(conversationA))
     await source.index()
     follow()
     gateway.views.set(
       conversationA,
-      view(conversationA, { model: listed.modelId, runtime: runtime(listed.modelId) }),
+      view(conversationA, {
+        model: listed.modelId,
+        runtime: runtime(listed.modelId, agent),
+      }),
     )
     await source.transcript(conversationA)
     expect(updates).toContainEqual({
@@ -1749,7 +1786,8 @@ describe("conversations", () => {
     listHeld.resolve()
     viewHeld.resolve()
     await flush()
-    expect(gateway.count("unsubscribe")).toBe(2)
+    expect(gateway.count("unsubscribe")).toBe(3)
+    expect(gateway.count("subscribeAgents")).toBe(2)
     expect(gateway.count("subscribeList")).toBe(2)
     expect(subscribesOf(gateway, conversationA)).toHaveLength(2)
     expect(gateway.live("list")).toBe(1)
@@ -2643,6 +2681,160 @@ describe("a connection that could not be made says why (#419)", () => {
   })
 })
 
+describe("CATALOG-020: the models the gateway lists, followed", () => {
+  const catalogs = (updates: readonly WorkspaceUpdate[]) =>
+    updates.flatMap((update) => (update.kind === "catalog" ? [update.catalog] : []))
+  const listing = (
+    snapshotId: number,
+    extra: readonly string[] = [],
+    epoch?: string,
+  ) => ({
+    ...fixtureListing,
+    snapshotId,
+    ...(epoch === undefined ? {} : { gatewayEpoch: epoch }),
+    agents: fixtureListing.agents.map((entry) =>
+      entry.agent === "claude"
+        ? {
+            ...entry,
+            models: [
+              ...entry.models,
+              ...extra.map((modelId) => ({
+                ...entry.models[0],
+                modelId,
+                displayName: modelId,
+              })),
+            ],
+          }
+        : entry,
+    ),
+  })
+  const claudeModels = (updates: readonly WorkspaceUpdate[]) =>
+    catalogs(updates)
+      .at(-1)
+      ?.agents.find((entry) => entry.agent === "claude")
+      ?.models.map((model) => model.modelId)
+
+  it("tells the window a new snapshot without a reload", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    follow()
+    await source.index()
+    await flush()
+    gateway.agentsCatalog = listing(2, ["claude-added"])
+    await flush()
+    expect(claudeModels(updates)).toContain("claude-added")
+    expect(catalogs(updates).at(-1)?.snapshotId).toBe(2)
+  })
+
+  it("never goes back to an older snapshot of the same gateway", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = listing(3, ["claude-newer"])
+    follow()
+    await source.index()
+    await flush()
+    gateway.agentsCatalog = listing(2)
+    await flush()
+    expect(claudeModels(updates)).toContain("claude-newer")
+    expect(catalogs(updates).map((catalog) => catalog.snapshotId)).not.toContain(2)
+  })
+
+  it("takes a restarted gateway's listing whatever its snapshot", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = listing(5, ["claude-before"])
+    follow()
+    await source.index()
+    await flush()
+    gateway.agentsCatalog = listing(1, [], "fedcba9876543210fedcba9876543210")
+    await flush()
+    expect(claudeModels(updates)).not.toContain("claude-before")
+    expect(catalogs(updates).at(-1)?.gatewayEpoch).toBe(
+      "fedcba9876543210fedcba9876543210",
+    )
+  })
+
+  it("drops a one-time read that a pushed listing overtook", async () => {
+    const { gateway, source, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    const held = deferred<void>()
+    const asked = listing(1)
+    gateway.once("listAgents", () => held.promise.then(() => asked))
+    follow()
+    const index = source.index()
+    await flush()
+    gateway.agentsCatalog = { ...listing(1), defaultAgent: "codex" }
+    await flush()
+    held.resolve()
+    expect((await index).channels[0].defaults?.model.provider).toBe("openai")
+  })
+
+  it("builds the channels from a listing pushed while they were read", async () => {
+    const { gateway, source, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    const held = deferred<void>()
+    gateway.once("listChannels", () =>
+      held.promise.then(() => ({ channels: [], complete: true })),
+    )
+    follow()
+    const index = source.index()
+    await flush()
+    gateway.agentsCatalog = { ...listing(2), defaultAgent: "codex" }
+    await flush()
+    held.resolve()
+    expect((await index).channels[0].defaults?.model.provider).toBe("openai")
+  })
+
+  it("says the index again when the agents' descriptions change, and not for the same ones", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    follow()
+    await source.index()
+    await flush()
+    const all = described as AgentsDescribeResult
+    updates.length = 0
+    learnAgents(all)
+    expect(updates).toEqual([])
+    learnAgents({ ...all, agents: all.agents.slice(1) })
+    expect(updates.map((update) => update.kind)).toContain("resync")
+    source.dispose()
+    updates.length = 0
+    learnAgents(all)
+    expect(updates).toEqual([])
+  })
+
+  it("says nothing again for a listing it already holds", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    follow()
+    await source.index()
+    await source.index()
+    await flush()
+    expect(catalogs(updates)).toHaveLength(1)
+  })
+
+  it("tells a listener that joins later the listing it holds", async () => {
+    const { gateway, source } = started()
+    gateway.agentsCatalog = listing(4, ["claude-held"])
+    await source.index()
+    const heard: WorkspaceUpdate[] = []
+    source.subscribe((update) => heard.push(update))
+    expect(claudeModels(heard)).toContain("claude-held")
+  })
+
+  it("opens the agents subscription again at once when it falls behind", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    follow()
+    await source.index()
+    await flush()
+    gateway.end("agents", { reason: "lagging" })
+    await flush()
+    expect(gateway.count("subscribeAgents")).toBe(2)
+    gateway.agentsCatalog = listing(2, ["claude-after"])
+    await flush()
+    expect(claudeModels(updates)).toContain("claude-after")
+  })
+})
+
 describe("the connection", () => {
   it("C2, D5: a lost connection ends every subscription and nothing more; back, it resyncs once and opens each again from its cursor", async () => {
     const { gateway, source, updates, follow } = started()
@@ -2684,10 +2876,10 @@ describe("the connection", () => {
     await source.index()
     gateway.setState({ status: "closed", error: new Error("gone") })
     // The close drops the client and does not resync. The next client does.
-    expect(updates).toEqual([])
+    expect(told(updates)).toEqual([])
     await source.index()
     expect(attempts).toBe(2)
-    expect(updates).toEqual([{ kind: "resync" }])
+    expect(told(updates)).toEqual([{ kind: "resync" }])
     expect(next.count("subscribeList")).toBe(1)
   })
 
@@ -2724,7 +2916,7 @@ describe("the connection", () => {
     source.dispose()
     await flush()
     expect(gateway.closed()).toBe(true)
-    expect(gateway.count("unsubscribe")).toBe(2)
+    expect(gateway.count("unsubscribe")).toBe(3)
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
     const said = updates.length
     gateway.views.set(conversationA, view(conversationA, { revision: "later" }))
@@ -3779,13 +3971,15 @@ describe("writes", () => {
 
   it("W8: a message asking another model than the one the gateway says it runs is refused, and nothing is sent", async () => {
     const { gateway, source } = started()
-    const runs = composerModels[composerModels.length - 1]
-    const other = composerModels.find(
+    gateway.agentsCatalog = fixtureListing
+    await source.index()
+    const [runs, agent] = lastListed()
+    const other = catalogModels(fixtureCatalog).find(
       (each) => each.modelId !== runs.modelId || each.provider !== runs.provider,
     )!
     gateway.views.set(
       conversationS,
-      view(conversationS, { model: runs.modelId, runtime: runtime(runs.modelId) }),
+      view(conversationS, { model: runs.modelId, runtime: runtime(runs.modelId, agent) }),
     )
     await source.transcript(conversationS)
     const asking = (messageId: string, chosen: { provider: string; modelId: string }) =>
@@ -3859,13 +4053,15 @@ describe("writes", () => {
 
   it("W8: the model is checked at the send, after anything the call waited on", async () => {
     const { gateway, source } = started()
-    const runs = composerModels[composerModels.length - 1]
-    const other = composerModels.find(
+    gateway.agentsCatalog = fixtureListing
+    await source.index()
+    const [runs, agent] = lastListed()
+    const other = catalogModels(fixtureCatalog).find(
       (each) => each.modelId !== runs.modelId || each.provider !== runs.provider,
     )!
     gateway.views.set(
       conversationS,
-      view(conversationS, { model: runs.modelId, runtime: runtime(runs.modelId) }),
+      view(conversationS, { model: runs.modelId, runtime: runtime(runs.modelId, agent) }),
     )
     // While the first message's create is on its way, a frame says what the conversation runs.
     gateway.once("create", async (normal) => {

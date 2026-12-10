@@ -1,35 +1,19 @@
-import { describe, expect, it, vi } from "vitest"
-
-const catalogue = vi.hoisted(() => ({ empty: false }))
-vi.mock("../../model/composer-options", async (load) => {
-  const real = await load<typeof import("../../model/composer-options")>()
-  return {
-    ...real,
-    get composerModels() {
-      return catalogue.empty ? [] : real.composerModels
-    },
-  }
-})
-
-const { consistentIndex, contradicts, defaultModel, nowLine } =
-  await import("./workspace-index")
-const { defaultComposerModel, composerModels } =
-  await import("../../model/composer-options")
+import { describe, expect, it } from "vitest"
+import { consistentIndex, contradicts, defaultModel, nowLine } from "./workspace-index"
+import { defaultComposerModel } from "../../model/composer-options"
+import { listedModels } from "../../../test/listed-models"
 
 describe("the model a new session starts on", () => {
-  it("is the composer's own default, not a second copy of it", () => {
-    catalogue.empty = false
-    const composer = defaultComposerModel(composerModels)
-    expect(defaultModel()).toEqual({
+  it("is the composer's own default among the listed models, not a second copy of it", () => {
+    const composer = defaultComposerModel(listedModels())
+    expect(defaultModel(listedModels())).toEqual({
       provider: composer?.provider,
       modelId: composer?.modelId,
     })
   })
 
-  it("is nothing when the catalogue has no model: no session can start", () => {
-    catalogue.empty = true
-    expect(defaultModel()).toBeUndefined()
-    catalogue.empty = false
+  it("is nothing when the gateway lists no model: no session can start", () => {
+    expect(defaultModel([])).toBeUndefined()
   })
 })
 

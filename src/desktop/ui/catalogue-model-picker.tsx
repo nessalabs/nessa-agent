@@ -8,8 +8,8 @@ import { useDescribedAgents } from "../../onboarding/ui/use-described-agents"
 import { useStarredModels } from "../adapters/starred-models-preference"
 import {
   agentForProvider,
-  composerModels,
-  composerProviders,
+  groupByProvider,
+  listedModel,
   offeredLevelIndex,
   shortModelName,
   thinkingLevelsFor,
@@ -36,24 +36,15 @@ function ProviderMark({ id, label }: { id: string; label: string }) {
   )
 }
 
-/**
- * The mark of the provider a model is from, on its tile — what the composer
- * shows when it is folded to a circle (`composer.tsx`). A provider the
- * catalogue does not list shows nothing.
- */
-export function ModelMark({ provider }: { provider: string }) {
-  const known = composerProviders().find((each) => each.id === provider)
+export function ModelMark({
+  provider,
+  models,
+}: {
+  provider: string
+  models: readonly ComposerModel[]
+}) {
+  const known = groupByProvider(models).find((each) => each.id === provider)
   return known ? <ProviderMark id={known.id} label={known.label} /> : null
-}
-
-/** The catalog's entry for a model, if it lists it. */
-export function findComposerModel(
-  providerId: string,
-  modelId: string,
-): ComposerModel | undefined {
-  return composerModels.find(
-    (model) => model.provider === providerId && model.modelId === modelId,
-  )
 }
 
 /**
@@ -75,14 +66,11 @@ function ProviderGlyph({ id, label }: { id: string; label: string }) {
   )
 }
 
-/**
- * The SDK catalogue in the model-and-thinking picker's shape: each provider
- * with its mark and, where its mark has a colour of its own, that colour;
- * each model with its short name and the thinking levels its entry lists.
- * A "none" level lights no bar: chosen, the model answers without thinking.
- */
-function levelPickerGroups(mocked: ReadonlySet<string>): ModelLevelPickerGroup[] {
-  return composerProviders().map((provider) => {
+function levelPickerGroups(
+  models: readonly ComposerModel[],
+  mocked: ReadonlySet<string>,
+): ModelLevelPickerGroup[] {
+  return groupByProvider(models).map((provider) => {
     const agent = agentForProvider(provider.id)
     const fill = agent ? agentMarkDrawing(agent)?.fill : undefined
     const branded = fill !== undefined && fill !== "currentColor"
@@ -95,7 +83,9 @@ function levelPickerGroups(mocked: ReadonlySet<string>): ModelLevelPickerGroup[]
       models: provider.models.map((model) => ({
         id: model.modelId,
         label: model.displayName,
-        shortLabel: mock ? `Mock ${shortModelName(model)}` : shortModelName(model),
+        shortLabel: mock
+          ? `Mock ${shortModelName(model, models)}`
+          : shortModelName(model, models),
         levels: thinkingLevelsFor(model).map((level) => ({
           value: level.value,
           label: level.label,
@@ -106,17 +96,8 @@ function levelPickerGroups(mocked: ReadonlySet<string>): ModelLevelPickerGroup[]
   })
 }
 
-/**
- * The composer's model and thinking, chosen in one place (`ModelLevelPicker`):
- * a chip naming the model and its level ("Opus 5 · Low") that opens the
- * picker. A model chosen by name keeps the thinking already chosen, shown as
- * near as that model allows (`offeredLevelIndex`); a bar chooses both. A
- * model the catalogue does not list is not passed on, and without
- * `onModelChange` the model stays as it is while thinking can still change.
- * A sideways swipe over a model's row steps its level, as ← → do. Stars
- * are the window's (`starred-models-preference.ts`).
- */
 export function ComposerModelPicker({
+  models,
   value,
   onModelChange,
   thinking,
@@ -127,6 +108,7 @@ export function ComposerModelPicker({
   open,
   onOpenChange,
 }: {
+  models: readonly ComposerModel[]
   value: ModelRef | null | undefined
   onModelChange?: (model: ModelRef) => void
   thinking: string
@@ -140,8 +122,8 @@ export function ComposerModelPicker({
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const levelGroups = levelPickerGroups(useMockedAgents())
-  const current = value ? findComposerModel(value.provider, value.modelId) : undefined
+  const levelGroups = levelPickerGroups(models, useMockedAgents())
+  const current = value ? listedModel(models, value.provider, value.modelId) : undefined
   // Where the model cannot change, the others are listed but cannot be chosen;
   // the model in use still takes another level.
   const groups = onModelChange
@@ -164,13 +146,13 @@ export function ComposerModelPicker({
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
       levelFor={(model, group) => {
-        const levels = thinkingLevelsFor(findComposerModel(group.id, model.id))
+        const levels = thinkingLevelsFor(listedModel(models, group.id, model.id))
         return levels.length
           ? levels[offeredLevelIndex(levels, thinking)]?.value
           : undefined
       }}
       onValueChange={({ providerId, modelId, level }) => {
-        const next = findComposerModel(providerId, modelId)
+        const next = listedModel(models, providerId, modelId)
         if (!next) return
         // Every pick of a model is passed on, the one shown too: while another
         // client's change is still arriving, choosing the shown model is what
@@ -202,26 +184,25 @@ export function ComposerModelPicker({
   )
 }
 
-/** The catalogue without thinking: a new channel chooses only its model. */
-function modelOnlyGroups(mocked: ReadonlySet<string>): ModelLevelPickerGroup[] {
-  return levelPickerGroups(mocked).map((group) => ({
+function modelOnlyGroups(
+  models: readonly ComposerModel[],
+  mocked: ReadonlySet<string>,
+): ModelLevelPickerGroup[] {
+  return levelPickerGroups(models, mocked).map((group) => ({
     ...group,
     models: group.models.map(({ levels: _levels, ...model }) => model),
   }))
 }
 
-/**
- * The model a new channel starts on, chosen in the same picker as the
- * composer's, with the same stars but no thinking or Fast. A pick the
- * catalogue does not list is not passed on.
- */
 export function CatalogueModelPicker({
+  models,
   value,
   onChange,
   disabled,
   agents,
   className,
 }: {
+  models: readonly ComposerModel[]
   value: ModelRef | null | undefined
   onChange?: (model: ModelRef) => void
   disabled?: boolean
@@ -230,7 +211,7 @@ export function CatalogueModelPicker({
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const all = modelOnlyGroups(useMockedAgents())
+  const all = modelOnlyGroups(models, useMockedAgents())
   const groups = agents
     ? all.filter((group) => {
         const agent = agentForProvider(group.id)
@@ -243,7 +224,7 @@ export function CatalogueModelPicker({
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
       onValueChange={({ providerId, modelId }) => {
-        const next = findComposerModel(providerId, modelId)
+        const next = listedModel(models, providerId, modelId)
         if (!next) return
         onChange?.({ provider: next.provider, modelId: next.modelId })
       }}

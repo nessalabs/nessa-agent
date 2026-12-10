@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { ConversationView, ConversationViewCursor } from "@nessa/client"
-import catalog from "../../../../catalog/models.json" with { type: "json" }
+import { listedModels, otherModel } from "../pages/listed-models.ts"
 import {
   advancedMode,
   closeSettings,
@@ -44,13 +44,12 @@ export default story(
       abort,
     )
     const before = await client.conversation.read(conversationId)
-    const current = catalog.models.find((row) => row.modelId === before.runtime?.model)
-    const target =
-      current &&
-      catalog.models.find(
-        (row) => row.provider === current.provider && row.modelId !== current.modelId,
-      )
-    assert.ok(current && target, "catalog must offer a second model for codex")
+    const listed = await listedModels(client)
+    const current = listed.find(
+      (row) => row.agent === "codex" && row.modelId === before.runtime?.model,
+    )
+    const target = otherModel(listed, current)
+    assert.ok(current && target, "the gateway must list a second model for codex")
 
     const window = await people.owner.window("chromium")
     try {
@@ -238,7 +237,9 @@ export default story(
         "send after stuck model control to settle and complete",
       )
       assert.equal(settledTurn.status, "completed")
-      const ran = catalog.models.find((row) => row.modelId === settledView.runtime?.model)
+      const ran = listed.find(
+        (row) => row.agent === "codex" && row.modelId === settledView.runtime?.model,
+      )
       if (ran !== undefined && shown !== null) {
         assert.ok(
           shown.includes(ran.displayName),

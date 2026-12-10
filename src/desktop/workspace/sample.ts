@@ -35,3 +35,4 @@ export {
   sampleAppSession,
   sampleWidgetSession,
 } from "./adapters/in-memory/sample-labs"
+export { learnFixtureAgents } from "./adapters/in-memory/fixture-catalog"

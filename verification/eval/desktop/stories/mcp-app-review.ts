@@ -107,8 +107,8 @@ export default story(
       ],
     }
 
-    const toolReviewKey = "review-tool-1"
-    const messageReviewKey = "review-msg-1"
+    const toolReviewKey = "11111111111141118111111111111111"
+    const messageReviewKey = "22222222222242228222222222222222"
     const reviews: Record<string, Record<string, unknown>> = {
       [toolReviewKey]: {
         review: toolReviewKey,
@@ -171,7 +171,12 @@ export default story(
             attachments: [],
             files: [],
             status: "completed",
-            app: { server: SERVER_NAME, tool: APP_TOOL },
+            app: {
+              executionId: "run-1",
+              toolId: "call-1",
+              server: SERVER_NAME,
+              tool: APP_TOOL,
+            },
             parts: [
               {
                 offset: 0,
@@ -198,7 +203,7 @@ export default story(
         "conversation.read",
         "conversation.subscribe",
         "conversation.permissionReview",
-        "conversation.answerPermission",
+        "conversation.answer",
         "channel.list",
         "mcpServers.list",
         "terminal.list",
@@ -216,11 +221,10 @@ export default story(
           conversationId: CONVERSATION_ID,
           title: "Clean up the stale rows",
           preview: "Here they are.",
-          status: "completed",
-          agent: "claude",
-          updatedAtMs: now(),
           createdAtMs: now() - 10_000,
-          waitingOnUser: true,
+          updatedAtMs: now(),
+          running: false,
+          archived: false,
         },
       ],
       handle: (method, params, _socket, emitEvent) => {
@@ -228,23 +232,34 @@ export default story(
           return { ok: true, payload: currentView() }
         }
         if (method === "conversation.subscribe") {
-          return {
-            ok: true,
-            payload: {
-              subscriptionId: "sub-app-review",
+          const subscriptionId = "100"
+          queueMicrotask(() => {
+            emitEvent("conversation.view", {
+              subscriptionId,
+              cursor: { incarnation: "inc-1", position: String(revision) },
               view: currentView(),
-              cursor: { incarnation: "inc-1", position: revision },
-            },
-          }
+            })
+          })
+          return { ok: true, payload: { subscriptionId } }
         }
         if (method === "conversation.permissionReview") {
           const key = String(params.review ?? "")
           const found = Object.hasOwn(reviews, key) ? reviews[key] : undefined
           if (!found)
             return { ok: false, error: { code: "not_found", message: "unknown review" } }
-          return { ok: true, payload: found }
+          const bytes = Buffer.from(JSON.stringify(found), "utf8")
+          const offset = Number(params.offset ?? 0)
+          const maxBytes = Number(params.maxBytes ?? bytes.length)
+          return {
+            ok: true,
+            payload: {
+              offset,
+              totalBytes: bytes.length,
+              data: bytes.subarray(offset, offset + maxBytes).toString("base64"),
+            },
+          }
         }
-        if (method === "conversation.answerPermission") {
+        if (method === "conversation.answer") {
           const permissionId = String(params.permissionId ?? "")
           const optionId = String(params.optionId ?? "")
           answers.push({ permissionId, optionId })
@@ -252,13 +267,17 @@ export default story(
           else if (permissionId === "perm-msg-1") phase = "done"
           revision += 1
           const next = currentView()
-          emitEvent("conversation.updated", {
-            subscriptionId: "sub-app-review",
-            conversationId: CONVERSATION_ID,
-            view: next,
-            cursor: { incarnation: "inc-1", position: revision },
+          queueMicrotask(() => {
+            emitEvent("conversation.view", {
+              subscriptionId: "100",
+              cursor: { incarnation: "inc-1", position: String(revision) },
+              view: next,
+            })
           })
-          return { ok: true, payload: { view: next } }
+          return {
+            ok: true,
+            payload: { requestId: String(params.requestId ?? ""), applied: true },
+          }
         }
         return undefined
       },
@@ -313,7 +332,7 @@ export default story(
       await page
         .locator(APP_APPROVAL_CARD)
         .first()
-        .getByRole("button", { name: "Allow", exact: true })
+        .getByRole("button", { name: "Allow once", exact: true })
         .click()
 
       await waitFor(
@@ -329,7 +348,7 @@ export default story(
       await page
         .locator(APP_APPROVAL_CARD)
         .first()
-        .getByRole("button", { name: "Allow", exact: true })
+        .getByRole("button", { name: "Allow once", exact: true })
         .click()
 
       await waitFor(

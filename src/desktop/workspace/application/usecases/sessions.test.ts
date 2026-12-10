@@ -2,12 +2,8 @@ import { describe, expect, it } from "vitest"
 import type { TurnMessage } from "../../model/transcript"
 import { emptyTranscript } from "../../model/transcript"
 import { qualifyEntityId } from "../../model/gateway-id"
-import { astra, shownIn, summary, testIndex } from "../../testing"
-import {
-  initialWorkspace,
-  modelForNextTurn,
-  type WorkspaceState,
-} from "../workspace-state"
+import { astra, shownIn, summary, testIndex, listedWorkspace } from "../../testing"
+import { modelForNextTurn, type WorkspaceState } from "../workspace-state"
 import { createDraft, openSession } from "./panes"
 import {
   approvalAnswering,
@@ -32,7 +28,7 @@ import {
 } from "./updates"
 
 const loaded = () =>
-  indexLoaded(initialWorkspace, {
+  indexLoaded(listedWorkspace, {
     index: testIndex(),
     draftId: "unused",
     read: "r",
@@ -576,11 +572,13 @@ describe("what the person changes", () => {
       sections: [...local.sections, { id: sectionId, name: "Remote" }],
       channels: [...local.channels, { ...local.channels[0], id: channelId, sectionId }],
     }
-    const seeded = indexLoaded(initialWorkspace, {
-      index: full,
-      draftId: "init",
-      read: "one",
-    })
+    const seeded = indexLoaded(
+      {
+        ...listedWorkspace,
+        catalogs: { ...listedWorkspace.catalogs, remote: listedWorkspace.catalogs.local },
+      },
+      { index: full, draftId: "init", read: "one" },
+    )
     const draft = createDraft(seeded, { draftId: id, channelId })
     const typed = composerTextChanged(draft, { sessionId: id, text: "Keep in remote" })
     const sent = messageSent(typed, {
@@ -667,7 +665,7 @@ describe("what the person changes", () => {
 
 describe("what is typed and not sent", () => {
   const loadedState = () =>
-    indexLoaded(initialWorkspace, { index: testIndex(), draftId: "unused", read: "r" })
+    indexLoaded(listedWorkspace, { index: testIndex(), draftId: "unused", read: "r" })
 
   it("is kept beside the session, whoever writes it, and outlives the pane showing another", () => {
     const typed = composerTextChanged(loadedState(), {

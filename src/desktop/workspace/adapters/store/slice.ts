@@ -19,6 +19,7 @@ import {
  */
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Channel, ModelRef, WorkspaceIndex } from "../../model/workspace-index"
+import type { ModelCatalog } from "../../../model/model-catalog"
 import type {
   ChannelDraft,
   ChannelFailure,
@@ -331,6 +332,11 @@ const workspaceSlice = createSlice({
         update: Extract<WorkspaceUpdate, { kind: "session" | "transcript" }>
       }>,
     ) => updates.updateReceived(state, payload),
+    agentsDescribed: (state) => updates.agentsDescribed(state),
+    catalogListed: (
+      state,
+      { payload }: Payload<{ gatewayId: string; catalog: ModelCatalog }>,
+    ) => updates.catalogListed(state, payload),
     sessionRemoved: (
       state,
       { payload }: Payload<{ sessionId: string; revision: number; draftId: string }>,

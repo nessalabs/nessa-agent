@@ -62,6 +62,7 @@ createRoot(element).render(
           <div className="workspace-pane-home">
             <Home
               model={{ provider, modelId: "preview" }}
+              models={[]}
               text=""
               onTextChange={() => {}}
             />

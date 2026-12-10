@@ -193,8 +193,13 @@ pub struct ShellVariable {
 pub enum ShellVariableRole {
     /// Its value: it chooses a provider, region, profile or endpoint.
     Selector,
-    /// Its value: a file, proxy or certificate the CLI reads.
+    /// Its value: a proxy or certificate of this machine's network, which
+    /// every launch here needs whoever it signs in as.
     Plumbing,
+    /// Its value: a file the provider's sign-in reads, which belongs to the
+    /// person whose shell it came from, as a selector does, but does not
+    /// choose the provider.
+    ProviderFile,
     /// Its name only, when present.
     Credential,
 }

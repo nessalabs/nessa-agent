@@ -2,12 +2,9 @@ import { describe, expect, it } from "vitest"
 import type { Channel } from "../model/workspace-index"
 import { defaultModel } from "../model/workspace-index"
 import { qualifyEntityId } from "../model/gateway-id"
-import {
-  channelStartsOn,
-  gatewayStartsOn,
-  initialWorkspace,
-  type WorkspaceState,
-} from "./workspace-state"
+import { listedWorkspace } from "../testing"
+import { listedModels } from "../../../test/listed-models"
+import { channelStartsOn, gatewayStartsOn, type WorkspaceState } from "./workspace-state"
 
 const terra = { provider: "openai", modelId: "gpt-5.6-terra" }
 const codexRuns = [{ agent: "codex", model: terra }]
@@ -20,7 +17,7 @@ const channel = (id: string, more: Partial<Channel> = {}): Channel => ({
   ...more,
 })
 const holding = (...channels: Channel[]): WorkspaceState => ({
-  ...initialWorkspace,
+  ...listedWorkspace,
   channels,
 })
 
@@ -33,7 +30,8 @@ describe("where a new session starts", () => {
     )
     expect(channelStartsOn(state, "listed")).toEqual(terra)
     expect(channelStartsOn(state, "unlisted")).toBeUndefined()
-    expect(channelStartsOn(state, "sample")).toEqual(defaultModel())
+    expect(channelStartsOn(state, "sample")).toEqual(defaultModel(listedModels()))
+    expect(channelStartsOn({ ...state, catalogs: {} }, "sample")).toBeUndefined()
     const elsewhere = holding(
       channel("moved", {
         defaults: { model: terra, access: "ask" },
