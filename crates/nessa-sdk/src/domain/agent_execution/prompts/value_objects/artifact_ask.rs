@@ -29,9 +29,14 @@ impl ArtifactId {
         {
             return None;
         }
+        let digit = |byte: u8| match byte {
+            b'0'..=b'9' => byte - b'0',
+            _ => byte - b'a' + 10,
+        };
+        let text = value.as_bytes();
         let mut bytes = [0; 16];
         for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16).ok()?;
+            *byte = digit(text[index * 2]) << 4 | digit(text[index * 2 + 1]);
         }
         Some(Self(bytes))
     }
