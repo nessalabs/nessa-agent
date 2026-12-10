@@ -924,7 +924,12 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         product = product.with_host_runtimes(host_launch.runtimes().clone());
+        product
+            .agent_readiness
+            .follow(Some(host_launch.runtimes().changes()));
     }
+    #[cfg(not(unix))]
+    product.agent_readiness.follow(None);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }
