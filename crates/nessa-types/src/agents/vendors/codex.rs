@@ -60,14 +60,6 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
                 name: named("NODE_EXTRA_CA_CERTS"),
                 role: ShellVariableRole::Plumbing,
             },
-            ShellVariable {
-                name: named("OPENAI_API_KEY"),
-                role: ShellVariableRole::Credential,
-            },
-            ShellVariable {
-                name: named("CODEX_API_KEY"),
-                role: ShellVariableRole::Credential,
-            },
         ],
     },
     mark: named("codex"),

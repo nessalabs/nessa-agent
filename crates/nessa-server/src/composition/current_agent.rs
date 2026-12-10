@@ -93,6 +93,7 @@ pub(super) struct CurrentAgentResolver {
     warm_up_resolving: Arc<AtomicUsize>,
     slots: Arc<Semaphore>,
     launches: Arc<dyn crate::agents::application::AccountLaunches>,
+    host_environment: Arc<dyn crate::agents::application::HostEnvironment>,
 }
 
 pub(super) struct CurrentAgentResolverInput {
@@ -121,6 +122,7 @@ pub(super) struct CurrentAgentResolverInput {
     /// The account registry, which says how an agent runs on an account.
     pub(super) launches: Arc<dyn crate::agents::application::AccountLaunches>,
     pub(super) host_environment: Arc<dyn crate::agents::application::HostEnvironment>,
+    pub(super) startup_capture: crate::agents::application::Capture,
 }
 
 struct Observation {
@@ -154,12 +156,13 @@ impl CurrentAgentResolver {
                 team_homes: input.team_homes,
                 gate: input.gate,
                 started_sources: input.started_sources,
-                host_environment: input.host_environment,
+                capture: input.startup_capture,
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
             slots: Arc::new(Semaphore::new(1)),
             launches: input.launches,
+            host_environment: input.host_environment,
         }
     }
 
@@ -321,8 +324,7 @@ impl CurrentAgentResolver {
         let Ok(launch) = ManagedAdapter::new(agent, runtime, native) else {
             return unavailable();
         };
-        let mut environment =
-            agent::launch_environment(agent, &self.provider.host_environment.current());
+        let mut environment = agent::launch_environment(agent, &self.provider.capture);
         environment.extend(launch.environment);
         let files = AgentLaunchFiles {
             command: launch.runtime.command.executable().to_owned(),
@@ -350,8 +352,11 @@ impl CurrentAgentResolver {
         )
     }
 
-    async fn launch_environment_settled(&self) {
-        crate::agents::application::settled(&*self.provider.host_environment).await;
+    async fn settled(&self) -> Self {
+        let mut settled = self.clone();
+        settled.provider.capture =
+            crate::agents::application::settled(&*self.host_environment).await;
+        settled
     }
 
     async fn resolve_managed(
@@ -360,7 +365,18 @@ impl CurrentAgentResolver {
         model: String,
         mode: ApprovalMode,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
-        self.launch_environment_settled().await;
+        self.settled()
+            .await
+            .resolve_managed_settled(agent, model, mode)
+            .await
+    }
+
+    async fn resolve_managed_settled(
+        &self,
+        agent: AgentId,
+        model: String,
+        mode: ApprovalMode,
+    ) -> Result<Option<ConversationAgent>, ConversationError> {
         nessa_timer::clock::timeout(RESOLUTION_DEADLINE, async {
             let permit = self
                 .slots
@@ -609,10 +625,7 @@ impl CurrentAgentResolver {
         let files = AgentLaunchFiles {
             command: runtime.command.executable().to_owned(),
             paths: runtime.paths(),
-            environment: agent::launch_environment(
-                agent,
-                &self.provider.host_environment.current(),
-            ),
+            environment: agent::launch_environment(agent, &self.provider.capture),
         };
         let Ok(mut pending) = self.probe_cleanup.lock() else {
             return Err(ProbeFailure::Unanswered);
@@ -643,7 +656,6 @@ impl CurrentAgentResolver {
         agent: AgentId,
         model: Option<String>,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
-        self.launch_environment_settled().await;
         loop {
             let permit = self
                 .slots
@@ -709,9 +721,10 @@ impl CurrentAgentResolver {
                 .into_iter()
                 .filter(|agent| super::keyed_profile::warms_up_at_start(*agent))
             {
+                let settled = source.settled().await;
                 let result = nessa_timer::clock::timeout(
                     RESOLUTION_DEADLINE,
-                    source.resolve_keyed(agent, None),
+                    settled.resolve_keyed(agent, None),
                 )
                 .await;
                 match result {
@@ -796,14 +809,13 @@ impl CurrentAgentResolver {
             if mode != ConversationApprovalMode::Ask {
                 return Err(ConversationError::ApprovalModeUnavailable);
             }
+            let source = self.settled().await;
             let permit = self
                 .slots
                 .clone()
                 .acquire_owned()
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
-            self.launch_environment_settled().await;
-            let source = self.clone();
             let requested = model.clone();
             let observed = nessa_timer::clock::timeout(
                 RESOLUTION_DEADLINE,
@@ -839,7 +851,6 @@ impl CurrentAgentResolver {
             .expect("configured fixed agent")
             .readiness
             .clone();
-        self.launch_environment_settled().await;
         let mut configured = tokio::task::spawn_blocking(move || {
             agent::provider_for_fixed(agent, &self.config, &model, selected, &self.provider)
         })
@@ -874,7 +885,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         }
         let source = self.clone();
         Box::pin(async move {
-            source.launch_environment_settled().await;
+            let source = source.settled().await;
             nessa_timer::clock::timeout(RESOLUTION_DEADLINE, source.resolve_keyed(agent, None))
                 .await
                 .map_err(|_| crate::conversation::application::ConversationError::Unavailable)?
@@ -900,10 +911,10 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 return Box::pin(async { Ok(None) });
             }
             return Box::pin(async move {
-                self.launch_environment_settled().await;
+                let source = self.settled().await;
                 let configured = nessa_timer::clock::timeout(
                     RESOLUTION_DEADLINE,
-                    self.resolve_keyed(agent, Some(model.to_owned())),
+                    source.resolve_keyed(agent, Some(model.to_owned())),
                 )
                 .await
                 .map_err(|_| ConversationError::Unavailable)??;
@@ -936,7 +947,6 @@ impl ConversationAgentSource for CurrentAgentResolver {
         let model = model.to_owned();
         let readiness = default.readiness.clone();
         Box::pin(async move {
-            source.launch_environment_settled().await;
             let mut configured = tokio::task::spawn_blocking(move || {
                 agent::provider_for_fixed(agent, &source.config, &model, selected, &source.provider)
             })

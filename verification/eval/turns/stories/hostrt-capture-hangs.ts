@@ -5,7 +5,18 @@ import { gateway, mock, story, waitFor, type PersonClient } from "../../src/inde
 import { realTimer } from "../../src/time.ts"
 import type { GatewayServer } from "../../src/api.ts"
 
-const CAPTURE_BUDGET_MS = 10_000
+const ADAPTER = new URL(
+  "../../../../crates/nessa-login-shell/src/infrastructure/account.rs",
+  import.meta.url,
+)
+
+function captureBudgetMs(): number {
+  const seconds = /const BUDGET: Duration = Duration::from_secs\((\d+)\);/.exec(
+    readFileSync(ADAPTER, "utf8"),
+  )?.[1]
+  assert.ok(seconds !== undefined, "the login-shell adapter names its capture budget")
+  return Number(seconds) * 1000
+}
 const SLACK_MS = 5_000
 const CAPTURED_ENTRY = "/nessa-eval-captured/bin"
 
@@ -68,7 +79,7 @@ export default story(
   {
     rule: "HOSTRT-011",
     scenario: "hanging-profile-does-not-block",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "fault.loginShell"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -95,7 +106,7 @@ export default story(
 
     const hung = await timedRestart(world.server, () => place(shell, hangingShell(pidFile)))
     assert.ok(
-      hung - answered < CAPTURE_BUDGET_MS + SLACK_MS,
+      hung - answered < captureBudgetMs() + SLACK_MS,
       `a hanging profile held startup ${Math.round(hung - answered)} ms past an answering one`,
     )
     const pid = Number(readFileSync(pidFile, "utf8").trim())

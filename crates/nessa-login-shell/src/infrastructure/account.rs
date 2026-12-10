@@ -35,7 +35,7 @@ mod unix {
         fs::File,
         io::{self, Read},
         os::unix::{ffi::OsStrExt, process::CommandExt},
-        path::{Path, PathBuf},
+        path::PathBuf,
         process::{Command, ExitStatus, Stdio},
         sync::mpsc::{self, Receiver, RecvTimeoutError},
         thread,
@@ -46,7 +46,6 @@ mod unix {
     const BUDGET: Duration = Duration::from_secs(10);
     const REAP_GRACE: Duration = Duration::from_secs(2);
     const CANCEL_POLL: Duration = Duration::from_millis(50);
-    const FALLBACK_SHELL: &str = "/bin/sh";
     pub(super) const OUTPUT_LIMIT: u64 = 64 * 1024;
     const MARKER_BYTES: usize = 16;
     const VALUE_LIMIT: usize = 4096;
@@ -122,7 +121,7 @@ mod unix {
 
     impl AccountLoginShell {
         pub fn for_current_user() -> Self {
-            Self::named(account_shell())
+            Self::named(super::account_shell())
         }
 
         pub fn named(shell: PathBuf) -> Self {
@@ -490,10 +489,14 @@ mod unix {
                 else {
                     continue;
                 };
-                if value.is_empty()
-                    || value.len() > VALUE_LIMIT
-                    || value.chars().any(char::is_control)
-                {
+                if value.is_empty() {
+                    continue;
+                }
+                if value.len() > VALUE_LIMIT || value.chars().any(char::is_control) {
+                    tracing::warn!(
+                        variable = name.as_str(),
+                        "a login shell value was too long or held a control character and was left out"
+                    );
                     continue;
                 }
                 values.insert(name.clone(), value.to_owned());
@@ -533,24 +536,34 @@ mod unix {
             .collect()
     }
 
-    fn account_shell() -> PathBuf {
+    pub(super) fn account_shell() -> Option<PathBuf> {
         // SAFETY: the record is libc's and is read here before any other call can replace it.
-        let entry = unsafe { libc::getpwuid(libc::geteuid()) };
-        if !entry.is_null() {
-            // SAFETY: entry is non-null and points at libc's passwd record.
-            let shell = unsafe { (*entry).pw_shell };
-            if !shell.is_null() {
-                let shell = Path::new(OsStr::from_bytes(
-                    // SAFETY: pw_shell is a non-null NUL-terminated string owned by libc.
-                    unsafe { CStr::from_ptr(shell) }.to_bytes(),
-                ));
-                if shell.is_absolute() {
-                    return shell.to_path_buf();
-                }
-            }
+        let entry = unsafe { libc::getpwuid(libc::getuid()) };
+        if entry.is_null() {
+            return None;
         }
-        PathBuf::from(FALLBACK_SHELL)
+        // SAFETY: entry is non-null and points at libc's passwd record.
+        let shell = unsafe { (*entry).pw_shell };
+        if shell.is_null() {
+            return None;
+        }
+        Some(PathBuf::from(OsStr::from_bytes(
+            // SAFETY: pw_shell is a non-null NUL-terminated string owned by libc.
+            unsafe { CStr::from_ptr(shell) }.to_bytes(),
+        )))
     }
+}
+
+pub fn account_shell() -> std::path::PathBuf {
+    #[cfg(unix)]
+    let from_account = unix::account_shell();
+    #[cfg(not(unix))]
+    let from_account: Option<std::path::PathBuf> = None;
+    from_account
+        .into_iter()
+        .chain(std::env::var_os("SHELL").map(std::path::PathBuf::from))
+        .find(|shell| shell.is_absolute() && shell.exists())
+        .unwrap_or_else(|| std::path::PathBuf::from("/bin/sh"))
 }
 
 #[cfg(all(test, unix))]

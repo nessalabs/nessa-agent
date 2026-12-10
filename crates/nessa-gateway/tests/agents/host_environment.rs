@@ -211,5 +211,8 @@ fn the_request_keeps_the_most_guarded_role_for_a_shared_name() {
                 assert!(credentials.contains(variable.name), "{}", variable.name);
             }
         }
+        for name in agent.descriptor().launch.login_variables {
+            assert!(credentials.contains(name), "{name} signs an agent in");
+        }
     }
 }

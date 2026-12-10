@@ -19,7 +19,7 @@ use std::{
 
 const POLL: Duration = Duration::from_millis(10);
 /// What an eval build can do, as its acknowledgements list it.
-pub const FEATURES: [&str; 3] = ["sim-clock", "slow-store", "flags"];
+pub const FEATURES: [&str; 4] = ["sim-clock", "slow-store", "flags", "login-shell"];
 
 /// One complete line of `clock.jsonl`: the totals after warp `seq`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]

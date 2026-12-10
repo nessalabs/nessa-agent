@@ -350,10 +350,7 @@ fn spec_hostrt_025_capture_values_not_logged() {
     tracing::subscriber::with_default(subscriber, || {
         capture(BEDROCK_PROFILE, "logged-answer").expect("the shell answers");
         let failing = format!("{BEDROCK_PROFILE}\nexit 7");
-        assert_eq!(
-            capture(&failing, "logged-failure"),
-            Err(ShellError::Failed)
-        );
+        assert_eq!(capture(&failing, "logged-failure"), Err(ShellError::Failed));
     });
     let written = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     assert!(

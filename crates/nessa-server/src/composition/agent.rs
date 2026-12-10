@@ -40,7 +40,7 @@ use super::managed_adapter::ManagedAdapter;
 #[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
-use crate::agents::application::{Capture, CaptureState, HostEnvironment, UncapturedEnvironment};
+use crate::agents::application::{Capture, CaptureState};
 #[cfg(unix)]
 use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
 #[cfg(unix)]
@@ -714,7 +714,7 @@ pub(super) fn providers(
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     team_homes: Option<PathBuf>,
     gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
-    host_environment: Arc<dyn HostEnvironment>,
+    capture: Capture,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -757,7 +757,7 @@ pub(super) fn providers(
         team_homes,
         gate,
         started_sources: started_sources.clone(),
-        host_environment,
+        capture,
     };
     for (agent, runtime) in config.agents() {
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
@@ -779,11 +779,7 @@ pub(super) fn providers(
             runtime,
             ApprovalMode::Ask,
             &dependencies,
-            build::environment(
-                agent,
-                &dependencies.host_environment.current(),
-                credential_environment(agent),
-            ),
+            build::environment(agent, &dependencies.capture, credential_environment(agent)),
             None,
         ) {
             Ok(provider) => provider,
@@ -875,7 +871,7 @@ pub(super) fn provider_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::signed_in(agent, &dependencies.host_environment.current(), sign_in),
+        build::signed_in(agent, &dependencies.capture, sign_in),
         Some(policy),
     )?;
     Ok(ConversationAgent {
@@ -923,11 +919,7 @@ pub(super) fn provider_for_fixed(
         &runtime,
         mode,
         dependencies,
-        build::environment(
-            agent,
-            &dependencies.host_environment.current(),
-            credential_environment(agent),
-        ),
+        build::environment(agent, &dependencies.capture, credential_environment(agent)),
         None,
     )?;
     Ok(ConversationAgent {
@@ -959,11 +951,8 @@ pub(super) fn provider_for_managed_adapter(
         model: model.into(),
         ..launch.runtime
     };
-    let mut environment = build::environment(
-        agent,
-        &dependencies.host_environment.current(),
-        credential_environment(agent),
-    );
+    let mut environment =
+        build::environment(agent, &dependencies.capture, credential_environment(agent));
     environment.process.extend(launch.environment);
     build::provider(
         agent,
@@ -999,11 +988,7 @@ pub(super) fn provider_for_mocked_adapter(
         &runtime,
         mode,
         dependencies,
-        build::environment(
-            agent,
-            &dependencies.host_environment.current(),
-            credential_environment(agent),
-        ),
+        build::environment(agent, &dependencies.capture, credential_environment(agent)),
         None,
     )
 }
@@ -1026,7 +1011,7 @@ pub(super) fn session_eraser_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::signed_in(agent, &dependencies.host_environment.current(), sign_in),
+        build::signed_in(agent, &dependencies.capture, sign_in),
         Some(policy),
     )
     .map(|built| built.session_eraser)
@@ -1098,7 +1083,7 @@ pub(super) struct ProviderDependencies {
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
     /// The program each agent starts from this run, read once at start.
     pub(super) started_sources: Arc<StartedSources>,
-    pub(super) host_environment: Arc<dyn HostEnvironment>,
+    pub(super) capture: Capture,
 }
 
 /// The source each agent's providers are built from this run: the stored
@@ -1117,15 +1102,13 @@ impl From<HashMap<AgentId, StartedSource>> for StartedSources {
 #[cfg(unix)]
 impl StartedSources {
     pub(super) fn at_start(selection: &LaunchSourceSelection) -> Self {
-        let uncaptured = UncapturedEnvironment::default().current();
         Self(
             AgentId::ALL
                 .iter()
                 .map(|agent| {
                     let choice = selection.get(*agent);
                     let found = choice == LaunchSourceChoice::Mock
-                        && build::mock_command(*agent, &process_environment(*agent, &uncaptured))
-                            .is_some();
+                        && build::mock_command(*agent, std::env::var_os("PATH")).is_some();
                     (*agent, StartedSource::at_start(choice, found))
                 })
                 .collect(),
@@ -1509,7 +1492,7 @@ pub(super) mod build {
         let name = descriptor
             .mock_command
             .ok_or_else(|| RunError::Agent(format!("{} has no mock", agent.name())))?;
-        let found = mock_command(agent, &environment.process).ok_or_else(|| {
+        let found = mock_command(agent, std::env::var_os("PATH")).ok_or_else(|| {
             RunError::Agent(format!(
                 "{name} is not on {}'s search path; its launch source is the mock",
                 agent.name()
@@ -1533,15 +1516,13 @@ pub(super) mod build {
         Ok((runtime, environment))
     }
 
-    /// Where `agent`'s mock is on the search path in `process`, if anywhere.
     pub(in crate::composition) fn mock_command(
         agent: AgentId,
-        process: &BTreeMap<OsString, OsString>,
+        gateway_path: Option<OsString>,
     ) -> Option<PathBuf> {
         let name = agent.descriptor().mock_command?;
-        process
-            .get(std::ffi::OsStr::new("PATH"))
-            .into_iter()
+        gateway_path
+            .iter()
             .flat_map(std::env::split_paths)
             .map(|directory| directory.join(name))
             .find(|candidate| candidate.is_file())

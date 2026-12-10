@@ -12,7 +12,7 @@
   },
   "ack": {
     "pid": 4242,
-    "features": ["sim-clock", "slow-store", "flags"],
+    "features": ["sim-clock", "slow-store", "flags", "login-shell"],
     "clock": 2,
     "faults": 1,
     "refused": []

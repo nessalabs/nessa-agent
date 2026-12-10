@@ -342,6 +342,9 @@ fn resolver_keyed(
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         launches: Arc::new(crate::agents::application::NoAccountLaunches),
         host_environment: Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+        startup_capture: crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
         native_hooks: crate::agents::infrastructure::NativeHooksPreferences::open(
             root.join("providers"),
             Arc::new(SystemClock),

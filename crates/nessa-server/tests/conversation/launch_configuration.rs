@@ -675,7 +675,9 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         team_homes: None,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         started_sources: Arc::default(),
-        host_environment: Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+        capture: crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
     }
 }
 

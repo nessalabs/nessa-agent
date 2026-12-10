@@ -1877,7 +1877,7 @@ async fn conversations(
             .as_ref()
             .map(|local_team| local_team.team_homes()),
         gate.clone(),
-        host_environment.clone(),
+        startup_capture.clone(),
     )?;
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
@@ -2024,6 +2024,7 @@ async fn conversations(
         gate,
         launches,
         host_environment: host_environment.clone(),
+        startup_capture: startup_capture.clone(),
     }));
     let selected = resolver.default_agent()?;
     let agents_catalog = agent_catalog(

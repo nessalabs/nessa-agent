@@ -130,14 +130,6 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
                 name: named("AWS_BEARER_TOKEN_BEDROCK"),
                 role: ShellVariableRole::Credential,
             },
-            ShellVariable {
-                name: named("ANTHROPIC_API_KEY"),
-                role: ShellVariableRole::Credential,
-            },
-            ShellVariable {
-                name: named("ANTHROPIC_AUTH_TOKEN"),
-                role: ShellVariableRole::Credential,
-            },
         ],
     },
     mark: named("claude"),

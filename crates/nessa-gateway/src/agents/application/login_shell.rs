@@ -13,11 +13,22 @@ impl CaptureRequest {
     pub fn for_agents(agents: impl IntoIterator<Item = AgentId>) -> Self {
         let mut roles = BTreeMap::new();
         for agent in agents {
-            for variable in agent.descriptor().launch.shell_environment {
+            let descriptor = agent.descriptor();
+            let declared = descriptor
+                .launch
+                .shell_environment
+                .iter()
+                .map(|variable| (variable.name, variable.role));
+            let signs_in = descriptor
+                .launch
+                .login_variables
+                .iter()
+                .map(|name| (*name, ShellVariableRole::Credential));
+            for (name, declared_role) in declared.chain(signs_in) {
                 roles
-                    .entry(variable.name.to_owned())
-                    .and_modify(|role: &mut ShellVariableRole| *role = (*role).max(variable.role))
-                    .or_insert(variable.role);
+                    .entry(name.to_owned())
+                    .and_modify(|role: &mut ShellVariableRole| *role = (*role).max(declared_role))
+                    .or_insert(declared_role);
             }
         }
         Self { roles }
