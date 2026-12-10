@@ -59,7 +59,12 @@ import type { AgentsGroup } from "../../model/overview/agents-glance"
 import * as panes from "../../application/usecases/panes"
 import * as chatPanel from "../../application/usecases/chat-panel"
 import * as chatDetails from "../../application/usecases/chat-details"
-import type { ChangesMode, ChatViewRequest, FileTabs } from "../../model/chat-details"
+import type {
+  ArtifactChoices,
+  ChangesMode,
+  ChatViewRequest,
+  FileTabs,
+} from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
 import * as access from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
@@ -125,6 +130,8 @@ const workspaceSlice = createSlice({
       return outputPins === state.outputPins ? state : { ...state, outputPins }
     },
     outputsRefreshed: (state, _action: Payload<{ sessionId: string }>) => state,
+    artifactChoicesSet: (state, { payload }: Payload<Partial<ArtifactChoices>>) =>
+      chatDetails.setArtifactChoices(state, payload),
     viewFileTabsSet: (state, { payload }: Payload<FileTabs>) =>
       chatDetails.setViewFileTabs(state, payload),
     changesModeSet: (state, { payload }: Payload<{ mode: ChangesMode }>) =>

@@ -20,6 +20,7 @@ import {
 } from "../application/agent-budgets.js"
 import { bounds, passiveReadTiming, ProductMethod } from "../generated/product.js"
 import type {
+  ConversationArtifactReference,
   ConversationCreateResult,
   ConversationListResult,
   ConversationMessageDelivery,
@@ -664,6 +665,7 @@ export type SubmissionInput = {
    * the turn's origin record as this client's claim; nothing else changes.
    */
   readonly spoken?: boolean
+  readonly artifact?: ConversationArtifactReference
 }
 declare const preparedSubmission: unique symbol
 /** Process-local immutable message and its captured control target. */
@@ -760,6 +762,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     files: Object.freeze(files),
     uploads: Object.freeze(uploads),
     ...(input.spoken === true ? { spoken: true } : {}),
+    ...(input.artifact ? { artifact: Object.freeze({ ...input.artifact }) } : {}),
     target: issueExecutionTarget(conversationId, executionId),
   }) as PreparedSubmission
   preparedValues.add(prepared)
@@ -850,6 +853,7 @@ export function createConversationApi(
       | readonly QuestionChoice[]
       | readonly ConversationQuestionChoice[]
       | ConversationToolPolicy
+      | ConversationArtifactReference
       | number
       | boolean
       | null
@@ -1126,6 +1130,7 @@ export function createConversationApi(
         mode,
         uploads,
         spoken,
+        artifact,
         target,
       } = preparedSubmissionFields(prepared)
       return mutate(
@@ -1141,6 +1146,7 @@ export function createConversationApi(
           files,
           ...(uploads.length ? { uploads } : {}),
           ...(spoken ? { spoken: true } : {}),
+          ...(artifact ? { artifact } : {}),
         },
         (value) =>
           Object.freeze({

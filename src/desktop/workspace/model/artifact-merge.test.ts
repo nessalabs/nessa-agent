@@ -11,7 +11,14 @@ const doc = (...blocks: string[]) => blocks.join("\n\n") + "\n"
 
 describe("artifact blocks", () => {
   it("joins back to the same bytes", () => {
-    for (const text of ["", "a", "a\n\nb", "a\n\n\n\nb\n", "\n\na\n", "# T\n\n- x\n- y\n\ntail"])
+    for (const text of [
+      "",
+      "a",
+      "a\n\nb",
+      "a\n\n\n\nb\n",
+      "\n\na\n",
+      "# T\n\n- x\n- y\n\ntail",
+    ])
       expect(artifactBlocks(text).join("")).toBe(text)
   })
 })
@@ -31,6 +38,32 @@ describe("three-way merge by block", () => {
     const mine = doc("# Plan", "two", "three")
     const theirs = doc("# Plan", "one", "two")
     expect(mergedText(mergeArtifact(base, mine, theirs, []))).toBe(doc("# Plan", "two"))
+  })
+
+  it("keeps a Keep mine while the agent leaves that block alone, even after the person edits it again", () => {
+    const first = mergeArtifact(doc("x", "y"), doc("y"), doc("o1", "y"), [])
+    const settled = settleConflict(
+      first,
+      first.chunks.findIndex((chunk) => chunk.kind === "conflict"),
+      "mine",
+    )
+    expect(settled.kept).toHaveLength(1)
+    const typedAgain = doc("t2", "y")
+    const later = mergeArtifact(doc("o1", "y"), typedAgain, doc("o1", "o2"), settled.kept)
+    expect(mergeConflicts(later)).toBe(0)
+    expect(mergedText(later)).toBe(doc("t2", "o2"))
+    expect(later.kept).toEqual(settled.kept)
+    const deleted = mergeArtifact(doc("o1", "y"), doc("y"), doc("o1", "o2"), settled.kept)
+    expect(mergedText(deleted)).toBe(doc("o2"))
+    expect(deleted.kept).toEqual(settled.kept)
+    const changedAgain = mergeArtifact(
+      doc("o1", "y"),
+      doc("y"),
+      doc("o3", "y"),
+      settled.kept,
+    )
+    expect(mergeConflicts(changedAgain)).toBe(1)
+    expect(changedAgain.kept).toEqual([])
   })
 
   it("shows a block both sides changed differently as a conflict holding the person's text", () => {
@@ -92,7 +125,12 @@ describe("three-way merge by block", () => {
         })
       const mineBlocks = edit(baseBlocks, "m")
       const theirsBlocks = edit(baseBlocks, "t")
-      const merge = mergeArtifact(doc(...baseBlocks), doc(...mineBlocks), doc(...theirsBlocks), [])
+      const merge = mergeArtifact(
+        doc(...baseBlocks),
+        doc(...mineBlocks),
+        doc(...theirsBlocks),
+        [],
+      )
       const text = mergedText(merge)
       for (const block of mineBlocks)
         if (!baseBlocks.includes(block)) expect(text).toContain(block)

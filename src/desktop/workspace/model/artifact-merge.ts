@@ -42,15 +42,14 @@ function matches(
   const to = toBlocks.map(contentOf)
   const rows = from.length
   const columns = to.length
-  const lengths: number[][] = Array.from({ length: rows + 1 }, () =>
-    new Array<number>(columns + 1).fill(0),
-  )
+  const lengths = new Int32Array((rows + 1) * (columns + 1))
+  const length = (i: number, j: number) => lengths[i * (columns + 1) + j] ?? 0
   for (let i = rows - 1; i >= 0; i -= 1)
     for (let j = columns - 1; j >= 0; j -= 1)
-      lengths[i]![j] =
+      lengths[i * (columns + 1) + j] =
         from[i] === to[j]
-          ? lengths[i + 1]![j + 1]! + 1
-          : Math.max(lengths[i + 1]![j]!, lengths[i]![j + 1]!)
+          ? length(i + 1, j + 1) + 1
+          : Math.max(length(i + 1, j), length(i, j + 1))
   const found: (number | undefined)[] = new Array<number | undefined>(rows).fill(
     undefined,
   )
@@ -61,7 +60,7 @@ function matches(
       found[i] = j
       i += 1
       j += 1
-    } else if (lengths[i + 1]![j]! >= lengths[i]![j + 1]!) i += 1
+    } else if (length(i + 1, j) >= length(i, j + 1)) i += 1
     else j += 1
   }
   return found
@@ -107,8 +106,8 @@ function regions(base: ArtifactBlocks, mine: ArtifactBlocks, theirs: ArtifactBlo
       (toMine[next] === undefined || toTheirs[next] === undefined)
     )
       next += 1
-    const mineEnd = next < base.length ? toMine[next]! : mine.length
-    const theirsEnd = next < base.length ? toTheirs[next]! : theirs.length
+    const mineEnd = (next < base.length ? toMine[next] : undefined) ?? mine.length
+    const theirsEnd = (next < base.length ? toTheirs[next] : undefined) ?? theirs.length
     found.push({
       base: base.slice(o, next),
       mine: mine.slice(a, mineEnd),
@@ -140,7 +139,9 @@ function hunks(base: ArtifactBlocks, side: ArtifactBlocks): readonly Hunk[] {
   for (const [from, to] of pairs) {
     const blocks = side.slice(t, to)
     if (from - o === blocks.length)
-      blocks.forEach((block, at) => list.push({ start: o + at, end: o + at + 1, blocks: [block] }))
+      blocks.forEach((block, at) =>
+        list.push({ start: o + at, end: o + at + 1, blocks: [block] }),
+      )
     else if (from > o || to > t) list.push({ start: o, end: from, blocks })
     o = from + 1
     t = to + 1
@@ -169,7 +170,29 @@ function applied(base: ArtifactBlocks, from: number, to: number, list: readonly 
   return out
 }
 
-function sideBySide(region: Region): ArtifactMergeChunk[] {
+function keptOver(
+  base: ArtifactBlocks,
+  pieces: readonly {
+    readonly start: number
+    readonly end: number
+    readonly blocks: ArtifactBlocks
+  }[],
+  kept: readonly KeptBlocks[],
+): readonly KeptBlocks[] {
+  return kept.filter((entry) =>
+    pieces.some(
+      (piece) =>
+        keyOf(base.slice(piece.start, piece.end)) === entry.theirs &&
+        (entry.theirs !== "" || keyOf(piece.blocks) === entry.mine),
+    ),
+  )
+}
+
+function sideBySide(
+  region: Region,
+  kept: readonly KeptBlocks[],
+  stillKept: KeptBlocks[],
+): ArtifactMergeChunk[] {
   const mine = hunks(region.base, region.mine)
   const theirs = hunks(region.base, region.theirs).filter(
     (b) => !mine.some((a) => sameHunk(a, b)),
@@ -196,8 +219,19 @@ function sideBySide(region: Region): ArtifactMergeChunk[] {
     const sides = new Set(group.members.map((member) => member.side))
     const hunksOf = (side: "mine" | "theirs") =>
       group.members.filter((member) => member.side === side).map((member) => member.hunk)
-    if (sides.size === 1) push(applied(region.base, group.start, group.end, hunksOf(sides.has("mine") ? "mine" : "theirs")))
-    else
+    if (sides.size === 1) {
+      const side = sides.has("mine") ? "mine" : "theirs"
+      const blocks = applied(region.base, group.start, group.end, hunksOf(side))
+      push(blocks)
+      if (side === "mine")
+        stillKept.push(
+          ...keptOver(
+            region.base,
+            [...hunksOf("mine"), { start: group.start, end: group.end, blocks }],
+            kept,
+          ),
+        )
+    } else
       chunks.push({
         kind: "conflict",
         base: region.base.slice(group.start, group.end),
@@ -228,28 +262,39 @@ export function mergeArtifact(
       chunks[chunks.length - 1] = { kind: "same", blocks: [...last.blocks, ...blocks] }
     else chunks.push({ kind: "same", blocks })
   }
-  for (const region of regions(artifactBlocks(base), artifactBlocks(mine), artifactBlocks(theirs))) {
+  for (const region of regions(
+    artifactBlocks(base),
+    artifactBlocks(mine),
+    artifactBlocks(theirs),
+  )) {
     const o = keyOf(region.base)
     const a = keyOf(region.mine)
     const b = keyOf(region.theirs)
     if (region.stable || a === o) same(region.theirs)
     else if (b === o) {
       same(region.mine)
-      const keeping = kept.find((entry) => entry.mine === a)
-      if (keeping) stillKept.push(keeping)
+      stillKept.push(
+        ...keptOver(
+          region.base,
+          [
+            ...hunks(region.base, region.mine),
+            { start: 0, end: region.base.length, blocks: region.mine },
+          ],
+          kept,
+        ),
+      )
     } else if (a === b) same(region.mine)
     else
-      for (const chunk of sideBySide(region)) {
+      for (const chunk of sideBySide(region, kept, stillKept)) {
         if (chunk.kind === "same") same(chunk.blocks)
         else chunks.push(chunk)
       }
   }
-  return { chunks, kept: stillKept }
+  return { chunks, kept: [...new Set(stillKept)] }
 }
 
 export function mergeConflicts(merge: ArtifactMerge): number {
-  return merge.chunks.filter((chunk) => chunk.kind === "conflict" && !chunk.choice)
-    .length
+  return merge.chunks.filter((chunk) => chunk.kind === "conflict" && !chunk.choice).length
 }
 
 export function settleConflict(

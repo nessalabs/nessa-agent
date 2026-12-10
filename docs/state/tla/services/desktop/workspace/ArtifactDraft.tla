@@ -13,7 +13,11 @@
 \* holds "del" (a deletion is a value, merged like any other). Version 1 is
 \* [b1: "x", b2: "y"]. The person types "t1", "t2" into b1 or deletes it;
 \* the agent publishes versions that change one block ("o1", "o2") or
-\* delete b1. (b2 is the block only the agent changes: what a clean merge
+\* delete b1, but never both delete b1 and change b2 in one artifact: the
+\* desktop finds blocks by their text, so a deleted block beside a changed
+\* one is a single run it cannot split, and any typing in that run is a
+\* conflict for the person (never a silent merge), which per-block content
+\* here cannot express. The merge's property test covers that run. (b2 is the block only the agent changes: what a clean merge
 \* must take from the agent.) A draft is [base, c, kept]: the version it is built on, its
 \* content, and the blocks where the person chose "Keep mine" over the
 \* agent's change. A commit (Done, close, switching file, the timer) sends
@@ -139,6 +143,8 @@ Publish ==
   /\ agent < MaxAgent /\ Newest < VerCap
   /\ \E b \in Blk, v \in {Theirs(agent + 1), Del} :
        /\ C(Newest)[b] # v /\ (b = "b2" => v # Del)
+       /\ v = Del => C(Newest)["b2"] = V1["b2"]
+       /\ b = "b2" => C(Newest)["b1"] # Del
        /\ vers' = Append(vers, [c |-> [C(Newest) EXCEPT ![b] = v], src |-> "agent",
                                 repl |-> FALSE, over |-> {}])
   /\ agent' = agent + 1

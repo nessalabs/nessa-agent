@@ -1906,6 +1906,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             attachments,
             ...(uploads.length ? { uploads } : {}),
             ...(message.spoken ? { spoken: true } : {}),
+            ...(message.artifact ? { artifact: message.artifact } : {}),
             mode,
           })
         } catch (error) {

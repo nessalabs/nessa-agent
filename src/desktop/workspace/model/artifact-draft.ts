@@ -6,7 +6,7 @@ import {
   settleConflict,
   type ArtifactMerge,
   type KeptBlocks,
-} from "./artifact-merge"
+} from "./artifact-merge.ts"
 
 export type DraftPhase = "editing" | "conflict" | "committing" | "failed" | "cap"
 
@@ -79,14 +79,22 @@ export function nextCommit(draft: DraftState, newRequestId: () => string): SentC
     sent.replace === replace
   return same
     ? sent
-    : { requestId: newRequestId(), baseVersion: draft.baseVersion, text: draft.text, replace }
+    : {
+        requestId: newRequestId(),
+        baseVersion: draft.baseVersion,
+        text: draft.text,
+        replace,
+      }
 }
 
 export function commitSent(draft: DraftState, sent: SentCommit): DraftState {
   return { ...draft, phase: "committing", sent, refusal: undefined }
 }
 
-export function answerDraft(draft: DraftState, answer: DraftAnswer): DraftState | undefined {
+export function answerDraft(
+  draft: DraftState,
+  answer: DraftAnswer,
+): DraftState | undefined {
   if (draft.phase !== "committing" || !draft.sent) return draft
   const sent = draft.sent
   switch (answer.kind) {

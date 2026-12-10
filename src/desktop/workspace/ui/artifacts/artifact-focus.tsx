@@ -1,0 +1,133 @@
+import { useCallback, useMemo } from "react"
+import { FolderOpen } from "lucide-react"
+import { FocusView } from "@nessa-ui/react/focus-view"
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+} from "@nessa-ui/react/dropdown-menu"
+import { openView, setArtifactChoices } from "../../adapters/store/commands"
+import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectTranscript } from "../../adapters/store/selectors"
+import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
+import type { ArtifactChoices, ChatView } from "../../model/chat-details"
+import type { ViewFrame } from "../chat-views/view-frame"
+import { useOutputsMenu } from "../chat-views/outputs-menu"
+import { ArtifactDocument } from "./artifact-document"
+import "./artifacts.css"
+
+type ArtifactViewState = Extract<ChatView, { kind: "artifact" }>
+
+export function ArtifactFocus({
+  view,
+  frame,
+}: {
+  view: ArtifactViewState
+  frame: ViewFrame
+}) {
+  const { sessionId, artifactId } = view
+  const dispatch = useWorkspaceDispatch()
+  const published = useWorkspaceSelector(
+    (state) => selectTranscript(state, sessionId)?.published,
+  )
+  const file = useMemo(
+    () => published?.find((part) => part.artifactId === artifactId),
+    [published, artifactId],
+  )
+  const [width, setWidth] = artifactPageWidth.usePreference()
+  const onChoices = useCallback(
+    (choices: Partial<ArtifactChoices>) => dispatch(setArtifactChoices(choices)),
+    [dispatch],
+  )
+  const { menu, dialogs } = useOutputsMenu({ sessionId, file })
+  return (
+    <>
+      <ArtifactDocument
+        sessionId={sessionId}
+        artifactId={artifactId}
+        file={file}
+        choices={view.artifact}
+        onChoices={onChoices}
+      >
+        {({ title, kind, actions, body, leading, note }) => (
+          <FocusView
+            open
+            onOpenChange={(next) => {
+              if (!next) frame.onClose()
+            }}
+            title={title}
+            className="artifact-view"
+            data-artifact-pane={artifactId}
+            data-artifact-mode={view.artifact.mode}
+            data-artifact-width={kind === "document" ? width : undefined}
+            menu={
+              <>
+                {kind === "document" ? (
+                  <>
+                    <DropdownMenuLabel className="artifact-menu-label">
+                      Page width
+                    </DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={width}
+                      onValueChange={(value) =>
+                        setWidth(value === "wide" ? "wide" : "standard")
+                      }
+                    >
+                      <DropdownMenuRadioItem
+                        value="standard"
+                        onSelect={(event) => event.preventDefault()}
+                      >
+                        Standard
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem
+                        value="wide"
+                        onSelect={(event) => event.preventDefault()}
+                      >
+                        Wide
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
+                <DropdownMenuItem
+                  onSelect={() =>
+                    void dispatch(
+                      openView({
+                        kind: "outputs",
+                        sessionId,
+                        ...(file ? { file: file.name } : {}),
+                      }),
+                    )
+                  }
+                >
+                  <FolderOpen />
+                  Show in Outputs
+                </DropdownMenuItem>
+                {menu}
+              </>
+            }
+            sideChat={frame.sideChat}
+            toolbar={
+              <div className="artifact-toolbar">
+                <span className="artifact-toolbar-name">
+                  {leading}
+                  <span className="artifact-toolbar-title" aria-hidden="true">
+                    {title}
+                  </span>
+                </span>
+                <span className="artifact-toolbar-spacer" />
+                {note}
+                {actions}
+              </div>
+            }
+          >
+            {body}
+          </FocusView>
+        )}
+      </ArtifactDocument>
+      {dialogs}
+    </>
+  )
+}

@@ -10,6 +10,7 @@ import { Suspense, type ComponentProps } from "react"
 import type { ChangesView } from "./changes-view"
 import type { ChatDecisions } from "./chat-decisions"
 import type { ChatOutputs } from "./chat-outputs"
+import type { ArtifactFocus } from "../artifacts/artifact-focus"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewFrame } from "./view-frame"
 import "./chat-views.css"
@@ -27,6 +28,14 @@ export const chatOutputsView = lazySurface<ComponentProps<typeof ChatOutputs>>(
 export const changesView = lazySurface<ComponentProps<typeof ChangesView>>(
   "Changes",
   () => import("./changes-view").then((module) => ({ default: module.ChangesView })),
+)
+
+export const artifactView = lazySurface<ComponentProps<typeof ArtifactFocus>>(
+  "Artifact",
+  () =>
+    import("../artifacts/artifact-focus").then((module) => ({
+      default: module.ArtifactFocus,
+    })),
 )
 
 export function ChatViews() {
@@ -64,8 +73,11 @@ export function ChatViews() {
           <chatOutputsView.Surface
             sessionId={view.sessionId}
             tabs={view.tabs}
+            choices={view.artifact}
             frame={frame}
           />
+        ) : view.kind === "artifact" ? (
+          <artifactView.Surface key={view.artifactId} view={view} frame={frame} />
         ) : (
           <changesView.Surface view={view} frame={frame} />
         )}

@@ -699,6 +699,7 @@ export {
 export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
 export type { ArtifactsApi } from "./presentation/artifacts-api.js"
+export type { ConversationArtifactReference } from "./generated/product.js"
 export {
   ChangedStatus,
   ChangesErrorCode,

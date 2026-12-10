@@ -15,6 +15,14 @@ export type {
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
 export { sampleChanges } from "./adapters/in-memory/sample-changes"
 export {
+  sampleArtifactDigest,
+  sampleArtifactSeeds,
+} from "./adapters/in-memory/sample-artifacts"
+export {
+  inMemoryArtifacts,
+  type InMemoryArtifacts,
+} from "./adapters/in-memory/in-memory-artifacts"
+export {
   inMemoryChannels,
   type InMemoryChannels,
 } from "./adapters/in-memory/in-memory-channels"

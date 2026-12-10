@@ -177,6 +177,10 @@ import {
   rememberedFilter,
   rememberedPins,
   outputsGateway,
+  artifactsGateway,
+  asArtifactsClient,
+  createArtifactDrafts,
+  draftStoreHere,
   sharingGateway,
   decisionsGateway,
   changesGateway,
@@ -519,8 +523,22 @@ export function createDesktopDependencies(
         retryMs: defaultGatewayTiming.retryMs,
       })
     : undefined
+  const artifacts = source
+    ? artifactsGateway(async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)))
+    : samples?.artifacts
+  const artifactDrafts = artifacts
+    ? createArtifactDrafts({
+        store: draftStoreHere(),
+        source: artifacts,
+        newRequestId: () => crypto.randomUUID().replaceAll("-", ""),
+        after,
+      })
+    : undefined
   return {
     workspace,
+    ...(artifacts ? { artifacts } : {}),
+    ...(artifactDrafts ? { artifactDrafts } : {}),
+    ...(apps?.sandbox ? { pageSandbox: apps.sandbox } : {}),
     gatewayRegistry,
     agentInstallations: source ? noAgentInstallations : undefined,
     signInToProvider: options.signInToProvider,

@@ -13,11 +13,15 @@ import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 import {
   inMemoryChannels,
   inMemorySharing,
+  inMemoryArtifacts,
   inMemorySource,
   sampleAppSession,
+  sampleArtifactDigest,
+  sampleArtifactSeeds,
   sampleChanges,
   sampleDecisions,
   sampleWidgetSession,
+  type InMemoryArtifacts,
   type InMemorySource,
 } from "./workspace/sample"
 import type { ChangesSource, DecisionSource } from "./workspace"
@@ -42,6 +46,7 @@ export interface SampleParts {
   readonly issues: IssuesSource
   readonly decisions: DecisionSource
   readonly changes: ChangesSource
+  readonly artifacts: InMemoryArtifacts
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -69,5 +74,10 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
     changes: sampleChanges(),
+    artifacts: inMemoryArtifacts({
+      seeds: sampleArtifactSeeds,
+      now,
+      digestOf: sampleArtifactDigest,
+    }),
   }
 }

@@ -105,3 +105,10 @@ export function artifactKindOf(file: {
 export function sameArtifact(a: ArtifactKey, b: ArtifactKey): boolean {
   return a.sessionId === b.sessionId && a.artifactId === b.artifactId
 }
+
+export interface ArtifactAsk {
+  readonly artifactId: string
+  readonly version: number
+  readonly quote?: string
+  readonly commentId?: string
+}

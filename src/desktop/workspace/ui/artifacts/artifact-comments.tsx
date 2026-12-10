@@ -1,191 +1,133 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type RefObject,
-} from "react"
-import { useClock } from "../../../../clock"
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { ResizeEdge } from "../../../ui/resize-edge"
-
-const railDefault = 320
-const railMin = 280
-let railWidth = railDefault
-
-export interface ArtifactComment {
-  readonly id: string
-  readonly author: string
-  readonly agent?: boolean
-  readonly at: string
-  readonly quote?: string
-  readonly text: string
-  readonly replies: readonly Omit<ArtifactComment, "replies" | "quote">[]
-}
-
-const threads = new Map<string, ArtifactComment[]>([
-  [
-    "nessa-secrets-without-a-passphrase.md",
-    [
-      {
-        id: "c1",
-        author: "Saurav",
-        at: "11:32 AM",
-        quote: "Headless hosts.",
-        text: "Could the broker read a TPM-sealed key here instead of the file?",
-        replies: [
-          {
-            id: "c1r1",
-            author: "",
-            agent: true,
-            at: "11:34 AM",
-            text: "Yes, where the host has a TPM. Without one it stays a file key, and the plan says so under Open questions.",
-          },
-        ],
-      },
-    ],
-  ],
-])
-const listeners = new Set<() => void>()
-let revision = 0
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-export function useArtifactComments(name: string): readonly ArtifactComment[] {
-  useSyncExternalStore(subscribe, () => revision)
-  return threads.get(name) ?? []
-}
-
-function addComment(
-  name: string,
-  comment: Omit<ArtifactComment, "id" | "at" | "replies">,
-  now: number,
-  replyTo?: string,
-) {
-  const list = [...(threads.get(name) ?? [])]
-  const at = new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-  const id = `c${now}-${list.length}`
-  if (replyTo) {
-    const index = list.findIndex((thread) => thread.id === replyTo)
-    const thread = list[index]
-    if (thread)
-      list[index] = {
-        ...thread,
-        replies: [
-          ...thread.replies,
-          { id, at, author: comment.author, text: comment.text },
-        ],
-      }
-  } else list.push({ ...comment, id, at, replies: [] })
-  threads.set(name, list)
-  revision += 1
-  for (const listener of listeners) listener()
-}
+import {
+  artifactCommentsWidth,
+  artifactCommentsWidths,
+} from "../../adapters/storage/artifact-preferences"
+import type {
+  ArtifactAnchor,
+  ArtifactAuthor,
+  ArtifactComment,
+  ArtifactRefusal,
+} from "../../model/artifacts"
 
 export interface CommentDraft {
   readonly quote?: string
+  readonly anchor?: ArtifactAnchor
   readonly ask?: boolean
   readonly thread?: string
 }
 
+export interface CommentPost {
+  readonly text: string
+  readonly anchor?: ArtifactAnchor
+  readonly quote?: string
+  readonly ask: boolean
+  readonly replyTo?: string
+}
+
 export function CommentsRail({
-  name,
+  comments,
   agent,
   draft,
   active,
   onHover,
   onQuote,
   onClose,
-  quotable = true,
+  onPost,
+  onResolve,
+  quotable,
+  offered,
 }: {
-  quotable?: boolean
-  name: string
+  comments: readonly ArtifactComment[]
   agent: string
   draft: CommentDraft | undefined
   active: string | undefined
   onHover: (thread?: string) => void
   onQuote: (quote?: string) => void
   onClose: () => void
+  onPost: (post: CommentPost) => Promise<ArtifactRefusal | undefined>
+  onResolve: (commentId: string, resolved: boolean) => void
+  quotable: boolean
+  offered: boolean
 }) {
-  const comments = useArtifactComments(name)
-  const now = useClock()
   const [text, setText] = useState("")
-  const [quote, setQuote] = useState(draft?.quote)
+  const [context, setContext] = useState<CommentDraft | undefined>(draft)
   const [ask, setAsk] = useState(draft?.ask ?? false)
   const [replyTo, setReplyTo] = useState<ArtifactComment>()
+  const [refused, setRefused] = useState<ArtifactRefusal>()
+  const [sending, setSending] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
-  const [width, setWidth] = useState(railWidth)
+  const [width, setWidth] = artifactCommentsWidth.usePreference()
   const drag = useRef({ from: width, max: 640 })
-  const resize = (next: number) => {
-    railWidth = next
-    setWidth(next)
-  }
-  const focused = active
+  const quote = context?.quote
   useEffect(() => {
     onQuote(quote)
   }, [quote, onQuote])
   useEffect(() => () => onQuote(undefined), [onQuote])
   useEffect(() => {
-    if (!focused) return
+    if (!active) return
     list.current
-      ?.querySelector(`[data-thread="${CSS.escape(focused)}"]`)
+      ?.querySelector(`[data-thread="${CSS.escape(active)}"]`)
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-  }, [focused])
+  }, [active])
   useEffect(() => {
     if (!draft || draft.thread) return
-    setQuote(draft.quote)
+    setContext(draft)
     setAsk(draft.ask ?? false)
     setReplyTo(undefined)
     field.current?.focus()
   }, [draft])
-  const send = () => {
+  const shown = comments.filter((thread) => !thread.resolved)
+  const send = async () => {
     const body = text.trim()
-    if (!body) return
-    addComment(
-      name,
-      { author: "Saurav", text: body, ...(quote ? { quote } : {}) },
-      now(),
-      replyTo?.id,
-    )
-    if (ask && !replyTo)
-      setTimeout(() => {
-        const last = (threads.get(name) ?? []).at(-1)
-        if (last)
-          addComment(
-            name,
-            {
-              author: agent,
-              agent: true,
-              text: "On it. I'll change the doc and reply here when it's done.",
-            },
-            now(),
-            last.id,
-          )
-      }, 900)
+    if (!body || sending) return
+    setSending(true)
+    setRefused(undefined)
+    const refusal = await onPost({
+      text: body,
+      ask: ask && !replyTo,
+      ...(replyTo ? { replyTo: replyTo.commentId } : {}),
+      ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
+      ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
+    })
+    setSending(false)
+    if (refusal) {
+      setRefused(refusal)
+      return
+    }
     setText("")
-    setQuote(undefined)
+    setContext(undefined)
     setReplyTo(undefined)
+    setAsk(false)
   }
   return (
     <>
       <ResizeEdge
         label="Resize comments"
         className="artifact-comments-edge"
-        value={{ now: width, min: railMin, max: drag.current.max }}
+        value={{ now: width, min: artifactCommentsWidths.min, max: drag.current.max }}
         onStart={() => {
           const room = rail.current?.parentElement?.getBoundingClientRect().width ?? 1280
-          drag.current = { from: width, max: Math.max(railMin, room / 2) }
+          drag.current = {
+            from: width,
+            max: Math.max(artifactCommentsWidths.min, room / 2),
+          }
         }}
         onMove={(delta) =>
-          resize(Math.min(drag.current.max, Math.max(railMin, drag.current.from - delta)))
+          setWidth(
+            Math.round(
+              Math.min(
+                drag.current.max,
+                Math.max(artifactCommentsWidths.min, drag.current.from - delta),
+              ),
+            ),
+          )
         }
-        onReset={() => resize(railDefault)}
+        onReset={() => setWidth(artifactCommentsWidths.first)}
       />
       <aside
         ref={rail}
@@ -205,138 +147,204 @@ export function CommentsRail({
           </button>
         </header>
         <div className="artifact-comments-list" ref={list}>
-          {comments.length === 0 ? (
+          {!offered ? (
+            <p className="artifact-comments-empty">
+              Comments are not available here yet.
+            </p>
+          ) : shown.length === 0 ? (
             <p className="artifact-comments-empty">
               {quotable
                 ? "Select text to comment on it."
                 : "Ask the agent to change this page."}
             </p>
           ) : (
-            comments.map((thread) => (
+            shown.map((thread) => (
               <article
-                key={thread.id}
+                key={thread.commentId}
                 className="artifact-thread"
-                data-thread={thread.id}
-                onPointerEnter={() => onHover(thread.id)}
+                data-thread={thread.commentId}
+                data-outdated={thread.outdated || undefined}
+                onPointerEnter={() => onHover(thread.commentId)}
                 onPointerLeave={() => onHover(undefined)}
                 data-active={
-                  replyTo?.id === thread.id || focused === thread.id || undefined
+                  replyTo?.commentId === thread.commentId ||
+                  active === thread.commentId ||
+                  undefined
                 }
               >
-                {thread.quote ? (
+                {thread.anchor ? (
                   <blockquote className="artifact-thread-quote">
-                    {thread.quote}
+                    {thread.anchor.quote}
                   </blockquote>
                 ) : null}
-                <CommentBody comment={thread} agent={agent} />
+                <CommentBody
+                  author={thread.author}
+                  at={thread.createdAt}
+                  text={thread.text}
+                  agent={agent}
+                />
                 {thread.replies.map((reply) => (
-                  <CommentBody key={reply.id} comment={reply} agent={agent} />
+                  <CommentBody
+                    key={reply.replyId}
+                    author={reply.author}
+                    at={reply.createdAt}
+                    text={reply.text}
+                    agent={agent}
+                  />
                 ))}
-                <button
-                  type="button"
-                  className="artifact-thread-reply"
-                  onClick={() => {
-                    setReplyTo(thread)
-                    setQuote(undefined)
-                    field.current?.focus()
-                  }}
-                >
-                  Reply
-                </button>
+                <div className="artifact-thread-actions">
+                  <button
+                    type="button"
+                    className="artifact-thread-reply"
+                    onClick={() => {
+                      setReplyTo(thread)
+                      setContext(undefined)
+                      field.current?.focus()
+                    }}
+                  >
+                    Reply
+                  </button>
+                  <button
+                    type="button"
+                    className="artifact-thread-reply"
+                    onClick={() => onResolve(thread.commentId, true)}
+                  >
+                    Resolve
+                  </button>
+                </div>
               </article>
             ))
           )}
         </div>
-        <form
-          className="artifact-comment-composer"
-          onSubmit={(event) => {
-            event.preventDefault()
-            send()
-          }}
-        >
-          {quote || replyTo ? (
-            <div className="artifact-composer-context">
-              <span>{replyTo ? `Replying to ${replyTo.author}` : quote}</span>
+        {offered ? (
+          <form
+            className="artifact-comment-composer"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void send()
+            }}
+          >
+            {quote || replyTo ? (
+              <div className="artifact-composer-context">
+                <span>
+                  {replyTo ? `Replying to ${authorName(replyTo.author, agent)}` : quote}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Clear"
+                  onClick={() => {
+                    setContext(undefined)
+                    setReplyTo(undefined)
+                  }}
+                >
+                  <X />
+                </button>
+              </div>
+            ) : null}
+            {refused ? (
+              <p className="artifact-composer-refused" role="status">
+                {refusalWords(refused)}
+              </p>
+            ) : null}
+            <textarea
+              ref={field}
+              rows={2}
+              aria-label="Comment"
+              placeholder={
+                replyTo
+                  ? "Reply…"
+                  : ask
+                    ? "Ask the agent to change this…"
+                    : "Add a comment…"
+              }
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault()
+                  void send()
+                }
+              }}
+            />
+            <div className="artifact-composer-row">
+              {replyTo ? null : (
+                <button
+                  type="button"
+                  className="artifact-ask-chip"
+                  aria-pressed={ask}
+                  onClick={() => setAsk(!ask)}
+                >
+                  <Sparkle />
+                  Ask agent
+                </button>
+              )}
               <button
-                type="button"
-                aria-label="Clear"
-                onClick={() => {
-                  setQuote(undefined)
-                  setReplyTo(undefined)
-                }}
+                type="submit"
+                className="artifact-send"
+                aria-label="Send"
+                disabled={!text.trim() || sending}
               >
-                <X />
+                <ArrowUp />
               </button>
             </div>
-          ) : null}
-          <textarea
-            ref={field}
-            rows={2}
-            aria-label="Comment"
-            placeholder={
-              replyTo
-                ? "Reply…"
-                : ask
-                  ? "Ask the agent to change this…"
-                  : "Add a comment…"
-            }
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault()
-                send()
-              }
-            }}
-          />
-          <div className="artifact-composer-row">
-            {replyTo ? null : (
-              <button
-                type="button"
-                className="artifact-ask-chip"
-                aria-pressed={ask}
-                onClick={() => setAsk(!ask)}
-              >
-                <Sparkle />
-                Ask agent
-              </button>
-            )}
-            <button
-              type="submit"
-              className="artifact-send"
-              aria-label="Send"
-              disabled={!text.trim()}
-            >
-              <ArrowUp />
-            </button>
-          </div>
-        </form>
+          </form>
+        ) : null}
       </aside>
     </>
   )
 }
 
+export function refusalWords(refusal: ArtifactRefusal): string {
+  switch (refusal) {
+    case "rate-limited":
+      return "Too many comments at once. Try again in a minute."
+    case "comment-target-gone":
+    case "not-found":
+      return "This was deleted."
+    case "quota":
+      return "This has as many comments as it can hold."
+    case "version-cap":
+      return "This document has as many versions as it can hold."
+    case "unavailable":
+      return "Not available here yet."
+    default:
+      return "Not sent. Try again."
+  }
+}
+
+function authorName(author: ArtifactAuthor, agent: string): string {
+  if (author.kind === "agent") return agent
+  return author.personName ?? "Someone"
+}
+
 function CommentBody({
-  comment,
+  author,
+  at,
+  text,
   agent,
 }: {
-  comment: Omit<ArtifactComment, "replies" | "quote">
+  author: ArtifactAuthor
+  at: number
+  text: string
   agent: string
 }) {
+  const name = authorName(author, agent)
   return (
     <div className="artifact-comment">
       <div className="artifact-comment-by">
         <span
           className="artifact-avatar"
-          data-agent={comment.agent || undefined}
+          data-agent={author.kind === "agent" || undefined}
           aria-hidden="true"
         >
-          {comment.agent ? <Sparkle /> : comment.author.slice(0, 1)}
+          {author.kind === "agent" ? <Sparkle /> : name.slice(0, 1)}
         </span>
-        <strong>{comment.author || agent}</strong>
-        <time>{comment.at}</time>
+        <strong>{name}</strong>
+        <time>
+          {new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+        </time>
       </div>
-      <p>{comment.text}</p>
+      <p>{text}</p>
     </div>
   )
 }
@@ -424,13 +432,14 @@ const strongHighlight = "artifact-comment-active"
 export function useCommentHighlights(
   surface: RefObject<HTMLElement | null>,
   comments: readonly ArtifactComment[],
+  rangesOf: (comment: ArtifactComment) => readonly Range[],
   marked: { readonly active: string | undefined; readonly pending: string | undefined },
   on: {
     readonly open: (thread: string) => void
     readonly hover: (thread?: string) => void
   },
 ) {
-  const ranges = useRef(new Map<string, Range[]>())
+  const ranges = useRef(new Map<string, readonly Range[]>())
   const handlers = useRef(on)
   handlers.current = on
   const { active, pending } = marked
@@ -439,10 +448,10 @@ export function useCommentHighlights(
     if (!root || typeof CSS === "undefined" || !("highlights" in CSS)) return
     const paint = () => {
       const content = root.querySelector(".nessa-document-content")
-      const found = new Map<string, Range[]>()
-      if (content)
-        for (const thread of comments)
-          if (thread.quote) found.set(thread.id, findText(content, thread.quote))
+      const found = new Map<string, readonly Range[]>()
+      for (const thread of comments)
+        if (thread.anchor && !thread.resolved && !thread.outdated)
+          found.set(thread.commentId, rangesOf(thread))
       ranges.current = found
       const resting = [...found.entries()]
         .filter(([id]) => id !== active)
@@ -462,7 +471,7 @@ export function useCommentHighlights(
       CSS.highlights.delete(restingHighlight)
       CSS.highlights.delete(strongHighlight)
     }
-  }, [surface, comments, active, pending])
+  }, [surface, comments, rangesOf, active, pending])
   useEffect(() => {
     const root = surface.current
     if (!root) return
@@ -508,7 +517,7 @@ export function useCommentHighlights(
   }, [surface])
 }
 
-function findText(root: Element, quote: string): Range[] {
+export function findText(root: Element, quote: string): Range[] {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const nodes: { node: Text; start: number }[] = []
   let text = ""

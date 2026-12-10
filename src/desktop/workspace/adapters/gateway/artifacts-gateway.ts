@@ -27,6 +27,13 @@ export interface ArtifactsClient {
   on(event: "artifact.changed", handler: (change: ArtifactChanged) => void): () => void
 }
 
+export function asArtifactsClient(client: object): ArtifactsClient {
+  const candidate = client as Partial<ArtifactsClient>
+  if (candidate.artifacts === undefined || candidate.attachments === undefined)
+    throw new ArtifactRefused("unavailable")
+  return candidate as ArtifactsClient
+}
+
 const refusals: Readonly<Record<string, ArtifactRefusal>> = {
   artifact_not_found: "not-found",
   stale_version: "stale-version",
@@ -122,7 +129,10 @@ export function artifactsGateway(
     newest: (key) =>
       reading(async () => {
         const { api, conversationId } = await on(key)
-        const answer = await api.artifacts.get({ conversationId, artifactId: key.artifactId })
+        const answer = await api.artifacts.get({
+          conversationId,
+          artifactId: key.artifactId,
+        })
         return { version: artifactVersionOf(answer.artifact), change: answer.change }
       }),
     text: (key, version, signal) =>
@@ -223,7 +233,12 @@ export function artifactsGateway(
             else if (change.kind === "comments")
               listener({ kind: "comments", key, change: change.change })
             else if (change.version !== undefined)
-              listener({ kind: "version", key, version: change.version, change: change.change })
+              listener({
+                kind: "version",
+                key,
+                version: change.version,
+                change: change.change,
+              })
           })
         })
         .catch(() => undefined)

@@ -117,7 +117,11 @@ export function inMemoryArtifacts({
     for (const listener of listeners)
       listener({ ...change, key: { ...key, sessionId: key.sessionId } })
   }
-  const newestOf = (found: Held) => found.versions.at(-1)!
+  const newestOf = (found: Held) => {
+    const newest = found.versions.at(-1)
+    if (!newest) throw new ArtifactRefused("not-found")
+    return newest
+  }
 
   const publish = (key: ArtifactKey, text: string, by: "person" | "agent") => {
     const found = find(key)
