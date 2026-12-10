@@ -7,6 +7,8 @@ import {
   type ArtifactCommentsResult,
   type ArtifactGetParams,
   type ArtifactGetResult,
+  type ArtifactRepliesParams,
+  type ArtifactRepliesResult,
   type ArtifactReplyParams,
   type ArtifactResolveParams,
   type ArtifactReviseParams,
@@ -21,6 +23,7 @@ export type ArtifactsApi = {
   versions(params: ArtifactVersionsParams): Promise<ArtifactVersionsResult>
   revise(params: ArtifactReviseParams): Promise<ArtifactWriteResult>
   comments(params: ArtifactCommentsParams): Promise<ArtifactCommentsResult>
+  replies(params: ArtifactRepliesParams): Promise<ArtifactRepliesResult>
   comment(params: ArtifactCommentParams): Promise<ArtifactCommentResult>
   reply(params: ArtifactReplyParams): Promise<ArtifactCommentResult>
   resolve(params: ArtifactResolveParams): Promise<ArtifactCommentResult>
@@ -46,6 +49,11 @@ export function createArtifactsApi(port: RpcRequester): ArtifactsApi {
         ProductMethod.ArtifactComments,
         params,
       )) as ArtifactCommentsResult,
+    replies: async (params) =>
+      (await session.request(
+        ProductMethod.ArtifactReplies,
+        params,
+      )) as ArtifactRepliesResult,
     comment: async (params) =>
       (await session.request(
         ProductMethod.ArtifactComment,

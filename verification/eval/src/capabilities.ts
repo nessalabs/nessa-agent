@@ -742,7 +742,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "artifact.comments": {
     phase: "artifacts-B",
     means: "comment threads on artifacts, their store and its tombstones",
-    absence: notShipped,
+    absence: localWorld,
   },
   "artifact.agent": {
     phase: "artifacts-C",
