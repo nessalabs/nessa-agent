@@ -96,7 +96,6 @@ const bodies = new Map([
   [prototype.digest, prototypeHtml],
 ])
 
-/** The sample's held bytes for its artifacts, by digest; nothing else is held. */
 export function sampleArtifactBytes(digest: string): string | undefined {
   const body = bodies.get(digest)
   return body
