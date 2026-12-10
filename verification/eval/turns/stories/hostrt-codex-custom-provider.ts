@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { seedConversation } from "../turns.ts"
 
-const KEY_NAME = "NESSA_EVAL_CORP_KEY"
+const KEY_NAME = "EVAL_CORP_KEY"
 const KEY_VALUE = "nessa-eval-corp-key-value"
 const PROVIDER = "nessa-eval-corp"
 

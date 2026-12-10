@@ -100,10 +100,35 @@ pub(in crate::agents) fn config_directory_in(
     variable: &str,
     default: &str,
 ) -> Option<PathBuf> {
-    lookup(variable).map(PathBuf::from).or_else(|| {
-        lookup(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+    let set = |name: &str| lookup(name).filter(|value| !value.is_empty());
+    set(variable).map(PathBuf::from).or_else(|| {
+        set(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(|home| PathBuf::from(home).join(default))
     })
+}
+
+pub(in crate::agents) fn read_capped(
+    path: &Path,
+    cap: u64,
+) -> Result<Option<String>, ProbeFailure> {
+    use std::io::Read;
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ProbeFailure::Unanswered),
+    };
+    let metadata = file.metadata().map_err(|_| ProbeFailure::Unanswered)?;
+    if !metadata.is_file() {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    file.take(cap + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| ProbeFailure::Unanswered)?;
+    if text.len() as u64 > cap {
+        return Err(ProbeFailure::Unanswered);
+    }
+    Ok(Some(text))
 }
 
 /// How often the waiting thread looks to see whether a tool has finished.

@@ -25,7 +25,9 @@
 //! sign-in is the same for every agent and lives in `credentials.rs`. What is
 //! true of Codex specifically is here.
 //!
-//! Nothing here reads a secret. Every question is whether a credential exists.
+//! Nothing here reads a secret: every question is whether a credential exists.
+//! The one value passed on is a custom provider's key, which `provider.rs`
+//! hands to the launch from the gateway's environment without reading it.
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -46,7 +48,8 @@ const CREDENTIALS_FILE: &str = "auth.json";
 /// `~/.codex`, its default. A host with neither leaves nowhere to look, which
 /// the caller reports as a question it could not ask.
 pub(in crate::agents) fn credentials_path() -> Option<PathBuf> {
-    credentials::config_directory("CODEX_HOME", ".codex").map(|home| home.join(CREDENTIALS_FILE))
+    credentials::config_directory("CODEX_HOME", provider::CONFIG_FOLDER)
+        .map(|home| home.join(CREDENTIALS_FILE))
 }
 
 /// What the adapter's own command-line passthrough is asked.
@@ -112,9 +115,18 @@ pub(in crate::agents) fn sign_in_status(
 /// when there is not.
 pub(crate) fn sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
     let files = files.ok_or(ProbeFailure::NothingToAsk)?;
-    if let Some(custom) = provider::selected(&files.environment)? {
-        return Ok(custom.usable(&files.environment));
+    let asked = ask_codex(files);
+    if asked == Ok(true) {
+        return asked;
     }
+    match provider::selected(&files.environment) {
+        Ok(Some(custom)) if custom.usable(&files.environment) => Ok(true),
+        Ok(_) => asked,
+        Err(failure) => asked.and(Err(failure)),
+    }
+}
+
+fn ask_codex(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
     let [entry] = files.paths.as_slice() else {
         return Err(ProbeFailure::NothingToAsk);
     };

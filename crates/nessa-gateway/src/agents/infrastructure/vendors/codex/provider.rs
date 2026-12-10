@@ -1,17 +1,19 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::io::{ErrorKind, Read};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use nessa_protocol::agents::AgentId;
 use toml_edit::{DocumentMut, Item};
 
 use crate::agents::application::ProbeFailure;
+use crate::agents::infrastructure::credentials;
 
+pub(super) const CONFIG_FOLDER: &str = ".codex";
 const CONFIG_FILE: &str = "config.toml";
-const CONFIG_FOLDER: &str = ".codex";
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 const OPENAI: &str = "openai";
+const PROCESS_VARIABLES: [&str; 5] = ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR"];
+const NESSA_PREFIX: &str = "NESSA_";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CustomProvider {
@@ -21,17 +23,21 @@ pub(crate) struct CustomProvider {
 
 impl CustomProvider {
     pub(crate) fn usable(&self, environment: &BTreeMap<OsString, OsString>) -> bool {
-        self.env_key.as_deref().is_none_or(|key| {
-            environment
-                .get(OsStr::new(key))
-                .is_some_and(|value| !value.is_empty())
-        })
+        match self.env_key.as_deref() {
+            None => true,
+            Some(key) => {
+                (!reserved(key) || is_own_credential(key))
+                    && environment
+                        .get(OsStr::new(key))
+                        .is_some_and(|value| !value.is_empty())
+            }
+        }
     }
 }
 
 pub(crate) fn account_folder(process: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     let variable = AgentId::CODEX.descriptor().launch.account_home?;
-    crate::agents::infrastructure::credentials::config_directory_in(
+    credentials::config_directory_in(
         |name| process.get(OsStr::new(name)).cloned(),
         variable,
         CONFIG_FOLDER,
@@ -44,7 +50,10 @@ pub(crate) fn selected(
     let Some(folder) = account_folder(process) else {
         return Ok(None);
     };
-    Ok(read(&folder.join(CONFIG_FILE))?.and_then(|text| from_config(&text)))
+    Ok(
+        credentials::read_capped(&folder.join(CONFIG_FILE), MAX_CONFIG_BYTES)?
+            .and_then(|text| from_config(&text)),
+    )
 }
 
 pub(crate) fn credentials(
@@ -55,54 +64,52 @@ pub(crate) fn credentials(
         .ok()
         .flatten()
         .and_then(|provider| provider.env_key)
-        .filter(|key| !is_launch_variable(key))
+        .filter(|key| !reserved(key) && !process.contains_key(OsStr::new(key)))
         .and_then(|key| lookup(&key).map(|value| (OsString::from(key), value)))
         .into_iter()
         .collect()
 }
 
-fn is_launch_variable(key: &str) -> bool {
-    let launch = &AgentId::CODEX.descriptor().launch;
-    key == "PATH"
-        || key == "HOME"
-        || launch.account_home == Some(key)
-        || launch.inherited_environment.contains(&key)
-        || launch
-            .bundled
-            .as_ref()
-            .is_some_and(|adapter| adapter.executable_variable == key)
+fn is_own_credential(key: &str) -> bool {
+    AgentId::CODEX
+        .descriptor()
+        .credential_variables()
+        .any(|name| name == key)
 }
 
-fn read(path: &Path) -> Result<Option<String>, ProbeFailure> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(ProbeFailure::Unanswered),
-    };
-    let metadata = file.metadata().map_err(|_| ProbeFailure::Unanswered)?;
-    if !metadata.is_file() {
-        return Ok(None);
-    }
-    let mut text = String::new();
-    file.take(MAX_CONFIG_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|_| ProbeFailure::Unanswered)?;
-    if text.len() as u64 > MAX_CONFIG_BYTES {
-        return Err(ProbeFailure::Unanswered);
-    }
-    Ok(Some(text))
+fn reserved(key: &str) -> bool {
+    key.starts_with(NESSA_PREFIX)
+        || PROCESS_VARIABLES.contains(&key)
+        || AgentId::ALL.iter().any(|agent| {
+            let descriptor = agent.descriptor();
+            let launch = &descriptor.launch;
+            descriptor.credential_variables().any(|name| name == key)
+                || launch.inherited_environment.contains(&key)
+                || launch.login_variables.contains(&key)
+                || launch.lease_login_variables.contains(&key)
+                || launch.account_home == Some(key)
+                || launch
+                    .shell_environment
+                    .iter()
+                    .any(|variable| variable.name == key)
+                || launch
+                    .bundled
+                    .as_ref()
+                    .is_some_and(|adapter| adapter.executable_variable == key)
+        })
 }
 
 pub(crate) fn from_config(text: &str) -> Option<CustomProvider> {
     let config = text.parse::<DocumentMut>().ok()?;
-    let profile = config
-        .get("profile")
-        .and_then(Item::as_str)
-        .and_then(|name| config.get("profiles")?.get(name));
-    let id = profile
-        .and_then(|profile| profile.get("model_provider"))
-        .or_else(|| config.get("model_provider"))
-        .and_then(Item::as_str)?;
+    let chosen = match config.get("profile").and_then(Item::as_str) {
+        Some(name) => config
+            .get("profiles")?
+            .get(name)?
+            .get("model_provider")
+            .or_else(|| config.get("model_provider")),
+        None => config.get("model_provider"),
+    };
+    let id = chosen.and_then(Item::as_str)?;
     if id == OPENAI {
         return None;
     }

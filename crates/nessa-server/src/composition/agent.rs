@@ -1461,10 +1461,6 @@ pub(super) mod build {
         }
     }
 
-    /// `runtime` and `environment` made to start `agent`'s mock instead of
-    /// the agent: an adapter that drives the agent's program is pointed at
-    /// the mock through its executable variable, and an agent with no such
-    /// adapter is replaced by its mock. Neither carries a credential.
     fn mock(
         agent: AgentId,
         runtime: &AgentRuntime,

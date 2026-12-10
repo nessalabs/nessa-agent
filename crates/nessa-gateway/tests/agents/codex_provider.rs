@@ -120,18 +120,59 @@ fn spec_hostrt_013_only_the_selected_providers_key_is_taken_from_the_gateway() {
 }
 
 #[test]
-fn spec_hostrt_013_a_key_named_like_a_launch_variable_is_not_taken() {
+fn spec_hostrt_013_a_key_named_like_a_launch_or_another_agents_variable_is_not_taken() {
     let root = tempfile::tempdir().unwrap();
-    for key in ["PATH", "HOME", "CODEX_HOME", "CODEX_PATH"] {
+    for key in [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "CODEX_HOME",
+        "CODEX_PATH",
+        "OPENAI_BASE_URL",
+        "HTTPS_PROXY",
+        "OPENAI_API_KEY",
+        "NESSA_EVAL_CONTROL",
+        "ALREADY_SET",
+    ] {
         std::fs::write(
             root.path().join("config.toml"),
             format!("model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"{key}\"\n"),
         )
         .unwrap();
-        let process = environment(&[("CODEX_HOME", root.path().to_str().unwrap())]);
+        let process = environment(&[
+            ("CODEX_HOME", root.path().to_str().unwrap()),
+            ("ALREADY_SET", "launch's"),
+        ]);
         assert!(
             credentials(&process, |_| Some(OsString::from("gateway's"))).is_empty(),
             "{key}"
         );
     }
+    for agent in nessa_protocol::agents::AgentId::ALL {
+        for key in agent.descriptor().credential_variables() {
+            assert!(reserved(key), "{key}");
+        }
+    }
+}
+
+#[test]
+fn spec_hostrt_013_a_reserved_key_is_usable_only_when_it_is_codexs_own() {
+    let present = environment(&[("PATH", "/bin"), ("OPENAI_API_KEY", "sk")]);
+    assert!(!custom(Some("PATH")).unwrap().usable(&present));
+    assert!(custom(Some("OPENAI_API_KEY")).unwrap().usable(&present));
+}
+
+#[test]
+fn spec_hostrt_013_a_profile_that_names_nothing_selects_nothing() {
+    let config =
+        "model_provider = \"corp\"\nprofile = \"gone\"\n[model_providers.corp]\nenv_key = \"K\"\n";
+    assert_eq!(from_config(config), None);
+}
+
+#[test]
+fn spec_hostrt_013_a_provider_with_a_credential_command_needs_no_key() {
+    let config = "model_provider = \"corp\"\n[model_providers.corp]\nbase_url = \"https://x/v1\"\n[model_providers.corp.auth]\ncommand = \"corp-token\"\n";
+    assert_eq!(from_config(config), custom(None));
+    let inline = "model_provider = \"corp\"\nmodel_providers = { corp = { env_key = \"K\" } }\n";
+    assert_eq!(from_config(inline), custom(Some("K")));
 }

@@ -19,6 +19,7 @@ pub use claude::settings::UserSettings;
 pub fn account_folder(agent: AgentId, process: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     match agent {
         AgentId::CLAUDE => claude::settings::account_folder(process),
+        AgentId::CODEX => codex::provider::account_folder(process),
         _ => None,
     }
 }
@@ -27,7 +28,12 @@ pub fn account_settings(
     agent: AgentId,
     process: &BTreeMap<OsString, OsString>,
 ) -> Option<UserSettings> {
-    account_folder(agent, process).map(|folder| claude::settings::user_settings(&folder))
+    match agent {
+        AgentId::CLAUDE => {
+            account_folder(agent, process).map(|folder| claude::settings::user_settings(&folder))
+        }
+        _ => None,
+    }
 }
 
 pub fn provider_credentials(

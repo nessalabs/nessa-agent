@@ -48,23 +48,33 @@ fn status_answers_are_returned_after_the_restricted_process_group_is_gone() {
     }
 }
 
+#[cfg(unix)]
 #[test]
-fn spec_hostrt_013_a_selected_custom_provider_answers_without_asking_codex() {
+fn spec_hostrt_013_codex_is_asked_first_and_a_usable_custom_provider_answers_its_no() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(
         root.path().join("config.toml"),
         "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"CORP_KEY\"\n",
     )
     .unwrap();
+    let script = root.path().join("status.sh");
     let launch = |key: Option<&str>| AgentLaunchFiles {
-        command: root.path().join("no-such-node"),
-        paths: vec![root.path().join("no-such-adapter.js")],
+        command: PathBuf::from("/bin/sh"),
+        paths: vec![script.clone()],
         environment: [("CODEX_HOME", root.path().to_str().unwrap())]
             .into_iter()
             .chain(key.map(|key| ("CORP_KEY", key)))
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
             .collect(),
     };
-    assert_eq!(sign_in(Some(&launch(Some("secret")))), Ok(true));
-    assert_eq!(sign_in(Some(&launch(None))), Ok(false));
+    for (code, key, expected) in [
+        (0, None, Ok(true)),
+        (1, Some("secret"), Ok(true)),
+        (1, None, Ok(false)),
+        (2, Some("secret"), Ok(true)),
+        (2, None, Err(ProbeFailure::Unanswered)),
+    ] {
+        std::fs::write(&script, format!("exit {code}\n")).unwrap();
+        assert_eq!(sign_in(Some(&launch(key))), expected, "{code} {key:?}");
+    }
 }
