@@ -477,6 +477,7 @@ fn a_guest_calls_only_the_methods_listed_here() {
         "artifact.comments",
         "artifact.get",
         "artifact.read",
+        "artifact.replies",
         "artifact.reply",
         "artifact.resolve",
         "artifact.versions",

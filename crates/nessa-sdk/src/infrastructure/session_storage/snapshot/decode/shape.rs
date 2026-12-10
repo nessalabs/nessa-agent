@@ -5,8 +5,9 @@ use crate::application::agent_execution::executions::{
     ExecutionRequest,
 };
 use crate::application::agent_execution::sessions::{
-    ArtifactId, ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
-    HostTurnOutcome, LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
+    ArtifactId, ArtifactName, ArtifactReceipt, ArtifactRecord, ArtifactReplacement, CurrentLease,
+    HandoffId, HandoffRecord, HostMark, HostTurnOutcome, LeaseRecord as SavedLeaseRecord, NoteId,
+    NoteRecord, NoteText, PlanSteps,
 };
 use crate::domain::agent_execution::{
     executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator},
@@ -74,6 +75,9 @@ pub(super) enum Shape {
     ArtifactCommentsRemoval,
     Unreleased,
     CommentsOwed,
+    Receipts,
+    Receipt,
+    Replaced,
     Notes,
     Note,
     NoteIds,
@@ -215,6 +219,16 @@ impl Shape {
             (Semantic, "ArtifactReleased") => ArtifactFile,
             (Snapshot, "unreleased") => Unreleased,
             (Snapshot, "comments_owed") => CommentsOwed,
+            (Snapshot, "receipts") => Receipts,
+            (Receipt, "principal" | "request") => Text(
+                crate::application::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
+            ),
+            (Receipt, "id") => Text(ArtifactId::TEXT_BYTES),
+            (Receipt, "version") => Number,
+            (Artifact, "replaced") => Replaced,
+            (Artifact, "request") => Text(
+                crate::application::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
+            ),
             (ArtifactFile, "digest") => Text(DIGEST_BYTES),
             (ArtifactFile, "media_type") => Text(MediaType::MAX_BYTES),
             (Snapshot, "notes") => Notes,
@@ -438,7 +452,10 @@ impl Shape {
                     | "size"
                     | "actor"
                     | "recorded_at_ms"
+                    | "replaced"
+                    | "request"
             ),
+            Receipt => matches!(key, "principal" | "request" | "id" | "version"),
             ArtifactRemoval => matches!(key, "artifact" | "actor"),
             ArtifactCommentsRemoval => key == "artifact",
             Note => matches!(
@@ -498,6 +515,8 @@ impl Shape {
             Self::Artifacts => Self::Artifact,
             Self::Unreleased => Self::ArtifactFile,
             Self::CommentsOwed => Self::Text(ArtifactId::TEXT_BYTES),
+            Self::Receipts => Self::Receipt,
+            Self::Replaced => Self::Number,
             Self::Notes => Self::Note,
             Self::Handoffs => Self::Handoff,
             Self::TurnOutcomes => Self::TurnOutcome,
@@ -531,6 +550,8 @@ impl Shape {
             Self::Artifacts | Self::Unreleased | Self::CommentsOwed => {
                 ArtifactRecord::MAX_PER_CONVERSATION
             }
+            Self::Receipts => ArtifactReceipt::MAX_PER_CONVERSATION,
+            Self::Replaced => ArtifactReplacement::MAX_BLOCKS,
             Self::Notes => NoteRecord::MAX_PER_CONVERSATION,
             Self::Handoffs => HandoffRecord::MAX_PER_CONVERSATION,
             Self::CarriedTurns => CarriedHistory::MAX_TURNS,

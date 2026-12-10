@@ -2,14 +2,19 @@
 id: gateway-artifact-edits
 title: Writes to a document or page
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: The gateway decides a write to a markdown or HTML artifact only from
   facts it owns, its newest version, its receipts and what the request asks;
   content is lost only through an explicit, audited replacement.
 sources:
+  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
+  - crates/nessa-conversation/src/application/service/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publish_file.rs
+  - crates/nessa-conversation/src/domain/artifact_edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
+sourceRevision: "83015c4f2023d46d95db44435a0ec70b66c3cced"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactEdits.tla
@@ -60,8 +65,26 @@ stateDiagram-v2
   `replace` is sent only when the person kept their blocks over someone
   else's in a merge, and those blocks are audited.
 
-Status: proposed. Every method and refusal here exists in the schema and is
-answered `method_unavailable` until the gateway serves it.
+Status: built. One chat's writes (publish, edit, revise) take turns: each
+holds the chat's publish slot from reading the newest version to answering.
+An edit applies its edits to the newest version's bytes as read from the held
+file and writes the result as a patch `from` that version; the session lock
+refuses it if the newest is no longer that version (`publish_unavailable`).
+A document larger than 8 MiB (`artifact.document_bytes`) is not read: an
+agent's edit or replacement is refused `too_large`, a person's replacing
+revise `invalid_request`. At most 64 edits go in one call
+(`artifact.edits`). A replacement's audit is the list of the base's
+blank-line-separated blocks that the new bytes do not keep at the same place,
+saved on the record as `replaced`; past 4,096 entries the list ends with
+`u32::MAX`, meaning every later block. A replace over a plain output records
+no audit. Whether a write is to a document is read from the newest version of
+the artifact it names, never from the new bytes or the file's name. The same
+unchanged document published again, by the same lease, turn and person, is
+answered with its newest version and is not refused. A revise is answered from its receipt first, even after
+the artifact was removed. After a revise is decided, its upload's hold is let
+go of when nothing of the chat names that file, decided and let go under the
+session lock; an upload for an artifact the chat no longer lists, or for a
+chat that cannot be loaded, stays held until the chat lets go of its files.
 
 ## Rules the model checks
 

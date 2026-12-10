@@ -1,7 +1,7 @@
 //! Artifact records: the values one holds, the one rule a record is committed
 //! and read back under, and the fold that appends it and takes it back.
 
-use super::super::test_support::{record_log, snapshot, text, turn};
+use super::super::test_support::{identify, record_log, snapshot, text, turn};
 use super::*;
 use crate::application::agent_execution::sessions::{
     records::continuation::Continuation, retained, CurrentLease, LeaseRecord, SessionChange,
@@ -56,6 +56,8 @@ fn artifact(lease: &str, turn: Option<&str>) -> ArtifactRecord {
         file: file(12).unwrap(),
         actor: actor("send"),
         recorded_at_ms: 1_700_000_000_000,
+        replaced: None,
+        request: None,
     }
 }
 fn new_artifact(name: &str, byte: u8, fresh: u8) -> NewArtifact {
@@ -64,13 +66,15 @@ fn new_artifact(name: &str, byte: u8, fresh: u8) -> NewArtifact {
         name: ArtifactName::new(name).unwrap(),
         file: PublishedFile::new(
             Sha256Digest::from_bytes([byte; 32]),
-            MediaType::parse("text/markdown").unwrap(),
+            MediaType::parse("text/plain").unwrap(),
             1,
         )
         .unwrap(),
         actor: actor("send"),
         recorded_at_ms: 1_700_000_000_000,
         fresh: ArtifactId::from_bytes([fresh; 16]),
+        write: ArtifactWrite::Publish,
+        request: None,
     }
 }
 fn listed(records: Vec<ArtifactRecord>) -> Vec<ArtifactRecord> {
@@ -531,7 +535,7 @@ fn a_file_may_name_a_command_running_under_the_live_lease() {
 }
 
 fn recorded(artifacts: &[ArtifactRecord], next: NewArtifact) -> Vec<ArtifactRecord> {
-    let record = next.identify(artifacts);
+    let record = identify(next, artifacts);
     let mut grown = artifacts.to_vec();
     grown.push(record);
     grown
@@ -588,7 +592,7 @@ fn a_name_keeps_its_id_and_counts_versions_until_its_artifact_is_removed() {
     let removed = remove(&mut left, &ArtifactId::from_bytes([1; 16]));
     assert_eq!(removed.len(), 2);
     assert_eq!(left, vec![records[1].clone()]);
-    let again = new_artifact("plan.md", 1, 4).identify(&left);
+    let again = identify(new_artifact("plan.md", 1, 4), &left);
     assert_eq!(
         (again.id, again.version),
         (ArtifactId::from_bytes([4; 16]), 1)
@@ -668,23 +672,31 @@ fn an_artifact_at_its_most_versions_refuses_another_both_ways() {
 }
 
 #[test]
-fn a_record_a_person_wrote_is_refused_until_this_build_admits_them() {
+fn a_person_writes_a_later_version_and_never_the_first() {
     let snapshot = under(fold(&[issued("lease-1")]));
-    let mut written = artifact("lease-1", Some("turn-1"));
-    written.source = ArtifactSource::Person;
+    let mut first = artifact("lease-1", Some("turn-1"));
+    first.source = ArtifactSource::Person;
     assert_eq!(
-        written.admit(&snapshot, known(&snapshot)),
+        first.admit(&snapshot, known(&snapshot)),
         Err(ArtifactRefusal::PersonSource)
     );
     let mut saved = snapshot.clone();
-    saved.artifacts.push(written.clone());
+    saved.artifacts.push(first.clone());
     assert!(
-        matches!(validate_saved(&saved), Err(StorageError::Corrupt(message)) if message.contains("a person wrote it"))
+        matches!(validate_saved(&saved), Err(StorageError::Corrupt(message)) if message.contains("cannot be the first"))
     );
-    assert!(matches!(
-        written.admit_saved(&snapshot, known(&snapshot)),
-        Err(StorageError::Corrupt(message)) if message.contains("a person wrote it")
-    ));
+    let mut listed = snapshot.clone();
+    listed.artifacts.push(artifact("lease-1", Some("turn-1")));
+    let second = ArtifactRecord {
+        version: 2,
+        source: ArtifactSource::Person,
+        actor: actor("revise-1"),
+        ..artifact("lease-1", Some("turn-1"))
+    };
+    assert_eq!(second.admit(&listed, known(&listed)), Ok(()));
+    let mut kept = listed.clone();
+    kept.artifacts.push(second);
+    assert_eq!(validate_saved(&kept), Ok(()));
 }
 
 #[test]
@@ -732,4 +744,306 @@ fn an_artifact_id_is_32_lowercase_hex_digits() {
             "{refused:?}"
         );
     }
+}
+
+fn document(byte: u8, media: &str) -> PublishedFile {
+    PublishedFile::new(
+        Sha256Digest::from_bytes([byte; 32]),
+        MediaType::parse(media).unwrap(),
+        1,
+    )
+    .unwrap()
+}
+fn written(byte: u8, write: ArtifactWrite, request: &str) -> NewArtifact {
+    NewArtifact {
+        file: document(byte, "text/markdown"),
+        write,
+        request: Some(request.into()),
+        actor: actor(request),
+        ..new_artifact("plan.md", byte, 9)
+    }
+}
+fn with_plan() -> (SessionSnapshot, ArtifactId) {
+    let mut held = snapshot(Vec::new());
+    let first = NewArtifact {
+        file: document(1, "text/markdown"),
+        ..new_artifact("plan.md", 1, 5)
+    };
+    held.artifacts.push(identify(first, &[]));
+    (held, ArtifactId::from_bytes([5; 16]))
+}
+fn refused(decision: Decision) -> Option<WriteRefusal> {
+    match decision {
+        Decision::Refused(refusal) => Some(refusal),
+        _ => None,
+    }
+}
+fn version_of(decision: Decision) -> Option<u32> {
+    match decision {
+        Decision::Record { record, .. } => Some(record.version),
+        Decision::Answered(recorded) => Some(recorded.version),
+        Decision::Refused(_) => None,
+    }
+}
+
+#[test]
+fn a_whole_write_over_a_document_needs_the_newest_base_and_replace_from_the_agent() {
+    let (held, id) = with_plan();
+    let whole = |base, by, replace| ArtifactWrite::Whole {
+        id,
+        base,
+        by,
+        replace,
+    };
+    let named = NewArtifact {
+        file: document(2, "text/markdown"),
+        ..new_artifact("plan.md", 2, 9)
+    };
+    assert_eq!(
+        refused(named.decide(&held)),
+        Some(WriteRefusal::ReplaceRequired)
+    );
+    let unsaid = written(2, whole(1, WholeWriter::Agent, None), "a");
+    assert_eq!(
+        refused(unsaid.decide(&held)),
+        Some(WriteRefusal::ReplaceRequired)
+    );
+    let replacement = Some(ArtifactReplacement::between(b"one\n\ntwo", b"one\n\nthree"));
+    let stale = written(2, whole(0, WholeWriter::Agent, replacement.clone()), "b");
+    assert_eq!(refused(stale.decide(&held)), Some(WriteRefusal::Stale));
+    let said = written(2, whole(1, WholeWriter::Agent, replacement.clone()), "c");
+    match said.decide(&held) {
+        Decision::Record { record, .. } => {
+            assert_eq!(record.version, 2);
+            assert_eq!(record.replaced.unwrap().overridden(), &[1]);
+        }
+        _ => panic!("the replacement is recorded"),
+    }
+    let image = NewArtifact {
+        file: document(3, "image/png"),
+        ..written(3, whole(1, WholeWriter::Agent, None), "d")
+    };
+    assert_eq!(
+        refused(image.decide(&held)),
+        Some(WriteRefusal::ReplaceRequired)
+    );
+    let person = written(2, whole(1, WholeWriter::Person, None), "e");
+    assert_eq!(version_of(person.decide(&held)), Some(2));
+    let gone = written(
+        2,
+        ArtifactWrite::Whole {
+            id: ArtifactId::from_bytes([6; 16]),
+            base: 1,
+            by: WholeWriter::Person,
+            replace: None,
+        },
+        "f",
+    );
+    assert_eq!(refused(gone.decide(&held)), Some(WriteRefusal::NotFound));
+}
+
+#[test]
+fn a_patch_and_a_revise_need_a_document_and_a_patch_its_own_newest() {
+    let (mut held, id) = with_plan();
+    let moved = written(2, ArtifactWrite::Patch { id, from: 0 }, "a");
+    assert_eq!(refused(moved.decide(&held)), Some(WriteRefusal::Moved));
+    let patch = written(2, ArtifactWrite::Patch { id, from: 1 }, "b");
+    assert_eq!(version_of(patch.decide(&held)), Some(2));
+    let same = written(1, ArtifactWrite::Patch { id, from: 1 }, "c");
+    assert!(matches!(same.decide(&held), Decision::Answered(recorded) if recorded.version == 1));
+    held.artifacts[0].file = document(1, "text/plain");
+    let plain = written(2, ArtifactWrite::Patch { id, from: 1 }, "d");
+    assert_eq!(
+        refused(plain.decide(&held)),
+        Some(WriteRefusal::NotADocument)
+    );
+    let revise = written(
+        2,
+        ArtifactWrite::Whole {
+            id,
+            base: 1,
+            by: WholeWriter::Person,
+            replace: None,
+        },
+        "e",
+    );
+    assert_eq!(
+        refused(revise.decide(&held)),
+        Some(WriteRefusal::NotADocument)
+    );
+}
+
+#[test]
+fn a_receipt_answers_its_request_first_and_outlives_the_artifact() {
+    let (mut held, id) = with_plan();
+    let patch = written(2, ArtifactWrite::Patch { id, from: 1 }, "call-1");
+    let Decision::Record { record, .. } = patch.clone().decide(&held) else {
+        panic!("the patch is recorded");
+    };
+    assert_eq!(keep_receipt(&mut held.receipts, &record), None);
+    held.artifacts.push(*record);
+    remove(&mut held.artifacts, &id);
+    assert!(matches!(
+        patch.decide(&held),
+        Decision::Answered(recorded) if recorded == ArtifactRecorded { id, version: 2 }
+    ));
+    let other = written(2, ArtifactWrite::Patch { id, from: 1 }, "call-2");
+    assert_eq!(refused(other.decide(&held)), Some(WriteRefusal::NotFound));
+}
+
+#[test]
+fn receipts_keep_the_newest_and_one_per_request() {
+    let (held, _) = with_plan();
+    let mut receipts = Vec::new();
+    let mut record = held.artifacts[0].clone();
+    for index in 0..ArtifactReceipt::MAX_PER_CONVERSATION {
+        record.request = Some(format!("request-{index}").into());
+        assert_eq!(keep_receipt(&mut receipts, &record), None);
+    }
+    assert_eq!(keep_receipt(&mut receipts, &record), None);
+    record.request = Some("one more".into());
+    let evicted = keep_receipt(&mut receipts, &record).unwrap();
+    assert_eq!(&*evicted.request, "request-0");
+    assert_eq!(receipts.len(), ArtifactReceipt::MAX_PER_CONVERSATION);
+    record.request = None;
+    assert_eq!(keep_receipt(&mut receipts, &record), None);
+    assert_eq!(receipts.len(), ArtifactReceipt::MAX_PER_CONVERSATION);
+}
+
+#[test]
+fn a_file_past_the_held_room_is_refused_and_bytes_already_held_are_not() {
+    let mut held = snapshot(Vec::new());
+    let big = |byte| {
+        PublishedFile::new(
+            Sha256Digest::from_bytes([byte; 32]),
+            MediaType::parse("text/plain").unwrap(),
+            PublishedFile::MAX_BYTES,
+        )
+        .unwrap()
+    };
+    let fits = (MAX_HELD_BYTES / PublishedFile::MAX_BYTES) as u8;
+    for byte in 0..fits {
+        let next = NewArtifact {
+            name: ArtifactName::new(format!("part-{byte}")).unwrap(),
+            file: big(byte),
+            ..new_artifact("x", byte, byte.wrapping_add(100))
+        };
+        let record = identify(next, &held.artifacts);
+        held.artifacts.push(record);
+    }
+    let over = NewArtifact {
+        name: ArtifactName::new("over").unwrap(),
+        file: big(fits),
+        ..new_artifact("x", fits, 250)
+    };
+    assert_eq!(refused(over.decide(&held)), Some(WriteRefusal::Quota));
+    let again = NewArtifact {
+        name: ArtifactName::new("copy").unwrap(),
+        file: big(0),
+        ..new_artifact("x", 0, 251)
+    };
+    assert_eq!(version_of(again.decide(&held)), Some(1));
+}
+
+#[test]
+fn a_replacement_lists_the_blocks_it_does_not_keep() {
+    let replaced =
+        ArtifactReplacement::between(b"# A\n\none\n\ntwo\n", b"# A\n\nuno\n\ntwo\n\nthree\n");
+    assert_eq!(replaced.overridden(), &[1]);
+    assert_eq!(
+        ArtifactReplacement::from_overridden(vec![2, 1]),
+        Err(ArtifactValueError::Replacement)
+    );
+    assert!(ArtifactReplacement::between(b"same", b"same")
+        .overridden()
+        .is_empty());
+}
+
+#[test]
+fn the_same_document_published_again_is_answered_and_not_refused() {
+    let (held, _) = with_plan();
+    let again = NewArtifact {
+        file: document(1, "text/markdown"),
+        ..new_artifact("plan.md", 1, 9)
+    };
+    match again.decide(&held) {
+        Decision::Record { already, .. } => {
+            assert_eq!(already, Some(held.artifacts[0].recorded()));
+        }
+        _ => panic!("the same bytes are answered with the newest record"),
+    }
+}
+
+#[test]
+fn a_whole_write_is_decided_by_the_artifact_it_names_and_not_by_its_file_name() {
+    let (mut held, id) = with_plan();
+    let draft = NewArtifact {
+        name: ArtifactName::new("draft.md").unwrap(),
+        file: document(2, "text/markdown"),
+        ..new_artifact("draft.md", 2, 6)
+    };
+    let draft = identify(draft, &held.artifacts);
+    held.artifacts.push(draft);
+    let over = NewArtifact {
+        name: ArtifactName::new("draft.md").unwrap(),
+        actor: held.artifacts[1].actor.clone(),
+        ..written(
+            2,
+            ArtifactWrite::Whole {
+                id,
+                base: 1,
+                by: WholeWriter::Agent,
+                replace: Some(ArtifactReplacement::between(b"one", b"two")),
+            },
+            "a",
+        )
+    };
+    match over.decide(&held) {
+        Decision::Record { record, already } => {
+            assert_eq!((record.id, record.version), (id, 2));
+            assert_eq!(record.name.as_str(), "plan.md");
+            assert_eq!(already, None);
+        }
+        _ => panic!("the named artifact gets its next version"),
+    }
+}
+
+#[test]
+fn a_replace_over_a_plain_output_records_no_replacement() {
+    let (mut held, id) = with_plan();
+    held.artifacts[0].file = document(1, "text/plain");
+    let over = NewArtifact {
+        file: document(2, "text/plain"),
+        ..written(
+            2,
+            ArtifactWrite::Whole {
+                id,
+                base: 1,
+                by: WholeWriter::Agent,
+                replace: Some(ArtifactReplacement::between(b"", b"")),
+            },
+            "a",
+        )
+    };
+    match over.decide(&held) {
+        Decision::Record { record, .. } => assert_eq!(record.replaced, None),
+        _ => panic!("a plain output is replaced without an audit"),
+    }
+}
+
+#[test]
+fn a_replacement_past_its_list_says_every_later_block_was_overridden() {
+    let base = "x\n\n".repeat(ArtifactReplacement::MAX_BLOCKS + 10);
+    let replaced = ArtifactReplacement::between(base.as_bytes(), b"");
+    let listed = replaced.overridden();
+    assert_eq!(listed.len(), ArtifactReplacement::MAX_BLOCKS);
+    assert_eq!(listed.last(), Some(&ArtifactReplacement::REST));
+    assert_eq!(
+        listed[ArtifactReplacement::MAX_BLOCKS - 2],
+        (ArtifactReplacement::MAX_BLOCKS - 2) as u32
+    );
+    assert_eq!(
+        ArtifactReplacement::from_overridden(listed.to_vec()),
+        Ok(replaced.clone())
+    );
 }

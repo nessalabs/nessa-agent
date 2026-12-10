@@ -50,6 +50,8 @@ pub const CLOSE_THREAD_TOOL: &str = "close_thread";
 
 pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 
+pub const EDIT_ARTIFACT_TOOL: &str = "edit_artifact";
+
 /// The agent tool that records the agent's plan, admitted under
 /// [`AccessAction::PlanWrite`] in any turn of the owner's.
 pub const UPDATE_PLAN_TOOL: &str = nessa_protocol::conversation::plan::PLAN_TOOL;
@@ -427,7 +429,7 @@ impl ConversationService {
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
                 SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
-                PUBLISH_FILE_TOOL => AccessAction::PublishFile,
+                PUBLISH_FILE_TOOL | EDIT_ARTIFACT_TOOL => AccessAction::PublishFile,
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 _ => AccessAction::AgentTools,
             },

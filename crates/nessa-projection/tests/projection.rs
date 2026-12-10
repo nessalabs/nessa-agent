@@ -425,6 +425,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -3649,6 +3650,8 @@ mod artifacts {
             .unwrap(),
             actor: ActionContext::new("person", "panel", "send").unwrap(),
             recorded_at_ms: 1_700_000_000_000 + index as u64,
+            replaced: None,
+            request: None,
         }
     }
     fn holding(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {
