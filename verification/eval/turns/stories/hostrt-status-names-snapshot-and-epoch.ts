@@ -46,10 +46,11 @@ export default story(
       assert.equal(status.pinned, false)
     }
     const owner = await people.owner.app()
-    assert.equal(
-      await refusal(owner.agents.recheckRuntimes(randomUUID())),
-      "temporarily_unavailable",
-      "Re-check has no HostRuntimes to run on until P1",
+    assert.ok(
+      ["allowed", "temporarily_unavailable"].includes(
+        await refusal(owner.agents.recheckRuntimes(randomUUID())),
+      ),
+      "an owner reaches Re-check",
     )
     assert.equal(
       await refusal(owner.agents.setExecutablePath("codex", null, randomUUID())),

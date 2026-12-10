@@ -6,7 +6,9 @@
 \* fail its directory sync, and the outcome record can fail: both answer an
 \* error while the new pin is in place. HostRuntimes probes with the pin
 \* stored when the probe starts, and publishes only answers of the current
-\* generation. A path that fails validation is never stored.
+\* generation. A path that fails validation is never stored. Every attempt
+\* that reached the store calls after_pin_change, whether or not it wrote;
+\* only a request id reused for another setting ends before the store.
 EXTENDS Naturals, FiniteSets
 
 BumpOnError == TRUE     \* FALSE: after_pin_change is called only when the command answers success
@@ -40,7 +42,7 @@ Validate(c) ==
   /\ UNCHANGED <<path, stored, gen, dirty, handed, probes, pub, faults>>
 
 StoreFails(c) ==
-  /\ pc[c] = "store" /\ pc' = [pc EXCEPT ![c] = "done"] /\ faults' = faults + 1
+  /\ pc[c] = "store" /\ pc' = [pc EXCEPT ![c] = "failedBeforeWrite"] /\ faults' = faults + 1
   /\ UNCHANGED <<path, stored, gen, dirty, handed, probes, pub>>
 
 Store(c) ==
@@ -59,13 +61,13 @@ Outcome(c) ==
 
 AfterPin(c) ==
   /\ \/ pc[c] = "after"
-     \/ pc[c] \in {"failedAfterWrite", "refused"} /\ BumpOnError
+     \/ pc[c] \in {"failedBeforeWrite", "failedAfterWrite", "refused"} /\ BumpOnError
   /\ pc' = [pc EXCEPT ![c] = "done"]
   /\ Bump(path[c])
   /\ UNCHANGED <<path, stored, probes, pub, faults>>
 
 GiveUp(c) ==
-  /\ pc[c] \in {"failedAfterWrite", "refused"} /\ ~BumpOnError
+  /\ pc[c] \in {"failedBeforeWrite", "failedAfterWrite", "refused"} /\ ~BumpOnError
   /\ pc' = [pc EXCEPT ![c] = "done"]
   /\ UNCHANGED <<path, stored, gen, dirty, handed, probes, pub, faults>>
 

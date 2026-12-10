@@ -13,7 +13,7 @@ sources:
   - crates/nessa-gateway/src/product/agent_runtime.rs
   - crates/nessa-gateway/src/agents/application/launch_sources.rs
   - crates/nessa-gateway/src/agents/infrastructure/launch_sources.rs
-  - crates/nessa-gateway/src/agents/application/recheck_budget.rs
+  - crates/nessa-gateway/src/agents/application/runtime_commands.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RuntimePinCommand.tla
@@ -23,7 +23,8 @@ model:
       invalid.
     Validate: HostRuntimes::validate_candidate; an invalid path ends the command
       with its reason.
-    StoreFails: The requested record or the file write fails before the file moves.
+    StoreFails: The requested record or the file write fails before the file moves;
+      after_pin_change still runs.
     Store: The requested record is written and launch-sources.json is replaced.
     StoredButFails: The file is replaced but its directory sync fails.
     Outcome: The outcome record is written.
@@ -33,10 +34,10 @@ model:
     ProbeEnd: A probe answer is published only if its generation is current.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T08:59:50.374Z
+  date: 2026-12-10T09:22:21.351Z
   config: tla/services/gateway/RuntimePinCommand.cfg
-  modelDigest: 636fb3a2191825286bc5f83685f3b286645a862954b57eafd66af6c178a264b1
-  states: 258
+  modelDigest: 326183fb7bef7f8cd88f9ed7940c0b97875f348db4d571021d9fc4af6b936582
+  states: 290
   held:
     - TypeOK
     - PinSeen
@@ -75,13 +76,16 @@ stateDiagram-v2
 1. A managed gateway answers `agent_runtime_managed` before anything is read.
 2. A path is validated on the gateway's own computer; the canonical file is
    what is stored. `null` clears the pin and validates nothing.
-3. The change goes through the launch-sources store: requested record, file
-   replaced through a private temporary file, outcome record. The same request
-   id (per agent and principal) for another setting is `request_reused`; a
-   retry of a finished command changes nothing.
+3. A request id (per agent and principal) already used is looked up first, by
+   the path the caller typed: the same path reuses the canonical file its first
+   attempt validated, without validating again; another path or setting is
+   `request_reused`. The change then goes through the launch-sources store:
+   requested record (with the typed path), file replaced through a private
+   temporary file, outcome record. A retry of a finished command changes
+   nothing. A file that would exceed the store's limit is not written.
 4. `after_pin_change(agent)` runs after every attempt that reached the store,
-   including one whose directory sync or outcome record failed, because the
-   file may already hold the new pin. It publishes `resolving` at the new
+   including one whose requested record, write, directory sync or outcome
+   record failed, because the file may already hold the new pin. It publishes `resolving` at the new
    generation before it returns, so the answer's status carries it.
 5. `after_pin_change` takes no path. The probe it starts reads the pin stored
    when it starts, so two commands that interleave settle on the stored one.
@@ -89,10 +93,13 @@ stateDiagram-v2
 ## Re-check budget
 
 `agents.recheckRuntimes` is a command under `runtime.manage`. A managed gateway
-refuses it first. Each gateway then allows six Re-checks in any 60 seconds of
-the monotonic clock (`RecheckBudget`); the seventh answers `rate_limited` with
-`retryAfterMs`, spends nothing and starts no capture. Single flight of the
-capture itself is `HostEnvironment`'s.
+refuses it first. A request id the same principal used within the last 64
+Re-checks answers that Re-check's generations again (the same agent) or
+`request_reused` (another), and spends nothing. Each gateway then allows six
+Re-checks in any 60 seconds of the monotonic clock (`RecheckCommands`); the
+seventh answers `rate_limited` with `retryAfterMs` (rounded up), spends nothing
+and starts no capture. A Re-check HostRuntimes refuses still counts.
+Single flight of the capture itself is `HostEnvironment`'s.
 
 ## Status on the wire
 

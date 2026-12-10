@@ -200,7 +200,7 @@ pub struct ReadRoutes {
 #[derive(Clone, Default)]
 pub struct AgentRoutes {
     pub runtimes: crate::agents::application::SharedHostRuntimes,
-    pub recheck_budget: Arc<crate::agents::application::RecheckBudget>,
+    pub rechecks: Arc<crate::agents::application::RecheckCommands>,
     pub gateway_catalog: crate::agents::application::GatewayCatalog,
     pub catalog: Option<Arc<AgentsListResult>>,
     /// Claude and Codex native-hook choices. None when this route has no

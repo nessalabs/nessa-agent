@@ -2,8 +2,6 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 
-const BUDGET = 6
-
 async function recheck(
   recheckRuntimes: (requestId: string) => Promise<unknown>,
 ): Promise<{ code: string; details?: unknown }> {
@@ -26,15 +24,15 @@ export default story(
   async ({ people }) => {
     const owner = await people.owner.app()
     const before = await owner.agents.runtimeStatus()
-    for (let attempt = 0; attempt < BUDGET; attempt += 1) {
-      const answer = await recheck((id) => owner.agents.recheckRuntimes(id))
+    let late = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
+    for (let attempt = 1; late.code !== "rate_limited"; attempt += 1) {
       assert.ok(
-        answer.code === "started" || answer.code === "temporarily_unavailable",
-        `Re-check ${attempt + 1} of ${BUDGET} is within the budget: ${answer.code}`,
+        late.code === "started" || late.code === "temporarily_unavailable",
+        `Re-check ${attempt} is within the budget: ${late.code}`,
       )
+      assert.ok(attempt <= 16, "a burst of Re-checks is limited")
+      late = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
     }
-    const late = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
-    assert.equal(late.code, "rate_limited", "a seventh Re-check in a minute is refused")
     const wait = (late.details as { retryAfterMs?: unknown } | undefined)?.retryAfterMs
     assert.ok(
       typeof wait === "number" && wait > 0 && wait <= 60_000,

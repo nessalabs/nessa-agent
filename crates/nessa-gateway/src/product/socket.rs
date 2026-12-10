@@ -2485,6 +2485,7 @@ async fn set_launch_source(
     let change = LaunchSourceChange {
         agent,
         setting: choice.into(),
+        asked: None,
         request_id: params.request_id,
         organization_id: caller.organization_id,
         principal_id: caller.principal_id,
@@ -2915,7 +2916,7 @@ async fn dispatch_authorized(
         }
         ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
         ProductMethod::AgentsRecheckRuntimes => {
-            super::agent_runtime::recheck_runtimes(state, frame)
+            super::agent_runtime::recheck_runtimes(state, session, frame).await
         }
         ProductMethod::AgentsSetExecutablePath => {
             super::agent_runtime::set_executable_path(state, session, frame).await
@@ -9724,6 +9725,7 @@ mod tests {
                     .set(LaunchSourceChange {
                         agent: AgentId::CODEX,
                         setting: LaunchSourceChoice::Mock.into(),
+                        asked: None,
                         request_id: "set-1".into(),
                         organization_id: "org".into(),
                         principal_id: "principal".into(),
@@ -9839,6 +9841,7 @@ mod tests {
                 .set(LaunchSourceChange {
                     agent: AgentId::CODEX,
                     setting: LaunchSourceChoice::Default.into(),
+                    asked: None,
                     request_id: "set-2".into(),
                     organization_id: "org".into(),
                     principal_id: "principal".into(),

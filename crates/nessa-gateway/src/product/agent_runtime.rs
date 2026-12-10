@@ -1,23 +1,21 @@
 use super::socket::{failure, failure_with_details, success, LaunchSourceCaller};
 use super::state::ProductRouteState;
 use crate::agents::application::{
-    CandidateRefusal, ExecutablePin, HostRuntimes, LaunchSourceChange, LaunchSourceSetting,
-    RuntimeCommandRefusal,
+    pin_executable, ExecutablePin, LaunchSourceChange, LaunchSourceSetting, PinRefusal,
+    PinStoreFailure, RecheckRefusal, RuntimeCommandRefusal,
 };
-use crate::agents::infrastructure::{LaunchSourceError, LaunchSourcePreferences};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AgentRuntimeGeneration, AgentRuntimeInvalidReason, AgentRuntimeState, AgentRuntimeStatus,
     AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
-    AgentsSetExecutablePathParams, AgentsSetExecutablePathResult, MAX_EXECUTABLE_PATH_BYTES,
-    MAX_RUNTIME_REQUEST_ID_BYTES,
+    AgentsSetExecutablePathParams, AgentsSetExecutablePathResult, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};
 use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::path::Path;
-use std::sync::Arc;
+use std::time::Duration;
 
 pub(super) fn runtime_status(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
     if frame.params != json!({}) {
@@ -41,7 +39,11 @@ pub(super) fn runtime_status(state: &ProductRouteState, frame: RequestFrame) -> 
     )
 }
 
-pub(super) fn recheck_runtimes(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
+pub(super) async fn recheck_runtimes(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
     if frame
         .params
         .get("agent")
@@ -60,27 +62,22 @@ pub(super) fn recheck_runtimes(state: &ProductRouteState, frame: RequestFrame) -
         Some(Some(agent)) => Some(agent),
         Some(None) => return failure(&frame.id, "invalid_request"),
     };
-    let runtimes = &state.agents.runtimes.0;
-    let covered: Vec<AgentId> = agent.map_or_else(|| AgentId::ALL.to_vec(), |agent| vec![agent]);
-    if covered
-        .iter()
-        .all(|agent| runtimes.status(*agent).state == RuntimeState::Managed)
-    {
-        return failure(&frame.id, RuntimeCommandRefusal::Managed.code());
-    }
-    if let Err(wait) = state
-        .agents
-        .recheck_budget
-        .take(nessa_timer::clock::now())
-    {
-        return failure_with_details(
-            &frame.id,
-            "rate_limited",
-            json!({ "retryAfterMs": u64::try_from(wait.as_millis()).unwrap_or(u64::MAX) }),
-        );
-    }
-    match runtimes.recheck(agent) {
-        Ok(generations) => success(
+    let runtimes = state.agents.runtimes.0.clone();
+    let rechecks = state.agents.rechecks.clone();
+    let principal = session.context().principal_id().as_str().to_owned();
+    let request_id = params.request_id;
+    let answered = tokio::task::spawn_blocking(move || {
+        rechecks.recheck(
+            runtimes.as_ref(),
+            &principal,
+            &request_id,
+            agent,
+            nessa_timer::clock::now(),
+        )
+    })
+    .await;
+    match answered {
+        Ok(Ok(generations)) => success(
             &frame.id,
             &AgentsRecheckRuntimesResult {
                 generations: generations
@@ -93,16 +90,25 @@ pub(super) fn recheck_runtimes(state: &ProductRouteState, frame: RequestFrame) -
                 gateway_epoch: state.agents.gateway_catalog.wire().gateway_epoch,
             },
         ),
-        Err(refusal) => failure(&frame.id, refusal.code()),
+        Ok(Err(RecheckRefusal::RateLimited(wait))) => failure_with_details(
+            &frame.id,
+            "rate_limited",
+            json!({ "retryAfterMs": whole_milliseconds(wait) }),
+        ),
+        Ok(Err(RecheckRefusal::Managed)) => {
+            failure(&frame.id, RuntimeCommandRefusal::Managed.code())
+        }
+        Ok(Err(RecheckRefusal::RequestReused)) => failure(&frame.id, "request_reused"),
+        Ok(Err(RecheckRefusal::Unavailable)) | Err(_) => {
+            failure(&frame.id, RuntimeCommandRefusal::Unavailable.code())
+        }
     }
 }
 
-enum PinRefusal {
-    Invalid(InvalidReason),
-    Managed,
-    Unavailable,
-    Unrepresentable,
-    Stored(LaunchSourceError),
+fn whole_milliseconds(wait: Duration) -> u64 {
+    u64::try_from(wait.as_nanos().div_ceil(1_000_000))
+        .unwrap_or(u64::MAX)
+        .max(1)
 }
 
 pub(super) async fn set_executable_path(
@@ -113,51 +119,56 @@ pub(super) async fn set_executable_path(
     let Ok(params) = serde_json::from_value::<AgentsSetExecutablePathParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
-    let path_fits = params.path.as_ref().is_none_or(|path| {
-        !path.is_empty()
-            && path.len() <= MAX_EXECUTABLE_PATH_BYTES
-            && path.starts_with('/')
-            && !path.contains('\0')
-    });
+    let path_fits = params
+        .path
+        .as_deref()
+        .is_none_or(|path| ExecutablePin::new(Path::new(path)).is_some());
     let agent = AgentId::parse(&params.agent);
     let (true, true, Some(agent)) = (request_id_fits(&params.request_id), path_fits, agent) else {
         return failure(&frame.id, "invalid_request");
     };
-    let Some(sources) = state.agents.launch_sources.clone() else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
     let runtimes = state.agents.runtimes.0.clone();
-    if runtimes.status(agent).state == RuntimeState::Managed {
-        return failure(&frame.id, RuntimeCommandRefusal::Managed.code());
-    }
-    let caller = LaunchSourceCaller::of(state, session);
-    let change = move |pin| LaunchSourceChange {
-        agent,
-        setting: LaunchSourceSetting::Pin(pin),
-        request_id: params.request_id,
-        organization_id: caller.organization_id,
-        principal_id: caller.principal_id,
-        surface_id: caller.surface_id,
-        caller_kind: caller.caller_kind,
+    let Some(sources) = state.agents.launch_sources.clone() else {
+        return if runtimes.status(agent).state == RuntimeState::Managed {
+            failure(&frame.id, RuntimeCommandRefusal::Managed.code())
+        } else {
+            failure(&frame.id, "conversations_not_configured")
+        };
     };
-    let path = params.path;
-    let stored = tokio::task::spawn_blocking(move || {
-        pin_executable(runtimes.as_ref(), &sources, agent, path.as_deref(), change)
-            .map(|()| runtimes.status(agent))
+    let caller = LaunchSourceCaller::of(state, session);
+    let asked = params.path;
+    let request_id = params.request_id;
+    let catalog = state.agents.gateway_catalog.clone();
+    let answered = tokio::task::spawn_blocking(move || {
+        let change = |pin| LaunchSourceChange {
+            agent,
+            setting: LaunchSourceSetting::Pin(pin),
+            asked: asked.clone(),
+            request_id: request_id.clone(),
+            organization_id: caller.organization_id.clone(),
+            principal_id: caller.principal_id.clone(),
+            surface_id: caller.surface_id.clone(),
+            caller_kind: caller.caller_kind.clone(),
+        };
+        pin_executable(
+            runtimes.as_ref(),
+            sources.as_ref(),
+            agent,
+            asked.as_deref(),
+            change,
+        )
+        .map(|answer| (answer, catalog.wire()))
     })
     .await;
-    match stored {
-        Ok(Ok(status)) => {
-            let wire = state.agents.gateway_catalog.wire();
-            success(
-                &frame.id,
-                &AgentsSetExecutablePathResult {
-                    status: wire_status(&status),
-                    snapshot_id: wire.snapshot_id,
-                    gateway_epoch: wire.gateway_epoch,
-                },
-            )
-        }
+    match answered {
+        Ok(Ok((answer, wire))) => success(
+            &frame.id,
+            &AgentsSetExecutablePathResult {
+                status: wire_status(&answer.status),
+                snapshot_id: wire.snapshot_id,
+                gateway_epoch: wire.gateway_epoch,
+            },
+        ),
         Ok(Err(PinRefusal::Invalid(reason))) => failure_with_details(
             &frame.id,
             "agent_executable_invalid",
@@ -165,52 +176,19 @@ pub(super) async fn set_executable_path(
         ),
         Ok(Err(PinRefusal::Managed)) => failure(&frame.id, RuntimeCommandRefusal::Managed.code()),
         Ok(Err(PinRefusal::Unrepresentable)) => failure(&frame.id, "invalid_request"),
-        Ok(Err(PinRefusal::Stored(LaunchSourceError::RequestReused))) => {
+        Ok(Err(PinRefusal::Stored(PinStoreFailure::RequestReused))) => {
             failure(&frame.id, "request_reused")
         }
-        Ok(Err(PinRefusal::Stored(LaunchSourceError::Storage))) => {
+        Ok(Err(PinRefusal::Stored(PinStoreFailure::Storage))) => {
             failure(&frame.id, "agent_runtime_storage_failed")
         }
-        Ok(Err(PinRefusal::Stored(LaunchSourceError::Audit))) => {
+        Ok(Err(PinRefusal::Stored(PinStoreFailure::Audit))) => {
             failure(&frame.id, "agent_runtime_audit_failed")
-        }
-        Ok(Err(PinRefusal::Stored(LaunchSourceError::NotOffered))) => {
-            failure(&frame.id, "invalid_request")
         }
         Ok(Err(PinRefusal::Unavailable)) | Err(_) => {
             failure(&frame.id, RuntimeCommandRefusal::Unavailable.code())
         }
     }
-}
-
-fn pin_executable(
-    runtimes: &dyn HostRuntimes,
-    sources: &Arc<LaunchSourcePreferences>,
-    agent: AgentId,
-    path: Option<&str>,
-    change: impl FnOnce(Option<ExecutablePin>) -> LaunchSourceChange,
-) -> Result<(), PinRefusal> {
-    let pin = match path {
-        None => None,
-        Some(path) => {
-            let facts = runtimes
-                .validate_candidate(agent, Path::new(path))
-                .map_err(|refusal| match refusal {
-                    CandidateRefusal::Invalid(reason) => PinRefusal::Invalid(reason),
-                    CandidateRefusal::Managed => PinRefusal::Managed,
-                    CandidateRefusal::Unavailable => PinRefusal::Unavailable,
-                })?;
-            Some(ExecutablePin::new(&facts.executable).ok_or(PinRefusal::Unrepresentable)?)
-        }
-    };
-    let stored = sources.set(change(pin));
-    if !matches!(
-        stored,
-        Err(LaunchSourceError::RequestReused | LaunchSourceError::NotOffered)
-    ) {
-        runtimes.after_pin_change(agent);
-    }
-    stored.map(|_| ()).map_err(PinRefusal::Stored)
 }
 
 fn request_id_fits(request_id: &str) -> bool {

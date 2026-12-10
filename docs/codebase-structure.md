@@ -2155,8 +2155,8 @@ snapshot: `domain/` holds the runtime rules per agent, `infrastructure/` parses
 publishes numbered snapshots and the launch admission guard. In nessa-gateway,
 `agents/application/host_runtimes.rs` is the port for which installed program
 each agent runs, `agents/application/gateway_catalog.rs` holds the snapshot and
-the per-process gateway epoch, `agents/application/recheck_budget.rs` limits
-Re-checks per gateway, and `product/agent_runtime.rs` serves
+the per-process gateway epoch, `agents/application/runtime_commands.rs` holds
+the Re-check budget and the pin command, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
 An admin's pin lives in `launch-sources.json` beside the mock choice
 (`agents/{application,infrastructure}/launch_sources.rs`); HostRuntimes reads

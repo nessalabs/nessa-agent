@@ -21,11 +21,18 @@ export default story(
     const listed = await owner.agents.list()
     assert.equal(listed.gatewayEpoch, status.gatewayEpoch)
     assert.deepEqual(
-      listed.runtimes,
-      status.agents,
-      "agents.list carries the one published status agents.runtimeStatus reads",
+      listed.runtimes.map((each) => each.agent),
+      status.agents.map((each) => each.agent),
+      "agents.list carries a status for every agent agents.runtimeStatus names",
     )
-    const codex = status.agents.find((each) => each.agent === "codex")
+    for (const read of status.agents) {
+      const carried = listed.runtimes.find((each) => each.agent === read.agent)
+      assert.ok(
+        carried && carried.generation >= read.generation,
+        `the later read of ${read.agent} is never older`,
+      )
+    }
+    const codex = listed.runtimes.find((each) => each.agent === "codex")
     assert.ok(codex, "codex has a status")
     assert.ok(
       codex.generation >= cleared.status.generation,

@@ -14,7 +14,8 @@
 use crate::agents::application::{
     ExecutablePin, LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange,
     LaunchSourceChoice, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
-    LaunchSourceRestartPhase, LaunchSourceSelection, LaunchSourceSetting,
+    LaunchSourceRestartPhase, LaunchSourceSelection, LaunchSourceSetting, PinStore,
+    PinStoreFailure,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
@@ -26,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const FILE: &str = "launch-sources.json";
-const MAX_BYTES: u64 = 64 * 1024;
+const MAX_BYTES: u64 = 1024 * 1024;
 
 /// Why a launch source could not be stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,10 +172,9 @@ impl LaunchSourcePreferences {
             LaunchSourceError::Audit
         };
         let first = self.audit.requested(&change).map_err(audit)?;
-        if first
-            .as_ref()
-            .is_some_and(|first| first.change.setting != change.setting)
-        {
+        if first.as_ref().is_some_and(|first| {
+            first.change.setting != change.setting || first.change.asked != change.asked
+        }) {
             return Err(LaunchSourceError::RequestReused);
         }
         if self.audit.finished(&change).map_err(audit)? {
@@ -195,7 +195,12 @@ impl LaunchSourcePreferences {
             }
             Some(_) => return Err(LaunchSourceError::RequestReused),
         };
-        self.record(&change.evidence(LaunchSourcePhase::Requested, before.clone(), None, revision))?;
+        self.record(&change.evidence(
+            LaunchSourcePhase::Requested,
+            before.clone(),
+            None,
+            revision,
+        ))?;
         let applied = landed || next != current.selection;
         let written = if next != current.selection {
             let stored = Stored {
@@ -230,6 +235,30 @@ impl LaunchSourcePreferences {
     /// Wakes after each stored change.
     pub fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.changes.subscribe()
+    }
+}
+
+impl PinStore for LaunchSourcePreferences {
+    fn first_attempt(
+        &self,
+        change: &LaunchSourceChange,
+    ) -> Result<Option<LaunchSourceSetting>, PinStoreFailure> {
+        match self.audit.requested(change) {
+            Err(LaunchSourceAuditFailed) => Err(PinStoreFailure::Audit),
+            Ok(None) => Ok(None),
+            Ok(Some(first)) if first.change.asked == change.asked => Ok(Some(first.change.setting)),
+            Ok(Some(_)) => Err(PinStoreFailure::RequestReused),
+        }
+    }
+
+    fn store(&self, change: LaunchSourceChange) -> Result<bool, PinStoreFailure> {
+        self.set(change).map_err(|error| match error {
+            LaunchSourceError::RequestReused | LaunchSourceError::NotOffered => {
+                PinStoreFailure::RequestReused
+            }
+            LaunchSourceError::Storage => PinStoreFailure::Storage,
+            LaunchSourceError::Audit => PinStoreFailure::Audit,
+        })
     }
 }
 
@@ -317,8 +346,14 @@ fn write(directory: &Path, stored: &Stored, sync: DirectorySync) -> Result<(), W
     if let Some(writer) = &stored.writer {
         document.insert(WRITER.to_owned(), Value::from(writer.as_str()));
     }
+    let bytes = serde_json::to_vec(&document).map_err(|_| WriteFailure::Unpublished)?;
+    if bytes.len() as u64 >= MAX_BYTES {
+        return Err(WriteFailure::Unpublished);
+    }
     let mut file = PrivateTempFile::new_in(directory).map_err(|_| WriteFailure::Unpublished)?;
-    serde_json::to_writer(file.as_file_mut(), &document).map_err(|_| WriteFailure::Unpublished)?;
+    file.as_file_mut()
+        .write_all(&bytes)
+        .map_err(|_| WriteFailure::Unpublished)?;
     file.as_file_mut()
         .write_all(b"\n")
         .and_then(|_| file.as_file().sync_all())
@@ -403,12 +438,12 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
         };
         let transition = &stored["transition"];
         let kind = stored["kind"].as_str();
-        let setting = |field: &str| {
-            setting_named(kind, &transition[field]).ok_or(LaunchSourceAuditFailed)
-        };
+        let setting =
+            |field: &str| setting_named(kind, &transition[field]).ok_or(LaunchSourceAuditFailed);
         Ok(Some(LaunchSourceEvidence {
             change: LaunchSourceChange {
                 setting: setting("requested")?,
+                asked: stored["asked"].as_str().map(str::to_owned),
                 ..change.clone()
             },
             phase: LaunchSourcePhase::Requested,
@@ -439,6 +474,7 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
                 "organizationId": change.organization_id,
             },
             "correlationId": change.request_id,
+            "asked": change.asked,
             "revision": evidence.revision,
             "observedAtMs": self.clock.unix_milliseconds(),
         });
@@ -619,6 +655,7 @@ mod tests {
         LaunchSourceChange {
             agent,
             setting: choice.into(),
+            asked: None,
             request_id: "request-1".into(),
             organization_id: "org".into(),
             principal_id: "person".into(),
@@ -1029,6 +1066,7 @@ mod tests {
             setting: LaunchSourceSetting::Pin(
                 path.map(|path| ExecutablePin::new(Path::new(path)).expect("pin")),
             ),
+            asked: path.map(str::to_owned),
             ..change(AgentId::CLAUDE, LaunchSourceChoice::Default)
         }
     }
@@ -1088,8 +1126,14 @@ mod tests {
         let preferences =
             LaunchSourcePreferences::open(directory.path().join("agents"), &[], recorded())
                 .expect("open");
-        assert_eq!(preferences.set(pin_change(Some("/opt/a"), "pin-1")), Ok(true));
-        assert_eq!(preferences.set(pin_change(Some("/opt/a"), "pin-1")), Ok(false));
+        assert_eq!(
+            preferences.set(pin_change(Some("/opt/a"), "pin-1")),
+            Ok(true)
+        );
+        assert_eq!(
+            preferences.set(pin_change(Some("/opt/a"), "pin-1")),
+            Ok(false)
+        );
         assert_eq!(
             preferences.set(pin_change(Some("/opt/b"), "pin-1")),
             Err(LaunchSourceError::RequestReused)
@@ -1102,7 +1146,10 @@ mod tests {
             Err(LaunchSourceError::RequestReused)
         );
         assert_eq!(
-            preferences.selection().pin(AgentId::CLAUDE).map(ExecutablePin::as_str),
+            preferences
+                .selection()
+                .pin(AgentId::CLAUDE)
+                .map(ExecutablePin::as_str),
             Some("/opt/a")
         );
     }
@@ -1156,7 +1203,10 @@ mod tests {
             br#"{"pins":{"claude":"/opt/claude","codex":"relative","nobody":"/x","kiro":7},"revision":2}"#,
         );
         assert_eq!(
-            stored.selection.pin(AgentId::CLAUDE).map(ExecutablePin::as_str),
+            stored
+                .selection
+                .pin(AgentId::CLAUDE)
+                .map(ExecutablePin::as_str),
             Some("/opt/claude")
         );
         assert_eq!(stored.selection.pins().count(), 1);

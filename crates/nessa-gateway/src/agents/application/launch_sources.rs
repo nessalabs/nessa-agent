@@ -10,11 +10,11 @@
 //! applies from the next start; `agents.list` shows both the source the
 //! running gateway started with and the choice stored now.
 
+use nessa_protocol::product::generated::MAX_EXECUTABLE_PATH_BYTES;
 use nessa_types::agents::AgentId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-pub const MAX_EXECUTABLE_PIN_BYTES: usize = 4096;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ExecutablePin(PathBuf);
 
@@ -22,9 +22,9 @@ impl ExecutablePin {
     pub fn new(path: &Path) -> Option<Self> {
         let text = path.to_str()?;
         (!text.is_empty()
-            && text.len() <= MAX_EXECUTABLE_PIN_BYTES
+            && text.len() <= MAX_EXECUTABLE_PATH_BYTES
             && text.starts_with('/')
-            && !text.contains('\0'))
+            && !text.chars().any(char::is_control))
         .then(|| Self(path.to_owned()))
     }
 
@@ -36,6 +36,7 @@ impl ExecutablePin {
         self.0.to_str().expect("a pin is UTF-8")
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LaunchSourceSetting {
     Source(LaunchSourceChoice),
@@ -56,9 +57,13 @@ impl From<LaunchSourceChoice> for LaunchSourceSetting {
         Self::Source(choice)
     }
 }
+
+/// The program a person chose for an agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LaunchSourceChoice {
+    /// The agent's own program, however Nessa finds it.
     Default,
+    /// The agent's mock, its descriptor's `mock_command`.
     Mock,
 }
 
@@ -77,6 +82,8 @@ impl LaunchSourceChoice {
             _ => None,
         }
     }
+    /// Whether `agent` can be given this choice: every agent can run its own
+    /// program, and only an agent with a mock can run its mock.
     pub fn offered_for(self, agent: AgentId) -> bool {
         match self {
             Self::Default => true,
@@ -217,6 +224,7 @@ pub struct LaunchSourceChange {
     pub agent: AgentId,
     /// The choice asked for.
     pub setting: LaunchSourceSetting,
+    pub asked: Option<String>,
     /// Stable id for this command. A retry reuses it.
     pub request_id: String,
     /// Organization of the caller.
@@ -461,7 +469,9 @@ mod tests {
         assert!(ExecutablePin::new(Path::new("bin/claude")).is_none());
         assert!(ExecutablePin::new(Path::new("")).is_none());
         assert!(ExecutablePin::new(Path::new("/a\0b")).is_none());
-        let longest = format!("/{}", "a".repeat(MAX_EXECUTABLE_PIN_BYTES - 1));
+        assert!(ExecutablePin::new(Path::new("/a\nb")).is_none());
+        assert!(ExecutablePin::new(Path::new("/a\u{1b}b")).is_none());
+        let longest = format!("/{}", "a".repeat(MAX_EXECUTABLE_PATH_BYTES - 1));
         assert!(ExecutablePin::new(Path::new(&longest)).is_some());
         assert!(ExecutablePin::new(Path::new(&format!("{longest}a"))).is_none());
     }
@@ -475,7 +485,10 @@ mod tests {
         let pinned = mocked.with_pin(AgentId::CLAUDE, Some(pin.clone()));
         assert_eq!(pinned.pin(AgentId::CLAUDE), Some(&pin));
         assert_eq!(pinned.get(AgentId::CLAUDE), LaunchSourceChoice::Mock);
-        for &other in AgentId::ALL.iter().filter(|other| **other != AgentId::CLAUDE) {
+        for &other in AgentId::ALL
+            .iter()
+            .filter(|other| **other != AgentId::CLAUDE)
+        {
             assert_eq!(pinned.pin(other), None);
         }
         assert_eq!(pinned.with_pin(AgentId::CLAUDE, None), mocked);
