@@ -87,9 +87,7 @@ fn reply_change(thread: u16, n: u16) -> CommentChange {
     }
 }
 
-#[tokio::test]
-async fn writes_count_changes_and_read_back_in_order() {
-    let (_dir, store) = store();
+async fn writes_count_changes_and_read_back_in_order(store: &SqlArtifactComments) {
     let writer = Writer::new("ann");
     let first = store
         .write(writer.ask("r1", thread_change(1)))
@@ -119,9 +117,7 @@ async fn writes_count_changes_and_read_back_in_order() {
     assert_eq!(read.threads, vec![resolved.thread]);
 }
 
-#[tokio::test]
-async fn a_retried_request_writes_nothing_more() {
-    let (_dir, store) = store();
+async fn a_retried_request_writes_nothing_more(store: &SqlArtifactComments) {
     let writer = Writer::new("ann");
     let first = store
         .write(writer.ask("r1", thread_change(1)))
@@ -135,11 +131,33 @@ async fn a_retried_request_writes_nothing_more() {
     let read = store.read(&writer.chat, &writer.artifact).await.unwrap();
     assert_eq!(read.threads.len(), 1);
     assert_eq!(read.changes, 1);
+    let mut other_text = writer.ask("r1", thread_change(1));
+    other_text.change = CommentChange::Thread {
+        id: id(1),
+        version: 1,
+        anchor: None,
+        text: CommentText::new("something else").unwrap(),
+    };
+    assert_eq!(
+        store.write(other_text).await,
+        Err(CommentStoreError::Conflict)
+    );
+    let mut other_artifact = writer.ask("r1", thread_change(1));
+    other_artifact.artifact = artifact(2);
+    assert_eq!(
+        store.write(other_artifact).await,
+        Err(CommentStoreError::Conflict)
+    );
+    let mut another_person = Writer::new("bob");
+    another_person.at_ms = writer.at_ms;
+    let theirs = store
+        .write(another_person.ask("r1", thread_change(2)))
+        .await
+        .unwrap();
+    assert_eq!(theirs.thread.id, id(2));
 }
 
-#[tokio::test]
-async fn a_reply_to_a_missing_thread_is_refused() {
-    let (_dir, store) = store();
+async fn a_reply_to_a_missing_thread_is_refused(store: &SqlArtifactComments) {
     let writer = Writer::new("ann");
     assert_eq!(
         store.write(writer.ask("r1", reply_change(9, 2))).await,
@@ -159,9 +177,7 @@ async fn a_reply_to_a_missing_thread_is_refused() {
     );
 }
 
-#[tokio::test]
-async fn an_author_is_held_to_the_rate_window() {
-    let (_dir, store) = store();
+async fn an_author_is_held_to_the_rate_window(store: &SqlArtifactComments) {
     let mut writer = Writer::new("ann");
     for n in 0..ArtifactCommentLimits::WRITES_PER_WINDOW as u16 {
         store
@@ -185,9 +201,7 @@ async fn an_author_is_held_to_the_rate_window() {
         .unwrap();
 }
 
-#[tokio::test]
-async fn threads_and_replies_stop_at_their_caps() {
-    let (_dir, store) = store();
+async fn threads_and_replies_stop_at_their_caps(store: &SqlArtifactComments) {
     let mut writer = Writer::new("ann");
     for n in 0..ArtifactCommentLimits::MAX_THREADS as u16 {
         writer.at_ms += ArtifactCommentLimits::WINDOW_MS;
@@ -217,9 +231,7 @@ async fn threads_and_replies_stop_at_their_caps() {
     );
 }
 
-#[tokio::test]
-async fn removing_an_artifact_keeps_its_change_count() {
-    let (_dir, store) = store();
+async fn removing_an_artifact_keeps_its_change_count(store: &SqlArtifactComments) {
     let writer = Writer::new("ann");
     store
         .write(writer.ask("r1", thread_change(1)))
@@ -242,9 +254,7 @@ async fn removing_an_artifact_keeps_its_change_count() {
     assert_eq!(read.changes, 2);
 }
 
-#[tokio::test]
-async fn an_erased_chat_refuses_every_later_write() {
-    let (_dir, store) = store();
+async fn an_erased_chat_refuses_every_later_write(store: &SqlArtifactComments) {
     let writer = Writer::new("ann");
     store
         .write(writer.ask("r1", thread_change(1)))
@@ -271,6 +281,83 @@ async fn an_erased_chat_refuses_every_later_write() {
     assert_eq!(read.changes, 0);
     let kept = store.read(&other.chat, &other.artifact).await.unwrap();
     assert_eq!(kept.threads.len(), 1);
+}
+
+async fn a_delete_racing_a_write_leaves_no_comment(store: &SqlArtifactComments) {
+    for n in 10..40u8 {
+        let mut writer = Writer::new(&format!("racer-{n}"));
+        writer.chat = conversation(n);
+        let (written, erased) = tokio::join!(
+            store.write(writer.ask("w", thread_change(1))),
+            store.erase_conversation(&writer.chat, 9),
+        );
+        erased.unwrap();
+        assert!(matches!(written, Ok(_) | Err(CommentStoreError::ChatGone)));
+        let read = store.read(&writer.chat, &writer.artifact).await.unwrap();
+        assert!(read.threads.is_empty(), "chat {n} kept a comment");
+        assert_eq!(read.changes, 0);
+    }
+}
+
+async fn one_author_racing_across_chats_stays_in_the_window(store: &SqlArtifactComments) {
+    let writes = (0..ArtifactCommentLimits::WRITES_PER_WINDOW as u8 + 10).map(|n| {
+        let mut writer = Writer::new("busy");
+        writer.chat = conversation(100 + n);
+        async move { store.write(writer.ask("w", thread_change(1))).await }
+    });
+    let written = futures_util::future::join_all(writes).await;
+    let accepted = written.iter().filter(|answer| answer.is_ok()).count();
+    assert_eq!(accepted, ArtifactCommentLimits::WRITES_PER_WINDOW);
+    assert!(written.iter().all(|answer| matches!(
+        answer,
+        Ok(_) | Err(CommentStoreError::Refused(CommentRefusal::RateLimited))
+    )));
+}
+
+macro_rules! suite {
+    ($open:expr) => {
+        writes_count_changes_and_read_back_in_order(&$open()).await;
+        a_retried_request_writes_nothing_more(&$open()).await;
+        a_reply_to_a_missing_thread_is_refused(&$open()).await;
+        an_author_is_held_to_the_rate_window(&$open()).await;
+        threads_and_replies_stop_at_their_caps(&$open()).await;
+        removing_an_artifact_keeps_its_change_count(&$open()).await;
+        an_erased_chat_refuses_every_later_write(&$open()).await;
+        a_delete_racing_a_write_leaves_no_comment(&$open()).await;
+        one_author_racing_across_chats_stays_in_the_window(&$open()).await;
+    };
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_comment_store_holds_its_rules_on_sqlite() {
+    let mut kept = Vec::new();
+    let mut open = || {
+        let (dir, store) = store();
+        kept.push(dir);
+        store
+    };
+    suite!(open);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_comment_store_holds_its_rules_on_postgres() {
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        return;
+    };
+    let database =
+        nessa_sql::BlockingDatabase::open(&url, nessa_sql::PoolOptions::default()).unwrap();
+    let mut made = 0;
+    let mut open = || {
+        made += 1;
+        let target = nessa_sql::PostgresTarget {
+            database: database.clone(),
+            schema: format!("artifact_comments_{}_{made}", std::process::id()),
+        };
+        SqlArtifactComments::new(
+            SqlStore::postgres(&target, SCHEMA, Epoch::new(1).unwrap()).unwrap(),
+        )
+    };
+    suite!(open);
 }
 
 #[tokio::test]

@@ -222,6 +222,20 @@ pub struct ListedArtifact {
     pub versions: Vec<ListedVersion>,
 }
 impl ListedArtifact {
+    /// The versions of `artifact` among `records`; `None` when they list none
+    /// of it.
+    pub fn among(records: &[ArtifactRecord], artifact: &ArtifactId) -> Option<Self> {
+        let versions: Vec<ListedVersion> = records
+            .iter()
+            .filter(|record| &record.id == artifact)
+            .map(|record| ListedVersion {
+                version: record.version,
+                file: record.file.clone(),
+            })
+            .collect();
+        (!versions.is_empty()).then_some(Self { versions })
+    }
+
     /// Its newest version.
     pub fn newest(&self) -> &ListedVersion {
         self.versions
@@ -1926,16 +1940,7 @@ impl SessionManager {
     {
         let evidence = self.evidence.lock().await;
         let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
-        let versions: Vec<ListedVersion> = snapshot
-            .artifacts
-            .iter()
-            .filter(|record| &record.id == artifact)
-            .map(|record| ListedVersion {
-                version: record.version,
-                file: record.file.clone(),
-            })
-            .collect();
-        let listed = (!versions.is_empty()).then_some(ListedArtifact { versions });
+        let listed = ListedArtifact::among(&snapshot.artifacts, artifact);
         let answer = work(listed).await;
         drop(evidence);
         Ok(answer)

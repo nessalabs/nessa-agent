@@ -44,7 +44,10 @@ stateDiagram-v2
 
 The release is one of the deletion's steps (`finish_deletion_steps`); a
 failed erase is reported in `DeletionFailures::comments` and the delete is
-carried on, like any other step, until it succeeds. A chat delete does not
+carried on, like any other step, until it succeeds. The erase first marks
+the chat's row erased, and every comment write first upserts that row, so
+on Postgres a write and the erase wait for each other rather than
+interleave. A chat delete does not
 take the session lock, so the chat tombstone, not the session's artifact
 list, is what refuses a write racing the delete.
 

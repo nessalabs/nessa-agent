@@ -2,7 +2,7 @@
 id: gateway-artifact-change-numbers
 title: An artifact's change number
 kind: statechart
-status: implemented
+status: proposed
 parent: gateway
 summary: Every change of an artifact, a version, a comment write or its removal,
   gets a number higher than every change before it, its newest version plus its
@@ -44,8 +44,15 @@ lock to pick what it names, then, holding the session lock, reads whether
 the artifact is still listed and its newest version and runs the comment
 store's transaction. The lock order is always the session lock, then the
 comment store, never the other way; the lock is held for the store
-transaction only, never across agent or network work. Comment reads take
-the same scope, so an answer's `v` and `c` are one snapshot.
+transaction only, never across agent or network work. A comment read of an
+open chat takes the same scope, so its `v` and `c` are one snapshot. A chat
+that is not open has no writer: its read takes `v` from the committed
+records and `c` from the store, and reads under the lock instead when the
+chat opened meanwhile.
+
+`c` lives in the comment store. A store that is lost or reset starts `c`
+again at 0, so numbers after that can be lower than ones a window already
+shows; the window shows the older state until the next higher number.
 
 ```mermaid
 stateDiagram-v2
@@ -56,9 +63,11 @@ stateDiagram-v2
     Removed --> Removed: a late comment write / comment_target_gone, no number
 ```
 
-Phase A's build has no comment writes, so it numbers with `c = 0`; each of
-its behaviours is a behaviour of the model with no writes, so the rule holds
-there too.
+Built by phase B: comment answers carry `v + c`. Numbering a recorded
+version and a removal, and the `artifact.changed` events that carry them,
+are phase A's. Phase A's build has no comment writes, so it numbers with
+`c = 0`; each of its behaviours is a behaviour of the model with no writes,
+so the rule holds there too.
 
 ## Rules the model checks
 

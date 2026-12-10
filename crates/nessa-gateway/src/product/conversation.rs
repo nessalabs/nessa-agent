@@ -1094,9 +1094,15 @@ async fn answer(
                 {
                     return Ok(failure(&frame.id, code));
                 }
+                if let Err(code) =
+                    super::read_access::peer_artifact_read(state, session, &conversation).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
                 let target = super::artifact_comments::CommentTarget {
                     conversation,
-                    caller: session_caller(frame.id.clone()),
+                    caller: caller(frame.id.clone()),
+                    actor: session_caller(frame.id.clone()),
                     artifact: super::artifact_comments::artifact(&params.artifact_id)?,
                 };
                 super::artifact_comments::read(state, session, service, &frame.id, target).await
@@ -1108,6 +1114,7 @@ async fn answer(
                     let target = super::artifact_comments::CommentTarget {
                         conversation: conversation_id(&params.conversation_id)?,
                         caller: caller(params.request_id.clone()),
+                        actor: session_caller(params.request_id.clone()),
                         artifact: super::artifact_comments::artifact(&params.artifact_id)?,
                     };
                     super::artifact_comments::write(state, session, service, &frame.id, target, ask)
@@ -1121,6 +1128,7 @@ async fn answer(
                     let target = super::artifact_comments::CommentTarget {
                         conversation: conversation_id(&params.conversation_id)?,
                         caller: caller(params.request_id.clone()),
+                        actor: session_caller(params.request_id.clone()),
                         artifact: super::artifact_comments::artifact(&params.artifact_id)?,
                     };
                     super::artifact_comments::write(state, session, service, &frame.id, target, ask)
@@ -1134,6 +1142,7 @@ async fn answer(
                     let target = super::artifact_comments::CommentTarget {
                         conversation: conversation_id(&params.conversation_id)?,
                         caller: caller(params.request_id.clone()),
+                        actor: session_caller(params.request_id.clone()),
                         artifact: super::artifact_comments::artifact(&params.artifact_id)?,
                     };
                     super::artifact_comments::write(state, session, service, &frame.id, target, ask)

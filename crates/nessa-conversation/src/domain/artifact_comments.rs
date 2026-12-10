@@ -126,10 +126,7 @@ impl CommentAnchor {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    needle.len() <= haystack.len()
-        && haystack
-            .windows(needle.len())
-            .any(|window| window == needle)
+    memchr::memmem::find(haystack, needle).is_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

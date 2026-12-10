@@ -22,7 +22,7 @@ model:
   config: tla/services/gateway/ArtifactComments.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T07:22:37.910Z
+  date: 2026-12-10T08:43:50.075Z
   config: tla/services/gateway/ArtifactComments.cfg
   modelDigest: 50b58929f4ad0749b91038715c45a8f22f9d9ca696021fbbcc19f2853591bfdb
   states: 1166
@@ -57,7 +57,8 @@ stateDiagram-v2
 
 A write is checked twice. Before anything is read, an artifact the chat does
 not list answers `artifact_not_found`. The anchor is then checked against the
-commented version's bytes, outside any lock. Last, the write runs inside
+commented version's bytes, outside any lock and off the async runtime; only
+Markdown versions up to 4 MiB take an anchor. Last, the write runs inside
 `SessionManager::with_listed_artifact`, which holds the conversation's session
 lock for exactly one comment store transaction: if the artifact is no longer
 listed, or no longer has the commented version, the answer is
@@ -66,25 +67,43 @@ artifact exists; the store keeps no artifact tombstone of its own. Lock order
 is always the session lock, then the comment store, never the reverse
 ([change numbers](artifact-change-numbers.md)).
 
+Inside the store transaction, the first statement upserts the chat's row
+and the second the author's row. On Postgres these row locks put every
+write of one chat, and every write of one author, in one order, so a chat
+delete and the per-author rate window cannot be raced past at read
+committed. The lock order inside the store is chat row, then author row.
+
+Who wrote a comment is the session's principal: the owner, the person a
+share admitted, or a paired peer. Opening the chat is asked of the owner.
+A retry is keyed by the chat, that principal and the request id; it
+answers the thread as it stands and writes nothing. A retry that names
+another artifact or asks something else answers `idempotency_conflict`.
+Each comment write publishes a live change for the chat.
+
+A read of an open chat runs under the same lock. A read of a chat that is
+not open does not open it: it lists the artifact from the committed records.
+A thread on an older version is outdated when its quote is not in the
+newest version; a newest version that is not Markdown or is over 4 MiB can
+hold no anchor, so those threads show as outdated. Threads on the newest
+version are never outdated, and their reads skip the newest version's bytes.
+
 When an artifact is removed, its id joins `comments_owed` in the same saved
-change. After the removal, unpublish asks the store to delete that artifact's
-threads, replies and receipts, then records
+change. Unpublish and every comment write then ask the store to delete the
+artifact's threads, replies and receipts, and record
 `SessionChange::ArtifactCommentsRemoved`, which takes the id off the list. A
-failed removal stays owed and is tried again on the next unpublish. The store
-keeps the artifact's row with its change count, so the
+failed removal stays owed and is tried again on the next of either. The
+store keeps the artifact's row with its change count, so the
 [change number](artifact-change-numbers.md) keeps rising.
 
-A chat delete erases every comment of the chat and leaves a chat tombstone
-in the store, which refuses later writes in the store's own transaction
-([chat delete](artifact-comments-chat-delete.md)).
-
-A retry with the same request id, from the same principal, answers the thread
-as it stands, from the receipt, and writes nothing. Each comment write
-publishes a live change for the chat.
+A chat delete erases every comment of the chat and marks the chat's row
+erased in the store, which refuses later writes in the store's own
+transaction ([chat delete](artifact-comments-chat-delete.md)).
 
 Status: implemented. The store is a fenced SQL store opened by the leader
 (`artifact-comments.sqlite3` locally, schema `artifactcomments` on Postgres).
-Read-back refuses stored rows outside the caps as corrupt.
+Read-back refuses stored rows outside the caps as corrupt, and a corrupt
+store answers `storage` rather than `unavailable`. An answer over the 64 KiB
+frame answers `response_too_large`.
 
 ## Rules the model checks
 

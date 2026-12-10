@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
@@ -19,11 +20,12 @@ CREATE TABLE artifacts(
     conversation TEXT NOT NULL,
     artifact TEXT NOT NULL,
     changes INTEGER NOT NULL CHECK(changes >= 0),
-    removed INTEGER NOT NULL CHECK(removed IN (0, 1)),
     PRIMARY KEY(conversation, artifact));
-CREATE TABLE erased_chats(
+CREATE TABLE chats(
     conversation TEXT PRIMARY KEY,
-    erased_at INTEGER NOT NULL);
+    erased_at INTEGER);
+CREATE TABLE authors(
+    principal TEXT PRIMARY KEY);
 CREATE TABLE threads(
     conversation TEXT NOT NULL,
     artifact TEXT NOT NULL,
@@ -61,6 +63,7 @@ CREATE TABLE receipts(
     request TEXT NOT NULL,
     artifact TEXT NOT NULL,
     thread TEXT NOT NULL,
+    ask TEXT NOT NULL,
     PRIMARY KEY(conversation, principal, request));
 CREATE INDEX receipts_by_artifact ON receipts(conversation, artifact);
 CREATE TABLE author_writes(
@@ -71,11 +74,12 @@ CREATE INDEX author_writes_by_principal ON author_writes(principal, at);",
     conversation text NOT NULL,
     artifact text NOT NULL,
     changes bigint NOT NULL CHECK(changes >= 0),
-    removed bigint NOT NULL CHECK(removed IN (0, 1)),
     PRIMARY KEY(conversation, artifact));
-CREATE TABLE erased_chats(
+CREATE TABLE chats(
     conversation text PRIMARY KEY,
-    erased_at bigint NOT NULL);
+    erased_at bigint);
+CREATE TABLE authors(
+    principal text PRIMARY KEY);
 CREATE TABLE threads(
     conversation text NOT NULL,
     artifact text NOT NULL,
@@ -113,6 +117,7 @@ CREATE TABLE receipts(
     request text NOT NULL,
     artifact text NOT NULL,
     thread text NOT NULL,
+    ask text NOT NULL,
     PRIMARY KEY(conversation, principal, request));
 CREATE INDEX receipts_by_artifact ON receipts(conversation, artifact);
 CREATE TABLE author_writes(
@@ -131,6 +136,7 @@ enum Failure {
     Sql(SqlError),
     Refused(CommentRefusal),
     ChatGone,
+    Conflict,
     Corrupt(String),
 }
 
@@ -148,6 +154,7 @@ impl From<Failure> for CommentStoreError {
             Failure::Sql(error) => Self::Unavailable(error.to_string()),
             Failure::Refused(refusal) => Self::Refused(refusal),
             Failure::ChatGone => Self::ChatGone,
+            Failure::Conflict => Self::Conflict,
             Failure::Corrupt(detail) => Self::Corrupt(detail),
         }
     }
@@ -221,13 +228,67 @@ fn comment_text(text: String) -> Result<CommentText, Failure> {
     CommentText::new(text).map_err(|_| corrupt("comment text out of bounds"))
 }
 
-fn chat_erased(tx: &mut dyn Tx, conversation: &str) -> Result<bool, Failure> {
-    Ok(tx
-        .query_opt(
-            "SELECT 1 FROM erased_chats WHERE conversation = ?",
+fn hold_chat(tx: &mut dyn Tx, conversation: &str) -> Result<bool, Failure> {
+    let erased_at: Option<u64> = tx
+        .query_one(
+            "INSERT INTO chats(conversation, erased_at) VALUES (?, NULL)
+             ON CONFLICT(conversation) DO UPDATE SET erased_at = chats.erased_at
+             RETURNING erased_at",
             params![conversation],
         )?
-        .is_some())
+        .get(0)?;
+    Ok(erased_at.is_some())
+}
+
+fn hold_author(tx: &mut dyn Tx, principal: &str) -> Result<(), Failure> {
+    tx.execute(
+        "INSERT INTO authors(principal) VALUES (?)
+         ON CONFLICT(principal) DO UPDATE SET principal = excluded.principal",
+        params![principal],
+    )?;
+    Ok(())
+}
+
+fn ask_digest(change: &CommentChange) -> String {
+    let mut hash = Sha256::new();
+    let mut part = |value: &[u8]| {
+        hash.update((value.len() as u64).to_be_bytes());
+        hash.update(value);
+    };
+    match change {
+        CommentChange::Thread {
+            version,
+            anchor,
+            text,
+            ..
+        } => {
+            part(b"thread");
+            part(&version.to_be_bytes());
+            match anchor {
+                None => part(b"unanchored"),
+                Some(anchor) => {
+                    part(anchor.quote().as_bytes());
+                    part(anchor.prefix().as_bytes());
+                    part(anchor.suffix().as_bytes());
+                }
+            }
+            part(text.as_str().as_bytes());
+        }
+        CommentChange::Reply { thread, text, .. } => {
+            part(b"reply");
+            part(thread.to_string().as_bytes());
+            part(text.as_str().as_bytes());
+        }
+        CommentChange::Resolve { thread, resolved } => {
+            part(b"resolve");
+            part(thread.to_string().as_bytes());
+            part(&[u8::from(*resolved)]);
+        }
+    }
+    hash.finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn changes(tx: &mut dyn Tx, conversation: &str, artifact: &str) -> Result<u64, Failure> {
@@ -350,22 +411,29 @@ fn count(tx: &mut dyn Tx, sql: &str, args: &[&dyn nessa_sql::ToSql]) -> Result<u
 fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failure> {
     let conversation = write.conversation.to_string();
     let artifact = write.artifact.to_string();
-    if chat_erased(tx, &conversation)? {
+    if hold_chat(tx, &conversation)? {
         return Err(Failure::ChatGone);
     }
+    let ask = ask_digest(&write.change);
     if let Some(row) = tx.query_opt(
-        "SELECT artifact, thread FROM receipts WHERE conversation = ? AND principal = ? AND request = ?",
+        "SELECT artifact, thread, ask FROM receipts
+         WHERE conversation = ? AND principal = ? AND request = ?",
         params![conversation, write.principal, write.request],
     )? {
         let answered_artifact: String = row.get(0)?;
         let answered: String = row.get(1)?;
-        let found = thread(tx, &conversation, &answered_artifact, &answered)?
+        let answered_ask: String = row.get(2)?;
+        if answered_artifact != artifact || answered_ask != ask {
+            return Err(Failure::Conflict);
+        }
+        let found = thread(tx, &conversation, &artifact, &answered)?
             .ok_or(Failure::Refused(CommentRefusal::ThreadGone))?;
         return Ok(CommentWritten {
             thread: found,
-            changes: changes(tx, &conversation, &answered_artifact)?,
+            changes: changes(tx, &conversation, &artifact)?,
         });
     }
+    hold_author(tx, &write.author.person)?;
     let window_start = write.at_ms.saturating_sub(ArtifactCommentLimits::WINDOW_MS);
     tx.execute(
         "DELETE FROM author_writes WHERE at <= ?",
@@ -470,14 +538,15 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
         }
     }
     tx.execute(
-        "INSERT INTO receipts(conversation, principal, request, artifact, thread)
-         VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO receipts(conversation, principal, request, artifact, thread, ask)
+         VALUES (?, ?, ?, ?, ?, ?)",
         params![
             conversation,
             write.principal,
             write.request,
             artifact,
-            target
+            target,
+            ask
         ],
     )?;
     tx.execute(
@@ -485,7 +554,7 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
         params![author.person, write.at_ms],
     )?;
     tx.execute(
-        "INSERT INTO artifacts(conversation, artifact, changes, removed) VALUES (?, ?, 1, 0)
+        "INSERT INTO artifacts(conversation, artifact, changes) VALUES (?, ?, 1)
          ON CONFLICT(conversation, artifact) DO UPDATE SET changes = artifacts.changes + 1",
         params![conversation, artifact],
     )?;
@@ -535,12 +604,6 @@ impl ArtifactCommentStore for SqlArtifactComments {
                         params![conversation, artifact],
                     )?;
                 }
-                tx.execute(
-                    "INSERT INTO artifacts(conversation, artifact, changes, removed)
-                     VALUES (?, ?, 0, 1)
-                     ON CONFLICT(conversation, artifact) DO UPDATE SET removed = 1",
-                    params![conversation, artifact],
-                )?;
                 Ok::<_, Failure>(())
             })
         })
@@ -555,17 +618,18 @@ impl ArtifactCommentStore for SqlArtifactComments {
         let conversation = conversation.to_string();
         self.run(move |store| {
             store.write(|tx| {
+                tx.execute(
+                    "INSERT INTO chats(conversation, erased_at) VALUES (?, ?)
+                     ON CONFLICT(conversation)
+                     DO UPDATE SET erased_at = COALESCE(chats.erased_at, excluded.erased_at)",
+                    params![conversation, at_ms],
+                )?;
                 for table in ["replies", "threads", "receipts", "artifacts"] {
                     tx.execute(
                         &format!("DELETE FROM {table} WHERE conversation = ?"),
                         params![conversation],
                     )?;
                 }
-                tx.execute(
-                    "INSERT INTO erased_chats(conversation, erased_at) VALUES (?, ?)
-                     ON CONFLICT(conversation) DO NOTHING",
-                    params![conversation, at_ms],
-                )?;
                 Ok::<_, Failure>(())
             })
         })

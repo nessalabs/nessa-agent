@@ -1,4 +1,4 @@
-use super::{socket::success, state::ProductRouteState};
+use super::{socket::bounded_success, state::ProductRouteState};
 use crate::conversation::application::{
     ArtifactCommentsView, CommentAnswer, CommentAsk, ConversationCaller, ConversationError,
     ConversationService, ShownThread,
@@ -63,6 +63,7 @@ pub(super) fn resolve_ask(params: &ArtifactResolveParams) -> Result<CommentAsk, 
 pub(super) struct CommentTarget {
     pub(super) conversation: ConversationId,
     pub(super) caller: ConversationCaller,
+    pub(super) actor: ConversationCaller,
     pub(super) artifact: ArtifactId,
 }
 
@@ -77,12 +78,13 @@ pub(super) async fn read(
         conversation,
         caller,
         artifact,
+        ..
     } = target;
     let ArtifactCommentsView { threads, change } = service
         .artifact_comments(conversation, caller, artifact)
         .await?;
     let names = names(state, session, threads.iter().map(|shown| &shown.thread)).await;
-    Ok(success(
+    Ok(bounded_success(
         frame_id,
         &ArtifactCommentsResult {
             artifact_id: artifact.to_string(),
@@ -106,14 +108,15 @@ pub(super) async fn write(
     let CommentTarget {
         conversation,
         caller,
+        actor,
         artifact,
     } = target;
-    let request_id = caller.action_id.clone();
+    let request_id = actor.action_id.clone();
     let CommentAnswer { thread, change } = service
-        .write_artifact_comment(conversation, caller, artifact, ask)
+        .write_artifact_comment(conversation, caller, actor, artifact, ask)
         .await?;
     let names = names(state, session, std::iter::once(&thread.thread)).await;
-    Ok(success(
+    Ok(bounded_success(
         frame_id,
         &ArtifactCommentResult {
             request_id,

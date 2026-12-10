@@ -30,6 +30,7 @@ pub struct CommentWritten {
 pub enum CommentStoreError {
     Refused(CommentRefusal),
     ChatGone,
+    Conflict,
     Corrupt(String),
     Unavailable(String),
     Deposed,

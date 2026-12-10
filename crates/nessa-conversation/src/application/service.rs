@@ -8238,6 +8238,21 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<Vec<PublishedFile>, ConversationError> {
+        Ok(self
+            .committed_artifacts(id)
+            .await?
+            .into_iter()
+            .map(|record| record.file)
+            .collect())
+    }
+
+    pub(super) async fn committed_artifacts(
+        &self,
+        id: &ConversationId,
+    ) -> Result<
+        Vec<nessa_sdk::application::agent_execution::sessions::ArtifactRecord>,
+        ConversationError,
+    > {
         let mut target = None;
         let mut reached = None;
         for _ in 0..PUBLISHED_FILES_READS {
@@ -8254,13 +8269,7 @@ impl ConversationService {
             if covers_published_files(&committed, target) {
                 return Ok(committed
                     .snapshot()
-                    .map(|snapshot| {
-                        snapshot
-                            .artifacts
-                            .iter()
-                            .map(|record| record.file.clone())
-                            .collect()
-                    })
+                    .map(|snapshot| snapshot.artifacts.clone())
                     .unwrap_or_default());
             }
             if reached.is_some_and(|reached| committed.downloaded() <= reached) {
