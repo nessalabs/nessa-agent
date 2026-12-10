@@ -53,6 +53,12 @@ export const settingsCategories = [
     label: "Connections",
     tabs: [
       {
+        id: "agents",
+        label: "Agents",
+        keywords:
+          "claude codex opencode kiro cli program path version update install check",
+      },
+      {
         id: "integrations",
         label: "MCP servers",
         keywords: "mcp servers tools integrations",
