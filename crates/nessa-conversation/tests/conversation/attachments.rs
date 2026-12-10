@@ -676,7 +676,7 @@ async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_befo
     attachments.held.lock().unwrap().push((
         OrganizationId::new("org").unwrap(),
         id.clone(),
-        gif.clone(),
+        gif,
     ));
     assert!(matches!(
         send(&service, &id, "first", "look", &[gif]).await,
