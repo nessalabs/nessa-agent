@@ -800,3 +800,211 @@ impl nessa_sdk::application::agent_execution::providers::UserImageSource for NoI
         unreachable!("no test here prompts an agent")
     }
 }
+
+#[cfg(unix)]
+fn provider_capture() -> Capture {
+    Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+                ("AWS_PROFILE".to_owned(), "work".to_owned()),
+            ]),
+            BTreeMap::from([("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())]),
+            vec!["AWS_SECRET_ACCESS_KEY".to_owned()],
+        ))),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_the_captured_selectors_and_plumbing_reach_the_launch() {
+    let gateway = |key: &str| match key {
+        "AWS_PROFILE" => Some(OsString::from("gateway")),
+        "AWS_REGION" => Some(OsString::from("eu-west-1")),
+        "AWS_SECRET_ACCESS_KEY" => Some(OsString::from("never")),
+        _ => None,
+    };
+    let launched = shell_environment(AgentId::CLAUDE, &provider_capture(), gateway);
+    assert_eq!(
+        launched,
+        BTreeMap::from([
+            (OsString::from("AWS_PROFILE"), OsString::from("work")),
+            (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+            (OsString::from("CLAUDE_CODE_USE_BEDROCK"), OsString::from("1")),
+            (OsString::from("HTTPS_PROXY"), OsString::from("http://proxy:3128")),
+        ]),
+        "the capture wins, the gateway's own value fills a name it lacks, and no credential value is passed"
+    );
+    let unsettled = shell_environment(AgentId::CLAUDE, &uncaptured(), gateway);
+    assert_eq!(
+        unsettled.get(OsStr::new("AWS_PROFILE")),
+        Some(&OsString::from("gateway")),
+        "without a capture the gateway's own environment decides"
+    );
+    assert!(
+        shell_environment(AgentId::CODEX, &provider_capture(), gateway)
+            .keys()
+            .all(|name| name == "HTTPS_PROXY")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_user_settings_set_selectors_and_pass_the_rest_unhashed() {
+    let settings = crate::agents::infrastructure::UserSettings {
+        env: BTreeMap::from([
+            ("AWS_REGION".to_owned(), "us-west-2".to_owned()),
+            ("HTTPS_PROXY".to_owned(), "http://settings:8080".to_owned()),
+            ("AWS_BEARER_TOKEN_BEDROCK".to_owned(), "secret".to_owned()),
+            ("ANTHROPIC_SMALL_FAST_MODEL".to_owned(), "haiku".to_owned()),
+        ]),
+        session: serde_json::Map::from_iter([(
+            "modelOverrides".to_owned(),
+            serde_json::json!({"claude-sonnet-5": "arn:x"}),
+        )]),
+    };
+    let mut process = BTreeMap::from([
+        (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+        (
+            OsString::from("HTTPS_PROXY"),
+            OsString::from("http://captured:3128"),
+        ),
+    ]);
+    let mut credentials = BTreeMap::new();
+    let forwarded = build::user_settings(AgentId::CLAUDE, settings, &mut process, &mut credentials);
+    assert_eq!(
+        process.get(OsStr::new("AWS_REGION")),
+        Some(&OsString::from("us-west-2"))
+    );
+    assert_eq!(
+        process.get(OsStr::new("HTTPS_PROXY")),
+        Some(&OsString::from("http://settings:8080"))
+    );
+    assert_eq!(
+        forwarded.environment.keys().collect::<Vec<_>>(),
+        [
+            OsStr::new("ANTHROPIC_SMALL_FAST_MODEL"),
+            OsStr::new("AWS_BEARER_TOKEN_BEDROCK")
+        ]
+    );
+    assert!(!process.contains_key(OsStr::new("AWS_BEARER_TOKEN_BEDROCK")));
+    assert!(forwarded.session.contains_key("modelOverrides"));
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
+    let account = BTreeMap::from([
+        (
+            OsString::from("CLAUDE_CONFIG_DIR"),
+            OsString::from("/accounts/work"),
+        ),
+        (OsString::from("HOME"), OsString::from("/home/me")),
+    ]);
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &account),
+        Some(PathBuf::from("/accounts/work"))
+    );
+    let default = BTreeMap::from([(OsString::from("HOME"), OsString::from("/home/me"))]);
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &default),
+        Some(PathBuf::from("/home/me/.claude"))
+    );
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::KIRO, &default),
+        None
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let work = root.path().join("work");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        home.join(".claude/settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_BEDROCK":"1","FROM":"default"},"modelOverrides":{"a":"b"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        work.join("settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_VERTEX":"1","FROM":"work"}}"#,
+    )
+    .unwrap();
+    let launch = |account: Option<&crate::agents::application::AccountLaunch>| {
+        let mut environment = build::environment(AgentId::CLAUDE, &uncaptured(), BTreeMap::new());
+        environment.process.remove(OsStr::new("CLAUDE_CONFIG_DIR"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_BEDROCK"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_VERTEX"));
+        environment
+            .process
+            .insert("HOME".into(), home.clone().into_os_string());
+        build::on_account(AgentId::CLAUDE, account, environment)
+    };
+    let (default, default_settings) = launch(None);
+    assert_eq!(
+        default.process.get(OsStr::new("CLAUDE_CODE_USE_BEDROCK")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        default_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("default"))
+    );
+    let account = crate::agents::application::AccountLaunch {
+        agent: AgentId::CLAUDE,
+        id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+        kind: nessa_types::agents::AccountKind::Folder,
+        home: Some(work.clone()),
+        key: None,
+    };
+    let (on_work, work_settings) = launch(Some(&account));
+    assert!(!on_work
+        .process
+        .contains_key(OsStr::new("CLAUDE_CODE_USE_BEDROCK")));
+    assert_eq!(
+        on_work.process.get(OsStr::new("CLAUDE_CODE_USE_VERTEX")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        work_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("work"))
+    );
+    assert!(work_settings.session.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_codex_takes_its_own_endpoint_from_the_login_shell_as_the_terminal_does() {
+    let capture = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                (
+                    "OPENAI_BASE_URL".to_owned(),
+                    "https://proxy.example/v1".to_owned(),
+                ),
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+            ]),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    };
+    let launched = shell_environment(AgentId::CODEX, &capture, |_| None);
+    assert_eq!(
+        launched,
+        BTreeMap::from([(
+            OsString::from("OPENAI_BASE_URL"),
+            OsString::from("https://proxy.example/v1")
+        )])
+    );
+}

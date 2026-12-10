@@ -87,6 +87,10 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
                 role: ShellVariableRole::Selector,
             },
             ShellVariable {
+                name: named("ANTHROPIC_VERTEX_BASE_URL"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
                 name: named("ANTHROPIC_VERTEX_PROJECT_ID"),
                 role: ShellVariableRole::Selector,
             },
@@ -96,11 +100,11 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             },
             ShellVariable {
                 name: named("AWS_CONFIG_FILE"),
-                role: ShellVariableRole::Plumbing,
+                role: ShellVariableRole::ProviderFile,
             },
             ShellVariable {
                 name: named("AWS_SHARED_CREDENTIALS_FILE"),
-                role: ShellVariableRole::Plumbing,
+                role: ShellVariableRole::ProviderFile,
             },
             ShellVariable {
                 name: named("HTTPS_PROXY"),

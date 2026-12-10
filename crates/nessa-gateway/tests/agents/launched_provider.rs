@@ -94,6 +94,7 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
         runtime_environment: BTreeMap::new(),
         credential_environment: BTreeMap::new(),
         open_credentials: Default::default(),
+        provider_settings: Default::default(),
         workspace: root.into(),
         tools_enabled: true,
         mcp_servers: nessa_sdk::infrastructure::acp::sessions::McpServerList::none(),

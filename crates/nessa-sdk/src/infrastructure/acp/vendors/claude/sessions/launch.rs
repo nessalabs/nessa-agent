@@ -101,18 +101,18 @@ impl VendorWire for super::super::Claude {
     }
 
     /// The model, its output budget, and no self-update or optional traffic.
+    /// The budget is the smaller of the binding's ceiling and the one the
+    /// account's own settings set.
     fn launch_environment(
         binding: &AcpBinding<Self>,
         _allowed: bool,
     ) -> BTreeMap<OsString, OsString> {
         let model = binding.effective().model().model_id();
+        let output = output_budget(binding.config(), binding.effective().limits().max_output());
         [
             ("ANTHROPIC_MODEL", model.to_owned()),
             ("ANTHROPIC_CUSTOM_MODEL_OPTION", model.to_owned()),
-            (
-                "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
-                binding.effective().limits().max_output().to_string(),
-            ),
+            ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", output.to_string()),
             ("DISABLE_AUTOUPDATER", "1".to_owned()),
             ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".to_owned()),
         ]
@@ -132,12 +132,15 @@ impl VendorWire for super::super::Claude {
             .host_launch(host, Self::launch_environment(binding, allowed))
     }
 
+    /// The account's own settings variables first, then the launch's own,
+    /// which win.
     fn finish_command(
         binding: &AcpBinding<Self>,
         command: &mut Command,
         allowed: bool,
         _private_home: Option<&Path>,
     ) {
+        command.envs(forwarded_environment(binding.config()));
         command.envs(Self::launch_environment(binding, allowed));
     }
 
@@ -158,4 +161,58 @@ impl VendorWire for super::super::Claude {
             binding.effective().limits().max_output()
         ))
     }
+}
+
+const OUTPUT_BUDGET: &str = "CLAUDE_CODE_MAX_OUTPUT_TOKENS";
+const LOADER_PREFIXES: &[&str] = &["LD_", "DYLD_", "NODE_"];
+
+/// The smaller of `ceiling` and the output budget the account's own settings
+/// set, when that is a whole number of tokens.
+pub(crate) fn output_budget(config: &AcpConfig, ceiling: u32) -> u32 {
+    settings_output_budget(config).map_or(ceiling, |own| own.min(ceiling))
+}
+
+fn settings_output_budget(config: &AcpConfig) -> Option<u32> {
+    config
+        .provider_settings
+        .environment
+        .get(std::ffi::OsStr::new(OUTPUT_BUDGET))?
+        .to_str()?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|budget| *budget > 0)
+}
+
+/// The account's own settings variables this launch passes on: every one
+/// except the launch's own variables, a name the host's environment maps
+/// already set, the names that choose the agent's folder, the dynamic loader's
+/// and the adapter runtime's own variables, and, when the host keeps a
+/// credential for this launch, every login variable.
+pub(crate) fn forwarded_environment(config: &AcpConfig) -> BTreeMap<OsString, OsString> {
+    let launch = &nessa_types::agents::vendors::claude::DESCRIPTOR.launch;
+    let kept_credential = !config.credential_environment.is_empty();
+    config
+        .provider_settings
+        .environment
+        .iter()
+        .filter(|(name, _)| {
+            let owned = name.to_str().is_none_or(|name| {
+                <super::super::Claude as VendorWire>::LAUNCH_VARIABLES.contains(&name)
+                    || LOADER_PREFIXES
+                        .iter()
+                        .any(|prefix| name.starts_with(prefix))
+                    || launch.inherited_environment.contains(&name)
+                    || launch.account_home == Some(name)
+                    || (kept_credential
+                        && (launch.login_variables.contains(&name)
+                            || launch.lease_login_variables.contains(&name)))
+            });
+            !owned
+                && !config.environment.contains_key(*name)
+                && !config.runtime_environment.contains_key(*name)
+                && !config.credential_environment.contains_key(*name)
+        })
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
 }

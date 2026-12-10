@@ -404,6 +404,48 @@ impl std::fmt::Debug for OpenCredentials {
     }
 }
 
+/// The session settings keys of [`ProviderSettings::session`] a binding
+/// passes on: the provider's model mapping and credential helpers. Any other
+/// key is dropped, whatever the host put there.
+pub const PROVIDER_SESSION_KEYS: [&str; 5] = [
+    "modelOverrides",
+    "awsAuthRefresh",
+    "awsCredentialExport",
+    "gcpAuthRefresh",
+    "apiKeyHelper",
+];
+
+/// What the agent's own user settings ask for, read by the host for one
+/// account and forwarded without the settings file itself being loaded, so
+/// nothing else in it (permission rules, plugins, hooks, extra directories)
+/// can widen the host's approval preset. Only the Claude binding reads it; every
+/// other binding ignores it.
+///
+/// Excluded from restoration identity: the host moves each provider selector
+/// it names out of this map into [`AcpConfig::environment`], which is hashed,
+/// so nothing here may be one.
+/// Never persisted by the SDK and never placed on a command line, because
+/// `environment` may hold the provider's credentials.
+#[derive(Clone, Default, PartialEq)]
+pub struct ProviderSettings {
+    /// Variables the settings set for the agent's process. A name the binding
+    /// sets for its own launch, or one already set by the host's environment
+    /// maps, is left out.
+    pub environment: BTreeMap<OsString, OsString>,
+    /// Settings the agent applies to its session, sent beside the host's own
+    /// session settings, which win where both name a key.
+    pub session: serde_json::Map<String, serde_json::Value>,
+}
+
+impl std::fmt::Debug for ProviderSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProviderSettings")
+            .field("environment", &self.environment.keys().collect::<Vec<_>>())
+            .field("session", &self.session.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
 /// Host-owned launch configuration. Environment is explicit, never inherited by
 /// the adapter. Use the normal HOME/auth environment without extracting secrets.
 /// Only trusted composition may choose the executable and its arguments.
@@ -456,6 +498,9 @@ pub struct AcpConfig {
     /// [`Self::runtime_environment`] or [`Self::credential_environment`], that
     /// setting wins and the open credentials are left out whole, logged.
     pub open_credentials: OpenCredentials,
+    /// The agent's own user settings for this launch's account, forwarded as
+    /// [`ProviderSettings`] describes. Empty when the host forwards none.
+    pub provider_settings: ProviderSettings,
     /// Absolute path used as the child working directory and ACP session workspace. It must exist
     /// and be accessible when the process starts. Must be UTF-8 because ACP encodes
     /// the workspace in JSON; invalid paths return Configuration before launch.
@@ -660,12 +705,14 @@ impl AcpConfig {
                 crate::application::agent_execution::providers::relay_of(host),
             );
         }
-        let mut environment = self.environment.clone();
+        let mut environment = without_provider_variables(&self.environment);
         environment.extend(host.context_environment());
         Self {
             environment,
+            runtime_environment: without_provider_variables(&self.runtime_environment),
             credential_environment: BTreeMap::new(),
             open_credentials: OpenCredentials::none(),
+            provider_settings: ProviderSettings::default(),
             ..self.clone()
         }
     }
@@ -731,6 +778,7 @@ impl AcpConfig {
             runtime_environment: BTreeMap::new(),
             credential_environment: BTreeMap::new(),
             open_credentials: OpenCredentials::none(),
+            provider_settings: ProviderSettings::default(),
             workspace,
             workspace_paths: Arc::new(crate::infrastructure::workspace_paths::UnresolvedPaths),
             mcp_servers: mcp_servers.unwrap_or_else(McpServerList::none),
@@ -859,4 +907,22 @@ impl AcpConfig {
         }
         Ok(())
     }
+}
+
+fn without_provider_variables(
+    environment: &BTreeMap<OsString, OsString>,
+) -> BTreeMap<OsString, OsString> {
+    let provider: std::collections::BTreeSet<&str> = nessa_types::agents::AgentId::ALL
+        .iter()
+        .flat_map(|agent| agent.descriptor().launch.shell_environment.iter())
+        .filter(|variable| {
+            variable.role != nessa_types::agents::launch::ShellVariableRole::Plumbing
+        })
+        .map(|variable| variable.name)
+        .collect();
+    environment
+        .iter()
+        .filter(|(name, _)| name.to_str().is_none_or(|name| !provider.contains(name)))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
 }

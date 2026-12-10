@@ -255,6 +255,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             runtime_environment,
             credential_environment,
             open_credentials: Default::default(),
+            provider_settings: Default::default(),
             workspace: workspace.clone(),
             tools_enabled: mode.ends_with("write"),
             mcp_servers: nessa_sdk::infrastructure::acp::sessions::McpServerList::none(),
