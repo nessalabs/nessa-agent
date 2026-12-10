@@ -254,6 +254,9 @@ export async function openScriptedGatewayPage(
               nativeHooks: { claude: "off", codex: "off" },
               launchSources: [],
               runtimes: [],
+              catalog: { revision: 1, source: "baseline", overrideState: "none" },
+              snapshotId: 1,
+              gatewayEpoch: "0".repeat(32),
               agents: [
                 {
                   agent: "claude",
@@ -266,6 +269,8 @@ export async function openScriptedGatewayPage(
                       maxContextWindowTokens: 200000,
                       reasoning: true,
                       imageInput: true,
+                      effortLevels: [],
+                      fastMode: false,
                       approvalModes: [
                         {
                           id: "ask",
