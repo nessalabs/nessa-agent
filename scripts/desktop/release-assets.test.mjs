@@ -12,6 +12,7 @@ import {
   signatureBlock,
   stagedAssets,
   updaterArtifacts,
+  hostTargetOfArch,
 } from "./release-assets.mjs"
 
 const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
@@ -305,4 +306,10 @@ test("the manifest publishes no notes unless a release says something", () => {
     /--notes\b/,
     "the workflow now passes notes; the panel's empty-notes case is no longer what ships",
   )
+})
+
+test("each host bundle names the Node arch it is built on, and no other arch has one", () => {
+  assert.equal(hostTargetOfArch("x64"), "x86_64-unknown-linux-gnu")
+  assert.equal(hostTargetOfArch("arm64"), "aarch64-unknown-linux-gnu")
+  assert.equal(hostTargetOfArch("ia32"), undefined)
 })

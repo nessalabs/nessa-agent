@@ -10,6 +10,7 @@
  * Everything shown is what the gateway last answered, read again every
  * `pollMs` while the page is open; nothing is kept once it closes.
  */
+import { useFeature } from "../../app-mode"
 import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { LoadingText } from "@nessa-ui/react/loading-text"
@@ -50,6 +51,8 @@ const openOrganizationSignIn = openInBrowser(hasNativeHost())
 import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
+import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
+import type { SshHostRow } from "../../workspace"
 
 /** What the page last read. `undefined`: not answered yet. */
 interface Read {
@@ -108,12 +111,16 @@ type Page =
   | { readonly kind: "add-gateway" }
   | { readonly kind: "add-organization"; readonly address?: string }
   | { readonly kind: "add-aws" }
+  | { readonly kind: "add-ssh" }
+  | { readonly kind: "ssh-host"; readonly alias: string }
 
 export default function DevicesView() {
   const gateway = useContext(Gateway)
   const devices = useDevices(gateway)
   const [page, setPage] = useState<Page>({ kind: "list" })
   const registry = useGatewayRegistry()
+  const addsSshHosts = useFeature("ssh-hosts")
+  const ssh = useSshHosts(true, addsSshHosts)
   if (!gateway)
     return (
       <div className="devices-page" data-devices-page="none">
@@ -153,12 +160,21 @@ export default function DevicesView() {
         port={listeningPort(devices.listening)}
       />
     )
+  if (page.kind === "ssh-host") return <SshHostPage alias={page.alias} onBack={list} />
+  if (page.kind === "add-ssh")
+    return (
+      <AddSshHost
+        onBack={() => setPage({ kind: "add" })}
+        onAdded={(alias) => setPage({ kind: "ssh-host", alias })}
+      />
+    )
   if (page.kind === "add")
     return (
       <AddDevice
         onBack={list}
         gateways={gateway.gatewayPairing !== undefined}
         organizations={registry !== undefined}
+        sshHosts={ssh.hosts !== undefined && addsSshHosts}
         onPick={(kind) =>
           setPage({
             kind:
@@ -168,7 +184,9 @@ export default function DevicesView() {
                   ? "add-organization"
                   : kind === "phone"
                     ? "add-phone"
-                    : "add-cloud",
+                    : kind === "ssh"
+                      ? "add-ssh"
+                      : "add-cloud",
           })
         }
       />
@@ -208,6 +226,8 @@ export default function DevicesView() {
     <DevicesList
       read={devices}
       aws={devices.aws}
+      sshHosts={ssh.view?.rows.filter((row) => row.added) ?? []}
+      onSshHost={(alias) => setPage({ kind: "ssh-host", alias })}
       onCloud={(cloud) => setPage({ kind: "cloud", cloud })}
       onAws={() => setPage({ kind: "add-aws" })}
       onAdd={() => setPage({ kind: "add" })}
@@ -233,12 +253,16 @@ const plus = (
 function DevicesList({
   read,
   aws,
+  sshHosts,
+  onSshHost,
   onCloud,
   onAws,
   onAdd,
 }: {
   read: Read
   aws: AwsSetupView | undefined
+  sshHosts: readonly SshHostRow[]
+  onSshHost: (alias: string) => void
   onCloud: (cloud: Cloud) => void
   onAws: () => void
   onAdd: () => void
@@ -275,6 +299,7 @@ function DevicesList({
           <MacOrganization />
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
+              <SshHostTiles rows={sshHosts} onOpen={onSshHost} />
               <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />
               {aws && <AwsTile open={aws} onOpen={onAws} />}
               <LinkedTiles linked={read.linked} />
@@ -493,7 +518,29 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
   ))
 }
 
-type AddKind = "gateway" | "organization" | "phone" | "cloud"
+function SshHostTiles({
+  rows,
+  onOpen,
+}: {
+  rows: readonly SshHostRow[]
+  onOpen: (alias: string) => void
+}) {
+  return rows.map((row) => (
+    <Tile
+      key={row.alias}
+      art="server"
+      name={row.alias}
+      kind={row.version ? `SSH host · Nessa ${row.version}` : "SSH host"}
+      status={sshHostStatus(row)}
+      said={row.said}
+      onClick={() => onOpen(row.alias)}
+      data-devices-ssh-host={row.alias}
+      data-ssh-host-state={row.state}
+    />
+  ))
+}
+
+type AddKind = "gateway" | "organization" | "phone" | "cloud" | "ssh"
 
 const addKinds: readonly {
   kind: AddKind
@@ -515,6 +562,12 @@ const addKinds: readonly {
   },
   { kind: "phone", art: "phone", name: "Phone", detail: "Talk to the hub from anywhere" },
   {
+    kind: "ssh",
+    art: "server",
+    name: "SSH host",
+    detail: "A Linux machine you reach with ssh",
+  },
+  {
     kind: "cloud",
     art: "boat",
     name: "Cloud",
@@ -526,6 +579,7 @@ const addKinds: readonly {
 function AddDevice({
   gateways,
   organizations,
+  sshHosts,
   onBack,
   onPick,
 }: {
@@ -533,6 +587,7 @@ function AddDevice({
   onPick: (kind: AddKind) => void
   gateways: boolean
   organizations: boolean
+  sshHosts: boolean
 }) {
   return (
     <div className="devices-page" data-devices-page="add-device">
@@ -545,6 +600,7 @@ function AddDevice({
         {addKinds
           .filter((each) => each.kind !== "gateway" || gateways)
           .filter((each) => each.kind !== "organization" || organizations)
+          .filter((each) => each.kind !== "ssh" || sshHosts)
           .map((each) => (
             <button
               key={each.kind}

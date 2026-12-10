@@ -13,6 +13,9 @@ struct Host {
 struct Link(RefCell<Host>);
 
 impl HostLink for Link {
+    fn platform(&mut self) -> Result<Platform, LinkFailure> {
+        unreachable!()
+    }
     fn probe(&mut self) -> Result<HostReading, LinkFailure> {
         Ok(HostReading {
             platform: Platform {
@@ -222,6 +225,7 @@ fn list_marks_added_hosts_and_says_unknown_when_the_laptop_is_down() {
     assert_eq!(receipt.body()["hosts"][0]["added"], Value::Null);
     assert_eq!(receipt.body()["registryReachable"], false);
     let _ = Target {
+        bundle: String::new(),
         version: String::new(),
         sha256: String::new(),
         glibc: None,
