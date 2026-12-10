@@ -803,6 +803,7 @@ fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
     let facts = &agent.descriptor().launch;
     let mut environment = super::build::environment(
         agent,
+        &uncaptured(),
         BTreeMap::from([(
             OsString::from(agent.descriptor().kept_environment()[0].0),
             OsString::from("gateway-token"),
