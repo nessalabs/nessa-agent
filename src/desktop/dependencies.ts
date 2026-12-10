@@ -523,14 +523,37 @@ export function createDesktopDependencies(
         retryMs: defaultGatewayTiming.retryMs,
       })
     : undefined
+  const sampleArtifacts = samples?.artifacts
+  const heldFiles: HeldFileReader = source
+    ? (sessionId, file, signal) => {
+        const { gatewayId, rawId } = parseQualifiedId(sessionId)
+        const read = heldFileReader(async () => {
+          if (gatewayId === LOCAL_GATEWAY_ID)
+            return (await source.connected()).attachments
+          const guest = reachedClient(gatewayId)
+          if (guest) return (await guest).attachments
+          if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
+          return gatewayRegistry.remoteAttachmentApi(gatewayId)
+        })
+        return read(rawId, file, signal)
+      }
+    : async (_sessionId, file) => {
+        const text = sampleArtifacts?.bytes(file.digest)
+        if (text === undefined) throw new HeldFileReadError("not-held")
+        return new Blob([text], { type: file.mimeType })
+      }
   const artifacts = source
-    ? artifactsGateway(async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)))
-    : samples?.artifacts
+    ? artifactsGateway(
+        async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
+        (ms) => new Promise((resolve) => after(ms, resolve)),
+      )
+    : sampleArtifacts
   const artifactDrafts = artifacts
     ? createArtifactDrafts({
         store: draftStoreHere(),
         source: artifacts,
-        newRequestId: () => crypto.randomUUID().replaceAll("-", ""),
+        heldFiles,
+        newRequestId: newId,
         after,
       })
     : undefined
@@ -689,23 +712,7 @@ export function createDesktopDependencies(
     changes: source
       ? changesGateway(async (gatewayId) => asChangesClient(await clientOf(gatewayId)))
       : samples?.changes,
-    heldFiles: source
-      ? (sessionId, file, signal) => {
-          const { gatewayId, rawId } = parseQualifiedId(sessionId)
-          const read = heldFileReader(async () => {
-            if (gatewayId === LOCAL_GATEWAY_ID)
-              return (await source.connected()).attachments
-            const guest = reachedClient(gatewayId)
-            if (guest) return (await guest).attachments
-            if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
-            return gatewayRegistry.remoteAttachmentApi(gatewayId)
-          })
-          return read(rawId, file, signal)
-        }
-      : // The sample's and a given source's sessions name no file anybody holds.
-        async () => {
-          throw new HeldFileReadError("not-held")
-        },
+    heldFiles,
   }
 }
 

@@ -17,7 +17,11 @@ export const nothingShown: ArtifactShown = {
 }
 
 export type ArtifactNews =
-  | { readonly kind: "version"; readonly change: number; readonly version: ArtifactVersion }
+  | {
+      readonly kind: "version"
+      readonly change: number
+      readonly version: ArtifactVersion
+    }
   | {
       readonly kind: "comments"
       readonly change: number
@@ -25,7 +29,10 @@ export type ArtifactNews =
     }
   | { readonly kind: "gone" }
 
-export function applyArtifactNews(shown: ArtifactShown, news: ArtifactNews): ArtifactShown {
+export function applyArtifactNews(
+  shown: ArtifactShown,
+  news: ArtifactNews,
+): ArtifactShown {
   if (shown.gone) return shown
   switch (news.kind) {
     case "version":

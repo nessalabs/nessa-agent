@@ -8,13 +8,15 @@ export interface ArtifactPorts {
   readonly source: ArtifactSource | undefined
   readonly drafts: ArtifactDrafts | undefined
   readonly sandbox: SandboxOrigin | undefined
+  readonly newId: () => string
 }
 
 export function artifactPorts(): WorkspaceCommand<ArtifactPorts> {
-  return (_dispatch, _getState, { artifacts, artifactDrafts, pageSandbox }) => ({
+  return (_dispatch, _getState, { artifacts, artifactDrafts, pageSandbox, newId }) => ({
     source: artifacts,
     drafts: artifactDrafts,
     sandbox: pageSandbox,
+    newId,
   })
 }
 

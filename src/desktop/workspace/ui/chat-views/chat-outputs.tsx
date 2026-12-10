@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
 import { Download } from "lucide-react"
 import { Tooltip } from "@nessa-ui/react/tooltip"
-import { ArtifactDocument, artifactTitle } from "../artifacts/artifact-document"
+import { ArtifactDocument } from "../artifacts/artifact-document"
 import { ArtifactGlyph } from "../artifacts/artifact-glyph"
-import { useArtifactText, versionOfFile } from "../artifacts/use-artifact"
 import "../artifacts/artifacts.css"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import {
@@ -20,9 +19,10 @@ import { setArtifactChoices, setViewFileTabs } from "../../adapters/store/comman
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import type { ArtifactChoices, FileTabs } from "../../model/chat-details"
-import { artifactKindOf } from "../../model/artifacts"
+import { artifactKindOf, artifactTitleOf } from "../../model/artifacts"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
 import type { FilePart } from "../../model/transcript"
+import { ListRow } from "../../../ui/list-row"
 import { publishedKeys } from "../chrome/chat-context"
 import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
@@ -79,12 +79,7 @@ export function ChatOutputs({
   )
   const open = (id: string) => set(openFileTab(shown, id))
   const list = (
-    <OutputsList
-      sessionId={sessionId}
-      files={keyed}
-      active={shown.active}
-      onOpen={open}
-    />
+    <OutputsList files={keyed} total={total} active={shown.active} onOpen={open} />
   )
   return (
     <>
@@ -170,63 +165,50 @@ export function ChatOutputs({
 }
 
 function OutputsList({
-  sessionId,
   files,
+  total,
   active,
   onOpen,
 }: {
-  sessionId: string
   files: readonly { file: FilePart; key: string }[]
+  total: number
   active: string | null
   onOpen: (id: string) => void
 }) {
   if (files.length === 0) return <p className="chat-outputs-empty">No files yet.</p>
   return (
-    <ul className="chat-outputs-list" aria-label="Outputs">
-      {files.map(({ file, key }) => {
-        const kind = artifactKindOf(file)
-        return (
-          <li key={key}>
-            <button
-              type="button"
-              className="chat-outputs-row"
-              data-output-row={file.name}
-              aria-current={active === key || undefined}
-              onClick={() => onOpen(key)}
-            >
-              <ArtifactGlyph
-                kind={
-                  kind === "document" ? "markdown" : kind === "page" ? "html" : "file"
+    <div className="chat-outputs-files">
+      <ul className="chat-outputs-list" aria-label="Outputs">
+        {files.map(({ file, key }) => {
+          const kind = artifactKindOf(file)
+          return (
+            <li key={key}>
+              <ListRow
+                as="button"
+                className="chat-outputs-row"
+                data-output-row={file.name}
+                aria-current={active === key || undefined}
+                selected={active === key}
+                onClick={() => onOpen(key)}
+                leading={
+                  <ArtifactGlyph
+                    kind={
+                      kind === "document" ? "markdown" : kind === "page" ? "html" : "file"
+                    }
+                    className="chat-outputs-row-icon"
+                  />
                 }
-                className="chat-outputs-row-icon"
+                title={kind === "file" ? file.name : artifactTitleOf(file.name)}
+                description={kindLabel(file)}
               />
-              <span className="chat-outputs-row-text">
-                {kind === "file" ? (
-                  <span className="chat-outputs-row-name">{file.name}</span>
-                ) : (
-                  <ArtifactRowTitle sessionId={sessionId} file={file} />
-                )}
-                <span className="chat-outputs-row-kind">{kindLabel(file)}</span>
-              </span>
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-function ArtifactRowTitle({ sessionId, file }: { sessionId: string; file: FilePart }) {
-  const key = useMemo(
-    () => ({ sessionId, artifactId: file.artifactId }),
-    [sessionId, file.artifactId],
-  )
-  const version = useMemo(() => versionOfFile(file), [file])
-  const { text } = useArtifactText(key, version)
-  return (
-    <span className="chat-outputs-row-name">
-      {artifactTitle(file.name, text, artifactKindOf(file))}
-    </span>
+            </li>
+          )
+        })}
+      </ul>
+      {total > files.length ? (
+        <p className="chat-outputs-total">{`Showing ${files.length} of ${total} files`}</p>
+      ) : null}
+    </div>
   )
 }
 

@@ -12,15 +12,15 @@
   gap: 12px;
   padding: 8px 14px 8px 8px;
   border: 1px solid var(--desktop-rim, var(--border));
-  border-radius: 14px;
+  border-radius: var(--desktop-radius);
   background: color-mix(in oklab, var(--foreground) 3%, transparent);
   color: var(--foreground);
   font: inherit;
   text-align: start;
   cursor: pointer;
   transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
+    background-color var(--desktop-fast) ease,
+    border-color var(--desktop-fast) ease,
     transform var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -52,7 +52,7 @@
   flex: none;
   place-items: center;
   border: 1px solid var(--desktop-rim, var(--border));
-  border-radius: 9px;
+  border-radius: var(--desktop-radius-sm);
   background: var(--desktop-surface-solid, var(--background));
   color: var(--muted-foreground);
 }
@@ -71,7 +71,7 @@
 
 .artifact-chip-title {
   overflow: hidden;
-  font-size: var(--desktop-text-ui, 13px);
+  font-size: var(--desktop-text-body);
   font-weight: 500;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -80,7 +80,7 @@
 
 .artifact-chip-meta {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   line-height: 1.3;
 }
 
@@ -135,7 +135,7 @@
 
 .artifact-toolbar-title {
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--desktop-text-callout);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -198,15 +198,15 @@
   justify-content: center;
   gap: 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--desktop-radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: var(--desktop-text-ui, 13px);
+  font-size: var(--desktop-text-body);
   cursor: pointer;
   transition:
-    background-color 150ms ease,
-    color 150ms ease,
+    background-color var(--desktop-fast) ease,
+    color var(--desktop-fast) ease,
     transform var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -289,7 +289,7 @@
 .artifact-pane-note {
   margin: 40px auto;
   color: var(--muted-foreground);
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
 }
 
 .artifact-menu {
@@ -304,7 +304,7 @@
 
 .artifact-menu-detail {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .artifact-menu-check,
@@ -314,12 +314,12 @@
 
 .artifact-menu-trailing {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .artifact-count {
   min-width: 16px;
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   font-variant-numeric: tabular-nums;
 }
 
@@ -329,7 +329,7 @@
   flex: none;
   flex-direction: column;
   background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
-  animation: artifact-fade-in 150ms ease;
+  animation: artifact-fade-in var(--desktop-fast) ease;
 }
 
 .artifact-comments-header {
@@ -339,7 +339,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 8px 0 16px;
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   font-weight: 500;
 }
 
@@ -357,7 +357,7 @@
 .artifact-comments-empty {
   margin: 24px 8px;
   color: var(--muted-foreground);
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   text-align: center;
 }
 
@@ -366,8 +366,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: 12px;
-  transition: background-color 150ms ease;
+  border-radius: var(--desktop-radius-md);
+  transition: background-color var(--desktop-fast) ease;
 }
 
 .artifact-thread:hover,
@@ -382,7 +382,7 @@
   padding-inline-start: 10px;
   border-inline-start: 2px solid color-mix(in oklab, var(--foreground) 22%, transparent);
   color: var(--muted-foreground);
-  font-size: 12.5px;
+  font-size: var(--desktop-text-footnote);
   line-height: 1.45;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -402,7 +402,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .artifact-comment-by strong {
@@ -411,7 +411,7 @@
 
 .artifact-comment-by time {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .artifact-avatar {
@@ -422,7 +422,7 @@
   place-items: center;
   border-radius: 50%;
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
-  font-size: 11px;
+  font-size: var(--desktop-text-caption);
   font-weight: 600;
 }
 
@@ -439,7 +439,7 @@
 .artifact-comment p {
   margin: 0;
   padding-inline-start: 28px;
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   line-height: 1.5;
 }
 
@@ -451,10 +451,10 @@
   background: none;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity var(--desktop-fast) ease;
 }
 
 .artifact-thread:hover .artifact-thread-reply,
@@ -470,9 +470,9 @@
   margin: 8px;
   padding: 10px 10px 8px 12px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--desktop-radius);
   background: color-mix(in oklab, var(--foreground) 5.5%, transparent);
-  transition: background-color 150ms ease;
+  transition: background-color var(--desktop-fast) ease;
 }
 
 .artifact-comment-composer:focus-within {
@@ -486,7 +486,7 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   line-height: 1.5;
   resize: none;
   outline: none;
@@ -499,7 +499,7 @@
   padding-inline-start: 8px;
   border-inline-start: 2px solid color-mix(in oklab, var(--foreground) 22%, transparent);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .artifact-composer-context span {
@@ -516,7 +516,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--desktop-radius-xs);
   background: none;
   color: inherit;
   cursor: pointer;
@@ -543,12 +543,12 @@
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   cursor: pointer;
   transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    border-color 150ms ease;
+    background-color var(--desktop-fast) ease,
+    color var(--desktop-fast) ease,
+    border-color var(--desktop-fast) ease;
 }
 
 .artifact-ask-chip svg {
@@ -573,7 +573,7 @@
   color: var(--background);
   cursor: pointer;
   transition:
-    opacity 150ms ease,
+    opacity var(--desktop-fast) ease,
     transform var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -598,7 +598,7 @@
   align-items: center;
   padding: 3px;
   border: 1px solid var(--hairline, var(--border));
-  border-radius: 10px;
+  border-radius: var(--desktop-radius-sm);
   background: var(--popover);
   box-shadow:
     0 1px 2px rgb(0 0 0 / 12%),
@@ -630,14 +630,14 @@
   gap: 6px;
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--desktop-radius-xs);
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--desktop-text-footnote);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color var(--desktop-fast) ease;
 }
 
 .artifact-selection-actions button:hover,
@@ -654,7 +654,7 @@
 
 .artifact-ask-tool {
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--desktop-radius-sm);
 }
 
 .artifact-pane-body {
@@ -668,7 +668,7 @@
     inset: 4px 8px 8px auto;
     width: min(300px, calc(100% - 16px));
     border: 1px solid var(--desktop-rim, var(--border));
-    border-radius: 14px;
+    border-radius: var(--desktop-radius);
     background: var(--popover);
     box-shadow:
       0 1px 2px rgb(0 0 0 / 12%),
@@ -686,7 +686,7 @@
 
 .artifact-menu-label {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   font-weight: 500;
 }
 
@@ -759,7 +759,7 @@
 .artifact-outline-panel .artifact-outline-list button {
   position: relative;
   padding-block: 4px;
-  border-radius: 6px;
+  border-radius: var(--desktop-radius-xs);
 }
 
 .artifact-outline-panel .artifact-outline-list button[data-current]::before {
@@ -797,11 +797,11 @@
   flex: none;
   padding: 5px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--desktop-radius-xs);
   background: none;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   line-height: 1.4;
   text-align: start;
   text-overflow: ellipsis;
@@ -841,7 +841,7 @@
   padding: 6px;
   overflow: auto;
   border: 1px solid var(--desktop-rim, var(--border));
-  border-radius: 12px;
+  border-radius: var(--desktop-radius-md);
   background: var(--card);
   box-shadow:
     0 1px 2px rgb(0 0 0 / 10%),
@@ -851,7 +851,7 @@
   transform: translateY(-4px) scale(0.98);
   transform-origin: top left;
   transition:
-    opacity 150ms ease,
+    opacity var(--desktop-fast) ease,
     transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
   transition-delay: 0ms;
 }
@@ -925,7 +925,7 @@
 .artifact-toolbar-note {
   overflow: hidden;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -935,26 +935,48 @@
   overflow: auto;
   flex: 1;
   flex-direction: column;
+  scrollbar-width: thin;
+}
+
+.artifact-merge-column {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  max-inline-size: 746px;
+  flex-direction: column;
   gap: 16px;
-  padding: 24px max(24px, calc((100% - 760px) / 2)) 48px;
+  margin-inline: auto;
+  padding: 43px clamp(17px, 5.5vw, 61px) 58px;
+  transition: max-inline-size 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-artifact-width="wide"] .artifact-merge-column {
+  max-inline-size: 1120px;
 }
 
 .artifact-merge-lead {
   margin: 0;
   color: var(--foreground);
-  font-size: var(--desktop-text-ui, 13px);
+  font-size: var(--desktop-text-body);
   font-weight: 500;
 }
 
 .artifact-merge-blocks {
-  font-size: var(--desktop-text-read, 14px);
-  line-height: 1.6;
-  white-space: pre-wrap;
+  min-width: 0;
+  font-size: var(--desktop-text-read);
   overflow-wrap: anywhere;
 }
 
+.artifact-merge-blocks > :first-child {
+  margin-top: 0;
+}
+
+.artifact-merge-blocks > :last-child {
+  margin-bottom: 0;
+}
+
 .artifact-merge-blocks[data-quiet] {
-  color: var(--muted-foreground);
+  color: var(--desktop-muted);
 }
 
 .artifact-merge-conflict {
@@ -965,10 +987,11 @@
 
 .artifact-merge-side {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--desktop-radius-md);
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
@@ -980,14 +1003,14 @@
 }
 
 .artifact-merge-side-label {
-  color: var(--muted-foreground);
-  font-size: 12px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
   font-weight: 500;
 }
 
 .artifact-merge-removed {
   margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--desktop-text-ui, 13px);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
   font-style: italic;
 }

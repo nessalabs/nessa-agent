@@ -1,12 +1,9 @@
-import { useMemo } from "react"
 import { openArtifact } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChatView } from "../../adapters/store/selectors"
-import { artifactKindOf } from "../../model/artifacts"
+import { artifactKindOf, artifactTitleOf } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
-import { artifactTitle } from "./artifact-document"
 import { ArtifactGlyph } from "./artifact-glyph"
-import { useArtifactText, versionOfFile } from "./use-artifact"
 import "./artifacts.css"
 
 export function isArtifact(file: FilePart): boolean {
@@ -31,12 +28,6 @@ export function ArtifactChips({
 
 function ArtifactChip({ sessionId, file }: { sessionId: string; file: FilePart }) {
   const dispatch = useWorkspaceDispatch()
-  const key = useMemo(
-    () => ({ sessionId, artifactId: file.artifactId }),
-    [sessionId, file.artifactId],
-  )
-  const version = useMemo(() => versionOfFile(file), [file])
-  const { text } = useArtifactText(key, version)
   const shown = useWorkspaceSelector((state) => {
     const view = selectChatView(state)
     return (
@@ -63,9 +54,7 @@ function ArtifactChip({ sessionId, file }: { sessionId: string; file: FilePart }
         />
       </span>
       <span className="artifact-chip-text">
-        <span className="artifact-chip-title">
-          {artifactTitle(file.name, text, kind)}
-        </span>
+        <span className="artifact-chip-title">{artifactTitleOf(file.name)}</span>
         <span className="artifact-chip-meta">
           {kind === "page" ? "Page · HTML" : "Document · Markdown"}
         </span>

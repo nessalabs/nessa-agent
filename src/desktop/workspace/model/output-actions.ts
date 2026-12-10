@@ -1,3 +1,4 @@
+import { artifactKindOf } from "./artifacts"
 import type { FilePart } from "./transcript"
 
 export type OutputAction = "openWindow" | "pin" | "installApp" | "refresh" | "delete"
@@ -9,15 +10,13 @@ export interface OutputHost {
   readonly delete: boolean
 }
 
-const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"])
-
 export function installablePage(
   file: Pick<FilePart, "name" | "mimeType" | "size">,
 ): boolean {
   const extension = extensionOf(file.name)
   return (
     (extension === "html" || extension === "htm") &&
-    HTML_TYPES.has(baseType(file.mimeType)) &&
+    artifactKindOf(file) === "page" &&
     file.size > 0
   )
 }
@@ -58,8 +57,4 @@ export function appIdFor(name: string): string {
 export function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".")
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : ""
-}
-
-function baseType(mimeType: string): string {
-  return mimeType.split(";")[0].trim().toLowerCase()
 }

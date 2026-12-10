@@ -13,7 +13,7 @@
 
 .chat-views-side-chat .desktop-composer {
   margin: 0 12px 12px;
-  border-radius: 20px;
+  border-radius: var(--desktop-radius-xl);
   padding-block: 14px 10px;
   padding-inline: 16px 10px;
 }
@@ -34,33 +34,29 @@
 }
 
 .chat-outputs-row {
-  display: flex;
+  --list-row-lead-gap: 10px;
   width: 100%;
-  min-height: 46px;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 9px;
-  background: none;
-  color: var(--muted-foreground);
+  grid-template-areas:
+    "leading title"
+    ". description";
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 7px 10px;
+  border-radius: var(--desktop-radius-sm);
+  color: var(--foreground);
   font: inherit;
-  font-size: var(--desktop-text-ui, 13px);
-  text-align: start;
+  font-size: var(--desktop-text-body);
+  line-height: 18px;
   cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    color 150ms ease;
 }
 
-.chat-outputs-row:hover {
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
-  color: var(--foreground);
+.chat-outputs-row .desktop-list-row-leading {
+  height: 18px;
 }
 
-.chat-outputs-row[aria-current] {
-  background: color-mix(in oklab, var(--foreground) 9%, transparent);
-  color: var(--foreground);
+.chat-outputs-row .desktop-list-row-description {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-caption);
+  line-height: 15px;
 }
 
 .chat-outputs-row:focus-visible {
@@ -69,34 +65,17 @@
 }
 
 .chat-outputs-row-icon {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   flex: none;
 }
 
-.chat-outputs-row-text {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.chat-outputs-row-kind {
-  color: var(--muted-foreground);
-  font-size: 11.5px;
-}
-
-.chat-outputs-row-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.chat-outputs-total,
 .chat-outputs-empty {
   margin: 0;
   padding: 8px 10px;
-  color: var(--muted-foreground);
-  font-size: 13px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
 }
 
 .chat-outputs-view [data-slot="file-browser-file-head"] {

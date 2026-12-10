@@ -1,4 +1,4 @@
-import type { ArtifactKey, ArtifactRefusal } from "./artifacts"
+import type { ArtifactBase, ArtifactKey, ArtifactRefusal } from "./artifacts"
 import {
   mergeArtifact,
   mergeConflicts,
@@ -13,12 +13,14 @@ export type DraftPhase = "editing" | "conflict" | "committing" | "failed" | "cap
 export interface SentCommit {
   readonly requestId: string
   readonly baseVersion: number
+  readonly mimeType: string
   readonly text: string
   readonly replace: boolean
 }
 
 export interface DraftState {
   readonly key: ArtifactKey
+  readonly mimeType: string
   readonly baseVersion: number
   readonly baseText: string
   readonly text: string
@@ -37,12 +39,10 @@ export type DraftAnswer =
   | { readonly kind: "lost" }
   | { readonly kind: "refused"; readonly refusal: ArtifactRefusal }
 
-export function startDraft(
-  key: ArtifactKey,
-  base: { readonly version: number; readonly text: string },
-): DraftState {
+export function startDraft(key: ArtifactKey, base: ArtifactBase): DraftState {
   return {
     key,
+    mimeType: base.mimeType,
     baseVersion: base.version,
     baseText: base.text,
     text: base.text,
@@ -76,12 +76,14 @@ export function nextCommit(draft: DraftState, newRequestId: () => string): SentC
     sent !== undefined &&
     sent.text === draft.text &&
     sent.baseVersion === draft.baseVersion &&
+    sent.mimeType === draft.mimeType &&
     sent.replace === replace
   return same
     ? sent
     : {
         requestId: newRequestId(),
         baseVersion: draft.baseVersion,
+        mimeType: draft.mimeType,
         text: draft.text,
         replace,
       }
@@ -144,6 +146,12 @@ export function settleDraft(
     merge: open ? merge : undefined,
     phase: open ? "conflict" : "editing",
   }
+}
+
+export function sameDraftContent(one: DraftState, other: DraftState): boolean {
+  return (Object.keys(one) as (keyof DraftState)[]).every(
+    (field) => field === "unsaved" || one[field] === other[field],
+  )
 }
 
 export function draftSaved(draft: DraftState, saved: boolean): DraftState {

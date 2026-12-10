@@ -817,11 +817,16 @@ export interface PublishedOutputs {
   unpublish(sessionId: string, artifactId: string): Promise<void>
 }
 
+export type WorkspaceHeldFiles = (
+  sessionId: string,
+  file: { readonly digest: string; readonly mimeType: string; readonly size: number },
+  signal: AbortSignal,
+) => Promise<Blob>
+
 export interface ArtifactSource {
   newest(
     key: ArtifactKey,
   ): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
-  text(key: ArtifactKey, version: ArtifactVersion, signal?: AbortSignal): Promise<string>
   comments(
     key: ArtifactKey,
   ): Promise<{ readonly comments: readonly ArtifactComment[]; readonly change: number }>

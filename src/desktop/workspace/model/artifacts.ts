@@ -62,7 +62,14 @@ export type ArtifactRefusal =
 
 export interface ArtifactBase {
   readonly version: number
+  readonly mimeType: string
   readonly text: string
+}
+
+const artifactTextDecoder = new TextDecoder("utf-8", { fatal: true })
+
+export function artifactTextOf(bytes: ArrayBuffer): string {
+  return artifactTextDecoder.decode(new Uint8Array(bytes))
 }
 
 export type ArtifactCommentAnswer =
@@ -98,7 +105,7 @@ export function artifactKindOf(file: {
 }): ArtifactKind {
   const type = file.mimeType.split(";")[0]?.trim().toLowerCase()
   if (type === "text/markdown") return "document"
-  if (type === "text/html") return "page"
+  if (type === "text/html" || type === "application/xhtml+xml") return "page"
   return "file"
 }
 
@@ -111,4 +118,24 @@ export interface ArtifactAsk {
   readonly version: number
   readonly quote?: string
   readonly commentId?: string
+}
+
+export function artifactTitleOf(name: string): string {
+  return name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/^./, (first) => first.toUpperCase())
+}
+
+const utf8 = new TextEncoder()
+
+export function clipUtf8(text: string, bytes: number): string {
+  let used = 0
+  let end = 0
+  for (const character of text) {
+    used += utf8.encode(character).byteLength
+    if (used > bytes) break
+    end += character.length
+  }
+  return text.slice(0, end)
 }

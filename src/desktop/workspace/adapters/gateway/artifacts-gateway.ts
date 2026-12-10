@@ -4,6 +4,7 @@ import {
   type AttachmentApi,
   type NessaClientEvents,
 } from "@nessa/client"
+import { sha256Digest, stageFile } from "../../../../conversation"
 import type { ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,
@@ -23,7 +24,7 @@ type ArtifactChanged = NessaClientEvents["artifact.changed"]
 
 export interface ArtifactsClient {
   readonly artifacts: ArtifactsApi
-  readonly attachments: Pick<AttachmentApi, "begin" | "upload" | "fetch">
+  readonly attachments: Pick<AttachmentApi, "begin" | "upload">
   on(event: "artifact.changed", handler: (change: ArtifactChanged) => void): () => void
 }
 
@@ -93,16 +94,9 @@ function commentOf(comment: WireComment): ArtifactComment {
   }
 }
 
-async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
-  return `sha256:${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
-}
-
-const encoder = new TextEncoder()
-const decoder = new TextDecoder("utf-8", { fatal: true })
-
 export function artifactsGateway(
   client: (gatewayId: string) => Promise<ArtifactsClient>,
+  wait: (ms: number) => Promise<void>,
 ): ArtifactSource {
   const on = async (key: ArtifactKey) => {
     const { gatewayId, rawId } = parseQualifiedId(key.sessionId)
@@ -134,16 +128,6 @@ export function artifactsGateway(
           artifactId: key.artifactId,
         })
         return { version: artifactVersionOf(answer.artifact), change: answer.change }
-      }),
-    text: (key, version, signal) =>
-      reading(async () => {
-        const { api, conversationId } = await on(key)
-        const blob = await api.attachments.fetch(
-          conversationId,
-          { digest: version.digest, mimeType: version.mimeType, size: version.size },
-          signal ? { signal } : undefined,
-        )
-        return decoder.decode(new Uint8Array(await blob.arrayBuffer()))
       }),
     comments: (key) =>
       reading(async () => {
@@ -191,17 +175,20 @@ export function artifactsGateway(
     async revise(key, commit) {
       try {
         const { api, conversationId } = await on(key)
-        const bytes = encoder.encode(commit.text)
-        const upload = { digest: await sha256(bytes), size: bytes.byteLength }
-        const beginning = await api.attachments.begin(conversationId, {
-          ...upload,
-          mimeType: "text/markdown",
-        })
-        if (beginning.state === "upload_required")
-          await api.attachments.upload(beginning.ticket, {
-            mimeType: "text/markdown",
-            bytes: new Blob([bytes], { type: "text/markdown" }),
-          })
+        const bytes = new Blob([commit.text], { type: commit.mimeType })
+        const stored = await stageFile(
+          () => api.attachments,
+          conversationId,
+          {
+            digest: await sha256Digest(bytes),
+            mimeType: commit.mimeType,
+            size: bytes.size,
+            name: key.artifactId,
+          },
+          bytes,
+          { signal: new AbortController().signal, wait },
+        )
+        const upload = { digest: stored.digest, size: stored.size }
         const answer = await api.artifacts.revise({
           conversationId,
           requestId: commit.requestId,

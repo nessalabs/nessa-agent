@@ -37,6 +37,8 @@ import { anchorOfSpan, spanOfAnchor } from "../../model/artifact-anchor"
 import { draftChanged } from "../../model/artifact-draft"
 import {
   artifactKindOf,
+  artifactTitleOf,
+  clipUtf8,
   type ArtifactComment,
   type ArtifactKey,
   type ArtifactRefusal,
@@ -76,34 +78,12 @@ export interface ArtifactParts {
 
 const open = openInBrowser(hasNativeHost())
 
-export function artifactTitle(
-  name: string,
-  text: string | undefined,
-  kind: string,
-): string {
-  if (text) {
-    const heading =
-      kind === "document"
-        ? /^#\s+(.+)$/m.exec(text)?.[1]
-        : kind === "page"
-          ? /<title>([^<]+)<\/title>/i.exec(text)?.[1]
-          : undefined
-    if (heading?.trim()) return heading.trim()
-  }
-  return name
-    .replace(/\.[^.]+$/, "")
-    .replace(/[-_]+/g, " ")
-    .replace(/^./, (first) => first.toUpperCase())
-}
-
 function spokenAgent(model: ModelRef | undefined): string {
   if (!model) return "the agent"
   const agent = agentOf(model)
   const name = agentName(agent)
   return name === agent ? (modelName(model).split(" ")[0] ?? name) : name
 }
-
-const requestId = () => crypto.randomUUID().replaceAll("-", "")
 
 export function ArtifactDocument({
   sessionId,
@@ -124,7 +104,7 @@ export function ArtifactDocument({
     () => ({ sessionId, artifactId }),
     [sessionId, artifactId],
   )
-  const { drafts, source, sandbox } = useArtifactPorts()
+  const { drafts, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
   const { version, comments, commentsOffered, gone, reread } = useArtifact(key, file)
   const { text, failed } = useArtifactText(key, version)
@@ -134,7 +114,7 @@ export function ArtifactDocument({
     : file
       ? artifactKindOf(file)
       : "document"
-  const title = artifactTitle(version?.name ?? file?.name ?? "", text, kind)
+  const title = artifactTitleOf(version?.name ?? file?.name ?? "")
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
   const agent = spokenAgent(model)
   const editing =
@@ -147,6 +127,13 @@ export function ArtifactDocument({
   const shownText = editing ? (draft?.text ?? text) : text
   const loadedText = useRef<string | undefined>(undefined)
 
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const rememberLoaded = useCallback((loaded: string) => {
     loadedText.current = loaded
   }, [])
@@ -154,6 +141,7 @@ export function ArtifactDocument({
     async (cause: "done" | "close") => {
       if (!drafts) return
       const outcome = await drafts.commit(key, cause)
+      if (!mounted.current) return
       if (outcome.kind === "committed") {
         reread()
         setRefusal(undefined)
@@ -164,7 +152,7 @@ export function ArtifactDocument({
         setRefusal(undefined)
         if (cause === "done") {
           await drafts.discard(key)
-          onChoices({ mode: "viewing" })
+          if (mounted.current) onChoices({ mode: "viewing" })
         }
       } else setRefusal(undefined)
     },
@@ -178,7 +166,11 @@ export function ArtifactDocument({
     (next: string) => {
       loadedText.current = next
       if (!drafts || !version || text === undefined || !editing) return
-      drafts.edit(key, { version: version.version, text }, next)
+      drafts.edit(
+        key,
+        { version: version.version, mimeType: version.mimeType, text },
+        next,
+      )
     },
     [drafts, editing, key, text, version],
   )
@@ -216,21 +208,21 @@ export function ArtifactDocument({
             artifact: {
               artifactId,
               version: version.version,
-              ...(post.quote ? { quote: post.quote.slice(0, 2048) } : {}),
+              ...(post.quote ? { quote: clipUtf8(post.quote, 2048) } : {}),
               ...(commentId ? { commentId } : {}),
             },
           }),
         )
       return undefined
     },
-    [artifactId, commentsOffered, dispatch, key, sessionId, source, version],
+    [artifactId, commentsOffered, dispatch, key, requestId, sessionId, source, version],
   )
 
   const resolve = useCallback(
     (commentId: string, resolved: boolean) => {
       void source?.resolve(key, requestId(), commentId, resolved)
     },
-    [key, source],
+    [key, requestId, source],
   )
 
   const quoteFromSelection = useCallback(
@@ -374,11 +366,7 @@ export function ArtifactDocument({
         />
       ) : kind === "document" ? (
         <MarkdownArtifact
-          key={
-            editing
-              ? `edit:${draft?.baseVersion ?? version?.version}`
-              : `view:${version?.digest}`
-          }
+          key={editing ? "edit" : `view:${version?.digest}`}
           text={shownText}
           editing={editing}
           editor={editor}
@@ -398,7 +386,13 @@ export function ArtifactDocument({
           goTo={goTo}
         />
       ) : kind === "page" ? (
-        <HtmlPage text={shownText} title={title} sandbox={sandbox} onOpenLink={open} />
+        <HtmlPage
+          key={version?.digest}
+          text={shownText}
+          title={title}
+          sandbox={sandbox}
+          onOpenLink={open}
+        />
       ) : null}
       {choices.comments && (commentsOffered || commentDraft?.ask) ? (
         <CommentsRail

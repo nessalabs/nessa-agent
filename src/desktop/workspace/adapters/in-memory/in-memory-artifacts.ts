@@ -161,7 +161,10 @@ export function inMemoryArtifacts({
     if (!comment) return { refused: "comment-target-gone" as const }
     if (!known) {
       found.change += 1
-      receipts.set(`${key.artifactId}\n${requestId}`, { version: 0, change: found.change })
+      receipts.set(`${key.artifactId}\n${requestId}`, {
+        version: 0,
+        change: found.change,
+      })
       tell(key, { kind: "comments", key, change: found.change })
     }
     return { comment, change: found.change }
@@ -184,14 +187,6 @@ export function inMemoryArtifacts({
     async newest(key) {
       const found = find(key)
       return { version: newestOf(found).version, change: found.change }
-    },
-    async text(key, version) {
-      const found = find(key)
-      const entry = found.versions.find(
-        (candidate) => candidate.version.version === version.version,
-      )
-      if (!entry) throw new ArtifactRefused("not-found")
-      return entry.text
     },
     async comments(key) {
       const found = find(key)
@@ -272,4 +267,3 @@ export function inMemoryArtifacts({
     },
   }
 }
-

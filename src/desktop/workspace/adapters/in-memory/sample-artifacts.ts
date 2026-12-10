@@ -79,7 +79,12 @@ const prototypeHtml = `<!doctype html>
 </html>
 `
 
-function artifact(artifactId: string, name: string, mimeType: string, body: string): FilePart {
+function artifact(
+  artifactId: string,
+  name: string,
+  mimeType: string,
+  body: string,
+): FilePart {
   return {
     kind: "file",
     artifactId,

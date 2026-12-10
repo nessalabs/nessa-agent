@@ -57,6 +57,8 @@ function world(options: { lose?: () => boolean; gate?: Promise<void> } = {}) {
   const drafts = createArtifactDrafts({
     store: disk.store,
     source,
+    heldFiles: async (_sessionId, held) =>
+      new Blob([gateway.bytes(held.digest) ?? ""], { type: held.mimeType }),
     newRequestId: () => `r${(id += 1)}`,
     after: (_ms, run) => {
       const fire = () => {
@@ -69,11 +71,12 @@ function world(options: { lose?: () => boolean; gate?: Promise<void> } = {}) {
       }
     },
   })
-  const newestText = async () => gateway.text(key, (await gateway.newest(key)).version)
+  const newestText = async () =>
+    gateway.bytes((await gateway.newest(key)).version.digest) ?? ""
   return { gateway, drafts, sent, timers, disk, newestText }
 }
 
-const base = { version: 1, text: v1 }
+const base = { version: 1, mimeType: "text/markdown", text: v1 }
 
 describe("artifact drafts", () => {
   it("commits the person's text as the next version and clears the draft", async () => {
@@ -137,10 +140,15 @@ describe("artifact drafts", () => {
     drafts.edit(key, base, "# Plan\n\nmine\n\nTWO\n")
     gateway.publish(key, "# Plan\n\ntheirs\n\ntwo\n", "agent")
     await drafts.commit(key, "done")
-    const index = drafts.current(key)!.merge!.chunks.findIndex((c) => c.kind === "conflict")
+    const index = drafts
+      .current(key)!
+      .merge!.chunks.findIndex((c) => c.kind === "conflict")
     drafts.settle(key, index, "theirs")
     await drafts.commit(key, "done")
-    expect(sent.at(-1)).toMatchObject({ replace: false, text: "# Plan\n\ntheirs\n\nTWO\n" })
+    expect(sent.at(-1)).toMatchObject({
+      replace: false,
+      text: "# Plan\n\ntheirs\n\nTWO\n",
+    })
   })
 
   it("retries a lost commit with the same request id only for the same bytes", async () => {
@@ -169,7 +177,7 @@ describe("artifact drafts", () => {
     const { drafts, gateway } = world()
     for (let version = 2; version <= 200; version += 1)
       gateway.publish(key, `# Plan\n\n${version}\n`, "agent")
-    const at200 = { version: 200, text: "# Plan\n\n200\n" }
+    const at200 = { version: 200, mimeType: "text/markdown", text: "# Plan\n\n200\n" }
     drafts.edit(key, at200, "# Plan\n\nmine\n")
     expect(await drafts.commit(key, "done")).toEqual({
       kind: "refused",
@@ -178,12 +186,72 @@ describe("artifact drafts", () => {
     expect(drafts.current(key)).toMatchObject({ phase: "cap", text: "# Plan\n\nmine\n" })
   })
 
+  it("answers the cap again, never unchanged, when Done is pressed twice", async () => {
+    const { drafts, gateway } = world()
+    for (let version = 2; version <= 200; version += 1)
+      gateway.publish(key, `# Plan\n\n${version}\n`, "agent")
+    const at200 = { version: 200, mimeType: "text/markdown", text: "# Plan\n\n200\n" }
+    drafts.edit(key, at200, "# Plan\n\nmine\n")
+    await drafts.commit(key, "done")
+    expect(await drafts.commit(key, "done")).toEqual({
+      kind: "refused",
+      refusal: "version-cap",
+    })
+    expect(drafts.current(key)?.text).toBe("# Plan\n\nmine\n")
+  })
+
+  it("builds the next draft on the version it just committed, not the view's older one", async () => {
+    const { drafts, sent } = world()
+    drafts.edit(key, base, "# Plan\n\nONE\n\ntwo\n")
+    await drafts.commit(key, "done")
+    drafts.edit(key, base, "# Plan\n\nONE\n\nTWO\n")
+    expect(drafts.current(key)).toMatchObject({ baseVersion: 2 })
+    expect(await drafts.commit(key, "done")).toEqual({ kind: "committed", version: 3 })
+    expect(sent.at(-1)).toMatchObject({ baseVersion: 2, replace: false })
+  })
+
+  it("clears the unsaved mark once a later write of the same draft lands", async () => {
+    const { drafts, disk } = world()
+    let failures = 1
+    const write = disk.store.write
+    disk.store.write = async (draft) => {
+      if (failures > 0) {
+        failures -= 1
+        throw new Error("disk full")
+      }
+      await write(draft)
+    }
+    drafts.edit(key, base, "# Plan\n\nONE\n\ntwo\n")
+    drafts.edit(key, base, "# Plan\n\nONE\n\nTWO\n")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(drafts.current(key)?.unsaved).toBe(false)
+  })
+
+  it("commits again on Done when the text moved while a commit was on its way", async () => {
+    let open = () => {}
+    const { drafts, sent, newestText } = world({
+      gate: new Promise((resolve) => (open = resolve)),
+    })
+    drafts.edit(key, base, "# Plan\n\nONE\n\ntwo\n")
+    const first = drafts.commit(key, "interval")
+    while (sent.length === 0) await new Promise((resolve) => setTimeout(resolve, 0))
+    drafts.edit(key, base, "# Plan\n\nONE\n\nTWO\n")
+    const done = drafts.commit(key, "done")
+    open()
+    await first
+    expect(await done).toEqual({ kind: "committed", version: 3 })
+    expect(await newestText()).toBe("# Plan\n\nONE\n\nTWO\n")
+  })
+
   it("says so when the autosave fails and keeps the draft in memory", async () => {
     const { drafts, disk } = world()
     disk.fail.write = true
     drafts.edit(key, base, "# Plan\n\nONE\n\ntwo\n")
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(drafts.current(key)).toMatchObject({ unsaved: true, text: "# Plan\n\nONE\n\ntwo\n" })
+    expect(drafts.current(key)).toMatchObject({
+      unsaved: true,
+      text: "# Plan\n\nONE\n\ntwo\n",
+    })
     disk.fail.write = false
     drafts.edit(key, base, "# Plan\n\nONE\n\nTWO\n")
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -231,8 +299,16 @@ describe("artifact drafts", () => {
           const current = draft ?? { text: await newestText(), baseVersion: 0 }
           const text = current.text.replace(/\n?$/, `\n\n${word}\n`)
           const at = draft
-            ? { version: draft.baseVersion, text: draft.baseText }
-            : { version: (await gateway.newest(key)).version.version, text: current.text }
+            ? {
+                version: draft.baseVersion,
+                mimeType: draft.mimeType,
+                text: draft.baseText,
+              }
+            : {
+                version: (await gateway.newest(key)).version.version,
+                mimeType: "text/markdown",
+                text: current.text,
+              }
           drafts.edit(key, at, text)
           typed.push(word)
         } else if (roll === 1) {
@@ -246,7 +322,8 @@ describe("artifact drafts", () => {
         } else await drafts.commit(key, "done")
         const now = drafts.current(key)?.text ?? ""
         const newest = await newestText()
-        for (const word of typed) expect(now.includes(word) || newest.includes(word)).toBe(true)
+        for (const word of typed)
+          expect(now.includes(word) || newest.includes(word)).toBe(true)
       }
     }
   })

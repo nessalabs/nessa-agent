@@ -6,6 +6,7 @@ import {
   draftSaved,
   nextCommit,
   restoredDraft,
+  sameDraftContent,
   settleDraft,
   startDraft,
   storedDraft,
@@ -13,11 +14,18 @@ import {
   type DraftAnswer,
   type DraftState,
 } from "../model/artifact-draft"
-import type {
-  ArtifactCommitOutcome,
-  ArtifactKey,
+import {
+  artifactTextOf,
+  type ArtifactBase,
+  type ArtifactCommitOutcome,
+  type ArtifactKey,
 } from "../model/artifacts"
-import type { ArtifactDrafts, ArtifactDraftStore, ArtifactSource } from "./ports"
+import type {
+  ArtifactDrafts,
+  ArtifactDraftStore,
+  ArtifactSource,
+  WorkspaceHeldFiles,
+} from "./ports"
 
 export const artifactDraftInterval = 5 * 60_000
 
@@ -27,6 +35,7 @@ interface Held {
   loading: Promise<void> | undefined
   saving: Promise<void>
   committing: Promise<ArtifactCommitOutcome> | undefined
+  landed: ArtifactBase | undefined
   cancelTimer: (() => void) | undefined
   readonly listeners: Set<() => void>
 }
@@ -36,11 +45,13 @@ const idOf = (key: ArtifactKey) => `${key.sessionId}\n${key.artifactId}`
 export function createArtifactDrafts({
   store,
   source,
+  heldFiles,
   newRequestId,
   after,
 }: {
   store: ArtifactDraftStore
-  source: Pick<ArtifactSource, "revise" | "newest" | "text">
+  source: Pick<ArtifactSource, "revise" | "newest">
+  heldFiles: WorkspaceHeldFiles
   newRequestId: () => string
   after: (ms: number, run: () => void) => () => void
 }): ArtifactDrafts {
@@ -56,6 +67,7 @@ export function createArtifactDrafts({
         loading: undefined,
         saving: Promise.resolve(),
         committing: undefined,
+        landed: undefined,
         cancelTimer: undefined,
         listeners: new Set(),
       }
@@ -96,7 +108,7 @@ export function createArtifactDrafts({
         saved = false
       }
       const current = at.draft
-      if (!current || (saved && current !== draft)) return
+      if (!current || !draft || (saved && !sameDraftContent(current, draft))) return
       const next = draftSaved(current, saved)
       if (next === current) return
       at.draft = next
@@ -142,7 +154,12 @@ export function createArtifactDrafts({
       case "stale": {
         try {
           const { version } = await source.newest(key)
-          const text = await source.text(key, version)
+          const blob = await heldFiles(
+            key.sessionId,
+            version,
+            new AbortController().signal,
+          )
+          const text = artifactTextOf(await blob.arrayBuffer())
           return { kind: "stale", version: version.version, text }
         } catch {
           return { kind: "lost" }
@@ -154,10 +171,7 @@ export function createArtifactDrafts({
   const commit = (key: ArtifactKey, at: Held): Promise<ArtifactCommitOutcome> => {
     if (at.committing) return at.committing
     const draft = at.draft
-    if (!draft || !canCommit(draft))
-      return Promise.resolve(
-        draft?.phase === "conflict" ? { kind: "conflict" } : { kind: "unchanged" },
-      )
+    if (!draft || !canCommit(draft)) return Promise.resolve(heldBack(draft))
     const sent = nextCommit(draft, newRequestId)
     set(key, at, commitSent(draft, sent))
     const running = (async (): Promise<ArtifactCommitOutcome> => {
@@ -168,6 +182,8 @@ export function createArtifactDrafts({
         revision = { kind: "lost" }
       }
       const answer = await answerOf(key, revision)
+      if (answer.kind === "committed")
+        at.landed = { version: answer.version, mimeType: sent.mimeType, text: sent.text }
       const current = at.draft
       if (!current) return { kind: "unknown" }
       const next = answerDraft(current, answer)
@@ -191,6 +207,13 @@ export function createArtifactDrafts({
     return running
   }
 
+  const heldBack = (draft: DraftState | undefined): ArtifactCommitOutcome => {
+    if (!draft || !draftChanged(draft)) return { kind: "unchanged" }
+    if (draft.phase === "conflict") return { kind: "conflict" }
+    if (draft.phase === "cap") return { kind: "refused", refusal: "version-cap" }
+    return { kind: "unknown" }
+  }
+
   return {
     current(key) {
       return held.get(idOf(key))?.draft
@@ -208,7 +231,9 @@ export function createArtifactDrafts({
     },
     edit(key, base, text) {
       const at = entry(key)
-      const draft = at.draft ?? (text === base.text ? undefined : startDraft(key, base))
+      const landed = at.landed && at.landed.version > base.version ? at.landed : base
+      const draft =
+        at.draft ?? (text === landed.text ? undefined : startDraft(key, landed))
       if (!draft) return
       set(key, at, typeDraft(draft, text))
     },
@@ -219,6 +244,7 @@ export function createArtifactDrafts({
     async commit(key) {
       const at = entry(key)
       await load(key, at)
+      while (at.committing) await at.committing
       return commit(key, at)
     },
     async discard(key) {

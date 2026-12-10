@@ -1,4 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
+import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import {
   joinBlocks,
   mergeConflicts,
@@ -18,40 +19,42 @@ export function ArtifactMerge({
   const left = mergeConflicts(merge)
   return (
     <div className="artifact-merge" data-artifact-merge="">
-      <p className="artifact-merge-lead" role="status">
-        {left === 1
-          ? `You and ${agent} changed the same part. Pick which one to keep.`
-          : `You and ${agent} changed the same parts. Pick which ones to keep.`}
-      </p>
-      {merge.chunks.map((chunk, index) =>
-        chunk.kind === "same" ? (
-          <Blocks key={index} blocks={chunk.blocks} quiet />
-        ) : chunk.choice ? (
-          <Blocks
-            key={index}
-            blocks={chunk.choice === "mine" ? chunk.mine : chunk.theirs}
-          />
-        ) : (
-          <section
-            key={index}
-            className="artifact-merge-conflict"
-            data-artifact-conflict={index}
-          >
-            <Side
-              label="Yours"
-              blocks={chunk.mine}
-              action="Keep mine"
-              onPick={() => onSettle(index, "mine")}
+      <div className="artifact-merge-column">
+        <p className="artifact-merge-lead" role="status">
+          {left === 1
+            ? `You and ${agent} changed the same part. Pick which one to keep.`
+            : `You and ${agent} changed the same parts. Pick which ones to keep.`}
+        </p>
+        {merge.chunks.map((chunk, index) =>
+          chunk.kind === "same" ? (
+            <Blocks key={index} blocks={chunk.blocks} quiet />
+          ) : chunk.choice ? (
+            <Blocks
+              key={index}
+              blocks={chunk.choice === "mine" ? chunk.mine : chunk.theirs}
             />
-            <Side
-              label={agent}
-              blocks={chunk.theirs}
-              action="Take theirs"
-              onPick={() => onSettle(index, "theirs")}
-            />
-          </section>
-        ),
-      )}
+          ) : (
+            <section
+              key={index}
+              className="artifact-merge-conflict"
+              data-artifact-conflict={index}
+            >
+              <Side
+                label="Yours"
+                blocks={chunk.mine}
+                action="Keep mine"
+                onPick={() => onSettle(index, "mine")}
+              />
+              <Side
+                label={agent}
+                blocks={chunk.theirs}
+                action="Take theirs"
+                onPick={() => onSettle(index, "theirs")}
+              />
+            </section>
+          ),
+        )}
+      </div>
     </div>
   )
 }
@@ -87,7 +90,7 @@ function Side({
 function Blocks({ blocks, quiet }: { blocks: ArtifactBlocks; quiet?: boolean }) {
   return (
     <div className="artifact-merge-blocks" data-quiet={quiet || undefined}>
-      {joinBlocks(blocks).replace(/\n+$/, "")}
+      <ReplyMarkdown>{joinBlocks(blocks)}</ReplyMarkdown>
     </div>
   )
 }

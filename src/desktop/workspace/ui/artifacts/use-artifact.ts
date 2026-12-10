@@ -7,8 +7,10 @@ import {
   nothingShown,
   type ArtifactShown,
 } from "../../model/artifact-view"
+import { useReadHeldFile } from "../../../../conversation"
 import {
   ArtifactRefused,
+  artifactTextOf,
   type ArtifactKey,
   type ArtifactVersion,
 } from "../../model/artifacts"
@@ -33,41 +35,28 @@ export function versionOfFile(file: FilePart): ArtifactVersion {
   }
 }
 
-const texts = new Map<string, string>()
-const textListeners = new Set<() => void>()
-let textRevision = 0
-const subscribeTexts = (listener: () => void) => {
-  textListeners.add(listener)
-  return () => {
-    textListeners.delete(listener)
-  }
-}
-
 export function useArtifactText(
   key: ArtifactKey | undefined,
   version: ArtifactVersion | undefined,
 ) {
-  const { source } = useArtifactPorts()
-  useSyncExternalStore(subscribeTexts, () => textRevision)
-  const [failed, setFailed] = useState<string>()
+  const read = useReadHeldFile(key?.sessionId)
+  const [held, setHeld] = useState<{ digest: string; text?: string; failed?: true }>()
   const digest = version?.digest
-  const held = digest ? texts.get(digest) : undefined
   useEffect(() => {
-    if (!key || !version || held !== undefined || !source) return
+    if (!version || !read) return
     const controller = new AbortController()
-    source
-      .text(key, version, controller.signal)
+    read(version, controller.signal)
+      .then(async (blob) => artifactTextOf(await blob.arrayBuffer()))
       .then((text) => {
-        texts.set(version.digest, text)
-        textRevision += 1
-        for (const listener of textListeners) listener()
+        if (!controller.signal.aborted) setHeld({ digest: version.digest, text })
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFailed(version.digest)
+        if (!controller.signal.aborted) setHeld({ digest: version.digest, failed: true })
       })
     return () => controller.abort()
-  }, [key, version, held, source])
-  return { text: held, failed: digest !== undefined && failed === digest }
+  }, [version, read])
+  const current = held && held.digest === digest ? held : undefined
+  return { text: current?.text, failed: current?.failed === true }
 }
 
 type Read = "version" | "comments"

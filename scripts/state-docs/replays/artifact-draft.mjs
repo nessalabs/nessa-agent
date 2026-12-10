@@ -69,6 +69,7 @@ function stepWith(merge) {
         impl.draft ??
         startDraft(key, {
           version: newest(impl),
+          mimeType: "text/markdown",
           text: impl.versions[newest(impl) - 1].text,
         })
       return {
