@@ -18,6 +18,8 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         }
         ConversationError::ImagesUnsupported => ConversationErrorCode::ImageInputUnsupported,
         ConversationError::AttachmentNotFound => ConversationErrorCode::AttachmentNotFound,
+        ConversationError::ArtifactNotFound => ConversationErrorCode::ArtifactNotFound,
+        ConversationError::MethodUnavailable => ConversationErrorCode::MethodUnavailable,
         // Everything was let go and only the evidence of it was lost, so there
         // is no cleanup left to retry: the answer is the lost record.
         ConversationError::AttachmentCleanup {

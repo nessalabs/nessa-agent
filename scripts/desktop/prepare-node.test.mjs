@@ -113,12 +113,16 @@ test("the reviewed Node release table is exact and closed", () => {
     "b2b76660fa4ded4e0b2a41ee3c0c651cd52ea8170ead91ebac1e147ac3d55643",
   )
   assert.equal(
+    nodeArchive("linux", "arm64").sha256,
+    "d5f973ce975e4bd03e6c2038260f7e9201615aa8e1ee293c72f8dcc2a6d9fddb",
+  )
+  assert.equal(
     nodeCacheObjectName(nodeArchive("linux", "x64")),
     "b2b76660fa4ded4e0b2a41ee3c0c651cd52ea8170ead91ebac1e147ac3d55643.tar.gz",
   )
   assert.throws(() => nodeCacheObjectName({ sha256: "not-a-digest" }), /invalid SHA-256/)
   for (const pair of [
-    ["linux", "arm64"],
+    ["linux", "ia32"],
     ["darwin", "ia32"],
     ["win32", "x64"],
     ["constructor", "prototype"],

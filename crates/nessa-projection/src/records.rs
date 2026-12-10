@@ -17,8 +17,8 @@ use nessa_sdk::{
             PreToolPolicyCapability, ProviderIdentity,
         },
         sessions::{
-            ArtifactRecord, CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery,
-            NoteRecord, NoteRetirementReason, NoteState,
+            ArtifactRecord, ArtifactSource, CommittedViewState, HandoffKind, HandoffRecord,
+            NoteDelivery, NoteRecord, NoteRetirementReason, NoteState,
         },
     },
     domain::agent_execution::{
@@ -194,9 +194,39 @@ impl ViewOf<OperationCapabilities> for ConversationAgentFeatures {
 
 impl ViewOf<&ArtifactRecord> for ConversationArtifact {
     fn view_of(record: &ArtifactRecord) -> Self {
+        let execution_id = record.turn().map(|turn| turn.as_str().to_owned());
+        let (source, actor_kind) = match &record.source {
+            ArtifactSource::Lease { lease, .. } => (
+                ConversationArtifactSource {
+                    kind: ConversationArtifactSourceKind::Lease,
+                    lease: Some(lease.as_str().into()),
+                },
+                ConversationArtifactActorKind::Agent,
+            ),
+            ArtifactSource::Person => (
+                ConversationArtifactSource {
+                    kind: ConversationArtifactSourceKind::Person,
+                    lease: None,
+                },
+                ConversationArtifactActorKind::Person,
+            ),
+        };
         Self {
-            execution_id: record.turn.as_ref().map(|turn| turn.as_str().into()),
-            lease: record.lease.as_str().into(),
+            artifact_id: record.id.to_string(),
+            version: record.version,
+            source,
+            actor: ConversationArtifactActor {
+                kind: actor_kind,
+                person: record.actor.principal_id().into(),
+                surface: record.actor.surface_id().into(),
+                person_name: None,
+                execution_id: match actor_kind {
+                    ConversationArtifactActorKind::Agent => execution_id.clone(),
+                    ConversationArtifactActorKind::Person => None,
+                },
+            },
+            recorded_at: record.recorded_at_ms,
+            execution_id,
             name: record.name.as_str().into(),
             digest: record.file.digest().to_string(),
             mime_type: record.file.media_type().as_str().into(),

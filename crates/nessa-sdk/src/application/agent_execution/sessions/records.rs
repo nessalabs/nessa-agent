@@ -572,6 +572,7 @@ impl continuation::Continuation {
                     plan: None,
                     turn_outcomes: Vec::new(),
                     unreleased: Vec::new(),
+                    comments_owed: Vec::new(),
                 });
             }
             SessionChange::InputAccepted(record) => {
@@ -1071,13 +1072,13 @@ impl continuation::Continuation {
                 snapshot.artifacts.push(record.clone());
                 undo.push(ChangeUndo::Artifact);
             }
-            SessionChange::ArtifactRemoved { file, .. } => {
+            SessionChange::ArtifactRemoved { artifact, .. } => {
                 let snapshot = candidate
                     .as_mut()
                     .ok_or_else(|| corrupt("artifact removal precedes session open"))?;
-                let (removed, owed) = super::artifacts::remove_owing(snapshot, file);
+                let (removed, owed) = super::artifacts::remove_owing(snapshot, artifact);
                 if removed.is_empty() {
-                    return Err(corrupt("artifact removal names no recorded file"));
+                    return Err(corrupt("artifact removal names no recorded artifact"));
                 }
                 undo.push(ChangeUndo::ArtifactRemoved(removed, owed));
                 if snapshot.unreleased.len() > super::ArtifactRecord::MAX_PER_CONVERSATION {

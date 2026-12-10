@@ -39,6 +39,10 @@ export type Capability =
   | "fault.agent"
   | "effects.canary"
   | "metrics"
+  | "artifact.versions"
+  | "artifact.comments"
+  | "artifact.agent"
+  | "artifact.window"
   | `legacy.${LegacyKind}`
   | "legacy.junit"
 

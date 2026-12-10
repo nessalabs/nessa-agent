@@ -20,6 +20,7 @@ pub fn send_params(intent: &PhoneIntent) -> ConversationSendParams {
         attachments: attachments(intent),
         files: Vec::new(),
         spoken: None,
+        artifact: None,
     }
 }
 

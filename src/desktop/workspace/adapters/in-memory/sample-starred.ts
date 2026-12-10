@@ -32,6 +32,8 @@ export const starredSamples: readonly SampleSession[] = [
     published: [
       {
         kind: "file",
+        artifactId: "00000000000000000000000000000001",
+        version: 1,
         name: "pane-layout-plan.md",
         digest: "sha256:pane-layout-plan",
         mimeType: "text/markdown",
@@ -39,6 +41,8 @@ export const starredSamples: readonly SampleSession[] = [
       },
       {
         kind: "file",
+        artifactId: "00000000000000000000000000000002",
+        version: 1,
         name: "drop-target.png",
         digest: "sha256:drop-target",
         mimeType: "image/png",

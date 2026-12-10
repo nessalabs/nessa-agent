@@ -182,6 +182,7 @@ export type {
   SshForwardView,
   SshHostButton,
   SshHostRow,
+  SshHostState,
   SshRegistration,
 } from "./model/ssh-hosts"
 export {
@@ -218,3 +219,4 @@ export {
   useSharePeople,
   type ShareableWork,
 } from "./ui/share-people"
+export { CommandTerminal } from "./ui/terminals/command-terminal"

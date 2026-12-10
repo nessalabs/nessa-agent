@@ -1247,6 +1247,8 @@ async fn run(
                 .await
                 .map_err(|error| error.code().to_owned())?;
             Ok(json!({
+                "artifactId": published.artifact.id.to_string(),
+                "version": published.artifact.version,
                 "name": published.name,
                 "digest": published.digest.to_string(),
                 "size": published.size,

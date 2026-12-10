@@ -1,0 +1,19 @@
+.desktop-error-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--destructive);
+}
+
+.desktop-error-note-said {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-error-note .desktop-error-note-copy {
+  flex: none;
+  margin-block: -4px;
+}

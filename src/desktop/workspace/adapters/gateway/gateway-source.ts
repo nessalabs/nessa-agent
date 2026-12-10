@@ -2937,6 +2937,7 @@ function reasonFor(
     case ConversationErrorCode.ModelAccountMissing:
     case ConversationErrorCode.OwnerRequired:
     case ConversationErrorCode.SandboxResetDenied:
+    case ConversationErrorCode.MethodUnavailable:
       return uncertain ? "unavailable" : "not-supported"
     case ConversationErrorCode.DeferredSourceUnavailable:
       return "source-gone"
@@ -2973,6 +2974,17 @@ function reasonFor(
     case ConversationErrorCode.ImageTooLarge:
     case ConversationErrorCode.ConversationErasureIncomplete:
     case ConversationErrorCode.MessageQuotaExceeded:
+    case ConversationErrorCode.ArtifactNotFound:
+    case ConversationErrorCode.StaleVersion:
+    case ConversationErrorCode.ReplaceRequired:
+    case ConversationErrorCode.EditNotFound:
+    case ConversationErrorCode.EditAmbiguous:
+    case ConversationErrorCode.NotADocument:
+    case ConversationErrorCode.VersionCap:
+    case ConversationErrorCode.Quota:
+    case ConversationErrorCode.OutputsFull:
+    case ConversationErrorCode.CommentTargetGone:
+    case ConversationErrorCode.RateLimited:
       return "unavailable"
     // A native steer was saved, then refused because its grant moved before
     // injection. The attempt is settled, so it is not a clean refusal.

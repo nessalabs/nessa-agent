@@ -5,13 +5,17 @@ use crate::application::{
 };
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
-    sessions::{ArtifactName, ArtifactRecord, ArtifactRecordError, PublishedFile},
+    sessions::{
+        ArtifactId, ArtifactName, ArtifactRecordError, ArtifactRecorded, ArtifactSource,
+        NewArtifact, PublishedFile,
+    },
 };
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublishedFileAnswer {
+    pub artifact: ArtifactRecorded,
     pub name: String,
     pub digest: Sha256Digest,
     pub size: u64,
@@ -30,6 +34,7 @@ pub enum PublishFileError {
     Kept(PublishRefusal),
     LeaseEnded,
     Full,
+    VersionCap,
     NotSaved,
     Unavailable,
 }
@@ -51,9 +56,16 @@ impl PublishFileError {
             Self::Kept(PublishRefusal::Unavailable) => "publish_unavailable",
             Self::LeaseEnded => "lease_ended",
             Self::Full => "outputs_full",
+            Self::VersionCap => "version_cap",
             Self::NotSaved => "not_saved",
         }
     }
+}
+
+fn unix_ms(at: std::time::SystemTime) -> u64 {
+    at.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| {
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    })
 }
 
 impl ConversationService {
@@ -121,15 +133,23 @@ impl ConversationService {
             caller.action_id.as_str(),
         )
         .map_err(|_| PublishFileError::Conversation(ConversationError::InvalidInput))?;
-        let record = ArtifactRecord {
-            lease: source.lease.clone(),
-            turn: Some(source.execution.clone()),
+        let mut fresh = [0; 16];
+        getrandom::fill(&mut fresh).map_err(|_| PublishFileError::Unavailable)?;
+        let record = NewArtifact {
+            source: ArtifactSource::Lease {
+                lease: source.lease.clone(),
+                turn: Some(source.execution.clone()),
+            },
             name: name.clone(),
             file: published.clone(),
             actor,
+            recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+            fresh: ArtifactId::from_bytes(fresh),
         };
         let refused: Arc<Mutex<Option<ArtifactRecordError>>> = Arc::default();
         let refusal = refused.clone();
+        let identity: Arc<Mutex<Option<ArtifactRecorded>>> = Arc::default();
+        let identified = identity.clone();
         let holder = attachments.clone();
         let organization = caller.organization_id.clone();
         let conversation = source.source.clone();
@@ -148,7 +168,12 @@ impl ConversationService {
                     .record_artifact(record, held)
                     .await
                 {
-                    Ok(()) => true,
+                    Ok(recorded) => {
+                        if let Ok(mut slot) = identified.lock() {
+                            *slot = Some(recorded);
+                        }
+                        true
+                    }
                     Err(error @ ArtifactRecordError::Storage(_)) => {
                         if let Ok(mut slot) = refusal.lock() {
                             *slot = Some(error);
@@ -178,6 +203,7 @@ impl ConversationService {
             })
             .await;
         let record_refusal = refused.lock().ok().and_then(|mut slot| slot.take());
+        let recorded = identity.lock().ok().and_then(|mut slot| slot.take());
         match (kept, record_refusal) {
             (Ok(_), Some(ArtifactRecordError::Storage(_))) => {
                 self.inner.live_changes.publish(&source.source);
@@ -185,7 +211,9 @@ impl ConversationService {
             }
             (Ok(kept), _) => {
                 self.inner.live_changes.publish(&source.source);
+                let artifact = recorded.ok_or(PublishFileError::NotSaved)?;
                 Ok(PublishedFileAnswer {
+                    artifact,
                     name: name.as_str().to_owned(),
                     digest: file.digest,
                     size: file.size,
@@ -194,6 +222,8 @@ impl ConversationService {
                 })
             }
             (Err(_), Some(ArtifactRecordError::Full)) => Err(PublishFileError::Full),
+            (Err(_), Some(ArtifactRecordError::VersionCap)) => Err(PublishFileError::VersionCap),
+            (Err(_), Some(ArtifactRecordError::IdTaken)) => Err(PublishFileError::Unavailable),
             (Err(_), Some(_)) => Err(PublishFileError::LeaseEnded),
             (Err(refusal), None) => Err(PublishFileError::Kept(refusal)),
         }
