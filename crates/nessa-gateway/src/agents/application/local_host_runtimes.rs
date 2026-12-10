@@ -1,11 +1,11 @@
 use super::host_environment::{Capture, CaptureState, CapturedEnvironment, HostEnvironment};
-use super::reported_version::VerifiedVersion;
 use super::host_runtimes::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, HostRuntimes, RuntimeCommandRefusal,
 };
+use super::reported_version::VerifiedVersion;
 use crate::agents::domain::runtime_resolution::{
-    decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Probed,
-    ProbedCandidate, StatusInputs,
+    decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Probed, ProbedCandidate,
+    StatusInputs,
 };
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{AgentRuntimeRules, BandAdapter, CliVersion, Platform};

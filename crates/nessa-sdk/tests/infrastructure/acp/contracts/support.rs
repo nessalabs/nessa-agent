@@ -706,11 +706,17 @@ pub(super) fn checked_program(
     executable: PathBuf,
     check: Arc<dyn ReportedVersion>,
 ) -> ExecutableUseSnapshot {
-    ExecutableUseSnapshot::new(executable.clone(), Arc::new(CheckedUse { executable, check }))
-        .unwrap()
+    ExecutableUseSnapshot::new(
+        executable.clone(),
+        Arc::new(CheckedUse { executable, check }),
+    )
+    .unwrap()
 }
 
 /// `executable`, admitted as a program verified at `version`.
-pub(super) fn recorded_program(executable: PathBuf, version: &'static str) -> ExecutableUseSnapshot {
+pub(super) fn recorded_program(
+    executable: PathBuf,
+    version: &'static str,
+) -> ExecutableUseSnapshot {
     checked_program(executable, Arc::new(RecordedVersion(version)))
 }

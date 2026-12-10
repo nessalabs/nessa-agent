@@ -50,7 +50,6 @@ use crate::application::agent_execution::providers::{
     ProviderOperationResult, ProviderSessionState, ReportedVersion, ResourceCleanup,
     SessionCloseRequest, SteeringOutcome, VersionFit,
 };
-use nessa_types::agents::runtimes::RuntimeRefusal;
 use crate::application::agent_execution::traces::{
     LocalTraceStore, PermissionFact, TraceRecorder, TurnIdentity,
 };
@@ -75,6 +74,7 @@ use crate::infrastructure::{
     json_rpc::{self, Envelope, Reader, RpcError, RpcId},
     process::{ProcessOutput, ProcessScope},
 };
+use nessa_types::agents::runtimes::RuntimeRefusal;
 use serde_json::{json, Value};
 use std::time::Duration;
 use std::{

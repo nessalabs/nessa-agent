@@ -1,12 +1,12 @@
 use super::*;
 use nessa_catalog::application::{Catalog, CatalogReader};
 use nessa_catalog::domain::CatalogSource;
-use nessa_sdk::application::agent_execution::providers::VersionFit;
 use nessa_catalog::infrastructure::baseline;
 use nessa_gateway::agents::application::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
     RuntimeCommandRefusal,
 };
+use nessa_sdk::application::agent_execution::providers::VersionFit;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, CatalogRevision, SnapshotId};
 use std::sync::Mutex;
 use tokio::sync::watch;
@@ -405,7 +405,9 @@ fn spec_hostrt_020_direct_version_is_the_verified_one() {
         Arc::new(catalog),
     );
     let mut guard = command.admit().unwrap();
-    let reported = guard.reported_version().expect("a direct agent's version is checked");
+    let reported = guard
+        .reported_version()
+        .expect("a direct agent's version is checked");
     guard.spawned();
     assert_eq!(reported.check("2.1.257"), Ok(VersionFit::Tested));
     assert_eq!(reported.check("1.18.31"), Err(RuntimeRefusal::Changed));
@@ -452,13 +454,18 @@ fn spec_hostrt_020_direct_version_in_band() {
     );
     assert_eq!(command.executable(), Path::new("/mock/mock-opencode"));
     let mut guard = command.admit().unwrap();
-    let reported = guard.reported_version().expect("an unverified program is held to its band");
+    let reported = guard
+        .reported_version()
+        .expect("an unverified program is held to its band");
     guard.spawned();
     let tested = band.max_tested_cli_version.to_string();
     assert_eq!(reported.check(&tested), Ok(VersionFit::Tested));
     assert_eq!(reported.check("0.0.1"), Err(RuntimeRefusal::Outdated));
     assert_eq!(reported.check("99.0.0"), Err(RuntimeRefusal::Blocked));
-    assert_eq!(reported.check("not a version"), Err(RuntimeRefusal::Invalid));
+    assert_eq!(
+        reported.check("not a version"),
+        Err(RuntimeRefusal::Invalid)
+    );
     guard.release().unwrap();
 }
 

@@ -25,7 +25,11 @@ fn spec_hostrt_020_direct_version_is_the_verified_one() {
     };
     assert_eq!(verified.check("1.2.5"), Ok(VersionFit::Tested));
     for other in ["1.2.6", "1.4.0", "1.2.5-beta", "v1.2.5", ""] {
-        assert_eq!(verified.check(other), Err(RuntimeRefusal::Changed), "{other}");
+        assert_eq!(
+            verified.check(other),
+            Err(RuntimeRefusal::Changed),
+            "{other}"
+        );
     }
 }
 

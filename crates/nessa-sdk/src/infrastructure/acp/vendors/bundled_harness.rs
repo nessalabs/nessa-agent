@@ -13,8 +13,7 @@ pub(crate) struct BundledHarness {
 
 impl BundledHarness {
     fn read(package: &str) -> Self {
-        let package: Value =
-            serde_json::from_str(package).expect("a harness package is JSON");
+        let package: Value = serde_json::from_str(package).expect("a harness package is JSON");
         let dependencies = package["dependencies"]
             .as_object()
             .expect("a harness package names its adapter");
@@ -33,7 +32,9 @@ impl BundledHarness {
 
 /// The Claude adapter package Nessa ships.
 pub(crate) static CLAUDE: LazyLock<BundledHarness> = LazyLock::new(|| {
-    BundledHarness::read(include_str!("../../../../harnesses/claude-acp/package.json"))
+    BundledHarness::read(include_str!(
+        "../../../../harnesses/claude-acp/package.json"
+    ))
 });
 
 /// The Codex adapter package Nessa ships.
