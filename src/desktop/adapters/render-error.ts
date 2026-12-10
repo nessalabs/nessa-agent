@@ -1,16 +1,7 @@
+import { componentsOf } from "../../startup/ui/render-error"
+
 export function reportWithComponents(error: unknown, info: { componentStack?: string }) {
-  const where = (info.componentStack ?? "")
-    .split("\n")
-    .map(
-      (line) =>
-        line
-          .trim()
-          .replace(/^at (new )?/, "")
-          .split(/[ @]/)[0],
-    )
-    .filter((name) => name && !name.includes("://"))
-    .slice(0, 10)
-    .join(" < ")
+  const where = componentsOf(info)
   if (!where || !(error instanceof Error)) return reportError(error)
   const message = error.message.split("\n")[0]
   const named = new Error(`${message} (in ${where})`, { cause: error })
