@@ -102,7 +102,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@nessalabs/lightbox": "github:nessalabs/lightbox#20e3130",
+    "@nessalabs/lightbox": "file:vendor/nessalabs-lightbox-20e3130.tgz",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.9.1",
