@@ -752,3 +752,17 @@
       0 16px 40px -16px rgb(0 0 0 / 55%);
   }
 }
+
+.artifact-view .artifact-document .nessa-document-content {
+  transition: max-inline-size 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.artifact-view[data-artifact-width="wide"] .artifact-document .nessa-document-content {
+  max-inline-size: 1120px;
+}
+
+.artifact-menu-label {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}

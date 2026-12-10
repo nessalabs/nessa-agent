@@ -25,6 +25,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@nessa-ui/react/dropdown-menu"
@@ -46,6 +49,7 @@ import {
   artifacts,
   artifactTitle,
   type ArtifactMode,
+  type ArtifactWidth,
   type OpenArtifact,
 } from "./open-artifact"
 import "../chat-views/chat-views.css"
@@ -74,7 +78,14 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
       className="artifact-view"
       data-artifact-pane={file.name}
       data-artifact-mode={mode}
-      menu={<TitleMenuItems sessionId={sessionId} version={version} />}
+      data-artifact-width={open.width}
+      menu={
+        <TitleMenuItems
+          sessionId={sessionId}
+          version={version}
+          width={kind === "markdown" ? open.width : undefined}
+        />
+      }
       sideChat={{
         label: session?.title ?? "Chat",
         shown: !open.chatHidden,
@@ -371,10 +382,45 @@ function ShareMenu({ kind }: { kind: "markdown" | "html" }) {
   )
 }
 
-function TitleMenuItems({ sessionId, version }: { sessionId: string; version: number }) {
+function TitleMenuItems({
+  sessionId,
+  version,
+  width,
+}: {
+  sessionId: string
+  version: number
+  width: ArtifactWidth | undefined
+}) {
   const dispatch = useWorkspaceDispatch()
   return (
     <>
+      {width ? (
+        <>
+          <DropdownMenuLabel className="artifact-menu-label">
+            Page width
+          </DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={width}
+            onValueChange={(value) =>
+              artifacts.width(value === "wide" ? "wide" : "standard")
+            }
+          >
+            <DropdownMenuRadioItem
+              value="standard"
+              onSelect={(event) => event.preventDefault()}
+            >
+              Standard
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem
+              value="wide"
+              onSelect={(event) => event.preventDefault()}
+            >
+              Wide
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
       <DropdownMenuItem>
         <PenLine />
         Rename…

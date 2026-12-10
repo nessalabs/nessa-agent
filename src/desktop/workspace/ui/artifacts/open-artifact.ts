@@ -2,19 +2,24 @@ import { useSyncExternalStore } from "react"
 import type { FilePart } from "../../model/transcript"
 
 export type ArtifactMode = "viewing" | "editing"
+export type ArtifactWidth = "standard" | "wide"
 
 export interface OpenArtifact {
   readonly sessionId: string
   readonly file: FilePart
   readonly mode: ArtifactMode
   readonly chatHidden: boolean
+  readonly width: ArtifactWidth
 }
 
 let current: OpenArtifact | undefined
 const listeners = new Set<() => void>()
 
+let lastWidth: ArtifactWidth = "standard"
+
 function set(next: OpenArtifact | undefined) {
   current = next
+  if (next) lastWidth = next.width
   for (const listener of listeners) listener()
 }
 
@@ -39,6 +44,7 @@ export const artifacts = {
       file,
       mode: "viewing",
       chatHidden: false,
+      width: current?.width ?? lastWidth,
     })
   },
   close() {
@@ -46,6 +52,9 @@ export const artifacts = {
   },
   mode(mode: ArtifactMode) {
     if (current) set({ ...current, mode })
+  },
+  width(width: ArtifactWidth) {
+    if (current) set({ ...current, width })
   },
   toggleChat() {
     if (current) set({ ...current, chatHidden: !current.chatHidden })
