@@ -154,8 +154,8 @@ importers:
   verification/eval:
     devDependencies:
       '@nessalabs/mock-agents':
-        specifier: git+https://github.com/nessalabs/mock-agents.git#b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837
-        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837
+        specifier: git+https://github.com/nessalabs/mock-agents.git#d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d
+        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d
 
 packages:
 
@@ -972,8 +972,8 @@ packages:
       playwright:
         optional: true
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837':
-    resolution: {gitHosted: true, integrity: sha512-mpKlJevrY3Mp9tHeKSGbmKvgqTnKgSmy7kDJlQEOIPTR+Xkj3qoAID08LeB1Lxrk3KPyp4SZEIMJPL2FsH/RDg==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d':
+    resolution: {gitHosted: true, integrity: sha512-+YcHG6mUZVaNnWZJkZGPA8nnQREvudUtzOEk4JZFNirm9VffzcaepKkfT31j+klrJ1SbVpyttljqcWCL7v+Lzw==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d}
     version: 0.1.0
     engines: {node: '>=22'}
     hasBin: true
@@ -3151,7 +3151,7 @@ snapshots:
     optionalDependencies:
       playwright: 1.63.0
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837': {}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:

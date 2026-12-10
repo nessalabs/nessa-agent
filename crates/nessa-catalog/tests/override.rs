@@ -225,7 +225,7 @@ fn spec_catalog_003_a_minimum_only_rises_and_blocked_versions_add_up() {
     let namespace = private_namespace();
     let service = service(namespace.path(), recorded());
     let adapter = BandAdapter::Bundled(
-        CliVersion::parse(nessa_agent_launch::vendors::codex::VERSION).unwrap(),
+        CliVersion::parse(nessa_agent_launch::vendors::codex::version()).unwrap(),
     );
     let band = |service: &CatalogService| {
         service

@@ -28,7 +28,8 @@ the production code that reads them says "assumed", and so does this.
 
 Adversarial modes, each naming the contract it deliberately breaks, since a
 shared contract fixture otherwise conforms by default: `wrong-harness` (lies in
-`agentInfo.name`), `wrong-version` (lies in `agentInfo.version`),
+`agentInfo.name`), `wrong-version` (lies in `agentInfo.version`), `no-version` (omits
+`agentInfo.version`),
 `model-not-offered` (omits the asked-for model), `model-refused` (errors the
 model selection), `mode-refused` (reports a mode other than the one selected),
 `left-the-mode` (leaves the selected mode mid-turn), `announces-unknown-mode`
@@ -158,9 +159,10 @@ for line in sys.stdin:
     if method == "initialize":
         name = "Opencode" if mode == "wrong-harness" else "OpenCode"
         version = "9.9.9" if mode == "wrong-version" else "1.18.31"
+        info = {"name": name} if mode == "no-version" else {"name": name, "version": version}
         result(msg["id"], {
             "protocolVersion": 1,
-            "agentInfo": {"name": name, "version": version},
+            "agentInfo": info,
             "agentCapabilities": {
                 "loadSession": True,
                 "promptCapabilities": {"embeddedContext": True, "image": True},
@@ -172,6 +174,8 @@ for line in sys.stdin:
                              "description": "Run `opencode auth login` in the terminal"}],
         })
     elif method in ("session/new", "session/resume"):
+        with open(root / "sessions-opened", "a") as opened:
+            opened.write(method + "\n")
         params = msg["params"]
         # Opencode is told the workspace and the trusted MCP servers, and
         # nothing else: a model or a tool policy arriving here would be this

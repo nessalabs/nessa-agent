@@ -311,8 +311,14 @@ async fn an_approval_with_no_arguments_still_reaches_the_host_with_what_codex_sa
 async fn a_session_is_refused_rather_than_run_half_configured() {
     let _process_slot = process_test_slot().await;
     for (mode, expected) in [
-        ("wrong-harness", "requires Codex ACP 1.12.0"),
-        ("wrong-version", "requires Codex ACP 1.12.0"),
+        (
+            "wrong-harness",
+            "requires the Codex ACP adapter Nessa ships",
+        ),
+        (
+            "wrong-version",
+            "requires the Codex ACP adapter Nessa ships",
+        ),
         (
             "model-not-offered",
             "provider does not offer the configured model",
@@ -828,4 +834,54 @@ async fn sparse_mcp_approval_preserves_input_and_attribution_in_both_answer_stag
             .into_result()
             .unwrap();
     }
+}
+
+struct WrappedAboveTested;
+
+impl ReportedVersion for WrappedAboveTested {
+    fn check(
+        &self,
+        reported: Option<&str>,
+    ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
+        assert_eq!(reported, None);
+        Ok(VersionFit::AboveTested {
+            agent: "codex".into(),
+            version: "0.155.0".into(),
+            max_tested: "0.154.0".into(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_hostrt_021_wrapped_cli_above_tested_audited() {
+    let _process_slot = process_test_slot().await;
+    let (_root, mut config, model) = codex_configuration("echo", 16);
+    config.executable = checked_program(
+        config.executable.executable().to_owned(),
+        Arc::new(WrappedAboveTested),
+    );
+    let audit = Arc::new(RecordingAudit::default());
+    let opened = AcpBinding::<Codex>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        audit.clone(),
+    )
+    .unwrap()
+    .open(ProviderOpenRequest::without_startup_control(None))
+    .await
+    .expect("a CLI the catalog lets run above its tested version opens");
+    {
+        let untested = audit.untested.lock().unwrap();
+        assert_eq!(untested.len(), 1);
+        assert_eq!(untested[0].agent(), "codex");
+        assert_eq!(untested[0].version(), "0.155.0");
+        assert_eq!(untested[0].max_tested(), "0.154.0");
+    }
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
 }

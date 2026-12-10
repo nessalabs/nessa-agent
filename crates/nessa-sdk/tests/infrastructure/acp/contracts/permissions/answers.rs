@@ -132,6 +132,9 @@ fn answers(audit: &AnswerAudit) -> Vec<PermissionAnswerRecord> {
             ExecutionAuditRecord::NativeHooksLaunch(record) => {
                 panic!("a review is not a hooks launch: {record:?}")
             }
+            ExecutionAuditRecord::UntestedVersionLaunch(record) => {
+                panic!("a review is not a launch: {record:?}")
+            }
             ExecutionAuditRecord::TurnResumed(record) => {
                 panic!("a review is not a resumed turn: {record:?}")
             }

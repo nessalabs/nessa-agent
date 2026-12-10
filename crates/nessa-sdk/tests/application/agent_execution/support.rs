@@ -356,6 +356,9 @@ impl ProviderSessionBackend for InMemoryPermissionBackend {
                             ExecutionAuditRecord::EffortLevelChanged(_) => {
                                 panic!("close cannot change the effort level")
                             }
+                            ExecutionAuditRecord::UntestedVersionLaunch(_) => {
+                                panic!("close cannot start a process")
+                            }
                             ExecutionAuditRecord::ConfigurationControlled(_) => {
                                 panic!("close cannot issue a native configuration control")
                             }

@@ -144,8 +144,17 @@ impl HostRuntimes for Runtimes {
     fn admit(
         &self,
         agent: AgentId,
-        _: &CatalogAdmission,
+        admission: &CatalogAdmission,
     ) -> Result<AdmittedRuntime, RuntimeRefusal> {
+        let tested = admission
+            .snapshot()
+            .runtimes()
+            .agent(agent)
+            .and_then(|rules| rules.band(&nessa_catalog::domain::BandAdapter::Direct))
+            .map_or_else(
+                || "1.0.0".to_owned(),
+                |band| band.max_tested_cli_version.to_string(),
+            );
         self.admissions.fetch_add(1, Ordering::SeqCst);
         if let Some(refusal) = *self.refused_admission.lock().unwrap() {
             return Err(refusal);
@@ -160,7 +169,7 @@ impl HostRuntimes for Runtimes {
                     length: 1,
                     modified_nanoseconds: 1,
                 },
-                version: "1.0.0".into(),
+                version: verified(&tested),
                 environment: Arc::new(CapturedEnvironment::new(
                     Vec::new(),
                     std::collections::BTreeMap::new(),
@@ -2283,4 +2292,27 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
     });
     assert!(published.recv_timeout(Duration::from_secs(5)).is_ok());
     publisher.join().unwrap();
+}
+
+fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
+    let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
+    nessa_gateway::agents::application::VerifiedVersion {
+        agent: AgentId::OPENCODE,
+        version: version.clone(),
+        band: nessa_catalog::domain::Band {
+            adapter: nessa_catalog::domain::BandAdapter::Direct,
+            min_cli_version: version.clone(),
+            max_tested_cli_version: version,
+            enforce_max_tested: false,
+            blocked_cli_versions: Vec::new(),
+        },
+        detection: nessa_catalog::infrastructure::baseline()
+            .unwrap()
+            .current()
+            .runtimes()
+            .agent(AgentId::OPENCODE)
+            .unwrap()
+            .detection
+            .clone(),
+    }
 }

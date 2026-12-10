@@ -139,6 +139,10 @@ async fn worker_projection_after_reload(
     restored
 }
 impl AcpProfile for PolicyProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }
@@ -347,6 +351,7 @@ async fn worker_with_ready_frames_boundary(
             launch_cause:
                 crate::application::agent_execution::executions::NativeHooksLaunchCause::Open,
             session_key: None,
+            admitted_version: None,
             hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
         },
