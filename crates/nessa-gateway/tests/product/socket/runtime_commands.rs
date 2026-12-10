@@ -477,3 +477,11 @@ async fn spec_runupd_007_a_managed_gateway_without_launch_sources_still_says_man
     assert!(!ok);
     assert_eq!(answer["code"], "agent_runtime_managed");
 }
+
+#[test]
+fn spec_runupd_003_a_pin_takes_exactly_the_paths_the_schema_takes() {
+    assert_eq!(
+        crate::agents::application::MAX_EXECUTABLE_PIN_BYTES,
+        nessa_protocol::product::generated::MAX_EXECUTABLE_PATH_BYTES
+    );
+}

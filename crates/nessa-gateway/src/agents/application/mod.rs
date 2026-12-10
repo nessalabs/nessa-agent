@@ -46,6 +46,7 @@ pub use launch_sources::{
     ExecutablePin, LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange,
     LaunchSourceChoice, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
     LaunchSourceRestartPhase, LaunchSourceSelection, LaunchSourceSetting, StartedSource,
+    MAX_EXECUTABLE_PIN_BYTES,
 };
 mod native_hooks;
 mod ports;

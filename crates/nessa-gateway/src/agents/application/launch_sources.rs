@@ -10,10 +10,11 @@
 //! applies from the next start; `agents.list` shows both the source the
 //! running gateway started with and the choice stored now.
 
-use nessa_protocol::product::generated::MAX_EXECUTABLE_PATH_BYTES;
 use nessa_types::agents::AgentId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+pub const MAX_EXECUTABLE_PIN_BYTES: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ExecutablePin(PathBuf);
@@ -22,7 +23,7 @@ impl ExecutablePin {
     pub fn new(path: &Path) -> Option<Self> {
         let text = path.to_str()?;
         (!text.is_empty()
-            && text.len() <= MAX_EXECUTABLE_PATH_BYTES
+            && text.len() <= MAX_EXECUTABLE_PIN_BYTES
             && text.starts_with('/')
             && !text.chars().any(char::is_control))
         .then(|| Self(path.to_owned()))
@@ -471,7 +472,7 @@ mod tests {
         assert!(ExecutablePin::new(Path::new("/a\0b")).is_none());
         assert!(ExecutablePin::new(Path::new("/a\nb")).is_none());
         assert!(ExecutablePin::new(Path::new("/a\u{1b}b")).is_none());
-        let longest = format!("/{}", "a".repeat(MAX_EXECUTABLE_PATH_BYTES - 1));
+        let longest = format!("/{}", "a".repeat(MAX_EXECUTABLE_PIN_BYTES - 1));
         assert!(ExecutablePin::new(Path::new(&longest)).is_some());
         assert!(ExecutablePin::new(Path::new(&format!("{longest}a"))).is_none());
     }
