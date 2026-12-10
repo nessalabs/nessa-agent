@@ -108,6 +108,7 @@ struct Held {
     seen: Option<OverrideRead>,
     accepted: Accepted,
     store_problem: Option<String>,
+    unaudited: Option<String>,
 }
 
 pub struct CatalogService {
@@ -175,6 +176,7 @@ impl CatalogService {
                 members: baseline,
             }),
             store_problem,
+            unaudited: None,
         };
         let before_state = match &held.store_problem {
             Some(problem) => OverrideState::invalid(problem.clone()),
@@ -190,20 +192,23 @@ impl CatalogService {
             }
             Some(next) => match commit(
                 &ports,
-                &mut held,
+                &held,
                 next,
                 CatalogChangeCause::GatewayStart,
                 None,
                 SnapshotId::FIRST,
             ) {
-                Ok(state) => {
+                Ok(committed) => {
                     held.seen = Some(read);
-                    (held.accepted.members.clone(), state)
+                    settle(&mut held, committed)
                 }
-                Err(Unaudited(problem)) => (
-                    held.accepted.members.clone(),
-                    OverrideState::invalid(problem),
-                ),
+                Err(Unaudited(problem)) => {
+                    held.note_unaudited(problem.clone());
+                    (
+                        held.accepted.members.clone(),
+                        OverrideState::invalid(problem),
+                    )
+                }
             },
         };
         let catalog = Catalog::start(
@@ -236,24 +241,31 @@ impl CatalogService {
             return None;
         }
         let after = current.id().next();
-        let state = commit(
+        let committed = match commit(
             &self.ports,
-            &mut held,
+            &held,
             next,
             CatalogChangeCause::OverrideFileChanged,
             Some(current.id()),
             after,
-        )
-        .ok()?;
+        ) {
+            Ok(committed) => committed,
+            Err(Unaudited(problem)) => {
+                held.note_unaudited(problem);
+                return None;
+            }
+        };
+        let (members, state) = committed.published(&held);
         let published = self.catalog.publish(
             after,
             self.ports.inputs.revision(),
             self.ports.inputs.source(),
-            held.accepted.members.clone(),
+            members,
             state,
         );
         match published {
             Ok(id) => {
+                settle(&mut held, committed);
                 held.seen = Some(read);
                 Some(id)
             }
@@ -328,14 +340,49 @@ fn refused(held: &Held, override_sha256: Option<String>, problem: String) -> Tra
     }
 }
 
+impl Held {
+    fn note_unaudited(&mut self, problem: String) {
+        if self.unaudited.as_ref() != Some(&problem) {
+            tracing::error!(%problem, "the catalog override change is not applied; it is retried on the next poll");
+            self.unaudited = Some(problem);
+        }
+    }
+}
+
+enum Committed {
+    Changed(Transition),
+    Withdrawn(OverrideState),
+}
+
+impl Committed {
+    fn published(&self, held: &Held) -> (CatalogMembers, OverrideState) {
+        match self {
+            Self::Changed(next) => (next.accepted.members.clone(), next.state.clone()),
+            Self::Withdrawn(state) => (held.accepted.members.clone(), state.clone()),
+        }
+    }
+}
+
+fn settle(held: &mut Held, committed: Committed) -> (CatalogMembers, OverrideState) {
+    let published = committed.published(held);
+    held.unaudited = None;
+    if let Committed::Changed(next) = committed {
+        if next.outcome != CatalogOutcome::Refused {
+            held.accepted = next.accepted;
+            held.store_problem = None;
+        }
+    }
+    published
+}
+
 fn commit(
     ports: &CatalogPorts,
-    held: &mut Held,
+    held: &Held,
     next: Transition,
     cause: CatalogChangeCause,
     before: Option<SnapshotId>,
     after: SnapshotId,
-) -> Result<OverrideState, Unaudited> {
+) -> Result<Committed, Unaudited> {
     let before_sha256 = held.accepted.bytes.as_deref().map(override_sha256);
     let record = CatalogAuditRecord {
         outcome: next.outcome,
@@ -351,7 +398,9 @@ fn commit(
             "the catalog audit could not be written, so override.json is not applied".into(),
         ));
     }
-    if next.accepted.bytes != held.accepted.bytes || held.store_problem.is_some() {
+    let saves = next.outcome != CatalogOutcome::Refused
+        && (next.accepted.bytes != held.accepted.bytes || held.store_problem.is_some());
+    if saves {
         if let Err(problem) = ports.accepted.save(next.accepted.bytes.as_deref()) {
             let problem = format!(
                 "accepted-override.json could not be written, so override.json is not applied: {problem}"
@@ -362,16 +411,15 @@ fn commit(
                 override_sha256: next.override_sha256,
                 before_sha256,
                 snapshot_before: before,
-                snapshot_after: None,
+                snapshot_after: Some(after),
                 problem: Some(problem.clone()),
             };
             if ports.audit.record(&withdrawn).is_err() {
-                tracing::error!(%problem, "the catalog audit could not record a withdrawn change");
+                return Err(Unaudited(problem));
             }
-            return Err(Unaudited(problem));
+            tracing::error!(%problem, "the catalog override is not applied until override.json changes or the gateway restarts");
+            return Ok(Committed::Withdrawn(OverrideState::invalid(problem)));
         }
     }
-    held.accepted = next.accepted;
-    held.store_problem = None;
-    Ok(next.state)
+    Ok(Committed::Changed(next))
 }

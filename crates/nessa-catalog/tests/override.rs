@@ -475,10 +475,14 @@ fn spec_catalog_012_every_published_change_is_audited() {
 struct FailingStore {
     inner: FileAcceptedOverride,
     failing: Mutex<bool>,
+    unloadable: Mutex<bool>,
 }
 
 impl AcceptedOverrideStore for FailingStore {
     fn load(&self) -> Result<Option<Vec<u8>>, String> {
+        if *self.unloadable.lock().unwrap() {
+            return Err("too many open files".into());
+        }
         self.inner.load()
     }
 
@@ -497,6 +501,7 @@ fn spec_catalog_012_a_failed_accepted_copy_publishes_nothing_and_says_so() {
     let store = Arc::new(FailingStore {
         inner: FileAcceptedOverride::in_namespace(namespace.path()),
         failing: Mutex::new(true),
+        unloadable: Mutex::new(false),
     });
     let service = CatalogService::start(CatalogPorts {
         inputs: Arc::new(CompiledBaseline::load().unwrap()),
@@ -505,16 +510,21 @@ fn spec_catalog_012_a_failed_accepted_copy_publishes_nothing_and_says_so() {
         audit: audit.clone(),
     })
     .unwrap();
-    let before = service.catalog().current().id();
     write_override(namespace.path(), &adds("gpt-test-1"));
-    assert_eq!(service.refresh(), None);
-    assert_eq!(service.catalog().current().id(), before);
+    service.refresh().unwrap();
     assert!(!listed(&service, "gpt-test-1"));
+    let state = service.catalog().current().override_state().clone();
+    assert!(
+        state.problem().unwrap().contains("accepted-override.json"),
+        "{state:?}"
+    );
+    assert_eq!(service.refresh(), None);
     {
         let records = audit.records.lock().unwrap();
         assert_eq!(records.len(), 2);
+        assert_eq!(records[0].outcome, CatalogOutcome::Applied);
         assert_eq!(records[1].outcome, CatalogOutcome::Refused);
-        assert_eq!(records[1].snapshot_after, None);
+        assert_eq!(records[1].snapshot_after, records[0].snapshot_after);
         assert!(records[1]
             .problem
             .as_deref()
@@ -522,9 +532,46 @@ fn spec_catalog_012_a_failed_accepted_copy_publishes_nothing_and_says_so() {
             .contains("accepted-override.json"));
     }
     *store.failing.lock().unwrap() = false;
-    assert!(service.refresh().is_some());
-    assert!(listed(&service, "gpt-test-1"));
+    write_override(namespace.path(), &adds("gpt-test-2"));
+    service.refresh().unwrap();
+    assert!(listed(&service, "gpt-test-2"));
     assert!(store.load().unwrap().is_some());
+}
+
+#[test]
+fn spec_catalog_005_a_refusal_never_touches_the_accepted_copy() {
+    let namespace = private_namespace();
+    {
+        let service = service(namespace.path(), recorded());
+        write_override(namespace.path(), &adds("gpt-test-1"));
+        service.refresh().unwrap();
+    }
+    let kept = FileAcceptedOverride::in_namespace(namespace.path())
+        .load()
+        .unwrap();
+    assert!(kept.is_some());
+    write_override(namespace.path(), &json!({ "models": "nope" }));
+    let store = Arc::new(FailingStore {
+        inner: FileAcceptedOverride::in_namespace(namespace.path()),
+        failing: Mutex::new(false),
+        unloadable: Mutex::new(true),
+    });
+    let service = CatalogService::start(CatalogPorts {
+        inputs: Arc::new(CompiledBaseline::load().unwrap()),
+        file: Arc::new(FileOverride::in_namespace(namespace.path())),
+        accepted: store.clone(),
+        audit: recorded(),
+    })
+    .unwrap();
+    assert!(matches!(
+        service.catalog().current().override_state(),
+        OverrideState::Invalid { .. }
+    ));
+    *store.unloadable.lock().unwrap() = false;
+    assert_eq!(store.load().unwrap(), kept);
+    drop(service);
+    let restarted = self::service(namespace.path(), recorded());
+    assert!(listed(&restarted, "gpt-test-1"));
 }
 
 #[test]

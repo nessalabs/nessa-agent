@@ -61,19 +61,21 @@ Related: [A turn is priced with the snapshot it started on](catalog-turn-pricing
 A snapshot (`CatalogSnapshot`) is one immutable value: the models, prices,
 runtime rules and (Phase 2) agent registry of one baseline (later: one
 fetched revision), with the person's override already merged, validated
-together. The catalog service owns it and swaps it whole under the write
-guard of its `RwLock`; a spawn reads it under the read guard (contract N4). What a snapshot holds and the two numbers on it
+together. The catalog service owns it and swaps it whole once its
+reader/writer gate has no admission open (a waiting publish holds new
+admissions back); a spawn holds an admission while it reads it (contract N4). What a snapshot holds and the two numbers on it
 (`CatalogRevision`, `SnapshotId`) are owned by
 [contract C6](https://github.com/nessalabs/nessa-agent/issues/2109).
 
 ```mermaid card=lifecycle title="Snapshot"
 stateDiagram-v2
-    [*] --> Published: start [baseline + override.json if valid, else last accepted]
+    [*] --> Published: start [baseline + override.json if valid, else last accepted; audit write fails: last accepted reported invalid, unaudited, retried next poll]
     Published --> Published: override.json bytes unchanged, or the result equals the current snapshot / nothing
     Published --> Merging: override.json changed
     Merging --> Published: merged snapshot valid / audit, save accepted copy, publish SnapshotId+1, send agents.listed
     Merging --> Published: merged snapshot invalid / keep accepted members, audit, publish the report under SnapshotId+1, send agents.listed
-    Merging --> Published: audit or accepted copy write fails / publish nothing, retry next poll
+    Merging --> Published: audit write fails / publish nothing, retry next poll
+    Merging --> Published: accepted copy write fails / audit the withdrawal, publish the failure as invalid, retry when override.json changes
     Published --> Down: process stops
     Merging --> Down: process stops
     Down --> Published: start / SnapshotId restarts at 1
@@ -125,9 +127,16 @@ One step owns a change: it computes the next members and override state
 from the read, and when they equal what is published nothing happens (an
 identical refusal is audited once). Otherwise it writes the outcome
 (applied, cleared, refused) to `<namespace>/audit/catalog/`, then saves
-the accepted copy if it changed, then publishes. When the audit write fails
-nothing is saved or published; when the save fails a second record withdraws
-the first and nothing is published; either way the next poll tries again.
+the accepted copy if it changed (a refusal never touches it), then
+publishes; what it holds moves only once the publish succeeds. When the
+audit write fails nothing is saved or published and the next poll tries
+again, logging the problem once. When the save fails a second record
+withdraws the first, the failure is published as invalid with the accepted
+members kept, and the save is tried again when override.json changes or the
+gateway restarts. A record is written before its change takes effect, so a
+crash between the two leaves an applied record with no snapshot; the next
+start reads override.json again and audits what it finds. A half-written
+file is refused until the finished file is read.
 Returning to the accepted file after a refusal is a change and is audited.
 At start an accepted copy that no longer applies is audited as cleared and
 rewritten. A configured default model must be a compiled catalog model, so
