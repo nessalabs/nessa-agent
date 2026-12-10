@@ -31,8 +31,10 @@ pub struct ConnectedProduct {
 }
 /// Injected bounded physical connect.
 pub trait ProductConnector: Send + Sync {
-    /// Connect the original numeric address within the handshake budget.
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct>;
+    /// Connect the original numeric address within the handshake budget, or
+    /// only the connector's relay when there is no address.
+    fn connect(&self, address: Option<SocketAddr>, timeout: Duration)
+        -> IoResult<ConnectedProduct>;
     /// Open a hosted organization gateway's link within the handshake
     /// budget: its WebSocket, bridged to a loopback socket that carries the
     /// same frames a paired gateway's channel does.
@@ -224,28 +226,32 @@ impl ProductInterrupt for Socket {
     }
 }
 impl ProductConnector for LocalProductConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<ConnectedProduct> {
         let saved = self.tunnel.clone().zip(self.secret());
-        let socket = if let Some(fallback) = self.relay_fallback() {
-            crate::retained::race(
-                move |left| {
-                    crate::retained::dial_native(
-                        address,
-                        saved.as_ref().map(|(tunnel, secret)| (tunnel, secret)),
-                        left,
-                    )
-                },
+        let direct = address.map(|address| {
+            move |left| {
+                crate::retained::dial_native(
+                    address,
+                    saved.as_ref().map(|(tunnel, secret)| (tunnel, secret)),
+                    left,
+                )
+            }
+        });
+        let socket = match (direct, self.relay_fallback()) {
+            (Some(direct), Some(fallback)) => crate::retained::race(
+                direct,
                 move |left| fallback.dial(left),
                 timeout,
                 nessa_protocol::relay::DIRECT_HEAD_START,
                 &|| false,
-            )?
-        } else {
-            crate::retained::dial_native(
-                address,
-                saved.as_ref().map(|(tunnel, secret)| (tunnel, secret)),
-                timeout,
-            )?
+            )?,
+            (Some(direct), None) => direct(timeout)?,
+            (None, Some(fallback)) => fallback.dial(timeout)?,
+            (None, None) => return Err(std::io::Error::from(std::io::ErrorKind::AddrNotAvailable)),
         };
         let interrupt = Arc::new(Socket(socket.try_clone()?));
         Ok(ConnectedProduct {

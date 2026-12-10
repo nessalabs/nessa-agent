@@ -148,7 +148,7 @@ fn follow_rejects_a_cursor_outside_the_published_contract_before_it_dials() {
     let session = NativeDeviceSession::open(
         root.path().to_str().unwrap().to_owned(),
         "private".to_owned(),
-        address.to_string(),
+        Some(address.to_string()),
         None,
     )
     .unwrap();
@@ -209,7 +209,7 @@ fn a_catalogue_presence_id_that_is_not_a_conversation_dials_nothing() {
     let session = NativeDeviceSession::open(
         root.path().to_str().unwrap().to_owned(),
         "private".to_owned(),
-        address.to_string(),
+        Some(address.to_string()),
         None,
     )
     .unwrap();
@@ -312,7 +312,7 @@ fn a_malformed_artifact_name_is_an_invalid_argument_and_dials_nothing() {
     let session = NativeDeviceSession::open(
         root.path().to_str().unwrap().to_owned(),
         "private".to_owned(),
-        address.to_string(),
+        Some(address.to_string()),
         None,
     )
     .unwrap();
@@ -361,7 +361,7 @@ fn an_unreadable_relay_is_an_invalid_argument() {
     let session = NativeDeviceSession::open(
         root.path().to_str().unwrap().to_owned(),
         "private".to_owned(),
-        address.to_string(),
+        Some(address.to_string()),
         None,
     )
     .unwrap();

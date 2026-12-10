@@ -22,4 +22,7 @@ pub use owner_recovery::{
     OwnerPhoneRecoveryFailure, OwnerPhoneSettlement, OwnerPhoneSettlementFailure, OwnerPhoneState,
 };
 mod client;
-pub use client::{NativeClientError, NativeEnrollmentClient, NativeRetryOutcome};
+pub use client::{
+    IntroducingAccount, NativeClientError, NativeEnrollmentClient, NativeRetryOutcome,
+    PhoneIntroduction,
+};

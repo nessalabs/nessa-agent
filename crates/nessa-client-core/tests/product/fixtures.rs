@@ -193,7 +193,7 @@ pub(super) fn refused_peer() -> (Endpoint, Peer) {
 }
 pub(super) fn prepare(endpoint: Endpoint, limits: ProductLimits) -> ProductSession {
     ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -266,7 +266,11 @@ struct CleanupConnector {
     panic_read: Arc<AtomicBool>,
 }
 impl ProductConnector for CleanupConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<ConnectedProduct> {
         let connected = LocalProductConnector::default().connect(address, timeout)?;
         Ok(ConnectedProduct {
             stream: Box::new(Cleanup {
@@ -300,7 +304,7 @@ pub(super) fn held_cleanup_with_wake(
     let (entered, seen) = signal();
     let (release, held) = signal();
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),

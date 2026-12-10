@@ -156,7 +156,7 @@ fn verify_paired_lifecycle(removal_mode: usize) {
         cache.read(
             ReaderAccess {
                 role: ReaderRole::DeviceOwner,
-                address,
+                address: Some(address),
                 relay: None,
                 identity: &identity,
                 pin,
@@ -363,7 +363,7 @@ fn paired_owner_subscription_feed_matches_the_retained_records_view() {
         RetainedCache::open(&path, Arc::new(Wall), Arc::new(Time(Instant::now()))).unwrap();
     let access = || ReaderAccess {
         role: ReaderRole::DeviceOwner,
-        address,
+        address: Some(address),
         relay: None,
         identity: &identity,
         pin,

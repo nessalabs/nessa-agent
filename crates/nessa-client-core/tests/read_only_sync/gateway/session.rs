@@ -235,7 +235,7 @@ impl Endpoint {
     pub(crate) fn reader_access(&self) -> crate::retained::ReaderAccess<'_> {
         crate::retained::ReaderAccess {
             role: crate::retained::ReaderRole::GrantedPeer,
-            address: self.address,
+            address: Some(self.address),
             relay: None,
             identity: &self.device,
             pin: self.pin,
@@ -369,7 +369,7 @@ fn policy() -> GatewayPolicy {
 }
 pub(crate) fn connect(endpoint: &Endpoint) -> Session {
     Session::connect(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.evidence("credential"),
         "example",
         &LocalConnector,
@@ -852,7 +852,7 @@ fn another_gateway_key_is_refused_before_any_product_frame() {
         device: NativeIdentity::generate(&mut OsEntropy).unwrap(),
     };
     let result = Session::connect(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.evidence("credential"),
         "example",
         &LocalConnector,
@@ -884,7 +884,7 @@ fn challenge_scalar_refusal_happens_before_any_authentication_request() {
         });
         assert!(matches!(
             Session::connect(
-                endpoint.address,
+                Some(endpoint.address),
                 endpoint.evidence("credential"),
                 "example",
                 &LocalConnector,
@@ -923,7 +923,7 @@ fn the_shared_native_open_sends_only_the_selected_record_envelope() {
         |socket| assert!(socket.ended()),
     );
     let mut selector = select_native(
-        endpoint.address,
+        Some(endpoint.address),
         &endpoint.evidence("credential"),
         &LocalConnector,
         Arc::new(Time(Instant::now())),
@@ -957,7 +957,7 @@ fn open_product_refusal_is_typed_and_other_frames_stay_protocol() {
         assert!(socket.ended());
     });
     let result = Session::connect(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.evidence("credential"),
         "example",
         &LocalConnector,
@@ -974,7 +974,7 @@ fn open_product_refusal_is_typed_and_other_frames_stay_protocol() {
         });
     assert!(matches!(
         Session::connect(
-            endpoint.address,
+            Some(endpoint.address),
             endpoint.evidence("credential"),
             "example",
             &LocalConnector,
@@ -994,7 +994,7 @@ fn open_product_refusal_is_typed_and_other_frames_stay_protocol() {
     });
     assert!(matches!(
         Session::connect(
-            endpoint.address,
+            Some(endpoint.address),
             endpoint.evidence("credential"),
             "example",
             &LocalConnector,
@@ -1032,7 +1032,7 @@ fn authentication_temporary_permanent_and_unknown_refusals_consume_the_shared_cl
             assert!(socket.ended());
         });
         assert!(
-            matches!(Session::connect(endpoint.address,endpoint.evidence("credential"),"example",&LocalConnector,Arc::new(Time(Instant::now())),Arc::new(Never),policy()),Err(GatewayError::Authentication(reason)) if reason==expected)
+            matches!(Session::connect(Some(endpoint.address),endpoint.evidence("credential"),"example",&LocalConnector,Arc::new(Time(Instant::now())),Arc::new(Never),policy()),Err(GatewayError::Authentication(reason)) if reason==expected)
         );
         peer.join().unwrap();
     }
@@ -1075,7 +1075,7 @@ fn retained_refresh_and_follow_preserve_authentication_outcomes() {
             });
             let access = ReaderAccess {
                 role: ReaderRole::DeviceOwner,
-                address: endpoint.address,
+                address: Some(endpoint.address),
                 relay: None,
                 identity: &endpoint.device,
                 pin: endpoint.pin,
@@ -1123,7 +1123,7 @@ fn retained_refresh_and_follow_preserve_authentication_outcomes() {
 fn borrowed_authentication_scalar_acquisition_is_bounded_before_connect() {
     struct RefuseConnect(AtomicUsize);
     impl GatewayConnector for RefuseConnect {
-        fn connect(&self, _: SocketAddr, _: Duration) -> IoResult<Box<dyn GatewayStream>> {
+        fn connect(&self, _: Option<SocketAddr>, _: Duration) -> IoResult<Box<dyn GatewayStream>> {
             self.0.fetch_add(1, Ordering::SeqCst);
             Err(ErrorKind::ConnectionRefused.into())
         }
@@ -1157,7 +1157,7 @@ fn borrowed_authentication_scalar_acquisition_is_bounded_before_connect() {
     ] {
         let connector = RefuseConnect(AtomicUsize::new(0));
         assert!(
-            matches!(Session::connect(endpoint.address,endpoint.evidence(&credential),&client,&connector,
+            matches!(Session::connect(Some(endpoint.address),endpoint.evidence(&credential),&client,&connector,
             Arc::new(Time(Instant::now())),Arc::new(Never),policy()),Err(error) if error==expected)
         );
         assert_eq!(connector.0.load(Ordering::SeqCst), calls);
@@ -1200,7 +1200,7 @@ fn cancellation_and_deadline_overflow_before_callback_close_without_entering_dri
         let clock = Arc::new(ManualClock(AtomicU64::new(0)));
         let cancel = Arc::new(ManualCancel(AtomicBool::new(false)));
         let session = Session::connect(
-            endpoint.address,
+            Some(endpoint.address),
             endpoint.evidence("credential"),
             "example",
             &LocalConnector,
@@ -1492,7 +1492,7 @@ fn public_retained_read_enforces_owner_scope_and_preserves_granted_peer_mode() {
         let result = cache.read(
             ReaderAccess {
                 role,
-                address: endpoint.address,
+                address: Some(endpoint.address),
                 relay: None,
                 identity: &endpoint.device,
                 pin: endpoint.pin,
@@ -1693,7 +1693,7 @@ fn canonical_tls_observer_keeps_original_socket_failure_for_retained_caller() {
     }
     struct Connector(ErrorKind);
     impl GatewayConnector for Connector {
-        fn connect(&self, _: SocketAddr, _: Duration) -> IoResult<Box<dyn GatewayStream>> {
+        fn connect(&self, _: Option<SocketAddr>, _: Duration) -> IoResult<Box<dyn GatewayStream>> {
             Ok(Box::new(FailedSocket(self.0)))
         }
     }
@@ -1704,7 +1704,7 @@ fn canonical_tls_observer_keeps_original_socket_failure_for_retained_caller() {
         (ErrorKind::PermissionDenied, GatewayError::Transport),
     ] {
         let opened = Session::connect(
-            "127.0.0.1:1".parse().unwrap(),
+            Some("127.0.0.1:1".parse().unwrap()),
             DeviceEvidence {
                 identity: &identity,
                 pin: identity.public_spki(),
@@ -1754,7 +1754,7 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     });
     let clock_for_session = clock.clone();
     let session = Session::connect(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.evidence("credential"),
         "example",
         &LocalConnector,

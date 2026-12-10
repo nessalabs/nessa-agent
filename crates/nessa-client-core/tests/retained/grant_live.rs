@@ -176,7 +176,7 @@ async fn retained_source_head_behind_reaches_the_grant_loop() {
     let identity = NativeIdentity::generate(&mut OsEntropy).unwrap();
     let access = ReaderAccess {
         role: ReaderRole::GrantedPeer,
-        address: SocketAddr::from(([127, 0, 0, 1], 1)),
+        address: Some(SocketAddr::from(([127, 0, 0, 1], 1))),
         relay: None,
         identity: &identity,
         pin: [0; 44],

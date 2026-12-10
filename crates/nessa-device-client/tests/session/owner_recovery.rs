@@ -235,7 +235,13 @@ impl OwnerPhoneEnrollmentStore for Store {
 }
 struct Connector(Mutex<Vec<SocketAddr>>);
 impl EnrollmentConnector for Connector {
-    fn connect(&self, address: SocketAddr) -> Result<TcpStream, NativeClientError> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        relay: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
+        assert!(relay.is_none());
+        let address = address.unwrap();
         self.0.lock().unwrap().push(address);
         TcpStream::connect_timeout(&address, Duration::from_secs(3))
             .map_err(|error| NativeClientError::Io(error.kind()))
@@ -334,7 +340,7 @@ impl Fixture {
             artifacts: Arc::new(DiskArtifactFiles),
             path: self.root.path().join("private/cache.sqlite"),
             // A different valid configured address must never substitute for the original.
-            address: "127.0.0.1:9".parse().unwrap(),
+            address: Some("127.0.0.1:9".parse().unwrap()),
             wall: Arc::new(Wall),
             clock: Arc::new(Monotonic::new()),
             pause: Arc::new(ThreadPause),
@@ -1690,7 +1696,11 @@ fn cold_bound_original_refuses_otherwise_valid_public_lineage_before_adoption() 
 fn substituted_actual_tcp_peer_refuses_original_recovery_without_tls_or_adoption() {
     struct DifferentPeer(SocketAddr);
     impl EnrollmentConnector for DifferentPeer {
-        fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+        fn connect(
+            &self,
+            _: Option<SocketAddr>,
+            _: Option<(&RelayAddress, &[u8; 44])>,
+        ) -> Result<TcpStream, NativeClientError> {
             TcpStream::connect(self.0).map_err(|error| NativeClientError::Io(error.kind()))
         }
     }

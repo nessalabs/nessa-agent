@@ -93,14 +93,18 @@ struct CountingConnector {
     delegate: Arc<dyn ProductConnector>,
 }
 impl ProductConnector for CountingConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<ConnectedProduct> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.delegate.connect(address, timeout)
     }
 }
 struct RefusingProduct;
 impl ProductConnector for RefusingProduct {
-    fn connect(&self, _: SocketAddr, _: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(&self, _: Option<SocketAddr>, _: Duration) -> IoResult<ConnectedProduct> {
         Err(IoError::from(ErrorKind::ConnectionRefused))
     }
 }
@@ -115,7 +119,7 @@ fn compose_product(
     NativeSession::compose(Dependencies {
         state: Arc::new(FilePairingState::open(root, Path::new("private")).unwrap()),
         path: root.join("private/cache.sqlite"),
-        address,
+        address: Some(address),
         connector: Arc::new(SocketConnector),
         entropy: Arc::new(OsEntropyFactory),
         files: Arc::new(OsCacheFiles),
@@ -205,7 +209,7 @@ fn foreign_last_parent_drop_closes_child_and_preserves_original_ready_response_e
     let parent = NativeDeviceSession::open(
         root.path().to_str().unwrap().into(),
         "private".into(),
-        address.to_string(),
+        Some(address.to_string()),
         None,
     )
     .unwrap();
@@ -665,7 +669,7 @@ fn close_during_issued_load_fences_provisional_installation_and_preserves_privat
                 gate: gate.clone(),
             }),
             path: root.path().join("private/cache.sqlite"),
-            address: "127.0.0.1:9".parse().unwrap(),
+            address: Some("127.0.0.1:9".parse().unwrap()),
             connector: Arc::new(SocketConnector),
             entropy: Arc::new(OsEntropyFactory),
             files: Arc::new(OsCacheFiles),
@@ -758,7 +762,7 @@ fn foreign_relative_event_timeout_uses_one_original_native_deadline_and_checks_o
     let overflow = NativeProductSession {
         value: SessionProduct {
             value: ProductSession::prepare(
-                "127.0.0.1:9".parse().unwrap(),
+                Some("127.0.0.1:9".parse().unwrap()),
                 Arc::new(fixtures::identity(7)),
                 fixtures::identity(8).public_spki(),
                 "issued".into(),
@@ -1050,7 +1054,7 @@ fn poisoned_parent_drain_preserves_distinct_faults_and_joins_before_private_rele
                 panic_on_read: panic_on_read.clone(),
             }),
             path: root.path().join("private/cache.sqlite"),
-            address,
+            address: Some(address),
             connector: Arc::new(SocketConnector),
             entropy: Arc::new(OsEntropyFactory),
             files: Arc::new(OsCacheFiles),
@@ -1185,7 +1189,7 @@ fn exact_private_failure_conflicting_records_and_pending_only_refuse_without_con
                 error,
             }),
             path: root.path().join("private/cache.sqlite"),
-            address: "127.0.0.1:9".parse().unwrap(),
+            address: Some("127.0.0.1:9".parse().unwrap()),
             connector: Arc::new(SocketConnector),
             entropy: Arc::new(OsEntropyFactory),
             files: Arc::new(OsCacheFiles),
@@ -1229,7 +1233,11 @@ fn exact_private_failure_conflicting_records_and_pending_only_refuse_without_con
 
 struct RefusingEnrollment(AtomicUsize);
 impl EnrollmentConnector for RefusingEnrollment {
-    fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+    fn connect(
+        &self,
+        _: Option<SocketAddr>,
+        _: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Err(NativeClientError::Io(ErrorKind::ConnectionRefused))
     }
@@ -1250,7 +1258,7 @@ fn retained_refresh_admits_while_foreign_event_waiter_owns_its_original_child() 
     let parent = NativeSession::compose(Dependencies {
         state: Arc::new(FilePairingState::open(root.path(), Path::new("private")).unwrap()),
         path: root.path().join("private/cache.sqlite"),
-        address,
+        address: Some(address),
         connector: network.clone(),
         entropy: Arc::new(OsEntropyFactory),
         files: Arc::new(OsCacheFiles),
@@ -1387,7 +1395,7 @@ fn foreign_canonical_response_copy_bound_preserves_factual_response_and_live_adm
 
 struct PanickingConnector;
 impl ProductConnector for PanickingConnector {
-    fn connect(&self, _: SocketAddr, _: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(&self, _: Option<SocketAddr>, _: Duration) -> IoResult<ConnectedProduct> {
         panic!("injected product worker fault")
     }
 }
@@ -1539,7 +1547,7 @@ fn closed_registration_gate_prevents_worker_start_and_native_connect() {
                 gate: loading.clone(),
             }),
             path: root.path().join("private/cache.sqlite"),
-            address: "127.0.0.1:9".parse().unwrap(),
+            address: Some("127.0.0.1:9".parse().unwrap()),
             connector: Arc::new(SocketConnector),
             entropy: Arc::new(OsEntropyFactory),
             files: Arc::new(OsCacheFiles),
@@ -1635,7 +1643,11 @@ struct ReplacementConnector {
     cleanup: Arc<Held>,
 }
 impl ProductConnector for ReplacementConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<ConnectedProduct> {
         if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
             CleanupConnector {
                 gate: self.cleanup.clone(),
@@ -1832,7 +1844,7 @@ fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
     let session = NativeSession::open(
         root.path(),
         Path::new("private"),
-        "127.0.0.1:9".parse().unwrap(),
+        Some("127.0.0.1:9".parse().unwrap()),
         None,
     )
     .unwrap();
@@ -1886,7 +1898,7 @@ fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
         .unwrap();
     {
         let mut operation = session.enter(None).unwrap();
-        operation.driver().address = closed_lan;
+        operation.driver().address = Some(closed_lan);
     }
     let child = session.open_product("phone-instance".into()).unwrap();
     let ready = child.session().wait_ready().unwrap();

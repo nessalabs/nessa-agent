@@ -53,7 +53,7 @@ use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
-use std::io::{Read, Result as IoResult, Write};
+use std::io::{Error as IoError, ErrorKind, Read, Result as IoResult, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
@@ -61,7 +61,12 @@ use std::time::Duration;
 
 pub(crate) struct LocalConnector;
 impl GatewayConnector for LocalConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn GatewayStream>> {
+        let address = address.ok_or_else(|| IoError::from(ErrorKind::AddrNotAvailable))?;
         TcpStream::connect_timeout(&address, timeout)
             .map(|socket| Box::new(Socket(socket)) as Box<dyn GatewayStream>)
     }
@@ -143,7 +148,7 @@ fn dial_within(
 /// first native selector. The named protocol owns the next reply on that same
 /// connection; only its caller may promote this channel to that protocol.
 pub(crate) fn select_native(
-    address: SocketAddr,
+    address: Option<SocketAddr>,
     device: &DeviceEvidence<'_>,
     connector: &dyn GatewayConnector,
     clock: Arc<dyn Clock>,
@@ -525,7 +530,7 @@ impl Session {
     /// Every step, from the TCP connect to ready, shares one absolute
     /// handshake deadline.
     pub(crate) fn connect(
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         device: DeviceEvidence<'_>,
         client_id: &str,
         connector: &dyn GatewayConnector,
@@ -548,7 +553,7 @@ impl Session {
     /// The shared canonical handshake with caller-owned public surface metadata.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn connect_surface(
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         device: DeviceEvidence<'_>,
         client_id: &str,
         surface_kind: ProductSurfaceKind,

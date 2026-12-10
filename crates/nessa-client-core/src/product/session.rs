@@ -329,10 +329,11 @@ pub struct ProductSession {
 }
 impl ProductSession {
     /// Capture immutable original inputs without network effects. The saved key
-    /// remains private and owned through actual worker drain.
+    /// remains private and owned through actual worker drain. `address` is
+    /// `None` for a gateway known only through its relay.
     #[allow(clippy::too_many_arguments)]
     pub fn prepare(
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         identity: Arc<NativeIdentity>,
         pin: [u8; 44],
         credential: String,

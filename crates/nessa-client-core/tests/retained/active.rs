@@ -70,7 +70,8 @@ fn active_device_reader_retains_exact_binding_and_fresh_epoch() {
     assert_eq!(access.pin, [0; 44]);
     assert_eq!(access.relay, None);
     let hosted = RelayAddress::try_from("relay.example:7444".to_owned()).unwrap();
-    let relayed = reader.access_with_relay("127.0.0.1:9".parse().unwrap(), Some(&hosted), "test");
+    let relayed =
+        reader.access_with_relay(Some("127.0.0.1:9".parse().unwrap()), Some(&hosted), "test");
     assert_eq!(relayed.relay, Some(&hosted));
 }
 #[test]

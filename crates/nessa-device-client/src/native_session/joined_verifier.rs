@@ -59,7 +59,7 @@ impl NativeDeviceSession {
         };
         // A direct connection to port zero is refused. The verifier has no tunnel.
         let refused = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-        let value = super::NativeSession::open(&root, Path::new(&directory), refused, None)
+        let value = super::NativeSession::open(&root, Path::new(&directory), Some(refused), None)
             .map_err(NativeCallError::from)?;
         Ok(Self {
             value,

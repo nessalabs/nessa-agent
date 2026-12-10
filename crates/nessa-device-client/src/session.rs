@@ -3,8 +3,8 @@
 use crate::infrastructure::{Monotonic, Wall};
 use nessa_auth::{
     adapters::pairing::{
-        rand::Error as EntropyError, CryptoRng, FilePairingState, ManualCode, NativeIdentity,
-        OsEntropy, RngCore,
+        rand::Error as EntropyError, spki_of, CryptoRng, FilePairingState, ManualCode,
+        NativeIdentity, OsEntropy, RngCore,
     },
     application::{
         pairing::{OwnerPhoneReservation, PrivateStateError},
@@ -19,24 +19,29 @@ use nessa_client_core::{
     pairing::{
         current_owner_phone, issued_owner_phone, prepare_owner_phone, restore_expected_owner_phone,
         restore_owner_phone, NativeClientError, NativeRetryOutcome, OwnerPhonePreparation,
-        OwnerPhonePreparationError, OwnerPhoneRecoveryFailure, OwnerPhoneState,
+        OwnerPhonePreparationError, OwnerPhoneRecoveryFailure, OwnerPhoneState, PhoneIntroduction,
     },
     product::{
         LocalProductConnector, ProductConnector, ProductFailure, ProductLimits, ProductSession,
         ProductWake, ThreadProductWake,
     },
     retained::{
-        ArtifactFault, ArtifactFaultKind, ArtifactFetch, ArtifactFiles, ArtifactFreshness,
-        ArtifactRequest, CataloguePresence, DiskArtifactFiles, FeedEvent, Pause, PhoneFence,
-        PhoneLease, PhoneStamp, ReadFailure, ReadReport, ReadStop, RetainedCache,
+        dial_pinned, ArtifactFault, ArtifactFaultKind, ArtifactFetch, ArtifactFiles,
+        ArtifactFreshness, ArtifactRequest, CataloguePresence, DiskArtifactFiles, FeedEvent, Pause,
+        PhoneFence, PhoneLease, PhoneStamp, ReadFailure, ReadReport, ReadStop, RetainedCache,
         RetainedCataloguePage, RetainedDeviceReader, RetainedEnrollmentClient,
         RetainedEnrollmentStatus, RetainedOwnerStatus, RetainedPurge, RetainedTranscript,
         ThreadPause, HANDSHAKE,
     },
 };
 use nessa_protocol::{
-    clock::Clock, conversation::domain::ConversationId, pairing::wire::NativePairingStatus,
-    product::generated::ConversationViewCursor, tunnel::TunnelAddress,
+    clock::Clock,
+    conversation::domain::ConversationId,
+    nessa_cloud::fingerprint::short_fingerprint_of,
+    pairing::wire::NativePairingStatus,
+    product::generated::ConversationViewCursor,
+    relay::{RelayAddress, RelayRefusal},
+    tunnel::TunnelAddress,
 };
 use nessa_sync::replication::{catalogue::EntryKey, domain::Scope};
 use std::{
@@ -102,17 +107,32 @@ impl Error for SessionFailure {}
 /// Caller-owned enrollment socket seam. The retained read continues to use the
 /// existing core transport owner, including its stop and deadline policy.
 pub trait EnrollmentConnector: Send + Sync {
-    /// Establish a bounded native TCP connection; no authority is inferred.
-    fn connect(&self, address: SocketAddr) -> Result<TcpStream, NativeClientError>;
+    /// Establish a bounded native TCP connection to `address`, or through
+    /// `relay` to the gateway whose pin it carries, whichever connects; with
+    /// neither there is nothing to dial. No authority is inferred.
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        relay: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError>;
 }
-/// Dials the gateway directly, never through its web tunnel: the gateway
-/// answers only a product or environment opening there, so enrollment, status
-/// and owner recovery need the local network.
+/// Dials the gateway directly, or through the relay its `server.reach`
+/// named when the session pins the gateway; never through its web tunnel:
+/// the gateway answers only a product or environment opening there. A relay
+/// that says the gateway is offline makes the dial `Away`.
 struct SocketConnector;
 impl EnrollmentConnector for SocketConnector {
-    fn connect(&self, address: SocketAddr) -> Result<TcpStream, NativeClientError> {
-        TcpStream::connect_timeout(&address, HANDSHAKE)
-            .map_err(|error| NativeClientError::Io(error.kind()))
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        relay: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
+        dial_pinned(address, relay, HANDSHAKE).map_err(|error| {
+            match RelayRefusal::carried(&error) {
+                Some(RelayRefusal::Offline) => NativeClientError::Away,
+                _ => NativeClientError::Io(error.kind()),
+            }
+        })
     }
 }
 
@@ -499,7 +519,7 @@ struct Driver {
     entropy: Arc<dyn EnrollmentEntropyFactory>,
     files: Arc<dyn CacheFiles>,
     artifacts: Arc<dyn ArtifactFiles>,
-    address: SocketAddr,
+    address: Option<SocketAddr>,
     path: PathBuf,
     wall: Arc<dyn WallClock>,
     clock: Arc<dyn Clock>,
@@ -511,7 +531,7 @@ struct Driver {
 }
 struct SelectedReader {
     reader: RetainedDeviceReader,
-    address: SocketAddr,
+    address: Option<SocketAddr>,
 }
 struct Dependencies {
     state: Arc<dyn NativePrivateState>,
@@ -520,7 +540,7 @@ struct Dependencies {
     files: Arc<dyn CacheFiles>,
     artifacts: Arc<dyn ArtifactFiles>,
     path: PathBuf,
-    address: SocketAddr,
+    address: Option<SocketAddr>,
     wall: Arc<dyn WallClock>,
     clock: Arc<dyn Clock>,
     pause: Arc<dyn Pause>,
@@ -638,7 +658,7 @@ impl Driver {
                 (
                     issued_owner_phone(self.state.as_ref(), recovered)
                         .and_then(|issued| RetainedDeviceReader::from_issued(status, issued)),
-                    recovered.preparation().original().endpoint(),
+                    Some(recovered.preparation().original().endpoint()),
                 )
             }
             SessionStatus::Owner(Err(_)) => {
@@ -670,6 +690,32 @@ impl Driver {
             }
         }
     }
+    /// The remembered relay beside the pin this device saved for its gateway;
+    /// none without either.
+    fn pinned_relay(&self) -> Result<Option<(RelayAddress, [u8; 44])>, NativeClientError> {
+        let Some(relay) = self
+            .product
+            .relay
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+        else {
+            return Ok(None);
+        };
+        let pin = match self
+            .state
+            .load_pending()
+            .map_err(NativeClientError::Storage)?
+        {
+            Some(pending) => Some(*pending.gateway_pin()),
+            None => self
+                .state
+                .load_credential()
+                .map_err(NativeClientError::Storage)?
+                .map(|issued| *issued.gateway_pin()),
+        };
+        Ok(pin.map(|pin| (relay, pin)))
+    }
     fn status(&mut self) -> SessionStatus {
         // Actual same-owner state decides the path; errors never become read-only fallback.
         let expected = match current_owner_phone(self.state.as_ref()) {
@@ -685,7 +731,7 @@ impl Driver {
                     .map_err(OwnerPhoneRecoveryFailure::Native)?;
                 let stream = self
                     .connector
-                    .connect(expected.original().endpoint())
+                    .connect(Some(expected.original().endpoint()), None)
                     .map_err(OwnerPhoneRecoveryFailure::Native)?;
                 self.runtime
                     .block_on(self.enrollment.status_owner_phone(
@@ -704,7 +750,11 @@ impl Driver {
         } else {
             let value = (|| {
                 self.synchronize_received()?;
-                let stream = self.connector.connect(self.address)?;
+                let relay = self.pinned_relay()?;
+                let stream = self.connector.connect(
+                    self.address,
+                    relay.as_ref().map(|(relay, pin)| (relay, pin)),
+                )?;
                 self.runtime
                     .block_on(self.enrollment.status(stream, self.received.clone()))
             })();
@@ -967,13 +1017,15 @@ impl NativeSession {
     /// root. Cache creation is lazy; no socket or pairing is performed here.
     /// `tunnel` is the gateway's web tunnel as it last named it
     /// (`server.reach`): a product dial falls back on it when the direct one
-    /// does not connect. Status, owner recovery and retained reads dial
-    /// directly, so an owner phone with a signed original, whose product
-    /// opening recovers first, still needs the local network.
+    /// does not connect. `address` is the gateway's local address, absent
+    /// for a gateway known only by its relay. Status and retained reads go
+    /// through the remembered relay when there is no direct route; owner
+    /// recovery dials directly, so an owner phone with a signed original,
+    /// whose product opening recovers first, still needs the local network.
     pub fn open(
         root: &Path,
         directory: &Path,
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         tunnel: Option<TunnelAddress>,
     ) -> Result<Self, SessionFailure> {
         Self::open_with_clock(root, directory, address, tunnel, Arc::new(Monotonic::new()))
@@ -1000,7 +1052,7 @@ impl NativeSession {
     pub fn open_with_clock(
         root: &Path,
         directory: &Path,
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         tunnel: Option<TunnelAddress>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, SessionFailure> {
@@ -1159,7 +1211,7 @@ impl NativeSession {
                 .map_err(OwnerPhoneRecoveryFailure::Preparation)?;
             let stream = driver
                 .connector
-                .connect(expected.original().endpoint())
+                .connect(Some(expected.original().endpoint()), None)
                 .map_err(OwnerPhoneRecoveryFailure::Native)?;
             driver
                 .runtime
@@ -1187,7 +1239,7 @@ impl NativeSession {
             .map_err(SessionFailure::Enrollment)?;
         let stream = driver
             .connector
-            .connect(driver.address)
+            .connect(driver.address, None)
             .map_err(SessionFailure::Enrollment)?;
         let status = driver
             .runtime
@@ -1201,6 +1253,63 @@ impl NativeSession {
         driver.note_publication(Some(&status), false);
         Ok(status)
     }
+    /// Introduce this device, as a phone signed in to Nessa Cloud, to the
+    /// gateway whose native key is `native_key`: directly at the session's
+    /// address when it has one, or through `relay`, which the session then
+    /// remembers as the gateway's. A new device key is claimed and saved
+    /// pending once the gateway answers `Claimed`; the owner still approves
+    /// it at the gateway, and [`Self::status`] follows it from there.
+    pub fn introduce(
+        &self,
+        native_key: [u8; 32],
+        relay: Option<RelayAddress>,
+        introduction: PhoneIntroduction,
+    ) -> Result<NativePairingStatus, SessionFailure> {
+        let mut operation = self.enter(None)?;
+        let driver = operation.driver();
+        driver
+            .synchronize_received()
+            .map_err(SessionFailure::Enrollment)?;
+        *driver
+            .product
+            .relay
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = relay.clone();
+        let pin = spki_of(&DeviceKey::new(native_key));
+        let stream = driver
+            .connector
+            .connect(driver.address, relay.as_ref().map(|relay| (relay, &pin)))
+            .map_err(SessionFailure::Enrollment)?;
+        let status = driver
+            .runtime
+            .block_on(driver.enrollment.introduce(
+                stream,
+                native_key,
+                introduction,
+                Entropy(driver.entropy.create()),
+            ))
+            .map_err(SessionFailure::Enrollment)?;
+        driver.remember(&status);
+        driver.note_publication(Some(&status), false);
+        Ok(status)
+    }
+    /// The short fingerprint of the pending device key, which the owner
+    /// compares with the one the gateway shows; none once issued or absent.
+    pub fn enrollment_short_fingerprint(&self) -> Result<Option<String>, SessionFailure> {
+        let mut operation = self.enter(None)?;
+        let pending = operation
+            .driver()
+            .state
+            .load_pending()
+            .map_err(SessionFailure::PrivateState)?;
+        pending
+            .map(|pending| {
+                NativeIdentity::restore(pending.into_parts().0)
+                    .map(|identity| short_fingerprint_of(&identity.public_key()))
+                    .map_err(|error| SessionFailure::Enrollment(NativeClientError::Crypto(error)))
+            })
+            .transpose()
+    }
     /// Existing exact-operation retry owner decides eligibility before a new attempt.
     pub fn retry(&self, code: ManualCode) -> Result<NativeRetryOutcome, SessionFailure> {
         let mut operation = self.enter(None)?;
@@ -1210,11 +1319,11 @@ impl NativeSession {
             .map_err(SessionFailure::Enrollment)?;
         let original = driver
             .connector
-            .connect(driver.address)
+            .connect(driver.address, None)
             .map_err(SessionFailure::Enrollment)?;
         let retry = driver
             .connector
-            .connect(driver.address)
+            .connect(driver.address, None)
             .map_err(SessionFailure::Enrollment)?;
         let outcome = driver
             .runtime
@@ -1297,7 +1406,7 @@ impl NativeSession {
                 {
                     return Err(SessionFailure::NoCredential);
                 }
-                let address = expected.original().endpoint();
+                let address = Some(expected.original().endpoint());
                 let status = driver.status();
                 if !matches!(
                     status.settled_status(),
@@ -1729,3 +1838,6 @@ mod phone_tests;
 
 #[cfg(test)]
 use nessa_auth::application::pairing::{ClientPendingStore, OwnerPhoneOriginalStore};
+#[cfg(test)]
+#[path = "../tests/session/introduce.rs"]
+mod introduce_tests;

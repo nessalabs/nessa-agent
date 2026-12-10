@@ -14,7 +14,11 @@ struct Refusing {
     calls: AtomicUsize,
 }
 impl EnrollmentConnector for Refusing {
-    fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+    fn connect(
+        &self,
+        _: Option<SocketAddr>,
+        _: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(NativeClientError::Io(ErrorKind::ConnectionRefused))
     }
@@ -47,7 +51,11 @@ impl Held {
     }
 }
 impl EnrollmentConnector for Held {
-    fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+    fn connect(
+        &self,
+        _: Option<SocketAddr>,
+        _: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
         let mut held = self.state.lock().unwrap();
         held.0 = true;
         self.changed.notify_all();
@@ -66,7 +74,7 @@ fn compose(root: &Path, connector: Arc<dyn EnrollmentConnector>) -> NativeSessio
     NativeSession::compose(Dependencies {
         state: Arc::new(FilePairingState::open(root, Path::new("private")).unwrap()),
         path: root.join("private/cache.sqlite"),
-        address: "127.0.0.1:9".parse().unwrap(),
+        address: Some("127.0.0.1:9".parse().unwrap()),
         connector,
         entropy: Arc::new(OsEntropyFactory),
         files: Arc::new(OsCacheFiles),

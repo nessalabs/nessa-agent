@@ -28,18 +28,23 @@ impl ReqwestHttp {
 /// The most an answer's body may hold.
 pub const BODY_LIMIT: u64 = 1 << 20;
 
-/// The provider's answer, refused once its body passes `BODY_LIMIT`: read no
-/// further than one byte past it, never cut short and parsed.
-fn answer(response: reqwest::blocking::Response) -> Result<Answer, HostedError> {
+impl ReqwestHttp {
+    pub(crate) fn client(&self) -> &reqwest::blocking::Client {
+        &self.0
+    }
+}
+
+/// An answer's status and body, refused once the body passes `BODY_LIMIT`:
+/// read no further than one byte past it, never cut short and parsed.
+pub(crate) fn bounded_body(response: reqwest::blocking::Response) -> Option<(u16, Vec<u8>)> {
     let status = response.status().as_u16();
     let mut body = Vec::new();
-    response
-        .take(BODY_LIMIT + 1)
-        .read_to_end(&mut body)
-        .map_err(|_| HostedError::Unreachable)?;
-    if body.len() as u64 > BODY_LIMIT {
-        return Err(HostedError::Unreachable);
-    }
+    response.take(BODY_LIMIT + 1).read_to_end(&mut body).ok()?;
+    (body.len() as u64 <= BODY_LIMIT).then_some((status, body))
+}
+
+fn answer(response: reqwest::blocking::Response) -> Result<Answer, HostedError> {
+    let (status, body) = bounded_body(response).ok_or(HostedError::Unreachable)?;
     Ok(Answer::from_bytes(status, &body))
 }
 

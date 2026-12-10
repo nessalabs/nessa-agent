@@ -49,7 +49,7 @@ fn generated_swift_worker_commits_two_joined_record_pages() {
     // Establish a warm baseline before creating the successor save. The Swift
     // worker alone commits both successor Pages.
     let native =
-        NativeSession::open(root, Path::new(state_directory), device.address, None).unwrap();
+        NativeSession::open(root, Path::new(state_directory), Some(device.address), None).unwrap();
     let refresh = native.refresh(ReadStop::new()).unwrap();
     assert!(refresh.read().unwrap().result().as_ref().unwrap().complete);
     let stamp = native.bind_saved_receiver().unwrap();

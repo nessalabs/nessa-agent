@@ -62,7 +62,11 @@ struct ConnectRecord {
 }
 
 impl GatewayConnector for ConnectRecord {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn GatewayStream>> {
         let socket = self
             .connector
             .connect_socket(address, timeout, SocketRoute::Selected)?;

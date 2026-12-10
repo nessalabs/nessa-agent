@@ -172,7 +172,11 @@ pub(crate) struct HeldConnector {
     pub(crate) gate: Arc<Held>,
 }
 impl ProductConnector for HeldConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<ConnectedProduct> {
         self.gate.hold();
         LocalProductConnector::default().connect(address, timeout)
     }
@@ -210,7 +214,11 @@ impl ProductStream for Cleanup {
     }
 }
 impl ProductConnector for CleanupConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<ConnectedProduct> {
         let connected = LocalProductConnector::default().connect(address, timeout)?;
         Ok(ConnectedProduct {
             stream: Box::new(Cleanup {

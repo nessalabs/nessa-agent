@@ -12,9 +12,10 @@
 //! Both legs share the connect's one budget. What a joined stream carries is
 //! the same pinned TLS as a direct one, so the relay leg decides nothing
 //! about the gateway: it only finds a path to it.
-use nessa_protocol::relay::{join_blocking, GatewayKey, RelayAddress};
+use nessa_auth::adapters::pairing::relay_key;
+use nessa_protocol::relay::{join_blocking, GatewayKey, RelayAddress, DIRECT_HEAD_START};
 use std::io::{Error, ErrorKind, Result as IoResult};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -114,6 +115,48 @@ pub(super) fn dial_with_relay<T: Send + 'static>(
             // Our own sender is held, so the channel is never disconnected.
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
         }
+    }
+}
+
+/// Connect for a pinned pairing exchange (introduce, status): directly at
+/// `address` when there is one, and through `relay` for the gateway whose
+/// key the pin beside it names, racing the two as a retained read does. A
+/// gateway known only through the relay has no direct leg. What connects is
+/// a plain stream; the caller's pinned TLS decides whether the gateway is
+/// the one it expects.
+///
+/// # Errors
+/// `AddrNotAvailable` with neither an address nor a relay, `InvalidInput`
+/// when the pin beside the relay is not a key, else the race's error: the
+/// relay's where it was asked ([`RelayRefusal::carried`] tells its refusals
+/// apart), else the direct dial's.
+///
+/// [`RelayRefusal::carried`]: nessa_protocol::relay::RelayRefusal::carried
+pub fn dial_pinned(
+    address: Option<SocketAddr>,
+    relay: Option<(&RelayAddress, &[u8; 44])>,
+    timeout: Duration,
+) -> IoResult<TcpStream> {
+    let route = relay
+        .map(|(address, pin)| {
+            relay_key(pin)
+                .map(|key| RelayRoute {
+                    address: address.clone(),
+                    key,
+                })
+                .ok_or_else(|| Error::from(ErrorKind::InvalidInput))
+        })
+        .transpose()?;
+    match (address, route) {
+        (None, None) => Err(Error::from(ErrorKind::AddrNotAvailable)),
+        (Some(address), None) => TcpStream::connect_timeout(&address, timeout),
+        (direct, Some(route)) => dial_with_relay(
+            direct.map(|address| move |left| TcpStream::connect_timeout(&address, left)),
+            move |left| relay_leg(&route, left),
+            timeout,
+            DIRECT_HEAD_START,
+            &|| false,
+        ),
     }
 }
 

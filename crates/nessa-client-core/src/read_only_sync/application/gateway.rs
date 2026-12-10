@@ -27,7 +27,11 @@ pub(crate) trait GatewayStream: Read + Write + Send {
     fn shutdown(&self) -> IoResult<()>;
 }
 pub(crate) trait GatewayConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>>;
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn GatewayStream>>;
 }
 
 /// Finite physical policy; protocol/semantic ceilings remain their publications.

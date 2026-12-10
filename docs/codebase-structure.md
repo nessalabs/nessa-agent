@@ -2982,6 +2982,18 @@ routes without exposing stored tokens or keys;
 `src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
 and `Settings › Connections › Webhooks`.
 
+The phone's side is `crates/nessa-client-core/src/nessa_cloud`: phone sign-in
+through nessa-cloud's phone page, the account key and account in one keychain
+item (`CloudKeychain` port), the signed device directory client (PUT/DELETE
+`self`, `GET ?kind=gateway`) and gateway record verification, all over the
+`nessa_protocol::nessa_cloud` owners; tests are its `tests/nessa_cloud/`.
+`pairing/client.rs::introduce` sends the account introduction over TLS pinned
+to the gateway's native key (`tests/pairing/introduce.rs`), and
+`retained::dial_pinned` dials a gateway known only by its relay.
+`crates/nessa-device-client/src/native_nessa_cloud.rs` is the UniFFI surface
+(`NativeNessaCloud`, `NativeCloudGateway`), with
+`NativeDeviceSession::introduce` (`tests/session/introduce.rs`).
+
 ## Reusable local vault
 
 - `crates/nessa-vault`: domain passphrase/name/secret values; application repository,

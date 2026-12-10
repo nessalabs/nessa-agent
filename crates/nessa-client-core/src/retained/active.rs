@@ -86,13 +86,14 @@ impl RetainedDeviceReader {
     }
     /// Select the existing owner catalogue using the retained exact binding.
     pub fn access<'a>(&'a self, address: SocketAddr, client_id: &'a str) -> ReaderAccess<'a> {
-        self.access_with_relay(address, None, client_id)
+        self.access_with_relay(Some(address), None, client_id)
     }
     /// Select the existing owner catalogue using the retained exact binding,
-    /// falling back on `relay` when the direct dial does not connect.
+    /// falling back on `relay` when the direct dial does not connect. With no
+    /// `address` only the relay is dialed.
     pub fn access_with_relay<'a>(
         &'a self,
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         relay: Option<&'a RelayAddress>,
         client_id: &'a str,
     ) -> ReaderAccess<'a> {
