@@ -1,0 +1,137 @@
+use super::*;
+
+fn custom(env_key: Option<&str>) -> Option<CustomProvider> {
+    Some(CustomProvider {
+        id: "corp".into(),
+        env_key: env_key.map(str::to_owned),
+    })
+}
+
+fn environment(pairs: &[(&str, &str)]) -> BTreeMap<OsString, OsString> {
+    pairs
+        .iter()
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+        .collect()
+}
+
+#[test]
+fn spec_hostrt_013_a_selected_custom_provider_is_read_from_the_config() {
+    let config = r#"
+model = "gpt-5.6-terra"
+model_provider = "corp"
+[model_providers.corp]
+name = "Corp"
+base_url = "https://llm.corp.example/v1"
+env_key = "CORP_KEY"
+"#;
+    assert_eq!(from_config(config), custom(Some("CORP_KEY")));
+}
+
+#[test]
+fn spec_hostrt_013_a_profile_selects_the_provider_before_the_top_level() {
+    let config = r#"
+model_provider = "openai"
+profile = "work"
+[profiles.work]
+model_provider = "corp"
+[model_providers.corp]
+base_url = "https://llm.corp.example/v1"
+"#;
+    assert_eq!(from_config(config), custom(None));
+}
+
+#[test]
+fn spec_hostrt_013_openai_and_openai_signed_providers_leave_the_answer_to_codex() {
+    for config in [
+        "",
+        "model_provider = \"openai\"\n",
+        "model_provider = \"amazon-bedrock\"\n",
+        "model_provider = \"corp\"\n[model_providers.corp]\nrequires_openai_auth = true\n",
+        "model_provider = [\n",
+    ] {
+        assert_eq!(from_config(config), None, "{config:?}");
+    }
+}
+
+#[test]
+fn spec_hostrt_013_a_custom_provider_is_usable_when_its_key_is_in_the_launch() {
+    let keyed = custom(Some("CORP_KEY")).unwrap();
+    assert!(keyed.usable(&environment(&[("CORP_KEY", "secret")])));
+    assert!(!keyed.usable(&environment(&[])));
+    assert!(!keyed.usable(&environment(&[("CORP_KEY", "")])));
+    assert!(custom(None).unwrap().usable(&environment(&[])));
+}
+
+#[test]
+fn spec_hostrt_013_the_config_is_read_from_codex_home_then_home() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let codex_home = root.path().join("codex");
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    std::fs::create_dir_all(&codex_home).unwrap();
+    std::fs::write(
+        home.join(".codex/config.toml"),
+        "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"HOME_KEY\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        codex_home.join("config.toml"),
+        "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"CODEX_HOME_KEY\"\n",
+    )
+    .unwrap();
+    let home_value = home.to_str().unwrap();
+    let codex_value = codex_home.to_str().unwrap();
+    assert_eq!(
+        selected(&environment(&[("HOME", home_value)])),
+        Ok(custom(Some("HOME_KEY")))
+    );
+    assert_eq!(
+        selected(&environment(&[
+            ("HOME", home_value),
+            ("CODEX_HOME", codex_value)
+        ])),
+        Ok(custom(Some("CODEX_HOME_KEY")))
+    );
+    assert_eq!(
+        selected(&environment(&[("HOME", root.path().to_str().unwrap())])),
+        Ok(None)
+    );
+}
+
+#[test]
+fn spec_hostrt_013_only_the_selected_providers_key_is_taken_from_the_gateway() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("config.toml"),
+        "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"CORP_KEY\"\n",
+    )
+    .unwrap();
+    let process = environment(&[("CODEX_HOME", root.path().to_str().unwrap())]);
+    let gateway = |name: &str| {
+        ["CORP_KEY", "OTHER_KEY"]
+            .contains(&name)
+            .then(|| OsString::from(format!("{name}-value")))
+    };
+    assert_eq!(
+        credentials(&process, gateway),
+        environment(&[("CORP_KEY", "CORP_KEY-value")])
+    );
+    assert!(credentials(&process, |_| None).is_empty());
+}
+
+#[test]
+fn spec_hostrt_013_a_key_named_like_a_launch_variable_is_not_taken() {
+    let root = tempfile::tempdir().unwrap();
+    for key in ["PATH", "HOME", "CODEX_HOME", "CODEX_PATH"] {
+        std::fs::write(
+            root.path().join("config.toml"),
+            format!("model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"{key}\"\n"),
+        )
+        .unwrap();
+        let process = environment(&[("CODEX_HOME", root.path().to_str().unwrap())]);
+        assert!(
+            credentials(&process, |_| Some(OsString::from("gateway's"))).is_empty(),
+            "{key}"
+        );
+    }
+}

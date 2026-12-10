@@ -529,6 +529,11 @@ pub(super) fn launch_environment(
 ) -> BTreeMap<OsString, OsString> {
     let mut environment = process_environment(agent, captured);
     environment.extend(credential_environment(agent));
+    let provider =
+        crate::agents::infrastructure::provider_credentials(agent, &environment, |name: &str| {
+            std::env::var_os(name)
+        });
+    environment.extend(provider);
     environment
 }
 
@@ -1509,17 +1514,28 @@ pub(super) mod build {
         agent: AgentId,
         account: Option<&crate::agents::application::AccountLaunch>,
         mut environment: LaunchEnvironment,
+        gateway: impl Fn(&str) -> Option<OsString>,
     ) -> (
         LaunchEnvironment,
         nessa_sdk::infrastructure::acp::sessions::ProviderSettings,
     ) {
-        if let Some(account) = account {
-            crate::agents::application::account_environment(
-                account,
-                &mut environment.process,
-                &mut environment.credentials,
-            );
-            environment.sign_in_folder = None;
+        match account {
+            Some(account) => {
+                crate::agents::application::account_environment(
+                    account,
+                    &mut environment.process,
+                    &mut environment.credentials,
+                );
+                environment.sign_in_folder = None;
+            }
+            None => {
+                let provider = crate::agents::infrastructure::provider_credentials(
+                    agent,
+                    &environment.process,
+                    gateway,
+                );
+                environment.credentials.extend(provider);
+            }
         }
         let provider_settings = provider_settings(agent, &mut environment);
         (environment, provider_settings)
@@ -1574,7 +1590,7 @@ pub(super) mod build {
 
     pub(super) struct LaunchEnvironment {
         pub process: BTreeMap<OsString, OsString>,
-        credentials: BTreeMap<OsString, OsString>,
+        pub credentials: BTreeMap<OsString, OsString>,
         sign_in_folder: Option<PathBuf>,
     }
 
@@ -1619,7 +1635,10 @@ pub(super) mod build {
             .account
             .as_ref()
             .filter(|account| account.home.is_some());
-        let (environment, provider_settings) = on_account(agent, account, environment);
+        let (environment, provider_settings) =
+            on_account(agent, account, environment, |name: &str| {
+                std::env::var_os(name)
+            });
         let mocked = match agent.descriptor().launch.bundled {
             Some(_) => mocked,
             None => AgentRuntime {

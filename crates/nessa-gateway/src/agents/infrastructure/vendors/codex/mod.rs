@@ -26,22 +26,15 @@
 //! true of Codex specifically is here.
 //!
 //! Nothing here reads a secret. Every question is whether a credential exists.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
-#![allow(clippy::disallowed_types)]
-
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::io::ErrorKind;
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::Duration;
 
 use crate::agents::application::ProbeFailure;
 use crate::agents::infrastructure::credentials;
 use crate::agents::infrastructure::local::AgentLaunchFiles;
+
+pub(crate) mod provider;
 
 /// What Codex names its credentials file inside its own directory. It holds an
 /// API key or the tokens from a ChatGPT login, and either one starts Codex.
@@ -70,16 +63,6 @@ const SIGN_IN_QUERY: [&str; 3] = ["cli", "login", "status"];
 /// tool failing rather than reporting, and is not read as a no.
 const NOT_SIGNED_IN: i32 = 1;
 
-/// How long Codex gets to answer before this probe stops waiting for it.
-///
-/// A local answer takes a quarter of a second; five is not a budget any real
-/// answer needs, it is the point past which waiting is no longer producing one.
-/// The wait is bounded at all because the credential store behind this question
-/// can be a locked keychain, and a locked keychain does not fail quickly — it
-/// can sit on an unlock prompt nobody is looking at, and an onboarding request
-/// must not sit there with it.
-const SIGN_IN_DEADLINE: Duration = Duration::from_secs(5);
-
 /// Whether Codex itself says this machine is signed in to it.
 ///
 /// Asked of Codex rather than of the filesystem, because the filesystem holds
@@ -102,42 +85,21 @@ pub(in crate::agents) fn sign_in_status(
     entry: &Path,
     environment: &BTreeMap<OsString, OsString>,
 ) -> Result<bool, ProbeFailure> {
-    let mut process = Command::new(command);
-    #[cfg(unix)]
-    {
-        process.process_group(0);
-    }
-    let mut child = match process
-        .arg(entry)
-        .args(SIGN_IN_QUERY)
-        // Asked under exactly the launch's environment, not this server's.
-        // `CODEX_HOME` decides which account Codex reads and the session-bus
-        // variables decide whether it can open a keyring at all, so inheriting
-        // more than the launch passes would answer about an installation this
-        // server cannot actually start.
-        .env_clear()
-        .envs(environment)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Err(ProbeFailure::NothingToAsk)
-        }
-        Err(_) => return Err(ProbeFailure::Unanswered),
-    };
-    #[cfg(unix)]
-    let status = credentials::wait_status_group(&mut child, SIGN_IN_DEADLINE)?;
-    #[cfg(not(unix))]
-    let status = credentials::wait_or_kill(&mut child, SIGN_IN_DEADLINE);
-    match status {
-        Some(status) if status.success() => Ok(true),
-        Some(status) if status.code() == Some(NOT_SIGNED_IN) => Ok(false),
-        // A tool that failed, and a tool that never finished and was killed.
-        Some(_) | None => Err(ProbeFailure::Unanswered),
-    }
+    let entry = entry.to_str().ok_or(ProbeFailure::Unanswered)?;
+    let [cli, login, status] = SIGN_IN_QUERY;
+    credentials::ask_status(
+        credentials::StatusQuery {
+            agent: "codex",
+            program: command,
+            arguments: &[entry, cli, login, status],
+            environment,
+        },
+        |code, _| match code {
+            Some(0) => Ok(true),
+            Some(NOT_SIGNED_IN) => Ok(false),
+            _ => Err(ProbeFailure::Unanswered),
+        },
+    )
 }
 
 /// Whether Codex, asked through the launch this server would start it with,
@@ -150,6 +112,9 @@ pub(in crate::agents) fn sign_in_status(
 /// when there is not.
 pub(crate) fn sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
     let files = files.ok_or(ProbeFailure::NothingToAsk)?;
+    if let Some(custom) = provider::selected(&files.environment)? {
+        return Ok(custom.usable(&files.environment));
+    }
     let [entry] = files.paths.as_slice() else {
         return Err(ProbeFailure::NothingToAsk);
     };
@@ -160,5 +125,5 @@ pub(crate) fn sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFai
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/agents/codex.rs"]
+#[path = "../../../../../tests/agents/codex.rs"]
 mod tests;

@@ -30,6 +30,17 @@ pub fn account_settings(
     account_folder(agent, process).map(|folder| claude::settings::user_settings(&folder))
 }
 
+pub fn provider_credentials(
+    agent: AgentId,
+    process: &BTreeMap<OsString, OsString>,
+    lookup: impl Fn(&str) -> Option<OsString>,
+) -> BTreeMap<OsString, OsString> {
+    match agent {
+        AgentId::CODEX => codex::provider::credentials(process, lookup),
+        _ => BTreeMap::new(),
+    }
+}
+
 pub(crate) type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>;
 
 /// Where one agent's sign-in could be on this machine, resolved once.
