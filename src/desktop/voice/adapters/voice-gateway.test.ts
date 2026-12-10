@@ -6,7 +6,9 @@ const refusing = (code: string) =>
   voiceKeyGateway(async () => ({
     voice: {
       status: () =>
-        Promise.reject(new NessaVoiceError("voice.status", new NessaRpcError(code, code))),
+        Promise.reject(
+          new NessaVoiceError("voice.status", new NessaRpcError(code, code)),
+        ),
     } as unknown as VoiceApi,
   }))
 

@@ -93,7 +93,11 @@ export function voiceKeyGateway(connected: () => Promise<VoiceClient>): VoiceKey
     try {
       return { kind: "read", keySaved: (await run((await connected()).voice)).keySaved }
     } catch (error) {
-      return { kind: "refused", sentence: voiceRefusalSentence(error), fix: fixFor(error) }
+      return {
+        kind: "refused",
+        sentence: voiceRefusalSentence(error),
+        fix: fixFor(error),
+      }
     }
   }
   return {

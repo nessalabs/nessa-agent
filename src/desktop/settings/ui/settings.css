@@ -643,7 +643,9 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
  * is rows on the page: their words, its heading and its footnote line up
  * with the page's title, and the hairlines run the column's full width.
  */
-:is(.settings, .settings-surface) [data-settings-surface="flat"] [data-slot="settings-row"] {
+:is(.settings, .settings-surface)
+  [data-settings-surface="flat"]
+  [data-slot="settings-row"] {
   padding-inline: 0;
 }
 
