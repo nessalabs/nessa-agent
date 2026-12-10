@@ -297,8 +297,10 @@ section, but not your view of how it looks.
    --shots <dir>` shoots every screen the branch changes, in dark and light,
    with a row hovered, and measures their rows. Each finding it prints is a
    blocker: near-miss edges (text or icons of rows in one column that start
-   1-6 px apart), an icon off the first line of a two-line row, and a row
-   showing more than one action. A screen owns only the files whose view it
+   1-6 px apart), an icon off the first line of a two-line row (a tile taller
+   than a line sits on the middle of the whole text instead), and a row
+   showing more than one action (a single item's dialog may show up to two
+   icon tools on a row, such as copy and change for a path). A screen owns only the files whose view it
    actually opens (its `open` step clicks through to a sheet or dialog), never
    a whole folder. A changed file no screen shows is not run: add the screen to
    `lib/coherence-screens.mjs` in the same change.
@@ -312,11 +314,13 @@ section, but not your view of how it looks.
      `src/desktop/ui/`), or a local copy? A local copy is a blocker, fixed by
      using the owner, the visual form of the [authority review](#authority-review).
    - **Same pattern.** Row actions live in the row's ⋯ menu, as session rows
-     have them; an add action is an icon button where the app's other lists
+     have them (a row in a single item's dialog may keep up to two icon tools
+     for its value); an add action is an icon button where the app's other lists
      use one; a destructive action asks the way the app already asks.
    - **One grid.** Rows in one column share their icon and text edges; icons
      share a size; nested rows indent by the step the app's trees use; a
-     two-line row keeps its icon on the first line.
+     two-line row keeps its icon on the first line, and a tile taller than a
+     line sits on the middle of the text.
    - **Tokens.** Spacing, type, colour and corner radius come from the
      window's tokens, never fixed values; light and dark both read.
    - **Emil's eye.** The [emil-design-eng](.claude/skills/emil-design-eng/SKILL.md)

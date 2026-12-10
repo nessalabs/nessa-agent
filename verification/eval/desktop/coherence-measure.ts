@@ -11,10 +11,12 @@ export type Box = {
 
 export type LabelBox = Box & {
   readonly lines: number
+  readonly blockBottom: number
 }
 
 export type RowAction = {
   readonly name: string
+  readonly icon: boolean
 }
 
 export type MeasuredRow = {
@@ -24,6 +26,7 @@ export type MeasuredRow = {
   readonly label: LabelBox
   readonly mark: Box | null
   readonly actions: readonly RowAction[]
+  readonly inDialog: boolean
 }
 
 export type NearMiss = {
@@ -113,13 +116,18 @@ export function markFindings(rows: readonly MeasuredRow[]): readonly string[] {
     )
     .flatMap((row) => {
       const mark = (row.mark.top + row.mark.bottom) / 2
-      const line = (row.label.top + row.label.bottom) / 2
+      const lineHeight = row.label.bottom - row.label.top
+      const tile = row.mark.bottom - row.mark.top >= lineHeight * 1.5
+      const line = tile
+        ? (row.label.top + row.label.blockBottom) / 2
+        : (row.label.top + row.label.bottom) / 2
       const off = round(Math.abs(mark - line))
-      return off > LINE_SLACK
-        ? [
-            `${quoted(row.text)} has ${row.label.lines} lines and its leading icon sits ${off} px off its first line: put the icon on the first line, as every one-line row has it`,
-          ]
-        : []
+      if (off <= LINE_SLACK) return []
+      return [
+        tile
+          ? `${quoted(row.text)} has ${row.label.lines} lines and its tile sits ${off} px off the middle of its text: centre a tile taller than a line on the whole text`
+          : `${quoted(row.text)} has ${row.label.lines} lines and its leading icon sits ${off} px off its first line: put the icon on the first line, as every one-line row has it`,
+      ]
     })
 }
 
@@ -130,6 +138,8 @@ export function actionFindings(
   const groups = new Map<string, string[]>()
   for (const row of rows) {
     if (row.actions.length < 2) continue
+    if (row.inDialog && row.actions.length <= 2 && row.actions.every((each) => each.icon))
+      continue
     const names = row.actions.map((action) => action.name).join(", ")
     const group = groups.get(names) ?? []
     group.push(row.text)
@@ -325,15 +335,37 @@ export function collectRows({
       .flatMap((text) => text.rects)
       .filter((rect) => Math.abs(rect.left - label.left) <= 2)
     const tops = new Set(column.map((rect) => Math.round(rect.top)))
-    const mark = markish?.getBoundingClientRect()
+    const blockBottom = Math.max(...column.map((rect) => rect.bottom))
+    const painted = (element: Element) => {
+      const style = getComputedStyle(element)
+      return (
+        style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+        style.backgroundImage !== "none" ||
+        style.borderTopWidth !== "0px"
+      )
+    }
+    let tile = markish
+    for (
+      let at = markish?.parentElement ?? null;
+      at && own(row, at);
+      at = at.parentElement
+    ) {
+      const rect = at.getBoundingClientRect()
+      if (rect.width > 40 || rect.height > 40) break
+      if ((at.textContent ?? "").trim().length > 2) break
+      if (painted(at)) tile = at
+    }
+    const mark = tile?.getBoundingClientRect()
     return [
       {
         key: index,
         box: box(row.getBoundingClientRect()),
         text: (first.node.textContent ?? "").trim().slice(0, 40),
-        label: { ...box(label), lines: tops.size },
+        label: { ...box(label), lines: tops.size, blockBottom: +blockBottom.toFixed(1) },
         mark: mark && mark.right <= label.left + 1 ? box(mark) : null,
+        inDialog: row.closest("[role=dialog]") !== null,
         actions: actions.map((control) => ({
+          icon: (control.textContent ?? "").trim() === "",
           name: (
             (control.textContent ?? "").trim() ||
             control.getAttribute("aria-label") ||
