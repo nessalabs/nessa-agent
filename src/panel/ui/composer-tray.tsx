@@ -1,4 +1,3 @@
-import { AgentDownloads, type AgentInstallations } from "../../onboarding"
 import * as React from "react"
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import { ChatComposerAction } from "@nessa-ui/react/chat-composer"
@@ -14,7 +13,7 @@ export interface TrayApproval {
   status?: string
 }
 
-type Page = "root" | "approval" | "confirm-full" | "agents"
+type Page = "root" | "approval" | "confirm-full"
 
 /**
  * Arrows move between a page's offered choices, as a radio group's do;
@@ -174,14 +173,12 @@ export function ComposerTray({
   onChoose,
   onSignOut,
   approval,
-  agentInstallations,
 }: {
   /** Files cannot be added while earlier ones are still being read. */
   disabled: boolean
   onChoose: () => void
   onSignOut?: () => void
   approval?: TrayApproval
-  agentInstallations?: AgentInstallations
 }) {
   const [open, setOpen] = React.useState(false)
   const [page, setPage] = React.useState<Page>("root")
@@ -194,24 +191,13 @@ export function ComposerTray({
   const placement = useTrayPlacement(open, root, tray)
   // A page that needs approval falls back to the first page if approval goes
   // away while it shows, rather than leaving an empty tray.
-  const shown: Page =
-    page === "agents" && agentInstallations
-      ? "agents"
-      : approval && approval.modes.length > 1
-        ? page
-        : "root"
+  const shown: Page = approval && approval.modes.length > 1 ? page : "root"
 
   const go = React.useCallback((next: Page, focus?: string) => {
     setPage(next)
     setFocusKey(focus)
   }, [])
 
-  // A closed tray stays drawn, inert and unnamed, for its short exit, so it
-  // shrinks back into + rather than vanishing. `leaving` is set in the same
-  // update that closes it: the tray is never unmounted and drawn again, so
-  // the page it shows keeps its state (Agent downloads does not re-read)
-  // through the exit. The page stays as it was; opening starts again from
-  // the first page.
   const [leaving, setLeaving] = React.useState(false)
   const close = React.useCallback(
     (returnFocus: boolean) => {
@@ -251,7 +237,6 @@ export function ComposerTray({
       if (event.key !== "Escape") return
       event.preventDefault()
       if (shown === "confirm-full") go("approval", "mode-full")
-      else if (shown === "agents") go("root", "agents-row")
       else if (shown === "approval") go("root", "approval-row")
       else close(true)
     }
@@ -263,8 +248,7 @@ export function ComposerTray({
     }
   }, [open, shown, close, go])
 
-  const label =
-    onSignOut || approval || agentInstallations ? "More options" : "Add attachment"
+  const label = onSignOut || approval ? "More options" : "Add attachment"
   return (
     <div
       ref={root}
@@ -285,7 +269,7 @@ export function ComposerTray({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? trayId : undefined}
-        disabled={disabled && !onSignOut && !approval && !agentInstallations}
+        disabled={disabled && !onSignOut && !approval}
         onClick={() => (open ? close(false) : openTray())}
       >
         <Plus
@@ -354,17 +338,6 @@ export function ComposerTray({
                   />
                 </button>
               ) : null}
-              {agentInstallations ? (
-                <button
-                  type="button"
-                  data-tray-focus="agents-row"
-                  className={ROW}
-                  onClick={() => go("agents")}
-                >
-                  <span className="flex-1">Agent downloads</span>
-                  <ChevronRight aria-hidden="true" className="size-4" />
-                </button>
-              ) : null}
               {onSignOut ? (
                 <button
                   type="button"
@@ -377,19 +350,6 @@ export function ComposerTray({
                   <span className="flex-1">Sign out</span>
                 </button>
               ) : null}
-            </div>
-          ) : shown === "agents" && agentInstallations ? (
-            <div key="agents" className="nessa-composer-tray-page flex flex-col">
-              <button
-                type="button"
-                aria-label="Back from Agent downloads"
-                onClick={() => go("root", "agents-row")}
-                className={BACK}
-              >
-                <ChevronLeft aria-hidden="true" className="size-4" />
-                Agent downloads
-              </button>
-              <AgentDownloads source={agentInstallations} />
             </div>
           ) : shown === "approval" && approval ? (
             <div key="approval" className="nessa-composer-tray-page flex flex-col">

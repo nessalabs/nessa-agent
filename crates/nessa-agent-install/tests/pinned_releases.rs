@@ -276,15 +276,6 @@ const OPENCODE_EXECUTABLE: &str = "package/bin/opencode";
 /// The entry each pin names is Opencode's executable and not some other file in
 /// the same archive.
 ///
-/// The worst of the three claims an archive URL is checked against, because it
-/// is the one that fails by succeeding. A wrong version is offered to a machine
-/// that then installs the wrong thing loudly; a wrong entry passes the digest
-/// check untouched — the *archive* is still the pinned one — and unpacks,
-/// records and reports a file that is not a program. `package/package.json` is
-/// a real entry of every one of these archives, and pinning it would have
-/// `install-agent` announce a hundred and forty bytes of JSON as the tested
-/// Opencode runtime.
-///
 /// The generator writes one constant into all nine entries, so this is the
 /// same kind of witness as the `libc` and `avx2` ones above: it catches a
 /// hand-edited pin file, which is what it is for. What it cannot catch is a

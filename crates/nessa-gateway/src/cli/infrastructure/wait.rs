@@ -1,11 +1,3 @@
-//! How long one surface call waits for the gateway to answer.
-//!
-//! The wait is the longest an exposed method's handler can still be working:
-//! an archive install, a conversation delete, opening a workspace, or an app
-//! call that waits for review. Every surface call uses that one budget. A
-//! shorter wait would report failure while the handler continued, and the
-//! late answer would be left on the socket.
-use nessa_agent_install::infrastructure::https_archives::ARCHIVE_TRANSFER_TIMEOUT;
 use nessa_protocol::product_contract::generated::{
     MCP_APP_CALL_TIMEOUT_MS, MCP_APP_REVIEW_DEADLINE_MS,
 };
@@ -48,11 +40,10 @@ fn budgets() -> Budgets {
 pub fn surface_call_budget() -> Duration {
     let table = budgets();
     let margin = Duration::from_millis(table.client.margin_ms);
-    let install = ARCHIVE_TRANSFER_TIMEOUT.saturating_add(margin);
     let delete = Duration::from_millis(table.deletion.worst_case_ms).saturating_add(margin);
     let workspace = Duration::from_millis(table.workspace.connect_ms).saturating_add(delete);
     let app_call = Duration::from_millis(MCP_APP_REVIEW_DEADLINE_MS)
         .saturating_add(Duration::from_millis(MCP_APP_CALL_TIMEOUT_MS))
         .saturating_add(margin);
-    install.max(workspace).max(app_call)
+    workspace.max(app_call)
 }

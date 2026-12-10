@@ -474,24 +474,9 @@ it("rises from the row, over the draft, when the composer leaves no room above i
   expect(style.maxHeight).toBe(`${550 - 10 - 8}px`)
 })
 
-it("names and exposes agent downloads without approval or sign-out controls", async () => {
-  render({
-    disabled: true,
-    agentInstallations: {
-      subscribe: () => () => {},
-      offers: async () => [
-        { agent: "claude", archiveBytes: 87_000_000, installed: false },
-      ],
-      install: async () => ({ status: "installed", cleanupPending: false }),
-    },
-  })
-  expect(plus().getAttribute("aria-label")).toBe("More options")
-  expect(plus().disabled).toBe(false)
+it("offers only attachments when nothing else is configured", () => {
+  render({ disabled: false })
+  expect(plus().getAttribute("aria-label")).toBe("Add attachment")
   click(plus())
-  await act(async () => row("Agent downloads").click())
-  expect(container.querySelector('[aria-label="Download Claude · 87 MB"]')).not.toBeNull()
-  // The page is the rows: no paragraph above them, no Check downloads under.
-  expect(tray()?.textContent).toBe("Agent downloadsClaudeDownload")
-  key("Escape")
-  expect(row("Agent downloads")).toBe(document.activeElement)
+  expect(tray()?.textContent).toBe("Add files")
 })

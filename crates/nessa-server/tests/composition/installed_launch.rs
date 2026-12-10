@@ -13,12 +13,13 @@ use crate::composition::desktop::bundled_launch;
 use nessa_agent_install::application::{
     ManagedExecutableUse, ManagedExecutableUseAdmissionFailure, ManagedExecutableUseFailure,
     ManagedExecutableUseGuard, ManagedLaunchSnapshot, Publication, PublicationLease,
-    PublishFailure, RuntimeStore, StagedArchive, StoreFailure,
+    PublishFailure, RuntimeStore, StoreFailure,
 };
 use nessa_agent_install::domain::{
     AgentName, ArchiveDigest, HostPlatform, PinnedRelease, ReleasePlatform,
 };
 use nessa_agent_install::infrastructure::releases_for;
+use nessa_https_archives::application::StagedArchive;
 use nessa_sdk::application::agent_execution::providers::ExecutableUseAdmissionOwner;
 
 struct Answers {

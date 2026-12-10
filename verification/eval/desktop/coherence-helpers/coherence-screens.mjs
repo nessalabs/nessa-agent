@@ -474,9 +474,7 @@ export const screens = [
     open: async (page) => {
       await page.getByRole("button", { name: "Get started" }).click()
       await page.getByRole("heading", { name: "Choose an agent" }).waitFor()
-      await page
-        .locator('[data-agent-download="codex"][data-download-state="offer"]')
-        .waitFor()
+      await page.getByRole("button", { name: "Codex, not installed" }).waitFor()
       await page.getByRole("button", { name: "Antigravity", exact: true }).click()
     },
     sources: [

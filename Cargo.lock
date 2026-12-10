@@ -3773,10 +3773,9 @@ dependencies = [
  "getrandom 0.3.4",
  "libc",
  "nessa-auth",
+ "nessa-https-archives",
  "nessa-local-storage",
  "nessa-protocol",
- "reqwest 0.13.4",
- "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4091,13 +4090,13 @@ dependencies = [
  "hmac 0.12.1",
  "libc",
  "minisign-verify",
- "nessa-agent-install",
  "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",
  "nessa-changes",
  "nessa-deployment",
  "nessa-device-pairing",
+ "nessa-https-archives",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
@@ -4185,9 +4184,9 @@ dependencies = [
  "getrandom 0.3.4",
  "libc",
  "mdns-sd",
- "nessa-agent-install",
  "nessa-auth",
  "nessa-client-core",
+ "nessa-https-archives",
  "nessa-local-storage",
  "nessa-peer-gateways",
  "nessa-protocol",
@@ -4243,7 +4242,6 @@ dependencies = [
  "libc",
  "mdns-sd",
  "nessa-agent-credentials",
- "nessa-agent-install",
  "nessa-agent-launch",
  "nessa-app-package",
  "nessa-attachments",
@@ -4259,6 +4257,7 @@ dependencies = [
  "nessa-device-pairing",
  "nessa-gateway-endpoint",
  "nessa-host-core",
+ "nessa-https-archives",
  "nessa-images",
  "nessa-issues",
  "nessa-local-database",
@@ -4333,6 +4332,15 @@ dependencies = [
 [[package]]
 name = "nessa-host-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-https-archives"
+version = "0.1.0"
+dependencies = [
+ "reqwest 0.13.4",
+ "rustls",
+ "tempfile",
+]
 
 [[package]]
 name = "nessa-images"
@@ -4428,9 +4436,9 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "hmac 0.12.1",
- "nessa-agent-install",
  "nessa-auth",
  "nessa-deployment",
+ "nessa-https-archives",
  "nessa-local-storage",
  "nessa-sdk",
  "nessa-sql",
@@ -4629,9 +4637,9 @@ dependencies = [
  "glob",
  "hex",
  "libc",
- "nessa-agent-install",
  "nessa-agent-launch",
  "nessa-deployment",
+ "nessa-https-archives",
  "nessa-protocol",
  "nessa-timer",
  "rcgen",
@@ -4725,6 +4733,7 @@ dependencies = [
  "nessa-gateway",
  "nessa-gateway-endpoint",
  "nessa-host-core",
+ "nessa-https-archives",
  "nessa-images",
  "nessa-issues",
  "nessa-kms-aws",
@@ -4860,8 +4869,8 @@ dependencies = [
  "async-trait",
  "fs2",
  "hmac 0.12.1",
- "nessa-agent-install",
  "nessa-auth",
+ "nessa-https-archives",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-protocol",

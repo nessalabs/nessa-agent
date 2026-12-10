@@ -3,7 +3,6 @@ import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { AgentApiKeySaveUncertain, type AgentReadinessAnswer } from "../application/ports"
-import type { InstallationOutcome } from "../application/agent-installations"
 import {
   AgentSetupProvider,
   RefusedAgentSetup,
@@ -37,17 +36,6 @@ function source(
         agents: { claude: readiness, codex: "not-installed" },
       })),
     },
-    installations: {
-      subscribe: () => () => {},
-      offers: vi.fn(async () => [
-        { agent: "claude" as const, archiveBytes: 12_000_000, installed: false },
-        { agent: "codex" as const, archiveBytes: 24_000_000, installed: false },
-      ]),
-      install: vi.fn(async (): Promise<InstallationOutcome> => ({
-        status: "installed",
-        cleanupPending: false,
-      })),
-    },
     signIn: vi.fn(async () => {}),
     loginAvailable: vi.fn(async () => true),
   }
@@ -73,80 +61,43 @@ function button(text: string) {
   return found
 }
 
-it("offers only the captured missing agent and makes installation an explicit action", async () => {
+it("says a missing agent is not installed and offers no download", async () => {
   const value = source()
   await render(value)
-  expect(container.textContent).toContain("Download Claude · 12 MB")
-  expect(container.textContent).not.toContain("Codex")
-  expect(value.installations.install).not.toHaveBeenCalled()
-  await React.act(async () => button("Download Claude").click())
-  expect(value.installations.install).toHaveBeenCalledExactlyOnceWith("claude")
-})
-
-it("keeps progress visible and coalesces duplicate clicks while physical installation waits", async () => {
-  const value = source()
-  let finish!: (value: InstallationOutcome) => void
-  value.installations.install.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve
-      }),
+  expect(container.textContent).toContain(
+    "Claude isn’t installed on this computer. Install it, then retry.",
   )
-  await render(value)
-  const download = button("Download Claude")
-  await React.act(async () => {
-    download.click()
-    download.click()
-  })
-  expect(value.installations.install).toHaveBeenCalledTimes(1)
-  expect(container.textContent).toContain("Downloading and verifying Claude")
-  expect(button("Downloading").disabled).toBe(true)
-  expect(container.textContent).toContain("Archive size · 12 MB")
-  expect(
-    container.querySelector('[role="progressbar"]')?.hasAttribute("aria-valuenow"),
-  ).toBe(false)
-  await React.act(async () => finish({ status: "installed", cleanupPending: false }))
-  expect(container.querySelector('[role="progressbar"]')).toBeNull()
+  expect(container.textContent).not.toContain("Download")
+  expect(container.textContent).not.toContain("Codex")
 })
 
-it.each(["busy", "not-confirmed"] as const)(
-  "requires a new check after %s instead of replaying installation",
-  async (reason) => {
-    const value = source()
-    value.installations.install.mockResolvedValue({ status: "failed", reason })
-    await render(value)
-    await React.act(async () => button("Download Claude").click())
-    expect(
-      [...container.querySelectorAll("button")].some((item) =>
-        item.textContent?.includes("Download Claude"),
-      ),
-    ).toBe(false)
-    expect(value.installations.install).toHaveBeenCalledTimes(1)
-    await React.act(async () => button("Retry").click())
-    expect(button("Download Claude")).toBeDefined()
-    expect(value.installations.install).toHaveBeenCalledTimes(1)
-  },
-)
-
-it("does not infer installation need from an absent managed record when readiness is ready or not configured", async () => {
-  const value = source("ready")
+it("reads readiness again on retry once the agent is installed", async () => {
+  const value = source()
   await render(value)
+  value.readiness.read.mockResolvedValue({
+    ok: true,
+    agents: { claude: "needs-authentication" },
+  })
+  await React.act(async () => button("Retry").click())
+  expect(button("Sign in to Claude")).toBeDefined()
+  expect(value.signIn).not.toHaveBeenCalled()
+})
+
+it("does not infer a missing runtime when readiness is ready or not configured", async () => {
+  await render(source("ready"))
   expect(container.textContent).toContain("Ready.")
-  expect(container.textContent).not.toContain("Download Claude")
+  expect(container.textContent).not.toContain("installed on this computer")
   await render(source("not-configured"))
   expect(container.textContent).toContain("Claude can’t run on this gateway.")
-  expect(container.textContent).not.toContain("Download Claude")
-  expect(value.installations.install).not.toHaveBeenCalled()
+  expect(container.textContent).not.toContain("installed on this computer")
 })
 
-it("keeps authentication separate from installation and login launch acknowledgement", async () => {
+it("keeps authentication separate from login launch acknowledgement", async () => {
   const value = source("needs-authentication")
   await render(value)
-  expect(container.textContent).not.toContain("Download Claude")
   await React.act(async () => button("Sign in to Claude").click())
   expect(value.signIn).toHaveBeenCalledExactlyOnceWith("claude")
   expect(container.textContent).toContain("Sign in to your agent account next")
-  expect(value.installations.install).not.toHaveBeenCalled()
 })
 
 it("does not turn unknown readiness into a missing runtime or show native setup without composition", async () => {
@@ -154,64 +105,25 @@ it("does not turn unknown readiness into a missing runtime or show native setup 
   value.readiness.read.mockResolvedValue({ ok: false, reason: "unreachable" })
   await render(value)
   expect(container.textContent).toContain("Couldn’t check")
-  expect(container.textContent).not.toContain("Download Claude")
+  expect(container.textContent).not.toContain("installed on this computer")
   await render(undefined)
   expect(container.textContent).toBe("")
 })
 
-it("continues first-use download through sign-in and retires the ready hint", async () => {
+it("retires the first-use hint once the agent is ready", async () => {
   const value = source()
   await render(value, "claude", false)
-  expect(container.textContent).toContain("Download Claude")
-  value.readiness.read.mockResolvedValue({
-    ok: true,
-    agents: { claude: "needs-authentication" },
-  })
-  await React.act(async () => button("Download Claude").click())
-  expect(container.textContent).toContain("Sign in to Claude")
-  expect(value.signIn).not.toHaveBeenCalled()
+  expect(container.textContent).toContain("isn’t installed")
   value.readiness.read.mockResolvedValue({ ok: true, agents: { claude: "ready" } })
-  await React.act(async () => button("Sign in to Claude").click())
-  expect(value.signIn).toHaveBeenCalledExactlyOnceWith("claude")
+  await React.act(async () => button("Retry").click())
   expect(container.textContent).toBe("")
-})
-
-it("retains a first-use failed installation when the next readiness read is unknown", async () => {
-  const value = source()
-  await render(value, "claude", false)
-  value.installations.install.mockResolvedValue({
-    status: "failed",
-    reason: "verification",
-  })
-  value.readiness.read.mockResolvedValue({ ok: false, reason: "unreachable" })
-  await React.act(async () => button("Download Claude").click())
-  expect(container.textContent).toContain("Retry")
-  expect(container.textContent).not.toBe("")
-})
-
-it("does not publish an old installation to a newly selected agent", async () => {
-  const value = source()
-  let finish!: (value: InstallationOutcome) => void
-  value.installations.install.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve
-      }),
-  )
-  await render(value)
-  await React.act(async () => button("Download Claude").click())
-  await render(value, "codex")
-  await React.act(async () => finish({ status: "installed", cleanupPending: false }))
-  expect(container.textContent).toContain("Download Codex")
-  expect(container.textContent).not.toContain("Installed.")
-  expect(value.installations.install).toHaveBeenCalledExactlyOnceWith("claude")
 })
 
 it("does not hold a missing-runtime answer behind an unanswered login capability probe", async () => {
   const value = source()
   value.loginAvailable.mockImplementation(() => new Promise(() => {}))
   await render(value)
-  expect(button("Download Claude").disabled).toBe(false)
+  expect(button("Retry").disabled).toBe(false)
   expect(container.textContent).not.toContain("Checking Claude")
 })
 
@@ -250,7 +162,6 @@ it.each([true, false])(
       "The key was saved, but Nessa could not record its security audit record",
     )
     expect(container.textContent).not.toContain("fixture-private-key")
-    expect(value.installations.install).not.toHaveBeenCalled()
   },
 )
 

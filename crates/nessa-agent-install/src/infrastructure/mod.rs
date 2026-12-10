@@ -3,7 +3,6 @@
 //!
 //! ```text
 //! pinned_releases  -> what Nessa has tested, compiled in from data/agent-releases.json
-//! https_archives   -> ArchiveSource, fetching an archive over HTTPS
 //! managed_runtimes -> RuntimeStore, holding installed runtimes under one directory
 //! audit            -> InstallAudit, committing a locked, sequenced durable journal
 //! delivery         -> InstallationDelivery, retaining publication recovery facts
@@ -14,13 +13,11 @@
 //! application layer between the fetch and the unpack.
 mod audit;
 mod delivery;
-pub mod https_archives;
 mod managed_runtimes;
 mod pinned_releases;
 mod runtime_reclamation;
 pub use audit::DurableInstallAudit;
 pub use delivery::DurableInstallationDelivery;
-pub use https_archives::{HttpsArchives, NoHttpsClient};
 pub use managed_runtimes::ManagedRuntimes;
 pub use pinned_releases::{host_platform, releases_for, PinFileError};
 pub use runtime_reclamation::{DurableReclamationAudit, UuidReclamationOperationIds};

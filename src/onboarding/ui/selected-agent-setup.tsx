@@ -3,7 +3,6 @@ import {
   AgentActionButton,
   AgentActionCard,
 } from "../../provider-authentication/ui/agent-action-card"
-import type { AgentInstallations } from "../application/agent-installations"
 import type {
   AgentApiKeySink,
   AgentReadinessSource,
@@ -15,16 +14,12 @@ import {
   type AgentId,
   type AgentReadiness,
 } from "../model/onboarding"
-import { installationOutcomeText } from "./agent-downloads"
-import { AgentDownloadProgress } from "./agent-download-progress"
-import { useAgentDownloads } from "./use-agent-downloads"
 import { AgentApiKeyForm } from "./agent-api-key-form"
 import { AgentApiKeyAuditWarning, useAgentApiKeySave } from "./agent-api-key-save"
 
 export interface AgentSetupSource {
   readonly apiKeys?: AgentApiKeySink
   readonly readiness: AgentReadinessSource
-  readonly installations: AgentInstallations
   readonly signIn: (agent: AgentId) => Promise<void>
   readonly loginAvailable: () => Promise<boolean>
 }
@@ -45,7 +40,7 @@ export function AgentSetupProvider({
 const readinessText = (name: string): Record<AgentReadiness, string> => ({
   ready: "Ready. Send your message when you are ready.",
   "needs-authentication": "The runtime is installed. Sign in to your agent account next.",
-  "not-installed": `Download ${name} to use it in Nessa.`,
+  "not-installed": `${name} isn’t installed on this computer. Install it, then retry.`,
   "not-configured": `${name} can’t run on this gateway.`,
   "not-supported": `${name} can’t run on this gateway.`,
   unknown: `Couldn’t check ${name}.`,
@@ -150,7 +145,6 @@ function SelectedSetup({
           setLoginAvailable(available)
       })
   }, [source, agent])
-  const downloads = useAgentDownloads(source.installations, () => void check())
   React.useEffect(() => {
     generation.current += 1
     setReadiness("unknown")
@@ -162,17 +156,11 @@ function SelectedSetup({
       generation.current += 1
     }
   }, [check])
-  const offer = downloads.offers?.find((offer) => offer.agent === agent)
-  const retainedResult =
-    downloads.outcome?.status === "failed" ||
-    (downloads.outcome?.status === "installed" && downloads.outcome.cleanupPending)
   if (closed) return null
   if (
     !recovery &&
     readiness !== "not-installed" &&
     readiness !== "needs-authentication" &&
-    downloads.pending === undefined &&
-    !retainedResult &&
     !credentials.auditFailure &&
     !loginFailed
   )
@@ -187,16 +175,7 @@ function SelectedSetup({
       ? agent
       : undefined
   const primary =
-    readiness === "not-installed" && offer && !offer.installed ? (
-      <AgentActionButton
-        disabled={downloads.pending !== undefined || checking}
-        onClick={() => downloads.install(agent)}
-      >
-        {downloads.pending
-          ? "Downloading…"
-          : `Download ${name} · ${Math.ceil(offer.archiveBytes / 1_000_000)} MB`}
-      </AgentActionButton>
-    ) : readiness === "needs-authentication" && !keyOnly && loginAvailable === true ? (
+    readiness === "needs-authentication" && !keyOnly && loginAvailable === true ? (
       <AgentActionButton
         disabled={signingIn}
         onClick={async () => {
@@ -225,13 +204,7 @@ function SelectedSetup({
         label={`${name} setup steps`}
         title={
           <span role="status" aria-live="polite">
-            {downloads.pending ? (
-              <AgentDownloadProgress name={name} archiveBytes={offer?.archiveBytes} />
-            ) : checking ? (
-              `Checking ${name} setup…`
-            ) : (
-              readinessText(name)[readiness]
-            )}
+            {checking ? `Checking ${name} setup…` : readinessText(name)[readiness]}
           </span>
         }
         actions={
@@ -239,11 +212,8 @@ function SelectedSetup({
             {primary}
             <AgentActionButton
               quiet={primary !== null}
-              disabled={checking || downloads.pending !== undefined}
-              onClick={() => {
-                downloads.refresh()
-                void check()
-              }}
+              disabled={checking}
+              onClick={() => void check()}
             >
               Retry
             </AgentActionButton>
@@ -253,7 +223,6 @@ function SelectedSetup({
           </>
         }
       >
-        {downloads.outcome ? <p>{installationOutcomeText(downloads.outcome)}</p> : null}
         {readiness === "needs-authentication" &&
         source.apiKeys &&
         keyBesideSignIn &&

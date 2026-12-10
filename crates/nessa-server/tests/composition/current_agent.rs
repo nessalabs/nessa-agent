@@ -42,7 +42,7 @@ use nessa_agent_install::{
     application::{
         ManagedExecutableUse, ManagedExecutableUseAdmissionFailure, ManagedExecutableUseFailure,
         ManagedExecutableUseGuard, ManagedLaunchSnapshot, Publication, PublicationLease,
-        PublishFailure, RuntimeStore, StagedArchive, StoreFailure,
+        PublishFailure, RuntimeStore, StoreFailure,
     },
     domain::{
         preferred_release, AgentName, ArchiveDigest, HostPlatform, PinnedRelease, ReleasePlatform,
@@ -50,6 +50,7 @@ use nessa_agent_install::{
     infrastructure::{host_platform, releases_for},
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_https_archives::application::StagedArchive;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::{
     application::agent_execution::providers::{
