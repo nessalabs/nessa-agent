@@ -212,7 +212,7 @@ async fn pinned_binary_asks_before_an_mcp_resource_read_under_the_shipped_policy
 #[tokio::test]
 #[ignore = "requires NESSA_PINNED_OPENCODE_BINARY from the audited installer"]
 async fn shipped_opencode_models_remain_in_the_pinned_catalogue() {
-    let catalogue = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/models.json");
+    let catalogue = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json");
     for (model, auth_tier) in [
         ("opencode/big-pickle", "public"),
         ("opencode/nemotron-3-ultra-free", "public"),
@@ -242,7 +242,7 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
     config.launch_timeout = Duration::from_secs(30);
     config.startup_timeout = Duration::from_secs(15);
     let catalog = load_catalog(
-        File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/models.json")).unwrap(),
+        File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json")).unwrap(),
     )
     .unwrap();
     let model = ModelMetadata::try_from(catalog.select("opencode", "opencode/big-pickle").unwrap())

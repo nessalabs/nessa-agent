@@ -192,7 +192,7 @@ impl super::super::Opencode {
             // exact match, so a model id retired or renamed upstream after the
             // pinned build stops being offered and every session is refused
             // rather than healing itself on the next refresh. That is
-            // fail-closed and the refusal names the cause, and `data/models.json`
+            // fail-closed and the refusal names the cause, and `catalog/models.json`
             // would need the same edit regardless. The opt-in pinned-binary
             // contract asks a live Opencode for selected IDs in each auth tier;
             // the synthetic handler remains the deterministic protocol fixture.

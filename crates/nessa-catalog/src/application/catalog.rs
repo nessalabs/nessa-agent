@@ -1,4 +1,4 @@
-use crate::domain::{CatalogSnapshot, CatalogSource, RuntimeRules};
+use crate::domain::{CatalogMembers, CatalogSnapshot, CatalogSource, OverrideState};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
@@ -62,12 +62,18 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    pub fn start(revision: CatalogRevision, source: CatalogSource, runtimes: RuntimeRules) -> Self {
+    pub fn start(
+        revision: CatalogRevision,
+        source: CatalogSource,
+        members: CatalogMembers,
+        override_state: OverrideState,
+    ) -> Self {
         let first = Arc::new(CatalogSnapshot::new(
             SnapshotId::FIRST,
             revision,
             source,
-            Arc::new(runtimes),
+            members,
+            override_state,
         ));
         let (changes, _) = watch::channel(SnapshotId::FIRST);
         Self {
@@ -84,7 +90,8 @@ impl Catalog {
         &self,
         revision: CatalogRevision,
         source: CatalogSource,
-        runtimes: RuntimeRules,
+        members: CatalogMembers,
+        override_state: OverrideState,
     ) -> SnapshotId {
         let mut gate = self.shared.gate();
         gate.writers_waiting += 1;
@@ -104,7 +111,8 @@ impl Catalog {
             id,
             revision,
             source,
-            Arc::new(runtimes),
+            members,
+            override_state,
         ));
         self.shared.changes.send_replace(id);
         gate.writers_waiting -= 1;

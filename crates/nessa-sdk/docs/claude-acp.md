@@ -187,7 +187,7 @@ subscriber installed by example composition:
 
 ```sh
 cargo run -p nessa-sdk --example claude_acp -- \
-  crates/nessa-sdk/data/models.json \
+  catalog/models.json \
   /absolute/path/to/node \
   /absolute/repo/crates/nessa-sdk/harnesses/claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js \
   /absolute/existing/workspace \

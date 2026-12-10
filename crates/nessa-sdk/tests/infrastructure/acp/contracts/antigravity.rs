@@ -11,7 +11,7 @@ use std::{fs::File, path::PathBuf};
 
 fn gemini(model_id: &str) -> ModelMetadata {
     let catalog = load_catalog(
-        File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/models.json")).unwrap(),
+        File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json")).unwrap(),
     )
     .unwrap();
     ModelMetadata::try_from(catalog.select("gemini", model_id).unwrap()).unwrap()

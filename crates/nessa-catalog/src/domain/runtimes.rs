@@ -30,7 +30,7 @@ pub enum BandAdapter {
     Direct,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Band {
     pub adapter: BandAdapter,
     pub min_cli_version: CliVersion,
@@ -39,13 +39,13 @@ pub struct Band {
     pub blocked_cli_versions: Vec<CliVersion>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlatformPaths {
     pub macos: Vec<String>,
     pub linux: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlatformText {
     pub macos: String,
     pub linux: String,
@@ -68,17 +68,34 @@ pub struct Detection {
     pub version_pattern: Regex,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Display {
     pub install_command: PlatformText,
     pub update_command: PlatformText,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentRuntimeRules {
     pub detection: Detection,
     pub bands: Vec<Band>,
     pub display: Display,
+}
+
+impl PartialEq for Detection {
+    fn eq(&self, other: &Self) -> bool {
+        self.names == other.names
+            && self.fallback_paths == other.fallback_paths
+            && self.version_arguments == other.version_arguments
+            && self.version_pattern.as_str() == other.version_pattern.as_str()
+    }
+}
+
+impl Eq for Detection {}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RuntimeTightening {
+    pub min_cli_version: Option<CliVersion>,
+    pub blocked_cli_versions: Vec<CliVersion>,
 }
 
 impl AgentRuntimeRules {
@@ -87,7 +104,7 @@ impl AgentRuntimeRules {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeRules {
     agents: BTreeMap<&'static str, AgentRuntimeRules>,
 }
@@ -108,7 +125,41 @@ impl RuntimeRules {
         }
         Ok(Self { agents })
     }
+
+    pub fn tightened(
+        &self,
+        tightenings: &BTreeMap<AgentId, RuntimeTightening>,
+    ) -> Result<Self, RuntimeRulesError> {
+        let mut agents = self.agents.clone();
+        for (agent, tightening) in tightenings {
+            let name = agent.name();
+            let rules = agents
+                .get_mut(name)
+                .ok_or(RuntimeRulesError::MissingAgent(name))?;
+            for band in &mut rules.bands {
+                if let Some(minimum) = &tightening.min_cli_version {
+                    if *minimum > band.min_cli_version {
+                        band.min_cli_version = minimum.clone();
+                    }
+                }
+                if band.enforce_max_tested && band.min_cli_version > band.max_tested_cli_version {
+                    return Err(RuntimeRulesError::Invalid(name, "minCliVersion"));
+                }
+                for blocked in &tightening.blocked_cli_versions {
+                    if !band.blocked_cli_versions.contains(blocked) {
+                        band.blocked_cli_versions.push(blocked.clone());
+                    }
+                }
+                if band.blocked_cli_versions.len() > MAX_BLOCKED_VERSIONS {
+                    return Err(RuntimeRulesError::Invalid(name, "blockedCliVersions"));
+                }
+            }
+        }
+        Ok(Self { agents })
+    }
 }
+
+pub const MAX_BLOCKED_VERSIONS: usize = 32;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuntimeRulesError {

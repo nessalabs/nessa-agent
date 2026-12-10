@@ -13,7 +13,7 @@ const MAX_ARGUMENTS: usize = 4;
 const MAX_TEXT_BYTES: usize = 256;
 const MAX_PATTERN_BYTES: usize = 128;
 const MAX_BANDS: usize = 8;
-const MAX_BLOCKED: usize = 32;
+use crate::domain::MAX_BLOCKED_VERSIONS as MAX_BLOCKED;
 
 pub fn parse_runtime_rules(bytes: &[u8]) -> Result<RuntimeRules, RuntimeRulesError> {
     let file: RulesFile = serde_json::from_slice(bytes)

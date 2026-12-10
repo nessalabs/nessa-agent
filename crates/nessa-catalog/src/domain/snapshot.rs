@@ -1,6 +1,6 @@
-use super::RuntimeRules;
+use super::{CatalogMembers, OverrideState, PriceBook, RuntimeRules};
+use nessa_sdk::application::model_catalog::ModelCatalog;
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CatalogSource {
@@ -22,7 +22,8 @@ pub struct CatalogSnapshot {
     id: SnapshotId,
     revision: CatalogRevision,
     source: CatalogSource,
-    runtimes: Arc<RuntimeRules>,
+    members: CatalogMembers,
+    override_state: OverrideState,
 }
 
 impl CatalogSnapshot {
@@ -30,13 +31,15 @@ impl CatalogSnapshot {
         id: SnapshotId,
         revision: CatalogRevision,
         source: CatalogSource,
-        runtimes: Arc<RuntimeRules>,
+        members: CatalogMembers,
+        override_state: OverrideState,
     ) -> Self {
         Self {
             id,
             revision,
             source,
-            runtimes,
+            members,
+            override_state,
         }
     }
 
@@ -52,7 +55,27 @@ impl CatalogSnapshot {
         self.source
     }
 
+    pub fn members(&self) -> &CatalogMembers {
+        &self.members
+    }
+
+    pub fn models(&self) -> &ModelCatalog {
+        self.members.models()
+    }
+
+    pub fn added_by_override(&self, provider: &str, model_id: &str) -> bool {
+        self.members.added_by_override(provider, model_id)
+    }
+
+    pub fn prices(&self) -> &PriceBook {
+        self.members.prices()
+    }
+
     pub fn runtimes(&self) -> &RuntimeRules {
-        &self.runtimes
+        self.members.runtimes()
+    }
+
+    pub fn override_state(&self) -> &OverrideState {
+        &self.override_state
     }
 }

@@ -1,8 +1,9 @@
-use nessa_catalog::application::CatalogReader;
+use nessa_catalog::application::{CatalogInputs, CatalogReader};
 use nessa_catalog::domain::{
-    BandAdapter, CatalogSource, CliVersion, Platform, RuntimeRules, RuntimeRulesError,
+    BandAdapter, CatalogMembers, CatalogSource, CliVersion, OverrideState, Platform, RuntimeRules,
+    RuntimeRulesError,
 };
-use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
+use nessa_catalog::infrastructure::{baseline, parse_runtime_rules, CompiledBaseline};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::AgentId;
 use std::sync::mpsc;
@@ -13,6 +14,10 @@ type Breaks = Box<dyn Fn(&mut serde_json::Value)>;
 
 fn baseline_json() -> serde_json::Value {
     serde_json::from_str(include_str!("../../../catalog/runtimes.json")).unwrap()
+}
+
+fn members() -> CatalogMembers {
+    CompiledBaseline::load().unwrap().members(None).unwrap()
 }
 
 fn parse(value: &serde_json::Value) -> Result<RuntimeRules, RuntimeRulesError> {
@@ -198,14 +203,13 @@ fn a_rules_file_is_refused_whole_for_any_field_outside_its_shape() {
 #[test]
 fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
     let catalog = baseline().unwrap();
-    let rules = || parse(&baseline_json()).unwrap();
     let admission = catalog.admission();
     assert_eq!(admission.snapshot().id(), SnapshotId::FIRST);
     let (done, published) = mpsc::channel();
     let publisher = catalog.clone();
     let revision = CatalogRevision::new(2).unwrap();
     let handle = thread::spawn(move || {
-        done.send(publisher.publish(revision, CatalogSource::Baseline, rules()))
+        done.send(publisher.publish(revision, CatalogSource::Baseline, members(), OverrideState::None))
             .unwrap();
     });
     assert!(published.recv_timeout(Duration::from_millis(200)).is_err());
@@ -230,7 +234,8 @@ fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dr
     let id = catalog.publish(
         CatalogRevision::new(2).unwrap(),
         CatalogSource::Baseline,
-        parse(&baseline_json()).unwrap(),
+        members(),
+        OverrideState::None,
     );
     assert!(id > process_running);
 }
@@ -242,7 +247,8 @@ async fn every_publish_is_announced_with_its_new_snapshot_id() {
     let id = catalog.publish(
         CatalogRevision::new(1).unwrap(),
         CatalogSource::Baseline,
-        parse(&baseline_json()).unwrap(),
+        members(),
+        OverrideState::None,
     );
     changes.changed().await.unwrap();
     assert_eq!(*changes.borrow(), id);
@@ -268,7 +274,8 @@ fn two_waiting_publishes_round() {
                 let id = publisher.publish(
                     CatalogRevision::new(revision).unwrap(),
                     CatalogSource::Baseline,
-                    parse(&baseline_json()).unwrap(),
+                    members(),
+                    OverrideState::None,
                 );
                 done.send(id).unwrap();
             })

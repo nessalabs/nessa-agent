@@ -15,7 +15,7 @@ are already implemented.
 
 ## Model data
 
-[data/models.json](data/models.json) is the single catalog, checked against official
+[catalog/models.json](../../catalog/models.json) is the single catalog, checked against official
 provider documentation on **2026-09-29**. It contains the current general-purpose
 OpenAI lineup (GPT-6 Astra, GPT-5.6 Sol, Terra, Luna) and Anthropic lineup (Claude
 Fable 5.1, Opus 5, Sonnet 5, Haiku 4.5). Each entry links its source. The lineup is
@@ -91,8 +91,8 @@ pricing, API request options, and beta/batch extensions are outside this catalog
 From the repository root:
 
 ```sh
-cargo run -p nessa-sdk --example models -- crates/nessa-sdk/data/models.json
-cargo run -p nessa-sdk --example models -- crates/nessa-sdk/data/models.json openai gpt-6-astra
+cargo run -p nessa-sdk --example models -- catalog/models.json
+cargo run -p nessa-sdk --example models -- catalog/models.json openai gpt-6-astra
 cargo test -p nessa-sdk
 ```
 
