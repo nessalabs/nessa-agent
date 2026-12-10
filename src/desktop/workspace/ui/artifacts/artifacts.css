@@ -13,7 +13,7 @@
   gap: 8px;
   padding: 0 14px 0 12px;
   border: 1px solid var(--desktop-rim, var(--border));
-  border-radius: 999px;
+  border-radius: var(--desktop-radius-pill);
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
   color: var(--foreground);
   font: inherit;
@@ -22,7 +22,7 @@
   transition:
     background-color 150ms ease,
     border-color 150ms ease,
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    transform var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -41,7 +41,7 @@
 }
 
 .artifact-chip:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: var(--desktop-focus-outline);
   outline-offset: 2px;
 }
 
@@ -66,10 +66,6 @@
 .workspace-pane[data-artifact-open][data-artifact-chat-hidden]
   > :not(.artifact-pane, .artifact-resize-edge) {
   visibility: hidden;
-}
-
-.workspace-pane[data-artifact-open][data-artifact-chat-hidden] {
-  --artifact-share: 1 !important;
 }
 
 .artifact-pane {
@@ -178,7 +174,7 @@
   transition:
     background-color 150ms ease,
     color 150ms ease,
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    transform var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .artifact-icon-button {
@@ -586,7 +582,7 @@
   gap: 5px;
   padding: 0 9px 0 7px;
   border: 1px solid var(--desktop-rim, var(--border));
-  border-radius: 999px;
+  border-radius: var(--desktop-radius-pill);
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
@@ -621,7 +617,7 @@
   cursor: pointer;
   transition:
     opacity 150ms ease,
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    transform var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .artifact-send:disabled {
@@ -652,7 +648,7 @@
     0 8px 24px -12px rgb(0 0 0 / 45%);
   transform: translate(-50%, calc(-100% - 8px));
   transform-origin: bottom center;
-  animation: artifact-pop 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: artifact-pop var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @keyframes artifact-pop {
@@ -721,4 +717,8 @@
       0 1px 2px rgb(0 0 0 / 12%),
       0 16px 40px -16px rgb(0 0 0 / 55%);
   }
+}
+
+.workspace-pane[data-artifact-chat-hidden] > .artifact-pane {
+  width: 100%;
 }
