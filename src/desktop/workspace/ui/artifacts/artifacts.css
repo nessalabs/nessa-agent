@@ -748,85 +748,37 @@
   flex: 1;
 }
 
-.artifact-outline-rail {
-  --artifact-column: 746px;
-  position: absolute;
-  top: 50%;
-  left: max(10px, calc((100% - var(--artifact-column)) / 2 + 4px));
-  z-index: 2;
-  transform: translateY(-50%);
+.artifact-markdown-frame[data-outline] {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
 }
 
-.artifact-view[data-artifact-width="wide"] .artifact-outline-rail {
-  --artifact-column: 1120px;
-}
-
-.artifact-outline-ticks {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 10px 8px;
-}
-
-.artifact-outline-ticks span {
-  display: block;
-  width: 14px;
-  height: 2px;
-  border-radius: 1px;
-  background: color-mix(in oklab, var(--foreground) 22%, transparent);
-  transition: background-color 150ms ease;
-}
-
-.artifact-outline-ticks span[data-level="3"] {
-  width: 8px;
-}
-
-.artifact-outline-ticks span[data-current] {
-  background: var(--foreground);
+.artifact-outline-panel {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 8px 16px 12px;
+  border-inline-end: 1px solid var(--desktop-rim, var(--border));
+  animation: artifact-fade-in 150ms ease;
+  scrollbar-width: thin;
 }
 
 .artifact-outline-list {
-  position: absolute;
-  top: 50%;
-  left: 0;
   display: flex;
-  width: 240px;
-  max-height: 60vh;
   flex-direction: column;
   gap: 1px;
-  padding: 6px;
-  overflow: auto;
-  border: 1px solid var(--desktop-rim, var(--border));
-  border-radius: 12px;
-  background: var(--desktop-surface-solid, var(--card));
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 10%),
-    0 16px 40px -16px rgb(0 0 0 / 45%);
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-4px, -50%) scale(0.98);
-  transform-origin: left center;
-  transition:
-    opacity 150ms ease,
-    transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.artifact-outline-rail:hover .artifact-outline-list,
-.artifact-outline-rail:focus-within .artifact-outline-list {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translate(0, -50%);
 }
 
 .artifact-outline-list button {
   overflow: hidden;
-  padding: 6px 10px;
+  flex: none;
+  padding: 5px 10px;
   border: 0;
   border-radius: 7px;
   background: none;
   color: var(--muted-foreground);
   font: inherit;
   font-size: 13px;
+  line-height: 1.4;
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -842,14 +794,54 @@
   font-weight: 500;
 }
 
-.artifact-outline-list button:hover {
-  background: color-mix(in oklab, var(--foreground) 7%, transparent);
-  color: var(--foreground);
+@media (hover: hover) and (pointer: fine) {
+  .artifact-outline-list button:hover {
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.artifact-outline-anchor {
+  position: relative;
+  display: inline-flex;
+  margin-inline-start: -8px;
+}
+
+.artifact-outline-peek {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: 260px;
+  max-height: 60vh;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--desktop-rim, var(--border));
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 10%),
+    0 16px 40px -16px rgb(0 0 0 / 45%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px) scale(0.98);
+  transform-origin: top left;
+  transition:
+    opacity 150ms ease,
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition-delay: 0ms;
+}
+
+.artifact-outline-anchor:hover .artifact-outline-peek {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  transition-delay: 250ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .artifact-outline-list {
-    transition: opacity 150ms ease;
+  .artifact-outline-peek {
+    transform: none;
   }
 }
 

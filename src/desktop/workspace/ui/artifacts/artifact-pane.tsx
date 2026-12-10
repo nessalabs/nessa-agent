@@ -11,6 +11,7 @@ import type { FilePart } from "../../model/transcript"
 import {
   Code,
   Copy,
+  List,
   Download,
   FolderOpen,
   History,
@@ -69,6 +70,8 @@ export interface ArtifactParts {
   readonly version: number
   readonly actions: ReactNode
   readonly body: ReactNode
+  readonly leading: ReactNode
+  readonly outlineButton: ReactNode
 }
 
 export function ArtifactDocument({
@@ -99,6 +102,40 @@ export function ArtifactDocument({
   const activeThread =
     hovered ?? (comments && comments !== "open" ? comments.thread : undefined)
   const editing = mode === "editing"
+  const headings = useMemo(
+    () => headingsOf(kind === "markdown" ? text : undefined),
+    [kind, text],
+  )
+  const [outline, setOutline] = useState(false)
+  const [current, setCurrent] = useState(0)
+  const goTo = useRef<(index: number) => void>(undefined)
+  const outlineButton =
+    headings.length >= 2 ? (
+      <span className="artifact-outline-anchor">
+        <Button
+          variant="ghost"
+          size="icon"
+          label={outline ? "Hide outline" : "Show outline"}
+          aria-pressed={outline}
+          className="artifact-action"
+          onClick={() => setOutline(!outline)}
+        >
+          <List />
+        </Button>
+        {outline ? null : (
+          <span className="artifact-outline-peek" role="presentation">
+            <OutlineList
+              headings={headings}
+              current={current}
+              onGo={(index) => goTo.current?.(index)}
+            />
+          </span>
+        )}
+      </span>
+    ) : null
+  const leading = outlineButton ?? (
+    <ArtifactGlyph kind={kind} className="artifact-toolbar-icon" />
+  )
   const actions = (
     <>
       <IconAction
@@ -140,6 +177,11 @@ export function ArtifactDocument({
           pendingQuote={comments ? pending : undefined}
           onHoverThread={hover}
           onChange={(next) => saveArtifactEdit(sessionId, file, next)}
+          headings={headings}
+          outline={outline && headings.length >= 2}
+          current={current}
+          onCurrent={setCurrent}
+          goTo={goTo}
         />
       ) : (
         <HtmlArtifact
@@ -162,7 +204,7 @@ export function ArtifactDocument({
       ) : null}
     </div>
   )
-  return <>{children({ title, kind, version, actions, body })}</>
+  return <>{children({ title, kind, version, actions, body, leading, outlineButton })}</>
 }
 
 export function ArtifactView({ open }: { open: OpenArtifact }) {
@@ -175,7 +217,7 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
       mode={mode}
       onModeChange={artifacts.mode}
     >
-      {({ title, kind, version, actions, body }) => (
+      {({ title, kind, version, actions, body, leading }) => (
         <FocusView
           open
           onOpenChange={(next) => {
@@ -211,7 +253,7 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
           toolbar={
             <div className="artifact-toolbar">
               <span className="artifact-toolbar-name">
-                <ArtifactGlyph kind={kind} className="artifact-toolbar-icon" />
+                {leading}
                 <span className="artifact-toolbar-title" aria-hidden="true">
                   {title}
                 </span>
@@ -256,6 +298,21 @@ export function IconAction({
   )
 }
 
+interface Heading {
+  readonly level: number
+  readonly text: string
+}
+
+function headingsOf(text: string | undefined): readonly Heading[] {
+  if (!text) return []
+  return [...text.matchAll(/^(#{1,3})\s+(.+)$/gm)].map(
+    ([, marks = "", heading = ""]) => ({
+      level: marks.length,
+      text: heading.trim(),
+    }),
+  )
+}
+
 function MarkdownArtifact({
   text,
   mode,
@@ -265,6 +322,11 @@ function MarkdownArtifact({
   activeThread,
   pendingQuote,
   onHoverThread,
+  headings,
+  outline,
+  current,
+  onCurrent,
+  goTo,
 }: {
   text: string
   mode: ArtifactMode
@@ -274,16 +336,13 @@ function MarkdownArtifact({
   activeThread: string | undefined
   pendingQuote: string | undefined
   onHoverThread: (thread?: string) => void
+  headings: readonly Heading[]
+  outline: boolean
+  current: number
+  onCurrent: (index: number) => void
+  goTo: RefObject<((index: number) => void) | undefined>
 }) {
   const [initial] = useState(text)
-  const headings = useMemo(
-    () =>
-      [...text.matchAll(/^(#{1,3})\s+(.+)$/gm)].map(([, marks = "", heading = ""]) => ({
-        level: marks.length,
-        text: heading.trim(),
-      })),
-    [text],
-  )
   const scroller = useRef<HTMLDivElement>(null)
   const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
   useCommentHighlights(
@@ -292,8 +351,42 @@ function MarkdownArtifact({
     { active: activeThread, pending: pendingQuote },
     { open: openThread, hover: onHoverThread },
   )
+  const nodes = useCallback(() => {
+    const found = [...(scroller.current?.querySelectorAll("h1, h2, h3") ?? [])]
+    return headings.map((heading) =>
+      found.find((node) => node.textContent?.trim() === heading.text),
+    )
+  }, [headings])
+  useEffect(() => {
+    goTo.current = (index) =>
+      nodes()[index]?.scrollIntoView({ block: "start", behavior: "smooth" })
+    const root = scroller.current
+    if (!root) return
+    const track = () => {
+      const box = root.getBoundingClientRect()
+      const end = root.scrollTop + root.clientHeight >= root.scrollHeight - 2
+      const top = end ? box.bottom - 48 : box.top + 96
+      let index = 0
+      nodes().forEach((node, at) => {
+        if (node && node.getBoundingClientRect().top <= top) index = at
+      })
+      onCurrent(index)
+    }
+    track()
+    root.addEventListener("scroll", track, { passive: true })
+    return () => root.removeEventListener("scroll", track)
+  }, [nodes, onCurrent, goTo])
   return (
-    <div className="artifact-markdown-frame">
+    <div className="artifact-markdown-frame" data-outline={outline || undefined}>
+      {outline ? (
+        <nav className="artifact-outline-panel" aria-label="Outline">
+          <OutlineList
+            headings={headings}
+            current={current}
+            onGo={(index) => goTo.current?.(index)}
+          />
+        </nav>
+      ) : null}
       <div className="artifact-markdown" ref={scroller}>
         <DocumentEditor
           className="artifact-document"
@@ -314,69 +407,33 @@ function MarkdownArtifact({
         />
         <SelectionActions surface={scroller} onComment={onComment} />
       </div>
-      {headings.length >= 2 ? (
-        <OutlineRail headings={headings} scroller={scroller} />
-      ) : null}
     </div>
   )
 }
 
-function OutlineRail({
+function OutlineList({
   headings,
-  scroller,
+  current,
+  onGo,
 }: {
-  headings: readonly { level: number; text: string }[]
-  scroller: RefObject<HTMLDivElement | null>
+  headings: readonly Heading[]
+  current: number
+  onGo: (index: number) => void
 }) {
-  const [current, setCurrent] = useState(0)
-  const nodes = useCallback(() => {
-    const found = [...(scroller.current?.querySelectorAll("h1, h2, h3") ?? [])]
-    return headings.map((heading) =>
-      found.find((node) => node.textContent?.trim() === heading.text),
-    )
-  }, [headings, scroller])
-  useEffect(() => {
-    const root = scroller.current
-    if (!root) return
-    const track = () => {
-      const top = root.getBoundingClientRect().top + 96
-      let index = 0
-      nodes().forEach((node, at) => {
-        if (node && node.getBoundingClientRect().top <= top) index = at
-      })
-      setCurrent(index)
-    }
-    track()
-    root.addEventListener("scroll", track, { passive: true })
-    return () => root.removeEventListener("scroll", track)
-  }, [nodes, scroller])
-  const go = (index: number) =>
-    nodes()[index]?.scrollIntoView({ block: "start", behavior: "smooth" })
   return (
-    <nav className="artifact-outline-rail" aria-label="Outline">
-      <div className="artifact-outline-ticks" aria-hidden="true">
-        {headings.map((heading, index) => (
-          <span
-            key={index}
-            data-level={heading.level}
-            data-current={index === current || undefined}
-          />
-        ))}
-      </div>
-      <div className="artifact-outline-list">
-        {headings.map((heading, index) => (
-          <button
-            key={index}
-            type="button"
-            data-level={heading.level}
-            data-current={index === current || undefined}
-            onClick={() => go(index)}
-          >
-            {heading.text}
-          </button>
-        ))}
-      </div>
-    </nav>
+    <div className="artifact-outline-list">
+      {headings.map((heading, index) => (
+        <button
+          key={index}
+          type="button"
+          data-level={heading.level}
+          data-current={index === current || undefined}
+          onClick={() => onGo(index)}
+        >
+          {heading.text}
+        </button>
+      ))}
+    </div>
   )
 }
 

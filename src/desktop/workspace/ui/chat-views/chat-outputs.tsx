@@ -100,6 +100,7 @@ export function ChatOutputs({
             toolbarEnd: ReactNode,
             body: ReactNode,
             extraMenu?: ReactNode,
+            leading?: ReactNode,
           ) => (
             <FocusView
               open
@@ -128,6 +129,7 @@ export function ChatOutputs({
               sideChat={frame.sideChat}
               toolbar={
                 <div className="artifact-toolbar">
+                  {leading}
                   <div className="chat-outputs-tabs">{tabStrip}</div>
                   <span className="artifact-toolbar-spacer" />
                   {toolbarEnd}
@@ -150,7 +152,7 @@ export function ChatOutputs({
                 mode={mode}
                 onModeChange={setMode}
               >
-                {({ actions, body }) =>
+                {({ actions, body, outlineButton }) =>
                   view(
                     actions,
                     body,
@@ -164,6 +166,7 @@ export function ChatOutputs({
                         {mode === "editing" ? "Hide source" : "View source"}
                       </DropdownMenuItem>
                     ) : null,
+                    outlineButton,
                   )
                 }
               </ArtifactDocument>
