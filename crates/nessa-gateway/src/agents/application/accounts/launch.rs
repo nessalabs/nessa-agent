@@ -220,6 +220,9 @@ mod tests {
                             && shell.role
                                 != nessa_types::agents::launch::ShellVariableRole::Plumbing
                     });
+                    if variable == "AWS_CONFIG_FILE" || variable == "AWS_SHARED_CREDENTIALS_FILE" {
+                        assert!(provider, "{variable:?} is the person's provider file");
+                    }
                     if provider {
                         assert!(
                             !process.contains_key(&variable),

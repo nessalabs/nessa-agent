@@ -87,6 +87,10 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
                 role: ShellVariableRole::Selector,
             },
             ShellVariable {
+                name: named("ANTHROPIC_VERTEX_BASE_URL"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
                 name: named("ANTHROPIC_VERTEX_PROJECT_ID"),
                 role: ShellVariableRole::Selector,
             },
