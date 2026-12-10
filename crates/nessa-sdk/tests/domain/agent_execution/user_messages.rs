@@ -696,6 +696,163 @@ fn an_artifact_ask_validates_identity_version_comment_and_quote() {
 }
 
 #[test]
+fn a_note_about_a_host_mark_holds_a_bounded_kind_and_key_that_are_not_blank() {
+    let note = NoteContext::new(NoteAuthor::Owner, "issues", "a note").unwrap();
+    assert_eq!(note.subject(), None);
+    let kind = "k".repeat(NoteContext::MAX_ABOUT_KIND_BYTES);
+    let key = "y".repeat(NoteContext::MAX_ABOUT_KEY_BYTES);
+    let about = note.clone().about(&kind, &key).unwrap();
+    assert_eq!(about.subject(), Some((kind.as_str(), key.as_str())));
+    assert_eq!(about.text(), "a note");
+    for (kind, key, refusal) in [
+        (
+            " ",
+            "comment-1",
+            ExecutionError::EmptyValue("note about kind"),
+        ),
+        (
+            "issue_comment",
+            "\t",
+            ExecutionError::EmptyValue("note about key"),
+        ),
+        (
+            &*"k".repeat(NoteContext::MAX_ABOUT_KIND_BYTES + 1),
+            "comment-1",
+            ExecutionError::ValueTooLong {
+                field: "note about kind",
+                max_bytes: NoteContext::MAX_ABOUT_KIND_BYTES,
+            },
+        ),
+        (
+            "issue_comment",
+            &*"y".repeat(NoteContext::MAX_ABOUT_KEY_BYTES + 1),
+            ExecutionError::ValueTooLong {
+                field: "note about key",
+                max_bytes: NoteContext::MAX_ABOUT_KEY_BYTES,
+            },
+        ),
+    ] {
+        assert_eq!(note.clone().about(kind, key), Err(refusal));
+    }
+}
+
+#[test]
+fn an_artifact_id_reads_only_its_own_lowercase_hexadecimal_text() {
+    let bytes = [
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32,
+        0x10,
+    ];
+    let text = "0123456789abcdeffedcba9876543210";
+    assert_eq!(text.len(), ArtifactId::TEXT_BYTES);
+    let id = ArtifactId::read(text).unwrap();
+    assert_eq!(id, ArtifactId::from_bytes(bytes));
+    assert_eq!(id.to_string(), text);
+    for refused in [
+        "",
+        "0123456789abcdeffedcba987654321",
+        "0123456789abcdeffedcba98765432100",
+        "0123456789ABCDEFFEDCBA9876543210",
+        "0123456789abcdeffedcba987654321g",
+        "+123456789abcdeffedcba9876543210",
+    ] {
+        assert_eq!(ArtifactId::read(refused), None);
+    }
+}
+
+#[test]
+fn an_artifact_ask_names_a_listed_version_and_a_bounded_quote() {
+    let artifact = "0123456789abcdef0123456789abcdef";
+    let comment = "fedcba9876543210fedcba9876543210";
+    let quote = "q".repeat(ArtifactAsk::MAX_QUOTE_BYTES);
+    let ask = ArtifactAsk::new(
+        artifact,
+        ArtifactId::MAX_VERSIONS,
+        Some(&quote),
+        Some(comment),
+    )
+    .unwrap();
+    assert_eq!(ask.artifact(), ArtifactId::read(artifact).unwrap());
+    assert_eq!(ask.version(), ArtifactId::MAX_VERSIONS);
+    assert_eq!(ask.quote(), Some(quote.as_str()));
+    assert_eq!(ask.comment().as_deref(), Some(comment));
+    let plain = ArtifactAsk::new(artifact, 1, None, None).unwrap();
+    assert_eq!(plain.quote(), None);
+    assert_eq!(plain.comment(), None);
+    for (artifact, version, quote, comment, refusal) in [
+        (
+            "not-an-id",
+            1,
+            None,
+            None,
+            ExecutionError::InvalidArtifactReference,
+        ),
+        (
+            artifact,
+            0,
+            None,
+            None,
+            ExecutionError::InvalidArtifactReference,
+        ),
+        (
+            artifact,
+            ArtifactId::MAX_VERSIONS + 1,
+            None,
+            None,
+            ExecutionError::InvalidArtifactReference,
+        ),
+        (
+            artifact,
+            1,
+            None,
+            Some("FEDCBA9876543210FEDCBA9876543210"),
+            ExecutionError::InvalidArtifactReference,
+        ),
+        (
+            artifact,
+            1,
+            Some(""),
+            None,
+            ExecutionError::EmptyValue("artifact quote"),
+        ),
+        (
+            artifact,
+            1,
+            Some(&*"q".repeat(ArtifactAsk::MAX_QUOTE_BYTES + 1)),
+            None,
+            ExecutionError::ValueTooLong {
+                field: "artifact quote",
+                max_bytes: ArtifactAsk::MAX_QUOTE_BYTES,
+            },
+        ),
+    ] {
+        assert_eq!(
+            ArtifactAsk::new(artifact, version, quote, comment),
+            Err(refusal)
+        );
+    }
+    assert_eq!(
+        ArtifactShown::Listed {
+            name: "notes.md".into(),
+            media_type: "text/markdown".into(),
+            newest: 2,
+        },
+        ArtifactShown::Listed {
+            name: "notes.md".into(),
+            media_type: "text/markdown".into(),
+            newest: 2,
+        }
+    );
+    assert_ne!(
+        ArtifactShown::Removed,
+        ArtifactShown::Listed {
+            name: "notes.md".into(),
+            media_type: "text/markdown".into(),
+            newest: 2,
+        }
+    );
+}
+
+#[test]
 fn a_message_carries_no_notes_until_given_at_most_eight() {
     let message = UserMessage::text_only(PromptText::new("look").unwrap());
     assert!(message.notes().is_empty());
