@@ -18,6 +18,7 @@ sources:
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/settings.rs
   - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/auth_status.rs
+  - crates/nessa-gateway/src/agents/infrastructure/vendors/codex/provider.rs
   - crates/nessa-gateway/src/agents/application/accounts/launch.rs
   - crates/nessa-server/src/composition/mcp_servers.rs
   - crates/nessa-server/src/composition/current_agent.rs
@@ -150,6 +151,21 @@ asks the resolved program `auth status --json` under the same launch
 environment and account folder after Nessa's kept key, the credentials file
 and the keychain; Bedrock and Vertex answer `third_party` and count as signed
 in (HOSTRT-006).
+
+Codex reads the account's own `config.toml` (its `CODEX_HOME`, else
+`~/.codex`; `vendors/codex/provider.rs`). Its `login status` reports only an
+OpenAI login, whatever provider the file selects (measured on 0.175.0). It is
+still asked first and its yes, or a question it did not answer, stands; after
+its no, or when there is no program to ask, a selected custom `model_providers` entry counts when it names no
+`env_key`, or its `env_key` is set in the launch environment and is not a name
+another agent or Nessa owns; `openai` and an entry marked
+`requires_openai_auth` leave the answer to `login status` (HOSTRT-013). On the
+default account the selected entry's `env_key` is taken from the gateway's own
+environment as a credential, unhashed and never logged, for both the launch
+and the readiness probe, mock launches included; a key that names a variable
+the launch already holds, one any agent descriptor names, or a `NESSA_` name is
+not taken. An account other than the
+default and a team chat get none of it.
 
 Startup waits once for the first capture, bounded by its budget, before it
 composes the configured MCP servers and the background-task runner. Their
