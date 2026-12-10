@@ -58,14 +58,14 @@ export default story(
 
     await waitFor(
       () => page.locator(DEVICES_ADD_TILE).count(),
-      (count) => count === 4,
+      (count) => count === 5,
       abort,
       "Add device view to list four device tiles",
     )
     const kinds = await page
       .locator(DEVICES_ADD_TILE)
       .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-devices-add")))
-    assert.deepEqual(kinds, ["gateway", "organization", "phone", "cloud"])
+    assert.deepEqual(kinds, ["gateway", "organization", "phone", "ssh", "cloud"])
 
     await page.locator(DEVICES_GATEWAY_TILE).click()
     await waitFor(
@@ -93,7 +93,7 @@ export default story(
     await page.getByRole("button", { name: "Back", exact: true }).click()
     await waitFor(
       () => page.locator(DEVICES_ADD_TILE).count(),
-      (count) => count === 4,
+      (count) => count === 5,
       abort,
       "Back button to return to Add device tiles",
     )

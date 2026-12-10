@@ -28,6 +28,7 @@ const shown: SshHostsView = {
     {
       alias: "build-box",
       added: true,
+      state: "connected",
       gatewayId: "gw-build",
       detail: "10.0.0.7 · Connected · Nessa 0.2.1, 0.2.2 is out",
       buttons: ["update", "open", "remove"],
@@ -36,12 +37,13 @@ const shown: SshHostsView = {
     {
       alias: "gpu",
       added: true,
+      state: "needsAuth",
       gatewayId: "gw-gpu",
       detail: "gpu.internal · Needs you to sign in: run",
       command: "ssh gpu",
       buttons: ["retry", "remove"],
     },
-    { alias: "pi", added: false, detail: "pi.local", buttons: ["add"] },
+    { alias: "pi", added: false, state: "notAdded", detail: "pi.local", buttons: ["add"] },
   ],
 }
 

@@ -9,7 +9,7 @@ summary: One nessa host add or update run over ssh probes, waits for a call
   reply, and registers the gateway under its id. A dropped connection ends the
   run; running it again starts over and converges.
 parent: host-remote
-sourceRevision: "2d8b1c962c7a20b906d1f298e0478d1391344859"
+sourceRevision: "6f35ca851572b8ce247e2b49195c1ca9b5948634"
 sources:
   - crates/nessa-host-core/src/client/operation.rs
   - crates/nessa-gateway/src/host_client/application/run.rs
@@ -88,7 +88,7 @@ model:
     OtherAlias: This laptop adds the same host under another ssh name, while this
       run does not hold the claim.
 modelCheck:
-  sourceRevision: "2d8b1c962c7a20b906d1f298e0478d1391344859"
+  sourceRevision: "6f35ca851572b8ce247e2b49195c1ca9b5948634"
   checker: tlc-1.7.4
   date: 2026-12-06T09:06:59.809Z
   config: tla/services/host/remote/RemoteOperation.cfg
@@ -296,6 +296,14 @@ its flock to register got the old gateway's credential registered under the
 new id. Both the model and the exhaustive reducer check now cover that sequence
 ([design/features/host/update-run.md](../../../../../design/features/host/update-run.md)).
 
+- Before the run starts, `HostLink::platform` reads the host's `uname` and
+  glibc with the same script, and `Platform::bundle_target` picks the bundle
+  (`linux-x86_64` or `linux-aarch64`), a pure function the reducer never
+  sees; an unknown machine refuses `unsupported_platform` with nothing
+  uploaded. The fetch step checks the fresh probe against that bundle again.
+  `Bundles` prefers the set the app carries (`../host-bundles/` beside the
+  canonical executable) over the release download; both are checked against
+  the updater key and the app's version.
 - The probe is one `sh -s` script: it prints the host's `uname` and glibc, then
   runs the installed `nessa service status` (or any staged version's, when
   `current` is missing). `status` reports `locked`, read from `/proc/locks`
@@ -391,7 +399,7 @@ still at that version now: another client can roll it back a moment later.
 | Host reinstalled after the mint | `authRefused` | remove the host and add it again |
 | ssh would ask for a password, passphrase or host key | `needs_interactive_auth` | run `ssh <host>` once in a terminal; nothing retries |
 | sshd refuses socket forwarding | `forwarding_disabled` | allow `AllowStreamLocalForwarding` on the host |
-| The host is not Linux x86_64, or its glibc is older than the bundle's | `unsupported_platform` | nothing is uploaded |
+| The host is not Linux x86_64 or aarch64, or its glibc is older than the bundle's | `unsupported_platform` | nothing is uploaded |
 | The host runs a newer version than the one asked for, without `--version` | `downgrade` | name the version to go back |
 | The host is already added under another ssh name | `already_added` | use that name; nothing on the host changed |
 | `remove --uninstall` or `open` reaches a host with another gateway id | `wrongGateway` | nothing on the host changed and the registration is kept |

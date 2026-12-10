@@ -11,6 +11,7 @@ sources:
   - src/desktop/devices/ui/devices-view.test.tsx
   - src/desktop/devices/adapters/devices-gateway.ts
   - src/desktop/devices/model/devices.ts
+  - src/desktop/devices/ui/ssh-hosts.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/devices-dashboard.tla
@@ -32,6 +33,8 @@ modelCheck:
 Devices lists the hub, worker computers, cloud connection and linked clients. Each poll reads device, cloud and linked evidence together. A failed device list retains the preceding hub and worker cards with an unreachable indication; failed cloud or linked reads instead yield absent evidence. Closing the page cancels its timer and discards late read completion. Polls may overlap; there is no revision fence between reads of the same mount, so a slow older poll can replace a newer answer.
 
 Workers show online, draining or offline evidence and resource usage. Offline cards omit usage and count no live agents. Add computer supplies connection instructions; cloud settings reuse Boat connection fields and linked-client setup reuses [linked devices](linked-devices.md). These displays do not allocate a worker or establish authorization. The gateway remains authoritative.
+
+Added SSH hosts show as tiles beside the other devices. They are not read by the page's poll: the page subscribes to the window's one SSH hosts controller (`workspace/application/ssh-hosts.ts`, the same owner Settings › Gateways reads), and every action on a host's page (Open, Retry, Update, Remove, Add) is a press on that controller, so the page keeps no host state of its own. A host that needs sign-in offers a button that opens a shell on this machine's gateway and types its `ssh <name>`; a failed try shows a short word with a copy control for the whole reason. Add device › SSH host lists the `~/.ssh/config` hosts not yet added and opens the host's page once the controller reports it added. Remove returns to the list once the controller reports the host no longer added. Checked by `src/desktop/devices/ui/ssh-hosts.test.tsx` and the `REMOTEHOST-003` eval story.
 
 ```mermaid
 stateDiagram-v2

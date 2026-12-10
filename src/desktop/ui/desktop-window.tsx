@@ -7,8 +7,8 @@ import { useDriftInEffect } from "../adapters/window-preferences"
 import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
-import { Suspense, useEffect, type ReactNode } from "react"
-import { loadDevicesView } from "../devices"
+import { Suspense, useCallback, useEffect, type ReactNode } from "react"
+import { DevicesTerminalContext, loadDevicesView } from "../devices"
 import { loadIssuesLayout, useNeedsYouLink } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
@@ -17,10 +17,14 @@ import {
   DecisionsHost,
   PlaceContentProvider,
   SessionsInSidebar,
+  runInNewShell,
   ThreeColumns,
   useDecisionsOpening,
 } from "../workspace"
-import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
+import {
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+} from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
@@ -42,15 +46,28 @@ function usePreloadedSurfaces() {
   }, [])
 }
 
+function DevicesPlace() {
+  const dispatch = useWorkspaceDispatch()
+  const run = useCallback(
+    async (command: string) => {
+      await dispatch(runInNewShell(command))
+    },
+    [dispatch],
+  )
+  return (
+    <DevicesTerminalContext.Provider value={run}>
+      <SurfaceBoundary place="inline">
+        <Suspense fallback={null}>
+          <devicesView.Surface />
+        </Suspense>
+      </SurfaceBoundary>
+    </DevicesTerminalContext.Provider>
+  )
+}
+
 /** What each of the sidebar's places shows (`workspace/ui/chrome/sidebar-view.tsx`). */
 const placeViews = {
-  devices: (
-    <SurfaceBoundary place="inline">
-      <Suspense fallback={null}>
-        <devicesView.Surface />
-      </Suspense>
-    </SurfaceBoundary>
-  ),
+  devices: <DevicesPlace />,
   shared: <SharedWithYouPage />,
 }
 

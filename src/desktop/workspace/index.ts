@@ -182,6 +182,7 @@ export type {
   SshForwardView,
   SshHostButton,
   SshHostRow,
+  SshHostState,
   SshRegistration,
 } from "./model/ssh-hosts"
 export {

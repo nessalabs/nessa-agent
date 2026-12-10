@@ -1,0 +1,249 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
+import { ClipboardProvider } from "../../../conversation"
+import { SshHostsProvider } from "../../settings/ui/settings-wiring"
+import type {
+  SshHostButton,
+  SshHostRow,
+  SshHostsController,
+  SshHostsView,
+} from "../../workspace"
+import type { DevicesGateway } from "../adapters/devices-gateway"
+import {
+  DevicesProvider,
+  DevicesTerminalContext,
+  type RunInTerminal,
+} from "./devices-context"
+import DevicesView from "./devices-view"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+beforeEach(() => {
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+})
+
+afterEach(() => {
+  document.body.replaceChildren()
+})
+
+const gateway: DevicesGateway = {
+  pollMs: 60_000,
+  list: async () => ({ ok: true, value: {} }),
+  cloud: async () => ({ ok: true, value: "disconnected" }),
+  linked: async () => ({ ok: true, value: [] }),
+}
+
+const box: SshHostRow = {
+  alias: "box",
+  added: true,
+  state: "connected",
+  resolves: "10.0.0.7",
+  version: "0.2.1",
+  gatewayId: "gw-box",
+  detail: "",
+  buttons: ["update", "open", "remove"],
+  updateTo: "0.2.2",
+}
+const gpu: SshHostRow = {
+  alias: "gpu",
+  added: true,
+  state: "needsAuth",
+  version: "0.2.2",
+  gatewayId: "gw-gpu",
+  detail: "",
+  command: "ssh gpu",
+  buttons: ["retry", "remove"],
+}
+const pi: SshHostRow = {
+  alias: "pi",
+  added: false,
+  state: "notAdded",
+  resolves: "pi.local",
+  detail: "",
+  buttons: ["add"],
+}
+
+function controller(rows: readonly SshHostRow[]) {
+  let view: SshHostsView = { listed: true, rows }
+  const listeners = new Set<(next: SshHostsView) => void>()
+  const pressed: [SshHostButton, string][] = []
+  const hosts: SshHostsController = {
+    sync: vi.fn(async () => {}),
+    list: vi.fn(async () => {}),
+    view: () => view,
+    subscribe(listener) {
+      listeners.add(listener)
+      listener(view)
+      return () => listeners.delete(listener)
+    },
+    press: async (button, alias) => {
+      pressed.push([button, alias])
+    },
+    dispose() {},
+  }
+  const show = (next: readonly SshHostRow[]) => {
+    view = { listed: true, rows: next }
+    listeners.forEach((listener) => listener(view))
+  }
+  return { hosts, pressed, show }
+}
+
+async function mount(
+  hosts?: SshHostsController,
+  outside: { run?: RunInTerminal; copy?: (text: string) => Promise<void> } = {},
+): Promise<{ host: HTMLElement; root: Root }> {
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000_000} elapsed={() => 1_000_000}>
+        <ClipboardProvider write={outside.copy ?? (async () => {})}>
+          <DevicesTerminalContext.Provider value={outside.run}>
+            <SshHostsProvider hosts={hosts}>
+              <DevicesProvider gateway={gateway}>
+                <DevicesView />
+              </DevicesProvider>
+            </SshHostsProvider>
+          </DevicesTerminalContext.Provider>
+        </ClipboardProvider>
+      </ClockProvider>,
+    ),
+  )
+  await act(async () => {})
+  return { host, root }
+}
+
+const click = async (host: HTMLElement, selector: string) => {
+  const target = host.querySelector<HTMLElement>(selector)
+  expect(target, selector).not.toBeNull()
+  await act(async () => target?.click())
+}
+
+it("shows each added SSH host as a device, and not the ones only in ~/.ssh/config", async () => {
+  const { hosts } = controller([box, gpu, pi])
+  const { host, root } = await mount(hosts)
+  const tiles = [...host.querySelectorAll("[data-devices-ssh-host]")]
+  expect(tiles.map((tile) => tile.getAttribute("data-devices-ssh-host"))).toEqual([
+    "box",
+    "gpu",
+  ])
+  expect(tiles[0]?.textContent).toContain("Connected")
+  expect(tiles[0]?.textContent).toContain("SSH host · Nessa 0.2.1")
+  expect(tiles[1]?.textContent).toContain("Needs sign-in")
+  expect(hosts.sync).toHaveBeenCalled()
+  expect(hosts.list).toHaveBeenCalled()
+  await act(async () => root.unmount())
+})
+
+it("opens a host's page, where its actions go to the one SSH hosts controller", async () => {
+  const { hosts, pressed, show } = controller([box, gpu])
+  const { host, root } = await mount(hosts)
+  await click(host, '[data-devices-ssh-host="box"]')
+  expect(host.querySelector('[data-ssh-host-page="box"]')).not.toBeNull()
+  expect(host.textContent).toContain("10.0.0.7")
+  await click(host, '[data-ssh-host-action="open"]')
+  await click(host, '[data-ssh-host-action="update"]')
+  await click(host, '[data-ssh-host-action="remove"]')
+  expect(pressed).toEqual([
+    ["open", "box"],
+    ["update", "box"],
+    ["remove", "box"],
+  ])
+  await act(async () =>
+    show([{ ...box, state: "busy", busy: "remove", buttons: [] }, gpu]),
+  )
+  expect(host.querySelector('[data-ssh-host-page="box"]')).not.toBeNull()
+  expect(host.textContent).toContain("Removing…")
+  await act(async () => show([{ ...pi, alias: "box" }, gpu]))
+  expect(host.querySelector('[data-devices-page="list"]')).not.toBeNull()
+  expect(host.querySelector('[data-devices-ssh-host="box"]')).toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("a host that needs sign-in says the command and offers Retry first", async () => {
+  const { hosts, pressed } = controller([gpu])
+  const { host, root } = await mount(hosts)
+  await click(host, '[data-devices-ssh-host="gpu"]')
+  expect(host.querySelector("code")?.textContent).toBe("ssh gpu")
+  await click(host, ".devices-detail-action")
+  expect(pressed).toEqual([["retry", "gpu"]])
+  await act(async () => root.unmount())
+})
+
+it("a host that needs sign-in runs its ssh command in a terminal from one button", async () => {
+  const { hosts } = controller([gpu])
+  const ran: string[] = []
+  const { host, root } = await mount(hosts, {
+    run: async (command) => {
+      ran.push(command)
+    },
+  })
+  await click(host, '[data-devices-ssh-host="gpu"]')
+  await click(host, '[data-ssh-host-action="signIn"]')
+  expect(ran).toEqual(["ssh gpu"])
+  await act(async () => root.unmount())
+})
+
+it("a failed try says it in a word and copies the whole detail", async () => {
+  const failed = "Could not add: the host has glibc 2.26; the bundle needs 2.28 or newer"
+  const { hosts } = controller([{ ...pi, failed, failedWord: "Not supported" }])
+  const copied: string[] = []
+  const { host, root } = await mount(hosts, {
+    copy: async (text) => {
+      copied.push(text)
+    },
+  })
+  await click(host, '[data-devices-action="add"]')
+  await click(host, '[data-devices-add="ssh"]')
+  const said = host.querySelector('[data-ssh-host-failed="pi"]')
+  expect(said?.textContent).toBe("Not supported")
+  await click(host, '[data-ssh-host-failed="pi"] [data-ssh-host-copy]')
+  expect(copied).toEqual([failed])
+  await act(async () => root.unmount())
+})
+
+it("Add device › SSH host lists hosts not added yet and opens the one just added", async () => {
+  const { hosts, pressed, show } = controller([box, pi])
+  const { host, root } = await mount(hosts)
+  await click(host, '[data-devices-action="add"]')
+  await click(host, '[data-devices-add="ssh"]')
+  expect(
+    [...host.querySelectorAll("[data-ssh-host]")].map((row) =>
+      row.getAttribute("data-ssh-host"),
+    ),
+  ).toEqual(["pi"])
+  await click(host, '[data-ssh-host="pi"] [data-ssh-host-action="add"]')
+  expect(pressed).toEqual([["add", "pi"]])
+  await act(async () => show([box, { ...pi, state: "busy", busy: "add", buttons: [] }]))
+  expect(host.querySelector('[data-ssh-host="pi"]')?.textContent).toContain("Installing…")
+  await act(async () =>
+    show([
+      box,
+      {
+        ...pi,
+        added: true,
+        state: "connecting",
+        gatewayId: "gw-pi",
+        buttons: ["remove"],
+      },
+    ]),
+  )
+  expect(host.querySelector('[data-ssh-host-page="pi"]')).not.toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("offers no SSH host where this window cannot run ssh", async () => {
+  const { host, root } = await mount(undefined)
+  await click(host, '[data-devices-action="add"]')
+  expect(host.querySelector('[data-devices-add="ssh"]')).toBeNull()
+  await act(async () => root.unmount())
+})

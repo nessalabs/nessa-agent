@@ -11,5 +11,5 @@ export {
   type DevicesClient,
   type DevicesGateway,
 } from "./adapters/devices-gateway"
-export { DevicesProvider } from "./ui/devices-context"
+export { DevicesProvider, DevicesTerminalContext } from "./ui/devices-context"
 export const loadDevicesView = () => import("./ui/devices-view")

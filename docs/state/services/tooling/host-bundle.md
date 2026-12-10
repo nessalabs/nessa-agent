@@ -3,7 +3,7 @@ id: tooling-host-bundle
 title: Headless host bundle
 kind: operation
 status: implemented
-sourceRevision: "4c5da812c267b5ac0d633a9c322022126412b72b"
+sourceRevision: "6f35ca851572b8ce247e2b49195c1ca9b5948634"
 summary: "A release builds the Linux runtime in a glibc 2.28 container, packs it
   as one archive, describes it from its own bytes in a signed manifest, and
   checks that manifest the way `nessa host add` will before uploading it."
@@ -41,15 +41,29 @@ release publishes what that command uploads:
 
 | File | What it is |
 |---|---|
-| `nessa-host-<version>-linux-x86_64.tar.zst` | The prepared Linux runtime: `nessa`, `nessa-mcp`, Node, the agent adapters, `models.json`, `web/` (the browser app) and the runtime's `manifest.json` with its fingerprint. |
-| `host-manifest.json` | `{"schema": 1, "version", "bundles": {"linux-x86_64": {"file", "sha256", "size", "glibc", "libraries"}}}` |
+| `nessa-host-<version>-linux-<x86_64\|aarch64>.tar.zst` | One per machine, both built in the glibc 2.28 container (aarch64 on an arm runner). The prepared Linux runtime: `nessa`, `nessa-mcp`, Node, the agent adapters, `models.json`, `web/` (the browser app) and the runtime's `manifest.json` with its fingerprint, and `version.txt` holding the release version. |
+| `host-manifest.json` | `{"schema": 1, "version", "bundles": {"linux-x86_64": {...}, "linux-aarch64": {...}}}`, each `{"file", "sha256", "size", "glibc", "libraries"}` |
 | `host-manifest.json.sig` | Tauri's minisign signature of the manifest, made with the updater key. |
 
 The archive's root is the runtime directory itself (`./nessa`, `./node`,
 `./web/...`): no top-level folder. Members are sorted, owned by `0:0`, carry
 the commit's time and no access times, so one tree packs to the same bytes.
 `nessa service stage` unpacks it after checking only its sha256 (R9); the
-signature is the client's check.
+signature is the client's check. `version.txt` is written outside the
+prepared tree and set aside before the fingerprint is checked, so a client
+given a bare archive (`nessa host add --bundle`) learns its version from it
+and its machine from the `nessa` ELF header.
+
+## Carried by the app
+
+The release builds the desktop app after the host bundle job and puts the
+signed set (manifest, signature, both archives) in the app's resources under
+`host-bundles/`; `NESSA_REQUIRE_HOST_BUNDLES=1` makes a release build refuse to
+start without it. `nessa host add` looks beside its own canonical executable
+(`../host-bundles/`) first and checks that set exactly as it checks a
+release's, against the same key and its own version, so a host can be set up
+with no published GitHub release. With no carried set it downloads the
+release's.
 
 ## One release
 
@@ -133,5 +147,5 @@ Direct model: one release's archive, manifest, signature, check and
 publication, with rebuilds at any point.
 
 Excluded: the container build itself (checked by running it in CI), the
-upload, aarch64 (not built yet), and the host-side unpack, which the host
+upload, and the host-side unpack, which the host
 install model owns (`nessa service stage`, [#1663](https://github.com/nessalabs/nessa-agent/pull/1663)).
