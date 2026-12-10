@@ -51,6 +51,7 @@ import { openView } from "../../adapters/store/commands"
 import { Conversation } from "../panes/conversation"
 import { saveArtifactEdit, useArtifactBody } from "./artifact-body"
 import { ArtifactGlyph } from "./artifact-glyph"
+import { useArtifactLinks } from "./artifact-links"
 import {
   artifactKind,
   artifacts,
@@ -345,6 +346,7 @@ function MarkdownArtifact({
   const [initial] = useState(text)
   const scroller = useRef<HTMLDivElement>(null)
   const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
+  useArtifactLinks(scroller, mode === "editing")
   useCommentHighlights(
     scroller,
     comments,

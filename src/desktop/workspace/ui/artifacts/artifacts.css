@@ -934,3 +934,7 @@
     width: min(300px, calc(100% - 16px)) !important;
   }
 }
+
+.artifact-markdown[data-link-command] .nessa-document-content a[href] {
+  cursor: pointer;
+}

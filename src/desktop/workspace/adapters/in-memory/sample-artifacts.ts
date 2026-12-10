@@ -18,7 +18,7 @@ The vault key is derived from the passphrase, so the passphrase is the only thin
 
 1. The machine holds the key. A random 256-bit key is sealed by the platform: the login keychain on macOS, DPAPI on Windows, the kernel keyring or a TPM on Linux.
 2. A broker owns the secrets. Agents ask it to *use* a secret (sign a request, open a connection); they never read one.
-3. The broker speaks MCP, so a team can point Nessa at their own.
+3. The broker speaks [MCP](https://modelcontextprotocol.io), so a team can point Nessa at their own.
 
 | Phase | What ships | Check |
 | --- | --- | --- |
