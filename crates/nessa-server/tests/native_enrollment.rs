@@ -5,6 +5,8 @@ mod activation;
 mod enrollment;
 #[path = "device_pairing/infrastructure/framing.rs"]
 mod framing;
+#[path = "device_pairing/infrastructure/introduction.rs"]
+mod introduction;
 #[path = "device_pairing/infrastructure/lifecycle.rs"]
 mod lifecycle;
 #[path = "device_pairing/infrastructure/listener.rs"]

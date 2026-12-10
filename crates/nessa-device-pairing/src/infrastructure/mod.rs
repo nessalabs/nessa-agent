@@ -17,6 +17,8 @@
 //! announcer_macos --> application's LinkingAnnouncer (the system Bonjour responder, on macOS)
 //! owner_commands --> runtime (owner side only; the product socket's handle)
 //! runtime --> FenceCapture (after pairing.cancel commits; a failure leaves it)
+//! connection --> runtime.introduce --> application's IntroducePhone (first envelope `introduce`; not through the tunnel)
+//! runtime --> introductions_changed (watch generation the product's `pairing.waiting` reads)
 //! receivers --> conversation receiver authority (application's PairingReceivers)
 //! runtime  --> owner_admission (every owner command's lease; drained at shutdown)
 //! ```
@@ -68,7 +70,7 @@ pub use owner_commands::{InvitationEntropy, InvitationEntropySource, PairingOwne
 pub use protected::{ProtectedConnection, ProtectedSessions};
 pub use registration::{RegisteredInvitation, RegistrationError, RegistrationWorker};
 pub use runtime::{
-    hex, BeginPairing, CreatedInvitation, GatewayPairing, PairingRuntimeDependencies,
-    PairingRuntimeError, PhoneAuthorization, ServerHandshake,
+    hex, BeginPairing, CreatedInvitation, GatewayPairing, IntroductionWiring,
+    PairingRuntimeDependencies, PairingRuntimeError, PhoneAuthorization, ServerHandshake,
 };
 pub use tls_stream::{TlsCloser, TlsStream};

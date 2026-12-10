@@ -275,6 +275,7 @@ pub(super) async fn prepare(
         GatewayPairing::open(PairingRuntimeDependencies {
             enrollments: registry.clone(),
             originals: registry.clone(),
+            introductions: registry.clone(),
             access: registry.clone(),
             policy: inputs.policy,
             receivers: Arc::new(ConversationReceivers::new(inputs.receivers)),

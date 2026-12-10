@@ -929,6 +929,18 @@ fn exchange<R: RngCore + CryptoRng>(
         NativePairingRequest::Status(public) => {
             return send_status(gateway, handle, channel, public).map(|()| Exchanged::Finished);
         }
+        NativePairingRequest::Introduce(introduction) => {
+            let reply = match handle.block_on(gateway.introduce(
+                channel.transport(),
+                &introduction,
+                entropy,
+            )) {
+                Ok((public, status)) => wire::encode_status(public, &status),
+                Err(cause) => wire::encode_introduction_refused(cause),
+            };
+            check_deadline(deadline)?;
+            return write_reply(channel, reply).map(|()| Exchanged::Finished);
+        }
         NativePairingRequest::Hello(attempt) => {
             handle.block_on(gateway.hello(attempt)).map_err(|error| {
                 NativeConnectionError::from(NativeConnectionFailure::Runtime(error))

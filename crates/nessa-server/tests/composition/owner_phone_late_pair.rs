@@ -151,6 +151,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         GatewayPairing::open(PairingRuntimeDependencies {
             enrollments: registry.clone(),
             originals: registry.clone(),
+            introductions: registry.clone(),
             access: registry.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: held.clone(),

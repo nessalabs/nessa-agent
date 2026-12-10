@@ -10,6 +10,7 @@
 //! linking (on / off)    --> NativeLinking: config.json, then the gateway starts again; LinkingAudit
 //! tunnel (on / off)     --> NativeLinking: the same, for `native.tunnel` and its token file
 //! announcement          --> LinkingAnnouncer: the gateway found on the local network while it listens there
+//! introduction (phone)  --> IntroductionVerifier, Auth AccountIntroductions, IntroductionAudit
 //! nessa_protocol::pairing::DevicePairingStatus <-- read_status (projection it returns)
 //! ```
 //! Arrows point from a use case to the owner it asks. Auth decides every
@@ -17,6 +18,7 @@
 mod activation;
 mod announcement;
 mod cleanup;
+mod introduction;
 mod linking;
 mod owner;
 mod owner_phone;
@@ -26,6 +28,10 @@ mod recurrence;
 pub use activation::{ActivationError, Approval, FreshStage};
 pub use announcement::{Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer};
 pub use cleanup::{CleanupError, SettleCleanup};
+pub use introduction::{
+    IntroducePhone, IntroductionAnswer, IntroductionAudit, IntroductionAuditOutcome,
+    IntroductionAuditRecord, IntroductionAuditUnavailable, IntroductionVerifier,
+};
 pub use linking::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
     LinkingCaller, LinkingChange, LinkingError, LinkingRestart, LinkingSubject, ListenMoved,
