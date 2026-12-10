@@ -1,16 +1,24 @@
-//! Nessa Cloud account sign-in and encrypted incoming webhooks, composed once per run.
+//! Nessa Cloud account sign-in, encrypted incoming webhooks, this gateway's
+//! device directory listing and phone introductions, composed once per run.
 use std::{path::Path, sync::Arc};
 
 use nessa_auth::{
     application::ports::{AccessReader, PolicyEvaluator},
     domain::{AudienceId, Resource},
 };
+use nessa_device_pairing::{
+    application::MachineName, infrastructure::HostMachineName, infrastructure::IntroductionWiring,
+};
 use nessa_gateway::nessa_cloud::{
-    application::NessaCloudConnections,
+    application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
+    directory::{
+        application::{DirectoryInputs, NessaCloudDirectory},
+        infrastructure::{SignedDevicesHttpClient, VaultDirectoryStore},
+    },
     infrastructure::{
-        CloudGatewayIdentity, ConfiguredCloudEndpoint, DurableNessaCloudAudit,
-        Ed25519CloudTokenVerifier, LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess,
-        VaultCloudConnectionStore,
+        CloudGatewayIdentity, CloudIntroductionAudit, CloudIntroductionVerifier,
+        ConfiguredCloudEndpoint, DurableNessaCloudAudit, Ed25519CloudTokenVerifier,
+        LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess, VaultCloudConnectionStore,
     },
     webhooks::{
         application::NessaCloudWebhooks,
@@ -25,6 +33,7 @@ use super::local_auth::{conversation_root, SystemClock};
 
 pub(super) struct NessaCloudComposition {
     pub(super) connections: Arc<NessaCloudConnections>,
+    pub(super) directory: Option<Arc<NessaCloudDirectory>>,
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
 }
@@ -36,6 +45,7 @@ pub(super) fn compose(
     gateway_resource: Resource,
     access: Arc<dyn AccessReader>,
     policy: Arc<dyn PolicyEvaluator>,
+    native: Option<&super::native_pairing::PreparedNative>,
 ) -> Option<NessaCloudComposition> {
     let config = match std::env::var_os("NESSA_CLOUD_APP") {
         None => NessaCloudConfig::released(),
@@ -99,6 +109,47 @@ pub(super) fn compose(
         clock.clone(),
     ));
 
+    let directory = match SignedDevicesHttpClient::new(identity.clone(), clock.clone()) {
+        Ok(client) => {
+            let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
+                connections: connections.clone(),
+                store: Arc::new(VaultDirectoryStore(vault.clone())),
+                client: Arc::new(client),
+                signer: native.map(super::native_pairing::PreparedNative::record_signer),
+                linking: native.is_some(),
+                relay: native
+                    .and_then(super::native_pairing::PreparedNative::relay)
+                    .map(String::from),
+                machine: Arc::new(HostMachineName) as Arc<dyn MachineName>,
+                platform: NessaCloudDirectory::platform(),
+                devices_url: config.devices_origin(),
+                audit: audit.clone(),
+                clock: clock.clone(),
+            }));
+            let departure: Arc<dyn CloudDeparture> = directory.clone();
+            connections.set_departure(Arc::downgrade(&departure));
+            let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
+            connections.add_watcher(Arc::downgrade(&watcher));
+            tokio::spawn(NessaCloudDirectory::run(Arc::downgrade(&directory)));
+            Some(directory)
+        }
+        Err(_) => {
+            tracing::error!(
+                "the Nessa Cloud directory is off this run: its HTTP client could not be built"
+            );
+            None
+        }
+    };
+    if let Some(native) = native {
+        native.bind_introductions(IntroductionWiring {
+            verifier: Arc::new(CloudIntroductionVerifier::new(
+                config.issuer_public_key,
+                connections.clone(),
+            )),
+            audit: Arc::new(CloudIntroductionAudit::new(audit.clone())),
+        });
+    }
+
     let admitter = Arc::new(EventBindingTurnAdmitter::new(
         audience,
         gateway_resource,
@@ -121,6 +172,7 @@ pub(super) fn compose(
 
     Some(NessaCloudComposition {
         connections,
+        directory,
         webhooks,
         admitter,
     })

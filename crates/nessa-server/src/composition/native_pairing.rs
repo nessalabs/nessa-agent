@@ -152,6 +152,21 @@ impl PreparedNative {
         self.relay.clone()
     }
 
+    /// The native key that cross-signs this gateway's Nessa Cloud directory record.
+    pub(super) fn record_signer(
+        &self,
+    ) -> Arc<dyn nessa_gateway::nessa_cloud::directory::application::NativeRecordSigner> {
+        Arc::new(GatewaySigner(self.gateway.clone()))
+    }
+
+    /// Admit account introductions through Nessa Cloud's verifier and audit.
+    pub(super) fn bind_introductions(
+        &self,
+        wiring: nessa_device_pairing::infrastructure::IntroductionWiring,
+    ) {
+        self.gateway.bind_introductions(wiring);
+    }
+
     /// The tunnel secrets this gateway issues at pairing.
     pub(super) fn tunnel_secrets(
         &self,
@@ -343,6 +358,16 @@ impl crate::product::GatewayProver for GatewayProof {
 }
 
 struct GatewaySigner(Arc<GatewayPairing>);
+
+impl nessa_gateway::nessa_cloud::directory::application::NativeRecordSigner for GatewaySigner {
+    fn native_key(&self) -> [u8; 32] {
+        self.0.identity().public_key()
+    }
+
+    fn sign_record(&self, digest: &[u8; 32]) -> Option<[u8; 64]> {
+        self.0.identity().sign_device_record(digest).ok()
+    }
+}
 
 impl StatementSigner for GatewaySigner {
     fn public_key(&self) -> DeviceKey {

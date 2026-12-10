@@ -75,11 +75,11 @@ impl NessaCloudDirectory {
         *lock(&self.state)
     }
 
-    pub async fn run(self: Arc<Self>) {
-        loop {
-            self.reconcile().await;
+    pub async fn run(directory: std::sync::Weak<Self>) {
+        while let Some(directory) = directory.upgrade() {
+            directory.reconcile().await;
             tokio::select! {
-                () = self.changed.notified() => {}
+                () = directory.changed.notified() => {}
                 () = nessa_timer::clock::sleep(POLL) => {}
             }
         }
