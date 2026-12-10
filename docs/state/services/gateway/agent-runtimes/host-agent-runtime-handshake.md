@@ -4,11 +4,12 @@ title: Check the version the started agent reports
 kind: statechart
 status: proposed
 summary: "A direct agent (its descriptor names no bundled adapter: OpenCode,
-  Kiro, Antigravity) names its own program's version in `initialize`. The admission that let it start decides whether that
-  version may run a turn: exactly the version HostRuntimes verified for the
-  file, or, for a program nothing probed (its mock or a configured command), a
-  version inside the band of the snapshot its admission holds until the spawn
-  returns. A version above an unenforced max-tested runs and is audited first."
+  Kiro, Antigravity) names its own program's version in `initialize`. The
+  admission that let it start decides whether that version may run a turn:
+  exactly the version HostRuntimes verified for the file, or, for a program
+  nothing probed (its mock or a configured command), a version inside the band
+  of the snapshot its admission holds until the spawn returns. A version above
+  an unenforced max-tested runs and is audited first."
 parent: gateway-host-agent-runtimes
 sources:
   - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
@@ -20,7 +21,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-server/src/composition/agent.rs
-sourceRevision: "3479cbf2431eca8ef9d85f4b39a1fe5369086667"
+sourceRevision: "824c4d5dca19c2edd2fdd2705991bfe052103555"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeHandshake.tla
@@ -40,9 +41,9 @@ model:
       audited."
     Exit: The process ends.
 modelCheck:
-  sourceRevision: "3479cbf2431eca8ef9d85f4b39a1fe5369086667"
+  sourceRevision: "824c4d5dca19c2edd2fdd2705991bfe052103555"
   checker: tlc-1.7.4
-  date: 2026-12-10T13:49:48.199Z
+  date: 2026-12-10T15:03:45.620Z
   config: tla/services/gateway/HostRuntimeHandshake.cfg
   modelDigest: f93d2312848da232d4a910cef872733efaac6211c1dc07ed37d6c12a0e805cab
   states: 657
