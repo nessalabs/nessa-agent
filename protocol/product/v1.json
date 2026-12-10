@@ -20156,7 +20156,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The protocol/defaults/model-prices.json version the cost was computed with."
+          "description": "The catalog/model-prices.json version the cost was computed with."
         },
         "outcome": { "$ref": "#/$defs/ModelUsageOutcome" },
         "admittedAtMs": {

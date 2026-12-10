@@ -41,7 +41,6 @@ fn both_agents() -> AgentsConfig {
         })
         .collect();
     serde_json::from_value(serde_json::json!({
-        "catalog": "/catalog.json",
         "workspace": "/workspace",
         "selected": "claude",
         "runtimes": runtimes,
@@ -87,11 +86,100 @@ fn a_gateway_configured_with_no_agents_answers_for_none() {
     assert!(launch_files(None, &HashSet::new()).is_empty());
 }
 
+fn listed(
+    config: &AgentsConfig,
+    configured: &HashSet<AgentId>,
+    selected: AgentId,
+    offers_images: bool,
+    snapshot: &nessa_catalog::application::CatalogSnapshot,
+) -> AgentsListResult {
+    let listing = ComposedAgentsListing::new(
+        Default::default(),
+        config,
+        configured,
+        selected,
+        &[],
+        offers_images,
+        Default::default(),
+    )
+    .unwrap();
+    crate::product::agents_listing::AgentsListing::list(&listing, snapshot).unwrap()
+}
+
+#[test]
+fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only() {
+    use nessa_catalog::application::{CatalogInputs, CatalogReader};
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let document = serde_json::json!({
+        "models": [{
+            "provider": "anthropic",
+            "modelId": "claude-test-1",
+            "displayName": "Claude Test",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true,
+            "reasoning": null,
+            "fastMode": false,
+            "maxContextWindowTokens": 200000,
+            "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-06",
+            "documentationUrl": "https://example.com/claude-test"
+        }],
+        "prices": [{
+            "provider": "anthropic",
+            "model": "claude-test-1",
+            "input": 1000000,
+            "cacheRead": 100000,
+            "cacheWrite": { "5m": 1250000 },
+            "output": 5000000,
+            "serverToolUse": 0,
+            "maxOutputTokens": 32000,
+            "maxServerToolUses": 0,
+            "maxInputTokens": 200000
+        }]
+    });
+    let members = inputs
+        .members(Some(&serde_json::to_vec(&document).unwrap()))
+        .unwrap();
+    let catalog = nessa_catalog::application::Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        members,
+        nessa_catalog::domain::OverrideState::None,
+    );
+    let config: AgentsConfig = serde_json::from_value(serde_json::json!({
+        "workspace": "/workspace",
+        "selected": "claude",
+        "runtimes": {
+            "claude": {"command": "/claude", "model": "claude-sonnet-5", "toolsEnabled": true}
+        }
+    }))
+    .unwrap();
+    let offered = listed(
+        &config,
+        &HashSet::from([AgentId::CLAUDE]),
+        AgentId::CLAUDE,
+        true,
+        &catalog.current(),
+    );
+    let modes = |id: &str| {
+        offered.agents[0]
+            .models
+            .iter()
+            .find(|model| model.model_id == id)
+            .unwrap()
+            .approval_modes
+            .iter()
+            .map(|mode| mode.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(modes("claude-test-1"), vec![WireApprovalMode::Ask]);
+    assert_eq!(modes("claude-sonnet-5").len(), 3);
+}
+
 #[test]
 fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
-    let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nessa-sdk/data/models.json");
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": catalog,
         "workspace": "/workspace",
         "selected": "claude",
         "runtimes": {
@@ -100,16 +188,15 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
         }
     }))
     .unwrap();
-    let offered = agent_catalog(
-        &Default::default(),
+    let offered = listed(
         &config,
         &HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
         AgentId::CODEX,
-        &[],
         true,
-        &Default::default(),
-    )
-    .unwrap();
+        &nessa_catalog::application::CatalogReader::current(
+            &nessa_catalog::infrastructure::baseline().unwrap(),
+        ),
+    );
     assert_eq!(offered.agents.len(), 2);
     assert_eq!(offered.default_agent, "codex");
     for agent in &offered.agents {
@@ -847,10 +934,11 @@ fn a_directory_sync_failure_leaves_the_move_unfinished() {
 
 #[test]
 fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
-    let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nessa-sdk/data/models.json");
+    let catalog = nessa_catalog::application::CatalogReader::current(
+        &nessa_catalog::infrastructure::baseline().unwrap(),
+    );
     for (default_model, expected) in [("gpt-6-astra", false), ("gpt-5.6-terra", true)] {
         let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-            "catalog": catalog,
             "workspace": "/workspace",
             "selected": "codex",
             "runtimes": {
@@ -858,18 +946,15 @@ fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
             }
         }))
         .unwrap();
-        let limits = super::super::agent::image_limits(&config, &[]).unwrap();
+        let limits = super::super::agent::image_limits(&config, &catalog, &[]).unwrap();
         let normalizer = ModelImageNormalizer::new(limits.as_ref(), None).unwrap();
-        let offered = agent_catalog(
-            &Default::default(),
+        let offered = listed(
             &config,
             &HashSet::from([AgentId::CODEX]),
             AgentId::CODEX,
-            &[],
             normalizer.offers_images(),
-            &Default::default(),
-        )
-        .unwrap();
+            &catalog,
+        );
         let models = &offered.agents[0].models;
         assert_eq!(
             models
@@ -992,18 +1077,7 @@ fn spec_agent_002_fixture_agent_listed() {
         .as_ref()
         .unwrap()
         .default_model;
-    let root = tempfile::tempdir().unwrap();
-    let mut catalog: serde_json::Value =
-        serde_json::from_str(include_str!("../../../nessa-sdk/data/models.json")).unwrap();
-    let mut entry = catalog["models"][0].clone();
-    entry["provider"] =
-        nessa_types::agents::vendors::named_back(agent.descriptor().catalog_provider).into();
-    entry["modelId"] = model.into();
-    catalog["models"] = serde_json::json!([entry]);
-    let path = root.path().join("models.json");
-    std::fs::write(&path, catalog.to_string()).unwrap();
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": path,
         "workspace": "/workspace",
         "selected": agent.name(),
         "runtimes": {
@@ -1011,16 +1085,15 @@ fn spec_agent_002_fixture_agent_listed() {
         }
     }))
     .unwrap();
-    let offered = agent_catalog(
-        &Default::default(),
+    let offered = listed(
         &config,
         &HashSet::from([agent]),
         agent,
-        &[],
         true,
-        &Default::default(),
-    )
-    .unwrap();
+        &nessa_catalog::application::CatalogReader::current(
+            &nessa_catalog::infrastructure::baseline().unwrap(),
+        ),
+    );
     assert_eq!(offered.agents.len(), 1);
     assert_eq!(offered.agents[0].agent, agent.name());
     assert_eq!(offered.agents[0].default_model, model);

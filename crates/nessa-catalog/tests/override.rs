@@ -116,7 +116,10 @@ fn spec_catalog_002_starts_offline_on_the_compiled_baseline() {
     let snapshot = service.catalog().current();
     assert_eq!(snapshot.id(), SnapshotId::FIRST);
     assert_eq!(snapshot.override_state(), &OverrideState::None);
-    assert!(snapshot.models().select("anthropic", "claude-sonnet-5").is_ok());
+    assert!(snapshot
+        .models()
+        .select("anthropic", "claude-sonnet-5")
+        .is_ok());
     assert!(snapshot
         .prices()
         .table()
@@ -139,12 +142,18 @@ fn spec_catalog_007_an_added_model_is_published_with_its_price_without_a_restart
     assert_eq!(id, before.id().next());
     assert_eq!(after.id(), id);
     assert!(listed(&service, "gpt-test-1"));
-    assert!(matches!(after.override_state(), OverrideState::Applied { .. }));
+    assert!(matches!(
+        after.override_state(),
+        OverrideState::Applied { .. }
+    ));
     assert_ne!(after.prices().digest(), before.prices().digest());
     assert!(after
         .prices()
         .table()
-        .model(nessa_agent_launch::spec::EgressProvider::Openai, "gpt-test-1")
+        .model(
+            nessa_agent_launch::spec::EgressProvider::Openai,
+            "gpt-test-1"
+        )
         .is_some());
     assert!(namespace
         .path()
@@ -170,7 +179,10 @@ fn spec_catalog_004_a_model_the_override_adds_is_ask_only_for_every_agent() {
     write_override(namespace.path(), &document);
     service.refresh();
     let state = service.catalog().current().override_state().clone();
-    assert!(state.problem().unwrap().contains("approvalModes"), "{state:?}");
+    assert!(
+        state.problem().unwrap().contains("approvalModes"),
+        "{state:?}"
+    );
 }
 
 #[test]
@@ -208,8 +220,9 @@ fn spec_catalog_003_an_override_cannot_replace_remove_or_loosen() {
 fn spec_catalog_003_a_minimum_only_rises_and_blocked_versions_add_up() {
     let namespace = private_namespace();
     let service = service(namespace.path(), recorded());
-    let adapter =
-        BandAdapter::Bundled(CliVersion::parse(nessa_agent_launch::vendors::codex::VERSION).unwrap());
+    let adapter = BandAdapter::Bundled(
+        CliVersion::parse(nessa_agent_launch::vendors::codex::VERSION).unwrap(),
+    );
     let band = |service: &CatalogService| {
         service
             .catalog()
@@ -237,7 +250,10 @@ fn spec_catalog_003_a_minimum_only_rises_and_blocked_versions_add_up() {
         &json!({ "runtimes": { "codex": { "minCliVersion": "2.0.0" } } }),
     );
     let id = service.refresh().unwrap();
-    assert_eq!(band(&service).min_cli_version, CliVersion::parse("2.0.0").unwrap());
+    assert_eq!(
+        band(&service).min_cli_version,
+        CliVersion::parse("2.0.0").unwrap()
+    );
     assert_eq!(service.catalog().current().id(), id);
 }
 
@@ -253,7 +269,10 @@ fn spec_catalog_005_an_invalid_override_keeps_the_last_accepted_across_a_restart
         service.refresh();
         assert!(listed(&service, "gpt-test-1"));
         let state = service.catalog().current().override_state().clone();
-        assert!(state.problem().unwrap().contains("override.json does not parse"));
+        assert!(state
+            .problem()
+            .unwrap()
+            .contains("override.json does not parse"));
     }
     let restarted = service(namespace.path(), recorded());
     assert!(listed(&restarted, "gpt-test-1"));
@@ -273,7 +292,10 @@ fn a_removed_override_file_clears_the_accepted_override() {
     std::fs::remove_file(namespace.path().join("catalog/override.json")).unwrap();
     service.refresh().unwrap();
     assert!(!listed(&service, "gpt-test-1"));
-    assert_eq!(service.catalog().current().override_state(), &OverrideState::None);
+    assert_eq!(
+        service.catalog().current().override_state(),
+        &OverrideState::None
+    );
     assert!(!namespace
         .path()
         .join("catalog/accepted-override.json")
@@ -340,7 +362,9 @@ fn the_durable_audit_writes_one_record_per_change() {
     service.refresh();
     let records: Vec<Value> = std::fs::read_dir(namespace.path().join("audit/catalog"))
         .unwrap()
-        .map(|entry| serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap())
+        .map(|entry| {
+            serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap()
+        })
         .collect();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0]["transition"]["outcome"], "applied");

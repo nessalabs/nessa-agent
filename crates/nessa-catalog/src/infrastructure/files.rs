@@ -3,9 +3,7 @@ use crate::application::{
     AcceptedOverrideStore, CatalogAudit, CatalogAuditFailed, CatalogAuditRecord, FileIdentity,
     OverrideFile, OverrideRead,
 };
-use nessa_local_storage::{
-    create_private_directory_tree_beneath, sync_directory, PrivateTempFile,
-};
+use nessa_local_storage::{create_private_directory_tree_beneath, sync_directory, PrivateTempFile};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::io::{ErrorKind, Read, Write};

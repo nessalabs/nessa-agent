@@ -42,7 +42,6 @@ const BUDGETS_JSON: &str = include_str!("../../../../protocol/defaults/agent-sta
 
 fn agents_config() -> AgentsConfig {
     AgentsConfig {
-        catalog: Some(PathBuf::from("/runtime/models.json")),
         workspace: PathBuf::from("/workspace"),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),
@@ -180,9 +179,7 @@ fn a_review_waits_the_configured_time_and_five_minutes_by_default() {
         .wait()
     };
     let read = |extra: &str| {
-        serde_json::from_str::<AgentsConfig>(&format!(
-            r#"{{"catalog":"/runtime/models.json","workspace":"/workspace"{extra}}}"#
-        ))
+        serde_json::from_str::<AgentsConfig>(&format!(r#"{{"workspace":"/workspace"{extra}}}"#))
     };
     assert_eq!(wait(&read("").unwrap()), Duration::from_secs(300));
     assert_eq!(
@@ -526,7 +523,6 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
     std::fs::create_dir(&workspace).unwrap();
     let executable = root.path().join("agent");
     std::fs::write(&executable, "").unwrap();
-    let catalog = sdk_catalog();
     let dependencies = provider_dependencies(root.path());
     let preferences = dependencies.native_hooks.clone();
     let claude = composed_provider(
@@ -535,7 +531,6 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
         "claude-sonnet-5",
         &workspace,
         &executable,
-        &catalog,
     );
     let codex = composed_provider(
         &dependencies,
@@ -543,7 +538,6 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
         "gpt-6-astra",
         &workspace,
         &executable,
-        &catalog,
     );
     let opencode = composed_provider(
         &dependencies,
@@ -551,7 +545,6 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
         "opencode/minimax-m3",
         &workspace,
         &executable,
-        &catalog,
     );
     assert!(!claude.native_hooks_allowed());
     assert!(!codex.native_hooks_allowed());
@@ -613,7 +606,6 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
                 std::fs::write(path, "").unwrap();
             }
         }
-        std::fs::copy(sdk_catalog(), bundle.join("models.json")).unwrap();
         std::fs::write(bundle.join("nessa-mcp"), "").unwrap();
         configure(&mut settings, &bundle, &data).unwrap();
         let agents = settings.agents.clone().unwrap();
@@ -640,11 +632,6 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     let before = identity("Nessa-1.0.app");
     assert!(!before.is_empty());
     assert_eq!(identity("Nessa-1.1.app"), before);
-}
-
-/// The model catalogue the SDK ships, which every provider here reads.
-fn sdk_catalog() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nessa-sdk/data/models.json")
 }
 
 /// What `build::provider` needs, with nothing configured: no images, no
@@ -675,6 +662,7 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         team_homes: None,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         started_sources: Arc::default(),
+        catalog: Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
     }
 }
 
@@ -684,10 +672,8 @@ fn composed_provider(
     model: &str,
     workspace: &std::path::Path,
     executable: &std::path::Path,
-    catalog: &std::path::Path,
 ) -> Arc<dyn AgentProvider> {
     let config = AgentsConfig {
-        catalog: Some(catalog.to_owned()),
         workspace: workspace.to_owned(),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),
@@ -1031,14 +1017,6 @@ async fn fixture_turn(
         std::fs::remove_file(bundle.join(name)).unwrap();
         std::os::unix::fs::symlink(target, bundle.join(name)).unwrap();
     }
-    let mut catalog: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(sdk_catalog()).unwrap()).unwrap();
-    let mut entry = catalog["models"][0].clone();
-    entry["provider"] =
-        nessa_types::agents::vendors::named_back(agent.descriptor().catalog_provider).into();
-    entry["modelId"] = adapter.default_model.into();
-    catalog["models"].as_array_mut().unwrap().push(entry);
-    std::fs::write(bundle.join("models.json"), catalog.to_string()).unwrap();
     std::fs::write(bundle.join("nessa-mcp"), "").unwrap();
     let mut settings = RuntimeConfig::default();
     configure(&mut settings, &bundle, &data).unwrap();

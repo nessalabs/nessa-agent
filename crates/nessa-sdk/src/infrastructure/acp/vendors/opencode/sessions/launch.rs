@@ -184,18 +184,6 @@ impl super::super::Opencode {
             // binary answers offline from the snapshot built into it, so the
             // request buys a read-and-plan session nothing and is one more
             // thing a launch does that nobody asked for.
-            //
-            // What this pins along with the binary is the list `session/new`
-            // offers: the catalogue is read from the machine's cache first,
-            // then from the snapshot, and suppressing the hourly refresh means
-            // neither is ever renewed. `configuration::offers` requires an
-            // exact match, so a model id retired or renamed upstream after the
-            // pinned build stops being offered and every session is refused
-            // rather than healing itself on the next refresh. That is
-            // fail-closed and the refusal names the cause, and `catalog/models.json`
-            // would need the same edit regardless. The opt-in pinned-binary
-            // contract asks a live Opencode for selected IDs in each auth tier;
-            // the synthetic handler remains the deterministic protocol fixture.
             .env("OPENCODE_DISABLE_MODELS_FETCH", "1")
             // The pinned release is the tested one, so a copy that moves on
             // its own is a version this profile's `initialize` check would

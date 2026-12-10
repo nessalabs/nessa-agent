@@ -1,5 +1,6 @@
 use super::Catalog;
-use crate::domain::{CatalogMembers, CatalogSource, OverrideState};
+use super::CatalogMembers;
+use crate::domain::{CatalogSource, OverrideState};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -168,7 +169,9 @@ impl CatalogService {
                         bytes: None,
                         members: baseline,
                     },
-                    Some(format!("the last accepted override no longer applies: {problem}")),
+                    Some(format!(
+                        "the last accepted override no longer applies: {problem}"
+                    )),
                 ),
             },
             Err(problem) => (

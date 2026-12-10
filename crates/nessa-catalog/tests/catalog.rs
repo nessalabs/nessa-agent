@@ -1,6 +1,6 @@
-use nessa_catalog::application::{CatalogInputs, CatalogReader};
+use nessa_catalog::application::{CatalogInputs, CatalogMembers, CatalogReader};
 use nessa_catalog::domain::{
-    BandAdapter, CatalogMembers, CatalogSource, CliVersion, OverrideState, Platform, RuntimeRules,
+    BandAdapter, CatalogSource, CliVersion, OverrideState, Platform, RuntimeRules,
     RuntimeRulesError,
 };
 use nessa_catalog::infrastructure::{baseline, parse_runtime_rules, CompiledBaseline};
@@ -209,8 +209,13 @@ fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
     let publisher = catalog.clone();
     let revision = CatalogRevision::new(2).unwrap();
     let handle = thread::spawn(move || {
-        done.send(publisher.publish(revision, CatalogSource::Baseline, members(), OverrideState::None))
-            .unwrap();
+        done.send(publisher.publish(
+            revision,
+            CatalogSource::Baseline,
+            members(),
+            OverrideState::None,
+        ))
+        .unwrap();
     });
     assert!(published.recv_timeout(Duration::from_millis(200)).is_err());
     assert_eq!(catalog.current().id(), SnapshotId::FIRST);

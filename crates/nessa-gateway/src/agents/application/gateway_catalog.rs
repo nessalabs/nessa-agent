@@ -1,6 +1,8 @@
 use nessa_catalog::application::CatalogReader;
-use nessa_types::agents::runtimes::GatewayEpoch;
+use nessa_catalog::application::CatalogSnapshot;
+use nessa_types::agents::runtimes::{GatewayEpoch, SnapshotId};
 use std::sync::Arc;
+use tokio::sync::watch;
 
 #[derive(Clone)]
 pub struct GatewayCatalog {
@@ -27,14 +29,26 @@ impl GatewayCatalog {
         &self.reader
     }
 
+    pub fn current(&self) -> Arc<CatalogSnapshot> {
+        self.reader.current()
+    }
+
+    pub fn changes(&self) -> watch::Receiver<SnapshotId> {
+        self.reader.changes()
+    }
+
     pub fn wire(&self) -> CatalogWire {
-        let snapshot = self.reader.current();
+        self.wire_of(&self.reader.current())
+    }
+
+    pub fn wire_of(&self, snapshot: &CatalogSnapshot) -> CatalogWire {
         CatalogWire {
             snapshot_id: snapshot.id().get(),
             gateway_epoch: self.epoch.hex(),
             revision: snapshot.revision().get(),
             source: snapshot.source().as_str(),
-            override_state: "none",
+            override_state: snapshot.override_state().name(),
+            override_problem: snapshot.override_state().problem().map(str::to_owned),
         }
     }
 }
@@ -46,4 +60,5 @@ pub struct CatalogWire {
     pub revision: u64,
     pub source: &'static str,
     pub override_state: &'static str,
+    pub override_problem: Option<String>,
 }

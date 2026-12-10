@@ -106,7 +106,7 @@ fn every_usage_vector_normalizes_and_prices_as_written() {
 
 #[test]
 fn the_shipped_price_book_loads_and_every_row_offers_rates_for_its_lifetimes() {
-    let book = include_str!("../../../protocol/defaults/model-prices.json");
+    let book = include_str!("../../../catalog/model-prices.json");
     let table = nessa_model_egress::infrastructure::price_book::load(book).unwrap();
     assert!(!table.version.is_empty());
 }

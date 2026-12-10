@@ -117,10 +117,6 @@ export function hostBundle(
   else copyFileSync(nessa, join(tree, "nessa"))
   chmodSync(join(tree, "nessa"), 0o755)
   writeFileSync(join(tree, "version.txt"), version)
-  copyFileSync(
-    join(repoRoot, "crates/nessa-sdk/data/models.json"),
-    join(tree, "models.json"),
-  )
   for (const name of ["nessa-mcp", "node"]) {
     writeFileSync(join(tree, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
   }

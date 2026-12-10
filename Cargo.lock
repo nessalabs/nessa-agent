@@ -3999,11 +3999,17 @@ name = "nessa-catalog"
 version = "0.1.0"
 dependencies = [
  "nessa-agent-launch",
+ "nessa-local-storage",
+ "nessa-model-egress",
+ "nessa-sdk",
+ "nessa-timer",
  "nessa-types",
  "regex",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
  "tokio",
 ]
 

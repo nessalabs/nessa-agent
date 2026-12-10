@@ -28,7 +28,6 @@ const HARNESSES = {
 function validatePreparedRuntime(out, executables) {
   for (const name of [
     ...executables,
-    "models.json",
     "NODE-LICENSE",
     join("web", WEB_PAGE),
   ]) {
@@ -206,7 +205,6 @@ export function assembleDesktopRuntime({
       if (!version) throw new Error(`${name} no longer pins ${pinned}`)
       harnesses[name] = version
     }
-    cpSync(join(root, "crates/nessa-sdk/data/models.json"), join(stage, "models.json"))
     copyWebBundle({ dist: join(root, "dist"), out: stage })
 
     const staged = [executables.node, ...produced]

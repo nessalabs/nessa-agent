@@ -53,8 +53,6 @@ const DRAIN_WITHIN: Duration = Duration::from_secs(30);
 const GRACE: Duration = Duration::from_secs(90);
 const SERVER_CERTIFICATE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
-const SHIPPED_PRICES: &str = include_str!("../../../../protocol/defaults/model-prices.json");
-
 fn variable(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
@@ -379,10 +377,15 @@ async fn keep_hold(store: Arc<dyn EgressStore>) -> RunError {
 }
 
 fn prices() -> Result<PriceTable, RunError> {
-    let text = match variable("NESSA_EGRESS_PRICE_BOOK") {
-        Some(path) => std::fs::read_to_string(&path).map_err(|error| failed(&path)(&error))?,
-        None => SHIPPED_PRICES.to_owned(),
+    let Some(path) = variable("NESSA_EGRESS_PRICE_BOOK") else {
+        use nessa_catalog::application::CatalogInputs;
+        let members = nessa_catalog::infrastructure::CompiledBaseline::load()
+            .map_err(|error| failed("catalog")(&error))?
+            .members(None)
+            .map_err(|error| failed("catalog")(&error))?;
+        return Ok(members.prices().table().as_ref().clone());
     };
+    let text = std::fs::read_to_string(&path).map_err(|error| failed(&path)(&error))?;
     price_book::load(&text).map_err(|error| failed("price book")(&error))
 }
 

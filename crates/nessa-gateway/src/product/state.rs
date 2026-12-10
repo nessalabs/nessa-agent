@@ -201,7 +201,7 @@ pub struct ReadRoutes {
 pub struct AgentRoutes {
     pub runtimes: crate::agents::application::SharedHostRuntimes,
     pub gateway_catalog: crate::agents::application::GatewayCatalog,
-    pub catalog: Option<Arc<AgentsListResult>>,
+    pub catalog: Option<Arc<dyn crate::product::agents_listing::AgentsListing>>,
     /// Claude and Codex native-hook choices. None when this route has no
     /// conversation directory. OpenCode is not in the store.
     pub native_hooks: Option<Arc<NativeHooksPreferences>>,
@@ -1035,6 +1035,35 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_agents_listing(
+        mut self,
+        listing: Arc<dyn crate::product::agents_listing::AgentsListing>,
+    ) -> Self {
+        self.agents.catalog = Some(listing);
+        self
+    }
+
+    pub fn agents_listing(&self) -> Option<AgentsListResult> {
+        self.listed_now().map(|(_, listed)| listed)
+    }
+
+    fn listed_now(
+        &self,
+    ) -> Option<(
+        Arc<nessa_catalog::application::CatalogSnapshot>,
+        AgentsListResult,
+    )> {
+        let listing = self.agents.catalog.as_ref()?;
+        let snapshot = self.agents.gateway_catalog.current();
+        match listing.list(&snapshot) {
+            Ok(listed) => Some((snapshot, listed)),
+            Err(error) => {
+                tracing::error!(%error, snapshot = snapshot.id().get(), "the agent catalog could not be listed from the current catalog snapshot");
+                None
+            }
+        }
+    }
+
     /// The stored launch sources `agents.setLaunchSource` changes.
     pub fn with_launch_sources(
         mut self,
@@ -1077,15 +1106,9 @@ impl ProductRouteState {
         self
     }
 
-    /// The agent catalog as it is now: the agents composed at startup and
-    /// the native hooks choice stored now.
-    /// `None` where conversations are not configured. `agents.list` answers
-    /// it and every `agents.listed` frame carries it, so the two are read
-    /// the same way.
     pub fn agents_catalog_now(&self) -> Option<Value> {
-        let composed = self.agents.catalog.as_ref()?;
-        let mut catalog =
-            serde_json::to_value(composed.as_ref()).expect("generated catalog serializes");
+        let (snapshot, composed) = self.listed_now()?;
+        let mut catalog = serde_json::to_value(&composed).expect("generated catalog serializes");
         // The stored hooks choice, read now. The composed catalog's own copy
         // is never shown.
         let selection = self
@@ -1095,7 +1118,7 @@ impl ProductRouteState {
             .map(|hooks| hooks.selection())
             .unwrap_or_else(crate::agents::application::NativeHooksSelection::off);
         catalog["nativeHooks"] = native_hooks_value(selection);
-        let wire = self.agents.gateway_catalog.wire();
+        let wire = self.agents.gateway_catalog.wire_of(&snapshot);
         catalog["snapshotId"] = wire.snapshot_id.into();
         catalog["catalog"] = serde_json::to_value(catalog_status(&wire))
             .expect("generated catalog status serializes");
@@ -1319,7 +1342,7 @@ pub fn catalog_status(
         revision: wire.revision,
         source: wire.source.into(),
         override_state: wire.override_state.into(),
-        override_problem: None,
+        override_problem: wire.override_problem.clone(),
     }
 }
 

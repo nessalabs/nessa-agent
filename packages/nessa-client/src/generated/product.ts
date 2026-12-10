@@ -7930,7 +7930,7 @@ export interface ModelUsageRow {
   costMicros: number
   /** The reservation W the request was admitted with (0 when refused). */
   reservedMicros: number
-  /** The protocol/defaults/model-prices.json version the cost was computed with. */
+  /** The catalog/model-prices.json version the cost was computed with. */
   priceVersion: string
   outcome: ModelUsageOutcome
   /** When the egress store admitted the request, on the store's clock. The request counts in the cost-limit period this instant falls in. */

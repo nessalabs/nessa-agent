@@ -1,8 +1,9 @@
 use super::parse_runtime_rules;
-use crate::application::{Catalog, CatalogInputs};
+use super::runtime_rules_json::{catalog_agent, catalog_provider};
+use crate::application::{Catalog, CatalogInputs, CatalogMembers};
 use crate::domain::{
-    CatalogMembers, CatalogSource, CliVersion, OverrideState, PriceBook, RuntimeRules,
-    RuntimeRulesError, RuntimeTightening,
+    CatalogSource, CliVersion, OverrideState, PriceBook, RuntimeRules, RuntimeRulesError,
+    RuntimeTightening,
 };
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_model_egress::infrastructure::price_book;
@@ -20,6 +21,7 @@ const MODELS: &str = include_str!("../../../../catalog/models.json");
 const PRICES: &str = include_str!("../../../../catalog/model-prices.json");
 const RUNTIMES: &str = include_str!("../../../../catalog/runtimes.json");
 const REVISION: &str = include_str!("../../../../catalog/revision.json");
+const FIXTURE_AGENT: &str = include_str!("../../../../catalog/fixture-agent.json");
 
 pub const MAX_OVERRIDE_BYTES: usize = 256 * 1024;
 const MAX_OVERRIDE_MODELS: usize = 64;
@@ -58,6 +60,42 @@ struct TighteningEntry {
     blocked_cli_versions: Vec<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuiltAgents {
+    models: Vec<Value>,
+    runtimes: serde_json::Map<String, Value>,
+}
+
+fn with_built_agents(models: &str, runtimes: &str) -> Result<(Vec<u8>, Vec<u8>), BaselineError> {
+    let shape = |error: serde_json::Error| BaselineError::Members(error.to_string());
+    let mut models: Value = serde_json::from_str(models).map_err(shape)?;
+    let mut runtimes: Value = serde_json::from_str(runtimes).map_err(shape)?;
+    let fixture: BuiltAgents = serde_json::from_str(FIXTURE_AGENT).map_err(shape)?;
+    for (name, rules) in fixture.runtimes {
+        let Some(agent) = catalog_agent(&name) else {
+            continue;
+        };
+        let provider = catalog_provider(agent);
+        if let Some(list) = models["models"].as_array_mut() {
+            list.extend(
+                fixture
+                    .models
+                    .iter()
+                    .filter(|model| model["provider"].as_str() == Some(provider.as_str()))
+                    .cloned(),
+            );
+        }
+        if let Some(agents) = runtimes["agents"].as_object_mut() {
+            agents.insert(name, rules);
+        }
+    }
+    Ok((
+        serde_json::to_vec(&models).map_err(shape)?,
+        serde_json::to_vec(&runtimes).map_err(shape)?,
+    ))
+}
+
 #[derive(Debug)]
 pub enum BaselineError {
     Revision,
@@ -72,7 +110,9 @@ impl fmt::Display for BaselineError {
         match self {
             Self::Revision => formatter.write_str("catalog revision.json is invalid"),
             Self::Models(error) => write!(formatter, "catalog models.json is invalid: {error}"),
-            Self::Prices(error) => write!(formatter, "catalog model-prices.json is invalid: {error}"),
+            Self::Prices(error) => {
+                write!(formatter, "catalog model-prices.json is invalid: {error}")
+            }
             Self::Runtimes(error) => error.fmt(formatter),
             Self::Members(error) => write!(formatter, "the compiled catalog is invalid: {error}"),
         }
@@ -96,12 +136,12 @@ impl CompiledBaseline {
             .ok()
             .and_then(|file| CatalogRevision::new(file.revision))
             .ok_or(BaselineError::Revision)?;
-        let models = CatalogDocument::parse(MODELS.as_bytes())
+        let (models, runtimes) = with_built_agents(MODELS, RUNTIMES)?;
+        let models = CatalogDocument::parse(&models)
             .map_err(|error| BaselineError::Models(error.to_string()))?;
         let prices: PriceDocument = serde_json::from_str(PRICES)
             .map_err(|error| BaselineError::Prices(error.to_string()))?;
-        let runtimes =
-            parse_runtime_rules(RUNTIMES.as_bytes()).map_err(BaselineError::Runtimes)?;
+        let runtimes = parse_runtime_rules(&runtimes).map_err(BaselineError::Runtimes)?;
         let baseline = Self {
             revision,
             models,
@@ -115,17 +155,21 @@ impl CompiledBaseline {
 
     fn merged(&self, document: OverrideDocument, sha256: &str) -> Result<CatalogMembers, String> {
         if document.models.len() > MAX_OVERRIDE_MODELS {
-            return Err(format!("override.json adds more than {MAX_OVERRIDE_MODELS} models"));
+            return Err(format!(
+                "override.json adds more than {MAX_OVERRIDE_MODELS} models"
+            ));
         }
         if document.prices.len() > MAX_OVERRIDE_PRICES {
-            return Err(format!("override.json has more than {MAX_OVERRIDE_PRICES} price rows"));
+            return Err(format!(
+                "override.json has more than {MAX_OVERRIDE_PRICES} price rows"
+            ));
         }
         let mut added = Vec::with_capacity(document.models.len());
         for model in &document.models {
-            if !AgentId::ALL
-                .iter()
-                .any(|agent| agent.descriptor().catalog_provider == model.provider)
-            {
+            if !AgentId::ALL.iter().any(|agent| {
+                agent.descriptor().catalog_provider == model.provider
+                    || catalog_provider(*agent) == model.provider
+            }) {
                 return Err(format!(
                     "model {} names provider {}, which no agent uses",
                     model.model_id, model.provider
@@ -154,8 +198,8 @@ impl CompiledBaseline {
         }
         let mut tightenings = BTreeMap::new();
         for (name, entry) in document.runtimes {
-            let agent =
-                AgentId::parse(&name).ok_or_else(|| format!("runtimes names unknown agent {name}"))?;
+            let agent = catalog_agent(&name)
+                .ok_or_else(|| format!("runtimes names unknown agent {name}"))?;
             let version = |text: &str| {
                 CliVersion::parse(text)
                     .ok_or_else(|| format!("runtimes.{name}: {text} is not a SemVer version"))
@@ -263,7 +307,9 @@ impl CatalogInputs for CompiledBaseline {
             );
         };
         if bytes.len() > MAX_OVERRIDE_BYTES {
-            return Err(format!("override.json is larger than {MAX_OVERRIDE_BYTES} bytes"));
+            return Err(format!(
+                "override.json is larger than {MAX_OVERRIDE_BYTES} bytes"
+            ));
         }
         let document: OverrideDocument = serde_json::from_slice(bytes)
             .map_err(|error| format!("override.json does not parse: {error}"))?;

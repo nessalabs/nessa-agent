@@ -78,6 +78,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) images: Arc<dyn UserImageSource>,
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     pub(super) started_sources: Arc<super::agent::StartedSources>,
+    pub(super) catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
     pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
@@ -121,6 +122,7 @@ impl CurrentAgentResolver {
                 team_homes: input.team_homes,
                 gate: input.gate,
                 started_sources: input.started_sources,
+                catalog: input.catalog,
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
@@ -446,11 +448,15 @@ impl CurrentAgentResolver {
             return Err(ConversationError::ModelUnavailable);
         }
         runtime.model = model.to_owned();
-        let policy = agent::validate_keyed_policy(profile.spec().agent, &self.config, &runtime)
-            .map_err(|error| {
-                tracing::warn!(%error, "a conversation's keyed agent model could not be composed");
-                ConversationError::ModelUnavailable
-            })?;
+        let policy = agent::validate_keyed_policy(
+            profile.spec().agent,
+            &self.provider.catalog.current(),
+            &runtime,
+        )
+        .map_err(|error| {
+            tracing::warn!(%error, "a conversation's keyed agent model could not be composed");
+            ConversationError::ModelUnavailable
+        })?;
         Ok((runtime, Some(policy)))
     }
 

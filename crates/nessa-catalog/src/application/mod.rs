@@ -1,5 +1,6 @@
 mod catalog;
 mod service;
+mod snapshot;
 
 pub use catalog::{Catalog, CatalogAdmission, CatalogReader};
 pub use service::{
@@ -7,3 +8,4 @@ pub use service::{
     CatalogChangeCause, CatalogInputs, CatalogOutcome, CatalogPorts, CatalogService,
     CatalogStartError, FileIdentity, OverrideFile, OverrideRead, OVERRIDE_POLL,
 };
+pub use snapshot::{CatalogMembers, CatalogSnapshot};

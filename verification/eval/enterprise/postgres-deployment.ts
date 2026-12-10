@@ -529,7 +529,6 @@ export async function startPostgresDeployment(options: {
       join(namespace, "config.json"),
       JSON.stringify({
         agents: {
-          catalog: join(repoRoot, "crates/nessa-sdk/data/models.json"),
           workspace,
           selected: "claude",
           mcpServers: [],

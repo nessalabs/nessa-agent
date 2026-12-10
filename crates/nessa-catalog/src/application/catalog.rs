@@ -1,4 +1,5 @@
-use crate::domain::{CatalogMembers, CatalogSnapshot, CatalogSource, OverrideState};
+use super::{CatalogMembers, CatalogSnapshot};
+use crate::domain::{CatalogSource, OverrideState};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;

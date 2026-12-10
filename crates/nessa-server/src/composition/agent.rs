@@ -48,6 +48,8 @@ use crate::core::RunError;
 use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers};
 #[cfg(unix)]
 use nessa_auth::application::ports::Clock;
+#[cfg(unix)]
+use nessa_catalog::application::{CatalogReader, CatalogSnapshot};
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 use nessa_sdk::domain::agent_execution::permissions::{
@@ -60,20 +62,17 @@ use nessa_sdk::{
         common::value_objects::TokenLimits,
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
-    infrastructure::model_metadata_json::load_catalog,
 };
 use serde::{Deserialize, Deserializer};
 #[cfg(any(unix, test))]
 use std::collections::HashSet;
 #[cfg(unix)]
-use std::{collections::BTreeMap, ffi::OsString, fs::File, path::Path, sync::Arc};
+use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct AgentsConfig {
-    #[serde(default)]
-    pub catalog: Option<PathBuf>,
     pub workspace: PathBuf,
     /// The MCP servers configured at startup, each with whether it is on and
     /// its own variables (`mcp_servers::infrastructure::stored_servers`, the
@@ -370,19 +369,9 @@ impl AgentsConfig {
     }
 
     #[cfg(unix)]
-    pub(super) fn catalog_path(&self) -> Result<&Path, RunError> {
-        self.catalog.as_deref().ok_or_else(|| {
-            RunError::Agent("set \"agents.catalog\" to the model catalog's absolute path".into())
-        })
-    }
-
-    #[cfg(unix)]
     fn validate_for(&self, configured: &HashSet<AgentId>) -> Result<(), RunError> {
         self.selected_from(configured)?;
-        if [self.catalog_path()?, self.workspace.as_path()]
-            .iter()
-            .any(|path| !path.is_absolute())
-        {
+        if !self.workspace.is_absolute() {
             return Err(RunError::Agent("agent paths must be absolute".into()));
         }
         for (agent, runtime) in self.agents() {
@@ -561,26 +550,23 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
 #[cfg(unix)]
 pub(super) fn model(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ModelMetadata, RunError> {
-    model_by_id(agent, config, &runtime.model)
+    model_by_id(agent, catalog, &runtime.model)
 }
 
 #[cfg(unix)]
 fn model_by_id(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     model_id: &str,
 ) -> Result<ModelMetadata, RunError> {
     ModelMetadata::try_from(
-        load_catalog(
-            File::open(config.catalog_path()?)
-                .map_err(|_| RunError::Agent("cannot read model catalog".into()))?,
-        )
-        .map_err(|e| RunError::Agent(e.to_string()))?
-        .select(catalog_provider(agent), model_id)
-        .map_err(|e| RunError::Agent(e.to_string()))?,
+        catalog
+            .models()
+            .select(catalog_provider(agent), model_id)
+            .map_err(|e| RunError::Agent(e.to_string()))?,
     )
     .map_err(|e| RunError::Agent(e.to_string()))
 }
@@ -603,10 +589,10 @@ impl ValidatedKeyedPolicy {
 #[cfg(unix)]
 pub(super) fn validate_keyed_policy(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ValidatedKeyedPolicy, RunError> {
-    let model = model(agent, config, runtime)?;
+    let model = model(agent, catalog, runtime)?;
     let limits = TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
         .map_err(|error| RunError::Agent(error.to_string()))?;
     nessa_sdk::infrastructure::acp::vendors::validate_policy(
@@ -638,6 +624,7 @@ pub(super) fn validate_keyed_policy(
 #[cfg(unix)]
 pub(super) fn image_limits(
     config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     current_keyed: &[&ModelMetadata],
 ) -> Result<Option<ImageInputLimits>, RunError> {
     let mut strictest: Option<ImageInputLimits> = None;
@@ -647,7 +634,7 @@ pub(super) fn image_limits(
         .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent))
         .map(|(agent, runtime)| (agent, runtime.model.as_str()));
     let configured = configured
-        .map(|(agent, model_id)| model_by_id(agent, config, model_id))
+        .map(|(agent, model_id)| model_by_id(agent, catalog, model_id))
         .chain(current_keyed.iter().map(|model| Ok((*model).clone())));
     for model in configured {
         let Some(limits) = model?.image_input().cloned() else {
@@ -733,6 +720,7 @@ pub(super) fn providers(
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     team_homes: Option<PathBuf>,
     gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
+    catalog: Arc<dyn CatalogReader>,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -775,6 +763,7 @@ pub(super) fn providers(
         team_homes,
         gate,
         started_sources: started_sources.clone(),
+        catalog,
     };
     for (agent, runtime) in config.agents() {
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
@@ -1091,6 +1080,7 @@ pub(super) struct ProviderDependencies {
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
     /// The program each agent starts from this run, read once at start.
     pub(super) started_sources: Arc<StartedSources>,
+    pub(super) catalog: Arc<dyn CatalogReader>,
 }
 
 /// The source each agent's providers are built from this run: the stored
@@ -1600,7 +1590,7 @@ pub(super) mod build {
                     "a keyed agent's policy was supplied to another agent".into(),
                 ));
             }
-            None => super::model(agent, config, runtime)?,
+            None => super::model(agent, &dependencies.catalog.current(), runtime)?,
         };
         let workspace = config
             .workspace

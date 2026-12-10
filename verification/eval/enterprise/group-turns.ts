@@ -11,7 +11,7 @@ const TURN_TIMEOUT_MS = 60_000
 const PRICED_MODELS = new Set<string>(
   (
     JSON.parse(
-      readFileSync(join(repoRoot, "protocol/defaults/model-prices.json"), "utf8"),
+      readFileSync(join(repoRoot, "catalog/model-prices.json"), "utf8"),
     ) as { readonly models?: readonly { readonly model?: string }[] }
   ).models
     ?.map((entry) => entry.model)

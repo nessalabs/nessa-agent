@@ -1,8 +1,5 @@
-use super::RuntimeRules;
 use nessa_model_egress::domain::PriceTable;
-use nessa_sdk::application::model_catalog::ModelCatalog;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
@@ -15,7 +12,11 @@ impl PriceDigest {
     }
 
     pub fn parse_hex(text: &str) -> Option<Self> {
-        if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()) {
+        if text.len() != 64
+            || !text
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        {
             return None;
         }
         let mut bytes = [0u8; 32];
@@ -69,53 +70,6 @@ impl PriceBook {
 
     pub fn digest(&self) -> PriceDigest {
         self.digest
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct CatalogMembers {
-    models: Arc<ModelCatalog>,
-    added: Arc<BTreeSet<(String, String)>>,
-    prices: PriceBook,
-    runtimes: Arc<RuntimeRules>,
-}
-
-impl CatalogMembers {
-    pub fn new(
-        models: ModelCatalog,
-        added: BTreeSet<(String, String)>,
-        prices: PriceBook,
-        runtimes: RuntimeRules,
-    ) -> Self {
-        Self {
-            models: Arc::new(models),
-            added: Arc::new(added),
-            prices,
-            runtimes: Arc::new(runtimes),
-        }
-    }
-
-    pub fn added_by_override(&self, provider: &str, model_id: &str) -> bool {
-        self.added
-            .contains(&(provider.to_owned(), model_id.to_owned()))
-    }
-
-    pub fn models(&self) -> &ModelCatalog {
-        &self.models
-    }
-
-    pub fn prices(&self) -> &PriceBook {
-        &self.prices
-    }
-
-    pub fn runtimes(&self) -> &RuntimeRules {
-        &self.runtimes
-    }
-
-    pub fn same_as(&self, other: &Self) -> bool {
-        self.prices.digest == other.prices.digest
-            && self.models.models() == other.models.models()
-            && self.runtimes.as_ref() == other.runtimes.as_ref()
     }
 }
 

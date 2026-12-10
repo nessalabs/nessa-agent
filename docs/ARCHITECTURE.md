@@ -98,7 +98,7 @@ are wired in. Beneath the text sit the choices a turn will carry, in one
 row: on the left where and with what — a project chip, which will choose the
 folder a conversation works in (this window has no native folder picker yet,
 so its Open folder item is shown disabled), and the model, in the design
-system's ModelPicker, from the SDK's `crates/nessa-sdk/data/models.json`
+system's ModelPicker, from the SDK's `catalog/models.json`
 grouped by provider (`model/composer-options.ts`, read from that file rather
 than retyped), each provider marked on a glass tile by its agent's `AgentMark`
 from onboarding, and the chip showing the selected model's mark without its

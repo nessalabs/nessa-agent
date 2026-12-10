@@ -241,6 +241,7 @@ pub(super) struct Sources {
     /// The agent catalog's stored choices (native hooks, launch sources):
     /// a wake after each change of either.
     hooks: Vec<watch::Receiver<u64>>,
+    catalog: Option<watch::Receiver<nessa_types::agents::runtimes::SnapshotId>>,
     /// A granted chat was added or withdrawn from a peer cache.
     shared_chats: Option<watch::Receiver<u64>>,
 }
@@ -304,6 +305,7 @@ impl Sources {
                 catalogue_owners: Vec::new(),
                 live: None,
                 hooks: Vec::new(),
+                catalog: None,
                 shared_chats: None,
             },
             Target::View { conversation, .. } => Self {
@@ -317,6 +319,7 @@ impl Sources {
                         .live_changes(conversation),
                 ),
                 hooks: Vec::new(),
+                catalog: None,
                 // A retained transcript moves in the peer cache, not in the
                 // local records this view also watches.
                 shared_chats: state
@@ -359,6 +362,7 @@ impl Sources {
                     catalogue,
                     live: None,
                     hooks: Vec::new(),
+                    catalog: None,
                     shared_chats: state
                         .linking
                         .peers
@@ -372,6 +376,7 @@ impl Sources {
                 catalogue_owners: Vec::new(),
                 live: None,
                 hooks: state.agent_choice_changes(),
+                catalog: Some(state.agents.gateway_catalog.changes()),
                 shared_chats: None,
             },
             Target::Grants { .. } | Target::Issues { .. } => Self {
@@ -380,6 +385,7 @@ impl Sources {
                 catalogue_owners: Vec::new(),
                 live: None,
                 hooks: Vec::new(),
+                catalog: None,
                 shared_chats: None,
             },
         })
@@ -434,6 +440,12 @@ impl Sources {
             let waits = self.hooks.iter_mut().map(|hooks| Box::pin(hooks.changed()));
             futures_util::future::select_all(waits).await.0
         };
+        let catalog = async {
+            match self.catalog.as_mut() {
+                Some(catalog) => catalog.changed().await,
+                None => std::future::pending().await,
+            }
+        };
         let shared_chats = async {
             match self.shared_chats.as_mut() {
                 Some(shared) => shared.changed().await,
@@ -454,6 +466,10 @@ impl Sources {
                 Err(_) => Wake::Closed,
             },
             changed = hooks => match changed {
+                Ok(()) => Wake::Changed,
+                Err(_) => Wake::Closed,
+            },
+            changed = catalog => match changed {
                 Ok(()) => Wake::Changed,
                 Err(_) => Wake::Closed,
             },
@@ -1509,6 +1525,7 @@ mod tests {
             )],
             live: Some(receiver),
             hooks: Vec::new(),
+            catalog: None,
             shared_chats: None,
         };
         assert!(!sources.drain().await.catalogue, "nothing waiting");
@@ -1549,6 +1566,7 @@ mod tests {
             catalogue: Vec::new(),
             live: None,
             hooks: Vec::new(),
+            catalog: None,
             shared_chats: None,
         };
         drop(changes);
