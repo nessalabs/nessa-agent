@@ -828,19 +828,28 @@ export interface ArtifactSource {
       readonly anchor?: ArtifactAnchor
       readonly text: string
     },
-  ): Promise<{ readonly commentId: string } | { readonly refused: ArtifactRefusal }>
+  ): Promise<
+    | { readonly comment: ArtifactComment; readonly change: number }
+    | { readonly refused: ArtifactRefusal }
+  >
   reply(
     key: ArtifactKey,
     requestId: string,
     commentId: string,
     text: string,
-  ): Promise<{ readonly replyId: string } | { readonly refused: ArtifactRefusal }>
+  ): Promise<
+    | { readonly comment: ArtifactComment; readonly change: number }
+    | { readonly refused: ArtifactRefusal }
+  >
   resolve(
     key: ArtifactKey,
     requestId: string,
     commentId: string,
     resolved: boolean,
-  ): Promise<{ readonly applied: boolean } | { readonly refused: ArtifactRefusal }>
+  ): Promise<
+    | { readonly comment: ArtifactComment; readonly change: number }
+    | { readonly refused: ArtifactRefusal }
+  >
 }
 
 export interface ArtifactDrafts {

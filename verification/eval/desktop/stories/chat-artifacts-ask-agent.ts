@@ -32,7 +32,10 @@ export default story(
       agent,
       chat,
       "publish the plan",
-      [writeFile("outputs/plan.md", "# Plan\n\nOne.\n"), publish("outputs/plan.md")],
+      [
+        writeFile("outputs/plan.md", "# Plan\n\nOne.\n\nThe quoted line.\n"),
+        publish("outputs/plan.md"),
+      ],
       "published",
       abort,
     )
@@ -52,7 +55,7 @@ export default story(
     const page = window.page
     await page.locator('[data-published-file="plan.md"]').click()
     const artifact = page.locator("[data-artifact-view]")
-    await artifact.getByText("One.").selectText()
+    await artifact.getByText("The quoted line.").selectText()
     await artifact.getByRole("button", { name: "Ask agent" }).click()
     const field = page.getByRole("textbox", { name: "Message" }).first()
     await field.fill("make it clearer")
@@ -65,10 +68,15 @@ export default story(
     )
     const sent = (await owner.conversation.read(chat)).messages.at(-1)
     assert.ok(sent?.userText?.includes("make it clearer"))
-    const calls = await agent.calls()
+    const prompt = (await agent.frames()).find(
+      (frame) =>
+        JSON.stringify(frame.frame).includes("session/prompt") &&
+        JSON.stringify(frame.frame).includes("make it clearer"),
+    )
+    assert.ok(prompt, "the agent was asked")
+    const asked = JSON.stringify(prompt.frame)
     assert.ok(
-      JSON.stringify(calls.at(-1)).includes(plan.artifactId) &&
-        JSON.stringify(calls.at(-1)).includes("One."),
+      asked.includes(plan.artifactId) && asked.includes("The quoted line."),
       "the turn names the artifact and the quote",
     )
     assert.deepEqual(window.errors(), [])

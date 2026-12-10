@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
-import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import { artifactsNamed, openChat, readText, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -43,6 +43,11 @@ export default story(
     const [kept] = await artifactsNamed(owner, chat, "right.md")
     assert.equal(kept?.artifactId, right.artifactId, "the other artifact stays")
     assert.equal(kept?.digest, right.digest)
+    assert.equal(
+      await readText(owner, chat, "right.md"),
+      SAME,
+      "the bytes both names held are still held for the other",
+    )
 
     assert.equal(
       await refusal(owner.conversation.unpublish(chat, left.artifactId)),

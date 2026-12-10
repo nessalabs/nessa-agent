@@ -1947,6 +1947,10 @@ describe("the view's artifacts", () => {
       [{ ...artifact, version: bounds.maxArtifactVersions + 1 }, /version/],
       [{ ...artifact, executionId: "other" }, /actor/],
       [
+        { ...artifact, actor: { kind: "agent", person: "owner", surface: "panel" } },
+        /actor/,
+      ],
+      [
         { ...artifact, actor: { ...artifact.actor, personName: "é".repeat(65) } },
         /personName/,
       ],

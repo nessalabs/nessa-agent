@@ -1713,7 +1713,7 @@ export interface ConversationView {
   setup?: ConversationSetup[]
   /** The conversation's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: ConversationLease
-  /** Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
+  /** The newest version of each artifact the conversation records, whether its agent published it under a lease the conversation held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   artifacts: ConversationArtifact[]
   /** How many names its agent published files under in all, of which artifacts lists the newest record of each newest name. */
   artifactsTotal: number

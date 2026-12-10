@@ -39,6 +39,10 @@ export function publish(
   )
 }
 
+export function publishAs(path: string, name: string, saved?: Saved) {
+  return tool("publish_file", { path, name }, saved)
+}
+
 export function readArtifact(
   artifactId: string,
   at: { readonly version?: number; readonly offset?: number } = {},

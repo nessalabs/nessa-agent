@@ -50,14 +50,20 @@ impl ConversationService {
             })
             .await;
         self.inner.live_changes.publish(&id);
-        match outcome {
-            Ok(ArtifactRemoval::Removed) => Ok(()),
-            Ok(ArtifactRemoval::Released | ArtifactRemoval::NotFound) => {
-                Err(ConversationError::ArtifactNotFound)
-            }
-            Err(ArtifactRemoveError::NotLoaded) => Err(ConversationError::Unavailable),
-            Err(ArtifactRemoveError::Storage(error)) => Err(ConversationError::Storage(error)),
-            Err(ArtifactRemoveError::Release(error)) => Err(error),
+        removal_answer(outcome)
+    }
+}
+
+pub(in crate::application) fn removal_answer(
+    outcome: Result<ArtifactRemoval, ArtifactRemoveError<ConversationError>>,
+) -> Result<(), ConversationError> {
+    match outcome {
+        Ok(ArtifactRemoval::Removed) => Ok(()),
+        Ok(ArtifactRemoval::Released | ArtifactRemoval::NotFound) => {
+            Err(ConversationError::ArtifactNotFound)
         }
+        Err(ArtifactRemoveError::NotLoaded) => Err(ConversationError::Unavailable),
+        Err(ArtifactRemoveError::Storage(error)) => Err(ConversationError::Storage(error)),
+        Err(ArtifactRemoveError::Release(error)) => Err(error),
     }
 }

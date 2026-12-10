@@ -337,3 +337,16 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
     ));
     let _ = release.send(());
 }
+
+#[test]
+fn an_id_no_version_records_is_not_found_even_when_owed_releases_finished() {
+    use crate::application::service::unpublish::removal_answer;
+    use nessa_sdk::application::agent_execution::sessions::ArtifactRemoval;
+    assert!(removal_answer(Ok(ArtifactRemoval::Removed)).is_ok());
+    for outcome in [ArtifactRemoval::Released, ArtifactRemoval::NotFound] {
+        assert!(matches!(
+            removal_answer(Ok(outcome)),
+            Err(crate::application::ConversationError::ArtifactNotFound)
+        ));
+    }
+}

@@ -4485,7 +4485,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationArtifact" },
           "maxItems": 64,
-          "description": "Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
+          "description": "The newest version of each artifact the conversation records, whether its agent published it under a lease the conversation held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
         "artifactsTotal": {
           "x-continues": "artifacts",

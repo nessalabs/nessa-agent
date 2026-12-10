@@ -105,5 +105,12 @@ Sources, each quoted where a rule below rests on it:
   `scripts/state-docs/probes/artifact-versions.mjs`, `artifact-edits.mjs`,
   `output-unpublish.mjs`, `artifact-comments.mjs`.
 - Tests: `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`,
-  `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
+  `crates/nessa-sdk/tests/application/agent_execution/sessions/manager.rs`,
+  `crates/nessa-conversation/tests/conversation/publish_file.rs`,
+  `crates/nessa-conversation/tests/conversation/shares_policy.rs`,
+  `crates/nessa-conversation/tests/conversation/owner_phone_policy.rs`,
+  `packages/nessa-client/src/protocol/conversation-validate.test.ts`,
+  `src/desktop/workspace/adapters/gateway/outputs-gateway.test.ts`.
+- A comment share holder's reach (ARTIFACT-009, ARTIFACT-010) is the policy
+  table's; B's story adds the store's side.
 - Eval stories: `verification/eval/desktop/stories/chat-artifacts-*.ts`.

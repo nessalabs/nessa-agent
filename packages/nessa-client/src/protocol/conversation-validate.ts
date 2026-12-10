@@ -1196,11 +1196,13 @@ function conversationArtifact(item: Record<string, unknown>) {
     [...text(actor, "personName", 256, false)].length > 64
   )
     throw new Error("Invalid conversation artifact actor personName")
-  if (actor.executionId !== undefined) {
-    if (acting !== "agent" || actor.executionId !== item.executionId)
-      throw new Error("Invalid conversation artifact actor")
-    identity(actor, "executionId")
-  }
+  if (
+    acting === "agent"
+      ? actor.executionId !== item.executionId
+      : actor.executionId !== undefined
+  )
+    throw new Error("Invalid conversation artifact actor")
+  if (actor.executionId !== undefined) identity(actor, "executionId")
   if (
     typeof item.recordedAt !== "number" ||
     !Number.isSafeInteger(item.recordedAt) ||

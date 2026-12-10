@@ -1,10 +1,15 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { artifactsNamed, openChat, revise, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
-const MAX_VERSIONS = 200
+const MAX_VERSIONS: number = JSON.parse(
+  readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
+).$defs.ArtifactVersion.maximum
 
 export default story(
   {

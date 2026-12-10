@@ -35,16 +35,16 @@ export default story(
     }
     await owner.artifacts.comment(comment)
     await owner.conversation.delete(chat)
-    assert.notEqual(
+    assert.equal(
       await refusal(owner.artifacts.comment({ ...comment, requestId: randomUUID() })),
-      "allowed",
+      "conversation_deleted",
       "no comment is written for a deleted chat",
     )
-    assert.notEqual(
+    assert.equal(
       await refusal(
         owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId }),
       ),
-      "allowed",
+      "conversation_deleted",
       "a deleted chat's comments are gone",
     )
   },
