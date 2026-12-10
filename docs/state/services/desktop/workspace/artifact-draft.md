@@ -55,7 +55,16 @@ stateDiagram-v2
 
 - **When it commits.** Done, closing the view, switching file, and every five
   minutes while the draft differs from the version it is built on. A draft
-  equal to its base sends nothing.
+  equal to its base sends nothing. Done pressed while a commit is on its way
+  waits for that answer and commits again if the text moved meanwhile. A draft
+  held at the cap answers the cap again, never "unchanged", so the window
+  never discards it as empty.
+- **Built on what it committed.** After a commit lands, the next draft starts
+  from the version it just wrote, even when the view still shows the older
+  one, so the person never conflicts with their own edit.
+- **Bytes.** The draft reads the newest version's text through the window's
+  held-file reader and uploads through the conversation's staging
+  (`stageFile`), with the artifact's own media type.
 - **Stale merges, never replaces.** A stale answer never loads the newest
   over the draft. Blocks are the text between blank lines; a block only one
   side changed takes that side, deletions included; a block both sides
