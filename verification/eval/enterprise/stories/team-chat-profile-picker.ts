@@ -12,12 +12,10 @@ import {
 } from "../../src/index.ts"
 import { setOrgOpenAiKey, withOpenAiProbe } from "../fake-model-probe.ts"
 import { settleTurn } from "../group-turns.ts"
-import { openTeams, selectTeam } from "../teams-window.ts"
+import { createTeamProjectInWindow, openTeams, selectTeam } from "../teams-window.ts"
 
 const UI_TIMEOUT_MS = 15_000
 const LIST_TIMEOUT_MS = 30_000
-
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 async function selectModelInPicker(
   page: Page,
@@ -37,52 +35,6 @@ async function selectModelInPicker(
   await choice.locator('[data-slot="model-level-picker-row-label"]').click({
     timeout: 10_000,
   })
-}
-
-async function createTeamProjectInWindow(
-  page: Page,
-  projectName: string,
-  teamName: string,
-): Promise<void> {
-  const head = page.locator(".workspace-sidebar .workspace-section-head").first()
-  await head.hover({ timeout: 10_000 })
-  await head.locator(".workspace-section-add").click({ timeout: 10_000 })
-  const flow = page.locator(".new-channel")
-  await page.locator('.new-channel-field[data-step="name"]').waitFor({ timeout: 10_000 })
-  await page.locator('.new-channel-field[data-step="name"]').fill(projectName)
-  await page.keyboard.press("Enter")
-
-  await flow.locator('.new-channel-asked[data-step="owner"]').waitFor({ timeout: 10_000 })
-  await flow
-    .getByRole("radio", { name: new RegExp(`^${escapeRegex(teamName)}`) })
-    .click({ timeout: 10_000 })
-
-  const nextAfterOwner = flow.locator(
-    '.new-channel-asked[data-step="folder"], .new-channel-asked[data-step="coordinator"]',
-  )
-  await nextAfterOwner.waitFor({ timeout: 10_000 })
-  if ((await nextAfterOwner.getAttribute("data-step")) === "folder") {
-    await flow.getByRole("button", { name: "Make one for me" }).click({ timeout: 10_000 })
-    await flow
-      .locator('.new-channel-asked[data-step="coordinator"]')
-      .waitFor({ timeout: 10_000 })
-  }
-  await flow.locator(".new-channel-placement").focus()
-  await page.keyboard.press("Enter")
-
-  await flow
-    .locator('.new-channel-asked[data-step="issues"]')
-    .waitFor({ timeout: 10_000 })
-  await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
-  await page.keyboard.press("Enter")
-
-  await flow.locator('.new-channel-asked[data-step="model"]').waitFor({ timeout: 10_000 })
-  await page.keyboard.press("Enter")
-
-  await flow.locator('.new-channel-asked[data-step="notes"]').waitFor({ timeout: 10_000 })
-  await page.keyboard.press("Enter")
-
-  await flow.getByRole("button", { name: /^Create channel/ }).click({ timeout: 10_000 })
 }
 
 async function waitConversationForPrompt(
@@ -127,15 +79,21 @@ export default story(
   async ({ world, people, agents, seed, abort }) => {
     await withOpenAiProbe(world, async () => {
       const admin = await people.owner.client()
+      const panel = await people.owner.app()
       const base = `tcp-${seed}`
 
       const agentInfo = (await admin.agents.list()).agents.find(
         (each) => each.agent === agents.codex.kind,
       )
       assert.ok(agentInfo?.defaultModel, "gateway offers codex with a default model")
-      const model = agentInfo.defaultModel
-      const modelOption = agentInfo.models.find((each) => each.modelId === model)
-      assert.ok(modelOption?.displayName, `catalog lists display name for ${model}`)
+      const modelOption = agentInfo.models.find(
+        (each) => each.modelId !== agentInfo.defaultModel,
+      )
+      assert.ok(
+        modelOption?.displayName,
+        `catalog lists a priced model beside ${agentInfo.defaultModel}`,
+      )
+      const model = modelOption.modelId
 
       const listed = await admin.groups.list()
       const root = listed.groups.find((each) => each.parentId === null)
@@ -199,7 +157,7 @@ export default story(
         await createTeamProjectInWindow(page, projectName, teamName)
         const channel = await waitFor(
           async () =>
-            (await admin.channels.list()).channels.find(
+            (await panel.channels.list()).channels.find(
               (each) => each.name === projectName,
             ),
           (found) => found !== undefined,
@@ -209,7 +167,7 @@ export default story(
         assert.ok(channel)
 
         const boundTo = async (conversationId: string) =>
-          (await admin.team.profilesFor({ conversationId })).conversationProfileId
+          (await panel.team.profilesFor({ conversationId })).conversationProfileId
         const home = () =>
           page.locator("[data-pane-key][data-pane-focused] .workspace-pane-home")
         const field = () => home().locator('textarea[aria-label="Message"]')
@@ -233,13 +191,13 @@ export default story(
         await field().fill(onePrompt)
         await sendButton().click({ timeout: 10_000 })
         const oneId = await waitConversationForPrompt(
-          admin,
+          panel,
           channel.channelId,
           onePrompt,
           abort,
         )
         assert.equal(
-          await settleTurn(admin, oneId, onePrompt, abort),
+          await settleTurn(panel, oneId, onePrompt, abort),
           "completed",
           "first team chat turn completes",
         )
@@ -275,7 +233,7 @@ export default story(
               model: first.model,
             })
             secondId = created.profileId
-            const choice = await admin.team.setProfile(conversationId, created.profileId)
+            const choice = await panel.team.setProfile(conversationId, created.profileId)
             if (choice.applied) racedId = conversationId
           } catch (error) {
             raceError = error
@@ -323,7 +281,7 @@ export default story(
           await field().fill(stalePrompt)
           await sendButton().click({ timeout: 10_000 })
           staleId = await waitConversationForPrompt(
-            admin,
+            panel,
             channel.channelId,
             stalePrompt,
             abort,
@@ -346,7 +304,7 @@ export default story(
         )
         assert.ok(secondId, "second profile was created during race")
         assert.equal(
-          await settleTurn(admin, staleId, stalePrompt, abort),
+          await settleTurn(panel, staleId, stalePrompt, abort),
           "completed",
           "raced turn completes",
         )
@@ -392,13 +350,13 @@ export default story(
         })
         await choice.click({ timeout: 10_000 })
         const twoId = await waitConversationForPrompt(
-          admin,
+          panel,
           channel.channelId,
           twoPrompt,
           abort,
         )
         assert.equal(
-          await settleTurn(admin, twoId, twoPrompt, abort),
+          await settleTurn(panel, twoId, twoPrompt, abort),
           "completed",
           "turn sent after picking profile completes",
         )

@@ -199,7 +199,7 @@ export type {
   CredentialRevokeResult,
 } from "./generated/product.js"
 
-export type { SessionTermination } from "./generated/product.js"
+export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
 export { RecordReadErrorCode } from "./generated/product.js"
 export { PairingEnrollee } from "./generated/product.js"
 export {
@@ -703,7 +703,9 @@ export {
 } from "./generated/product.js"
 export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
+export { artifactBounds } from "./presentation/artifacts-api.js"
 export type { ArtifactsApi } from "./presentation/artifacts-api.js"
+export type { ConversationArtifactReference } from "./generated/product.js"
 export {
   ChangedStatus,
   ChangesErrorCode,

@@ -2,33 +2,29 @@ import type { FilePart } from "./transcript"
 
 export interface OutputPin {
   readonly sessionId: string
+  readonly artifactId: string
   readonly name: string
-  readonly digest: string
   readonly mimeType: string
   readonly size: number
 }
 
 export const MAX_OUTPUT_PINS = 24
 
+type PinnedFile = Pick<FilePart, "artifactId">
+
 export interface PublishedListing {
-  readonly published?: readonly Pick<FilePart, "name" | "digest">[]
+  readonly published?: readonly PinnedFile[]
   readonly publishedTotal?: number
 }
 
-export function samePin(
-  pin: OutputPin,
-  sessionId: string,
-  file: Pick<FilePart, "name" | "digest">,
-): boolean {
-  return (
-    pin.sessionId === sessionId && pin.digest === file.digest && pin.name === file.name
-  )
+export function samePin(pin: OutputPin, sessionId: string, file: PinnedFile): boolean {
+  return pin.sessionId === sessionId && pin.artifactId === file.artifactId
 }
 
 export function isPinned(
   pins: readonly OutputPin[],
   sessionId: string,
-  file: Pick<FilePart, "name" | "digest">,
+  file: PinnedFile,
 ): boolean {
   return pins.some((pin) => samePin(pin, sessionId, file))
 }
@@ -36,13 +32,13 @@ export function isPinned(
 export function pinOutput(
   pins: readonly OutputPin[],
   sessionId: string,
-  file: Pick<FilePart, "name" | "digest" | "mimeType" | "size">,
+  file: Pick<FilePart, "artifactId" | "name" | "mimeType" | "size">,
 ): readonly OutputPin[] {
   if (isPinned(pins, sessionId, file)) return pins
   const pin: OutputPin = {
     sessionId,
+    artifactId: file.artifactId,
     name: file.name,
-    digest: file.digest,
     mimeType: file.mimeType,
     size: file.size,
   }
@@ -52,22 +48,19 @@ export function pinOutput(
 export function unpinOutput(
   pins: readonly OutputPin[],
   sessionId: string,
-  file: Pick<FilePart, "name" | "digest">,
+  file: PinnedFile,
 ): readonly OutputPin[] {
   return isPinned(pins, sessionId, file)
     ? pins.filter((pin) => !samePin(pin, sessionId, file))
     : pins
 }
 
-export type PinListing = "shown" | "replaced" | "unlisted"
+export type PinListing = "shown" | "unlisted"
 
-export function pinListing(
-  pin: OutputPin,
-  published: readonly Pick<FilePart, "name" | "digest">[],
-): PinListing {
-  const newest = published.find((file) => file.name === pin.name)
-  if (!newest) return "unlisted"
-  return newest.digest === pin.digest ? "shown" : "replaced"
+export function pinListing(pin: OutputPin, published: readonly PinnedFile[]): PinListing {
+  return published.some((file) => file.artifactId === pin.artifactId)
+    ? "shown"
+    : "unlisted"
 }
 
 export function keptPins(
@@ -79,8 +72,7 @@ export function keptPins(
     if (removed(pin.sessionId)) return false
     const listed = listing(pin.sessionId)
     if (!listed?.published) return true
-    const shown = pinListing(pin, listed.published)
-    if (shown !== "unlisted") return shown === "shown"
+    if (pinListing(pin, listed.published) === "shown") return true
     return listed.published.length < (listed.publishedTotal ?? 0)
   })
   return kept.length === pins.length ? pins : kept
@@ -101,8 +93,8 @@ export function parsePins(text: string | null): readonly OutputPin[] {
     if (pins.some((pin) => samePin(pin, item.sessionId, item))) continue
     pins.push({
       sessionId: item.sessionId,
+      artifactId: item.artifactId,
       name: item.name,
-      digest: item.digest,
       mimeType: item.mimeType,
       size: item.size,
     })
@@ -120,10 +112,10 @@ function isPin(value: unknown): value is OutputPin {
   return (
     typeof pin.sessionId === "string" &&
     pin.sessionId !== "" &&
+    typeof pin.artifactId === "string" &&
+    pin.artifactId !== "" &&
     typeof pin.name === "string" &&
     pin.name !== "" &&
-    typeof pin.digest === "string" &&
-    pin.digest !== "" &&
     typeof pin.mimeType === "string" &&
     typeof pin.size === "number" &&
     Number.isSafeInteger(pin.size) &&

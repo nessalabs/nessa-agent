@@ -6,10 +6,11 @@ import {
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChatView, selectSession } from "../../adapters/store/selectors"
 import { Conversation } from "../panes/conversation"
-import { Suspense, type ComponentProps } from "react"
+import { Suspense, useCallback, useState, type ComponentProps } from "react"
 import type { ChangesView } from "./changes-view"
 import type { ChatDecisions } from "./chat-decisions"
 import type { ChatOutputs } from "./chat-outputs"
+import type { ArtifactFocus } from "../artifacts/artifact-focus"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewFrame } from "./view-frame"
 import "./chat-views.css"
@@ -29,14 +30,27 @@ export const changesView = lazySurface<ComponentProps<typeof ChangesView>>(
   () => import("./changes-view").then((module) => ({ default: module.ChangesView })),
 )
 
+export const artifactView = lazySurface<ComponentProps<typeof ArtifactFocus>>(
+  "Artifact",
+  () =>
+    import("../artifacts/artifact-focus").then((module) => ({
+      default: module.ArtifactFocus,
+    })),
+)
+
 export function ChatViews() {
   const view = useWorkspaceSelector(selectChatView)
   const title = useWorkspaceSelector((state) =>
     view ? selectSession(state, view.sessionId)?.title : undefined,
   )
   const dispatch = useWorkspaceDispatch()
-  if (!view) return null
+  const [home, setHome] = useState<HTMLElement | null>(null)
+  const marker = useCallback((element: HTMLSpanElement | null) => {
+    setHome(element?.closest<HTMLElement>("[data-surface]") ?? null)
+  }, [])
+  if (!view) return <span ref={marker} hidden />
   const frame: ViewFrame = {
+    container: home,
     onClose: () => dispatch(closeView()),
     sidebarHidden: view.sidebarHidden,
     onSidebarHiddenChange: (hidden) => dispatch(setViewSidebarHidden({ hidden })),
@@ -52,24 +66,30 @@ export function ChatViews() {
     },
   }
   return (
-    <SurfaceBoundary place="overlay" onClose={frame.onClose}>
-      <Suspense fallback={null}>
-        {view.kind === "decisions" ? (
-          <chatDecisionsView.Surface
-            sessionId={view.sessionId}
-            askId={view.askId}
-            frame={frame}
-          />
-        ) : view.kind === "outputs" ? (
-          <chatOutputsView.Surface
-            sessionId={view.sessionId}
-            tabs={view.tabs}
-            frame={frame}
-          />
-        ) : (
-          <changesView.Surface view={view} frame={frame} />
-        )}
-      </Suspense>
-    </SurfaceBoundary>
+    <>
+      <span ref={marker} hidden />
+      <SurfaceBoundary place="overlay" onClose={frame.onClose}>
+        <Suspense fallback={null}>
+          {view.kind === "decisions" ? (
+            <chatDecisionsView.Surface
+              sessionId={view.sessionId}
+              askId={view.askId}
+              frame={frame}
+            />
+          ) : view.kind === "outputs" ? (
+            <chatOutputsView.Surface
+              sessionId={view.sessionId}
+              tabs={view.tabs}
+              choices={view.artifact}
+              frame={frame}
+            />
+          ) : view.kind === "artifact" ? (
+            <artifactView.Surface key={view.artifactId} view={view} frame={frame} />
+          ) : (
+            <changesView.Surface view={view} frame={frame} />
+          )}
+        </Suspense>
+      </SurfaceBoundary>
+    </>
   )
 }
