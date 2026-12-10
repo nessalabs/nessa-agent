@@ -40,6 +40,10 @@ struct HooksProfile {
 }
 
 impl AcpProfile for HooksProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }

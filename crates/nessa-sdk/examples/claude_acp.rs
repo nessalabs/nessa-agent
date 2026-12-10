@@ -132,6 +132,15 @@ impl ExecutionAudit for TracingExecutionAudit {
                         "Native steering acknowledged"
                     );
                 }
+                ExecutionAuditRecord::UntestedVersionLaunch(record) => {
+                    tracing::info!(
+                        session = record.session_id().unwrap_or(""),
+                        launch = record.launch_id(),
+                        version = record.version(),
+                        max_tested = record.max_tested(),
+                        "agent program started above the newest tested version"
+                    );
+                }
                 ExecutionAuditRecord::NativeHooksLaunch(record) => {
                     tracing::info!(
                         session = record.session_id().unwrap_or(""),

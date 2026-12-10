@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use nessa_agent_launch::protocol::TurnTokenClaims;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_deployment::{DeploymentId, StoreIncarnation};
+use nessa_model_egress::application::contract_tests::prices::FixedPrices;
 use nessa_model_egress::application::contract_tests::token::{cached, claims, TestSigner};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EgressStoreError, ModelKeys, ProviderKey, TokenMint,
@@ -104,12 +105,12 @@ async fn world() -> World {
         store: Arc::new(ledger),
         keys: Arc::new(Keys),
         gateways: vec![anthropic.clone()],
-        prices: Arc::new(PriceTable::single(
+        prices: Arc::new(FixedPrices::with(PriceTable::single(
             "p1",
             EgressProvider::Anthropic,
             "m",
             price(),
-        )),
+        ))),
     }));
     let issuing: Arc<dyn SandboxSecrets> = secrets.clone();
     let issue: IssueServer = Arc::new(move || {

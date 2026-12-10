@@ -74,7 +74,7 @@ impl Fit {
         matches!(self, Self::InBand | Self::AboveTested)
     }
 
-    fn state(self) -> RuntimeState {
+    pub fn state(self) -> RuntimeState {
         match self {
             Self::InBand | Self::AboveTested => RuntimeState::Ready,
             Self::Below => RuntimeState::Outdated,

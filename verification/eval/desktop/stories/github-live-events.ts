@@ -39,7 +39,7 @@ export default story(
       }
       return {
         state: "connected",
-        account: { id: 919191, login: "nessa-live-user", name: "Nessa Live" },
+        account: { id: 919191, login: "nessa-live-user" },
         liveEvents: {
           enabled: liveEnabled,
           repositories: liveEnabled ? 1 : 0,
@@ -72,6 +72,7 @@ export default story(
         "github.connect",
         "github.liveEvents",
         "github.disconnect",
+        "vault.status",
       ],
       handle: (method, params) => {
         if (method === "github.status") {

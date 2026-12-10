@@ -41,6 +41,8 @@ invocations: [
                 app_model_context: [],
                 notes: [],
                 history: None,
+                artifact: None,
+                artifact_shown: None,
             },
             estimated_input_tokens: 95904,
             reserved_output_tokens: 4096,

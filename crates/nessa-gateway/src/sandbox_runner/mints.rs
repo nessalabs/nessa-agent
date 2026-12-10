@@ -69,6 +69,7 @@ pub fn turn_claims(
         accounts: facts.accounts,
         provider: request.provider,
         workload,
+        prices: facts.prices,
         exp,
     })
 }

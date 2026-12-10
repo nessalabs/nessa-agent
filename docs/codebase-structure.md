@@ -776,8 +776,9 @@ before a pixel is read, and an image that would pass through unchanged is
 decoded whole first (`src/jpeg.rs` reads a JPEG strictly). Tests substitute the
 decoder; `tests/memory.rs` covers the budget from headers alone and
 `tests/macos.rs` runs the real decoder. The
-numbers are the caller's: the gateway takes them from the selected model's
-`imageInput` entry in the SDK catalog, the one place image limits are recorded.
+numbers are the caller's: the gateway takes them, per upload, from the
+`imageInput` entry of the conversation's own model in the current catalog
+snapshot, the one place image limits are recorded.
 
 ## Gateway conversation ownership
 
@@ -2154,7 +2155,12 @@ for an explicit Copy action and reports write failure without claiming success.
 `crates/nessa-catalog/src/` (crate `nessa-catalog`) owns the agent catalog
 snapshot: `domain/` holds the runtime rules per agent, `infrastructure/` parses
 `catalog/runtimes.json` and `catalog/revision.json`, and `application/catalog.rs`
-publishes numbered snapshots and the launch admission guard. In nessa-gateway,
+publishes numbered snapshots and the launch admission guard.
+`infrastructure/prices.rs` writes each snapshot's price table to
+`<namespace>/catalog/prices/<digest>.json` before a team turn is stamped with
+that digest, and is the egress's `PriceSource`: the in-process egress and
+`nessa egress serve` both price a turn's requests with the table its digest
+names. In nessa-gateway,
 `agents/application/host_runtimes.rs` is the port for which installed program
 each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `agents/domain/runtime_resolution.rs` decides over the probed candidates, and

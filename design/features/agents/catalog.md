@@ -57,16 +57,16 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 
 ### Pricing (P1-C)
 
-- **CATALOG-008** [model]: Every request of a turn is priced with the price table of the snapshot the turn started on; never unpriced. Across processes the turn names its price table by content digest, and before stamping a turn the gateway writes the table to `<namespace>/catalog/prices/<digest>.json`.
+- **CATALOG-008** [model]: Every request of a turn is priced with the price table of the snapshot the turn started on; never unpriced. A team turn's facts and its turn token name the table by content digest (sha256 of the merged price book). A turn starts only on a model the current table prices; before it stamps a turn the gateway writes the table to `<namespace>/catalog/prices/<digest>.json`; the egress, in-process or `nessa egress serve`, reads that file by digest, holds the table for the turn, and refuses a request whose table it cannot read with `nessa_prices_pending` (503, retryable) without forwarding it.
   Model rules: gateway-catalog-turn-pricing#EgressCoversTurn, gateway-catalog-turn-pricing#EgressHoldsForTurn
   Required scenarios: egress-prices-follow-the-catalog
-- **CATALOG-009** [model]: Nothing from the catalog enters the restoration fingerprint.
+- **CATALOG-009** [model]: Nothing from the catalog enters the restoration fingerprint: the token limits it hashes are the configured values whatever the snapshot holds.
   Model rules: gateway-catalog-turn-pricing#FingerprintIgnoresCatalog
   Required scenarios: fingerprint-inputs
-- **CATALOG-015** [model]: A price file a stamped turn names stays readable while any live turn names it.
+- **CATALOG-015** [model]: A price file a stamped turn names stays readable while any live turn names it. The gateway never removes a price file.
   Model rules: gateway-catalog-turn-pricing#StampedDigestReadable
   Required scenarios: stamped-digest-kept
-- **CATALOG-010**: An image is fitted to the conversation's own model; a model with no image limits refuses images for its chats only.
+- **CATALOG-010**: An image is fitted to the conversation's own model; a model with no image limits, or limits that name no encoding an image can be prepared in, refuses images for its chats only. `agents.list`, the conversation view, send and upload apply one rule, and a held image the current model's limits refuse (after a switch) is refused at send before it is accepted. An upload ticket follows the conversation's committed model; while an agent or model switch is being committed the view and send follow the running agent, so for that moment a ticket or a send can be refused.
   Required scenarios: per-model-images
 
 ### Desktop (P1-C-desktop)

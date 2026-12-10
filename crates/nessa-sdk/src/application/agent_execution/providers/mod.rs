@@ -73,7 +73,7 @@ pub use deletion::{
 };
 pub use executable_use::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseAdmissionOwner, ExecutableUseError,
-    ExecutableUseGuard, ExecutableUseSnapshot,
+    ExecutableUseGuard, ExecutableUseSnapshot, ReportedVersion, VersionFit,
 };
 pub(crate) use finalized_execution::{
     FinalizedExecutionProjection, FinalizedExecutionSource, FinalizedFailureComponent,

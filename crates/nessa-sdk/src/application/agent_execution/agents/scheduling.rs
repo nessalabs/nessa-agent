@@ -2052,6 +2052,13 @@ impl Agent {
                 return Err(error);
             }
         };
+        let input = match self.with_artifact_shown(input).await {
+            Ok(input) => input,
+            Err(error) => {
+                started();
+                return Err(error);
+            }
+        };
         let mut cleanup_needed = false;
         let handed = AtomicBool::new(false);
         let mut answered = false;

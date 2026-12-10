@@ -2539,6 +2539,44 @@ mod artifact_records {
     }
 
     #[tokio::test]
+    async fn work_under_a_lease_runs_only_while_that_lease_is_live() {
+        let (manager, _) = leased().await;
+        let id = manager
+            .record_artifact(artifact("lease-1", Some("active")), async { true })
+            .await
+            .unwrap()
+            .id;
+        let live = LeaseId::new("lease-1").unwrap();
+        let ran = manager
+            .with_listed_artifact_under(&id, &live, |listed| async move { listed.is_some() })
+            .await
+            .unwrap();
+        assert_eq!(ran, Some(true));
+        let other = LeaseId::new("lease-2").unwrap();
+        assert_eq!(
+            manager
+                .with_listed_artifact_under(&id, &other, |_| async { unreachable!() })
+                .await
+                .unwrap(),
+            None::<()>
+        );
+        let ending = LeaseRecord::Ending {
+            lease: live.clone(),
+            cause: LeaseEndCause::Closed,
+            actor: None,
+        };
+        let commit = manager.record_lease(|_| (vec![ending], ())).await.unwrap();
+        assert_eq!(commit.saved, Ok(()));
+        assert_eq!(
+            manager
+                .with_listed_artifact_under(&id, &live, |_| async { unreachable!() })
+                .await
+                .unwrap(),
+            None::<()>
+        );
+    }
+
+    #[tokio::test]
     async fn no_artifact_is_recorded_under_an_ending_lease_or_before_any_lease() {
         let (manager, _, _) = manager(0).await;
         assert_eq!(

@@ -2,9 +2,10 @@ use super::host_environment::{Capture, CaptureState, CapturedEnvironment, HostEn
 use super::host_runtimes::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, HostRuntimes, RuntimeCommandRefusal,
 };
+use super::reported_version::VerifiedVersion;
 use crate::agents::domain::runtime_resolution::{
-    decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Fit, Probed,
-    ProbedCandidate, StatusInputs,
+    decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Probed, ProbedCandidate,
+    StatusInputs,
 };
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{AgentRuntimeRules, BandAdapter, CliVersion, Platform};
@@ -425,7 +426,7 @@ impl Shared {
                 text
             }
         };
-        parse_version(rules, &text)
+        rules.detection.version(&text)
     }
 }
 
@@ -436,14 +437,6 @@ fn probe_search_path(found: &Path, search_path: &[PathBuf]) -> Vec<PathBuf> {
         .into_iter()
         .chain(search_path.iter().cloned())
         .collect()
-}
-
-pub fn parse_version(rules: &AgentRuntimeRules, text: &str) -> Option<CliVersion> {
-    text.lines().find_map(|line| {
-        let captures = rules.detection.version_pattern.captures(line.trim())?;
-        let found = captures.get(1).or_else(|| captures.get(0))?;
-        CliVersion::parse(found.as_str())
-    })
 }
 
 fn expand(path: &str, home: Option<&Path>) -> Option<PathBuf> {
@@ -608,7 +601,7 @@ impl HostRuntimes for LocalHostRuntimes {
         });
         let version = text
             .as_deref()
-            .and_then(|text| parse_version(&rules, text))
+            .and_then(|text| rules.detection.version(text))
             .ok_or(CandidateRefusal::Invalid(InvalidReason::VersionUnreadable))?;
         Ok(CandidateFacts {
             executable,
@@ -680,20 +673,20 @@ impl HostRuntimes for LocalHostRuntimes {
             return Err(RuntimeRefusal::Changed);
         }
         let adapter = self.shared.adapter(agent);
-        if let Some(band) = rules.as_ref().and_then(|rules| rules.band(&adapter)) {
-            if Fit::of(band, version) == Fit::AboveTested {
-                tracing::warn!(
-                    agent = agent.name(),
-                    version = %version,
-                    max_tested = %band.max_tested_cli_version,
-                    "agent program runs above the newest version this catalog has tested"
-                );
-            }
-        }
+        let rules = rules.as_ref().ok_or(RuntimeRefusal::Unresolved)?;
+        let band = rules
+            .band(&adapter)
+            .cloned()
+            .ok_or(RuntimeRefusal::Unresolved)?;
         Ok(AdmittedRuntime {
             executable: executable.clone(),
             identity: *identity,
-            version: version.to_string(),
+            version: VerifiedVersion {
+                agent,
+                version: version.clone(),
+                band,
+                detection: rules.detection.clone(),
+            },
             environment,
             generation,
         })

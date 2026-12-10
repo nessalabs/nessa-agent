@@ -349,6 +349,7 @@ struct Session {
     /// Which tools the model may not see, by every list of the session's —
     /// its own and its stand-in's — and the numbering of those lists.
     visibility: Arc<Visibility>,
+    initial_list: watch::Sender<bool>,
     owner: Weak<Inner>,
 }
 
@@ -996,6 +997,7 @@ impl McpServers {
                 return Err(McpError::Closed);
             }
             live.next += 1;
+            let initial_list = watch::channel(owner.is_none()).0;
             let session = Arc::new(Session {
                 id: live.next,
                 server: server.to_owned(),
@@ -1008,6 +1010,7 @@ impl McpServers {
                 process: Mutex::new(process),
                 tools: RwLock::new(None),
                 visibility: Arc::default(),
+                initial_list,
                 owner: Arc::downgrade(inner),
             });
             live.sessions.insert(session.id, Arc::downgrade(&session));
@@ -1643,6 +1646,27 @@ impl McpSession {
         ))
     }
 
+    /// Wait until this session's initial background `tools/list` has settled
+    /// (whether it populated visibility or failed) or the upstream connection
+    /// has ended.
+    ///
+    /// For unowned sessions opened without a background list, this returns
+    /// immediately. Dropping the future cancels only the wait and leaves the
+    /// session and its background listing task running. Safe to call
+    /// concurrently from multiple tasks.
+    pub async fn wait_initial_list(&self) {
+        let mut settled = self.owner.0.initial_list.subscribe();
+        if *settled.borrow() {
+            return;
+        }
+        let ended = self.owner.0.connection.ended();
+        tokio::pin!(ended);
+        tokio::select! {
+            _ = &mut ended => {}
+            _ = settled.wait_for(|done| *done) => {}
+        }
+    }
+
     /// Serve a harness over `input` and `output` until it closes, its input
     /// breaks, or the server ends; then close the session. The harness's
     /// `initialize` is answered with the server's own answer; its other
@@ -1737,6 +1761,14 @@ async fn keep_listed(session: Weak<Session>, mut notices: broadcast::Receiver<Ar
             if let Err(error) = list(&session).await {
                 tracing::warn!(server = %session.server, %error, "MCP server's tools could not be listed");
             }
+            let _ = session.initial_list.send_if_modified(|done| {
+                if *done {
+                    false
+                } else {
+                    *done = true;
+                    true
+                }
+            });
         }
         let notice = tokio::select! {
             _ = &mut ended => return,

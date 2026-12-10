@@ -24,6 +24,7 @@ use super::{
     CurrentLease, CurrentLeaseState, EnvironmentPath, LeaseRecord, SessionSnapshot, StorageError,
 };
 use crate::application::agent_execution::permissions::ActionContext;
+pub use crate::domain::agent_execution::prompts::ArtifactId;
 use crate::domain::agent_execution::{
     executions::ExecutionId,
     leases::{LeaseId, LeasePhase},
@@ -152,41 +153,11 @@ impl PublishedFile {
     }
 }
 
-/// The identity of one artifact in a conversation: minted, 128 bits at
-/// random, by the first record of a name, kept by every later version of
-/// that name, and never given to another artifact, so a name published
-/// again after its artifact was removed is another artifact.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ArtifactId([u8; 16]);
 impl ArtifactId {
-    /// Characters in its text form: 32 lowercase hexadecimal digits.
-    pub const TEXT_BYTES: usize = 32;
-
-    /// The id these random bytes make.
-    pub fn from_bytes(bytes: [u8; 16]) -> Self {
-        Self(bytes)
-    }
     /// Read the text form; [`ArtifactValueError::Id`] for anything but 32
     /// lowercase hexadecimal digits.
     pub fn parse(value: &str) -> Result<Self, ArtifactValueError> {
-        if value.len() != Self::TEXT_BYTES
-            || !value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
-            return Err(ArtifactValueError::Id);
-        }
-        let mut bytes = [0; 16];
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16)
-                .map_err(|_| ArtifactValueError::Id)?;
-        }
-        Ok(Self(bytes))
-    }
-}
-impl fmt::Display for ArtifactId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+        Self::read(value).ok_or(ArtifactValueError::Id)
     }
 }
 
@@ -458,7 +429,7 @@ impl ArtifactRecord {
 
     /// Most versions of one artifact. Another is refused rather than an
     /// earlier one dropped; the schema's `ArtifactVersion` maximum.
-    pub const MAX_VERSIONS: u32 = 200;
+    pub const MAX_VERSIONS: u32 = ArtifactId::MAX_VERSIONS;
 
     /// Whether `self` and `other` are one record: the same file from the
     /// same source, asked for by the same person (principal and surface),
@@ -508,22 +479,7 @@ impl ArtifactRecord {
             .lease
             .as_ref()
             .ok_or(ArtifactRefusal::NotThisLease)?;
-        let under_command = match current.state() {
-            CurrentLeaseState::Unreadable { .. } => return Err(ArtifactRefusal::LeaseUnreadable),
-            CurrentLeaseState::Refused { .. } => return Err(ArtifactRefusal::NotThisLease),
-            CurrentLeaseState::Held(held) => {
-                if held.phase() != LeasePhase::Live {
-                    return Err(ArtifactRefusal::NotThisLease);
-                }
-                if held.id() == lease {
-                    false
-                } else if held.commands().contains(lease) {
-                    true
-                } else {
-                    return Err(ArtifactRefusal::NotThisLease);
-                }
-            }
-        };
+        let under_command = live_under(current, lease)?;
         let turn = match turn {
             Some(turn) => Some(turn_actor(turn).ok_or(ArtifactRefusal::UnknownTurn)?),
             None => None,
@@ -790,6 +746,21 @@ fn command_actor<'a>(current: &'a CurrentLease, command: &LeaseId) -> Option<&'a
         LeaseRecord::CommandIssued { lease, actor, .. } if lease == command => Some(actor),
         _ => None,
     })
+}
+
+/// Whether `lease` is `current`'s live lease (`false`) or a command running
+/// under it (`true`); refused otherwise.
+pub(super) fn live_under(current: &CurrentLease, lease: &LeaseId) -> Result<bool, ArtifactRefusal> {
+    match current.state() {
+        CurrentLeaseState::Unreadable { .. } => Err(ArtifactRefusal::LeaseUnreadable),
+        CurrentLeaseState::Refused { .. } => Err(ArtifactRefusal::NotThisLease),
+        CurrentLeaseState::Held(held) if held.phase() != LeasePhase::Live => {
+            Err(ArtifactRefusal::NotThisLease)
+        }
+        CurrentLeaseState::Held(held) if held.id() == lease => Ok(false),
+        CurrentLeaseState::Held(held) if held.commands().contains(lease) => Ok(true),
+        CurrentLeaseState::Held(_) => Err(ArtifactRefusal::NotThisLease),
+    }
 }
 
 /// Why [`ArtifactRecord::admit`] refused a record.

@@ -27,6 +27,21 @@ impl OrganizationRoot for Groups {
     }
 }
 
+struct Priced;
+
+#[async_trait::async_trait]
+impl crate::application::TurnPriceStamp for Priced {
+    async fn stamp(
+        &self,
+        _: nessa_agent_launch::spec::EgressProvider,
+        _: &ConversationModelId,
+    ) -> Result<nessa_agent_launch::protocol::TurnPrices, crate::application::StampRefusal> {
+        Ok(nessa_agent_launch::protocol::TurnPrices {
+            digest: "ab".repeat(32),
+        })
+    }
+}
+
 struct Team {
     stored: Stored,
     store: Arc<TeamProfileStore>,
@@ -56,6 +71,7 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
         connectors: store.clone(),
         roots: Arc::new(Groups),
         accounts: store.clone(),
+        prices: Arc::new(Priced),
     });
     Team {
         stored,

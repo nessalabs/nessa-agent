@@ -2320,6 +2320,7 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
         .map(
             |_| nessa_protocol::conversation::view::ConversationMessage {
                 uploads: Vec::new(),
+                artifact: None,
                 user_text: "y".repeat(8_000),
                 retried: None,
                 resumed_from: None,
@@ -4483,6 +4484,9 @@ fn spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed() {
         profile_revision: 4,
         agent: "claude".into(),
         model: "the-model".into(),
+        prices: nessa_agent_launch::protocol::TurnPrices {
+            digest: "ab".repeat(32),
+        },
     };
     let read = |facts: Option<HostTurnFacts>| {
         let mut snapshot = review_snapshot(Vec::new());

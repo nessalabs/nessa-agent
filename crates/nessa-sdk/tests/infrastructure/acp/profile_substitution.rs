@@ -130,6 +130,10 @@ pub(crate) struct TestAcpProfile {
     pub(crate) reject_session: bool,
 }
 impl AcpProfile for TestAcpProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }
@@ -199,6 +203,10 @@ struct PinnedProfile {
     modes: Arc<Mutex<Vec<bool>>>,
 }
 impl AcpProfile for PinnedProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }
@@ -264,6 +272,10 @@ impl ProvenStopProfile {
     }
 }
 impl AcpProfile for ProvenStopProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }
@@ -1387,6 +1399,10 @@ struct GatedReadyProfile {
     gate: Arc<ReadinessGate>,
 }
 impl AcpProfile for GatedReadyProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }

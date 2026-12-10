@@ -183,7 +183,9 @@ async fn ownership_by_its_access_policy(action: AccessAction) {
     };
     assert_eq!(
         owns("org", "owner", CONVERSATION).await,
-        Ok(Ownership::Owned)
+        Ok(Ownership::Owned(Some(
+            nessa_attachments::domain::ImageModel::new(AgentId::CLAUDE, "test-model")
+        )))
     );
     assert_eq!(
         owns("org", "other", CONVERSATION).await,

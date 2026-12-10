@@ -639,6 +639,10 @@ pub(super) async fn product_state(
         Arc::downgrade(
             &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
+        Arc::new(super::catalog::CatalogTurnPrices::new(
+            super::catalog::namespace(directory)?,
+            &catalog_service,
+        )),
     )?;
     let mut creation_counts: Option<
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
@@ -1843,11 +1847,6 @@ async fn conversations(
         crate::conversation::infrastructure::LocalShareRows::new(&grants_path, &channels_path),
     ));
     let receivers: Arc<dyn ReceiverAuthority> = receivers;
-    let current_keyed_models: Vec<_> = keyed_profiles
-        .iter()
-        .filter_map(|(_, profile)| profile.configured())
-        .map(|profile| profile.validated().model())
-        .collect();
     let attachments = super::attachments::attachments(
         &directory
             .parent()
@@ -1855,19 +1854,12 @@ async fn conversations(
             .join("attachments"),
         metadata.clone(),
         access_policy.clone(),
-        // The image limits from the catalog, which is the one place they
-        // are recorded, taken across every configured agent's model rather
-        // than the selected one's: the store is shared by conversations
-        // that each run on their own agent. Every uploaded image is fitted
-        // to them, using the running system's decoder for the encodings the
-        // image library does not read itself.
-        Arc::new(
-            ModelImageNormalizer::new(
-                super::agent::image_limits(agents, &start_catalog, &current_keyed_models)?.as_ref(),
-                nessa_images::platform_decoder(),
-            )
-            .map_err(|error| RunError::Agent(format!("model image limits: {error}")))?,
-        ),
+        Arc::new(ModelImageNormalizer::new(
+            Arc::new(super::agent::CatalogImageLimits(
+                gateway_catalog.reader().clone(),
+            )),
+            nessa_images::platform_decoder(),
+        )),
         clock.clone(),
     )?;
     let host_adapters: HashSet<AgentId> = if packaged_agents {
@@ -2057,7 +2049,6 @@ async fn conversations(
         &configured,
         selected,
         &keyed_models,
-        attachments.service.offers_images(),
         built.started_sources.clone(),
     )?
     .compiled_defaults(&start_catalog)?;
@@ -2423,7 +2414,6 @@ struct ComposedAgentsListing {
     gateway: nessa_gateway::agents::application::GatewayCatalog,
     defaults: Vec<(AgentId, String, bool)>,
     selected: AgentId,
-    uploads_offer_images: bool,
     started_sources: Arc<super::agent::StartedSources>,
 }
 
@@ -2435,7 +2425,6 @@ impl ComposedAgentsListing {
         configured: &HashSet<AgentId>,
         selected: AgentId,
         keyed_models: &[(AgentId, String)],
-        uploads_offer_images: bool,
         started_sources: Arc<super::agent::StartedSources>,
     ) -> Result<Self, RunError> {
         let defaults = AgentId::ALL
@@ -2467,7 +2456,6 @@ impl ComposedAgentsListing {
             gateway,
             defaults,
             selected,
-            uploads_offer_images,
             started_sources,
         })
     }
@@ -2515,7 +2503,12 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
                             display_name: model.display_name.clone(),
                             max_context_window_tokens: u64::from(model.max_context_window_tokens),
                             reasoning: model.reasoning.is_some(),
-                            image_input: self.uploads_offer_images && model.image_input.is_some(),
+                            image_input: super::agent::image_limits_for(
+                                snapshot,
+                                agent,
+                                &model.model_id,
+                            )
+                            .is_some(),
                             approval_modes: modes.into_iter().map(wire_mode_choice).collect(),
                             effort_levels: model
                                 .reasoning

@@ -130,6 +130,12 @@ impl ClaudeProfile {
     }
 }
 impl AcpProfile for ClaudeProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::claude::DESCRIPTOR,
+        )
+    }
+
     fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Claude
     }
@@ -179,8 +185,11 @@ impl AcpProfile for ClaudeProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        if result.pointer("/agentInfo/version").and_then(Value::as_str) != Some("0.76.0") {
-            return Err(protocol("requires Claude ACP 0.76.0"));
+        let shipped = nessa_agent_launch::vendors::claude::adapter();
+        if result.pointer("/agentInfo/version").and_then(Value::as_str)
+            != Some(shipped.version.as_str())
+        {
+            return Err(protocol("requires the Claude ACP adapter Nessa ships"));
         }
         Ok(())
     }
