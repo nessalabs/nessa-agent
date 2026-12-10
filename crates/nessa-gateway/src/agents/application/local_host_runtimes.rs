@@ -392,12 +392,7 @@ impl Shared {
     }
 
     fn launch_search_path(&self, capture: &Capture) -> Vec<PathBuf> {
-        let mut folders = match &capture.state {
-            CaptureState::Ready(environment) => environment.search_path().to_vec(),
-            CaptureState::InFlight | CaptureState::Failed(_) => Vec::new(),
-        };
-        folders.extend(self.settings.process_path.iter().cloned());
-        folders
+        super::host_environment::launch_search_path(capture, &self.settings.process_path)
     }
 
     async fn version(
@@ -650,7 +645,7 @@ impl HostRuntimes for LocalHostRuntimes {
             CaptureState::InFlight => return Err(RuntimeRefusal::Resolving),
             CaptureState::Ready(environment) => environment.clone(),
             CaptureState::Failed(_) => Arc::new(CapturedEnvironment::new(
-                self.shared.settings.process_path.clone(),
+                self.shared.launch_search_path(&capture),
                 BTreeMap::new(),
                 BTreeMap::new(),
                 Vec::new(),

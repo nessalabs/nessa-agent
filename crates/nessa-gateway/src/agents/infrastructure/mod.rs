@@ -34,6 +34,8 @@ mod launched_credentials;
 #[cfg(unix)]
 pub(crate) mod launched_provider;
 mod local;
+mod login_shell;
+pub use login_shell::AccountLoginShell;
 mod native_hooks;
 #[cfg(unix)]
 mod runtime_probe;

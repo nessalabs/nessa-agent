@@ -88,7 +88,6 @@ export default story(
 
     await world.server.restart({
       env: {
-        NESSA_AGENT_PATH: driftedPath,
         PATH: driftedPath,
         TMPDIR: driftedTmp,
       },
