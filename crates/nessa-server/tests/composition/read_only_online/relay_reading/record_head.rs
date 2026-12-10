@@ -824,7 +824,7 @@ fn assert_owner_app_export(live: bool) {
             NativeDeviceSession::open(
                 root.to_owned(),
                 state_directory.to_owned(),
-                REFUSED.to_string(),
+                Some(REFUSED.to_string()),
                 None,
             )
             .unwrap()

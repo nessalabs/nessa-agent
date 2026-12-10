@@ -2,7 +2,7 @@ use super::{CloudAccount, CloudFailure};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use nessa_protocol::nessa_cloud::{
     encode_hex,
-    tokens::{verify_phone_token, PhoneCallbackBundleWire},
+    tokens::{decode_phone_callback_bundle, verify_phone_token, PhoneCallbackBundleWire},
 };
 use url::Url;
 
@@ -69,7 +69,7 @@ pub fn callback_bundle(
     let bytes = URL_SAFE_NO_PAD
         .decode(encoded.trim_end_matches('='))
         .map_err(|_| CloudFailure::InvalidAnswer)?;
-    serde_json::from_slice(&bytes).map_err(|_| CloudFailure::InvalidAnswer)
+    decode_phone_callback_bundle(&bytes).map_err(|_| CloudFailure::InvalidAnswer)
 }
 
 /// The account a callback bundle signs this phone in to, once its phone
