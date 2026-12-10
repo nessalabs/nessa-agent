@@ -51,7 +51,10 @@ export default story(
       agent,
       chat,
       "publish the plan again",
-      [writeFile(PATH, "# Plan\nKeep this line.\n"), publish(PATH)],
+      [
+        writeFile(PATH, "# Plan\nKeep this line.\n"),
+        publish(PATH, { artifactId: plan.artifactId, baseVersion: 1, replace: true }),
+      ],
       "published again",
       abort,
     )

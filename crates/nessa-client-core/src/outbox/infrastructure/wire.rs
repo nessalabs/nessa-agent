@@ -40,6 +40,7 @@ pub fn receipt_params(intent: &PhoneIntent) -> ConversationReceiptParams {
         approval_mode: None,
         environment: None,
         channel_id: None,
+        artifact: None,
     }
 }
 

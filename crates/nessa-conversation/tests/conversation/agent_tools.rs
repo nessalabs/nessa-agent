@@ -700,6 +700,30 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let denied = audit.records.lock().unwrap().last().unwrap().clone();
     assert_eq!(denied.execution, active_execution);
     assert!(!denied.owner_initiated && !denied.allowed);
+    for tool in [
+        "read_artifact",
+        "edit_artifact",
+        "list_artifact_comments",
+        "reply_to_artifact_comment",
+    ] {
+        let (_stop, stopped) = tokio::sync::watch::channel(false);
+        service
+            .admit_agent_tool(
+                worker_id.clone(),
+                format!("{tool}-call"),
+                tool.into(),
+                None,
+                AgentToolRequest {
+                    logical: format!("agent-attempt-{tool}"),
+                    command: format!("agent-attempt-{tool}"),
+                },
+                stopped,
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{tool} in a turn the owner did not start: {error:?}"));
+        let admitted = audit.records.lock().unwrap().last().unwrap().clone();
+        assert!(!admitted.owner_initiated && admitted.allowed, "{tool}");
+    }
     let before_null_stop = audit.records.lock().unwrap().len();
     let before_null_cancel = provider.cancel_calls.load(Ordering::SeqCst);
     let null_stop = client
@@ -852,7 +876,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         let records = audit.records.lock().unwrap();
         assert!(records
             .iter()
-            .filter(|record| record.request != "agent-attempt")
+            .filter(|record| !record.request.starts_with("agent-attempt"))
             .all(|record| record.source == source && record.execution == "source-turn"));
         for (request, tool) in [
             ("worker-create", "create_thread"),

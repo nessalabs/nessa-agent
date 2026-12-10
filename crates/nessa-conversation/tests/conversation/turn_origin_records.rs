@@ -133,6 +133,7 @@ fn message(text: &str, sent_from: Option<SentFrom>) -> SubmittedMessage {
         text: text.into(),
         images: Vec::new(),
         files: Vec::new(),
+        artifact: None,
     }
 }
 

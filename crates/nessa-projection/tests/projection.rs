@@ -2320,6 +2320,7 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
         .map(
             |_| nessa_protocol::conversation::view::ConversationMessage {
                 uploads: Vec::new(),
+                artifact: None,
                 user_text: "y".repeat(8_000),
                 retried: None,
                 resumed_from: None,

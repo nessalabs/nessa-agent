@@ -36,7 +36,7 @@ use crate::domain::agent_execution::{
         QueueOrderChange, SchedulingCause,
     },
     permissions::PermissionRequest,
-    prompts::{CarriedHistory, NoteContext},
+    prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
     sessions::SessionId,
 };
 use std::{
@@ -1786,6 +1786,20 @@ impl SessionManager {
                 .collect()
         })
     }
+    /// What the conversation lists now for the artifact `ask` names: its
+    /// name, newest media type and version, or that it is not listed.
+    /// `None` before the conversation is loaded.
+    pub async fn artifact_shown(&self, ask: &ArtifactAsk) -> Option<ArtifactShown> {
+        let versions = self.artifact_versions(&ask.artifact()).await?;
+        Some(match versions.last() {
+            Some(newest) => ArtifactShown::Listed {
+                name: newest.name.as_str().into(),
+                media_type: newest.file.media_type().as_str().into(),
+                newest: newest.version,
+            },
+            None => ArtifactShown::Removed,
+        })
+    }
     /// Every artifact record the conversation lists, oldest first, as
     /// observed; `None` before the conversation is loaded.
     pub async fn artifact_records(&self) -> Option<Vec<ArtifactRecord>> {
@@ -2046,6 +2060,38 @@ impl SessionManager {
         let answer = work(listed).await;
         drop(evidence);
         Ok(answer)
+    }
+
+    /// Run `work` under the session lock as [`Self::with_listed_artifact`]
+    /// does, only while `lease` is the conversation's latest live agent
+    /// lease or a command running under it; `None`, without running `work`,
+    /// once it is not.
+    ///
+    /// # Errors
+    /// [`ArtifactRemoveError::NotLoaded`] before the conversation is loaded.
+    pub async fn with_listed_artifact_under<T, F, Fut>(
+        &self,
+        artifact: &ArtifactId,
+        lease: &crate::domain::agent_execution::leases::LeaseId,
+        work: F,
+    ) -> Result<Option<T>, ArtifactRemoveError<std::convert::Infallible>>
+    where
+        F: FnOnce(Option<ListedArtifact>) -> Fut,
+        Fut: Future<Output = T>,
+    {
+        let evidence = self.evidence.lock().await;
+        let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
+        let live = snapshot
+            .lease
+            .as_ref()
+            .is_some_and(|current| super::artifacts::live_under(current, lease).is_ok());
+        if !live {
+            return Ok(None);
+        }
+        let listed = ListedArtifact::among(&snapshot.artifacts, artifact);
+        let answer = work(listed).await;
+        drop(evidence);
+        Ok(Some(answer))
     }
 
     /// Remove through `remove` the comments of every removed artifact still
