@@ -173,9 +173,9 @@ function MarkdownArtifact({
   const [initial] = useState(text)
   const headings = useMemo(
     () =>
-      [...text.matchAll(/^(#{2,3})\s+(.+)$/gm)].map((match) => ({
-        level: match[1]!.length,
-        text: match[2]!,
+      [...text.matchAll(/^(#{2,3})\s+(.+)$/gm)].map(([, marks = "", heading = ""]) => ({
+        level: marks.length,
+        text: heading,
       })),
     [text],
   )
@@ -292,7 +292,7 @@ function ModeMenu({ mode, kind }: { mode: ArtifactMode; kind: "markdown" | "html
       PenLine,
     ],
   ]
-  const [, label, , Icon] = choices.find(([value]) => value === mode)!
+  const [, label, , Icon] = choices.find(([value]) => value === mode) ?? choices[0]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import { useClock } from "../../../../clock"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 
 export interface ArtifactComment {
@@ -50,18 +51,20 @@ export function useArtifactComments(name: string): readonly ArtifactComment[] {
 function addComment(
   name: string,
   comment: Omit<ArtifactComment, "id" | "at" | "replies">,
+  now: number,
   replyTo?: string,
 ) {
   const list = [...(threads.get(name) ?? [])]
-  const at = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-  const id = `c${Date.now()}`
+  const at = new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+  const id = `c${now}-${list.length}`
   if (replyTo) {
     const index = list.findIndex((thread) => thread.id === replyTo)
-    if (index >= 0)
+    const thread = list[index]
+    if (thread)
       list[index] = {
-        ...list[index]!,
+        ...thread,
         replies: [
-          ...list[index]!.replies,
+          ...thread.replies,
           { id, at, author: comment.author, text: comment.text },
         ],
       }
@@ -88,6 +91,7 @@ export function CommentsRail({
   onClose: () => void
 }) {
   const comments = useArtifactComments(name)
+  const now = useClock()
   const [text, setText] = useState("")
   const [quote, setQuote] = useState(draft?.quote)
   const [ask, setAsk] = useState(draft?.ask ?? false)
@@ -106,6 +110,7 @@ export function CommentsRail({
     addComment(
       name,
       { author: "Saurav", text: body, ...(quote ? { quote } : {}) },
+      now(),
       replyTo?.id,
     )
     if (ask && !replyTo)
@@ -119,6 +124,7 @@ export function CommentsRail({
               agent: true,
               text: "On it. I'll change the doc and reply here when it's done.",
             },
+            now(),
             last.id,
           )
       }, 900)
