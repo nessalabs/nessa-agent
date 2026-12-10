@@ -11,6 +11,7 @@ import {
 import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
+import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
@@ -50,6 +51,14 @@ export function useSidebarViewState(): SidebarView {
         dispatch({ type: "workspaceMoved" })
     })
   }, [store, places])
+  useEffect(() => {
+    const open = (event: Event) => {
+      const place = placeToOpen(event)
+      if (place) dispatch({ type: "pick", place })
+    }
+    window.addEventListener(openPlaceEventName, open)
+    return () => window.removeEventListener(openPlaceEventName, open)
+  }, [])
   return { state, dispatch }
 }
 

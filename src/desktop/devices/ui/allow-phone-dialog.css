@@ -1,0 +1,27 @@
+.allow-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--foreground);
+}
+
+.allow-phone-value {
+  color: var(--desktop-muted, var(--muted-foreground));
+  font-size: var(--desktop-text-body, 13px);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.allow-phone-fingerprint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.allow-phone-fingerprint p,
+.allow-phone-said {
+  margin: 0;
+  font-size: var(--desktop-text-footnote, 12px);
+  line-height: 1.45;
+  color: var(--desktop-muted, var(--muted-foreground));
+}

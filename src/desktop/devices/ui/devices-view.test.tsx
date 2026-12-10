@@ -57,6 +57,10 @@ function fakeGateway(overrides: Partial<DevicesGateway> = {}) {
       ok: true,
       value: [{ credentialId: "c1", issuedAt: 1_700_000_000, fullAccess: true }],
     }),
+    introduced: async () => ({ ok: true, value: [] }),
+    allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
+    decline: async () => ({ ok: false, failure: { kind: "unanswered" } }),
+    onWaiting: () => () => {},
     ...overrides,
   }
   return { gateway, calls }

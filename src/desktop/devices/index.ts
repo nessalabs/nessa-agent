@@ -4,6 +4,11 @@
  * invitations; `adapters/gateway-pairing.ts` owns the separate explicit Human
  * session. `ui/gateway-invitation.ts` keeps selected page facts together;
  * `model/gateway-pairing.ts` formats the quoted enrollment command.
+ * Phones introduced through Nessa Cloud (ADR 2111): `model/introduced-phones.ts`
+ * says them, `adapters/introduced-phones.ts` reads them off the wire,
+ * `adapters/devices-gateway.ts` follows `pairing.waiting`, and
+ * `ui/allow-phone-dialog.tsx` is the one Allow dialog, which Settings ›
+ * Linked devices opens too; `adapters/phone-notices.ts` announces each new one.
  * Composed in `main.tsx` (its gateway) and `desktop-window.tsx` (its page).
  */
 export {
@@ -11,5 +16,6 @@ export {
   type DevicesClient,
   type DevicesGateway,
 } from "./adapters/devices-gateway"
+export { browserPhoneNotifier, waitingPhoneNotices } from "./adapters/phone-notices"
 export { DevicesProvider } from "./ui/devices-context"
 export const loadDevicesView = () => import("./ui/devices-view")

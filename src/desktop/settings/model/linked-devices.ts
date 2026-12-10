@@ -15,6 +15,7 @@
  * for a request since replaced changes nothing. A poll read does not clear
  * what an action just said.
  */
+import type { IntroducedPhone } from "../../devices/model/introduced-phones"
 import type { LinkedDevice as LinkedCredential } from "../../model/linked-device"
 
 /** Whether native linking is on, as `pairing.pending` last answered. */
@@ -42,6 +43,8 @@ export interface WaitingDevice {
   readonly credentialId?: string
   /** Set when approval committed and activation stopped. */
   readonly activation?: "retryable" | "permanent"
+  /** A phone signed in to the owner's Nessa Cloud account that asked, still waiting (ADR 2111). */
+  readonly introduced?: IntroducedPhone
 }
 
 /**
@@ -69,6 +72,8 @@ export interface Enrollment {
   readonly deviceKey?: string
   readonly credentialId?: string
   readonly terminal?: TerminalCause
+  /** Present for a phone's introduction still waiting for the owner. */
+  readonly introduced?: IntroducedPhone
 }
 
 /** How a saved linking change takes effect, as `pairing.setLinking` answered. */
@@ -517,6 +522,7 @@ function project(
         ...(each.deviceKey ? { deviceKey: each.deviceKey } : {}),
         ...(each.credentialId ? { credentialId: each.credentialId } : {}),
         ...(previous?.activation ? { activation: previous.activation } : {}),
+        ...(each.introduced ? { introduced: each.introduced } : {}),
       },
     ]
   })

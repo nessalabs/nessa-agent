@@ -3,19 +3,36 @@
  * and the linked devices, read into the view's words. Every gateway runs
  * only its own agents (ADR 1417): another computer runs a gateway of its
  * own, so there are no workers here to pair or list.
+ *
+ * Phones introduced through Nessa Cloud (ADR 2111) are read from
+ * `pairing.pending` and followed live on `pairing.waiting`, which this
+ * module is the window's one reader of (`stream-owners.mjs`). Allow and
+ * Decline go through Settings' pairing gateway, the one owner of
+ * `pairing.approve` and `pairing.deny` and of their refusal sentences.
  */
 import {
+  pairingWaiting,
   type AuthApi,
   type AwsSetupApi,
   type BoatApi,
   type CredentialApi,
   type DevicesApi,
   type DeviceMachine,
+  type PairingApi,
+  type PairingWaiting,
 } from "@nessa/client"
 import type { AwsSetupGateway } from "./aws-setup-gateway"
 import type { GatewayPairing } from "./gateway-pairing"
 import { linkedDeviceOf } from "../../adapters/linked-device"
 import type { LinkedDevice } from "../../model/linked-device"
+import type { LinkedDevicesGateway } from "../../settings/adapters/linked-devices-gateway"
+import type {
+  Approval,
+  Enrollment,
+  Outcome as PairingOutcome,
+} from "../../settings/model/linked-devices"
+import type { IntroducedPhone } from "../model/introduced-phones"
+import { introducedPhones } from "./introduced-phones"
 
 /** What the Devices view asks of the window's gateway client. */
 export interface DevicesClient {
@@ -25,6 +42,9 @@ export interface DevicesClient {
   readonly auth: AuthApi
   /** Absent from a client that does not carry the AWS setup methods. */
   readonly awsSetup?: AwsSetupApi
+  readonly pairing: Pick<PairingApi, "pending">
+  /** The gateway's push of the phones waiting for the owner: `NessaClient.on`. */
+  on(event: "pairing.waiting", handler: (payload: PairingWaiting) => void): () => void
 }
 
 /** An answer, or that none came that this window can read. */
@@ -51,6 +71,16 @@ export interface DevicesGateway {
   cloud(): Promise<Outcome<CloudState>>
   /** Phones and apps linked to the hub (Settings › Linked devices). */
   linked(): Promise<Outcome<readonly LinkedDevice[]>>
+  /** Phones signed in to the owner's Nessa Cloud account waiting for Allow. */
+  introduced(): Promise<Outcome<readonly IntroducedPhone[]>>
+  /** Approves the key the phone claimed (`[NINTRO-002|test|allow-approves-claimed-key]`). */
+  allow(phone: IntroducedPhone): Promise<PairingOutcome<Approval>>
+  decline(phone: IntroducedPhone): Promise<PairingOutcome<Enrollment>>
+  /**
+   * Hears each snapshot of the waiting phones the gateway pushes, on each
+   * client the window connects. Returns a function that stops listening.
+   */
+  onWaiting(listener: (phones: readonly IntroducedPhone[]) => void): () => void
 }
 
 export function devicesGateway(options: {
@@ -58,6 +88,10 @@ export function devicesGateway(options: {
   readonly pollMs?: number
   readonly gatewayPairing?: GatewayPairing
   readonly awsSetup?: AwsSetupGateway
+  /** Settings' pairing gateway, which approves and denies. */
+  readonly pairing: Pick<LinkedDevicesGateway, "approve" | "deny">
+  /** Each client the window connects, as it connects; absent, nothing is pushed. */
+  readonly followClient?: (listener: (client: DevicesClient) => void) => () => void
 }): DevicesGateway {
   async function answer<T>(
     run: (client: DevicesClient) => Promise<T>,
@@ -92,5 +126,37 @@ export function devicesGateway(options: {
           return device ? [device] : []
         })
       }),
+    introduced: () =>
+      answer(async (client) => introducedPhones((await client.pairing.pending()).items)),
+    allow: (phone) => options.pairing.approve(phone.invitationId, phone.deviceKey),
+    decline: (phone) => options.pairing.deny(phone.invitationId),
+    onWaiting(listener) {
+      const follow = options.followClient
+      if (!follow) return () => {}
+      let stopped = false
+      let latest = 0
+      let off = () => {}
+      const heard = (payload: unknown) => {
+        let items: PairingWaiting["items"]
+        try {
+          items = pairingWaiting(payload).items
+        } catch {
+          return
+        }
+        const turn = ++latest
+        void introducedPhones(items).then((phones) => {
+          if (!stopped && turn === latest) listener(phones)
+        })
+      }
+      const stopFollowing = follow((client) => {
+        off()
+        off = client.on("pairing.waiting", heard)
+      })
+      return () => {
+        stopped = true
+        stopFollowing()
+        off()
+      }
+    },
   }
 }

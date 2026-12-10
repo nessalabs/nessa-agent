@@ -66,6 +66,10 @@ export type FakeGatewayClient = {
   WindowPublishClient &
   WindowCommandClient &
   TerminalClient & {
+    on(
+      event: "pairing.waiting",
+      handler: (payload: import("@nessa/client").PairingWaiting) => void,
+    ): () => void
     readonly conversation: GatewayClient["conversation"] &
       SharingClient["conversation"] &
       Pick<

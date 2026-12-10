@@ -8,13 +8,15 @@
  * it shows, and another computer runs a gateway of its own.
  *
  * Everything shown is what the gateway last answered, read again every
- * `pollMs` while the page is open; nothing is kept once it closes.
+ * `pollMs` while the page is open; nothing is kept once it closes. Phones
+ * waiting for the owner's Allow (ADR 2111) also follow each snapshot the
+ * gateway pushes, so one appears, and goes, without a read.
  */
 import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { Meter } from "@nessa-ui/react/meter"
-import { useContext, useEffect, useId, useState, type ReactNode } from "react"
+import { useContext, useEffect, useId, useState } from "react"
 import { linkedOn, type LinkedDevice } from "../../model/linked-device"
 import { LinkedDevicesTab } from "../../settings/ui/linked-devices-tab"
 import { PageHeader } from "@nessa-ui/react/page-header"
@@ -24,13 +26,11 @@ import { clouds, cloudProvider, type Cloud } from "../../clouds/model/clouds"
 import { CloudFigure } from "../../clouds/ui/cloud-figure"
 import { useCloudStates } from "../../clouds/ui/cloud-states"
 import type { CloudState, DevicesGateway } from "../adapters/devices-gateway"
-import {
-  hubCard,
-  statusWord,
-  type DeviceStatus,
-  type HubCard,
-  type Usage,
-} from "../model/devices"
+import { hubCard, type HubCard, type Usage } from "../model/devices"
+import type { IntroducedPhone } from "../model/introduced-phones"
+import { AllowPhoneDialog } from "./allow-phone-dialog"
+import { Dot, Tile } from "./device-tile"
+import { IntroducedPhoneTile } from "./introduced-phone-tile"
 import { AddGateway, listeningPort } from "./add-gateway"
 import { AddOrganization } from "./add-organization"
 import type { AwsSetupView } from "@nessa/client"
@@ -57,6 +57,8 @@ interface Read {
   readonly hub?: HubCard | null
   readonly cloud?: CloudState | null
   readonly linked?: readonly LinkedDevice[] | null
+  /** Phones waiting for the owner's Allow, as last read or pushed. */
+  readonly introduced?: readonly IntroducedPhone[]
   /** Where the hub last said it listens; a gateway invitation names its port. */
   readonly listening?: string
   readonly aws?: AwsSetupView
@@ -72,10 +74,11 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     if (!gateway) return
     let live = true
     const load = async () => {
-      const [list, cloud, linked, aws] = await Promise.all([
+      const [list, cloud, linked, introduced, aws] = await Promise.all([
         gateway.list(),
         gateway.cloud(),
         gateway.linked(),
+        gateway.introduced(),
         gateway.awsSetup?.read(),
       ])
       if (!live) return
@@ -84,6 +87,7 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         hub: list.ok && list.value.hub ? hubCard(list.value.hub) : (last.hub ?? null),
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
+        introduced: introduced.ok ? introduced.value : last.introduced,
         listening: list.ok ? list.value.listening : last.listening,
         aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
@@ -91,9 +95,13 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     }
     void load()
     const timer = window.setInterval(() => void load(), gateway.pollMs)
+    const stopWaiting = gateway.onWaiting((introduced) => {
+      if (live) setRead((last) => ({ ...last, introduced }))
+    })
     return () => {
       live = false
       window.clearInterval(timer)
+      stopWaiting()
     }
   }, [gateway, round])
   return { ...read, reload: () => setRound((value) => value + 1) }
@@ -208,6 +216,8 @@ export default function DevicesView() {
     <DevicesList
       read={devices}
       aws={devices.aws}
+      gateway={gateway}
+      onSettled={devices.reload}
       onCloud={(cloud) => setPage({ kind: "cloud", cloud })}
       onAws={() => setPage({ kind: "add-aws" })}
       onAdd={() => setPage({ kind: "add" })}
@@ -233,16 +243,21 @@ const plus = (
 function DevicesList({
   read,
   aws,
+  gateway,
+  onSettled,
   onCloud,
   onAws,
   onAdd,
 }: {
   read: Read
   aws: AwsSetupView | undefined
+  gateway: DevicesGateway
+  onSettled: () => void
   onCloud: (cloud: Cloud) => void
   onAws: () => void
   onAdd: () => void
 }) {
+  const [asked, setAsked] = useState<IntroducedPhone | null>(null)
   const loaded = read.hub !== undefined
   return (
     <div className="devices-page" data-devices-page="list">
@@ -275,6 +290,13 @@ function DevicesList({
           <MacOrganization />
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
+              {read.introduced?.map((phone) => (
+                <IntroducedPhoneTile
+                  key={phone.invitationId}
+                  phone={phone}
+                  onOpen={setAsked}
+                />
+              ))}
               <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />
               {aws && <AwsTile open={aws} onOpen={onAws} />}
               <LinkedTiles linked={read.linked} />
@@ -282,6 +304,12 @@ function DevicesList({
           </section>
         </>
       )}
+      <AllowPhoneDialog
+        phone={asked}
+        actions={gateway}
+        onClose={() => setAsked(null)}
+        onSettled={onSettled}
+      />
     </div>
   )
 }
@@ -296,10 +324,6 @@ function DelayedLoading() {
   return long ? (
     <LoadingText className="devices-loading">Loading Devices</LoadingText>
   ) : null
-}
-
-function Dot({ status }: { status: DeviceStatus }) {
-  return <i className="devices-dot" data-status={status} aria-hidden="true" />
 }
 
 function HubSection({ hub }: { hub: HubCard | null }) {
@@ -340,74 +364,6 @@ function Stat({ label, usage }: { label: string; usage: Usage }) {
         aria-labelledby={id}
         valueText={`${usage.value} ${usage.of}`.trim()}
       />
-    </div>
-  )
-}
-
-function Tile({
-  art,
-  figure,
-  afloat,
-  name,
-  kind,
-  status,
-  said = statusWord(status),
-  footer,
-  onClick,
-  ...data
-}: {
-  art?: DeviceFigureKind
-  /** Drawn in place of `art`: a picture of its own, such as a cloud's mark. */
-  figure?: ReactNode
-  /** A boat bobs on its water while it is not dimmed. */
-  afloat?: boolean
-  name: string
-  kind: string
-  status: DeviceStatus
-  /** The status in words, when the device's own word says more than `status`'s. */
-  said?: string
-  footer?: ReactNode
-  onClick?: () => void
-  [data: `data-${string}`]: string
-}) {
-  const body = (
-    <>
-      <div className="devices-stage">
-        {figure ?? (
-          <DeviceFigure
-            kind={art ?? "server"}
-            afloat={afloat}
-            dimmed={status === "offline"}
-            className="devices-tile-figure"
-          />
-        )}
-      </div>
-      <div className="devices-tile-body">
-        <div className="devices-tile-row">
-          <span className="devices-tile-name">{name}</span>
-          <span className="devices-status">
-            <Dot status={status} />
-            {said}
-          </span>
-        </div>
-        <span className="devices-muted">{kind}</span>
-        {footer !== undefined ? <div className="devices-tile-foot">{footer}</div> : null}
-      </div>
-    </>
-  )
-  return onClick ? (
-    <button
-      type="button"
-      className="devices-tile"
-      onClick={onClick}
-      aria-label={`${name}, ${said}`}
-      {...data}
-    >
-      {body}
-    </button>
-  ) : (
-    <div className="devices-tile" {...data}>
-      {body}
     </div>
   )
 }

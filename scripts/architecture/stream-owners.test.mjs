@@ -225,3 +225,21 @@ test("the one views and their data owners may draw and write them", () => {
   for (const [path, line] of cases)
     assert.deepEqual(streamOwnerViolations(path, line), [], `${path}: ${line}`)
 })
+
+test("the waiting phones have one reader in the window", () => {
+  for (const line of [
+    'client.on("pairing.waiting", heard)',
+    "const items = pairingWaiting(payload).items",
+  ]) {
+    assert.ok(
+      streamOwnerViolations("src/desktop/settings/adapters/phones.ts", line).some(
+        (violation) => /devices-gateway\.ts already owns/.test(violation),
+      ),
+      line,
+    )
+    assert.deepEqual(
+      streamOwnerViolations("src/desktop/devices/adapters/devices-gateway.ts", line),
+      [],
+    )
+  }
+})

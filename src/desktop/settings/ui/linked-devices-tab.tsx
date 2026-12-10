@@ -24,6 +24,11 @@ import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { SignalOrb } from "@nessa-ui/react/signal-orb"
 import { Switch } from "@nessa-ui/react/switch"
 import { useNow } from "../../../clock"
+import {
+  allowPhoneText,
+  type IntroducedPhone,
+} from "../../devices/model/introduced-phones"
+import { AllowPhoneDialog } from "../../devices/ui/allow-phone-dialog"
 import { linkedOn } from "../../model/linked-device"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import {
@@ -190,6 +195,7 @@ function ManagedDevices({
   // The invitation whose code the person closed the modal on. The code stays
   // open on the gateway; the row offers it again. A new code opens the modal.
   const [closed, setClosed] = useState<string | null>(null)
+  const [reviewing, setReviewing] = useState<IntroducedPhone | null>(null)
   const shown =
     state.code !== null && state.code.invitationId !== closed ? state.code : null
   const page = useRef<HTMLDivElement>(null)
@@ -273,6 +279,16 @@ function ManagedDevices({
             state={state}
             dispatch={dispatch}
             inDialog={shown?.invitationId ?? null}
+            onReview={setReviewing}
+          />
+          <AllowPhoneDialog
+            phone={reviewing}
+            actions={{
+              allow: (phone) => gateway.approve(phone.invitationId, phone.deviceKey),
+              decline: (phone) => gateway.deny(phone.invitationId),
+            }}
+            onClose={() => setReviewing(null)}
+            onSettled={() => dispatch({ type: "poll" })}
           />
           <DevicesGroup state={state} dispatch={dispatch} />
           {/* Said under the devices it is about, not after the tunnel's group. */}
@@ -531,24 +547,66 @@ function WaitingGroup({
   state,
   dispatch,
   inDialog,
+  onReview,
 }: {
   state: LinkedDevicesState
   dispatch: Dispatch
   inDialog: string | null
+  onReview: (phone: IntroducedPhone) => void
 }) {
   const waiting = state.waiting.filter((device) => device.invitationId !== inDialog)
   if (waiting.length === 0) return null
   return (
     <SettingsGroup surface="flat" title="Waiting for approval">
-      {waiting.map((device) => (
-        <WaitingRow
-          key={device.invitationId}
-          device={device}
-          state={state}
-          dispatch={dispatch}
-        />
-      ))}
+      {waiting.map((device) =>
+        device.introduced ? (
+          <ReviewRow
+            key={device.invitationId}
+            phone={device.introduced}
+            state={state}
+            onReview={onReview}
+          />
+        ) : (
+          <WaitingRow
+            key={device.invitationId}
+            device={device}
+            state={state}
+            dispatch={dispatch}
+          />
+        ),
+      )}
     </SettingsGroup>
+  )
+}
+
+/** A phone that asked through Nessa Cloud: Review opens the Allow dialog Devices opens too. */
+function ReviewRow({
+  phone,
+  state,
+  onReview,
+}: {
+  phone: IntroducedPhone
+  state: LinkedDevicesState
+  onReview: (phone: IntroducedPhone) => void
+}) {
+  return (
+    <SettingsRow
+      label={phone.deviceName}
+      detail={allowPhoneText.waiting}
+      data-invitation={phone.invitationId}
+      data-introduced
+      control={
+        <button
+          type="button"
+          className="settings-button settings-button-primary"
+          data-linked-action="review"
+          disabled={!canAct(state)}
+          onClick={() => onReview(phone)}
+        >
+          {allowPhoneText.review}
+        </button>
+      }
+    />
   )
 }
 

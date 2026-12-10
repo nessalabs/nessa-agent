@@ -24,6 +24,7 @@ import {
   type PairingRefusalCode as PairingRefusal,
 } from "@nessa/client"
 import { linkedDeviceOf } from "../../adapters/linked-device"
+import { introducedPhone } from "../../devices/adapters/introduced-phones"
 import {
   DEVICE_KEY_BYTES,
   INVITATION_BYTES,
@@ -232,6 +233,7 @@ async function enrollmentOf(status: OwnerStatus): Promise<Enrollment> {
   const fingerprint = claimed
     ? await deviceKeyFingerprint(Uint8Array.from(claimed)).catch(() => undefined)
     : undefined
+  const introduced = await introducedPhone(status)
   return {
     invitationId: bytesToHex(status.invitationId),
     phase: phaseOf(status.phase),
@@ -240,6 +242,7 @@ async function enrollmentOf(status: OwnerStatus): Promise<Enrollment> {
     ...(fingerprint ? { fingerprint } : {}),
     ...(status.credentialId ? { credentialId: status.credentialId } : {}),
     ...(status.terminal ? { terminal: terminalOf(status.terminal.cause) } : {}),
+    ...(introduced ? { introduced } : {}),
   }
 }
 
