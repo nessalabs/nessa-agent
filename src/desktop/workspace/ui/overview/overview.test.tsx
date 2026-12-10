@@ -997,6 +997,45 @@ describe("the agents overview", () => {
     expect(store.getState().workspace.overview.selected).toBe("rest")
   })
 
+  it("advances focus from the empty list onto the first arriving row while focus is still on the list", async () => {
+    const empty = sampleIndex()
+    const { source, store } = await mount({
+      index: { ...empty, sessions: [] },
+    })
+    store.dispatch(followWorkspace())
+    await open()
+    const column = host.querySelector<HTMLElement>(".agents-overview-column")
+    expect(column).not.toBeNull()
+    expect(document.activeElement).toBe(column)
+
+    await moveOn(source, "arrived", "Arriving run", "running")
+    for (let frame = 0; frame < 8 && document.activeElement !== row("arrived"); frame++)
+      await nextFrame()
+    expect(row("arrived")).not.toBeNull()
+    expect(document.activeElement).toBe(row("arrived"))
+  })
+
+  it("does not steal focus onto an arriving row once the person has moved focus off the empty list", async () => {
+    const empty = sampleIndex()
+    const { source, store } = await mount({
+      index: { ...empty, sessions: [] },
+    })
+    store.dispatch(followWorkspace())
+    await open()
+    const column = host.querySelector<HTMLElement>(".agents-overview-column")
+    expect(document.activeElement).toBe(column)
+
+    const outside = entry()
+    expect(outside).toBeDefined()
+    await act(async () => outside?.focus())
+    expect(document.activeElement).toBe(outside)
+
+    await moveOn(source, "arrived", "Arriving run", "running")
+    for (let frame = 0; frame < 8; frame++) await nextFrame()
+    expect(row("arrived")).not.toBeNull()
+    expect(document.activeElement).toBe(outside)
+  })
+
   it("puts the keyboard on the current row under StrictMode too, whose second mount cancels the first try", async () => {
     await mount({ strict: true })
     await open()

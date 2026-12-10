@@ -59,7 +59,6 @@ export default story(
     const { page } = windowHandle
 
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.emulateMedia({ reducedMotion: "reduce" })
     const chatOneId = await createChatInWindow(
       page,
       client,
@@ -219,15 +218,21 @@ export default story(
       abort,
       "Agents overview to focus an overview row",
     )
-    const firstItem = await page.evaluate(
-      (itemSel) =>
+    const beforeWalk = await page.evaluate((itemSel) => {
+      const items = Array.from(document.querySelectorAll(itemSel))
+        .map((element) => element.getAttribute("data-overview-item"))
+        .filter((id): id is string => id !== null)
+      const active =
         document.activeElement?.closest(itemSel)?.getAttribute("data-overview-item") ??
-        null,
-      OVERVIEW_ITEM,
-    )
-    assert.ok(firstItem, "overview focused a row")
+        null
+      return { items, active }
+    }, OVERVIEW_ITEM)
+    assert.ok(beforeWalk.active, "overview focused a row")
+    const atIndex = beforeWalk.items.indexOf(beforeWalk.active)
+    assert.ok(atIndex >= 0, "focused overview row is listed")
+    const walkKey = atIndex < beforeWalk.items.length - 1 ? "ArrowDown" : "ArrowUp"
 
-    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press(walkKey)
     await waitFor(
       () =>
         page.evaluate(
@@ -237,9 +242,9 @@ export default story(
               ?.getAttribute("data-overview-item") ?? null,
           OVERVIEW_ITEM,
         ),
-      (current) => Boolean(current) && current !== firstItem,
+      (current) => Boolean(current) && current !== beforeWalk.active,
       abort,
-      "ArrowDown to walk to next overview row",
+      `${walkKey} to walk to adjacent overview row`,
     )
 
     await page.keyboard.press("Escape")
