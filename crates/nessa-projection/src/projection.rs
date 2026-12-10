@@ -2306,10 +2306,10 @@ impl Projection {
             .artifact()
             .filter(|_| !internal)
             .map(|ask| ConversationArtifactAsk {
-                artifact_id: ask.artifact().to_owned(),
+                artifact_id: ask.artifact().to_string(),
                 version: ask.version(),
                 quote: ask.quote().map(str::to_owned),
-                comment_id: ask.comment().map(str::to_owned),
+                comment_id: ask.comment(),
             });
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);

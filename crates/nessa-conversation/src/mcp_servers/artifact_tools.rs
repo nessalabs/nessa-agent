@@ -34,7 +34,7 @@ pub(super) fn definitions() -> Vec<Value> {
     vec![
         json!({
             "name": READ_ARTIFACT_TOOL,
-            "description": "Read a markdown or HTML document published in this chat, by its artifactId: the newest version, or the version you name. Answers its name, media type, the version read, the newest version, and as much of its text from offset as one answer holds; when next is present, call again with the same version and offset next for the rest. Refused: artifact_not_found (no such artifact or version in this chat), not_a_document, too_large (over 8 MiB), bad_offset.",
+            "description": "Read a markdown or HTML document published in this chat, by its artifactId: the newest version, or the version you name. Answers its name, media type, the version read, the newest version, and as much of its text from offset as one answer holds; when next is present, call again with the same version and offset next for the rest. Refused: artifact_not_found (no such artifact or version in this chat), not_a_document, not_text (not UTF-8), too_large (over 8 MiB), bad_offset, lease_ended (your turn ended), publish_unavailable (try again).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -76,7 +76,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": LIST_ARTIFACT_COMMENTS_TOOL,
-            "description": "List the comment threads on an artifact of this chat, oldest first: each thread's commentId, the version it was made on, the passage it quotes (anchor) and whether that passage is gone from the newest version (outdated), who wrote it (person or agent), its text, whether it is resolved, how many replies it has and the newest of them. When next is present, call again with cursor next for more threads. When a thread has earlier, call again with its commentId as threadId and before earlier for its older replies. Refused: artifact_not_found.",
+            "description": "List the comment threads on an artifact of this chat, oldest first: each thread's commentId, the version it was made on, the passage it quotes (anchor) and whether that passage is gone from the newest version (outdated), who wrote it (person or agent), its text, whether it is resolved, how many replies it has and the newest of them; a thread too long for one answer has its text and passage cut short and cut set. When next is present, call again with cursor next for more threads. When a thread has earlier, call again with its commentId as threadId and before earlier for its older replies. Refused: artifact_not_found.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -103,7 +103,7 @@ pub(super) fn definitions() -> Vec<Value> {
                 "required": ["artifactId", "commentId", "text"],
                 "additionalProperties": false,
             },
-            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
         }),
     ]
 }
@@ -314,7 +314,29 @@ fn fitted_thread(shown: &ShownThread) -> Value {
     while kept > 0 && !super::conversation_tools::fits(&json!({"threads": [fits(kept)]})) {
         kept -= 1;
     }
-    fits(kept)
+    let mut value = fits(kept);
+    let mut keep = MAX_THREAD_CHARS;
+    while !super::conversation_tools::fits(&json!({"threads": [&value]})) && keep > 0 {
+        keep /= 2;
+        value = cut(fits(0), keep);
+    }
+    value
+}
+
+const MAX_THREAD_CHARS: usize = ArtifactCommentLimits::MAX_TEXT_BYTES;
+
+fn cut(mut value: Value, keep: usize) -> Value {
+    let shorten = |field: &mut Value| {
+        if let Some(text) = field.as_str() {
+            *field = json!(text.chars().take(keep).collect::<String>());
+        }
+    };
+    shorten(&mut value["text"]);
+    if let Some(anchor) = value.get_mut("anchor").and_then(Value::as_object_mut) {
+        anchor.values_mut().for_each(shorten);
+    }
+    value["cut"] = json!(true);
+    value
 }
 
 async fn list_comments(
@@ -325,6 +347,9 @@ async fn list_comments(
     let id = artifact(&list.artifact_id)?;
     let conversation = admitted.conversation().clone();
     if let Some(thread) = list.thread_id.as_deref() {
+        if list.cursor.is_some() {
+            return Err("invalid_request".to_owned());
+        }
         let thread = comment(thread)?;
         let page = service
             .artifact_replies(
@@ -346,11 +371,11 @@ async fn list_comments(
                 "threadId": thread.to_string(),
                 "replies": replies[from..].iter().map(reply_value).collect::<Vec<_>>(),
             });
-            let earlier = if from > 0 {
-                Some(replies[from].position)
-            } else {
-                page.earlier
-            };
+            let earlier = replies
+                .get(from)
+                .filter(|_| from > 0)
+                .map(|reply| reply.position)
+                .or(page.earlier);
             if let Some(earlier) = earlier {
                 value["earlier"] = json!(earlier);
             }
@@ -400,3 +425,7 @@ async fn list_comments(
     }
     Ok(answer(count))
 }
+
+#[cfg(test)]
+#[path = "../../tests/mcp_servers/artifact_tools.rs"]
+mod tests;

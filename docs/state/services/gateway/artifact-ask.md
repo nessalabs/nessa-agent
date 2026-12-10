@@ -9,6 +9,7 @@ summary: A send or steer can name an artifact; the ask is kept on the turn as
   agent, which reads, lists comments and replies through its own tools.
 sources:
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs
+  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
   - crates/nessa-sdk/src/application/agent_execution/agents/agent.rs
   - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
   - crates/nessa-sdk/src/infrastructure/acp/executions/prompt_content.rs
@@ -66,12 +67,15 @@ stateDiagram-v2
   pages, so every page is of one version even when a newer one lands while
   it reads. Only a document or page is read, at most 8 MiB.
 - **Comments.** `list_artifact_comments` pages threads as `artifact.comments`
-  does and trims replies to fit one answer, naming `earlier` for the rest;
+  does and trims replies to fit one answer, naming `earlier` for the rest; a
+  thread whose own text and passage are too long for one answer has them cut
+  short and is marked `cut`, so no thread hides the ones after it.
   `threadId` with `before` pages older replies as `artifact.replies` does.
 - **Replies are the agent's.** `reply_to_artifact_comment` writes a reply
   whose author is the agent, for the person who started the turn, with the
   turn's execution, through B's write path, so caps, rate and tombstones
-  hold. It needs a running turn and a listed artifact.
+  hold. It is written under the session lock only while the turn's lease is
+  still the chat's live lease and the artifact is still listed.
 - **Who may.** Reading and listing are admitted as reading the chat's turns;
   replying and editing as publishing. Both run in report-started turns, which
   are not owner-initiated.

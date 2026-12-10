@@ -6,8 +6,8 @@ use crate::domain::{
     agent_execution::{
         executions::{AgentSource, ExecutionId},
         prompts::{
-            AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, CarriedTurn, LinkedFile, McpAppSource, MessageSender,
-            NoteContext, PromptText,
+            AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, CarriedTurn, LinkedFile,
+            McpAppSource, MessageSender, NoteContext, PromptText,
         },
         tools::{McpTool, ToolCallId},
     },
@@ -639,9 +639,12 @@ fn an_asked_artifact_goes_just_before_the_persons_words_as_the_chat_lists_it() {
     .unwrap();
     let asked = UserMessage::text_only(PromptText::new("make it clearer").unwrap())
         .asking(Some(ask))
-        .with_notes(vec![
-            NoteContext::new(NoteAuthor::Owner, "desktop", "and June").unwrap()
-        ])
+        .with_notes(vec![NoteContext::new(
+            NoteAuthor::Owner,
+            "desktop",
+            "and June",
+        )
+        .unwrap()])
         .unwrap();
     let listed = asked.clone().with_artifact_shown(ArtifactShown::Listed {
         name: "plan.md".into(),
@@ -650,7 +653,10 @@ fn an_asked_artifact_goes_just_before_the_persons_words_as_the_chat_lists_it() {
     });
     let blocks = content_blocks(&listed, ImageBlocks::none()).unwrap();
     assert_eq!(blocks.len(), 3);
-    assert!(blocks[0]["text"].as_str().unwrap().starts_with(NOTES_PREAMBLE));
+    assert!(blocks[0]["text"]
+        .as_str()
+        .unwrap()
+        .starts_with(NOTES_PREAMBLE));
     assert_eq!(
         artifact_in(&blocks[1]),
         json!({
@@ -663,7 +669,10 @@ fn an_asked_artifact_goes_just_before_the_persons_words_as_the_chat_lists_it() {
             "commentId": "fedcba9876543210fedcba9876543210",
         })
     );
-    assert_eq!(blocks[2], json!({"type": "text", "text": "make it clearer"}));
+    assert_eq!(
+        blocks[2],
+        json!({"type": "text", "text": "make it clearer"})
+    );
     let encoded = serde_json::to_vec(&blocks).unwrap().len() as u64;
     assert!(encoded <= figure(&listed));
 

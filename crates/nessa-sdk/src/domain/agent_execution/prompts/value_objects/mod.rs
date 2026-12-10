@@ -59,7 +59,7 @@ mod carried_history;
 pub use carried_history::{CarriedHistory, CarriedTurn};
 
 mod artifact_ask;
-pub use artifact_ask::{ArtifactAsk, ArtifactShown};
+pub use artifact_ask::{ArtifactAsk, ArtifactId, ArtifactShown};
 
 mod note_context;
 pub use note_context::{NoteAuthor, NoteContext};

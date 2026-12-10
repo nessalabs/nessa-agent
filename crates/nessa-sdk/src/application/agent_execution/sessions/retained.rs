@@ -437,9 +437,7 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
             MessageSender::Agent(source) => source.payload_bytes(),
         })
         .saturating_add(message.artifact().map_or(0, |ask| {
-            ask.artifact().len()
-                + ask.quote().map_or(0, str::len)
-                + ask.comment().map_or(0, str::len)
+            super::ArtifactId::TEXT_BYTES * 2 + ask.quote().map_or(0, str::len)
         }))
         .saturating_add(std::mem::size_of_val(message.app_model_context()))
         .saturating_add(

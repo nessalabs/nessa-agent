@@ -13,6 +13,7 @@ use nessa_sdk::application::agent_execution::sessions::StorageError;
 use nessa_sdk::application::agent_execution::sessions::{
     ArtifactId, ArtifactRemoveError, ListedArtifact, PublishedFile, SessionManager,
 };
+use nessa_sdk::domain::agent_execution::leases::LeaseId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
@@ -235,7 +236,7 @@ impl ConversationService {
             surface: actor.surface_id.clone(),
             execution: None,
         };
-        self.write_comment(id, access, actor, author, artifact, ask)
+        self.write_comment(id, access, actor, (author, None), artifact, ask)
             .await
     }
 
@@ -257,7 +258,7 @@ impl ConversationService {
             source.conversation().clone(),
             caller.clone(),
             caller,
-            author,
+            (author, Some(&source.lease)),
             artifact,
             CommentAsk::Reply { thread, text },
         )
@@ -269,7 +270,7 @@ impl ConversationService {
         id: ConversationId,
         access: ConversationCaller,
         actor: ConversationCaller,
-        author: CommentAuthor,
+        (author, lease): (CommentAuthor, Option<&LeaseId>),
         artifact: ArtifactId,
         ask: CommentAsk,
     ) -> Result<CommentAnswer, ConversationError> {
@@ -329,19 +330,27 @@ impl ConversationService {
             at_ms: self.inner.clock.unix_milliseconds(),
             change,
         };
-        let (listed, written) = manager
-            .with_listed_artifact(&artifact, |listed| async move {
-                let listed = listed.ok_or(ConversationError::CommentTargetGone)?;
-                if let CommentChange::Thread { version, .. } = &write.change {
-                    listed
-                        .version(*version)
-                        .ok_or(ConversationError::CommentTargetGone)?;
-                }
-                let written = store.write(write).await.map_err(store_error)?;
-                Ok::<_, ConversationError>((listed, written))
-            })
-            .await
-            .map_err(not_loaded)??;
+        let work = |listed: Option<ListedArtifact>| async move {
+            let listed = listed.ok_or(ConversationError::CommentTargetGone)?;
+            if let CommentChange::Thread { version, .. } = &write.change {
+                listed
+                    .version(*version)
+                    .ok_or(ConversationError::CommentTargetGone)?;
+            }
+            let written = store.write(write).await.map_err(store_error)?;
+            Ok::<_, ConversationError>((listed, written))
+        };
+        let (listed, written) = match lease {
+            None => manager
+                .with_listed_artifact(&artifact, work)
+                .await
+                .map_err(not_loaded)??,
+            Some(lease) => manager
+                .with_listed_artifact_under(&artifact, lease, work)
+                .await
+                .map_err(not_loaded)?
+                .ok_or(ConversationError::Unavailable)??,
+        };
         self.inner.live_changes.publish(&id);
         let change = artifact_change(listed.newest().version, written.changes);
         let thread = self

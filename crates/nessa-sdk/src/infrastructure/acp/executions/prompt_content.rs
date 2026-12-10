@@ -263,7 +263,7 @@ const ARTIFACT_PREAMBLE: &str = "The person asks about this artifact of the conv
 fn artifact_text(message: &UserMessage) -> Option<String> {
     let ask = message.artifact()?;
     let mut entry = json!({
-        "artifactId": ask.artifact(),
+        "artifactId": ask.artifact().to_string(),
         "version": ask.version(),
     });
     match message.artifact_shown() {
@@ -276,7 +276,8 @@ fn artifact_text(message: &UserMessage) -> Option<String> {
             entry["mediaType"] = json!(media_type.as_ref());
             entry["newestVersion"] = json!(newest);
         }
-        Some(ArtifactShown::Removed) | None => entry["removed"] = json!(true),
+        Some(ArtifactShown::Removed) => entry["removed"] = json!(true),
+        None => {}
     }
     if let Some(quote) = ask.quote() {
         entry["quote"] = json!(quote);

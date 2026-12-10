@@ -139,10 +139,10 @@ pub(super) struct UserArtifact {
 impl From<&ArtifactAsk> for UserArtifact {
     fn from(value: &ArtifactAsk) -> Self {
         Self {
-            artifact: value.artifact().into(),
+            artifact: value.artifact().to_string(),
             version: value.version(),
             quote: value.quote().map(Into::into),
-            comment: value.comment().map(Into::into),
+            comment: value.comment(),
         }
     }
 }
@@ -1412,7 +1412,10 @@ mod asked_artifact_tests {
         ] {
             assert!(text.contains(from));
             assert!(
-                matches!(decode(&text.replacen(from, to, 1)), Err(StorageError::Corrupt(_))),
+                matches!(
+                    decode(&text.replacen(from, to, 1)),
+                    Err(StorageError::Corrupt(_))
+                ),
                 "{to}"
             );
         }

@@ -1,22 +1,60 @@
 #![deny(missing_docs)]
 
 use crate::domain::agent_execution::ExecutionError;
+use std::fmt;
+
+/// The identity of one artifact in a conversation: minted, 128 bits at
+/// random, by the first record of a name, kept by every later version of
+/// that name, and never given to another artifact, so a name published
+/// again after its artifact was removed is another artifact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ArtifactId([u8; 16]);
+impl ArtifactId {
+    /// Characters in its text form: 32 lowercase hexadecimal digits.
+    pub const TEXT_BYTES: usize = 32;
+    /// Most versions one artifact holds.
+    pub const MAX_VERSIONS: u32 = 200;
+
+    /// The id these random bytes make.
+    pub fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+    /// Read the text form: `None` for anything but 32 lowercase hexadecimal
+    /// digits.
+    pub fn read(value: &str) -> Option<Self> {
+        if value.len() != Self::TEXT_BYTES
+            || !value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return None;
+        }
+        let mut bytes = [0; 16];
+        for (index, byte) in bytes.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16).ok()?;
+        }
+        Some(Self(bytes))
+    }
+}
+impl fmt::Display for ArtifactId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
 
 /// The artifact a person's message asks the agent about: which one, the
 /// version they were looking at, and the passage or comment thread they
 /// asked from.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ArtifactAsk {
-    artifact: Box<str>,
+    artifact: ArtifactId,
     version: u32,
     quote: Option<Box<str>>,
-    comment: Option<Box<str>>,
+    comment: Option<ArtifactId>,
 }
 impl ArtifactAsk {
     /// Most UTF-8 bytes of a quoted passage.
     pub const MAX_QUOTE_BYTES: usize = 2048;
-    /// Most versions one artifact holds.
-    pub const MAX_VERSION: u32 = 200;
 
     /// Ask about `version` of `artifact`, quoting `quote`, from `comment`.
     ///
@@ -24,7 +62,7 @@ impl ArtifactAsk {
     ///
     /// [`ExecutionError::InvalidArtifactReference`] for an identity that is
     /// not 32 lowercase hexadecimal digits or a version outside 1 to
-    /// [`Self::MAX_VERSION`]; [`ExecutionError::EmptyValue`] for an empty
+    /// [`ArtifactId::MAX_VERSIONS`]; [`ExecutionError::EmptyValue`] for an empty
     /// quote; [`ExecutionError::ValueTooLong`] past [`Self::MAX_QUOTE_BYTES`].
     ///
     /// # Examples
@@ -43,12 +81,14 @@ impl ArtifactAsk {
         quote: Option<&str>,
         comment: Option<&str>,
     ) -> Result<Self, ExecutionError> {
-        if !is_identity(artifact) || !(1..=Self::MAX_VERSION).contains(&version) {
-            return Err(ExecutionError::InvalidArtifactReference);
+        let invalid = || ExecutionError::InvalidArtifactReference;
+        let artifact = ArtifactId::read(artifact).ok_or_else(invalid)?;
+        if !(1..=ArtifactId::MAX_VERSIONS).contains(&version) {
+            return Err(invalid());
         }
-        if comment.is_some_and(|comment| !is_identity(comment)) {
-            return Err(ExecutionError::InvalidArtifactReference);
-        }
+        let comment = comment
+            .map(|comment| ArtifactId::read(comment).ok_or_else(invalid))
+            .transpose()?;
         if let Some(quote) = quote {
             if quote.is_empty() {
                 return Err(ExecutionError::EmptyValue("artifact quote"));
@@ -61,15 +101,15 @@ impl ArtifactAsk {
             }
         }
         Ok(Self {
-            artifact: artifact.into(),
+            artifact,
             version,
             quote: quote.map(Into::into),
-            comment: comment.map(Into::into),
+            comment,
         })
     }
     /// The artifact's identity.
-    pub fn artifact(&self) -> &str {
-        &self.artifact
+    pub fn artifact(&self) -> ArtifactId {
+        self.artifact
     }
     /// The version the person was looking at.
     pub fn version(&self) -> u32 {
@@ -79,9 +119,10 @@ impl ArtifactAsk {
     pub fn quote(&self) -> Option<&str> {
         self.quote.as_deref()
     }
-    /// The comment thread the person asked from.
-    pub fn comment(&self) -> Option<&str> {
-        self.comment.as_deref()
+    /// The comment thread the person asked from, in the same 128-bit text
+    /// form as an artifact's identity.
+    pub fn comment(&self) -> Option<String> {
+        self.comment.map(|comment| comment.to_string())
     }
 }
 
@@ -100,11 +141,4 @@ pub enum ArtifactShown {
     },
     /// The conversation no longer lists it.
     Removed,
-}
-
-fn is_identity(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }

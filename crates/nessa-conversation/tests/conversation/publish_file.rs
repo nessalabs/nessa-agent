@@ -697,9 +697,7 @@ async fn an_agent_reads_one_version_of_a_document_in_pages() {
         .held
         .hold("org", &fixture.source.to_string(), &body, "text/markdown");
 
-    let page = tools
-        .call("read_artifact", json!({"artifactId": id}))
-        .await;
+    let page = tools.call("read_artifact", json!({"artifactId": id})).await;
     let page = structured(&page);
     assert_eq!(page["version"], 1);
     assert_eq!(page["newestVersion"], 1);
@@ -745,7 +743,10 @@ async fn an_agent_reads_one_version_of_a_document_in_pages() {
     let image = tools
         .call("publish_file", json!({"path": "shot.png"}))
         .await;
-    let image = structured(&image)["artifactId"].as_str().unwrap().to_owned();
+    let image = structured(&image)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let plain = tools
         .call("read_artifact", json!({"artifactId": image}))
         .await;
@@ -808,9 +809,7 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     assert!(listed.get("next").is_none());
 
     let reply = json!({"artifactId": id, "commentId": thread, "text": "Added two lines."});
-    let replied = tools
-        .call("reply_to_artifact_comment", reply.clone())
-        .await;
+    let replied = tools.call("reply_to_artifact_comment", reply.clone()).await;
     assert_eq!(structured(&replied)["replyCount"], 1);
     let again = fixture
         .service
@@ -843,7 +842,40 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         )
         .await;
     assert_eq!(refused(&gone), "comment_target_gone");
+
+    assert_eq!(
+        refused(
+            &tools
+                .call(
+                    "list_artifact_comments",
+                    json!({"artifactId": id, "threadId": thread, "cursor": 0}),
+                )
+                .await
+        ),
+        "invalid_request"
+    );
+
+    fixture
+        .service
+        .unpublish(fixture.source.clone(), caller("write"), artifact)
+        .await
+        .unwrap();
+    let removed = tools.call("reply_to_artifact_comment", reply.clone()).await;
+    assert_eq!(refused(&removed), "artifact_not_found");
     let _ = release.send(());
+    let reply = json!({"artifactId": id, "commentId": "0".repeat(32), "text": "late"});
+    let mut ended = String::new();
+    for _ in 0..50 {
+        ended = refused(&tools.call("reply_to_artifact_comment", reply.clone()).await).to_owned();
+        if ended != "comment_target_gone" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_ne!(
+        ended, "comment_target_gone",
+        "a reply needs its turn running"
+    );
 }
 
 #[cfg(unix)]
@@ -920,7 +952,7 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
         .unwrap();
     let asked = given("asked").await;
     assert_eq!(asked.text_str(), "make it clearer");
-    assert_eq!(asked.artifact().unwrap().artifact(), id);
+    assert_eq!(asked.artifact().unwrap().artifact().to_string(), id);
     assert_eq!(asked.artifact().unwrap().version(), 1);
     assert_eq!(asked.artifact().unwrap().quote(), Some("One."));
     assert_eq!(
