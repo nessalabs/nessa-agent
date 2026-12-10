@@ -250,6 +250,12 @@ async fn every_publish_is_announced_with_its_new_snapshot_id() {
 
 #[test]
 fn two_waiting_publishes_keep_new_admissions_out_and_announce_the_highest_id_last() {
+    for _ in 0..20 {
+        two_waiting_publishes_round();
+    }
+}
+
+fn two_waiting_publishes_round() {
     let catalog = baseline().unwrap();
     let changes = catalog.changes();
     let admission = catalog.admission();
