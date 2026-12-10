@@ -988,3 +988,70 @@ async fn a_harness_session_starts_with_the_open_credentials_given_now_and_a_look
         session.close().await;
     }
 }
+
+#[tokio::test]
+async fn wait_initial_list_waits_for_background_list_to_populate_visibility() {
+    let (servers, launcher, _) = servers(silent("tools/list"));
+    let session = Arc::new(servers.open("fixture", super::owner()).await.unwrap());
+    let server = launcher.server(0);
+    server.arrived("tools/list", 1).await;
+
+    let waiter = tokio::spawn({
+        let session = Arc::clone(&session);
+        async move { session.wait_initial_list().await }
+    });
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        !waiter.is_finished(),
+        "wait_initial_list must wait while the initial tools/list is in flight"
+    );
+
+    let first = server.with_method("tools/list")[0]["id"].clone();
+    server.send(json!({
+        "jsonrpc": "2.0",
+        "id": first,
+        "result": {
+            "tools": [
+                { "name": "echo", "inputSchema": { "type": "object" } }
+            ]
+        }
+    }));
+
+    waiter.await.unwrap();
+    assert!(
+        servers
+            .listed_tool(&super::conversation(), "fixture", "echo")
+            .unwrap()
+            .is_some(),
+        "initial tools/list must have populated session visibility before wait_initial_list returns"
+    );
+    session.wait_initial_list().await;
+    Arc::try_unwrap(session).ok().unwrap().close().await;
+}
+
+#[tokio::test]
+async fn wait_initial_list_returns_for_unowned_sessions_and_ended_connections() {
+    let (servers, launcher, _) = servers(silent("tools/list"));
+    let unowned = servers.open_once(&launch("fixture")).await.unwrap();
+    unowned.wait_initial_list().await;
+    unowned.close().await;
+
+    let session = Arc::new(servers.open("fixture", super::owner()).await.unwrap());
+    let server = launcher.server(1);
+    server.arrived("tools/list", 1).await;
+
+    let waiter = tokio::spawn({
+        let session = Arc::clone(&session);
+        async move { session.wait_initial_list().await }
+    });
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert!(!waiter.is_finished());
+
+    server.exit();
+    waiter.await.unwrap();
+    Arc::try_unwrap(session).ok().unwrap().close().await;
+}

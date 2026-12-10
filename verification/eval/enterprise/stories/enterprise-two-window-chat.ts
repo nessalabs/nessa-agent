@@ -72,26 +72,44 @@ export default story(
       const consoleErrorsB: string[] = []
       const pageErrorsA: string[] = []
       const pageErrorsB: string[] = []
+      const gatewayOrigin = new URL(world.gateway!.url).origin
+      let restarting = false
 
-      const isExpectedReconnect = (text: string) =>
-        text.includes("/browser/session") &&
-        (text.includes("ERR_CONNECTION_REFUSED") || text.includes("ERR_CONNECTION_RESET"))
+      const isExpectedRestartNetworkError = (text: string) =>
+        (text.includes("ERR_CONNECTION_REFUSED") ||
+          text.includes("ERR_CONNECTION_RESET")) &&
+        (text.includes("/browser/session") || text.includes(`${gatewayOrigin}/assets/`))
+
+      const formatConsoleError = (message: {
+        text(): string
+        location(): { url: string }
+      }) => {
+        const url = message.location().url
+        const text = message.text()
+        return url && text.startsWith("Failed to load resource:")
+          ? `${text} (${url})`
+          : text
+      }
 
       windowA = await people.owner.window("chromium")
       windowA.page.on("pageerror", (error) => {
         pageErrorsA.push(error.message)
       })
       windowA.page.on("console", (message) => {
-        if (message.type() === "error" && !isExpectedReconnect(message.text()))
-          consoleErrorsA.push(message.text())
+        if (message.type() !== "error") return
+        const formatted = formatConsoleError(message)
+        if (restarting && isExpectedRestartNetworkError(formatted)) return
+        consoleErrorsA.push(formatted)
       })
       windowB = await people.owner.window("chromium")
       windowB.page.on("pageerror", (error) => {
         pageErrorsB.push(error.message)
       })
       windowB.page.on("console", (message) => {
-        if (message.type() === "error" && !isExpectedReconnect(message.text()))
-          consoleErrorsB.push(message.text())
+        if (message.type() !== "error") return
+        const formatted = formatConsoleError(message)
+        if (restarting && isExpectedRestartNetworkError(formatted)) return
+        consoleErrorsB.push(formatted)
       })
       await openConversationInWindow(windowA, conversationId, abort)
       await openConversationInWindow(windowB, conversationId, abort)
@@ -159,6 +177,7 @@ export default story(
       let timer: ReturnType<typeof setTimeout> | undefined
       let onAbort: (() => void) | undefined
       try {
+        restarting = true
         await world.server.restart()
 
         await Promise.race([
@@ -180,6 +199,7 @@ export default story(
           }),
         ])
       } finally {
+        restarting = false
         if (timer !== undefined) clearTimeout(timer)
         if (onAbort) abort.removeEventListener("abort", onAbort)
         reconnectedA.cleanup()
@@ -197,12 +217,12 @@ export default story(
       assert.deepEqual(pageErrorsA, [], "window A pageerrors clean after restart")
       assert.deepEqual(pageErrorsB, [], "window B pageerrors clean after restart")
       assert.deepEqual(
-        windowA.errors().filter((line) => !isExpectedReconnect(line)),
+        windowA.errors().filter((line) => !isExpectedRestartNetworkError(line)),
         [],
         "window A clean after restart",
       )
       assert.deepEqual(
-        windowB.errors().filter((line) => !isExpectedReconnect(line)),
+        windowB.errors().filter((line) => !isExpectedRestartNetworkError(line)),
         [],
         "window B clean after restart",
       )

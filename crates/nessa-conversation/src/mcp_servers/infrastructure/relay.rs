@@ -423,6 +423,8 @@ impl Relay {
             let answer = self.serve_team(&hello, owner, team, &stand_ins).await;
             match answer {
                 Ok(session) => {
+                    let _ = nessa_timer::clock::timeout(HELLO_TIMEOUT, session.wait_initial_list())
+                        .await;
                     if write_line(&mut output, &Answer::Accepted).await.is_err() {
                         session.close().await;
                         return;
@@ -464,6 +466,7 @@ impl Relay {
                 return;
             }
         };
+        let _ = nessa_timer::clock::timeout(HELLO_TIMEOUT, session.wait_initial_list()).await;
         if write_line(&mut output, &Answer::Accepted).await.is_err() {
             session.close().await;
             return;
