@@ -130,7 +130,7 @@ impl NativeLinking for Linking {
 
 /// Serve the real product route for `fixture`'s gateway, with or without its
 /// owner pairing commands.
-async fn serve(fixture: &Fixture, pairing: bool) -> SocketAddr {
+pub(super) async fn serve(fixture: &Fixture, pairing: bool) -> SocketAddr {
     serve_with(fixture, pairing, None).await
 }
 
@@ -181,7 +181,7 @@ async fn serve_relaying(
 }
 
 /// Run blocking client work without stalling the runtime serving it.
-fn blocking<T>(work: impl FnOnce() -> T) -> T {
+pub(super) fn blocking<T>(work: impl FnOnce() -> T) -> T {
     tokio::task::block_in_place(work)
 }
 

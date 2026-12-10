@@ -1214,3 +1214,54 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
     drop(peer);
     let _ = member_task.await;
 }
+
+#[tokio::test]
+async fn spec_ndev_055_nessa_cloud_status_names_the_directory_listing_when_connected() {
+    use crate::nessa_cloud::directory::application::{DirectoryInputs, NessaCloudDirectory};
+    use crate::nessa_cloud::directory_support::{
+        cloud, Devices, Listings, Named, Signer, NOW_MS, USER,
+    };
+    let signed_in = cloud(Some(USER));
+    let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
+        connections: signed_in.connections.clone(),
+        store: Arc::new(Listings::default()),
+        client: Arc::new(Devices::default()),
+        signer: Some(Arc::new(Signer::new())),
+        linking: true,
+        relay: Some("relay.nessalabs.ai:443".into()),
+        machine: Arc::new(Named(std::sync::Mutex::new(Some("Ada’s Mac".into())))),
+        platform: "macos",
+        devices_url: "https://nessa-devices.nessalabs.workers.dev".into(),
+        audit: signed_in.audit.clone(),
+        clock: signed_in.clock.clone(),
+    }));
+    let (state, _) = fixture(MembershipRole::Admin);
+    let session = authenticate(&state).await;
+    let state = state
+        .with_nessa_cloud(signed_in.connections.clone())
+        .with_nessa_cloud_directory(directory.clone());
+    let status = |id: &'static str| {
+        let state = state.clone();
+        let session = session.clone();
+        async move {
+            serde_json::to_value(
+                crate::product::nessa_cloud::dispatch(
+                    &state,
+                    &session,
+                    RequestFrame::new(id, "nessaCloud.status", &json!({})).unwrap(),
+                )
+                .await,
+            )
+            .unwrap()
+        }
+    };
+    assert_eq!(
+        status("s1").await["payload"]["directory"],
+        json!({"state": "notListed", "reason": "pending"})
+    );
+    directory.reconcile().await;
+    assert_eq!(
+        status("s2").await["payload"]["directory"],
+        json!({"state": "listed", "listedAtMs": NOW_MS})
+    );
+}

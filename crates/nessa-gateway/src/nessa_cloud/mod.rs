@@ -26,7 +26,7 @@ mod webhooks_tests;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/directory_support.rs"]
-mod directory_support;
+pub(crate) mod directory_support;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/directory.rs"]

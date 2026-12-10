@@ -30,8 +30,9 @@ use nessa_protocol::product::generated::PairingTunnelMode;
 use nessa_protocol::product::generated::{
     PairingActivationStop, PairingApproveParams, PairingApproveResult, PairingCreateParams,
     PairingCreateResult, PairingEnrollee, PairingErrorCode, PairingInitiator as WireInitiator,
-    PairingInitiatorKind, PairingInvitationParams, PairingOwnerPhase, PairingOwnerStatus,
-    PairingPendingResult, PairingReceiver, PairingTerminal, PairingTerminalCause,
+    PairingInitiatorKind, PairingIntroduction, PairingInvitationParams, PairingOwnerPhase,
+    PairingOwnerStatus, PairingPendingResult, PairingReceiver, PairingTerminal,
+    PairingTerminalCause, PairingWaiting,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_protocol::tunnel::TunnelAddress;
@@ -183,7 +184,18 @@ pub(super) fn owner_status(record: &PairingRecord) -> PairingOwnerStatus {
             PairingPhase::Terminal => PairingOwnerPhase::Terminal,
         },
         claimed_device_key: record.claim_binding().map(|(_, key)| *key.bytes()),
-        introduction: None,
+        introduction: record
+            .introduction()
+            .map(|introduction| PairingIntroduction {
+                source: "nessaCloud".to_owned(),
+                device_name: introduction.device_name().to_owned(),
+                platform: introduction.platform().to_owned(),
+                phone_key: introduction
+                    .phone_key()
+                    .iter()
+                    .map(|byte| u64::from(*byte))
+                    .collect(),
+            }),
         credential_id: record.credential().map(|id| id.as_str().to_owned()),
         receiver: record
             .receiver_binding()
@@ -216,6 +228,35 @@ pub(super) fn owner_status(record: &PairingRecord) -> PairingOwnerStatus {
         }),
         cleanup_pending: record.cleanup_pending(),
     }
+}
+
+/// The introduced records waiting for the owner's answer, oldest first, and
+/// the earliest time one of them expires. `None` when this session may not
+/// answer pairings or the runtime cannot say.
+pub(super) async fn waiting(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Option<(PairingWaiting, Option<u64>)> {
+    let pairing = state.linking.commands.as_ref()?;
+    super::socket::admit_action(state, session, "pairing.pending")
+        .await
+        .ok()?;
+    let mut records: Vec<_> = pairing
+        .pending(session)
+        .await
+        .ok()?
+        .into_vec()
+        .into_iter()
+        .filter(|record| record.account_introduced() && record.phase() == PairingPhase::Claimed)
+        .collect();
+    records.sort_by_key(|record| (record.created_at_ms(), *record.id().bytes()));
+    let expires = records.iter().map(PairingRecord::expires_at_ms).min();
+    Some((
+        PairingWaiting {
+            items: records.iter().map(owner_status).collect(),
+        },
+        expires,
+    ))
 }
 
 /// `pairing.setLinking`: answered whether or not native pairing runs now,

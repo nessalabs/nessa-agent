@@ -7,6 +7,7 @@ use tungstenite::{stream::MaybeTlsStream, Message, WebSocket};
 pub struct ProductClient {
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
     next: u64,
+    events: Vec<Value>,
 }
 impl ProductClient {
     /// Connect and authenticate with `credential`, as the CLI does.
@@ -14,7 +15,11 @@ impl ProductClient {
         let (mut socket, _) = tungstenite::connect(format!("ws://{address}/session")).unwrap();
         let challenge = read(&mut socket);
         assert_eq!(challenge["event"], "session.challenge", "{challenge}");
-        let mut client = Self { socket, next: 0 };
+        let mut client = Self {
+            socket,
+            next: 0,
+            events: Vec::new(),
+        };
         let ready = client.call(
             "session.authenticate",
             json!({
@@ -62,6 +67,9 @@ impl ProductClient {
                     if frame["type"] == "res" && frame["id"] == id {
                         return Ok(frame);
                     }
+                    if frame["type"] == "event" {
+                        self.events.push(frame);
+                    }
                 }
                 Message::Ping(_) | Message::Pong(_) => {}
                 other => panic!("unexpected request frame {other:?}"),
@@ -79,6 +87,40 @@ impl ProductClient {
         let frame = self.call(method, params);
         assert_eq!(frame["ok"], false, "{method} succeeded: {frame}");
         frame["error"]["code"].as_str().unwrap().to_owned()
+    }
+}
+
+impl ProductClient {
+    /// The next `name` event's payload, buffered or read now.
+    pub fn event(&mut self, name: &str) -> Value {
+        if let Some(index) = self.events.iter().position(|event| event["event"] == name) {
+            return self.events.remove(index)["payload"].clone();
+        }
+        loop {
+            let frame = read(&mut self.socket);
+            if frame["type"] == "event" && frame["event"] == name {
+                return frame["payload"].clone();
+            }
+        }
+    }
+    /// Every `name` event that arrives within `wait`, buffered ones first.
+    pub fn events_within(&mut self, name: &str, wait: std::time::Duration) -> Vec<Value> {
+        if let MaybeTlsStream::Plain(stream) = self.socket.get_mut() {
+            stream.set_read_timeout(Some(wait)).unwrap();
+        }
+        while let Ok(message) = self.socket.read() {
+            if let Message::Text(text) = message {
+                self.events.push(serde_json::from_str(&text).unwrap());
+            }
+        }
+        if let MaybeTlsStream::Plain(stream) = self.socket.get_mut() {
+            stream.set_read_timeout(None).unwrap();
+        }
+        let (named, rest) = std::mem::take(&mut self.events)
+            .into_iter()
+            .partition(|event| event["event"] == name);
+        self.events = rest;
+        named
     }
 }
 
