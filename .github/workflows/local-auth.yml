@@ -295,6 +295,7 @@ jobs:
               'crates/nessa-sdk/src/application/agent_execution/executions/events.rs',
               'crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs',
               'crates/nessa-conversation/src/domain/artifact_comments.rs',
+              'crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs',
               'crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs',
               'crates/nessa-protocol/src/product_contract/generated.rs',
               'crates/nessa-protocol/src/relay.rs',

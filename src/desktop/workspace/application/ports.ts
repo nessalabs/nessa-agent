@@ -10,14 +10,19 @@ import type { ChatProfiles } from "../model/team-chat-profile"
 import type { ModelCatalog } from "../../model/model-catalog"
 import type {
   ArtifactAnchor,
+  ArtifactAsk,
+  ArtifactBase,
+  ArtifactChange,
   ArtifactComment,
+  ArtifactCommentAnswer,
   ArtifactCommitCause,
   ArtifactCommitOutcome,
-  ArtifactDraft,
   ArtifactKey,
-  ArtifactRefusal,
+  ArtifactRevision,
   ArtifactVersion,
 } from "../model/artifacts"
+import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draft"
+import type { SandboxOrigin } from "../../widgets/app/application/ports"
 /**
  * What the workspace needs from whoever holds the sessions: the one port a
  * backend implements to attach. `adapters/gateway/` implements it over the
@@ -108,6 +113,7 @@ export interface OutgoingMessage {
   readonly images?: readonly DraftImage[]
   /** The person said it aloud; the source records the claim with the turn. */
   readonly spoken?: true
+  readonly artifact?: ArtifactAsk
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
   readonly profileId?: string
@@ -671,7 +677,9 @@ export interface WorkspaceDependencies {
   /** Where published files are deleted. Absent: the window offers no Delete. */
   readonly outputs?: PublishedOutputs
   readonly artifacts?: ArtifactSource
+  readonly artifactChanges?: ArtifactChanges
   readonly artifactDrafts?: ArtifactDrafts
+  readonly pageSandbox?: SandboxOrigin
   /**
    * Asks already on their way, for this composed store. A second card joins
    * the send when its choices and initiator match, and hears how it settled.
@@ -816,13 +824,16 @@ export interface PublishedOutputs {
   unpublish(sessionId: string, artifactId: string): Promise<void>
 }
 
+export type WorkspaceHeldFiles = (
+  sessionId: string,
+  file: { readonly digest: string; readonly mimeType: string; readonly size: number },
+  signal: AbortSignal,
+) => Promise<Blob>
+
 export interface ArtifactSource {
   newest(
     key: ArtifactKey,
   ): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
-  versions(
-    key: ArtifactKey,
-  ): Promise<{ readonly versions: readonly ArtifactVersion[]; readonly change: number }>
   comments(
     key: ArtifactKey,
   ): Promise<{ readonly comments: readonly ArtifactComment[]; readonly change: number }>
@@ -834,34 +845,38 @@ export interface ArtifactSource {
       readonly anchor?: ArtifactAnchor
       readonly text: string
     },
-  ): Promise<
-    | { readonly comment: ArtifactComment; readonly change: number }
-    | { readonly refused: ArtifactRefusal }
-  >
+  ): Promise<ArtifactCommentAnswer>
   reply(
     key: ArtifactKey,
     requestId: string,
     commentId: string,
     text: string,
-  ): Promise<
-    | { readonly comment: ArtifactComment; readonly change: number }
-    | { readonly refused: ArtifactRefusal }
-  >
+  ): Promise<ArtifactCommentAnswer>
   resolve(
     key: ArtifactKey,
     requestId: string,
     commentId: string,
     resolved: boolean,
-  ): Promise<
-    | { readonly comment: ArtifactComment; readonly change: number }
-    | { readonly refused: ArtifactRefusal }
-  >
+  ): Promise<ArtifactCommentAnswer>
+  revise(key: ArtifactKey, commit: SentCommit): Promise<ArtifactRevision>
+}
+
+export interface ArtifactChanges {
+  follow(sessionId: string, listener: (change: ArtifactChange) => void): () => void
+}
+
+export interface ArtifactDraftStore {
+  read(key: ArtifactKey): Promise<StoredDraft | undefined>
+  write(draft: StoredDraft): Promise<void>
+  remove(key: ArtifactKey): Promise<void>
 }
 
 export interface ArtifactDrafts {
-  read(key: ArtifactKey): Promise<ArtifactDraft | undefined>
-  write(key: ArtifactKey, baseVersion: number, text: string): Promise<ArtifactDraft>
-  keep(key: ArtifactKey, blocks: readonly string[]): Promise<ArtifactDraft>
+  current(key: ArtifactKey): DraftState | undefined
+  loaded(key: ArtifactKey): boolean
+  follow(key: ArtifactKey, listener: () => void): () => void
+  edit(key: ArtifactKey, base: ArtifactBase, text: string): void
+  settle(key: ArtifactKey, index: number, choice: "mine" | "theirs"): void
   commit(key: ArtifactKey, cause: ArtifactCommitCause): Promise<ArtifactCommitOutcome>
   discard(key: ArtifactKey): Promise<void>
 }

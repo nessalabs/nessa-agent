@@ -3,6 +3,7 @@ import {
   type ChangesMode,
   type ChatDetailsEvent,
   type ChatViewRequest,
+  type ArtifactChoices,
   type FileTabs,
 } from "../../model/chat-details"
 import { panesOf } from "../../../split-panes/model/pane-layout"
@@ -50,6 +51,13 @@ export function setViewSidebarHidden(
 
 export function setViewFileTabs(state: WorkspaceState, tabs: FileTabs): WorkspaceState {
   return step(state, { kind: "setFileTabs", tabs })
+}
+
+export function setArtifactChoices(
+  state: WorkspaceState,
+  choices: Partial<ArtifactChoices>,
+): WorkspaceState {
+  return step(state, { kind: "setArtifactChoices", choices })
 }
 
 export function setChangesMode(

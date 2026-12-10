@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { artifactsNamed, openChat, readText, runTurn } from "../artifacts.ts"
+import {
+  artifactsNamed,
+  openChat,
+  readText,
+  runTurn,
+  openArtifactInWindow,
+} from "../artifacts.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
 export default story(
@@ -30,7 +36,7 @@ export default story(
     )
     const window = await people.owner.window("chromium")
     const page = window.page
-    await page.locator('[data-published-file="plan.md"]').click()
+    await openArtifactInWindow(page, chat, "plan.md", abort)
     const artifact = page.locator("[data-artifact-view]")
     await artifact.locator('[data-artifact-action="edit"]').click()
     const body = artifact.locator('[contenteditable="true"]')

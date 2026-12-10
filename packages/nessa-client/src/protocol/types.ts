@@ -43,4 +43,5 @@ export type ClientEventMap = {
   "workspace.command": import("../generated/product.js").WorkspaceCommand
   "terminal.output": import("../generated/product.js").TerminalOutput
   "terminal.listed": import("../generated/product.js").TerminalListed
+  "artifact.changed": import("../generated/product.js").ArtifactChanged
 }

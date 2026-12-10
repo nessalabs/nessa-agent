@@ -126,6 +126,7 @@ import {
   type ConversationViewCursor,
   type ImageAttachment,
   type UploadedFileAttachment,
+  type ArtifactChanged,
   type PermissionReviewWaiting,
   type PreparedSubmission,
   type QuestionDetail,
@@ -241,6 +242,7 @@ export interface GatewayClient {
     event: "permission.reviewWaiting",
     handler: (payload: PermissionReviewWaiting) => void,
   ): () => void
+  on(event: "artifact.changed", handler: (payload: ArtifactChanged) => void): () => void
   close(): void
 }
 
@@ -507,6 +509,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * are still waiting, each time that set changes. An empty list means none.
    */
   readonly onAsksWaiting?: (asks: readonly WaitingReview[]) => void
+  readonly onArtifactChanged?: (change: ArtifactChanged) => void
   /** Reads a message's images back to upload them; without it, a message with images is refused. */
   readonly imageBytes?: ImageBytes
   /**
@@ -778,6 +781,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const reviews = waitingReviews(payload)
       if (reviews) noteReviews(reviews)
     })
+    const offArtifacts = connected.on("artifact.changed", (change) => {
+      options.onArtifactChanged?.(change)
+    })
     const off = connected.onConnectionStateChange((state) => {
       if (current?.client !== connected) return
       if (state.status === "connected") {
@@ -804,6 +810,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (state.status === "closed") {
       off()
       offReviews()
+      offArtifacts()
       return connectFailure(state.error)
     }
     current = {
@@ -811,6 +818,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       off: () => {
         off()
         offReviews()
+        offArtifacts()
       },
     }
     for (const listener of clientListeners) listener(connected)
@@ -2018,6 +2026,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             attachments,
             ...(uploads.length ? { uploads } : {}),
             ...(message.spoken ? { spoken: true } : {}),
+            ...(message.artifact ? { artifact: message.artifact } : {}),
             mode,
           })
         } catch (error) {

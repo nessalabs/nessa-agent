@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { artifactsNamed, openChat, revise, runTurn } from "../artifacts.ts"
+import {
+  artifactsNamed,
+  openChat,
+  revise,
+  runTurn,
+  openArtifactInWindow,
+} from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -47,8 +53,12 @@ export default story(
     )
     const window = await people.owner.window("chromium")
     const page = window.page
-    await page.locator('[data-published-file="log.md"]').click()
+    await openArtifactInWindow(page, chat, "log.md", abort)
     const artifact = page.locator("[data-artifact-view]")
+    await artifact.locator('[data-artifact-action="edit"]').click()
+    await artifact.locator('[contenteditable="true"]').getByText("200").click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" more")
     await artifact.locator('[data-artifact-action="edit"]').click()
     await waitFor(
       () => artifact.locator('[data-artifact-refusal="version_cap"]').count(),
