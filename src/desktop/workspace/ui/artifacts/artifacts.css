@@ -84,7 +84,6 @@
   line-height: 1.3;
 }
 
-/* The artifact opens in the focus view the Outputs and Changes views use. */
 .artifact-view [data-slot="focus-view-main"] {
   padding-top: 0;
 }

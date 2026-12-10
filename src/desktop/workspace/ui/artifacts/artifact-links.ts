@@ -14,10 +14,6 @@ function address(link: HTMLAnchorElement): string | undefined {
   }
 }
 
-/**
- * Links in an artifact open in the person's browser: a click while reading,
- * a command-click while editing, where a plain click places the caret.
- */
 export function useArtifactLinks(
   surface: RefObject<HTMLElement | null>,
   editing: boolean,
