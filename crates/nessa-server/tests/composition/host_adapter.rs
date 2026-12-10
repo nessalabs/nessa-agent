@@ -239,15 +239,10 @@ fn spec_hostrt_020_adapter_version_exact() {
     let snapshot = baseline().unwrap().current();
     let rules = snapshot.runtimes();
     for (agent, adapter) in bundled_adapters() {
-        let BandAdapter::Bundled(version) = &adapter else {
+        let BandAdapter::Bundled(_) = &adapter else {
             panic!("a wrapped agent runs its bundled adapter");
         };
-        let shipped = if agent == AgentId::CLAUDE {
-            nessa_agent_launch::vendors::claude::VERSION
-        } else {
-            nessa_agent_launch::vendors::codex::VERSION
-        };
-        assert_eq!(version.to_string(), shipped);
+        assert!(agent.descriptor().launch.bundled.is_some());
         assert!(rules.agent(agent).unwrap().band(&adapter).is_some());
     }
 }

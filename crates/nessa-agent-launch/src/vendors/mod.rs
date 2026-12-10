@@ -17,6 +17,13 @@ pub(crate) struct SandboxKind {
 
 pub(crate) const SANDBOX_KINDS: &[SandboxKind] = &[claude::KIND, codex::KIND];
 
+pub struct BundledVersion {
+    pub agent: AgentId,
+    pub version: &'static str,
+}
+
+pub const BUNDLED_VERSIONS: &[BundledVersion] = &[claude::BUNDLED, codex::BUNDLED];
+
 pub(crate) fn sandbox_kind(agent: AgentId) -> Option<&'static SandboxKind> {
     SANDBOX_KINDS.iter().find(|kind| kind.agent == agent)
 }
