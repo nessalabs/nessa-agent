@@ -102,15 +102,26 @@ stateDiagram-v2
 ## Re-check budget
 
 `agents.recheckRuntimes` is a command under `runtime.manage`. A managed gateway
-refuses it first. A request id the same principal used within the last 64
-Re-checks answers that Re-check's generations again (the same agent) or
-`request_reused` (another), and spends nothing. Each gateway then allows six
-Re-checks in any 60 seconds of the monotonic clock (`RecheckCommands`); the
-seventh answers `rate_limited` with `retryAfterMs` (rounded up), spends nothing
+refuses it first. A request id the same principal used among the gateway's
+last 64 Re-checks answers that Re-check's generations again (the same agent) or
+`request_reused` (another), and spends nothing. Each gateway then accepts
+`x-recheckBudget.perWindow` Re-checks in any `x-recheckBudget.windowMs` of the
+monotonic clock (`RecheckCommands`, reading the generated
+`RECHECKS_PER_WINDOW` and `RECHECK_WINDOW_MS`); the next one answers `rate_limited` with `retryAfterMs` (rounded up), spends nothing
 and starts no capture. A Re-check HostRuntimes refuses still counts. The
 ledger lock is not held while HostRuntimes looks again: the request id is
 remembered first, a concurrent duplicate is answered `temporarily_unavailable`,
-and a refused look forgets the id so its retry is tried again. The codes and
+and a refused or panicked look forgets the id (a drop guard) so its retry is
+tried again.
+
+## Pins reach the program finder
+
+`LaunchSourcePreferences` is the `RuntimePins` that `LocalHostRuntimes`
+reads at each probe. The composition opens it only with the agents, after
+`HostLaunch::start`, so `HostLaunch` holds the pins late-bound: until
+`read_pins_from` hands them over, every program read and every spawn
+admission answers `resolving`, so a pinned agent never starts from another
+copy; the handover starts a generation for each pinned agent. The codes and
 their `details` are the schema's `AgentRuntimeCommandErrorCode`,
 `AgentExecutableInvalidDetails` and `AgentRuntimeRateLimitedDetails`.
 Single flight of the capture itself is `HostEnvironment`'s.

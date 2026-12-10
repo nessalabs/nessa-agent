@@ -47,7 +47,9 @@ pub(super) enum HostProgram {
 impl HostLaunch {
     #[cfg(test)]
     pub(super) fn new(runtimes: Arc<dyn HostRuntimes>, catalog: Arc<dyn CatalogReader>) -> Self {
-        Self::with_pins(runtimes, catalog, Arc::default())
+        let launch = Self::with_pins(runtimes, catalog, Arc::default());
+        launch.read_pins_from(Arc::new(nessa_gateway::agents::application::NoRuntimePins));
+        launch
     }
 
     fn with_pins(
@@ -100,6 +102,9 @@ impl HostLaunch {
     }
 
     pub(super) fn program(&self, agent: AgentId) -> HostProgram {
+        if self.pins.0.get().is_none() {
+            return HostProgram::NotRunnable(RuntimeRefusal::Resolving);
+        }
         let status = self.runtimes.status(agent);
         match (status.state, status.provisional, status.path) {
             (RuntimeState::Ready, false, Some(path)) => HostProgram::Ready(PathBuf::from(path)),
@@ -139,6 +144,9 @@ impl HostLaunch {
         cli: &Path,
         admission: &CatalogAdmission,
     ) -> Result<(), RuntimeRefusal> {
+        if self.pins.0.get().is_none() {
+            return Err(RuntimeRefusal::Resolving);
+        }
         let admitted = self.runtimes.admit(agent, admission)?;
         if admitted.executable != cli {
             return Err(RuntimeRefusal::Changed);

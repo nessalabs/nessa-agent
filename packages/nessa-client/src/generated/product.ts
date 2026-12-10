@@ -3564,7 +3564,7 @@ export interface AgentsRuntimeStatusResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Capture the login shell again and look for each agent's program again. A command, rate limited per gateway: at most 6 Re-checks start in any 60 seconds; refusals and replays of an answered requestId do not count. Refusals carry an AgentRuntimeCommandErrorCode. */
+/** Capture the login shell again and look for each agent's program again. A command, rate limited per gateway: at most x-recheckBudget.perWindow Re-checks are accepted in any x-recheckBudget.windowMs. A Re-check the gateway accepted counts even if it then answers temporarily_unavailable; a rate_limited refusal and a replay of an answered requestId do not. Refusals carry an AgentRuntimeCommandErrorCode. */
 export interface AgentsRecheckRuntimesParams {
   /** Only this agent; every agent when absent. */
   agent?: string
@@ -3603,7 +3603,7 @@ export interface AgentsSetExecutablePathResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Why the gateway refused agents.recheckRuntimes or agents.setExecutablePath. request_reused: the requestId was used before for another command (another agent, another path, or a launch-source choice whose agent setting has since moved), and nothing was done; a retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
+/** Why the gateway refused agents.recheckRuntimes or agents.setExecutablePath. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last 64 Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
 export const AgentRuntimeCommandErrorCode = {
   RequestReused: "request_reused",
   AgentExecutableInvalid: "agent_executable_invalid",
@@ -3623,7 +3623,7 @@ export interface AgentExecutableInvalidDetails {
 }
 /** Attached to a refusal coded rate_limited. */
 export interface AgentRuntimeRateLimitedDetails {
-  /** Milliseconds, rounded up, until a Re-check can start again. */
+  /** Milliseconds, rounded up, until a Re-check can start again; at most x-recheckBudget.windowMs. */
   retryAfterMs: number
 }
 /** The choice in effect for the next process start of each harness. Off keeps Nessa's request to leave that harness's hooks off. On means hooks can approve, deny, or change a tool call and its result without Nessa asking, and can run commands when the agent starts. For Claude, on also applies the repo's .claude settings, including its allow rules and startup hooks, so turn it on only for projects you trust. Applies the next time each conversation's agent starts. */

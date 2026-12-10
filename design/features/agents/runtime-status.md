@@ -57,13 +57,12 @@ A launch the status does not admit is refused with
 
 ## Observations and assumptions
 
-- P1-U builds the commands against the `HostRuntimes` port. Until the
-  resolver (R1b) lands, the port is P0's stub: every agent is `resolving` at
-  generation 0, Re-check and a non-null path answer `temporarily_unavailable`
-  after the budget and validation steps. RUNUPD-005 is checked when R1b's
-  HostRuntimes reads the stored pin at each probe.
-- The Re-check limit (six a minute per gateway) is the brief's recommended
-  answer; each Re-check runs the person's shell profile.
+- P1-U builds the commands against the `HostRuntimes` port; R1b's
+  `LocalHostRuntimes` reads the stored pin at each probe through
+  `RuntimePins`. RUNUPD-005's spawn scenario needs a real second program on
+  the gateway's computer, which the mock-agent eval world does not have yet.
+- The Re-check limit (`x-recheckBudget`, six a minute per gateway) is the
+  brief's recommended answer; each Re-check runs the person's shell profile.
 - A `launch-sources.json` that cannot be read loses its pins as it loses its
   mock choices; the file is only replaced atomically, so this needs outside
   damage.

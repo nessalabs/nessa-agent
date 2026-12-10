@@ -1,5 +1,6 @@
 use super::host_runtimes::{CandidateRefusal, HostRuntimes, RuntimeCommandRefusal};
 use super::launch_sources::{ExecutablePin, LaunchSourceChange, LaunchSourceSetting};
+use nessa_protocol::agents::RECHECK_WINDOW_MS;
 use nessa_timer::clock::Instant;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeState};
 use nessa_types::agents::AgentId;
@@ -8,8 +9,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-pub const RECHECKS_PER_WINDOW: usize = 6;
-pub const RECHECK_WINDOW: Duration = Duration::from_secs(60);
+pub use nessa_protocol::agents::RECHECKS_PER_WINDOW;
+pub const RECHECK_WINDOW: Duration = Duration::from_millis(RECHECK_WINDOW_MS);
 const REMEMBERED_RECHECKS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,28 +144,19 @@ impl RecheckCommands {
                 generations: None,
             });
         }
-        let answered = runtimes.recheck(agent);
-        let mut ledger = self.ledger();
-        let entry = ledger
-            .answered
-            .iter_mut()
-            .find(|each| each.principal == principal && each.request_id == request_id);
-        match answered {
+        let mut in_flight = InFlight {
+            commands: self,
+            principal,
+            request_id,
+            generations: None,
+        };
+        match runtimes.recheck(agent) {
             Ok(generations) => {
-                if let Some(entry) = entry {
-                    entry.generations = Some(generations.clone());
-                }
+                in_flight.generations = Some(generations.clone());
                 Ok(generations)
             }
-            Err(refusal) => {
-                ledger
-                    .answered
-                    .retain(|each| !(each.principal == principal && each.request_id == request_id));
-                Err(match refusal {
-                    RuntimeCommandRefusal::Managed => RecheckRefusal::Managed,
-                    RuntimeCommandRefusal::Unavailable => RecheckRefusal::Unavailable,
-                })
-            }
+            Err(RuntimeCommandRefusal::Managed) => Err(RecheckRefusal::Managed),
+            Err(RuntimeCommandRefusal::Unavailable) => Err(RecheckRefusal::Unavailable),
         }
     }
 
@@ -172,6 +164,31 @@ impl RecheckCommands {
         self.ledger
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+struct InFlight<'a> {
+    commands: &'a RecheckCommands,
+    principal: &'a str,
+    request_id: &'a str,
+    generations: Option<Vec<(AgentId, u64)>>,
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        let mut ledger = self.commands.ledger();
+        let position = ledger.answered.iter().position(|each| {
+            each.principal == self.principal && each.request_id == self.request_id
+        });
+        match (position, self.generations.take()) {
+            (Some(position), Some(generations)) => {
+                ledger.answered[position].generations = Some(generations);
+            }
+            (Some(position), None) => {
+                ledger.answered.remove(position);
+            }
+            (None, _) => {}
+        }
     }
 }
 
@@ -235,5 +252,159 @@ mod tests {
         for _ in 0..RECHECKS_PER_WINDOW {
             assert_eq!(ledger.take(start + RECHECK_WINDOW), Ok(()));
         }
+    }
+
+    use super::super::host_runtimes::{AdmittedRuntime, CandidateFacts};
+    use nessa_catalog::application::CatalogAdmission;
+    use nessa_types::agents::runtimes::RuntimeRefusal;
+    use std::sync::mpsc;
+    use tokio::sync::watch;
+
+    type Look = Result<Vec<(AgentId, u64)>, RuntimeCommandRefusal>;
+
+    #[derive(Default)]
+    struct Looking {
+        answers: Mutex<VecDeque<Look>>,
+        started: Mutex<Option<mpsc::Sender<()>>>,
+        release: Mutex<Option<mpsc::Receiver<()>>>,
+        looks: Mutex<usize>,
+    }
+
+    impl HostRuntimes for Looking {
+        fn status(&self, agent: AgentId) -> AgentRuntimeStatus {
+            AgentRuntimeStatus::resolving(agent, 0)
+        }
+
+        fn statuses(&self) -> Vec<AgentRuntimeStatus> {
+            Vec::new()
+        }
+
+        fn changes(&self) -> watch::Receiver<()> {
+            watch::channel(()).1
+        }
+
+        fn recheck(
+            &self,
+            _: Option<AgentId>,
+        ) -> Result<Vec<(AgentId, u64)>, RuntimeCommandRefusal> {
+            *self.looks.lock().unwrap() += 1;
+            if let Some(started) = self.started.lock().unwrap().take() {
+                started.send(()).unwrap();
+                let release = self.release.lock().unwrap().take().unwrap();
+                release.recv().unwrap();
+            }
+            let answer = self.answers.lock().unwrap().pop_front();
+            answer.unwrap_or_else(|| panic!("the resolver failed"))
+        }
+
+        fn validate_candidate(
+            &self,
+            _: AgentId,
+            _: &Path,
+        ) -> Result<CandidateFacts, CandidateRefusal> {
+            Err(CandidateRefusal::Unavailable)
+        }
+
+        fn after_pin_change(&self, _: AgentId) -> u64 {
+            0
+        }
+
+        fn admit(
+            &self,
+            _: AgentId,
+            _: &CatalogAdmission,
+        ) -> Result<AdmittedRuntime, RuntimeRefusal> {
+            Err(RuntimeRefusal::Resolving)
+        }
+    }
+
+    fn looking(answers: impl IntoIterator<Item = Look>) -> Looking {
+        Looking {
+            answers: Mutex::new(answers.into_iter().collect()),
+            ..Looking::default()
+        }
+    }
+
+    #[test]
+    fn spec_runupd_009_a_refused_look_is_tried_again_and_an_answered_one_replays() {
+        let commands = RecheckCommands::default();
+        let runtimes = looking([
+            Err(RuntimeCommandRefusal::Unavailable),
+            Ok(vec![(AgentId::CODEX, 4)]),
+        ]);
+        let now = nessa_timer::clock::now();
+        let codex = Some(AgentId::CODEX);
+        assert_eq!(
+            commands.recheck(&runtimes, "owner", "r-1", codex, now),
+            Err(RecheckRefusal::Unavailable)
+        );
+        assert_eq!(
+            commands.recheck(&runtimes, "owner", "r-1", codex, now),
+            Ok(vec![(AgentId::CODEX, 4)])
+        );
+        assert_eq!(
+            commands.recheck(&runtimes, "owner", "r-1", codex, now),
+            Ok(vec![(AgentId::CODEX, 4)])
+        );
+        assert_eq!(*runtimes.looks.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn spec_runupd_009_a_look_that_panics_forgets_its_request() {
+        let commands = RecheckCommands::default();
+        let runtimes = looking([]);
+        let now = nessa_timer::clock::now();
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            commands.recheck(&runtimes, "owner", "r-1", None, now)
+        }));
+        assert!(panicked.is_err());
+        runtimes
+            .answers
+            .lock()
+            .unwrap()
+            .push_back(Ok(vec![(AgentId::CLAUDE, 2)]));
+        assert_eq!(
+            commands.recheck(&runtimes, "owner", "r-1", None, now),
+            Ok(vec![(AgentId::CLAUDE, 2)])
+        );
+    }
+
+    #[test]
+    fn spec_runupd_009_a_duplicate_while_looking_does_not_look_twice() {
+        let commands = std::sync::Arc::new(RecheckCommands::default());
+        let (started, on_start) = mpsc::channel();
+        let (release, on_release) = mpsc::channel();
+        let runtimes = std::sync::Arc::new(Looking {
+            answers: Mutex::new(VecDeque::from([Ok(vec![(AgentId::CODEX, 3)])])),
+            started: Mutex::new(Some(started)),
+            release: Mutex::new(Some(on_release)),
+            looks: Mutex::new(0),
+        });
+        let now = nessa_timer::clock::now();
+        let first = {
+            let commands = commands.clone();
+            let runtimes = runtimes.clone();
+            std::thread::spawn(move || {
+                commands.recheck(runtimes.as_ref(), "owner", "r-1", Some(AgentId::CODEX), now)
+            })
+        };
+        on_start.recv().unwrap();
+        assert_eq!(
+            commands.recheck(runtimes.as_ref(), "owner", "r-1", Some(AgentId::CODEX), now),
+            Err(RecheckRefusal::Unavailable)
+        );
+        assert_eq!(
+            commands.recheck(
+                runtimes.as_ref(),
+                "owner",
+                "r-1",
+                Some(AgentId::CLAUDE),
+                now
+            ),
+            Err(RecheckRefusal::RequestReused)
+        );
+        release.send(()).unwrap();
+        assert_eq!(first.join().unwrap(), Ok(vec![(AgentId::CODEX, 3)]));
+        assert_eq!(*runtimes.looks.lock().unwrap(), 1);
     }
 }
