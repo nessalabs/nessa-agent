@@ -14,6 +14,8 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import "../styles.css"
+import "../workspace/ui/panes/panes.css"
+import "../workspace/ui/panes/conversation.css"
 
 learnAgents(described as AgentsDescribeResult)
 
@@ -55,7 +57,17 @@ createRoot(element).render(
         loginAvailable: () => Promise.resolve(true),
       }}
     >
-      <Home model={{ provider, modelId: "preview" }} text="" onTextChange={() => {}} />
+      <article className="workspace-pane h-screen" aria-label="New session">
+        <div className="workspace-pane-body">
+          <div className="workspace-pane-home">
+            <Home
+              model={{ provider, modelId: "preview" }}
+              text=""
+              onTextChange={() => {}}
+            />
+          </div>
+        </div>
+      </article>
     </AgentSetupProvider>
   </ClockProvider>,
 )
