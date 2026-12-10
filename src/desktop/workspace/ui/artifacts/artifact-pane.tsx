@@ -9,7 +9,6 @@ import {
 } from "react"
 import type { FilePart } from "../../model/transcript"
 import {
-  Code,
   Copy,
   List,
   Download,
@@ -149,13 +148,15 @@ export function ArtifactDocument({
           <span className="artifact-count-dot">{threads.length}</span>
         ) : null}
       </IconAction>
-      <IconAction
-        label={editing ? "Done editing" : "Edit"}
-        pressed={editing}
-        onClick={() => onModeChange(editing ? "viewing" : "editing")}
-      >
-        <PenLine />
-      </IconAction>
+      {kind === "markdown" ? (
+        <IconAction
+          label={editing ? "Done editing" : "Edit"}
+          pressed={editing}
+          onClick={() => onModeChange(editing ? "viewing" : "editing")}
+        >
+          <PenLine />
+        </IconAction>
+      ) : null}
       <ShareMenu kind={kind} />
     </>
   )
@@ -185,16 +186,12 @@ export function ArtifactDocument({
           goTo={goTo}
         />
       ) : (
-        <HtmlArtifact
-          key={`${sessionId}\n${file.name}`}
-          text={text}
-          mode={mode}
-          onChange={(next) => saveArtifactEdit(sessionId, file, next)}
-        />
+        <HtmlArtifact text={text} />
       )}
       {comments ? (
         <CommentsRail
           name={file.name}
+          quotable={kind === "markdown"}
           agent={agent}
           draft={comments === "open" ? undefined : comments}
           active={activeThread}
@@ -228,14 +225,11 @@ export function ArtifactView({ open }: { open: OpenArtifact }) {
           className="artifact-view"
           data-artifact-pane={file.name}
           data-artifact-mode={mode}
-          data-artifact-width={open.width}
+          data-artifact-width={kind === "markdown" ? open.width : undefined}
           menu={
             <TitleMenuItems
               sessionId={sessionId}
               version={version}
-              kind={kind}
-              mode={mode}
-              onModeChange={artifacts.mode}
               width={kind === "markdown" ? open.width : undefined}
             />
           }
@@ -461,52 +455,13 @@ function OutlineList({
   )
 }
 
-function HtmlArtifact({
-  text,
-  mode,
-  onChange,
-}: {
-  text: string
-  mode: ArtifactMode
-  onChange: (text: string) => void
-}) {
-  const [draft, setDraft] = useState(text)
-  const [shown, setShown] = useState(text)
-  useEffect(() => {
-    if (mode === "editing") return
-    if (draft !== shown) {
-      setShown(draft)
-      onChange(draft)
-    }
-  }, [mode, draft, shown, onChange])
-  if (mode === "editing")
-    return (
-      <div className="artifact-html-split">
-        <textarea
-          className="artifact-source"
-          spellCheck={false}
-          aria-label="HTML source"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => {
-            setShown(draft)
-            onChange(draft)
-          }}
-        />
-        <iframe
-          className="artifact-frame"
-          title="Preview"
-          sandbox="allow-scripts"
-          srcDoc={shown}
-        />
-      </div>
-    )
+function HtmlArtifact({ text }: { text: string }) {
   return (
     <iframe
       className="artifact-frame"
       title="Page"
       sandbox="allow-scripts"
-      srcDoc={shown}
+      srcDoc={text}
     />
   )
 }
@@ -548,17 +503,11 @@ function ShareMenu({ kind }: { kind: "markdown" | "html" }) {
 export function TitleMenuItems({
   sessionId,
   version,
-  kind,
-  mode,
-  onModeChange,
   width,
   inOutputs,
 }: {
   sessionId: string
   version: number
-  kind: "markdown" | "html"
-  mode: ArtifactMode
-  onModeChange: (mode: ArtifactMode) => void
   width: ArtifactWidth | undefined
   inOutputs?: boolean
 }) {
@@ -591,14 +540,6 @@ export function TitleMenuItems({
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
         </>
-      ) : null}
-      {kind === "html" ? (
-        <DropdownMenuItem
-          onSelect={() => onModeChange(mode === "editing" ? "viewing" : "editing")}
-        >
-          <Code />
-          {mode === "editing" ? "Hide source" : "View source"}
-        </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem>
         <PenLine />

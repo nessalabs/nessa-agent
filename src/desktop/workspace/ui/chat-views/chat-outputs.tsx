@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Code, Download } from "lucide-react"
-import { DropdownMenuItem } from "@nessa-ui/react/dropdown-menu"
+import { Download } from "lucide-react"
 import { Tooltip } from "@nessa-ui/react/tooltip"
 import { ArtifactDocument } from "../artifacts/artifact-pane"
 import { ArtifactGlyph } from "../artifacts/artifact-glyph"
@@ -96,12 +95,7 @@ export function ChatOutputs({
         label="Outputs"
       >
         {({ tabs: tabStrip, preview }) => {
-          const view = (
-            toolbarEnd: ReactNode,
-            body: ReactNode,
-            extraMenu?: ReactNode,
-            leading?: ReactNode,
-          ) => (
+          const view = (toolbarEnd: ReactNode, body: ReactNode, leading?: ReactNode) => (
             <FocusView
               open
               onOpenChange={(next) => {
@@ -120,12 +114,7 @@ export function ChatOutputs({
                 hidden: frame.sidebarHidden,
                 onHiddenChange: frame.onSidebarHiddenChange,
               }}
-              menu={
-                <>
-                  {extraMenu}
-                  {menu}
-                </>
-              }
+              menu={menu}
               sideChat={frame.sideChat}
               toolbar={
                 <div className="artifact-toolbar">
@@ -152,23 +141,7 @@ export function ChatOutputs({
                 mode={mode}
                 onModeChange={setMode}
               >
-                {({ actions, body, outlineButton }) =>
-                  view(
-                    actions,
-                    body,
-                    kind === "html" ? (
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          setMode(mode === "editing" ? "viewing" : "editing")
-                        }
-                      >
-                        <Code />
-                        {mode === "editing" ? "Hide source" : "View source"}
-                      </DropdownMenuItem>
-                    ) : null,
-                    outlineButton,
-                  )
-                }
+                {({ actions, body, outlineButton }) => view(actions, body, outlineButton)}
               </ArtifactDocument>
             )
           return view(null, preview)

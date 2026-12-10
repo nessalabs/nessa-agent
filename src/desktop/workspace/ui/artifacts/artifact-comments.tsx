@@ -93,7 +93,9 @@ export function CommentsRail({
   onHover,
   onQuote,
   onClose,
+  quotable = true,
 }: {
+  quotable?: boolean
   name: string
   agent: string
   draft: CommentDraft | undefined
@@ -197,7 +199,11 @@ export function CommentsRail({
         </header>
         <div className="artifact-comments-list" ref={list}>
           {comments.length === 0 ? (
-            <p className="artifact-comments-empty">Select text to comment on it.</p>
+            <p className="artifact-comments-empty">
+              {quotable
+                ? "Select text to comment on it."
+                : "Ask the agent to change this page."}
+            </p>
           ) : (
             comments.map((thread) => (
               <article
