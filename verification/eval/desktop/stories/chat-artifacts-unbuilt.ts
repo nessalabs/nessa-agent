@@ -28,20 +28,7 @@ export default story(
     assert.ok(plan)
     const named = { conversationId: chat, artifactId: plan.artifactId }
     const asks: readonly [string, () => Promise<unknown>][] = [
-      ["artifact.get", () => owner.artifacts.get(named)],
-      ["artifact.versions", () => owner.artifacts.versions(named)],
       ["artifact.comments", () => owner.artifacts.comments(named)],
-      [
-        "artifact.revise",
-        () =>
-          owner.artifacts.revise({
-            ...named,
-            requestId: randomUUID(),
-            baseVersion: 1,
-            upload: { digest: plan.digest, size: plan.size },
-            replace: false,
-          }),
-      ],
       [
         "artifact.comment",
         () =>

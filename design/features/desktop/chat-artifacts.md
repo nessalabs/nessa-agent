@@ -91,7 +91,7 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` ARTIFACT-001, ARTIFACT-008 (unpublish-takes-only-its-artifact)
   and ARTIFACT-014 run now; the other stories in `verification/eval/desktop/stories/` report
   "not reached" until their phase.
-- [ ] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
+- [x] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
   `artifact.get`/`versions`, version events.
 - [ ] B: comment store, tombstones, draining owed removals, chat delete.
 - [ ] C: Ask agent on send and steer, agent tools.
