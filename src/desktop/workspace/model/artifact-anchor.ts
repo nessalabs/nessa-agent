@@ -1,4 +1,4 @@
-import type { ArtifactAnchor } from "./artifacts"
+import type { ArtifactAnchor, ArtifactAnchorLimits } from "./artifacts"
 
 export interface ByteSpan {
   readonly start: number
@@ -7,18 +7,20 @@ export interface ByteSpan {
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
-const context = 32
-const maxQuote = 2048
 
 function bytes(text: string) {
   return encoder.encode(text)
 }
 
-export function anchorOfSpan(text: string, span: ByteSpan): ArtifactAnchor | undefined {
+export function anchorOfSpan(
+  text: string,
+  span: ByteSpan,
+  { quoteBytes, anchorContextCharacters: context }: ArtifactAnchorLimits,
+): ArtifactAnchor | undefined {
   const all = bytes(text)
   if (span.start < 0 || span.end > all.length || span.start >= span.end) return undefined
   const quote = decoder.decode(all.subarray(span.start, span.end))
-  if (!quote.trim() || bytes(quote).length > maxQuote) return undefined
+  if (!quote.trim() || bytes(quote).length > quoteBytes) return undefined
   const before = [...decoder.decode(all.subarray(0, span.start))]
   const after = [...decoder.decode(all.subarray(span.end))]
   return {

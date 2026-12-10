@@ -15,6 +15,7 @@ import {
   type DraftState,
 } from "../model/artifact-draft"
 import {
+  ArtifactRefused,
   artifactTextOf,
   type ArtifactBase,
   type ArtifactCommitOutcome,
@@ -161,8 +162,10 @@ export function createArtifactDrafts({
           )
           const text = artifactTextOf(await blob.arrayBuffer())
           return { kind: "stale", version: version.version, text }
-        } catch {
-          return { kind: "lost" }
+        } catch (error) {
+          return error instanceof ArtifactRefused
+            ? { kind: "refused", refusal: error.refusal }
+            : { kind: "lost" }
         }
       }
     }

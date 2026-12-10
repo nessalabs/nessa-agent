@@ -4,7 +4,7 @@ import {
   type AttachmentApi,
   type NessaClientEvents,
 } from "@nessa/client"
-import { sha256Digest, stageFile } from "../../../../conversation"
+import { AttachmentStagingError, sha256Digest, stageFile } from "../../../../conversation"
 import type { ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,
@@ -51,6 +51,25 @@ const refusals: Readonly<Record<string, ArtifactRefusal>> = {
 function refusalOf(error: unknown): ArtifactRefusal | undefined {
   if (!(error instanceof NessaRpcError)) return undefined
   return Object.hasOwn(refusals, error.code) ? refusals[error.code] : undefined
+}
+
+const stagingRefusals: Readonly<
+  Record<AttachmentStagingError["reason"], ArtifactRefusal | undefined>
+> = {
+  "too-large": "quota",
+  "conversation-deleted": "not-found",
+  "unsupported-image": "unavailable",
+  "image-input-unsupported": "unavailable",
+  rejected: "unavailable",
+  busy: undefined,
+  interrupted: undefined,
+  unavailable: undefined,
+}
+
+function stagingRefusalOf(error: unknown): ArtifactRefusal | undefined {
+  if (error instanceof ArtifactRefused) return error.refusal
+  if (error instanceof AttachmentStagingError) return stagingRefusals[error.reason]
+  return undefined
 }
 
 function authorOf(actor: ArtifactActor): ArtifactAuthor {
@@ -199,7 +218,7 @@ export function artifactsGateway(
         })
         return { kind: "committed", version: answer.version, change: answer.change }
       } catch (error) {
-        const refusal = refusalOf(error)
+        const refusal = refusalOf(error) ?? stagingRefusalOf(error)
         if (refusal === "stale-version") return { kind: "stale" }
         if (refusal) return { kind: "refused", refusal }
         return { kind: "lost" }

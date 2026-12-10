@@ -1,3 +1,4 @@
+import { artifactBounds } from "@nessa/client"
 import type { ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,
@@ -43,8 +44,11 @@ const encoder = new TextEncoder()
 export function anchorIn(text: string, start: number, end: number): ArtifactAnchor {
   return {
     quote: text.slice(start, end),
-    prefix: text.slice(Math.max(0, start - 32), start),
-    suffix: text.slice(end, end + 32),
+    prefix: text.slice(
+      Math.max(0, start - artifactBounds.anchorContextCharacters),
+      start,
+    ),
+    suffix: text.slice(end, end + artifactBounds.anchorContextCharacters),
   }
 }
 
@@ -247,7 +251,8 @@ export function inMemoryArtifacts({
         return { kind: "refused", refusal: "not-found" }
       }
       if (newestOf(found).version.version !== commit.baseVersion) return { kind: "stale" }
-      if (found.versions.length >= 200) return { kind: "refused", refusal: "version-cap" }
+      if (found.versions.length >= artifactBounds.versions)
+        return { kind: "refused", refusal: "version-cap" }
       const version = publish(key, commit.text, "person")
       receipts.set(`${key.artifactId}\n${commit.requestId}`, {
         version,

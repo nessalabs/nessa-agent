@@ -1,3 +1,4 @@
+import { artifactBounds } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import { inMemoryArtifacts } from "../adapters/in-memory/in-memory-artifacts"
 import type { StoredDraft } from "../model/artifact-draft"
@@ -175,9 +176,13 @@ describe("artifact drafts", () => {
 
   it("keeps the draft when the version cap refuses it", async () => {
     const { drafts, gateway } = world()
-    for (let version = 2; version <= 200; version += 1)
+    for (let version = 2; version <= artifactBounds.versions; version += 1)
       gateway.publish(key, `# Plan\n\n${version}\n`, "agent")
-    const at200 = { version: 200, mimeType: "text/markdown", text: "# Plan\n\n200\n" }
+    const at200 = {
+      version: artifactBounds.versions,
+      mimeType: "text/markdown",
+      text: `# Plan\n\n${artifactBounds.versions}\n`,
+    }
     drafts.edit(key, at200, "# Plan\n\nmine\n")
     expect(await drafts.commit(key, "done")).toEqual({
       kind: "refused",
@@ -188,9 +193,13 @@ describe("artifact drafts", () => {
 
   it("answers the cap again, never unchanged, when Done is pressed twice", async () => {
     const { drafts, gateway } = world()
-    for (let version = 2; version <= 200; version += 1)
+    for (let version = 2; version <= artifactBounds.versions; version += 1)
       gateway.publish(key, `# Plan\n\n${version}\n`, "agent")
-    const at200 = { version: 200, mimeType: "text/markdown", text: "# Plan\n\n200\n" }
+    const at200 = {
+      version: artifactBounds.versions,
+      mimeType: "text/markdown",
+      text: `# Plan\n\n${artifactBounds.versions}\n`,
+    }
     drafts.edit(key, at200, "# Plan\n\nmine\n")
     await drafts.commit(key, "done")
     expect(await drafts.commit(key, "done")).toEqual({

@@ -60,6 +60,11 @@ export type ArtifactRefusal =
   | "rate-limited"
   | "unavailable"
 
+export interface ArtifactAnchorLimits {
+  readonly quoteBytes: number
+  readonly anchorContextCharacters: number
+}
+
 export interface ArtifactBase {
   readonly version: number
   readonly mimeType: string

@@ -1,5 +1,6 @@
 import type { RpcRequester } from "../application/session-port.js"
 import {
+  bounds,
   ProductMethod,
   type ArtifactCommentParams,
   type ArtifactCommentResult,
@@ -15,6 +16,12 @@ import {
   type ArtifactWriteResult,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
+
+export const artifactBounds = {
+  quoteBytes: bounds.maxArtifactQuoteBytes,
+  anchorContextCharacters: bounds.maxArtifactAnchorContextCharacters,
+  versions: bounds.maxArtifactVersions,
+} as const
 
 export type ArtifactsApi = {
   get(params: ArtifactGetParams): Promise<ArtifactGetResult>

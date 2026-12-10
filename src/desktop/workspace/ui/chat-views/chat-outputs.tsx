@@ -20,6 +20,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import type { ArtifactChoices, FileTabs } from "../../model/chat-details"
 import { artifactKindOf, artifactTitleOf } from "../../model/artifacts"
+import { extensionOf } from "../../model/output-actions"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
 import type { FilePart } from "../../model/transcript"
 import { ListRow } from "../../../ui/list-row"
@@ -105,7 +106,7 @@ export function ChatOutputs({
               description={title}
               className="chat-outputs-view"
               data-outputs-view=""
-              data-file-kind={active ? extension(active.name) : undefined}
+              data-file-kind={active ? extensionOf(active.name) : undefined}
               data-artifact-output={kind === "file" ? undefined : kind}
               data-artifact-view={kind === "file" ? undefined : active?.artifactId}
               data-artifact-width={kind === "document" ? width : undefined}
@@ -216,7 +217,7 @@ function kindLabel(file: FilePart): string {
   const kind = artifactKindOf(file)
   if (kind === "document") return "Document"
   if (kind === "page") return "Page"
-  return extension(file.name).toUpperCase() || "File"
+  return extensionOf(file.name).toUpperCase() || "File"
 }
 
 export function useOwnedReads(tabs: FileTabs) {
@@ -273,9 +274,4 @@ function SaveOutput({ sessionId, file }: { sessionId: string; file: FilePart }) 
       </Button>
     </Tooltip>
   )
-}
-
-function extension(name: string): string {
-  const dot = name.lastIndexOf(".")
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : ""
 }

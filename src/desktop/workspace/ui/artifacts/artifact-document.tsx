@@ -1,3 +1,4 @@
+import { artifactBounds } from "@nessa/client"
 import {
   useCallback,
   useEffect,
@@ -107,7 +108,7 @@ export function ArtifactDocument({
   const { drafts, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
   const { version, comments, commentsOffered, gone, reread } = useArtifact(key, file)
-  const { text, failed } = useArtifactText(key, version)
+  const { text, heldVersion, failed } = useArtifactText(key, version)
   const { draft, loaded } = useArtifactDraft(key)
   const kind = version
     ? artifactKindOf(version)
@@ -138,7 +139,7 @@ export function ArtifactDocument({
     loadedText.current = loaded
   }, [])
   const commit = useCallback(
-    async (cause: "done" | "close") => {
+    async function commitOnce(cause: "done" | "close", again = false): Promise<void> {
       if (!drafts) return
       const outcome = await drafts.commit(key, cause)
       if (!mounted.current) return
@@ -154,6 +155,9 @@ export function ArtifactDocument({
           await drafts.discard(key)
           if (mounted.current) onChoices({ mode: "viewing" })
         }
+      } else if (outcome.kind === "merged" && cause === "done" && !again) {
+        setRefusal(undefined)
+        await commitOnce(cause, true)
       } else setRefusal(undefined)
     },
     [drafts, key, onChoices, reread],
@@ -165,14 +169,14 @@ export function ArtifactDocument({
   const edit = useCallback(
     (next: string) => {
       loadedText.current = next
-      if (!drafts || !version || text === undefined || !editing) return
+      if (!drafts || !heldVersion || text === undefined || !editing) return
       drafts.edit(
         key,
-        { version: version.version, mimeType: version.mimeType, text },
+        { version: heldVersion.version, mimeType: heldVersion.mimeType, text },
         next,
       )
     },
-    [drafts, editing, key, text, version],
+    [drafts, editing, heldVersion, key, text],
   )
 
   useEffect(() => {
@@ -184,7 +188,8 @@ export function ArtifactDocument({
 
   const post = useCallback(
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
-      if (!version) return "unavailable"
+      const shown = heldVersion ?? version
+      if (!shown) return "unavailable"
       let commentId = post.replyTo
       if (!source || (!commentsOffered && post.ask)) commentId = undefined
       else if (post.replyTo) {
@@ -192,7 +197,7 @@ export function ArtifactDocument({
         if ("refused" in answer) return answer.refused
       } else {
         const answer = await source.comment(key, requestId(), {
-          version: version.version,
+          version: shown.version,
           ...(post.anchor ? { anchor: post.anchor } : {}),
           text: post.text,
         })
@@ -207,15 +212,27 @@ export function ArtifactDocument({
             text: post.text,
             artifact: {
               artifactId,
-              version: version.version,
-              ...(post.quote ? { quote: clipUtf8(post.quote, 2048) } : {}),
+              version: shown.version,
+              ...(post.quote
+                ? { quote: clipUtf8(post.quote, artifactBounds.quoteBytes) }
+                : {}),
               ...(commentId ? { commentId } : {}),
             },
           }),
         )
       return undefined
     },
-    [artifactId, commentsOffered, dispatch, key, requestId, sessionId, source, version],
+    [
+      artifactId,
+      commentsOffered,
+      dispatch,
+      heldVersion,
+      key,
+      requestId,
+      sessionId,
+      source,
+      version,
+    ],
   )
 
   const resolve = useCallback(
@@ -228,7 +245,8 @@ export function ArtifactDocument({
   const quoteFromSelection = useCallback(
     (wanted: CommentDraft): CommentDraft => {
       const span = editor.current?.getSelectionSource()
-      const anchor = span && text !== undefined ? anchorOfSpan(text, span) : undefined
+      const anchor =
+        span && text !== undefined ? anchorOfSpan(text, span, artifactBounds) : undefined
       return anchor ? { ...wanted, anchor, quote: anchor.quote } : wanted
     },
     [text],
@@ -366,7 +384,7 @@ export function ArtifactDocument({
         />
       ) : kind === "document" ? (
         <MarkdownArtifact
-          key={editing ? "edit" : `view:${version?.digest}`}
+          key={editing ? "edit" : `view:${heldVersion?.digest}`}
           text={shownText}
           editing={editing}
           editor={editor}
@@ -387,7 +405,7 @@ export function ArtifactDocument({
         />
       ) : kind === "page" ? (
         <HtmlPage
-          key={version?.digest}
+          key={heldVersion?.digest}
           text={shownText}
           title={title}
           sandbox={sandbox}

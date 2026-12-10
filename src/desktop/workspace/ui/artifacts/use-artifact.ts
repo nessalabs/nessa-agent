@@ -40,7 +40,8 @@ export function useArtifactText(
   version: ArtifactVersion | undefined,
 ) {
   const read = useReadHeldFile(key?.sessionId)
-  const [held, setHeld] = useState<{ digest: string; text?: string; failed?: true }>()
+  const [held, setHeld] = useState<{ version: ArtifactVersion; text: string }>()
+  const [failedDigest, setFailedDigest] = useState<string>()
   const digest = version?.digest
   useEffect(() => {
     if (!version || !read) return
@@ -48,15 +49,19 @@ export function useArtifactText(
     read(version, controller.signal)
       .then(async (blob) => artifactTextOf(await blob.arrayBuffer()))
       .then((text) => {
-        if (!controller.signal.aborted) setHeld({ digest: version.digest, text })
+        if (!controller.signal.aborted) setHeld({ version, text })
       })
       .catch(() => {
-        if (!controller.signal.aborted) setHeld({ digest: version.digest, failed: true })
+        if (!controller.signal.aborted) setFailedDigest(version.digest)
       })
     return () => controller.abort()
   }, [version, read])
-  const current = held && held.digest === digest ? held : undefined
-  return { text: current?.text, failed: current?.failed === true }
+  const shown = held && held.version.artifactId === version?.artifactId ? held : undefined
+  return {
+    text: shown?.text,
+    heldVersion: shown?.version,
+    failed: digest !== undefined && failedDigest === digest && shown === undefined,
+  }
 }
 
 type Read = "version" | "comments"
