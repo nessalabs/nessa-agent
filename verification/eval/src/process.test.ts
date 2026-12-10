@@ -8,6 +8,8 @@ import {
   psGroupMembers,
   statGroup,
   systemProcesses,
+  trackedLeft,
+  type TrackedProcess,
   workingFolders,
 } from "./process.ts"
 import { realTimer } from "./time.ts"
@@ -45,6 +47,35 @@ test("ps lists a group's members and leaves out the exited ones", () => {
   ].join("\n")
   assert.deepEqual(psGroupMembers(listing, 10), [10, 12])
   assert.deepEqual(psGroupMembers(listing, 7), [])
+})
+
+test("trackedLeft returns live tagged or rooted processes and prunes exited ones", () => {
+  const tracked = new Map<number, TrackedProcess>([
+    [101, { pid: 101, tag: "world-a", command: "nessa gateway" }],
+    [
+      102,
+      {
+        pid: 102,
+        tag: "other",
+        command: "node worker.js",
+        cwd: "C:\\eval\\world-a\\sub",
+      },
+    ],
+    [103, { pid: 103, tag: "world-a", command: "exited-worker" }],
+    [104, { pid: 104, tag: "world-b", command: "unrelated", cwd: "C:\\other" }],
+  ])
+  const live = new Set([101, 102, 104])
+  const found = trackedLeft(
+    tracked,
+    { tag: "world-a", root: "C:\\eval\\world-a" },
+    (pid) => live.has(pid),
+  )
+  assert.deepEqual(found, [
+    { pid: 101, command: "nessa gateway" },
+    { pid: 102, command: "node worker.js" },
+  ])
+  assert.equal(tracked.has(103), false)
+  assert.equal(tracked.has(104), true)
 })
 
 function unreapedIn(group: number): number {

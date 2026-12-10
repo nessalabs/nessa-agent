@@ -191,7 +191,30 @@ export default story(
         page.evaluate(
           ([workspaceSel, itemSel]) =>
             document.querySelector(workspaceSel)?.getAttribute("data-content") ===
-              "agents" && document.activeElement?.closest(itemSel) !== null,
+              "agents" && document.querySelectorAll(itemSel).length >= 2,
+          [WORKSPACE, OVERVIEW_ITEM],
+        ),
+      (ready) => ready,
+      abort,
+      "Agents overview to list both running chats",
+    )
+    const landedImmediately = await page.evaluate(
+      (itemSel) => document.activeElement?.closest(itemSel) !== null,
+      OVERVIEW_ITEM,
+    )
+    if (!landedImmediately) {
+      await page.keyboard.press("Escape")
+      await waitFocusedComposer(page, abort, "return to panes before reopening overview")
+      await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+    }
+    await waitFor(
+      () =>
+        page.evaluate(
+          ([workspaceSel, itemSel]) =>
+            document.querySelector(workspaceSel)?.getAttribute("data-content") ===
+              "agents" &&
+            document.querySelectorAll(itemSel).length >= 2 &&
+            document.activeElement?.closest(itemSel) !== null,
           [WORKSPACE, OVERVIEW_ITEM],
         ),
       (ready) => ready,

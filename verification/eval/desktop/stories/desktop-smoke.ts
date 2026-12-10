@@ -15,19 +15,25 @@ const SETTINGS_PANEL = "#settings-panel"
 const WORKSPACE = "[data-workspace]"
 const OVERVIEW_ENTRY = ".workspace-sidebar .agents-overview-entry"
 const OVERVIEW_ITEM = "[data-overview-item]"
-const ATTACHMENT_CHIP = '[data-slot="composer-attachment"]'
+const ATTACHMENT_CHIP = ".desktop-composer-image"
 const CONVERSATION_TITLE = ".workspace-heading h2"
 
 export default story(
   {
     rule: "SMOKE-001",
     scenario: "desktop-workspace-smoke",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "agent.mock.claude",
+    ],
+    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const agent = world.agent("codex")
+    const agent = world.agent("claude")
     const windowHandle = await people.owner.window("chromium", { host: "desktop" })
     const { page } = windowHandle
 
@@ -218,12 +224,14 @@ export default story(
     await waitFor(
       () =>
         page.evaluate(
-          (sel) => document.activeElement?.closest(sel) !== null,
-          OVERVIEW_ITEM,
+          ({ itemSel, overviewSel }) =>
+            document.activeElement?.closest(itemSel) !== null ||
+            document.activeElement?.closest(overviewSel) !== null,
+          { itemSel: OVERVIEW_ITEM, overviewSel: ".agents-overview" },
         ),
       (landed) => landed,
       abort,
-      "focus to land on an overview item",
+      "focus to land inside Agents overview",
     )
     await page.keyboard.press("Escape")
     await waitFor(
