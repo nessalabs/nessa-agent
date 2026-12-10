@@ -24,6 +24,7 @@ export type MeasuredRow = {
   readonly text: string
   readonly label: LabelBox
   readonly mark: Box | null
+  readonly markIsTile?: boolean
   readonly actions: readonly RowAction[]
 }
 
@@ -115,6 +116,7 @@ export function markFindings(rows: readonly MeasuredRow[]): readonly string[] {
     .flatMap((row) => {
       const mark = (row.mark.top + row.mark.bottom) / 2
       const framesBlock =
+        row.markIsTile === true &&
         row.mark.top <= row.label.top + LINE_SLACK &&
         row.mark.bottom >= row.label.blockBottom - LINE_SLACK
       if (framesBlock) {
@@ -355,7 +357,8 @@ export function collectRows({
       }
       return element
     }
-    const mark = markish ? framed(markish).getBoundingClientRect() : undefined
+    const tile = markish ? framed(markish) : undefined
+    const mark = tile?.getBoundingClientRect()
     return [
       {
         key: index,
@@ -367,6 +370,7 @@ export function collectRows({
           blockBottom: Math.max(...column.map((rect) => rect.bottom)),
         },
         mark: mark && mark.right <= label.left + 1 ? box(mark) : null,
+        markIsTile: tile !== undefined && tile !== markish,
         actions: actions.map((control) => ({
           name: (
             (control.textContent ?? "").trim() ||
