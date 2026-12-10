@@ -220,23 +220,17 @@ impl HostAdapter {
 }
 
 pub(super) fn bundled_adapters() -> BTreeMap<AgentId, BandAdapter> {
-    [
-        (
-            AgentId::CLAUDE,
-            nessa_agent_launch::vendors::claude::VERSION,
-        ),
-        (AgentId::CODEX, nessa_agent_launch::vendors::codex::VERSION),
-    ]
-    .into_iter()
-    .map(|(agent, version)| {
-        (
-            agent,
-            BandAdapter::Bundled(
-                CliVersion::parse(version).expect("a shipped adapter names a semantic version"),
-            ),
-        )
-    })
-    .collect()
+    nessa_agent_launch::vendors::ADAPTER_VERSIONS
+        .iter()
+        .map(|(agent, version)| {
+            (
+                *agent,
+                BandAdapter::Bundled(
+                    CliVersion::parse(version).expect("a shipped adapter names a semantic version"),
+                ),
+            )
+        })
+        .collect()
 }
 
 pub(super) fn host_arguments(agent: AgentId) -> Vec<String> {
