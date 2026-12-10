@@ -96,12 +96,17 @@ test("the issue feed and the agent catalogue have one owner per window", () => {
     streamOwnerViolations("src/panel/adapters/issues.ts", issues).join("\n"),
     /issue feed, which no module of this window opens yet/,
   )
-  assert.match(
+  for (const code of ["now.subscriptions.agents(h)", "await c.agents.list()"])
+    assert.match(
+      streamOwnerViolations("src/desktop/models/agents.ts", code).join("\n"),
+      /agent catalogue, which src\/desktop\/workspace\/adapters\/gateway\/gateway-source\.ts already owns/,
+    )
+  assert.deepEqual(
     streamOwnerViolations(
-      "src/desktop/models/agents.ts",
-      "now.subscriptions.agents(h)",
-    ).join("\n"),
-    /agent catalogue, which no module of this window opens yet/,
+      "src/desktop/workspace/adapters/gateway/gateway-source.ts",
+      "await c.agents.list()",
+    ).filter((violation) => violation.includes("agent catalogue")),
+    [],
   )
 })
 

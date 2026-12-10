@@ -7,6 +7,8 @@
  * rows are the desktop rows of `docs/design/record-subscriptions.md`.
  */
 import { createHash } from "node:crypto"
+import described from "../../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../../onboarding/model/onboarding"
 import {
   NessaAttachmentError,
   NessaConnectionClosedError,
@@ -17,6 +19,7 @@ import {
   NessaRpcError,
   questionTargetConversation,
   type ConversationPermission,
+  type AgentsDescribeResult,
   type AgentsListResult,
 } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
@@ -2755,6 +2758,37 @@ describe("CATALOG-020: the models the gateway lists, followed", () => {
     await flush()
     held.resolve()
     expect((await index).channels[0].defaults?.model.provider).toBe("openai")
+  })
+
+  it("builds the channels from a listing pushed while they were read", async () => {
+    const { gateway, source, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    const held = deferred<void>()
+    gateway.once("listChannels", () =>
+      held.promise.then(() => ({ channels: [], complete: true })),
+    )
+    follow()
+    const index = source.index()
+    await flush()
+    gateway.agentsCatalog = { ...listing(2), defaultAgent: "codex" }
+    await flush()
+    held.resolve()
+    expect((await index).channels[0].defaults?.model.provider).toBe("openai")
+  })
+
+  it("says the index again when the agents' descriptions change", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = listing(1)
+    follow()
+    await source.index()
+    await flush()
+    updates.length = 0
+    learnAgents(described as AgentsDescribeResult)
+    expect(updates.map((update) => update.kind)).toContain("resync")
+    source.dispose()
+    updates.length = 0
+    learnAgents(described as AgentsDescribeResult)
+    expect(updates).toEqual([])
   })
 
   it("says nothing again for a listing it already holds", async () => {

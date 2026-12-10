@@ -1,8 +1,14 @@
-import type { AgentsListResult } from "@nessa/client"
+import type { AgentsDescribeResult, AgentsListResult } from "@nessa/client"
+import described from "../../../../../protocol/defaults/agents-described.json"
 import listed from "../../../../../protocol/defaults/agents-listed-fixture.json"
+import { learnAgents } from "../../../../onboarding/model/onboarding"
 import type { ModelCatalog } from "../../../model/model-catalog"
 import { modelCatalog } from "../listed-catalog"
 
 export const fixtureListing = listed as AgentsListResult
 
 export const fixtureCatalog: ModelCatalog = modelCatalog(fixtureListing)
+
+export function learnFixtureAgents(): void {
+  learnAgents(described as AgentsDescribeResult)
+}

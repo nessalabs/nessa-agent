@@ -221,7 +221,11 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
       catalog && gatewayDefaultModel(catalog),
     )
   const model =
-    wire.agent && wire.model ? agentStartsOn(catalog, wire.agent, wire.model) : undefined
+    wire.agent && wire.model
+      ? catalog
+        ? agentStartsOn(catalog, wire.agent, wire.model)
+        : describedModel(wire.agent, wire.model)
+      : undefined
   return {
     id: wire.channelId,
     name: wire.name,
@@ -381,6 +385,19 @@ export function runningModel(
       option.models.some((model) => model.modelId === running),
   )
   return runs && catalogueModel(catalog, runs.agent, running)
+}
+
+function describedModel(agent: string, modelId: string): ModelRef | undefined {
+  const provider = agentChoice(agent)?.description.catalogProvider
+  return provider === undefined ? undefined : { provider, modelId }
+}
+
+export function heldModel(view: ConversationView | undefined): ModelRef | undefined {
+  const modelId = view?.model
+  const agent = view?.runtime?.agent
+  return modelId === undefined || agent === undefined
+    ? undefined
+    : describedModel(agent, modelId)
 }
 
 export function modelFor(

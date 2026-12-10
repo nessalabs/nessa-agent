@@ -5,11 +5,6 @@ import {
   type AgentId,
 } from "../../onboarding/model/onboarding"
 
-/**
- * What the composer offers: the SDK's model catalog, grouped by provider, and
- * the thinking levels and Fast mode each model is published with. The catalog
- * is read from the file the SDK owns, never retyped here.
- */
 export interface ComposerModel {
   provider: string
   modelId: string

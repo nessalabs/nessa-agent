@@ -146,6 +146,7 @@ import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"
 import { agentForProvider } from "../../../model/composer-options"
 import { supersedes } from "../../../model/model-catalog"
+import { subscribeAgents } from "../../../../onboarding/model/onboarding"
 import { modelCatalog } from "../listed-catalog"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
@@ -174,6 +175,7 @@ import {
   startingOn,
   gatewayChannelId,
   gatewaySection,
+  heldModel,
   modelFor,
   REMEMBER_ALLOW_OPTION,
   reviewOf,
@@ -1373,6 +1375,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (before && indexAnswered && !sameStarts(before, listing)) resync()
   }
 
+  const stopDescriptions = subscribeAgents(() => {
+    if (disposed || !gatewayAgents) return
+    for (const sessionId of [...rows.keys(), ...guestChats.keys()]) publish(sessionId)
+    if (indexAnswered) resync()
+  })
+
   const readAgents = async (live: () => boolean): Promise<AgentsListResult> => {
     const asked = agentsWrites
     try {
@@ -1397,10 +1405,14 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const listChannels = async (live: () => boolean): Promise<readonly Channel[]> => {
     const read = dispatch(live, (connected) => connected.channels.list())
     read.catch(noop)
-    const catalog = await readAgents(live)
-    const startsOn = gatewayDefaultModel(catalog)
+    const asked = await readAgents(live)
+    const latest = () => {
+      const catalog = gatewayAgents ?? asked
+      return { catalog, startsOn: gatewayDefaultModel(catalog) }
+    }
     try {
       const listed = await read
+      const { catalog, startsOn } = latest()
       const made = listed.channels.map((wire) => channelFrom(wire, catalog))
       return made.some((channel) => channel.id === gatewayChannel.id)
         ? made
@@ -1410,6 +1422,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       console.warn("The gateway's channels were not read; the last ones are kept", error)
       // A channel a session named is asked for again, by its next frame.
       unknownChannels.clear()
+      const { catalog, startsOn } = latest()
       return channels.map((channel) =>
         runningAgents(
           channel.id === gatewayChannel.id ? startingOn(channel, startsOn) : channel,
@@ -2307,13 +2320,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     setModel: (sessionId, { provider, modelId }, requestId, _initiator) =>
       within(async (live) => {
         await transcriptOf(sessionId, "person")
-        const current = knownModel(sessionId)
+        const shown = reads.get(sessionId)?.view
+        const current = knownModel(sessionId) ?? heldModel(shown)
         if (!current) {
-          const held = reads.get(sessionId)?.view
-          // Nothing was sent. A view with no selected model has no
-          // conversation to retarget; one whose model the catalogue does
-          // not list is not known, so the change stays unconfirmed.
-          if (!held?.model)
+          if (!shown?.model)
             throw new WorkspaceModelError("not-supported", false, {
               message: "conversation_configuration_changed",
               code: "conversation_configuration_changed",
@@ -2340,7 +2350,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           const applied = reads.get(sessionId)?.view
           if (
             !applied ||
-            !runningModel(applied, gatewayAgents) ||
+            !(runningModel(applied, gatewayAgents) ?? heldModel(applied)) ||
             applied.modelChange ||
             applied.approvalModeChange
           )
@@ -2632,6 +2642,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     },
     dispose() {
       disposed = true
+      stopDescriptions()
       for (const cancel of guestRetries.values()) cancel()
       guestRetries.clear()
       for (const ended of [...callEnds]) ended.abort()

@@ -9,6 +9,7 @@ import {
 } from "../../application/ports"
 import { consistentIndex, contradicts } from "../../model/workspace-index"
 import { fromSource } from "../../model/revision"
+import { subscribeAgents } from "../../../../onboarding/model/onboarding"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -89,8 +90,11 @@ function revisionOf(update: SessionUpdate): number {
  * (`loadWorkspace`), and with it every conversation on screen.
  */
 export function followWorkspace(): WorkspaceCommand<() => void> {
-  return (dispatch, _getState, { workspace, newId }) =>
-    workspace.subscribe((update) => {
+  return (dispatch, _getState, { workspace, newId }) => {
+    const stopDescriptions = subscribeAgents(() =>
+      dispatch(workspaceActions.agentsDescribed()),
+    )
+    const stopUpdates = workspace.subscribe((update) => {
       if (update.kind === "resync") {
         void dispatch(loadWorkspace())
         return
@@ -120,4 +124,9 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
           : updateReceived({ update }),
       )
     })
+    return () => {
+      stopDescriptions()
+      stopUpdates()
+    }
+  }
 }

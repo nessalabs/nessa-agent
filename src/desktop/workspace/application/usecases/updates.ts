@@ -350,6 +350,10 @@ export function updateReceived(
   }
 }
 
+export function agentsDescribed(state: WorkspaceState): WorkspaceState {
+  return { ...state, describedAgents: state.describedAgents + 1 }
+}
+
 export function catalogListed(
   state: WorkspaceState,
   { gatewayId, catalog }: { gatewayId: string; catalog: ModelCatalog },

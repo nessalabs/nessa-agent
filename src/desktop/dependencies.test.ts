@@ -397,6 +397,14 @@ function gatewayWithApp() {
 }
 
 describe("the window's workspace", () => {
+  it("CATALOG-020: names the agents the sample workspace lists models for", () => {
+    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    createDesktopDependencies({ sample: sampleWorkspace })
+    expect(agentChoices().map((choice) => choice.id)).toEqual(
+      (described as AgentsDescribeResult).agents.map((agent) => agent.name),
+    )
+  })
+
   it("rebinds idle terminal panes when their workspace adopts a replacement client", async () => {
     const local = fakeGateway()
     const first = fakeGateway()

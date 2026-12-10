@@ -279,7 +279,22 @@ describe("same-provider gateway control", () => {
     })
     source.dispose()
   })
-  it("keeps recovery required when the current source model is unknown, before any native control", async () => {
+  it("keeps recovery required when the current source model is unknown and no agent is open, before any native control", async () => {
+    const { gateway, source } = await ready()
+    gateway.views.set(
+      "a",
+      view("a", { model: "not-in-the-catalogue", runtime: undefined }),
+    )
+    gateway.publish("a")
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    await expect(source.setModel("a", next, "request", "person")).rejects.toMatchObject({
+      reason: "unavailable",
+      uncertain: true,
+    })
+    expect(gateway.count("setModel")).toBe(0)
+    source.dispose()
+  })
+  it("CATALOG-020: moves a chat off a model the gateway stopped listing, by its open agent", async () => {
     const { gateway, source } = await ready()
     gateway.views.set(
       "a",
@@ -290,11 +305,18 @@ describe("same-provider gateway control", () => {
     )
     gateway.publish("a")
     for (let i = 0; i < 20; i++) await Promise.resolve()
-    await expect(source.setModel("a", next, "request", "person")).rejects.toMatchObject({
-      reason: "unavailable",
-      uncertain: true,
+    gateway.once("setModel", () =>
+      Promise.resolve({
+        requestId: "request",
+        model: next.modelId,
+        approvalMode: "ask",
+        effect: "nextTurn",
+      }),
+    )
+    await expect(source.setModel("a", next, "request", "person")).resolves.toMatchObject({
+      model: next.modelId,
     })
-    expect(gateway.count("setModel")).toBe(0)
+    expect(gateway.count("setModel")).toBe(1)
     source.dispose()
   })
   it("does not send a model change when the view names no model and no agent is open", async () => {

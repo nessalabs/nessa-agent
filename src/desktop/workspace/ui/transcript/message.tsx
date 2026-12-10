@@ -51,20 +51,6 @@ export function messageAuthor(app: MessageApp): Said {
   return ["Sent by ", named(app.tool), ", from ", named(app.server)]
 }
 
-/**
- * One message. The person's is a bubble, saying so when it has not reached
- * the agent, and saying above it which MCP App wrote it when one did
- * (`messageAuthor`, #390); the agent's is prose, steps, code, lists,
- * widgets, each a card its plugin draws (`InlineWidget`), and the files it
- * published, each a card the conversation vertical draws and reads back
- * (`PublishedFiles`). A note somebody left is a row of its own, neither
- * (`TranscriptNote`). A record this read could not apply is one line
- * (`UnreadablePartLine`), and so is the point where the agent ran on in a
- * new session, a switch or a fork (`handoffLine`). In the compact view
- * (`transcript-view.ts`) the agent's tool runs are left out, and a reply that
- * was only tool runs draws nothing. Memoised on the message itself, so a
- * reply streaming in renders only the message it grows.
- */
 function HandoffRow({
   sessionId,
   handoff,
@@ -89,6 +75,20 @@ function HandoffRow({
   )
 }
 
+/**
+ * One message. The person's is a bubble, saying so when it has not reached
+ * the agent, and saying above it which MCP App wrote it when one did
+ * (`messageAuthor`, #390); the agent's is prose, steps, code, lists,
+ * widgets, each a card its plugin draws (`InlineWidget`), and the files it
+ * published, each a card the conversation vertical draws and reads back
+ * (`PublishedFiles`). A note somebody left is a row of its own, neither
+ * (`TranscriptNote`). A record this read could not apply is one line
+ * (`UnreadablePartLine`), and so is the point where the agent ran on in a
+ * new session, a switch or a fork (`handoffLine`). In the compact view
+ * (`transcript-view.ts`) the agent's tool runs are left out, and a reply that
+ * was only tool runs draws nothing. Memoised on the message itself, so a
+ * reply streaming in renders only the message it grows.
+ */
 export const Message = memo(function Message({
   sessionId,
   message,

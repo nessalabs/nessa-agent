@@ -175,6 +175,7 @@ export interface WorkspaceState {
   /** The person's terminals, by id, as the gateway last listed them (`model/terminal.ts`). */
   readonly terminals: Readonly<Record<string, TerminalEntry>>
   readonly catalogs: Readonly<Record<string, ModelCatalog>>
+  readonly describedAgents: number
   /**
    * The conversations as the source last gave them, by session: every one a
    * pane shows, and a few others (`model/retention.ts`).
@@ -538,6 +539,7 @@ export const initialWorkspace: WorkspaceState = {
   drafts: {},
   terminals: {},
   catalogs: {},
+  describedAgents: 0,
   transcripts: {},
   heldSession: null,
   conversationRevisions: {},

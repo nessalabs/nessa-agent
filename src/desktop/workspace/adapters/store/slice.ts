@@ -327,6 +327,7 @@ const workspaceSlice = createSlice({
         update: Extract<WorkspaceUpdate, { kind: "session" | "transcript" }>
       }>,
     ) => updates.updateReceived(state, payload),
+    agentsDescribed: (state) => updates.agentsDescribed(state),
     catalogListed: (
       state,
       { payload }: Payload<{ gatewayId: string; catalog: ModelCatalog }>,

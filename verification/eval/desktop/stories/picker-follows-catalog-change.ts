@@ -102,6 +102,11 @@ export default story(
       `${ADDED_MODEL} listed by the gateway`,
     )
     assert.equal(after.gatewayEpoch, before.gatewayEpoch, "the gateway did not restart")
+    assert.equal(
+      addedModel(after)?.agent,
+      "codex",
+      `${ADDED_MODEL} runs on the chat's agent`,
+    )
     const listedLevels = (addedModel(after)?.model.effortLevels ?? []).filter(
       (level) => level !== "none",
     )

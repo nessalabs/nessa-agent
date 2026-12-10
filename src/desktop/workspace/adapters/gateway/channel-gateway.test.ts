@@ -109,7 +109,7 @@ describe("making a channel on the gateway", () => {
     })
   })
 
-  it("names a chosen folder, leaves out what was left empty, and guesses no default while the gateway's models are unread", async () => {
+  it("names a chosen folder, leaves out what was left empty, and keeps the gateway's own model while its listing is unread", async () => {
     const create = vi
       .fn()
       .mockResolvedValue({ ...made, folderMade: false, folder: "/repo" })
@@ -121,7 +121,7 @@ describe("making a channel on the gateway", () => {
       { ...emptyDraft(model), name: "x", folder: "/repo" },
       "r",
     )
-    expect(channel.defaults).toBeUndefined()
+    expect(channel.defaults?.model).toEqual(model)
     expect(create.mock.calls[0]?.[0]).toEqual({
       requestId: "r",
       name: "x",

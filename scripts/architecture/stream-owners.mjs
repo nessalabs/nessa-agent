@@ -104,7 +104,12 @@ export const streamOwners = [
       "src/": "src/panel/adapters/agent-choices.ts",
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
-    patterns: [/\bsubscriptions\s*\.\s*agents\s*\(/, /["'`]agents\.subscribe["'`]/],
+    patterns: [
+      /\bsubscriptions\s*\.\s*agents\s*\(/,
+      /["'`]agents\.subscribe["'`]/,
+      /\bagents\s*\.\s*list\s*\(/,
+      /["'`]agents\.list["'`]/,
+    ],
   },
   {
     stream: "the gateway's subscriptions API",

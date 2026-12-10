@@ -1,5 +1,10 @@
 /** The index commands: loading, a read overtaken, following, marking read, and a resync. */
+import type { AgentsDescribeResult } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
+import described from "../../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../../onboarding/model/onboarding"
+import { gatewayModels } from "../../application/workspace-state"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { WorkspaceSourceError } from "../../application/ports"
 
 import { emptyTranscript } from "../../model/transcript"
@@ -265,6 +270,23 @@ describe("following the source", () => {
       session: summary("a", "desktop", 999, "running", { revision: 3 }),
     })
     expect(store.getState().workspace.sessions.a.status).toBe("idle")
+  })
+
+  it("CATALOG-020: offers the models again when the agents' descriptions change, until unsubscribed", async () => {
+    const { store } = await ready()
+    const stop = store.dispatch(followWorkspace())
+    const offered = () => gatewayModels(store.getState().workspace, LOCAL_GATEWAY_ID)
+    const heard = vi.fn()
+    const unheard = store.subscribe(() => heard(offered()))
+    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    expect(heard).toHaveBeenLastCalledWith([])
+    learnAgents(described as AgentsDescribeResult)
+    expect(heard.mock.lastCall?.[0]).not.toEqual([])
+    stop()
+    heard.mockClear()
+    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    expect(heard).not.toHaveBeenCalled()
+    unheard()
   })
 })
 
