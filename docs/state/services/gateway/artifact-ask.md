@@ -19,15 +19,15 @@ sources:
   - crates/nessa-gateway/src/product/conversation.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "dde4c96ede309f26b19b0950f097c85ac30dd9c4"
+sourceRevision: "3a5865e6a7a9352affd9aa8eb42d7904cf018d38"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactAsk.tla
   config: tla/services/gateway/ArtifactAsk.cfg
 modelCheck:
-  sourceRevision: "dde4c96ede309f26b19b0950f097c85ac30dd9c4"
+  sourceRevision: "3a5865e6a7a9352affd9aa8eb42d7904cf018d38"
   checker: tlc-1.7.4
-  date: 2026-12-10T12:50:17.251Z
+  date: 2026-12-10T14:43:38.297Z
   config: tla/services/gateway/ArtifactAsk.cfg
   modelDigest: edcb133723cf2e2e0d49be6868146c4dc0269ab3a0fb298e028cce3bdadccae2
   states: 792
