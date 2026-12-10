@@ -21,7 +21,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-server/src/composition/agent.rs
-sourceRevision: "61819375c7fec1694ada23d86566a2b833c75b23"
+sourceRevision: "91fb29fef65e299785613c3428b0c413e05d70db"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeHandshake.tla
@@ -41,9 +41,9 @@ model:
       audited."
     Exit: The process ends.
 modelCheck:
-  sourceRevision: "61819375c7fec1694ada23d86566a2b833c75b23"
+  sourceRevision: "91fb29fef65e299785613c3428b0c413e05d70db"
   checker: tlc-1.7.4
-  date: 2026-12-10T15:59:39.253Z
+  date: 2026-12-10T16:19:27.014Z
   config: tla/services/gateway/HostRuntimeHandshake.cfg
   modelDigest: f93d2312848da232d4a910cef872733efaac6211c1dc07ed37d6c12a0e805cab
   states: 657
