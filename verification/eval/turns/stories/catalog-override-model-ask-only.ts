@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import {
+  ADDED_MODEL,
   addedModel,
   addedModelOverride,
   listedWhen,
@@ -35,5 +36,11 @@ export default story(
       addedModel(listed)?.model.approvalModes.map((mode) => mode.id),
       ["ask"],
     )
+    for (const approvalMode of ["auto", "full"] as const) {
+      await assert.rejects(
+        client.conversation.create({ agent: "codex", model: ADDED_MODEL, approvalMode }),
+        { code: "approval_mode_unavailable" },
+      )
+    }
   },
 )

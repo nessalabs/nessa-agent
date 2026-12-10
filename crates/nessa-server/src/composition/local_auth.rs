@@ -2040,7 +2040,8 @@ async fn conversations(
         &keyed_models,
         attachments.service.offers_images(),
         built.started_sources.clone(),
-    )?;
+    )?
+    .compiled_defaults(&start_catalog)?;
     crate::product::agents_listing::AgentsListing::list(&agents_catalog, &start_catalog)
         .map_err(RunError::Agent)?;
     let agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing> =
@@ -2450,6 +2451,21 @@ impl ComposedAgentsListing {
             uploads_offer_images,
             started_sources,
         })
+    }
+
+    fn compiled_defaults(
+        self,
+        start: &nessa_catalog::application::CatalogSnapshot,
+    ) -> Result<Self, RunError> {
+        for (agent, default_model, _) in &self.defaults {
+            let provider = super::agent::catalog_provider(*agent);
+            if start.added_by_override(provider, default_model) {
+                return Err(RunError::Agent(format!(
+                    "default model {default_model} is added by override.json; a configured default must be a compiled catalog model"
+                )));
+            }
+        }
+        Ok(self)
     }
 }
 

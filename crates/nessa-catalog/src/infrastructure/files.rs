@@ -1,7 +1,7 @@
 use super::MAX_OVERRIDE_BYTES;
 use crate::application::{
-    AcceptedOverrideStore, CatalogAudit, CatalogAuditFailed, CatalogAuditRecord, FileIdentity,
-    OverrideFile, OverrideRead,
+    AcceptedOverrideStore, CatalogAudit, CatalogAuditFailed, CatalogAuditRecord, OverrideFile,
+    OverrideRead,
 };
 use nessa_local_storage::{create_private_directory_tree_beneath, sync_directory, PrivateTempFile};
 use serde_json::json;
@@ -26,12 +26,15 @@ impl FileOverride {
     }
 }
 
-fn identity(metadata: &std::fs::Metadata) -> FileIdentity {
-    let modified_ns = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_nanos() as i128);
+#[derive(PartialEq, Eq)]
+struct Identity {
+    device: u64,
+    inode: u64,
+    size: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+fn identity(metadata: &std::fs::Metadata) -> Identity {
     #[cfg(unix)]
     let (device, inode) = {
         use std::os::unix::fs::MetadataExt;
@@ -39,45 +42,41 @@ fn identity(metadata: &std::fs::Metadata) -> FileIdentity {
     };
     #[cfg(not(unix))]
     let (device, inode) = (0, 0);
-    FileIdentity {
+    Identity {
         device,
         inode,
         size: metadata.len(),
-        modified_ns,
+        modified: metadata.modified().ok(),
     }
 }
 
 impl OverrideFile for FileOverride {
-    fn identity(&self) -> Result<Option<FileIdentity>, String> {
-        match std::fs::metadata(&self.path) {
-            Ok(metadata) => Ok(Some(identity(&metadata))),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.to_string()),
-        }
-    }
-
     fn read(&self) -> OverrideRead {
         let file = match std::fs::File::open(&self.path) {
             Ok(file) => file,
             Err(error) if error.kind() == ErrorKind::NotFound => return OverrideRead::Missing,
             Err(error) => return OverrideRead::Unreadable(error.to_string()),
         };
-        let metadata = match file.metadata() {
-            Ok(metadata) if metadata.is_file() => metadata,
+        let opened = match file.metadata() {
+            Ok(metadata) if metadata.is_file() => identity(&metadata),
             Ok(_) => return OverrideRead::Unreadable("it is not a file".into()),
             Err(error) => return OverrideRead::Unreadable(error.to_string()),
         };
         let mut bytes = Vec::new();
-        if let Err(error) = file
+        if let Err(error) = (&file)
             .take(MAX_OVERRIDE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
         {
             return OverrideRead::Unreadable(error.to_string());
         }
-        OverrideRead::Present {
-            bytes,
-            identity: identity(&metadata),
+        let settled = file.metadata().map(|metadata| identity(&metadata)).ok();
+        let named = std::fs::metadata(&self.path)
+            .map(|metadata| identity(&metadata))
+            .ok();
+        if settled.as_ref() != Some(&opened) || named.as_ref() != Some(&opened) {
+            return OverrideRead::Changing;
         }
+        OverrideRead::Present(bytes)
     }
 }
 

@@ -102,6 +102,7 @@ fn listed(
         offers_images,
         Default::default(),
     )
+    .and_then(|listing| listing.compiled_defaults(snapshot))
     .unwrap();
     crate::product::agents_listing::AgentsListing::list(&listing, snapshot).unwrap()
 }
@@ -161,7 +162,7 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
 }
 
 #[test]
-fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only() {
+fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_default() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
@@ -229,6 +230,27 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only() {
     };
     assert_eq!(modes("claude-test-1"), vec![WireApprovalMode::Ask]);
     assert_eq!(modes("claude-sonnet-5").len(), 3);
+    let defaulted: AgentsConfig = serde_json::from_value(serde_json::json!({
+        "workspace": "/workspace",
+        "selected": "claude",
+        "runtimes": {
+            "claude": {"command": "/claude", "model": "claude-test-1", "toolsEnabled": true}
+        }
+    }))
+    .unwrap();
+    let refused = ComposedAgentsListing::new(
+        Default::default(),
+        &defaulted,
+        &HashSet::from([AgentId::CLAUDE]),
+        AgentId::CLAUDE,
+        &[],
+        true,
+        Default::default(),
+    )
+    .and_then(|listing| listing.compiled_defaults(&catalog.current()))
+    .err()
+    .unwrap();
+    assert!(refused.to_string().contains("override.json"), "{refused}");
 }
 
 #[test]

@@ -34,7 +34,7 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
   Required scenarios: starts-offline
 - **CATALOG-003** [model]: An override adds priced models with limits and tightens version rules only; it cannot replace or remove a model, lower a minimum or unblock a version.
   Model rules: gateway-catalog-snapshot#OverrideOnlyTightens, gateway-catalog-snapshot#PublishedModelsPriced
-- **CATALOG-004** [model]: An override never grants Auto or Full; a model it adds is Ask only.
+- **CATALOG-004** [model]: An override never grants Auto or Full; a model it adds is Ask only, at listing and at launch, and is never a configured default.
   Model rules: gateway-catalog-snapshot#OverrideNeverGrantsModes
   Required scenarios: override-model-ask-only
 - **CATALOG-005** [model]: An invalid override is reported in `agents.list` and changes nothing, across a restart too.
@@ -48,7 +48,7 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
   Required scenarios: override-adds-a-model
 - **CATALOG-011**: `agents.list` carries each model's effort levels and fast mode and the catalog status (revision, source, override state and problem); `agents.listed` is sent on every new snapshot.
   Required scenarios: list-carries-catalog-status
-- **CATALOG-012**: Every publish and refusal is audited before it takes effect; a failed audit write publishes nothing.
+- **CATALOG-012**: Every change to the published override state or members, refusals and returns to the accepted file included, is audited before the accepted copy is saved and before it is published; a failed audit or accepted-copy write publishes nothing and the next poll retries.
   Required scenarios: audit-before-publish
 - **CATALOG-013**: A `config.json` naming `agents.catalog` is refused with an error naming the key to delete; a desktop gateway loads and validates `config.json` first (a bad file is refused and left untouched), then removes the key from it, and the MCP settings writer never writes it.
   Required scenarios: desktop-removes-catalog-key, catalog-key-refused

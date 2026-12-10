@@ -9,6 +9,7 @@ use nessa_catalog::infrastructure::{
 use nessa_types::agents::runtimes::SnapshotId;
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
+use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -426,4 +427,152 @@ fn the_wire_bounds_the_override_problem_as_the_state_does() {
     assert!(OverrideState::invalid("")
         .problem()
         .is_some_and(|text| !text.is_empty()));
+}
+
+fn outcomes(audit: &Recorded) -> Vec<CatalogOutcome> {
+    audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|record| record.outcome)
+        .collect()
+}
+
+#[test]
+fn spec_catalog_012_every_published_change_is_audited() {
+    let namespace = private_namespace();
+    let audit = recorded();
+    let service = service(namespace.path(), audit.clone());
+    write_override(namespace.path(), &adds("gpt-test-1"));
+    service.refresh().unwrap();
+    write_override(namespace.path(), &json!({ "models": "nope" }));
+    service.refresh().unwrap();
+    write_override(namespace.path(), &json!({ "models": 1 }));
+    service.refresh().unwrap();
+    write_override(namespace.path(), &json!({ "models": "nope" }));
+    service.refresh().unwrap();
+    write_override(namespace.path(), &adds("gpt-test-1"));
+    let restored = service.refresh().unwrap();
+    assert!(matches!(
+        service.catalog().current().override_state(),
+        OverrideState::Applied { .. }
+    ));
+    assert_eq!(
+        outcomes(&audit),
+        vec![
+            CatalogOutcome::Applied,
+            CatalogOutcome::Refused,
+            CatalogOutcome::Refused,
+            CatalogOutcome::Refused,
+            CatalogOutcome::Applied,
+        ]
+    );
+    let records = audit.records.lock().unwrap();
+    assert_eq!(records.last().unwrap().snapshot_after, Some(restored));
+}
+
+struct FailingStore {
+    inner: FileAcceptedOverride,
+    failing: Mutex<bool>,
+}
+
+impl AcceptedOverrideStore for FailingStore {
+    fn load(&self) -> Result<Option<Vec<u8>>, String> {
+        self.inner.load()
+    }
+
+    fn save(&self, bytes: Option<&[u8]>) -> Result<(), String> {
+        if *self.failing.lock().unwrap() {
+            return Err("disk full".into());
+        }
+        self.inner.save(bytes)
+    }
+}
+
+#[test]
+fn spec_catalog_012_a_failed_accepted_copy_publishes_nothing_and_says_so() {
+    let namespace = private_namespace();
+    let audit = recorded();
+    let store = Arc::new(FailingStore {
+        inner: FileAcceptedOverride::in_namespace(namespace.path()),
+        failing: Mutex::new(true),
+    });
+    let service = CatalogService::start(CatalogPorts {
+        inputs: Arc::new(CompiledBaseline::load().unwrap()),
+        file: Arc::new(FileOverride::in_namespace(namespace.path())),
+        accepted: store.clone(),
+        audit: audit.clone(),
+    })
+    .unwrap();
+    let before = service.catalog().current().id();
+    write_override(namespace.path(), &adds("gpt-test-1"));
+    assert_eq!(service.refresh(), None);
+    assert_eq!(service.catalog().current().id(), before);
+    assert!(!listed(&service, "gpt-test-1"));
+    {
+        let records = audit.records.lock().unwrap();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[1].outcome, CatalogOutcome::Refused);
+        assert_eq!(records[1].snapshot_after, None);
+        assert!(records[1]
+            .problem
+            .as_deref()
+            .unwrap()
+            .contains("accepted-override.json"));
+    }
+    *store.failing.lock().unwrap() = false;
+    assert!(service.refresh().is_some());
+    assert!(listed(&service, "gpt-test-1"));
+    assert!(store.load().unwrap().is_some());
+}
+
+#[test]
+fn a_same_size_edit_in_the_same_instant_is_seen_by_its_bytes() {
+    let namespace = private_namespace();
+    let service = service(namespace.path(), recorded());
+    write_override(namespace.path(), &adds("gpt-test-1"));
+    service.refresh().unwrap();
+    let path = namespace.path().join("catalog/override.json");
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let bytes = serde_json::to_vec(&adds("gpt-test-2")).unwrap();
+    assert_eq!(
+        bytes.len(),
+        std::fs::metadata(&path).unwrap().len() as usize
+    );
+    let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.write_all(&bytes).unwrap();
+    file.set_modified(modified).unwrap();
+    drop(file);
+    service.refresh().unwrap();
+    assert!(listed(&service, "gpt-test-2"));
+    assert!(!listed(&service, "gpt-test-1"));
+}
+
+#[test]
+fn spec_catalog_012_a_stale_accepted_copy_is_audited_and_rewritten_at_start() {
+    let namespace = private_namespace();
+    FileAcceptedOverride::in_namespace(namespace.path())
+        .save(Some(br#"{"models":"nope"}"#))
+        .unwrap();
+    let audit = recorded();
+    let service = service(namespace.path(), audit.clone());
+    assert_eq!(
+        service.catalog().current().override_state(),
+        &OverrideState::None
+    );
+    let records = audit.records.lock().unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].outcome, CatalogOutcome::Cleared);
+    assert!(records[0]
+        .problem
+        .as_deref()
+        .unwrap()
+        .contains("no longer applies"));
+    assert_eq!(
+        FileAcceptedOverride::in_namespace(namespace.path())
+            .load()
+            .unwrap(),
+        None
+    );
 }

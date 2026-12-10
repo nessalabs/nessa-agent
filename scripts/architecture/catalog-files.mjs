@@ -1,3 +1,4 @@
+import { baseRef, comparesBase } from "./eval-old-places.mjs"
 import { withoutRustComments } from "./without-comments.mjs"
 
 export const CATALOG_DIRECTORY = "catalog/"
@@ -9,12 +10,13 @@ export const CATALOG_FILE =
 const PRODUCT = [
   /^crates\/[^/]+\/src\//,
   /^crates\/[^/]+\/examples\//,
+  /^crates\/[^/]+\/build\.rs$/,
   /^src-tauri\/src\//,
   /^scripts\//,
 ]
 
 const NOT_PRODUCT = [
-  /\.test\.(mjs|ts)$/,
+  /\.test\.(mjs|js|ts|tsx)$/,
   /^scripts\/fixtures\//,
   /\/tests?\//,
   /_tests?\.rs$/,
@@ -37,8 +39,30 @@ export function catalogFileFailures(sources) {
     )
 }
 
+export function catalogRevisionBase(variables, show) {
+  if (!comparesBase(variables)) return null
+  const ref = baseRef(variables)
+  if (show(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === undefined)
+    return variables.GITHUB_ACTIONS ? { ref, missing: true } : null
+  const fork = show(["merge-base", ref, "HEAD"])?.trim() || ref
+  const paths = (
+    show(["ls-tree", "-r", "--name-only", fork, "--", CATALOG_DIRECTORY]) ?? ""
+  )
+    .split("\n")
+    .filter(Boolean)
+  return {
+    ref,
+    revision: show(["show", `${fork}:${CATALOG_REVISION}`]),
+    members: catalogMembers(paths, (path) => show(["show", `${fork}:${path}`])),
+  }
+}
+
 export function catalogRevisionFailures({ base, head }) {
   if (base === null) return []
+  if (base.missing)
+    return [
+      `${CATALOG_REVISION}: ${base.ref} is not fetched, so the catalog revision cannot be compared with it; fetch the base branch before this check`,
+    ]
   const changed = Object.keys({ ...base.members, ...head.members })
     .filter((path) => base.members[path] !== head.members[path])
     .sort()

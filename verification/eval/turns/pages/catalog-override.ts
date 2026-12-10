@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { waitFor, type PersonClient } from "../../src/index.ts"
 
@@ -44,11 +44,13 @@ export function addedModelOverride() {
 export function writeOverride(namespace: string, document: unknown) {
   const directory = join(namespace, "catalog")
   mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const staged = join(directory, `.override-${process.pid}.json`)
   writeFileSync(
-    join(directory, "override.json"),
+    staged,
     typeof document === "string" ? document : JSON.stringify(document),
     { mode: 0o600 },
   )
+  renameSync(staged, join(directory, "override.json"))
 }
 
 export function addedModel(listed: Listed) {

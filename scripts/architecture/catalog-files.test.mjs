@@ -3,6 +3,7 @@ import test from "node:test"
 import {
   catalogFileFailures,
   catalogMembers,
+  catalogRevisionBase,
   catalogRevisionFailures,
   readsCatalogFile,
 } from "./catalog-files.mjs"
@@ -115,4 +116,43 @@ test("members are the catalog's json files other than the revision", () => {
     catalogMembers(Object.keys(files), (path) => files[path]),
     { "catalog/models.json": "m" },
   )
+})
+
+test("the revision is compared with the merge base, and a missing base fails in CI", () => {
+  const ci = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_BASE_REF: "main",
+  }
+  const absent = () => undefined
+  const missing = catalogRevisionBase(ci, absent)
+  assert.deepEqual(missing, { ref: "origin/main", missing: true })
+  assert.match(
+    catalogRevisionFailures({
+      base: missing,
+      head: { revision: undefined, members: {} },
+    })[0],
+    /origin\/main is not fetched/,
+  )
+  assert.equal(catalogRevisionBase({}, absent), null)
+  assert.equal(
+    catalogRevisionBase({ GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push" }, absent),
+    null,
+  )
+  const asked = []
+  const git = (args) => {
+    asked.push(args.join(" "))
+    if (args[0] === "rev-parse") return "base\n"
+    if (args[0] === "merge-base") return "fork\n"
+    if (args[0] === "ls-tree") return "catalog/models.json\ncatalog/revision.json\n"
+    if (args[1] === "fork:catalog/revision.json") return '{ "revision": 3 }'
+    if (args[1] === "fork:catalog/models.json") return "[]"
+    return undefined
+  }
+  assert.deepEqual(catalogRevisionBase(ci, git), {
+    ref: "origin/main",
+    revision: '{ "revision": 3 }',
+    members: { "catalog/models.json": "[]" },
+  })
+  assert.ok(asked.includes("ls-tree -r --name-only fork -- catalog/"))
 })

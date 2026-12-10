@@ -69,10 +69,11 @@ guard of its `RwLock`; a spawn reads it under the read guard (contract N4). What
 ```mermaid card=lifecycle title="Snapshot"
 stateDiagram-v2
     [*] --> Published: start [baseline + override.json if valid, else last accepted]
-    Published --> Merging: valid override.json read
-    Published --> Published: override.json invalid / keep accepted members, audit once, publish the report under SnapshotId+1, send agents.listed
-    Merging --> Published: merged snapshot valid / audit, SnapshotId+1, send agents.listed
-    Merging --> Published: merged snapshot invalid / keep current, report invalid, audit
+    Published --> Published: override.json bytes unchanged, or the result equals the current snapshot / nothing
+    Published --> Merging: override.json changed
+    Merging --> Published: merged snapshot valid / audit, save accepted copy, publish SnapshotId+1, send agents.listed
+    Merging --> Published: merged snapshot invalid / keep accepted members, audit, publish the report under SnapshotId+1, send agents.listed
+    Merging --> Published: audit or accepted copy write fails / publish nothing, retry next poll
     Published --> Down: process stops
     Merging --> Down: process stops
     Down --> Published: start / SnapshotId restarts at 1
@@ -105,8 +106,11 @@ takes images only when it gives image limits; a minimum version is the higher
 of the two; blocked versions are the union. No field grants an approval mode,
 lowers a minimum, removes a model, names a path or maps a model id.
 
-The gateway reads the file at start and when its identity (inode, size,
-modified time) changes, checked every 10 s on `nessa_timer::clock`. A file
+The gateway reads the file at start and every 10 s on `nessa_timer::clock`,
+and acts only when its bytes differ from the last read it acted on. A read
+during which the file changed (its identity before and after the read
+differ) is skipped until the next poll; write the file by renaming a
+finished copy into place. A file
 that does not parse, or whose merge with the baseline fails validation, is
 reported in `agents.list` (`catalog.overrideState = "invalid"` and
 `catalog.overrideProblem`, at most 512 bytes) and changes no member: the last accepted override (kept in
@@ -117,10 +121,17 @@ override. The report itself is published as a snapshot with the same
 members and a new `SnapshotId`, so `agents.listed` carries it; a runtime
 status re-evaluates under the new id and reaches the same answer.
 
-Every outcome (applied, cleared, refused) is written to
-`<namespace>/audit/catalog/` before it is published; when that write fails
-nothing is published and the next poll tries again. An identical refusal is
-audited once per process. The file is at most 256 KiB, and adds at most 64
+One step owns a change: it computes the next members and override state
+from the read, and when they equal what is published nothing happens (an
+identical refusal is audited once). Otherwise it writes the outcome
+(applied, cleared, refused) to `<namespace>/audit/catalog/`, then saves
+the accepted copy if it changed, then publishes. When the audit write fails
+nothing is saved or published; when the save fails a second record withdraws
+the first and nothing is published; either way the next poll tries again.
+Returning to the accepted file after a refusal is a change and is audited.
+At start an accepted copy that no longer applies is audited as cleared and
+rewritten. A configured default model must be a compiled catalog model, so
+clearing an override never takes away an agent's default. The file is at most 256 KiB, and adds at most 64
 models and 64 price rows. A price row repeats its model's limits and must
 equal them; only models of an egress-priced provider (Anthropic, OpenAI)
 need one. A `config.json` that still names `agents.catalog` is refused; the
@@ -164,7 +175,7 @@ longer lists (rule `ClientFollowsRestart`).
 | Fact | Owner | Stale input dropped by |
 |---|---|---|
 | Baseline members | the program (compiled in) | — |
-| Accepted override | catalog service (`accepted-override.json`) | file identity re-check; invalid file ignored |
+| Accepted override | catalog service (`accepted-override.json`) | byte compare with the last read acted on; a read that raced a write is skipped; invalid file ignored |
 | Current snapshot and `SnapshotId` | catalog service, write guard on publish | readers re-take on their next unit of work |
 | `gatewayEpoch` | the gateway process, chosen at random at start | a window resets what it holds on a new epoch |
 | Agent runtime status | `HostRuntimes` ([contract C7](https://github.com/nessalabs/nessa-agent/issues/2109)) | per-agent generation; a status of an older `SnapshotId` |

@@ -44,16 +44,12 @@ import { logicalGatewayFailures } from "./architecture/logical-gateway.mjs"
 import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { radixIndexViolations } from "./architecture/radix-index.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
-import {
-  baseRef,
-  comparesBase,
-  oldPlaceFailures,
-  readOldPlaceInputs,
-} from "./architecture/eval-old-places.mjs"
+import { oldPlaceFailures, readOldPlaceInputs } from "./architecture/eval-old-places.mjs"
 import {
   CATALOG_REVISION,
   catalogFileFailures,
   catalogMembers,
+  catalogRevisionBase,
   catalogRevisionFailures,
   readsCatalogFile,
 } from "./architecture/catalog-files.mjs"
@@ -610,7 +606,8 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     failures.push(failure)
   const catalogSources = {}
   for (const file of files) {
-    if (!/\.(rs|mjs|ts|sh)$/.test(file) || !statSync(join(root, file)).isFile()) continue
+    if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file) || !statSync(join(root, file)).isFile())
+      continue
     const text = readFileSync(join(root, file), "utf8")
     if (readsCatalogFile(file, text)) catalogSources[file] = text
   }
@@ -626,25 +623,10 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
       return undefined
     }
   }
-  const ref = baseRef(process.env)
-  const based =
-    comparesBase(process.env) &&
-    show(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== undefined
-  const basePaths = based
-    ? (show(["ls-tree", "-r", "--name-only", ref, "--", "catalog/"]) ?? "")
-        .split("\n")
-        .filter(Boolean)
-    : []
   const headText = (path) =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined
   for (const failure of catalogRevisionFailures({
-    base: based
-      ? {
-          ref,
-          revision: show(["show", `${ref}:${CATALOG_REVISION}`]),
-          members: catalogMembers(basePaths, (path) => show(["show", `${ref}:${path}`])),
-        }
-      : null,
+    base: catalogRevisionBase(process.env, show),
     head: {
       revision: headText(CATALOG_REVISION),
       members: catalogMembers(files, headText),
