@@ -45,7 +45,6 @@ pub(super) fn configure(
     if !bundle.is_absolute() {
         return Err(unusable_runtime("runtime directory must be absolute"));
     }
-    let catalog = bundle.join("models.json");
     let mcp = bundle.join("nessa-mcp");
     // Only the adapters this desktop ships. A bundle checked for files it was
     // never meant to contain would refuse to start, so an agent with no bundled
@@ -64,7 +63,7 @@ pub(super) fn configure(
             ))
         })
         .collect();
-    for path in [&catalog, &mcp].into_iter().chain(
+    for path in [&mcp].into_iter().chain(
         launches
             .iter()
             .flat_map(|(_, command, entry, _)| [command, entry]),
@@ -93,7 +92,6 @@ pub(super) fn configure(
     }
     if settings.agents.is_none() {
         settings.agents = Some(AgentsConfig {
-            catalog: Some(catalog.clone()),
             workspace: default_workspace,
             mcp_servers: vec![],
             #[cfg(unix)]
@@ -132,7 +130,6 @@ pub(super) fn configure(
                 _ => None,
             });
     agents.selected = selected;
-    agents.catalog = Some(catalog);
     for (id, command, entry, default_model) in launches {
         let staged = vec![entry.to_string_lossy().into_owned()];
         agents

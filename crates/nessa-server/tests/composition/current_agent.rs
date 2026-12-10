@@ -39,7 +39,10 @@ use crate::{
     },
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_catalog::{application::CatalogAdmission, infrastructure::baseline};
+use nessa_catalog::{
+    application::{CatalogAdmission, CatalogReader},
+    infrastructure::baseline,
+};
 use nessa_gateway::agents::application::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
     HostRuntimes, RuntimeCommandRefusal,
@@ -240,6 +243,10 @@ impl UserImageSource for NoImages {
     }
 }
 
+fn baseline_catalog() -> nessa_catalog::application::Catalog {
+    nessa_catalog::infrastructure::baseline().unwrap()
+}
+
 fn fixed_agent() -> ConversationAgent {
     ConversationAgent {
         workspace: None,
@@ -255,7 +262,6 @@ fn config(root: &Path, selected: AgentId) -> AgentsConfig {
     let workspace = root.join("workspace");
     nessa_local_storage::create_directory(&workspace).unwrap();
     serde_json::from_value(serde_json::json!({
-        "catalog": concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json"),
         "workspace": workspace,
         "selected": selected.name(),
         "runtimes": {
@@ -327,7 +333,13 @@ fn resolver_keyed(
     } = input;
     let keyed = vec![(
         keyed_agent,
-        EffectiveKeyedProfile::decide(keyed_agent, &config, packaged, captured_environment),
+        EffectiveKeyedProfile::decide(
+            keyed_agent,
+            &config,
+            &baseline_catalog().current(),
+            packaged,
+            captured_environment,
+        ),
     )];
     CurrentAgentResolver::new(CurrentAgentResolverInput {
         host_adapters: HashSet::new(),
@@ -341,6 +353,7 @@ fn resolver_keyed(
         clock: Arc::new(SystemClock),
         images: Arc::new(NoImages),
         started_sources,
+        catalog: Arc::new(baseline_catalog()),
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         launches: Arc::new(crate::agents::application::NoAccountLaunches),
         host_environment: Arc::new(crate::agents::application::UncapturedEnvironment::default()),
@@ -443,7 +456,12 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
     assert_eq!(launch.command.executable(), managed_path);
     assert_eq!(launch.args, ["acp"]);
     assert_eq!(
-        agent::image_limits(&config, &[profile.validated().model()]).unwrap(),
+        agent::image_limits(
+            &config,
+            &baseline_catalog().current(),
+            &[profile.validated().model()]
+        )
+        .unwrap(),
         None
     );
     let resolved = resolver.resolve(AgentId::OPENCODE).await.unwrap().unwrap();
@@ -742,7 +760,7 @@ async fn cold_resolution_refuses_pin_and_credential_contradictions_without_redec
     let root = tempfile::tempdir().unwrap();
     let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
-    let mut resolver = resolver(
+    let resolver = resolver(
         root.path(),
         runtimes.clone(),
         credentials.clone(),
@@ -760,13 +778,6 @@ async fn cold_resolution_refuses_pin_and_credential_contradictions_without_redec
     assert!(resolver.resolve(AgentId::OPENCODE).await.is_err());
 
     credentials.answer(CredentialAnswer::ApiKey("secret".into()));
-    let catalog = root.path().join("unsupported-models.json");
-    std::fs::write(
-        &catalog,
-        serde_json::json!({"verifiedOn": "2026-09-24", "models": []}).to_string(),
-    )
-    .unwrap();
-    resolver.config.catalog = Some(catalog);
     assert!(resolver.evidence(AgentId::OPENCODE).is_some());
     assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_some());
 }
@@ -2268,14 +2279,15 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
     assert_eq!(pending.len(), 1);
     let (done, published) = mpsc::channel();
     let publisher = thread::spawn(move || {
-        catalog.publish(
-            nessa_types::agents::runtimes::CatalogRevision::new(2).unwrap(),
-            nessa_catalog::domain::CatalogSource::Baseline,
-            nessa_catalog::infrastructure::parse_runtime_rules(include_bytes!(
-                "../../../../catalog/runtimes.json"
-            ))
-            .unwrap(),
-        );
+        catalog
+            .publish(
+                catalog.current().id().next(),
+                nessa_types::agents::runtimes::CatalogRevision::new(2).unwrap(),
+                nessa_catalog::domain::CatalogSource::Baseline,
+                catalog.current().members().clone(),
+                nessa_catalog::domain::OverrideState::None,
+            )
+            .unwrap();
         done.send(()).unwrap();
     });
     assert!(published.recv_timeout(Duration::from_secs(5)).is_ok());

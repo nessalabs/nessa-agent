@@ -35,7 +35,6 @@ fn server(name: &str, args: &[&str]) -> StdioMcpServer {
 
 fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
     AgentsConfig {
-        catalog: Some(PathBuf::from("/runtime/models.json")),
         workspace: std::env::temp_dir(),
         mcp_servers: servers
             .into_iter()
@@ -685,7 +684,7 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
 async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_launched() {
     use super::super::runtime_config::RuntimeConfig;
     let parsed = RuntimeConfig::parse(
-        br#"{"agents":{"catalog":"/m.json","workspace":"/w","mcpServers":[
+        br#"{"agents":{"workspace":"/w","mcpServers":[
             {"name":"plain","command":"/usr/bin/python3"},
             {"name":"off","command":"/usr/bin/python3","enabled":false,"env":{"TOKEN":"secret"}}
         ]}}"#,
@@ -709,7 +708,7 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
     );
     assert!(!format!("{config:?}").contains("secret"));
     assert!(RuntimeConfig::parse(
-        br#"{"agents":{"catalog":"/m.json","workspace":"/w","mcpServers":[
+        br#"{"agents":{"workspace":"/w","mcpServers":[
             {"name":"x","command":"/usr/bin/python3","url":"https://example.com"}]}}"#
     )
     .is_err());
@@ -1521,7 +1520,7 @@ async fn a_repeated_variable_name_in_the_file_is_refused_in_either_order() {
         r#"{"TOKEN":"first","TOKEN":"first"}"#,
     ] {
         let file = format!(
-            r#"{{"agents":{{"catalog":"/m.json","workspace":"/w","mcpServers":[
+            r#"{{"agents":{{"workspace":"/w","mcpServers":[
                 {{"name":"dup","command":"/usr/bin/python3","env":{env}}}]}}}}"#
         );
         let Err(refused) = RuntimeConfig::parse(file.as_bytes()) else {
@@ -1582,7 +1581,6 @@ async fn c_null_agents_is_read_and_written_as_absent() {
         .unwrap()
         .agents
         .unwrap();
-    assert_eq!(agents.catalog, None);
     assert_eq!(agents.workspace, config.workspace);
     let stored: Vec<_> = agents.mcp_servers.iter().map(|each| each.name()).collect();
     assert_eq!(stored, ["mcptest"]);
@@ -1598,15 +1596,6 @@ async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
         &br#"{"agents":{"workspace":"/w","mcpServers":[]}}"#[..],
     ] {
         let (root, config_path, composed, mut config) = composed_in(file).await;
-        config.catalog = Some(not_utf8.clone());
-        let utf8 = settings(
-            &composed,
-            &config,
-            config_path.clone(),
-            root.path().join("audit-utf8"),
-        )
-        .unwrap();
-        assert!(utf8.is_some(), "a catalog path is never written");
         config.workspace = not_utf8.clone();
         let composed_settings = settings(
             &composed,

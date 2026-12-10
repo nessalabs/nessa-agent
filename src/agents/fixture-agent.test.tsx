@@ -16,7 +16,7 @@ vi.mock("../host", () => ({
   retryGatewayStartup: async () => undefined,
 }))
 vi.mock("../onboarding/ui/sound", () => ({ playCue: () => undefined }))
-vi.mock("../../crates/nessa-sdk/data/models.json", async (original) => {
+vi.mock("../../catalog/models.json", async (original) => {
   const catalog = (await original<{ default: { models: ComposerModel[] } }>()).default
   const quokkaOne = {
     ...catalog.models[0],

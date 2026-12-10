@@ -112,7 +112,7 @@
           "adapter": "direct",
           "minCliVersion": "3.8.0",
           "maxTestedCliVersion": "3.8.0",
-          "enforceMaxTested": true,
+          "enforceMaxTested": false,
           "blockedCliVersions": []
         }
       ],
@@ -139,7 +139,7 @@
           "adapter": "direct",
           "minCliVersion": "1.5.25",
           "maxTestedCliVersion": "1.5.25",
-          "enforceMaxTested": true,
+          "enforceMaxTested": false,
           "blockedCliVersions": []
         }
       ],

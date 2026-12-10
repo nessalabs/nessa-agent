@@ -29,7 +29,7 @@ fn no_credentials() -> Arc<dyn AgentCredentialSource> {
 
 /// The shared part of the configuration, with one agent under it.
 fn one_agent() -> &'static str {
-    r#"{"catalog":"/catalog.json","workspace":"/workspace","runtimes":{"claude":{"command":"/node","args":["/acp.js"],"model":"configured-model","toolsEnabled":true}}}"#
+    r#"{"workspace":"/workspace","runtimes":{"claude":{"command":"/node","args":["/acp.js"],"model":"configured-model","toolsEnabled":true}}}"#
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn an_agent_is_started_by_a_command_and_its_arguments() {
     // Not a runtime and an entry script: an agent that speaks the protocol
     // itself is its own command with its own subcommand, and that could not be
     // said at all in the narrower shape.
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
+    let value = r#"{"workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
     let codex = config.runtime(AgentId::CODEX).unwrap();
     assert_eq!(
@@ -118,7 +118,6 @@ fn absolute(name: &str) -> String {
 fn only_the_arguments_that_are_paths_are_this_machines_to_find() {
     let entry = absolute("harness/index.js");
     let value = serde_json::json!({
-        "catalog": absolute("catalog.json"),
         "workspace": absolute("workspace"),
         "runtimes": {"claude": {
             "command": absolute("node"),
@@ -183,7 +182,7 @@ fn an_agent_name_with_no_adapter_is_reported_rather_than_skipped() {
 #[cfg(unix)]
 #[test]
 fn a_configuration_naming_no_agent_starts_nothing() {
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace"}"#;
+    let value = r#"{"workspace":"/workspace"}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
     assert!(config.agents().is_empty());
     assert!(config.selected().is_err());
@@ -194,7 +193,7 @@ fn whether_an_agent_runs_its_own_tools_is_asked_of_that_agent_alone() {
     // Shared, one operator turning tools off for Claude would take the server
     // down over Codex, which has no text-only mode and refuses to be built
     // without them — an agent they were not configuring at all.
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace","selected":"claude","runtimes":{
+    let value = r#"{"workspace":"/workspace","selected":"claude","runtimes":{
         "claude":{"command":"/node","args":["/acp.js"],"model":"m","toolsEnabled":false},
         "codex":{"command":"/codex","args":["acp"],"model":"m","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
@@ -291,43 +290,8 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
     }
 }
 
-/// A model catalog entry a provider can be built on, for one vendor.
-#[cfg(unix)]
-fn catalog_entry(provider: &str, model: &str) -> serde_json::Value {
-    serde_json::json!({
-        "provider": provider,
-        "modelId": model,
-        "displayName": model,
-        "input": {"text": true, "image": false, "audio": false},
-        "output": {"text": true, "image": false, "audio": false},
-        "toolUse": true,
-        "reasoning": null,
-        "fastMode": false,
-        "maxContextWindowTokens": 128000,
-        "maxOutputTokens": 32000,
-        "knowledgeCutoff": "2026-04-30",
-        "documentationUrl": "https://example.invalid/model",
-    })
-}
-
-/// Two agents configured, one of which cannot be built, and the workspace and
-/// catalog they are pointed at. `missing` names the agent whose command is not
-/// written to disk, which is what `build::provider` refuses on.
 #[cfg(unix)]
 fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, std::path::PathBuf) {
-    let catalog = root.join("catalog.json");
-    std::fs::write(
-        &catalog,
-        serde_json::json!({
-            "verifiedOn": "2026-09-11",
-            "models": [
-                catalog_entry("anthropic", "configured-model"),
-                catalog_entry("opencode", "configured-model"),
-            ],
-        })
-        .to_string(),
-    )
-    .unwrap();
     let workspace = root.join("workspace");
     nessa_local_storage::create_directory(&workspace).unwrap();
     let mut runtimes = serde_json::Map::new();
@@ -341,13 +305,12 @@ fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, s
             serde_json::json!({
                 "command": command,
                 "args": [],
-                "model": "configured-model",
+                "model": if agent == AgentId::CLAUDE { "claude-sonnet-5" } else { "opencode/minimax-m3" },
                 "toolsEnabled": true,
             }),
         );
     }
     let config = serde_json::from_value(serde_json::json!({
-        "catalog": catalog,
         "workspace": workspace,
         "selected": selected,
         "runtimes": runtimes,
@@ -382,6 +345,7 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -420,6 +384,7 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -464,6 +429,7 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -488,7 +454,6 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     let command = root.path().join("opencode");
 
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json"),
         "workspace": workspace,
         "selected": "opencode",
         "runtimes": {"opencode": {
@@ -501,7 +466,7 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     .unwrap();
 
     let runtime = config.runtime(AgentId::OPENCODE).unwrap();
-    let validated = validate_keyed_policy(AgentId::OPENCODE, &config, runtime).unwrap();
+    let validated = validate_keyed_policy(AgentId::OPENCODE, &shipped_catalog(), runtime).unwrap();
     assert_eq!(validated.model().key().model_id(), "opencode/minimax-m3");
 }
 
@@ -530,9 +495,16 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
 /// needs reading again. That is the point of it.
 // `image_limits` reads the catalog through `model`, which is Unix-only here.
 #[cfg(unix)]
+fn shipped_catalog() -> std::sync::Arc<nessa_catalog::application::CatalogSnapshot> {
+    nessa_catalog::application::CatalogReader::current(
+        &nessa_catalog::infrastructure::baseline().unwrap(),
+    )
+}
+
+#[cfg(unix)]
 #[test]
 fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
-    let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json");
+    let shipped = shipped_catalog();
     for model in [
         "opencode/nemotron-3-ultra-free",
         "opencode/big-pickle",
@@ -540,7 +512,6 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
         "opencode/minimax-m3",
     ] {
         let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-            "catalog": shipped,
             "workspace": "/workspace",
             "selected": "opencode",
             "runtimes": {"opencode": {
@@ -555,7 +526,8 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
         assert_eq!(
             image_limits(
                 &config,
-                &[&model_by_id(AgentId::OPENCODE, &config, model).unwrap()],
+                &shipped,
+                &[&model_by_id(AgentId::OPENCODE, &shipped, model).unwrap()],
             )
             .unwrap(),
             None,
@@ -567,9 +539,8 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
 #[cfg(unix)]
 #[test]
 fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
-    let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json");
+    let shipped = shipped_catalog();
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": shipped,
         "workspace": "/workspace",
         "selected": "claude",
         "runtimes": {"claude": {
@@ -581,10 +552,10 @@ fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
     }))
     .unwrap();
 
-    assert!(image_limits(&config, &[]).unwrap().is_some());
-    let current = model_by_id(AgentId::OPENCODE, &config, "opencode/minimax-m3").unwrap();
+    assert!(image_limits(&config, &shipped, &[]).unwrap().is_some());
+    let current = model_by_id(AgentId::OPENCODE, &shipped, "opencode/minimax-m3").unwrap();
     assert_eq!(
-        image_limits(&config, &[&current]).unwrap(),
+        image_limits(&config, &shipped, &[&current]).unwrap(),
         None,
         "a cold-resolved model still shares the same attachment store"
     );
@@ -613,6 +584,7 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -648,6 +620,7 @@ fn the_selected_agent_failing_to_build_is_still_fatal() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .is_err());

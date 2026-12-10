@@ -476,7 +476,6 @@ async function prepare(
         join(namespace, "config.json"),
         join(directory, "workspace"),
         context.agents,
-        repoRoot,
       )
     const replicas: ReplicaLog[] = linked.map((slot) => ({
       slot: slot.slot,

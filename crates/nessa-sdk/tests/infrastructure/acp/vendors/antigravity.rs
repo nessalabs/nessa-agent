@@ -10,7 +10,7 @@ fn recorded() -> Value {
 
 fn catalog_model(model_id: &str) -> ModelMetadata {
     let catalog: Value =
-        serde_json::from_str(include_str!("../../../../data/models.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../../catalog/models.json")).unwrap();
     let entry = catalog["models"]
         .as_array()
         .unwrap()

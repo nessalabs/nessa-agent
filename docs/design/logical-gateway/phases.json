@@ -357,7 +357,7 @@
         "crates/nessa-gateway/src/github/infrastructure/installation_tokens.rs",
         "crates/nessa-server/src/composition/egress.rs",
         "crates/nessa-server/src/composition/profiles.rs",
-        "protocol/defaults/model-prices.json"
+        "catalog/model-prices.json"
       ],
       "stubs": [],
       "consumes": ["P2-0", "P2-2", "P2-3", "P2-4"],

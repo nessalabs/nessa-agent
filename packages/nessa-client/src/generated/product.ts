@@ -3514,7 +3514,7 @@ export interface AgentsListResult {
   launchSources: AgentLaunchSourceChoice[]
   /** Every agent's runtime status as agents.runtimeStatus answers it now. agents.subscribe reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here. */
   runtimes: AgentRuntimeStatus[]
-  /** The catalog snapshot current when this answer was built. Until models move into the catalog, it holds the agent runtime rules only; the models come from the gateway's model file. */
+  /** The catalog snapshot current when this answer was built: its models, prices and agent runtime rules, from the compiled catalog and the gateway's override.json. */
   catalog: AgentCatalogStatus
   /** The catalog snapshot this answer was built from. */
   snapshotId: CatalogSnapshotId
@@ -7956,7 +7956,7 @@ export interface ModelUsageRow {
   costMicros: number
   /** The reservation W the request was admitted with (0 when refused). */
   reservedMicros: number
-  /** The protocol/defaults/model-prices.json version the cost was computed with. */
+  /** The catalog/model-prices.json version the cost was computed with. */
   priceVersion: string
   outcome: ModelUsageOutcome
   /** When the egress store admitted the request, on the store's clock. The request counts in the cost-limit period this instant falls in. */

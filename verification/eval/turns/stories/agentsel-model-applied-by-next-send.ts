@@ -18,10 +18,7 @@ type CatalogModel = {
 }
 
 const catalog = JSON.parse(
-  readFileSync(
-    resolve(import.meta.dirname, "../../../../crates/nessa-sdk/data/models.json"),
-    "utf8",
-  ),
+  readFileSync(resolve(import.meta.dirname, "../../../../catalog/models.json"), "utf8"),
 ) as { readonly models: readonly CatalogModel[] }
 
 export default story(

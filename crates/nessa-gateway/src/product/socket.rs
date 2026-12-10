@@ -2562,10 +2562,9 @@ async fn apply_launch_sources(
     use nessa_protocol::product::generated::{
         AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
     };
-    let (Some(sources), Some(catalog)) = (
-        state.agents.launch_sources.clone(),
-        state.agents.catalog.as_ref(),
-    ) else {
+    let (Some(sources), Some(catalog)) =
+        (state.agents.launch_sources.clone(), state.agents_listing())
+    else {
         return failure(&frame.id, "conversations_not_configured");
     };
     let Ok(params) = serde_json::from_value::<AgentsApplyLaunchSourcesParams>(frame.params) else {

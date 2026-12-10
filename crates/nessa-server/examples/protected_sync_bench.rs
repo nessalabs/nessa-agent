@@ -522,12 +522,11 @@ impl Gateway {
         let native = free_address();
         let workspace = root.join("workspace");
         nessa_local_storage::create_directory(&workspace).unwrap();
-        let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nessa-sdk/data/models.json");
         // An agent must be configured for the conversation stack, and with it
         // the record and catalogue sources, to be composed. Nothing starts it.
         let config = json!({
             "native": {"listenAddress": native.to_string()},
-            "agents": {"catalog": catalog, "workspace": workspace,
+            "agents": {"workspace": workspace,
                 "runtimes": {"claude": {"command": "/usr/bin/true", "model": "claude-sonnet-5",
                     "toolsEnabled": true}}},
         });

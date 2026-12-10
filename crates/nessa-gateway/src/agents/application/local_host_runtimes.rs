@@ -6,10 +6,8 @@ use crate::agents::domain::runtime_resolution::{
     decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Fit, Probed,
     ProbedCandidate, StatusInputs,
 };
-use nessa_catalog::application::{CatalogAdmission, CatalogReader};
-use nessa_catalog::domain::{
-    AgentRuntimeRules, BandAdapter, CatalogSnapshot, CliVersion, Platform,
-};
+use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
+use nessa_catalog::domain::{AgentRuntimeRules, BandAdapter, CliVersion, Platform};
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal};
 use nessa_types::agents::AgentId;
 use std::collections::{BTreeMap, HashMap};

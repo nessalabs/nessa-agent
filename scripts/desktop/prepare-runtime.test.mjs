@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import {
   chmodSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -26,7 +27,6 @@ function fixture(t) {
   for (const [name, contents] of [
     ["target/release/nessa", "gateway"],
     ["target/release/nessa-mcp", "mcp"],
-    ["crates/nessa-sdk/data/models.json", '{"models":[]}'],
     ["dist/desktop.html", "<!doctype html>"],
     ["dist/assets/desktop-abc.js", "run()"],
     ["dist/assets/desktop-abc.css", ".row { color: inherit }\n".repeat(100)],
@@ -108,7 +108,7 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
       for (const name of executables)
         assert.equal(typeof readFileSync(join(runtime, name), "utf8"), "string")
       writeFileSync(join(runtime, "nessa"), "signed gateway")
-      assert.equal(readFileSync(join(runtime, "models.json"), "utf8"), '{"models":[]}')
+      assert.equal(existsSync(join(runtime, "models.json")), false)
     },
   })
 
