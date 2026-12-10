@@ -4,14 +4,18 @@
 
 From [remote-operation.md](../../../docs/state/services/host/remote/remote-operation.md): Settings › Connections › Gateways › SSH hosts shows registered SSH hosts connected through the app's held forward without exposing stored credentials, leaves the connected state when the forward drops and recovers on the same port, and removes the host when Remove is clicked.
 
+With more than one computer connected, a person can tell which computer each project lives on and can look at one computer at a time (Saurav, 2026-12-10: grouped by computer, with a filter by machine).
+
 ## Rules
 
 | ID | Rule | Check |
 | --- | --- | --- |
 | REMOTEHOST-001 | An SSH host row in Gateways settings reflects connected forward state, recovers after a dropped master on the same local port, removes cleanly, and never leaks credentials in `remote.list`. | `spec-test: verification/eval/desktop/stories/remote-ssh-host.ts` |
+| REMOTEHOST-003 | With two or more computers, the Issues sidebar heads each computer's projects with its name, and a computer picker at its top shows one computer's projects and tasks or all of them. A project is on every computer it has a copy on and is headed under the one its new sessions start on; a task is on the computer that holds it, and All tasks tags each task with that computer when all computers show; the window remembers the pick and falls back to all computers when the picked one is gone. | `spec-test: verification/eval/desktop/stories/computer-filter.ts`, `src/desktop/issues/model/computers.property.test.ts` |
 | REMOTEHOST-002 | When no SSH hosts are configured, Gateways settings displays the empty `~/.ssh/config` guidance note and zero host rows. | `spec-test: verification/eval/desktop/stories/ssh-hosts-empty.ts` |
 
 ## Scenarios
 
 - `remote-ssh-host-connects-recovers-and-removes-in-gateways-settings` (`REMOTEHOST-001`): open Settings › Connections › Gateways, verify `[data-ssh-host="box"]` shows Connected and its open action, emit a reconnecting forward drop followed by a generation-2 recovery on the same port, then click Remove and verify the row detaches and registration clears.
 - `ssh-hosts-empty-state-shows-config-note` (`REMOTEHOST-002`): open Settings › Connections › Gateways with empty `remote.list` and `ssh_host_run` hosts, verify `"No hosts in your ~/.ssh/config"` renders and zero `[data-ssh-host]` rows exist.
+- `issues-sidebar-groups-projects-by-computer-and-filters-one` (`REMOTEHOST-003`): with the local gateway and an SSH host `dev-desktop` connected, the Issues sidebar shows `This Mac` and `dev-desktop` headings over one `Conversations` each and All tasks lists each computer's task tagged with its name; choosing `dev-desktop` in the picker leaves one `Projects` group and only dev-desktop's task, untagged, titles Tasks `on dev-desktop`, survives a reload, and `All computers` groups both again.

@@ -2226,3 +2226,18 @@ button.issue-git-chip:focus-visible {
 .issue-detail-heading > button {
   margin-top: 10px;
 }
+
+.issues-list-computer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--desktop-faint);
+  font-size: var(--desktop-text-footnote);
+  white-space: nowrap;
+}
+
+.issues-title-on {
+  margin-inline-start: 0.5em;
+  color: var(--desktop-faint);
+  font-weight: 400;
+}

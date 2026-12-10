@@ -9,6 +9,8 @@ import { selectGateway } from "../../workspace/adapters/store/selectors"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { LeadName, useAge, useLead } from "./issue-card"
 import { NeedsYouMark, StatusRing } from "./issue-glyphs"
+import { computersOf } from "../model/computers"
+import { computerIcon } from "./computers"
 
 export const listRowHeight = 40
 
@@ -16,6 +18,7 @@ const overscan = 8
 
 export function IssuesList({
   projectOf,
+  computerOf,
   rows,
   pending,
   onOpen,
@@ -23,6 +26,7 @@ export function IssuesList({
   startAt,
 }: {
   projectOf: (card: IssueCard) => string
+  computerOf?: (card: IssueCard) => string | undefined
   rows: readonly ListRow<IssueCard>[]
   pending: (issueId: string) => boolean
   onOpen: OpenIssue
@@ -115,6 +119,7 @@ export function IssuesList({
           ) : (
             <ListRowView
               project={projectOf(row.card)}
+              computer={computerOf?.(row.card)}
               card={row.card}
               status={row.status}
               first={row.first}
@@ -135,6 +140,7 @@ export function IssuesList({
 
 function ListRowView({
   project,
+  computer,
   card,
   status,
   first,
@@ -144,6 +150,7 @@ function ListRowView({
   onClick,
 }: {
   project: string
+  computer: string | undefined
   card: IssueCard
   status: string
   first: boolean
@@ -173,6 +180,7 @@ function ListRowView({
         <span className="issue-number">{card.number}</span>
         <span className="issue-title">{card.title}</span>
         <span className="issues-list-labels">
+          {computer ? <ComputerTag gatewayId={computer} /> : null}
           {card.childCount > 0 ? (
             <span
               className="issues-list-subs"
@@ -191,20 +199,38 @@ function ListRowView({
   )
 }
 
-function RunsOn({ project }: { project: string }) {
-  const cloud = useWorkspaceSelector(
-    (state) => selectGateway(state, boardGateway(project))?.cloudBox !== undefined,
+function ComputerTag({ gatewayId }: { gatewayId: string }) {
+  const computer = useWorkspaceSelector((state) => selectGateway(state, gatewayId))
+  if (!computer) return null
+  const shown = computersOf([computer])[0]
+  if (!shown) return null
+  return (
+    <span className="issues-list-computer" data-computer={shown.kind}>
+      <DesktopIcon name={computerIcon(shown)} size={12} />
+      {shown.label}
+    </span>
   )
+}
+
+function RunsOn({ project }: { project: string }) {
+  const gateway = useWorkspaceSelector((state) =>
+    selectGateway(state, boardGateway(project)),
+  )
+  const computer = gateway ? computersOf([gateway])[0] : undefined
+  const words =
+    !computer || computer.kind === "local"
+      ? "Runs on this computer"
+      : computer.kind === "cloud"
+        ? "Runs in the cloud"
+        : `Runs on ${computer.label}`
   return (
     <span
       className="issues-list-place"
-      data-place={cloud ? "cloud" : "local"}
-      title={cloud ? "Runs in the cloud" : "Runs on this computer"}
+      data-place={computer?.kind ?? "local"}
+      title={words}
     >
-      <DesktopIcon name={cloud ? "cloudDevice" : "device"} size={14} />
-      <span className="sr-only">
-        {cloud ? "Runs in the cloud" : "Runs on this computer"}
-      </span>
+      <DesktopIcon name={computer ? computerIcon(computer) : "device"} size={14} />
+      <span className="sr-only">{words}</span>
     </span>
   )
 }

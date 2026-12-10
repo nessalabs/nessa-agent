@@ -24,6 +24,10 @@ import {
 import { showLead, showProject } from "../adapters/store/project-tabs-commands"
 import { PlaceGlyph, type PlaceGlyphName } from "./issue-glyphs"
 import { EveryProjectFeeds, useEveryCopies, useProjectOf } from "./every-project"
+import { projectGroups, shows, type Computer } from "../model/computers"
+import { gatewayStatusLabel } from "../../workspace/model/gateway-id"
+import { ComputerSwitch } from "./computer-switch"
+import { useComputers } from "./computers"
 import "./issues-sidebar.css"
 
 type Place = "tasks" | { project: string }
@@ -58,8 +62,11 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   )
   const channels = useWorkspaceSelector(selectChannels)
   const needs = useWorkspaceSelector(selectWaitingDecisions).length
-  const copies = useEveryCopies()
+  const every = useEveryCopies()
+  const { computers, filter, choose } = useComputers()
+  const copies = every.filter(({ gatewayId }) => shows(filter, gatewayId))
   const counts = projectCounts(copies, useProjectOf())
+  const groups = projectGroups(channels, computers, filter)
   const current = placeOf(shown)
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
@@ -89,6 +96,9 @@ export function IssuesSidebar({ open }: { open: boolean }) {
         className="workspace-sidebar-scroll issues-side"
         onKeyDown={onKeyDown}
       >
+        {computers.length > 1 ? (
+          <ComputerSwitch computers={computers} filter={filter} onChoose={choose} />
+        ) : null}
         <ul className="issues-side-nav" aria-label="Places">
           <PlaceRow
             glyph="issues"
@@ -112,45 +122,93 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             />
           ) : null}
         </ul>
-        <div className="issues-side-head">
-          <span id="issues-side-projects">Projects</span>
-          <IconButton
-            className="issues-side-add"
-            icon="add"
-            label="New project"
-            tone="faint"
-            {...tooltip("New project")}
-            onClick={() => dispatch(openChannelCreation())}
+        {groups.map((group) => (
+          <ProjectGroupRows
+            key={group.computer?.gatewayId ?? "projects"}
+            computer={group.computer}
+            heading={group.headed ? "computer" : groups.length === 1 ? "projects" : null}
+            channels={group.channels}
+            counts={counts.byProject}
+            current={current}
           />
-        </div>
-        <ul className="issues-side-nav" aria-labelledby="issues-side-projects">
-          {channels.map((channel) => {
-            const open = counts.byProject[channel.id]
-            return (
-              <PlaceRow
-                key={channel.id}
-                glyph="project"
-                label={channel.name}
-                current={isPlace(current, { project: channel.id })}
-                count={open ? String(open) : ""}
-                countLabel={open ? `${open} open` : undefined}
-                trailing={
-                  <ChannelSettingsButton channelId={channel.id} name={channel.name} />
-                }
-                onClick={() => {
-                  dispatch(showContent({ content: "panes" }))
-                  dispatch(showProject(channel.id))
-                }}
-                onDoubleClick={() => {
-                  dispatch(showLead(channel.id))
-                  requestAnimationFrame(() => focusComposer())
-                }}
-              />
-            )
-          })}
-        </ul>
+        ))}
       </div>
     </SidebarFrame>
+  )
+}
+
+function ProjectGroupRows({
+  computer,
+  heading,
+  channels,
+  counts,
+  current,
+}: {
+  computer: Computer | null
+  heading: "computer" | "projects" | null
+  channels: readonly { readonly id: string; readonly name: string }[]
+  counts: Readonly<Record<string, number>>
+  current: Place | null
+}): ReactNode {
+  const dispatch = useWorkspaceDispatch()
+  const headId = `issues-side-projects-${computer?.gatewayId ?? "all"}`
+  const status =
+    computer && computer.kind !== "local" && computer.status !== "connected"
+      ? gatewayStatusLabel(computer.status)
+      : null
+  const name = heading === "computer" && computer ? computer.label : "Projects"
+  const addLabel = heading === "computer" ? `New project on ${name}` : "New project"
+  const add = status === null && heading !== null
+  return (
+    <>
+      {heading ? (
+        <div className="issues-side-head" data-computer={computer?.kind}>
+          <span id={headId}>{name}</span>
+          {status ? <span className="issues-side-status">{status}</span> : null}
+          {add ? (
+            <IconButton
+              className="issues-side-add"
+              icon="add"
+              label={addLabel}
+              tone="faint"
+              {...tooltip(addLabel)}
+              onClick={() => dispatch(openChannelCreation(computer?.gatewayId))}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      <ul
+        className="issues-side-nav"
+        data-offline={status !== null || undefined}
+        aria-labelledby={heading ? headId : undefined}
+        aria-label={heading ? undefined : "Projects"}
+      >
+        {channels.map((channel) => {
+          const open = counts[channel.id]
+          return (
+            <PlaceRow
+              key={channel.id}
+              glyph="project"
+              label={channel.name}
+              current={isPlace(current, { project: channel.id })}
+              count={open ? String(open) : ""}
+              countLabel={open ? `${open} open` : undefined}
+              trailing={
+                <ChannelSettingsButton channelId={channel.id} name={channel.name} />
+              }
+              onClick={() => {
+                dispatch(showContent({ content: "panes" }))
+                dispatch(showProject(channel.id))
+              }}
+              onDoubleClick={() => {
+                dispatch(showLead(channel.id))
+                requestAnimationFrame(() => focusComposer())
+              }}
+            />
+          )
+        })}
+      </ul>
+    </>
   )
 }
 
