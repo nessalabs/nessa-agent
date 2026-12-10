@@ -22,11 +22,8 @@ impl ArtifactId {
     /// Read the text form: `None` for anything but 32 lowercase hexadecimal
     /// digits.
     pub fn read(value: &str) -> Option<Self> {
-        if value.len() != Self::TEXT_BYTES
-            || !value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
+        let raw = value.as_bytes();
+        if raw.len() != Self::TEXT_BYTES {
             return None;
         }
         let digit = |byte: u8| match byte {
@@ -35,10 +32,23 @@ impl ArtifactId {
         };
         let text = value.as_bytes();
         let mut bytes = [0; 16];
+<<<<<<< HEAD
         for (index, byte) in bytes.iter_mut().enumerate() {
             *byte = digit(text[index * 2]) << 4 | digit(text[index * 2 + 1]);
+=======
+        for (byte, [high, low]) in bytes.iter_mut().zip(raw.as_chunks::<2>().0) {
+            *byte = (nibble(*high)? << 4) | nibble(*low)?;
+>>>>>>> origin/main
         }
         Some(Self(bytes))
+    }
+}
+
+fn nibble(digit: u8) -> Option<u8> {
+    match digit {
+        b'0'..=b'9' => Some(digit - b'0'),
+        b'a'..=b'f' => Some(digit - b'a' + 10),
+        _ => None,
     }
 }
 impl fmt::Display for ArtifactId {
