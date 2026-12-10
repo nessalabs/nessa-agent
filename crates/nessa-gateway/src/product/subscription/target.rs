@@ -19,10 +19,10 @@ use super::list_feed::ListFeed;
 use super::visible_route::follow_visible_route;
 use crate::conversation::application::WindowFocus;
 use crate::conversation::application::{
-    artifact_removal_change, error_code, ArtifactIndexEntry, CatalogueChangeWatch,
-    CatalogueWatchState, ConversationError, ConversationService, GrantedConversationRead,
-    ReadOpening,
+    error_code, ArtifactIndexEntry, CatalogueChangeWatch, CatalogueWatchState, ConversationError,
+    ConversationService, GrantedConversationRead, ReadOpening,
 };
+use crate::conversation::domain::artifact_removal_change;
 use crate::product::{
     conversation::{caller, read_view, trace_conversation_index},
     passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT},

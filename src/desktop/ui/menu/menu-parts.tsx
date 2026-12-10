@@ -69,9 +69,21 @@ function chosen(onSelect: ((event: SelectEvent) => void) | undefined) {
   return (event: SelectEvent) => {
     onSelect?.(event)
     if (event.defaultPrevented) return
-    if (event.currentTarget instanceof HTMLElement)
-      event.currentTarget.dataset.chosen = ""
+    if (event.currentTarget instanceof HTMLElement) markChosen(event.currentTarget)
   }
+}
+
+function markChosen(item: HTMLElement) {
+  item.dataset.chosen = ""
+  const menu = item.closest('[role="menu"]')
+  const View = item.ownerDocument.defaultView?.MutationObserver
+  if (!menu || !View) return
+  const reopened = new View(() => {
+    if (menu.getAttribute("data-state") !== "open") return
+    delete item.dataset.chosen
+    reopened.disconnect()
+  })
+  reopened.observe(menu, { attributes: true, attributeFilter: ["data-state"] })
 }
 
 /** A dropdown's floating surface, on the window's menu card. */

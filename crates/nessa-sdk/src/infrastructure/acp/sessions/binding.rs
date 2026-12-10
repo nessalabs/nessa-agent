@@ -269,7 +269,9 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                 });
             }
         };
-        let mut scope = match (self.process)() {
+        let spawned = (self.process)();
+        executable_use.spawned();
+        let mut scope = match spawned {
             Ok(scope) => scope,
             Err(failure) => {
                 tracing::info!(target: "nessa_sdk::timing", phase = "process_start", outcome = "error",

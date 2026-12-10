@@ -1,3 +1,4 @@
+use super::artifact_comments::CommentReader;
 use super::publish_file::{
     fresh_id, newest, unix_ms, MemoryChunks, PublishFileError, MAX_DOCUMENT_BYTES,
 };
@@ -6,7 +7,7 @@ use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
     ConversationError, HeldRange,
 };
-use crate::domain::{ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
+use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     is_document, published_files, ArtifactId, ArtifactRecord, ArtifactRecordError,
@@ -15,14 +16,6 @@ use nessa_sdk::application::agent_execution::sessions::{
 };
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::Digest;
-
-pub fn artifact_change(version: u32, comment_changes: u64) -> u64 {
-    u64::from(version).saturating_add(comment_changes)
-}
-
-pub fn artifact_removal_change(last_change: u64) -> u64 {
-    last_change.saturating_add(1)
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactListing {
@@ -97,21 +90,43 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
+        reader: CommentReader,
         artifact: &ArtifactId,
     ) -> Result<ArtifactListing, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit_reader(&record, caller)?;
+        if reader == CommentReader::Checked {
+            self.access().admit_to(
+                AccessAction::ArtifactRead,
+                &record,
+                &caller.organization_id,
+                caller.answerer(),
+            )?;
+        }
         let records = self.listed_artifacts(id).await?;
         let versions: Vec<ArtifactRecord> = records
             .into_iter()
             .filter(|record| &record.id == artifact)
             .collect();
-        let change = newest(&versions)
-            .map(|newest| artifact_change(newest.version, 0))
+        let newest_version = newest(&versions)
+            .map(|newest| newest.version)
             .ok_or(ConversationError::ArtifactNotFound)?;
+        let change = artifact_change(newest_version, self.comment_changes(id, artifact).await?);
         Ok(ArtifactListing { versions, change })
+    }
+
+    async fn comment_changes(
+        &self,
+        id: &ConversationId,
+        artifact: &ArtifactId,
+    ) -> Result<u64, ConversationError> {
+        Ok(self
+            .artifact_comment_changes(id)
+            .await?
+            .get(artifact)
+            .copied()
+            .unwrap_or(0))
     }
 
     pub async fn artifact_index(
@@ -125,12 +140,16 @@ impl ConversationService {
             .snapshot()
             .map(|snapshot| snapshot.artifacts.clone())
             .unwrap_or_default();
+        let comments = self.artifact_comment_changes(id).await?;
         Ok(published_files(&records)
             .into_iter()
             .map(|record| ArtifactIndexEntry {
                 artifact: record.id,
                 version: record.version,
-                change: artifact_change(record.version, 0),
+                change: artifact_change(
+                    record.version,
+                    comments.get(&record.id).copied().unwrap_or(0),
+                ),
             })
             .collect())
     }
@@ -190,7 +209,10 @@ impl ConversationService {
             return match receipt {
                 Some(recorded) => Ok(ArtifactWritten {
                     recorded,
-                    change: artifact_change(recorded.version, 0),
+                    change: artifact_change(
+                        recorded.version,
+                        self.comment_changes(&id, &recorded.id).await?,
+                    ),
                 }),
                 None => Err(ConversationError::ArtifactNotFound),
             };
@@ -295,7 +317,10 @@ impl ConversationService {
             .unwrap_or(recorded.version);
         Ok(ArtifactWritten {
             recorded,
-            change: artifact_change(newest_version, 0),
+            change: artifact_change(
+                newest_version,
+                self.comment_changes(&id, &recorded.id).await?,
+            ),
         })
     }
 

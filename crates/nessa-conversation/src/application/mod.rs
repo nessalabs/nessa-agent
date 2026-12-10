@@ -160,6 +160,11 @@ mod catalogue;
 pub mod catalogue_watch;
 pub use catalogue_watch::{CatalogueChangeWatch, CatalogueWatchState, WatchCatalogue};
 mod access_policy;
+mod artifact_comments;
+pub use artifact_comments::{
+    ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
+    RepliesRead,
+};
 mod agent_tools;
 pub use agent_tools::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
@@ -324,11 +329,6 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
-    artifact_change, artifact_removal_change, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
-    ArtifactWritten, EditArtifactError, PlanWriteError, PublishFileError, PublishOver,
-    PublishedFileAnswer, MAX_DOCUMENT_BYTES,
-};
-pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
 };
@@ -354,6 +354,14 @@ pub use service::{
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
     ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
+};
+pub use service::{
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ShownThread,
+};
+pub use service::{
+    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
+    PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};

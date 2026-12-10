@@ -318,12 +318,11 @@ function startWindow(
     },
   })
   const agentSetup =
-    backend === "host" && dependencies.agentInstallations
+    backend === "host" && gateway !== undefined
       ? {
           readiness: assignedAgentReadiness({
             endpoint: () => loadAssignedGatewayEndpoint(environment.stage),
           }),
-          installations: dependencies.agentInstallations,
           apiKeys: nativeAgentApiKeys,
           signIn: signInToProvider,
           loginAvailable: providerLoginAvailable,

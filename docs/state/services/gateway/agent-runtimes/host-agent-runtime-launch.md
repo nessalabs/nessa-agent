@@ -11,10 +11,13 @@ summary: "HostRuntimes::admit runs at spawn under a synchronous catalog read
   again at session creation."
 parent: gateway-host-agent-runtimes
 sources:
-  - crates/nessa-server/src/composition/managed_adapter.rs
+  - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-server/src/composition/current_agent.rs
+  - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
   - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
   - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
+sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeLaunch.tla
@@ -53,8 +56,8 @@ modelCheck:
 
 Related: [One conversation start across its owners](agent-runtime-start.md).
 
-Admission has one shape (C7, N4). The `AccountGate` lease is taken first,
-outside any catalog lock. Spawn admission then runs in the synchronous
+Admission has one shape (C7; as built, see below for the lease). Spawn
+admission runs in the synchronous
 `ExecutableUse::admit()` that the SDK's session binding calls right before it
 starts the process (`binding.rs`, admit then spawn with no await between).
 `admit` takes a synchronous catalog read guard (a std `RwLock`), checks the
@@ -107,6 +110,47 @@ process exits.
 | HOSTRT-017 A spawn has the launch environment of the current capture | `LaunchHasCapturedEnv` |
 | HOSTRT-019 The CLI a wrapped adapter starts is the verified file, and satisfies the snapshot current at session creation | `CliIsVerified`, `CliSatisfiesSnapshotAtExec` |
 | HOSTRT-002 A verified entry for an unchanged file names that file's version | `VerifiedIsCurrent` |
+
+## As built (R1b)
+
+`HostLaunch` (composition) is the one place a packaged launch is built from.
+Its `ExecutableUse` takes `CatalogReader::admission()` and calls
+`HostRuntimes::admit`; a Claude or Codex launch also refuses with
+`agent_runtime_changed` when the admitted file is not the one the adapter was
+handed. The guard it returns keeps the catalog admission only until the SDK
+calls `ExecutableUseGuard::spawned` right after the process factory returns,
+in `binding.rs` and `deletion.rs`; release drops it too.
+
+The SDK admits before its process factory takes the `AccountGate` lease, so
+the read guard spans the lease and the spawn. The lease never waits (it refuses
+while a logout holds the account) and nothing awaits, so a publish still waits
+only for spawns in progress (`spec_hostrt_022_publish_during_admit`); the
+order is modelled in [one conversation start](agent-runtime-start.md).
+
+The session-creation check is `ExecutableUse::check_session`, which the ACP
+worker calls right before `session/new` or `session/resume`. It takes a fresh
+admission, checks, and drops it before the request is sent; the window between
+that check and the adapter's exec is the accepted one above
+(`spec_hostrt_019_adapter_cli_rechecked`).
+
+`LocalHostRuntimes::admit` refuses unless the status was settled from the
+current capture (`resolving` while one runs, a provisional status never
+admits), the pin is the one resolved, the decision under the admission's
+snapshot runs, and the file still has the verified identity; a moved pin or
+identity re-probes and answers `agent_runtime_changed`
+(`spec_hostrt_003_file_swapped_before_spawn`, `spec_hostrt_003_pin_changed_before_spawn`).
+A version above an unenforced max-tested is admitted with a warning in the log.
+
+A readiness probe (the agent's own sign-in status command) is admitted the same
+way and keeps the admission for its bounded run, spawn and wait together, on a
+blocking thread; a publish waits for it. A conversation's spawn drops it as
+soon as the process starts.
+
+Until the login-shell capture lands (P1-R1a), the capture fails and both the
+search and the launch read one search path: `NESSA_AGENT_PATH` when the
+desktop set it, else the process `PATH` (`agent_search_path`). After R1a the
+launch must take `AdmittedRuntime.environment`; R1b does not yet hand it to
+the spawn.
 
 Bounds: one agent, two files (PATH copy with versions 0..3, pin target at an
 in-band version), one file change, one publish, one pin change, one Re-check.

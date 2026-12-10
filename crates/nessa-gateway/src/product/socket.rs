@@ -3078,18 +3078,15 @@ async fn dispatch_authorized(
         | ProductMethod::ArtifactUnpublish
         | ProductMethod::ArtifactGet
         | ProductMethod::ArtifactVersions
-        | ProductMethod::ArtifactRevise => {
+        | ProductMethod::ArtifactRevise
+        | ProductMethod::ArtifactComments
+        | ProductMethod::ArtifactReplies
+        | ProductMethod::ArtifactComment
+        | ProductMethod::ArtifactReply
+        | ProductMethod::ArtifactResolve => {
             super::conversation::dispatch_from(state, session, frame, initiation, places.client)
                 .await
         }
-        ProductMethod::ArtifactComments
-        | ProductMethod::ArtifactComment
-        | ProductMethod::ArtifactReply
-        | ProductMethod::ArtifactResolve => failure(
-            &frame.id,
-            nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
-                .as_str(),
-        ),
         ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
         ProductMethod::AttachmentBegin => super::attachment::dispatch(state, session, frame).await,
         ProductMethod::ArtifactRead => {

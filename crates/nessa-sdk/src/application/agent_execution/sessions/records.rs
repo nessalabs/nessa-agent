@@ -299,6 +299,8 @@ pub(super) enum ChangeUndo {
     },
     ArtifactRemoved(Vec<(usize, super::ArtifactRecord)>, usize),
     ArtifactReleased(usize, super::PublishedFile),
+    ArtifactCommentsRemoved(usize, super::ArtifactId),
+    ArtifactCommentsOwed,
     Note,
     NoteRetired(usize),
     /// A handoff appended; a switch also carries what it replaced.
@@ -1088,6 +1090,15 @@ impl continuation::Continuation {
                     return Err(corrupt("artifact removal names no recorded artifact"));
                 }
                 undo.push(ChangeUndo::ArtifactRemoved(removed, owed));
+                if snapshot.comments_owed.contains(artifact)
+                    || snapshot.comments_owed.len() >= super::ArtifactRecord::MAX_PER_CONVERSATION
+                {
+                    return Err(corrupt(
+                        "artifact removal owes its comments twice or too many",
+                    ));
+                }
+                snapshot.comments_owed.push(*artifact);
+                undo.push(ChangeUndo::ArtifactCommentsOwed);
                 if snapshot.unreleased.len() > super::ArtifactRecord::MAX_PER_CONVERSATION {
                     return Err(corrupt("artifact removal owes too many releases"));
                 }
@@ -1103,6 +1114,18 @@ impl continuation::Continuation {
                     .ok_or_else(|| corrupt("artifact release names no owed file"))?;
                 let file = snapshot.unreleased.remove(index);
                 undo.push(ChangeUndo::ArtifactReleased(index, file));
+            }
+            SessionChange::ArtifactCommentsRemoved(artifact) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("comment removal precedes session open"))?;
+                let index = snapshot
+                    .comments_owed
+                    .iter()
+                    .position(|owed| owed == artifact)
+                    .ok_or_else(|| corrupt("comment removal names no owed artifact"))?;
+                let artifact = snapshot.comments_owed.remove(index);
+                undo.push(ChangeUndo::ArtifactCommentsRemoved(index, artifact));
             }
             SessionChange::Note(record) => {
                 let snapshot = candidate
@@ -1394,6 +1417,21 @@ impl continuation::Continuation {
                         .saturating_add(super::retained::artifact(&record));
                     snapshot.artifacts.insert(index, record);
                 }
+            }
+            ChangeUndo::ArtifactCommentsOwed => {
+                self.snapshot
+                    .as_mut()
+                    .expect("open")
+                    .comments_owed
+                    .pop()
+                    .expect("owed comments");
+            }
+            ChangeUndo::ArtifactCommentsRemoved(index, artifact) => {
+                self.snapshot
+                    .as_mut()
+                    .expect("open")
+                    .comments_owed
+                    .insert(index, artifact);
             }
             ChangeUndo::ArtifactReleased(index, file) => {
                 self.snapshot_bytes = self

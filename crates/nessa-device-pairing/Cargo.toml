@@ -12,7 +12,7 @@ description = "Native device enrollment: one-time codes, the TLS listener, owner
 test-support = []
 
 [dependencies]
-nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth = { path = "../nessa-auth" }
 # The client's tunnel bridge and WebSocket settings, without its command line.
 nessa-client-core = { path = "../nessa-client-core", default-features = false }

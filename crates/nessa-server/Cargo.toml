@@ -45,6 +45,7 @@ nessa-gateway = { path = "../nessa-gateway" }
 tempfile = "3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }

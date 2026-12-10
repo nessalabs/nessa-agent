@@ -213,6 +213,22 @@ impl WireArtifactRemoval {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WireArtifactComments {
+    artifact: String,
+}
+impl WireArtifactComments {
+    pub(super) fn new(artifact: &ArtifactId) -> Self {
+        Self {
+            artifact: artifact.to_string(),
+        }
+    }
+    pub(super) fn decode(self) -> Result<ArtifactId, StorageError> {
+        ArtifactId::parse(&self.artifact).map_err(corrupt)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,6 +452,7 @@ mod tests {
                 actor: actor(),
             },
             SessionChange::ArtifactReleased(file),
+            SessionChange::ArtifactCommentsRemoved(record.id),
         ];
         let encoded = encode_batch(&changes).unwrap();
         assert_eq!(

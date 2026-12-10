@@ -65,8 +65,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: version-cap
 - **ARTIFACT-008**: Deleting an artifact names it by id and removes every version of it and nothing of another artifact, even one with the same bytes; its comments go with it, and a comment racing the delete is refused.
   Required scenarios: unpublish-takes-only-its-artifact, unpublish-racing-comment
-- **ARTIFACT-009**: Comments live in their own store per artifact: each names a listed artifact, replies name an existing thread, caps and the per-author rate hold, and a retry makes one write. A comment-level share holder can comment.
-  Required scenarios: comment-thread-retry-makes-one
+- **ARTIFACT-009**: Comments live in their own store per artifact: each names a listed artifact, replies name an existing thread, caps and the per-author rate hold, and a retry makes one write; another ask under the same request id is refused. An anchor quotes the Markdown version it is on, with its context, and shows as outdated once the newest version drops the quote. A comment-level share holder can comment. Every answer fits the frame: threads come in pages filled up to 48 KiB, a thread names its earlier replies, `artifact.replies` pages them, and a write answers only the reply it wrote.
+  Required scenarios: comment-thread-retry-makes-one, comment-pages-fit-the-frame, comment-share-holder-comments, anchors-follow-the-newest-version
 - **ARTIFACT-010**: Who may: reading an artifact, its versions and comments follows read; commenting, replying and resolving follows comment (owner, comment and use shares); recording a version and deleting stay with the owner.
   Required scenarios: artifact-reads-follow-read, artifact-comments-follow-comment, artifact-writes-stay-with-owner
 - **ARTIFACT-011**: Deleting a chat removes its artifact comments, and no comment is written for it afterwards.
@@ -93,7 +93,10 @@ Sources, each quoted where a rule below rests on it:
   "not reached" until their phase.
 - [x] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
   `artifact.get`/`versions`, version events.
-- [ ] B: comment store, tombstones, draining owed removals, chat delete.
+- [x] B: comment store, tombstones, draining owed removals, chat delete;
+  `model` ArtifactChangeNumbers (the change number, read under the session
+  lock); `eval` ARTIFACT-008 (unpublish-racing-comment), ARTIFACT-009 and
+  ARTIFACT-011 run.
 - [ ] C: Ask agent on send and steer, agent tools.
 - [ ] D: the desktop artifact view, drafts, merge, comments, HTML sandbox.
 

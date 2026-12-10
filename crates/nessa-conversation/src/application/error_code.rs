@@ -28,6 +28,9 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::VersionCap => ConversationErrorCode::VersionCap,
         ConversationError::Quota => ConversationErrorCode::Quota,
         ConversationError::OutputsFull => ConversationErrorCode::OutputsFull,
+        ConversationError::CommentTargetGone => ConversationErrorCode::CommentTargetGone,
+        ConversationError::CommentsFull => ConversationErrorCode::Quota,
+        ConversationError::CommentRateLimited => ConversationErrorCode::RateLimited,
         // Everything was let go and only the evidence of it was lost, so there
         // is no cleanup left to retry: the answer is the lost record.
         ConversationError::AttachmentCleanup {
@@ -234,6 +237,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> ConversationErrorCode {
         summary,
         schedule,
         tombstone,
+        comments,
         interrupted,
         another_attempt,
     } = failures;
@@ -246,6 +250,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> ConversationErrorCode {
         && summary.is_none()
         && schedule.is_none()
         && tombstone.is_none()
+        && comments.is_none()
         && !interrupted
         && !another_attempt
         && matches!(

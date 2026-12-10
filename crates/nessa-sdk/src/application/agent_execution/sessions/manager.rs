@@ -232,6 +232,50 @@ pub enum ArtifactRemoveError<E> {
     Release(E),
 }
 
+/// One version of a listed artifact: its number and the file it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedVersion {
+    /// Its version number, 1 for the first.
+    pub version: u32,
+    /// The file that version recorded.
+    pub file: PublishedFile,
+}
+
+/// Every version of one artifact the conversation lists, oldest first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedArtifact {
+    /// Its versions, oldest first; never empty.
+    pub versions: Vec<ListedVersion>,
+}
+impl ListedArtifact {
+    /// The versions of `artifact` among `records`; `None` when they list none
+    /// of it.
+    pub fn among(records: &[ArtifactRecord], artifact: &ArtifactId) -> Option<Self> {
+        let versions: Vec<ListedVersion> = records
+            .iter()
+            .filter(|record| &record.id == artifact)
+            .map(|record| ListedVersion {
+                version: record.version,
+                file: record.file.clone(),
+            })
+            .collect();
+        (!versions.is_empty()).then_some(Self { versions })
+    }
+
+    /// Its newest version.
+    pub fn newest(&self) -> &ListedVersion {
+        self.versions
+            .last()
+            .expect("a listed artifact has a version")
+    }
+    /// Version `version`, if it has one.
+    pub fn version(&self, version: u32) -> Option<&ListedVersion> {
+        self.versions
+            .iter()
+            .find(|listed| listed.version == version)
+    }
+}
+
 /// Why [`SessionManager::record_note`] did not record a note, or did not yet
 /// save it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1976,6 +2020,78 @@ impl SessionManager {
             (false, true) => ArtifactRemoval::Released,
             (false, false) => ArtifactRemoval::NotFound,
         })
+    }
+
+    /// Run `work` with the versions `artifact` has now, `None` when the
+    /// conversation lists none of it, while holding the lock every record of
+    /// the conversation is made under, so no version is recorded and the
+    /// artifact is not removed until `work` ends
+    /// (`docs/state/services/gateway/artifact-change-numbers.md`). `work` is
+    /// meant to be one comment store transaction.
+    ///
+    /// # Errors
+    /// [`ArtifactRemoveError::NotLoaded`] before the conversation is loaded.
+    pub async fn with_listed_artifact<T, F, Fut>(
+        &self,
+        artifact: &ArtifactId,
+        work: F,
+    ) -> Result<T, ArtifactRemoveError<std::convert::Infallible>>
+    where
+        F: FnOnce(Option<ListedArtifact>) -> Fut,
+        Fut: Future<Output = T>,
+    {
+        let evidence = self.evidence.lock().await;
+        let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
+        let listed = ListedArtifact::among(&snapshot.artifacts, artifact);
+        let answer = work(listed).await;
+        drop(evidence);
+        Ok(answer)
+    }
+
+    /// Remove through `remove` the comments of every removed artifact still
+    /// owed that ([`SessionSnapshot::comments_owed`]), then save each one
+    /// removed. Every owed artifact is tried; the first failure is answered
+    /// after the rest are saved, and what failed stays owed.
+    ///
+    /// # Errors
+    /// [`ArtifactRemoveError::NotLoaded`] before the conversation is loaded;
+    /// [`ArtifactRemoveError::Storage`] when the removals were not saved;
+    /// [`ArtifactRemoveError::Release`] with the first failure of `remove`.
+    pub async fn remove_owed_comments<E, F>(
+        &self,
+        remove: impl Fn(ArtifactId) -> F,
+    ) -> Result<(), ArtifactRemoveError<E>>
+    where
+        F: Future<Output = Result<(), E>>,
+    {
+        let mut evidence = self.evidence.lock().await;
+        let owed = evidence
+            .observed()
+            .ok_or(ArtifactRemoveError::NotLoaded)?
+            .comments_owed
+            .clone();
+        let mut settled = Vec::new();
+        let mut failure = None;
+        for artifact in owed {
+            match remove(artifact).await {
+                Ok(()) => settled.push(SessionChange::ArtifactCommentsRemoved(artifact)),
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        if !settled.is_empty() {
+            evidence
+                .record(settled)
+                .map_err(ArtifactRemoveError::Storage)?;
+            self.save_observed(&mut evidence)
+                .await
+                .map_err(ArtifactRemoveError::Storage)?;
+        }
+        match failure {
+            Some(error) => Err(ArtifactRemoveError::Release(error)),
+            None => Ok(()),
+        }
     }
     /// Let go of every owed release, then save each owed file let go of,
     /// or owned again by a record or a prompt, as released. Every candidate

@@ -74,6 +74,9 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::VersionCap => "version-cap",
         E::Quota => "quota",
         E::OutputsFull => "outputs-full",
+        E::CommentTargetGone => "comment-target-gone",
+        E::CommentsFull => "comments-full",
+        E::CommentRateLimited => "comment-rate-limited",
         E::AttachmentRelease(inner) => {
             let mut group = Group::new(out, "attachment-release");
             conversation(group.cause(""), inner);
@@ -204,6 +207,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         attachments,
         summary,
         schedule,
+        comments,
         tombstone,
         interrupted,
         another_attempt,
@@ -224,6 +228,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         ("attachments", attachments),
         ("summary", summary),
         ("schedule", schedule),
+        ("comments", comments),
         ("tombstone", tombstone),
     ] {
         if let Some(error) = failure {

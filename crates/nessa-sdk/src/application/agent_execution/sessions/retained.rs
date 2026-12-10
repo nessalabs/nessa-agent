@@ -584,7 +584,8 @@ pub(super) fn touched(
         | SessionChange::ProviderIdentityChanged { .. }
         | SessionChange::Handoff(_)
         | SessionChange::Plan(_)
-        | SessionChange::TurnOutcome(_) => snapshot_header(snapshot),
+        | SessionChange::TurnOutcome(_)
+        | SessionChange::ArtifactCommentsRemoved(_) => snapshot_header(snapshot),
         SessionChange::InputAccepted(_) => {
             if include_input {
                 record.map_or(0, invocation)

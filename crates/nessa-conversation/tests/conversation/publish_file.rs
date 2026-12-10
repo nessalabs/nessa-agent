@@ -581,7 +581,12 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
 
     let listing = fixture
         .service
-        .artifact_versions(&fixture.source, &caller("read"), &id)
+        .artifact_versions(
+            &fixture.source,
+            &caller("read"),
+            crate::application::CommentReader::Checked,
+            &id,
+        )
         .await
         .unwrap();
     assert_eq!(listing.versions.len(), 2);
@@ -592,7 +597,12 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
     assert!(matches!(
         fixture
             .service
-            .artifact_versions(&fixture.source, &stranger, &id)
+            .artifact_versions(
+                &fixture.source,
+                &stranger,
+                crate::application::CommentReader::Checked,
+                &id,
+            )
             .await,
         Err(ConversationError::NotFound)
     ));

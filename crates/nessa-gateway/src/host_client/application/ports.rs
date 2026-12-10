@@ -39,6 +39,7 @@ pub struct HostReading {
 }
 
 pub trait HostLink {
+    fn platform(&mut self) -> Result<Platform, LinkFailure>;
     fn probe(&mut self) -> Result<HostReading, LinkFailure>;
     fn upload(&mut self, bundle: &LocalBundle) -> Result<String, LinkFailure>;
     fn discard(&mut self, upload: &str);
@@ -49,6 +50,7 @@ pub trait HostLink {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
+    pub bundle: String,
     pub version: String,
     pub sha256: String,
     pub glibc: Option<String>,
@@ -61,7 +63,7 @@ pub struct LocalBundle {
 }
 
 pub trait Bundles {
-    fn target(&self) -> Result<Target, String>;
+    fn target(&self, platform: &Platform) -> Result<Target, String>;
     fn fetch(&self, target: &Target) -> Result<LocalBundle, String>;
 }
 

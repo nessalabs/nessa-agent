@@ -18,7 +18,7 @@ use crate::github::application::{
 use crate::github::domain::{
     AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
 };
-use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
+use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
 /// Shorter than [`CALL_TIMEOUT`], so a connect that never completes fails
 /// as itself.

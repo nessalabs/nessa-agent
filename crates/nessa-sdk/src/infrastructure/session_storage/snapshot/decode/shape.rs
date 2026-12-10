@@ -72,6 +72,7 @@ pub(super) enum Shape {
     Artifact,
     ArtifactFile,
     ArtifactRemoval,
+    ArtifactCommentsRemoval,
     Unreleased,
     CommentsOwed,
     Receipts,
@@ -213,6 +214,8 @@ impl Shape {
             (Artifact, "media_type") => Text(MediaType::MAX_BYTES),
             (Semantic, "ArtifactRemoved") => ArtifactRemoval,
             (ArtifactRemoval, "artifact") => Text(ArtifactId::TEXT_BYTES),
+            (Semantic, "ArtifactCommentsRemoved") => ArtifactCommentsRemoval,
+            (ArtifactCommentsRemoval, "artifact") => Text(ArtifactId::TEXT_BYTES),
             (Semantic, "ArtifactReleased") => ArtifactFile,
             (Snapshot, "unreleased") => Unreleased,
             (Snapshot, "comments_owed") => CommentsOwed,
@@ -454,6 +457,7 @@ impl Shape {
             ),
             Receipt => matches!(key, "principal" | "request" | "id" | "version"),
             ArtifactRemoval => matches!(key, "artifact" | "actor"),
+            ArtifactCommentsRemoval => key == "artifact",
             Note => matches!(
                 key,
                 "id" | "text"

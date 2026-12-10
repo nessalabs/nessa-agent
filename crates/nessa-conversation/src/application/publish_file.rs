@@ -85,7 +85,7 @@ pub fn media_type_for(name: &str) -> MediaType {
         .map(|(_, extension)| extension.to_ascii_lowercase())
         .unwrap_or_default();
     let declared = match extension.as_str() {
-        "md" | "markdown" => "text/markdown",
+        "md" | "markdown" => crate::domain::ANCHORABLE_MEDIA_TYPE,
         "txt" | "log" => "text/plain",
         "html" | "htm" => "text/html",
         "css" => "text/css",

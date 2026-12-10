@@ -181,8 +181,7 @@
     "item": "Managed agent runtimes `agents/` (`installed.json`, `install.lock`, `reclamation.json`, delivery journal)",
     "sites": [
       "crates/nessa-agent-install/src/infrastructure/managed_runtimes.rs",
-      "crates/nessa-agent-install/src/infrastructure/delivery/journal.rs",
-      "crates/nessa-server/src/composition/install_command.rs"
+      "crates/nessa-agent-install/src/infrastructure/delivery/journal.rs"
     ],
     "parts": [
       {

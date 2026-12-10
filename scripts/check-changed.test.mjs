@@ -93,7 +93,9 @@ test("each owned crate maps to the package script CI already runs for it", () =>
   assert.deepEqual(plan(["crates/nessa-local-database/src/lib.rs"]).commands, [
     "database:check",
   ])
-  assert.deepEqual(plan(["scripts/agents/pin-agents.mjs"]).commands, ["agents:check"])
+  assert.deepEqual(plan(["scripts/agents/record-mcp-clients.mjs"]).commands, [
+    "agents:check",
+  ])
   assert.deepEqual(plan(["docs/generated/client-api.json"]).commands, ["frontend:check"])
 })
 
