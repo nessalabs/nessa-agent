@@ -134,7 +134,10 @@ export const probes = [
     name: "Number a comment write from the comment count alone",
     expectedRules: ["ChangeNumberIncreases"],
     mutate: (spec) =>
-      spec.replace("          /\\ Numbered(newest + changes + 1)", "          /\\ Numbered(changes + 1)"),
+      spec.replace(
+        "          /\\ Numbered(newest + changes + 1)",
+        "          /\\ Numbered(changes + 1)",
+      ),
   },
   {
     document: numbers,
