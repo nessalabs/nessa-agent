@@ -64,9 +64,6 @@
  *   retry wait starts as for any failed connect; a person's next call
  *   connects again.
  * - **What the gateway does not keep**: pins are refused as `not-supported`.
- *   An answer is sent only when its scope agrees with the option the review
- *   offers: always for an allow the gateway says is remembered, once for any
- *   other; a mismatch is refused as `not-supported` once the review is read.
  *   A message asking a conversation
  *   for another model than the one the gateway says it runs (before a frame
  *   says, it cannot be told, and the message goes); there is no unread

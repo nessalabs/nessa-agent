@@ -421,11 +421,6 @@ const approvalChoices: {
   deny: "deny",
 }
 
-/**
- * Whether an allow is remembered past this request, as the gateway says:
- * Nessa's project rule, or the agent's own "don't ask again". Either is the
- * card's always choice, and selecting it sends that option's own id back.
- */
 export function remembersAllow(
   option: ConversationPermission["options"][number],
 ): boolean {

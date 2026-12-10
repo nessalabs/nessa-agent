@@ -14,8 +14,6 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
 }
 
 /**
- * A note somebody left in the conversation, as its own row: who left it and
- * from where, where it stands, and what it says.
  * What it says is shown as it was left, as plain text and not as markdown
  * (`transcript-note.test.tsx`), and a long word wraps rather than widening the
  * transcript (`transcript-notes.mjs`). The surface it was
@@ -30,7 +28,6 @@ export function TranscriptNote({
   bubble = kitBubble,
 }: {
   note: Note
-  /** The host's bubble for the person's own words; the kit's where not said. */
   bubble?: OwnWordsBubble
 }) {
   const state = noteStateLabel(note)
@@ -72,10 +69,6 @@ export function TranscriptNote({
   )
 }
 
-/**
- * How a host draws the person's own words: the bubble its transcript gives
- * their messages. The panel's is the kit's sent bubble.
- */
 export type OwnWordsBubble = (words: ReactNode) => ReactNode
 
 const kitBubble: OwnWordsBubble = (words) => (
@@ -84,7 +77,6 @@ const kitBubble: OwnWordsBubble = (words) => (
   </ChatMessage>
 )
 
-/** The owner's own note: their words in the host's message bubble. */
 function OwnerNote({
   note,
   state,
