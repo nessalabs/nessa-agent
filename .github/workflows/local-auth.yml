@@ -948,7 +948,7 @@ jobs:
           root.mkdir()
           shutil.copytree('packages/nessa-client', root / 'packages/nessa-client')
           shutil.copytree('scripts', root / 'scripts')
-          shutil.copytree('crates/nessa-sdk/data', root / 'crates/nessa-sdk/data')
+          shutil.copytree('catalog', root / 'catalog')
           # The scripts resolve stage defaults — the gateway port among them —
           # from `protocol/`, relative to the tree they are in. Copied because
           # the harness is that tree here, not the checkout beside it.
