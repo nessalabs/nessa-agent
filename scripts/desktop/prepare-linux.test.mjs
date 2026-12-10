@@ -133,6 +133,7 @@ test("Linux platform, architecture, and requested target refuse before effects",
     { platform: "darwin", arch: "x64", requestedTarget: LINUX_RUNTIME_TARGET },
     { platform: "linux", arch: "arm64", requestedTarget: LINUX_RUNTIME_TARGET },
     { platform: "linux", arch: "x64", requestedTarget: "aarch64-unknown-linux-gnu" },
+    { platform: "linux", arch: "ia32" },
   ]) {
     let effects = 0
     assert.throws(() =>

@@ -668,9 +668,12 @@ function rustModuleChain(normalized) {
   })
 }
 
+export const documentedByGate = ["packages/nessa-client/src/presentation/nessa-client.ts"]
+
 export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
   if (normalized.startsWith("crates/nessa-sdk/")) return true
+  if (documentedByGate.includes(normalized)) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true
   if (!/^(crates\/[^/]+|src-tauri)\//.exec(normalized)) return false

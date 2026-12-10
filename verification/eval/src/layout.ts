@@ -22,7 +22,14 @@ export const PHASES: readonly AreaPhase[] = [
 
 export const ENGINE_PHASES = ["E0", "E2a", "E2b", "E3", "E4", "S1"] as const
 
-export type Phase = (typeof ENGINE_PHASES)[number]
+export const FEATURE_PHASES = [
+  "artifacts-A",
+  "artifacts-B",
+  "artifacts-C",
+  "artifacts-D",
+] as const
+
+export type Phase = (typeof ENGINE_PHASES)[number] | (typeof FEATURE_PHASES)[number]
 
 export const TIERS = ["pr", "merge", "full", "chaos", "nightly", "perf"] as const
 

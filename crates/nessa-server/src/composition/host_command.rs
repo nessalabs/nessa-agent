@@ -13,7 +13,8 @@ mod compose {
     use crate::host_client::entrypoint::arguments::{BundleSource, HostAction};
     use crate::host_client::infrastructure::{
         ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, LaptopRegistry,
-        ProductReady, ReleaseBundle, SshHostLink, SystemBrowser, UnreachableRegistry,
+        ProductReady, ReleaseBundle, ShippedBundles, SshHostLink, SystemBrowser,
+        UnreachableRegistry,
     };
     use nessa_client_core::local_product::ProductCaller;
     use nessa_host_core::client::Cause;
@@ -90,11 +91,19 @@ mod compose {
                 archive: std::path::absolute(path).unwrap_or_else(|_| path.clone()),
                 work: work.to_path_buf(),
             }),
-            BundleSource::Own => Box::new(ReleaseBundle::new(
-                None,
-                places.cache.clone(),
-                work.to_path_buf(),
-            )),
+            BundleSource::Own => std::env::current_exe()
+                .ok()
+                .and_then(|program| ShippedBundles::beside(&program, work.to_path_buf()))
+                .map_or_else(
+                    || -> Box<dyn Bundles> {
+                        Box::new(ReleaseBundle::new(
+                            None,
+                            places.cache.clone(),
+                            work.to_path_buf(),
+                        ))
+                    },
+                    |shipped| Box::new(shipped),
+                ),
             BundleSource::Version(version) => Box::new(ReleaseBundle::new(
                 Some(version.clone()),
                 places.cache.clone(),

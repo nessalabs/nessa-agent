@@ -90,6 +90,8 @@ export type Part =
    */
   | {
       readonly kind: "file"
+      readonly artifactId: string
+      readonly version: number
       readonly name: string
       readonly digest: string
       readonly mimeType: string

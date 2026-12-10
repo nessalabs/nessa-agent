@@ -36,8 +36,6 @@
 //! up here, which is a fact about this installation and not about the machine —
 //! rather than substituted for at startup.
 #[cfg(unix)]
-use super::managed_adapter::ManagedAdapter;
-#[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
 use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
@@ -722,17 +720,6 @@ fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageIn
 /// *not* downgraded is the agent the installation is set to use. That one is
 /// still fatal, because a server that cannot start a conversation on the agent
 /// it is set to is not a degraded server.
-///
-/// Most of readiness is answered somewhere else and deliberately stays that
-/// way: the current-agent resolver reads the managed store on every ask, so an
-/// agent missing here because it is not installed yet still reports
-/// `not-installed` now and `ready` after a later verified install. Narrowing
-/// the probe to what was built at startup would freeze that answer to what was
-/// true once.
-///
-/// That holds for everything an install can change and for nothing else, which
-/// is why the agents left out come back in two groups rather than one. See
-/// [`ConfiguredAgents::unavailable`].
 #[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn providers(
@@ -962,21 +949,15 @@ pub(super) fn provider_for_fixed(
     })
 }
 
-/// Build a bundled adapter around one verified native dependency. The same
-/// snapshot supplies both the environment override and process-use authority.
 #[cfg(unix)]
-pub(super) fn provider_for_managed_adapter(
+pub(super) fn provider_for_host_adapter(
     agent: AgentId,
     config: &AgentsConfig,
     model: &str,
     mode: ApprovalMode,
     dependencies: &ProviderDependencies,
-    native: ExecutableUseSnapshot,
+    launch: super::host_adapter::HostAdapter,
 ) -> Result<build::ProviderComposition, RunError> {
-    let configured = config
-        .runtime(agent)
-        .ok_or_else(|| RunError::Agent("agent adapter missing".into()))?;
-    let launch = ManagedAdapter::new(agent, configured, native)?;
     let runtime = AgentRuntime {
         model: model.into(),
         ..launch.runtime
@@ -994,8 +975,6 @@ pub(super) fn provider_for_managed_adapter(
     )
 }
 
-/// A bundled-adapter agent started on its mock: the adapter as configured,
-/// with the mock in place of the real agent, never the managed install.
 #[cfg(unix)]
 pub(super) fn provider_for_mocked_adapter(
     agent: AgentId,

@@ -424,6 +424,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         plan: None,
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
+        comments_owed: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -3621,17 +3622,24 @@ fn startup_authentication_uses_primary_retained_cause_without_a_provider_report(
 mod artifacts {
     use super::*;
     use crate::projection::MAX_VIEW_ARTIFACTS;
-    use nessa_protocol::conversation::view::ConversationArtifact;
+    use nessa_protocol::conversation::view::{
+        ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
+        ConversationArtifactSource, ConversationArtifactSourceKind,
+    };
     use nessa_sdk::application::agent_execution::sessions::{
-        ArtifactName, ArtifactRecord, PublishedFile,
+        ArtifactId, ArtifactName, ArtifactRecord, ArtifactSource, PublishedFile,
     };
     use nessa_sdk::domain::agent_execution::leases::LeaseId;
     use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 
     fn artifact(index: usize, turn: Option<&str>) -> ArtifactRecord {
         ArtifactRecord {
-            lease: LeaseId::new("lease-1").unwrap(),
-            turn: turn.map(|turn| ExecutionId::new(turn).unwrap()),
+            id: ArtifactId::from_bytes([index as u8; 16]),
+            version: 1,
+            source: ArtifactSource::Lease {
+                lease: LeaseId::new("lease-1").unwrap(),
+                turn: turn.map(|turn| ExecutionId::new(turn).unwrap()),
+            },
             name: ArtifactName::new(format!("file-{index}.txt")).unwrap(),
             file: PublishedFile::new(
                 Sha256Digest::from_bytes([1; 32]),
@@ -3640,6 +3648,7 @@ mod artifacts {
             )
             .unwrap(),
             actor: ActionContext::new("person", "panel", "send").unwrap(),
+            recorded_at_ms: 1_700_000_000_000 + index as u64,
         }
     }
     fn holding(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {
@@ -3660,8 +3669,21 @@ mod artifacts {
         assert_eq!(
             view.artifacts[0],
             ConversationArtifact {
+                artifact_id: "00".repeat(16),
+                version: 1,
+                source: ConversationArtifactSource {
+                    kind: ConversationArtifactSourceKind::Lease,
+                    lease: Some("lease-1".into()),
+                },
+                actor: ConversationArtifactActor {
+                    kind: ConversationArtifactActorKind::Agent,
+                    person: "person".into(),
+                    surface: "panel".into(),
+                    person_name: None,
+                    execution_id: Some("execution".into()),
+                },
+                recorded_at: 1_700_000_000_000,
                 execution_id: Some("execution".into()),
-                lease: "lease-1".into(),
                 name: "file-0.txt".into(),
                 digest: format!("sha256:{}", "01".repeat(32)),
                 mime_type: "text/plain".into(),
@@ -3672,8 +3694,17 @@ mod artifacts {
         assert_eq!(
             wire["artifacts"][0],
             serde_json::json!({
+                "artifactId": "00".repeat(16),
+                "version": 1,
+                "source": { "kind": "lease", "lease": "lease-1" },
+                "actor": {
+                    "kind": "agent",
+                    "person": "person",
+                    "surface": "panel",
+                    "executionId": "execution",
+                },
+                "recordedAt": 1_700_000_000_000_u64,
                 "executionId": "execution",
-                "lease": "lease-1",
                 "name": "file-0.txt",
                 "digest": format!("sha256:{}", "01".repeat(32)),
                 "mimeType": "text/plain",
@@ -3702,6 +3733,7 @@ mod artifacts {
     #[test]
     fn the_artifact_total_counts_a_republished_name_once() {
         let mut again = artifact(0, None);
+        again.version = 2;
         again.file = PublishedFile::new(
             Sha256Digest::from_bytes([2; 32]),
             MediaType::parse("text/plain").unwrap(),

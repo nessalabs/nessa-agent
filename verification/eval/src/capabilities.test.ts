@@ -129,9 +129,10 @@ describe("capability registry", () => {
   test("names exactly the capabilities of the contract's table", () => {
     const doc = readFileSync(join(repoRoot, "docs/design/eval-suite.md"), "utf8")
     const table = doc.slice(doc.indexOf("## Capabilities"), doc.indexOf("## Clock seam"))
-    const named = [...table.matchAll(/^\| (.+?) \| (E0|E2a|E2b|E3|E4|S1) \|/gm)].flatMap(
-      (row) =>
-        [...row[1].matchAll(/`([^`]+)`/g)].map((name) => [name[1], row[2]] as const),
+    const named = [
+      ...table.matchAll(/^\| (.+?) \| (E0|E2a|E2b|E3|E4|S1|artifacts-[A-D]) \|/gm),
+    ].flatMap((row) =>
+      [...row[1].matchAll(/`([^`]+)`/g)].map((name) => [name[1], row[2]] as const),
     )
     assert.ok(named.length > 30)
     assert.deepEqual(

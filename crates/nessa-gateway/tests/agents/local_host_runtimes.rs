@@ -1,0 +1,520 @@
+use super::*;
+use crate::agents::application::{CaptureFailure, CaptureGeneration};
+use nessa_catalog::application::Catalog;
+use nessa_catalog::domain::CatalogSource;
+use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
+use nessa_types::agents::runtimes::{CatalogRevision, RuntimeState};
+use std::collections::HashSet;
+use std::time::Duration;
+use tokio::sync::oneshot;
+
+const IN_BAND: &str = "1.18.31";
+
+fn opencode() -> AgentId {
+    AgentId::parse("opencode").unwrap()
+}
+
+struct FakeEnvironment {
+    capture: Mutex<Capture>,
+    changes: watch::Sender<CaptureGeneration>,
+    recaptures: Mutex<usize>,
+}
+
+impl FakeEnvironment {
+    fn new(state: CaptureState) -> Arc<Self> {
+        Arc::new(Self {
+            capture: Mutex::new(Capture {
+                generation: CaptureGeneration::FIRST,
+                state,
+            }),
+            changes: watch::channel(CaptureGeneration::FIRST).0,
+            recaptures: Mutex::new(0),
+        })
+    }
+
+    fn land(&self, state: CaptureState) {
+        let generation = {
+            let mut capture = self.capture.lock().unwrap();
+            capture.generation = capture.generation.next();
+            capture.state = state;
+            capture.generation
+        };
+        self.changes.send_replace(generation);
+    }
+}
+
+impl HostEnvironment for FakeEnvironment {
+    fn current(&self) -> Capture {
+        self.capture.lock().unwrap().clone()
+    }
+
+    fn recapture(&self) -> CaptureGeneration {
+        *self.recaptures.lock().unwrap() += 1;
+        self.capture.lock().unwrap().generation
+    }
+
+    fn changes(&self) -> watch::Receiver<CaptureGeneration> {
+        self.changes.subscribe()
+    }
+}
+
+fn login(folders: &[&Path]) -> CaptureState {
+    CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+        folders.iter().map(|folder| folder.to_path_buf()).collect(),
+        BTreeMap::new(),
+        BTreeMap::new(),
+        Vec::new(),
+    )))
+}
+
+#[derive(Default)]
+struct FakeProbe {
+    files: Mutex<BTreeMap<PathBuf, (FileIdentity, String)>>,
+    held: Mutex<BTreeMap<PathBuf, oneshot::Receiver<()>>>,
+    asked: Mutex<Vec<PathBuf>>,
+    search_paths: Mutex<Vec<Vec<PathBuf>>>,
+    silent: Mutex<HashSet<PathBuf>>,
+}
+
+impl FakeProbe {
+    fn install(&self, path: &str, inode: u64, version: &str) {
+        self.files.lock().unwrap().insert(
+            PathBuf::from(path),
+            (
+                FileIdentity {
+                    device: 1,
+                    inode,
+                    length: 1,
+                    modified_nanoseconds: 1,
+                },
+                version.to_owned(),
+            ),
+        );
+    }
+
+    fn remove(&self, path: &str) {
+        self.files.lock().unwrap().remove(Path::new(path));
+    }
+
+    fn hold(&self, path: &str) -> oneshot::Sender<()> {
+        let (release, held) = oneshot::channel();
+        self.held.lock().unwrap().insert(PathBuf::from(path), held);
+        release
+    }
+}
+
+impl RuntimeProbe for FakeProbe {
+    fn inspect(&self, path: &Path) -> Inspection {
+        match self.files.lock().unwrap().get(path) {
+            Some((identity, _)) => Inspection::File {
+                executable: path.to_path_buf(),
+                identity: *identity,
+            },
+            None => Inspection::Absent,
+        }
+    }
+
+    fn identity(&self, executable: &Path) -> Option<FileIdentity> {
+        self.files
+            .lock()
+            .unwrap()
+            .get(executable)
+            .map(|(identity, _)| *identity)
+    }
+
+    fn version(&self, executable: &Path, _: &[String], search_path: &[PathBuf]) -> VersionAnswer {
+        self.asked.lock().unwrap().push(executable.to_path_buf());
+        self.search_paths.lock().unwrap().push(search_path.to_vec());
+        let silent = self.silent.lock().unwrap().contains(executable);
+        let answer = self
+            .files
+            .lock()
+            .unwrap()
+            .get(executable)
+            .filter(|_| !silent)
+            .map(|(_, version)| format!("opencode {version}"));
+        let held = self.held.lock().unwrap().remove(executable);
+        Box::pin(async move {
+            if let Some(held) = held {
+                let _ = held.await;
+            }
+            answer
+        })
+    }
+}
+
+struct FixedPins(Mutex<Option<PathBuf>>);
+
+impl RuntimePins for FixedPins {
+    fn pin(&self, _: AgentId) -> Option<PathBuf> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+struct World {
+    environment: Arc<FakeEnvironment>,
+    probe: Arc<FakeProbe>,
+    pins: Arc<FixedPins>,
+    catalog: Catalog,
+    runtimes: LocalHostRuntimes,
+}
+
+fn world(state: CaptureState, process_path: &[&str]) -> World {
+    let environment = FakeEnvironment::new(state);
+    let probe = Arc::new(FakeProbe::default());
+    let pins = Arc::new(FixedPins(Mutex::new(None)));
+    let catalog = baseline().unwrap();
+    let runtimes = LocalHostRuntimes::start(HostRuntimeParts {
+        environment: environment.clone(),
+        catalog: Arc::new(catalog.clone()),
+        probe: probe.clone(),
+        pins: pins.clone(),
+        settings: HostRuntimeSettings {
+            platform: Platform::Linux,
+            home: Some(PathBuf::from("/home/person")),
+            process_path: process_path.iter().map(PathBuf::from).collect(),
+            adapters: BTreeMap::new(),
+            probe_permits: 2,
+            max_candidates: 16,
+        },
+    });
+    World {
+        environment,
+        probe,
+        pins,
+        catalog,
+        runtimes,
+    }
+}
+
+async fn settle(world: &World) -> AgentRuntimeStatus {
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        settled_status(&world.runtimes, opencode()),
+    )
+    .await
+    .unwrap()
+}
+
+fn publish_blocking(catalog: &Catalog, version: &str) {
+    let mut rules: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
+    rules["agents"]["opencode"]["bands"][0]["blockedCliVersions"] = serde_json::json!([version]);
+    catalog.publish(
+        CatalogRevision::new(2).unwrap(),
+        CatalogSource::Baseline,
+        parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap(),
+    );
+}
+
+#[tokio::test]
+async fn the_login_path_copy_wins_and_is_admitted_with_the_captured_environment() {
+    let world = world(login(&[Path::new("/login")]), &["/process"]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.probe.install("/process/opencode", 2, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Ready);
+    assert_eq!(status.path.as_deref(), Some("/login/opencode"));
+    let admitted = world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .unwrap();
+    assert_eq!(admitted.executable, PathBuf::from("/login/opencode"));
+    assert_eq!(
+        admitted.environment.search_path(),
+        [PathBuf::from("/login")]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_capture_falls_back_to_the_process_path_and_says_unresolved_when_nothing_is_found()
+{
+    let world = world(
+        CaptureState::Failed(CaptureFailure::TimedOut),
+        &["/process"],
+    );
+    assert_eq!(settle(&world).await.state, RuntimeState::Unresolved);
+    world.probe.install("/process/opencode", 2, IN_BAND);
+    world.runtimes.recheck(Some(opencode())).unwrap();
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Ready);
+    assert_eq!(status.path.as_deref(), Some("/process/opencode"));
+    assert!(world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .is_ok());
+}
+
+#[tokio::test]
+async fn spec_hostrt_017_capture_in_flight() {
+    let world = world(CaptureState::InFlight, &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(
+        world.runtimes.status(opencode()).state,
+        RuntimeState::Resolving
+    );
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Resolving
+    );
+    world.environment.land(login(&[Path::new("/login")]));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while settle(&world).await.state != RuntimeState::Ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn spec_hostrt_002_out_of_order_probe_dropped() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, "0.1.0");
+    settle(&world).await;
+    let release = world.probe.hold("/login/opencode");
+    world.runtimes.recheck(None).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    world.probe.install("/login/opencode", 3, IN_BAND);
+    let generations = world.runtimes.recheck(Some(opencode())).unwrap();
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Ready);
+    release.send(()).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let after = world.runtimes.status(opencode());
+    assert_eq!(after.state, RuntimeState::Ready);
+    assert_eq!(after.generation, generations[0].1);
+}
+
+#[tokio::test]
+async fn spec_hostrt_003_file_swapped_before_spawn() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    let before = settle(&world).await;
+    world.probe.install("/login/opencode", 9, IN_BAND);
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Changed
+    );
+    let after = settle(&world).await;
+    assert!(after.generation > before.generation);
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap()
+            .identity
+            .inode,
+        9
+    );
+}
+
+#[tokio::test]
+async fn spec_hostrt_021_blocked_never_runs() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    settle(&world).await;
+    let admission = world.catalog.admission();
+    assert!(world.runtimes.admit(opencode(), &admission).is_ok());
+    let publisher = world.catalog.clone();
+    let published = std::thread::spawn(move || publish_blocking(&publisher, IN_BAND));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!published.is_finished());
+    drop(admission);
+    tokio::task::spawn_blocking(move || published.join().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Blocked
+    );
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(
+        world.runtimes.status(opencode()).state,
+        RuntimeState::Blocked
+    );
+}
+
+#[tokio::test]
+async fn spec_hostrt_012_pinned_missing() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    *world.pins.0.lock().unwrap() = Some(PathBuf::from("/pinned/opencode"));
+    world.runtimes.after_pin_change(opencode());
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Invalid);
+    assert_eq!(status.invalid_reason, Some(InvalidReason::PinnedMissing));
+    assert!(status.pinned);
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Invalid
+    );
+}
+
+#[tokio::test]
+async fn spec_hostrt_003_pin_changed_before_spawn() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.probe.install("/pinned/opencode", 2, IN_BAND);
+    settle(&world).await;
+    *world.pins.0.lock().unwrap() = Some(PathBuf::from("/pinned/opencode"));
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Changed
+    );
+    let status = settle(&world).await;
+    assert_eq!(status.path.as_deref(), Some("/pinned/opencode"));
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap()
+            .executable,
+        PathBuf::from("/pinned/opencode")
+    );
+}
+
+#[tokio::test]
+async fn an_older_copy_first_on_the_path_is_shadowed_by_a_newer_one_and_never_admitted() {
+    let world = world(login(&[Path::new("/login")]), &["/process"]);
+    world.probe.install("/login/opencode", 1, "1.0.0");
+    world.probe.install("/process/opencode", 2, IN_BAND);
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Shadowed);
+    assert_eq!(status.newer_path.as_deref(), Some("/process/opencode"));
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Shadowed
+    );
+}
+
+#[tokio::test]
+async fn spec_hostrt_005_recheck_settles() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    settle(&world).await;
+    world.probe.remove("/login/opencode");
+    world.runtimes.recheck(None).unwrap();
+    assert_eq!(settle(&world).await.state, RuntimeState::Missing);
+    assert_eq!(*world.environment.recaptures.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_program_is_asked_for_its_version_once_per_identity_until_a_recheck() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    settle(&world).await;
+    world.environment.land(login(&[Path::new("/login")]));
+    settle(&world).await;
+    let asked = |world: &World| {
+        world
+            .probe
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|path| path.ends_with("opencode"))
+            .count()
+    };
+    assert_eq!(asked(&world), 1);
+    world.runtimes.recheck(Some(opencode())).unwrap();
+    settle(&world).await;
+    assert_eq!(asked(&world), 2);
+}
+
+#[tokio::test]
+async fn spec_hostrt_002_generation_per_agent() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    let agents: HashSet<_> = world
+        .runtimes
+        .statuses()
+        .iter()
+        .map(|status| status.agent)
+        .collect();
+    assert_eq!(agents.len(), AgentId::ALL.len());
+    let first = settle(&world).await.generation;
+    let next = world.runtimes.after_pin_change(opencode());
+    assert!(next > first);
+    assert_eq!(world.runtimes.status(opencode()).generation, next);
+}
+
+#[tokio::test]
+async fn spec_hostrt_005_unanswered_version_asked_again() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world
+        .probe
+        .silent
+        .lock()
+        .unwrap()
+        .insert(PathBuf::from("/login/opencode"));
+    assert_eq!(settle(&world).await.state, RuntimeState::Invalid);
+    world.probe.silent.lock().unwrap().clear();
+    world.environment.land(login(&[Path::new("/login")]));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while settle(&world).await.state != RuntimeState::Ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_version_question_searches_the_folder_the_program_was_found_in_first() {
+    let world = world(login(&[Path::new("/login")]), &["/process"]);
+    world.probe.install("/process/opencode", 1, IN_BAND);
+    settle(&world).await;
+    let asked = world.probe.search_paths.lock().unwrap().clone();
+    assert_eq!(
+        asked.last().unwrap(),
+        &[
+            PathBuf::from("/process"),
+            PathBuf::from("/login"),
+            PathBuf::from("/process")
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_hostrt_024_publish_with_new_detection_reprobes() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode-next", 1, IN_BAND);
+    assert_eq!(settle(&world).await.state, RuntimeState::Missing);
+    let mut rules: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
+    rules["agents"]["opencode"]["detection"]["names"] = serde_json::json!(["opencode-next"]);
+    world.catalog.publish(
+        CatalogRevision::new(2).unwrap(),
+        CatalogSource::Baseline,
+        parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap(),
+    );
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while settle(&world).await.state != RuntimeState::Ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}

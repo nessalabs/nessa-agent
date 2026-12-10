@@ -44,6 +44,10 @@ const NODE_ARCHIVES = Object.freeze({
     archive: `node-v${NODE_VERSION}-darwin-x64.tar.gz`,
     sha256: "fe9c6dbf9c8e1b4443803d75e2a20366e420dae650c747dbb116b22975751baf",
   }),
+  "linux-arm64": Object.freeze({
+    archive: `node-v${NODE_VERSION}-linux-arm64.tar.gz`,
+    sha256: "d5f973ce975e4bd03e6c2038260f7e9201615aa8e1ee293c72f8dcc2a6d9fddb",
+  }),
   "linux-x64": Object.freeze({
     archive: `node-v${NODE_VERSION}-linux-x64.tar.gz`,
     sha256: "b2b76660fa4ded4e0b2a41ee3c0c651cd52ea8170ead91ebac1e147ac3d55643",

@@ -141,6 +141,17 @@ export const screens = [
     ],
   },
   {
+    name: "composer-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".desktop-composer-more").first().click()
+      await page.locator('[role="menu"][data-state="open"]').waitFor()
+    },
+    sources: ["src/desktop/ui/menu/"],
+  },
+  {
     name: "settings",
     page: "/desktop.html",
     ready: css.workspace,

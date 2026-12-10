@@ -63,11 +63,11 @@ mod github_app;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;
+#[cfg(unix)]
+mod host_adapter;
 mod host_command;
 mod host_service;
 mod installed_apps;
-#[cfg(unix)]
-mod installed_launch;
 #[cfg(unix)]
 mod issue_briefs;
 #[cfg(unix)]
@@ -81,8 +81,6 @@ mod issues;
 mod keyed_profile;
 mod leader;
 mod local_auth;
-#[cfg(unix)]
-mod managed_adapter;
 #[cfg(unix)]
 mod native_linking;
 mod native_pairing;
