@@ -1766,14 +1766,30 @@ impl SessionManager {
                 .map(|receipt| receipt.recorded)
         })
     }
-    /// Whether a record or a prompt of the conversation, as observed, names
-    /// exactly `file`, so its hold must stay; `None` before the conversation
-    /// is loaded.
-    pub async fn names_file(&self, file: &PublishedFile) -> Option<bool> {
+    /// Let go through `release` of the hold on `file` when nothing of the
+    /// conversation names it, no record and no prompt, deciding and letting
+    /// go under the same lock every record is made under, so a record or a
+    /// prompt naming it cannot come between. `None` before the conversation
+    /// is loaded; `Some(Ok(false))` when something names it and it is kept.
+    ///
+    /// # Errors
+    /// What `release` answers when letting go failed.
+    pub async fn release_unnamed<E, F>(
+        &self,
+        file: &PublishedFile,
+        release: impl FnOnce(PublishedFile) -> F,
+    ) -> Option<Result<bool, E>>
+    where
+        F: Future<Output = Result<bool, E>>,
+    {
         let evidence = self.evidence.lock().await;
-        evidence
-            .observed()
-            .map(|snapshot| super::artifacts::owned(snapshot, file))
+        let named = super::artifacts::owned(evidence.observed()?, file);
+        if named {
+            return Some(Ok(false));
+        }
+        let released = release(file.clone()).await;
+        drop(evidence);
+        Some(released)
     }
     /// Whether the conversation, as observed, accepted turn `turn`: the
     /// turns a record may name ([`ArtifactRecordError::UnknownTurn`]

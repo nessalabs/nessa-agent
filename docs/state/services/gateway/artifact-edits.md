@@ -65,18 +65,23 @@ stateDiagram-v2
   `replace` is sent only when the person kept their blocks over someone
   else's in a merge, and those blocks are audited.
 
-Status: built. The edits are applied outside the session lock, to the
-newest version's bytes as read from the held file; the result is written as a
-patch `from` that version, and the session lock refuses it if the newest moved
-meanwhile, so the gateway reads the newest again and applies the edits anew
-(at most four times, then `publish_unavailable`). A document larger than
-8 MiB (`artifact.document_bytes`) is not read: the edit or replacement is
-refused `too_large`. At most 64 edits go in one call (`artifact.edits`).
-A replacement's audit is the list of the base's blank-line-separated blocks
-that the new bytes do not keep at the same place, saved on the record as
-`replaced`. Whether a write is to a document is read from the name's newest
-version, never from the new bytes. A revise that is refused lets go of the
-bytes its upload held, unless an artifact of the chat names that file.
+Status: built. One chat's writes (publish, edit, revise) take turns: each
+holds the chat's publish slot from reading the newest version to answering.
+An edit applies its edits to the newest version's bytes as read from the held
+file and writes the result as a patch `from` that version; the session lock
+refuses it if the newest is no longer that version (`publish_unavailable`).
+A document larger than 8 MiB (`artifact.document_bytes`) is not read: the
+edit or replacement is refused `too_large`. At most 64 edits go in one call
+(`artifact.edits`). A replacement's audit is the list of the base's
+blank-line-separated blocks that the new bytes do not keep at the same place,
+saved on the record as `replaced`; past 4,096 entries the list ends with
+`u32::MAX`, meaning every later block. A replace over a plain output records
+no audit. Whether a write is to a document is read from the newest version of
+the artifact it names, never from the new bytes or the file's name. The same
+unchanged document published again, by the same lease, turn and person, is
+answered with its newest version and is not refused. After a revise is
+decided, its upload's hold is let go of when nothing of the chat names that
+file, decided and let go under the session lock.
 
 ## Rules the model checks
 

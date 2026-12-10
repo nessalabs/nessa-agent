@@ -320,8 +320,22 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
     );
     assert!(held(&fixture));
     fs::write(fixture.folder.path().join("page.html"), b"<p>two</p>").unwrap();
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"<p>one</p>",
+        "text/html",
+    );
     let next = tools
-        .call("publish_file", json!({"path": "page.html"}))
+        .call(
+            "publish_file",
+            json!({
+                "path": "page.html",
+                "artifactId": again["structuredContent"]["artifactId"],
+                "baseVersion": 1,
+                "replace": true,
+            }),
+        )
         .await;
     assert_eq!(
         next["structuredContent"]["artifactId"],
@@ -493,5 +507,76 @@ async fn an_edit_patches_the_newest_version_of_a_document() {
         )
         .await;
     assert_eq!(refused(&plain), "not_a_document");
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() {
+    use crate::application::{ArtifactRevise, ConversationError};
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = ArtifactId::parse(structured(&first)["artifactId"].as_str().unwrap()).unwrap();
+    let conversation = fixture.source.to_string();
+    let upload = |bytes: &'static [u8]| {
+        let attachments = &fixture.attachments;
+        let conversation = conversation.clone();
+        async move {
+            attachments.ownership.give(&conversation, "org", "owner");
+            let stored = attachments
+                .upload(&conversation, bytes, "text/markdown")
+                .await;
+            attachments.ownership.give(&conversation, "org", "person");
+            stored
+        }
+    };
+    let ask = |stored: &nessa_attachments::domain::Attachment, base_version| ArtifactRevise {
+        artifact: id,
+        base_version,
+        digest: stored.digest().to_string(),
+        size: stored.size(),
+        replace: false,
+    };
+    let held = |stored: &nessa_attachments::domain::Attachment| {
+        fixture
+            .attachments
+            .store
+            .held()
+            .into_iter()
+            .any(|hold| hold.stored().digest() == stored.digest())
+    };
+
+    let mine = upload(b"# Plan\n\nmine\n").await;
+    let written = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .await
+        .unwrap();
+    assert_eq!((written.recorded.id, written.recorded.version), (id, 2));
+    assert_eq!(written.change, 2);
+    let again = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .await
+        .unwrap();
+    assert_eq!(again, written);
+    assert!(held(&mine));
+
+    let late = upload(b"# Plan\n\nlate\n").await;
+    assert!(held(&late));
+    let stale = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-2"), ask(&late, 1))
+        .await;
+    assert!(
+        matches!(stale, Err(ConversationError::StaleVersion)),
+        "{stale:?}"
+    );
+    assert!(!held(&late));
+    assert!(held(&mine));
     let _ = release.send(());
 }

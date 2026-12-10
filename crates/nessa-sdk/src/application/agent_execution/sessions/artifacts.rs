@@ -264,20 +264,29 @@ pub struct ArtifactReplacement {
 impl ArtifactReplacement {
     /// Most block indices one replacement lists.
     pub const MAX_BLOCKS: usize = 4096;
+    /// Listed last when more blocks were overridden than a list holds: every
+    /// block after the one before it is counted as overridden.
+    pub const REST: u32 = u32::MAX;
 
     /// The replacement of `base` by `new`: every block of `base` that `new`
     /// does not keep at the same index, at most [`Self::MAX_BLOCKS`].
     pub fn between(base: &[u8], new: &[u8]) -> Self {
         let before = blocks(base);
         let after = blocks(new);
-        let overridden = before
+        let mut overridden: Vec<u32> = before
             .iter()
             .enumerate()
             .filter(|(index, block)| after.get(*index) != Some(*block))
-            .map(|(index, _)| u32::try_from(index).unwrap_or(u32::MAX))
-            .take(Self::MAX_BLOCKS)
+            .map(|(index, _)| u32::try_from(index).unwrap_or(Self::REST))
+            .take(Self::MAX_BLOCKS.saturating_add(1))
             .collect();
-        Self { overridden }
+        if overridden.len() > Self::MAX_BLOCKS {
+            overridden.truncate(Self::MAX_BLOCKS.saturating_sub(1));
+            overridden.push(Self::REST);
+        }
+        Self {
+            overridden: overridden.into_boxed_slice(),
+        }
     }
     /// Read a stored list; [`ArtifactValueError::Replacement`] past
     /// [`Self::MAX_BLOCKS`] or out of order.
@@ -636,13 +645,16 @@ impl NewArtifact {
         }
         let artifacts = &snapshot.artifacts;
         let listed = |id: &ArtifactId| artifacts.iter().rev().find(|record| &record.id == id);
-        let (newest, replaced) = match &self.write {
+        let (newest, replaced, already) = match &self.write {
             ArtifactWrite::Publish => {
                 let newest = newest_of(artifacts, &self.name);
-                if newest.is_some_and(|newest| is_document(newest.file.media_type())) {
+                let already = self.recorded_in(artifacts);
+                if already.is_none()
+                    && newest.is_some_and(|newest| is_document(newest.file.media_type()))
+                {
                     return Decision::Refused(WriteRefusal::ReplaceRequired);
                 }
-                (newest, None)
+                (newest, None, already)
             }
             ArtifactWrite::Whole {
                 id,
@@ -666,7 +678,8 @@ impl NewArtifact {
                 if newest.file == self.file {
                     return Decision::Answered(newest.recorded());
                 }
-                (Some(newest), replace.clone())
+                let replaced = if document { replace.clone() } else { None };
+                (Some(newest), replaced, None)
             }
             ArtifactWrite::Patch { id, from } => {
                 let Some(newest) = listed(id) else {
@@ -681,18 +694,18 @@ impl NewArtifact {
                 if newest.file == self.file {
                     return Decision::Answered(newest.recorded());
                 }
-                (Some(newest), None)
+                (Some(newest), None, None)
             }
         };
         if newest.is_some_and(|newest| newest.version >= ArtifactRecord::MAX_VERSIONS)
-            && self.recorded_in(artifacts).is_none()
+            && already.is_none()
         {
             return Decision::Refused(WriteRefusal::VersionCap);
         }
         if !held_room(artifacts, &self.file) {
             return Decision::Refused(WriteRefusal::Quota);
         }
-        let already = self.recorded_in(artifacts).map(ArtifactRecord::recorded);
+        let already = already.map(ArtifactRecord::recorded);
         let (id, version, name) = match newest {
             Some(newest) => (
                 newest.id,

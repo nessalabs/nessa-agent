@@ -321,7 +321,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "name": {"type": "string", "minLength": 1, "maxLength": 255, "description": "What Outputs calls it. Defaults to the file name."},
                         "mediaType": {"type": "string", "minLength": 3, "maxLength": 127, "description": "Its media type, such as text/markdown. Defaults to one read from the name."},
                         "artifactId": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$", "description": "The artifact this publish is a new version of, as an earlier publish answered it."},
-                        "baseVersion": {"type": "integer", "minimum": 1, "maximum": 200, "description": "The artifact's newest version, which this replaces. Required with artifactId."},
+                        "baseVersion": {"type": "integer", "minimum": 1, "maximum": nessa_sdk::application::agent_execution::sessions::ArtifactRecord::MAX_VERSIONS, "description": "The artifact's newest version, which this replaces. Required with artifactId."},
                         "replace": {"type": "boolean", "description": "Replace all of a markdown or HTML document. Only when you mean to discard what is there."},
                     },
                     "required": ["path"],
@@ -1335,7 +1335,8 @@ async fn run(
                     base_version,
                     replace: args.replace.unwrap_or(false),
                 }),
-                _ => return Err("replace_required".to_owned()),
+                (None, None) | (Some(_), None) => return Err("replace_required".to_owned()),
+                (None, Some(_)) => return Err("invalid_request".to_owned()),
             };
             let published = service
                 .publish_file(source, &args.path, args.name, args.media_type, over)

@@ -488,4 +488,49 @@ mod tests {
             Err(StorageError::Corrupt(_))
         ));
     }
+
+    #[test]
+    fn a_replacement_and_its_request_round_trip_through_the_semantic_stream() {
+        let mut record = artifact("plan.md", None);
+        record.version = 3;
+        record.replaced = Some(ArtifactReplacement::from_overridden(vec![0, 2]).unwrap());
+        record.request = Some("call-1".into());
+        let encoded = encode_batch(&[SessionChange::Artifact(record.clone())]).unwrap();
+        let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
+        assert_eq!(decoded, vec![SessionChange::Artifact(record.clone())]);
+        for (key, value) in [
+            ("replaced", serde_json::json!([2, 1])),
+            ("request", serde_json::json!("")),
+        ] {
+            let batch = field(&record, key, value);
+            assert!(
+                matches!(
+                    decode_batch(batch.as_bytes(), &ProviderContext::Absent),
+                    Err(StorageError::Corrupt(_))
+                ),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_checkpoint_keeps_its_receipts_once_each() {
+        let mut snapshot = with_artifacts(vec![artifact("plan.md", None)]);
+        assert!(!checkpoint(&snapshot).contains("receipts"));
+        let receipt = |request: &str| ArtifactReceipt {
+            principal: "person".into(),
+            request: request.into(),
+            recorded: ArtifactRecorded {
+                id: numbered(0),
+                version: 1,
+            },
+        };
+        snapshot.receipts = vec![receipt("r-1"), receipt("r-2")];
+        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        snapshot.receipts.push(receipt("r-1"));
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
+            Err(StorageError::Corrupt(_))
+        ));
+    }
 }

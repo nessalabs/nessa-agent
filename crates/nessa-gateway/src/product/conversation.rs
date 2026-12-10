@@ -1087,77 +1087,8 @@ async fn answer(
                     },
                 ))
             }
-            "artifact.get" | "artifact.versions" => {
-                let (conversation, artifact_id) = if frame.method == "artifact.get" {
-                    let params = target_params!(ArtifactGetParams);
-                    (params.conversation_id, params.artifact_id)
-                } else {
-                    let params = target_params!(ArtifactVersionsParams);
-                    (params.conversation_id, params.artifact_id)
-                };
-                let id = conversation_id(&conversation)?;
-                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
-                {
-                    return Ok(failure(&frame.id, code));
-                }
-                let artifact =
-                    ArtifactId::parse(&artifact_id).map_err(|_| ConversationError::InvalidInput)?;
-                let listing = service.artifact_versions(&id, &artifact).await?;
-                let versions = listing
-                    .versions
-                    .iter()
-                    .map(wire_artifact)
-                    .collect::<Result<Vec<_>, _>>()?;
-                if frame.method == "artifact.get" {
-                    let newest = versions
-                        .into_iter()
-                        .last()
-                        .ok_or(ConversationError::ArtifactNotFound)?;
-                    Ok(success(
-                        &frame.id,
-                        &ArtifactGetResult {
-                            artifact: newest,
-                            change: listing.change,
-                        },
-                    ))
-                } else {
-                    Ok(success(
-                        &frame.id,
-                        &ArtifactVersionsResult {
-                            artifact_id,
-                            versions,
-                            change: listing.change,
-                        },
-                    ))
-                }
-            }
-            "artifact.revise" => {
-                let params = target_params!(ArtifactReviseParams);
-                let artifact = ArtifactId::parse(&params.artifact_id)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let written = service
-                    .revise(
-                        conversation_id(&params.conversation_id)?,
-                        session_caller(params.request_id.clone()),
-                        ArtifactRevise {
-                            artifact,
-                            base_version: u32::try_from(params.base_version)
-                                .map_err(|_| ConversationError::InvalidInput)?,
-                            digest: params.upload.digest,
-                            size: params.upload.size,
-                            replace: params.replace,
-                        },
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ArtifactWriteResult {
-                        request_id: params.request_id,
-                        artifact_id: written.recorded.id.to_string(),
-                        version: u64::from(written.recorded.version),
-                        change: written.change,
-                    },
-                ))
+            "artifact.get" | "artifact.versions" | "artifact.revise" => {
+                Box::pin(artifact_answer(state, session, service, frame)).await
             }
             "artifact.unpublish" => {
                 let params = target_params!(ArtifactUnpublishParams);
@@ -1869,6 +1800,119 @@ fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static 
         nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
             .as_str()
     })
+}
+
+async fn artifact_answer(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    service: &ConversationService,
+    frame: RequestFrame,
+) -> Result<OutgoingMessage, ConversationError> {
+    async fn admitted(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        conversation: &str,
+        writes: bool,
+    ) -> Result<Result<ConversationId, &'static str>, ConversationError> {
+        let id = conversation_id(conversation)?;
+        if let Err(code) = super::read_access::admit_command_target(
+            state,
+            session,
+            &id,
+            crate::conversation::application::AccessAction::Act,
+        )
+        .await
+        {
+            return Ok(Err(code));
+        }
+        super::shared_chat::refuse_write(state, session, &id).await?;
+        if !writes {
+            if let Err(code) = super::read_access::admit_conversation(state, session, &id).await {
+                return Ok(Err(code));
+            }
+        }
+        Ok(Ok(id))
+    }
+    match frame.method.as_str() {
+        "artifact.revise" => {
+            let params: ArtifactReviseParams = serde_json::from_value(frame.params)
+                .map_err(|_| ConversationError::InvalidInput)?;
+            let id = match admitted(state, session, &params.conversation_id, true).await? {
+                Ok(id) => id,
+                Err(code) => return Ok(failure(&frame.id, code)),
+            };
+            let artifact = ArtifactId::parse(&params.artifact_id)
+                .map_err(|_| ConversationError::InvalidInput)?;
+            let written = service
+                .revise(
+                    id,
+                    caller(session, params.request_id.clone()),
+                    ArtifactRevise {
+                        artifact,
+                        base_version: u32::try_from(params.base_version)
+                            .map_err(|_| ConversationError::InvalidInput)?,
+                        digest: params.upload.digest,
+                        size: params.upload.size,
+                        replace: params.replace,
+                    },
+                )
+                .await?;
+            Ok(success(
+                &frame.id,
+                &ArtifactWriteResult {
+                    request_id: params.request_id,
+                    artifact_id: written.recorded.id.to_string(),
+                    version: u64::from(written.recorded.version),
+                    change: written.change,
+                },
+            ))
+        }
+        method => {
+            let (conversation, artifact_id) = if method == "artifact.get" {
+                let params: ArtifactGetParams = serde_json::from_value(frame.params)
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                (params.conversation_id, params.artifact_id)
+            } else {
+                let params: ArtifactVersionsParams = serde_json::from_value(frame.params)
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                (params.conversation_id, params.artifact_id)
+            };
+            let id = match admitted(state, session, &conversation, false).await? {
+                Ok(id) => id,
+                Err(code) => return Ok(failure(&frame.id, code)),
+            };
+            let artifact =
+                ArtifactId::parse(&artifact_id).map_err(|_| ConversationError::InvalidInput)?;
+            let listing = service.artifact_versions(&id, &artifact).await?;
+            let versions = listing
+                .versions
+                .iter()
+                .map(wire_artifact)
+                .collect::<Result<Vec<_>, _>>()?;
+            if method == "artifact.get" {
+                let newest = versions
+                    .into_iter()
+                    .last()
+                    .ok_or(ConversationError::ArtifactNotFound)?;
+                Ok(success(
+                    &frame.id,
+                    &ArtifactGetResult {
+                        artifact: newest,
+                        change: listing.change,
+                    },
+                ))
+            } else {
+                Ok(success(
+                    &frame.id,
+                    &ArtifactVersionsResult {
+                        artifact_id,
+                        versions,
+                        change: listing.change,
+                    },
+                ))
+            }
+        }
+    }
 }
 
 fn wire_artifact(

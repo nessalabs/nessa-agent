@@ -9,7 +9,7 @@ use crate::application::{
 use crate::domain::{ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
-    is_document, published_files, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError,
+    is_document, published_files, ArtifactId, ArtifactRecord, ArtifactRecordError,
     ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactWrite, NewArtifact,
     PublishedFile, WholeWriter,
 };
@@ -18,6 +18,10 @@ use sha2::Digest;
 
 pub fn artifact_change(version: u32, comment_changes: u64) -> u64 {
     u64::from(version).saturating_add(comment_changes)
+}
+
+pub fn artifact_removal_change(last_change: u64) -> u64 {
+    last_change.saturating_add(1)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,8 +73,6 @@ impl EditArtifactError {
     }
 }
 
-const EDIT_ATTEMPTS: usize = 4;
-
 fn record_refusal(error: ArtifactRecordError) -> ConversationError {
     match error {
         ArtifactRecordError::NotFound => ConversationError::ArtifactNotFound,
@@ -111,7 +113,13 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<Vec<ArtifactIndexEntry>, ConversationError> {
-        let records = self.listed_artifacts(id).await?;
+        let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
+            return Err(ConversationError::NotFound);
+        };
+        let records = committed
+            .snapshot()
+            .map(|snapshot| snapshot.artifacts.clone())
+            .unwrap_or_default();
         Ok(published_files(&records)
             .into_iter()
             .map(|record| ArtifactIndexEntry {
@@ -181,102 +189,97 @@ impl ConversationService {
             ask.size,
         )
         .map_err(|_| ConversationError::InvalidInput)?;
-        let read = |file: PublishedFile| HeldRange {
-            organization_id: caller.organization_id.clone(),
-            principal_id: owner.as_str().to_owned(),
-            conversation_id: id.clone(),
-            file,
-            offset: 0,
-            max_bytes: MAX_DOCUMENT_BYTES,
-        };
-        let replace = match (
-            ask.replace,
-            versions.iter().find(|v| v.version == ask.base_version),
-        ) {
-            (true, Some(base)) if is_document(base.file.media_type()) => {
-                let before = attachments
-                    .read_held_whole(read(base.file.clone()))
-                    .await
-                    .map_err(|_| ConversationError::Unavailable)?;
-                let after = attachments
-                    .read_held_whole(read(file.clone()))
-                    .await
-                    .map_err(|_| ConversationError::AttachmentNotFound)?;
-                Some(ArtifactReplacement::between(&before, &after))
-            }
-            (true, _) => Some(ArtifactReplacement::between(&[], &[])),
-            (false, _) => None,
-        };
-        let name = match listed {
-            Some(newest) => newest.name.clone(),
-            None => ArtifactName::new("artifact").map_err(|_| ConversationError::InvalidInput)?,
-        };
-        let organization = caller.organization_id.clone();
-        let held = {
-            let attachments = attachments.clone();
-            let organization = organization.clone();
-            let id = id.clone();
-            let file = file.clone();
-            async move {
-                attachments
-                    .publish_holds(&organization, &id, &file)
-                    .await
-                    .unwrap_or(false)
-            }
-        };
-        let outcome = manager
-            .record_artifact(
-                NewArtifact {
-                    source: ArtifactSource::Person,
-                    name,
-                    file: file.clone(),
-                    actor,
-                    recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
-                    fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
-                    write: ArtifactWrite::Whole {
-                        id: ask.artifact,
-                        base: ask.base_version,
-                        by: WholeWriter::Person,
-                        replace,
-                    },
-                    request: Some(caller.action_id.clone().into()),
-                },
-                held,
-            )
-            .await;
-        match outcome {
-            Ok(recorded) => {
-                self.inner.live_changes.publish(&id);
-                let newest_version = manager
-                    .artifact_versions(&recorded.id)
-                    .await
-                    .and_then(|versions| newest(&versions).map(|newest| newest.version))
-                    .unwrap_or(recorded.version);
-                Ok(ArtifactWritten {
-                    recorded,
-                    change: artifact_change(newest_version, 0),
-                })
-            }
-            Err(error @ ArtifactRecordError::Storage(_)) => Err(record_refusal(error)),
-            Err(error) => {
-                if manager.names_file(&file).await == Some(false) {
-                    let _ = attachments
-                        .release_file(
-                            AttachmentRelease {
-                                organization_id: organization,
-                                conversation_id: id.clone(),
-                                cause: AttachmentReleaseCause::RevisionRefused,
-                                initiator_principal_id: caller.principal_id.clone(),
-                                initiator_surface_id: caller.surface_id.clone(),
-                                correlation_id: caller.action_id.clone(),
-                            },
-                            &file,
-                        )
-                        .await;
+        let outcome = async {
+            let read = |file: PublishedFile| HeldRange {
+                organization_id: caller.organization_id.clone(),
+                principal_id: owner.as_str().to_owned(),
+                conversation_id: id.clone(),
+                file,
+                offset: 0,
+                max_bytes: MAX_DOCUMENT_BYTES,
+            };
+            let base = versions.iter().find(|v| v.version == ask.base_version);
+            let replace = match base {
+                Some(base) if ask.replace && is_document(base.file.media_type()) => {
+                    let before = attachments
+                        .read_held_whole(read(base.file.clone()))
+                        .await
+                        .map_err(|_| ConversationError::Unavailable)?;
+                    let after = attachments
+                        .read_held_whole(read(file.clone()))
+                        .await
+                        .map_err(|_| ConversationError::AttachmentNotFound)?;
+                    Some(ArtifactReplacement::between(&before, &after))
                 }
-                Err(record_refusal(error))
-            }
+                _ => None,
+            };
+            let name = match listed {
+                Some(newest) => newest.name.clone(),
+                None => return Err(ConversationError::ArtifactNotFound),
+            };
+            let held = {
+                let attachments = attachments.clone();
+                let organization = caller.organization_id.clone();
+                let id = id.clone();
+                let file = file.clone();
+                async move {
+                    attachments
+                        .publish_holds(&organization, &id, &file)
+                        .await
+                        .unwrap_or(false)
+                }
+            };
+            manager
+                .record_artifact(
+                    NewArtifact {
+                        source: ArtifactSource::Person,
+                        name,
+                        file: file.clone(),
+                        actor,
+                        recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+                        fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
+                        write: ArtifactWrite::Whole {
+                            id: ask.artifact,
+                            base: ask.base_version,
+                            by: WholeWriter::Person,
+                            replace,
+                        },
+                        request: Some(caller.action_id.clone().into()),
+                    },
+                    held,
+                )
+                .await
+                .map_err(record_refusal)
         }
+        .await;
+        let released = manager
+            .release_unnamed(&file, |file| {
+                let attachments = attachments.clone();
+                let release = AttachmentRelease {
+                    organization_id: caller.organization_id.clone(),
+                    conversation_id: id.clone(),
+                    cause: AttachmentReleaseCause::RevisionRefused,
+                    initiator_principal_id: caller.principal_id.clone(),
+                    initiator_surface_id: caller.surface_id.clone(),
+                    correlation_id: caller.action_id.clone(),
+                };
+                async move { attachments.release_file(release, &file).await }
+            })
+            .await;
+        if let Some(Err(error)) = released {
+            tracing::warn!(conversation = %id, ?error, "a refused revision's upload was not let go of");
+        }
+        let recorded = outcome?;
+        self.inner.live_changes.publish(&id);
+        let newest_version = manager
+            .artifact_versions(&recorded.id)
+            .await
+            .and_then(|versions| newest(&versions).map(|newest| newest.version))
+            .unwrap_or(recorded.version);
+        Ok(ArtifactWritten {
+            recorded,
+            change: artifact_change(newest_version, 0),
+        })
     }
 
     pub async fn edit_artifact(
@@ -301,54 +304,47 @@ impl ConversationService {
         {
             return Ok(recorded);
         }
-        for _ in 0..EDIT_ATTEMPTS {
-            let versions = manager
-                .artifact_versions(&artifact)
-                .await
-                .ok_or(publish(PublishFileError::Unavailable))?;
-            let newest = newest(&versions).ok_or(publish(PublishFileError::NotFound))?;
-            if !is_document(newest.file.media_type()) {
-                return Err(publish(PublishFileError::NotADocument));
-            }
-            if newest.file.size() > MAX_DOCUMENT_BYTES as u64 {
-                return Err(EditArtifactError::TooLarge);
-            }
-            let text = self
-                .held_text(&source, &newest.file, MAX_DOCUMENT_BYTES)
-                .await
-                .map_err(publish)?;
-            let changed = ArtifactEdits::apply(&text, &edits).map_err(EditArtifactError::Edit)?;
-            let file = PublishedFile::new(
-                Sha256Digest::from_bytes(sha2::Sha256::digest(&changed).into()),
-                newest.file.media_type().clone(),
-                changed.len() as u64,
-            )
-            .map_err(|_| EditArtifactError::TooLarge)?;
-            let record = NewArtifact {
-                source: ArtifactSource::Lease {
-                    lease: source.lease.clone(),
-                    turn: Some(source.execution.clone()),
-                },
-                name: newest.name.clone(),
-                file,
-                actor: Self::agent_actor(&source).map_err(publish)?,
-                recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
-                fresh: fresh_id().ok_or(publish(PublishFileError::Unavailable))?,
-                write: ArtifactWrite::Patch {
-                    id: artifact,
-                    from: newest.version,
-                },
-                request: Some(source.caller.action_id.clone().into()),
-            };
-            match self
-                .keep_version(&source, live.clone(), MemoryChunks::of(changed), record)
-                .await
-            {
-                Err(PublishFileError::Moved) => continue,
-                Err(error) => return Err(publish(error)),
-                Ok(kept) => return Ok(kept.recorded),
-            }
+        let versions = manager
+            .artifact_versions(&artifact)
+            .await
+            .ok_or(publish(PublishFileError::Unavailable))?;
+        let newest = newest(&versions).ok_or(publish(PublishFileError::NotFound))?;
+        if !is_document(newest.file.media_type()) {
+            return Err(publish(PublishFileError::NotADocument));
         }
-        Err(publish(PublishFileError::Unavailable))
+        if newest.file.size() > MAX_DOCUMENT_BYTES as u64 {
+            return Err(EditArtifactError::TooLarge);
+        }
+        let text = self
+            .held_text(&source, &newest.file, MAX_DOCUMENT_BYTES)
+            .await
+            .map_err(publish)?;
+        let changed = ArtifactEdits::apply(&text, &edits).map_err(EditArtifactError::Edit)?;
+        let file = PublishedFile::new(
+            Sha256Digest::from_bytes(sha2::Sha256::digest(&changed).into()),
+            newest.file.media_type().clone(),
+            changed.len() as u64,
+        )
+        .map_err(|_| EditArtifactError::TooLarge)?;
+        let record = NewArtifact {
+            source: ArtifactSource::Lease {
+                lease: source.lease.clone(),
+                turn: Some(source.execution.clone()),
+            },
+            name: newest.name.clone(),
+            file,
+            actor: Self::agent_actor(&source).map_err(publish)?,
+            recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+            fresh: fresh_id().ok_or(publish(PublishFileError::Unavailable))?,
+            write: ArtifactWrite::Patch {
+                id: artifact,
+                from: newest.version,
+            },
+            request: Some(source.caller.action_id.clone().into()),
+        };
+        self.keep_version(&source, live.clone(), MemoryChunks::of(changed), record)
+            .await
+            .map(|kept| kept.recorded)
+            .map_err(publish)
     }
 }

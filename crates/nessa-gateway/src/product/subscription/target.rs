@@ -19,8 +19,9 @@ use super::list_feed::ListFeed;
 use super::visible_route::follow_visible_route;
 use crate::conversation::application::WindowFocus;
 use crate::conversation::application::{
-    error_code, ArtifactIndexEntry, CatalogueChangeWatch, CatalogueWatchState, ConversationError,
-    ConversationService, GrantedConversationRead, ReadOpening,
+    artifact_removal_change, error_code, ArtifactIndexEntry, CatalogueChangeWatch,
+    CatalogueWatchState, ConversationError, ConversationService, GrantedConversationRead,
+    ReadOpening,
 };
 use crate::product::{
     conversation::{caller, read_view, trace_conversation_index},
@@ -896,7 +897,7 @@ impl Sent {
             Batch::List(_) | Batch::Agents(_) => None,
         };
         let more = match self.frame(batch) {
-            Framed::Behind { more } => Some(more),
+            Framed::Behind { more } => return Some(more),
             Framed::Frame(frame) => self.deliver_frame(frame).await,
         }?;
         if let Some((conversation, artifacts)) = announced {
@@ -1050,7 +1051,7 @@ fn artifact_changes(
             artifact_id: entry.artifact.to_string(),
             kind: ArtifactChangeKind::Unpublished,
             version: None,
-            change: entry.change.saturating_add(1),
+            change: artifact_removal_change(entry.change),
         });
     changed.chain(gone).collect()
 }

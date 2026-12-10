@@ -958,3 +958,92 @@ fn a_replacement_lists_the_blocks_it_does_not_keep() {
         .overridden()
         .is_empty());
 }
+
+#[test]
+fn the_same_document_published_again_is_answered_and_not_refused() {
+    let (held, _) = with_plan();
+    let again = NewArtifact {
+        file: document(1, "text/markdown"),
+        ..new_artifact("plan.md", 1, 9)
+    };
+    match again.decide(&held) {
+        Decision::Record { already, .. } => {
+            assert_eq!(already, Some(held.artifacts[0].recorded()));
+        }
+        _ => panic!("the same bytes are answered with the newest record"),
+    }
+}
+
+#[test]
+fn a_whole_write_is_decided_by_the_artifact_it_names_and_not_by_its_file_name() {
+    let (mut held, id) = with_plan();
+    let draft = NewArtifact {
+        name: ArtifactName::new("draft.md").unwrap(),
+        file: document(2, "text/markdown"),
+        ..new_artifact("draft.md", 2, 6)
+    };
+    let draft = identify(draft, &held.artifacts);
+    held.artifacts.push(draft);
+    let over = NewArtifact {
+        name: ArtifactName::new("draft.md").unwrap(),
+        actor: held.artifacts[1].actor.clone(),
+        ..written(
+            2,
+            ArtifactWrite::Whole {
+                id,
+                base: 1,
+                by: WholeWriter::Agent,
+                replace: Some(ArtifactReplacement::between(b"one", b"two")),
+            },
+            "a",
+        )
+    };
+    match over.decide(&held) {
+        Decision::Record { record, already } => {
+            assert_eq!((record.id, record.version), (id, 2));
+            assert_eq!(record.name.as_str(), "plan.md");
+            assert_eq!(already, None);
+        }
+        _ => panic!("the named artifact gets its next version"),
+    }
+}
+
+#[test]
+fn a_replace_over_a_plain_output_records_no_replacement() {
+    let (mut held, id) = with_plan();
+    held.artifacts[0].file = document(1, "text/plain");
+    let over = NewArtifact {
+        file: document(2, "text/plain"),
+        ..written(
+            2,
+            ArtifactWrite::Whole {
+                id,
+                base: 1,
+                by: WholeWriter::Agent,
+                replace: Some(ArtifactReplacement::between(b"", b"")),
+            },
+            "a",
+        )
+    };
+    match over.decide(&held) {
+        Decision::Record { record, .. } => assert_eq!(record.replaced, None),
+        _ => panic!("a plain output is replaced without an audit"),
+    }
+}
+
+#[test]
+fn a_replacement_past_its_list_says_every_later_block_was_overridden() {
+    let base = "x\n\n".repeat(ArtifactReplacement::MAX_BLOCKS + 10);
+    let replaced = ArtifactReplacement::between(base.as_bytes(), b"");
+    let listed = replaced.overridden();
+    assert_eq!(listed.len(), ArtifactReplacement::MAX_BLOCKS);
+    assert_eq!(listed.last(), Some(&ArtifactReplacement::REST));
+    assert_eq!(
+        listed[ArtifactReplacement::MAX_BLOCKS - 2],
+        (ArtifactReplacement::MAX_BLOCKS - 2) as u32
+    );
+    assert_eq!(
+        ArtifactReplacement::from_overridden(listed.to_vec()),
+        Ok(replaced.clone())
+    );
+}

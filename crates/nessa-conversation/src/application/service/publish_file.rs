@@ -327,7 +327,7 @@ impl ConversationService {
                         .version_bytes(&source, &live, &over.artifact, over.base_version)
                         .await?;
                     chunks = MemoryChunks::of(bytes.clone());
-                    Some(ArtifactReplacement::between(&base, &bytes))
+                    base.map(|base| ArtifactReplacement::between(&base, &bytes))
                 } else {
                     None
                 };
@@ -369,7 +369,7 @@ impl ConversationService {
         live: &LiveConversation,
         artifact: &ArtifactId,
         version: u32,
-    ) -> Result<Vec<u8>, PublishFileError> {
+    ) -> Result<Option<Vec<u8>>, PublishFileError> {
         let versions = live
             .agent
             .session_manager()
@@ -377,15 +377,17 @@ impl ConversationService {
             .await
             .ok_or(PublishFileError::Unavailable)?;
         let Some(base) = versions.iter().find(|record| record.version == version) else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         if !is_document(base.file.media_type()) {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         if base.file.size() > MAX_DOCUMENT_BYTES as u64 {
             return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
         }
-        self.held_text(source, &base.file, MAX_DOCUMENT_BYTES).await
+        self.held_text(source, &base.file, MAX_DOCUMENT_BYTES)
+            .await
+            .map(Some)
     }
 }
 

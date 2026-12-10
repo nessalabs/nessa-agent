@@ -154,6 +154,13 @@ pub(super) fn artifact(record: &ArtifactRecord) -> usize {
         .saturating_add(record.name.as_str().len())
         .saturating_add(record.file.media_type().as_str().len())
         .saturating_add(actor(&record.actor))
+        .saturating_add(record.request.as_deref().map_or(0, str::len))
+        .saturating_add(record.replaced.as_ref().map_or(0, |replaced| {
+            replaced
+                .overridden()
+                .len()
+                .saturating_mul(std::mem::size_of::<u32>())
+        }))
 }
 
 /// One receipt's payload beyond its slot in the list.

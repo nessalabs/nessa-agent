@@ -324,9 +324,9 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
-    artifact_change, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
-    EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
-    MAX_DOCUMENT_BYTES,
+    artifact_change, artifact_removal_change, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
+    ArtifactWritten, EditArtifactError, PlanWriteError, PublishFileError, PublishOver,
+    PublishedFileAnswer, MAX_DOCUMENT_BYTES,
 };
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
