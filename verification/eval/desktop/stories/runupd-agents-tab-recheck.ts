@@ -40,10 +40,11 @@ export default story(
       const after = await statusOf(owner, "codex")
       assert.ok(shown > before.generation, `shown ${shown} after ${before.generation}`)
       assert.ok(shown <= after.generation)
-      assert.notEqual(
-        await row(page, "codex").getAttribute("data-state"),
-        "resolving",
-        "checking ends on the generation's settled status",
+      await waitFor(
+        () => row(page, "codex").getAttribute("data-state"),
+        (state) => state !== null && state !== "resolving",
+        abort,
+        "the row to show a settled status",
       )
       assert.ok(program.runs().length > checks, "Check again probed the program again")
       await dialog(page)
