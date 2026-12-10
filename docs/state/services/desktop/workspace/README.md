@@ -27,6 +27,7 @@ diagramLinks:
 
   SettingsActions: desktop-settings-action-owners
   CatalogFollow: desktop-workspace-catalog-follow
+  AgentRuntimes: desktop-agent-runtimes
   F0: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window"
   F1: "desktop-workspace-load-browse-and-resynchronize-the-workspace"
   F2: "desktop-workspace-start-a-workspace-session-send-and-retry"
@@ -100,12 +101,15 @@ flowchart TB
     Feature --> F7
     CatalogFollow["Follow each gateway's model list in the composer"]
     Feature --> CatalogFollow
+    AgentRuntimes["See and fix each agent's program in Settings"]
+    Feature --> AgentRuntimes
 ```
 
 ## Browse flows
 
 - [Show the chat list from its first frame](show-the-chat-list-from-its-first-frame.md)
 - [Follow each gateway's model list in the composer](catalog-follow.md)
+- [See and fix each agent's program in Settings](agent-runtimes.md)
 - [Manage MCP integrations](manage-mcp-integrations.md)
 - [Configure native harness hooks](configure-native-hooks.md)
 - [Enable waiting-review notifications](enable-review-notices.md)

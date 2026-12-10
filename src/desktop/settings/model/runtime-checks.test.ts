@@ -6,7 +6,7 @@ import {
   asked,
   isChecking,
   noChecks,
-  refused,
+  unasked,
   settled,
 } from "./runtime-checks"
 
@@ -41,8 +41,8 @@ describe("waiting on a Re-check", () => {
     expect(isChecking(checks, "claude")).toBe(false)
   })
 
-  it("stops when the command is refused", () => {
-    const checks = refused(asked(noChecks, ["claude"], held("a", 2)), ["claude"])
+  it("stops when the command is unasked", () => {
+    const checks = unasked(asked(noChecks, ["claude"], held("a", 2)), ["claude"])
     expect(isChecking(checks, "claude")).toBe(false)
   })
 

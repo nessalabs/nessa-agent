@@ -26,6 +26,7 @@ import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { startHighlightWorkers } from "@nessa-ui/react/lib/start-highlight-workers"
 import {
   askReviewNoticeAccess,
+  chooseAgentProgram,
   chooseChannelFolder,
   chooseChannelResources,
   homeFolder,
@@ -80,6 +81,8 @@ import {
   LinkedDevicesProvider,
   McpServersProvider,
   LaunchSourcesProvider,
+  AgentRuntimesProvider,
+  type AgentRuntimesHost,
   NativeHooksProvider,
   NessaCloudProvider,
   NessaCloudWebhooksProvider,
@@ -261,6 +264,14 @@ function startWindow(
   // The system's pickers for a new channel's paths, in the app on macOS and
   // Windows. Linux has no picker of its own yet, and a browser none at all, so
   // there a channel's folder is made for it and it takes no resources.
+  const runtimeHost: AgentRuntimesHost =
+    backend === "host"
+      ? { kind: "local", name: host.kind === "macos" ? "this Mac" : "this computer" }
+      : { kind: "remote", name: "the server" }
+  const agentProgramPicker =
+    backend === "host" && (host.kind === "macos" || host.kind === "other")
+      ? chooseAgentProgram
+      : undefined
   const channelPaths: PathPicker | undefined =
     backend === "host" && (host.kind === "macos" || host.kind === "other")
       ? {
@@ -493,6 +504,12 @@ function startWindow(
                                                 <LaunchSourcesProvider
                                                   gateway={dependencies.launchSources}
                                                 >
+                                                  <AgentRuntimesProvider
+                                                    gateway={dependencies.agentRuntimes}
+                                                    host={runtimeHost}
+                                                    pickFile={agentProgramPicker}
+                                                    newId={dependencies.newId}
+                                                  >
                                                   <DecisionSettingsProvider
                                                     gateway={
                                                       dependencies.decisionSettings
@@ -640,7 +657,8 @@ function startWindow(
                                                       </PermissionRulesProvider>
                                                     </TerminalResumeProvider>
                                                   </DecisionSettingsProvider>
-                                                </LaunchSourcesProvider>
+                                                </AgentRuntimesProvider>
+</LaunchSourcesProvider>
                                               </NativeHooksProvider>
                                             </ChangesProvider>
                                           </DecisionsProvider>

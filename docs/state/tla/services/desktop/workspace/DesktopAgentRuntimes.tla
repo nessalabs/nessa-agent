@@ -5,10 +5,11 @@
 \* The gateway publishes a status per agent with a generation; every listing
 \* frame on agents.subscribe carries it with the gateway's epoch, in order on
 \* one connection. A read (agents.list) answers what is published when the
-\* gateway reads it and can land after later frames. A Re-check is a command whose answer names the generation
-\* to wait for; it travels apart from the frames, so either can come first.
-\* A restart drops the connection with every frame and request on it and
-\* starts a new epoch whose generations count again from zero.
+\* gateway reads it and can land after later frames. A Re-check is a command
+\* whose answer names the generation to wait for; it travels apart from the
+\* frames, so either can come first. A restart drops the connection with
+\* every frame, read and request on it and starts a new epoch whose
+\* generations count again from one.
 \*
 \* The window keeps the newest status by (epoch, generation), replacing it
 \* outright on a new epoch, and keeps one Re-check target. The row is
@@ -27,15 +28,11 @@ VARIABLES
   read,      \* one read's answer on its way, or None
   requests,  \* Re-check requests the gateway has not answered
   answers,   \* Re-check answers on their way to the window
-  held,      \* the status the window holds
-  asking,    \* a Re-check sent and not answered
-  target,    \* the generation the window waits for
-  pressed,   \* the epoch the window held when Re-check was pressed
-  clicks,    \* Re-checks pressed so far
-  waited     \* ghost: the last target the window took
+  win        \* the window: held status, asking, target, pressed epoch,
+             \* presses, and two ghosts (waited: the last target taken;
+             \* peak: the newest status held in the held epoch)
 
-vars == <<epoch, gen, pub, frames, read, requests, answers, held, asking, target,
-          pressed, clicks, waited>>
+vars == <<epoch, gen, pub, frames, read, requests, answers, win>>
 
 Stamp == [epoch: 0..MaxEpoch, gen: 0..MaxGen]
 Answer == [epoch: 0..MaxEpoch, gen: 0..MaxGen, ok: BOOLEAN]
@@ -44,18 +41,19 @@ TypeOK ==
   /\ epoch \in 1..MaxEpoch /\ gen \in 0..MaxGen /\ pub \in 0..MaxGen
   /\ frames \in Seq(Stamp) /\ read \in Stamp /\ requests \in 0..MaxClicks
   /\ answers \subseteq Answer
-  /\ held \in Stamp /\ asking \in BOOLEAN /\ target \in Stamp
-  /\ pressed \in 0..MaxEpoch /\ clicks \in 0..MaxClicks /\ waited \in Stamp
+  /\ win.held \in Stamp /\ win.asking \in BOOLEAN /\ win.target \in Stamp
+  /\ win.pressed \in 0..MaxEpoch /\ win.clicks \in 0..MaxClicks
+  /\ win.waited \in Stamp /\ win.peak \in Stamp
 
-Checking == asking \/ target # None
+Checking == win.asking \/ win.target # None
 
 Init ==
   /\ epoch = 1 /\ gen = 1 /\ pub = 0
   /\ frames = <<>> /\ read = None /\ requests = 0 /\ answers = {}
-  /\ held = None /\ asking = FALSE /\ target = None
-  /\ pressed = 0 /\ clicks = 0 /\ waited = None
+  /\ win = [held |-> None, asking |-> FALSE, target |-> None, pressed |-> 0,
+            clicks |-> 0, waited |-> None, peak |-> None]
 
-\* The window's rules, as the reducer applies them.
+\* The window's rules, as the store and the Agents tab apply them.
 Newer(h, f) == IF h.epoch # f.epoch THEN f ELSE IF f.gen > h.gen THEN f ELSE h
 
 Settled(t, h) == t # None /\ (t.epoch # h.epoch \/ h.gen >= t.gen)
@@ -69,74 +67,69 @@ TakeTarget(a, h, e) ==
     THEN IF h.gen >= a.gen THEN None ELSE [epoch |-> a.epoch, gen |-> a.gen]
     ELSE IF h.epoch = e THEN [epoch |-> a.epoch, gen |-> a.gen] ELSE None
 
+Peak(p, h) == IF p.epoch = h.epoch /\ p.gen >= h.gen THEN p ELSE h
+
+Hold(f) ==
+  LET h == Newer(win.held, f)
+  IN win' = [win EXCEPT !.held = h, !.peak = Peak(win.peak, h),
+                        !.target = IF Settled(win.target, h) THEN None ELSE @]
+
 \* An input (capture, snapshot, pin, a probe noticing a change).
 Input ==
   /\ gen < MaxGen
   /\ gen' = gen + 1
-  /\ UNCHANGED <<read, epoch, pub, frames, requests, answers, held, asking, target,
-                 pressed, clicks, waited>>
+  /\ UNCHANGED <<epoch, pub, frames, read, requests, answers, win>>
 
 Publish ==
   /\ pub < gen
   /\ pub' = gen
   /\ frames' = Append(frames, [epoch |-> epoch, gen |-> gen])
-  /\ UNCHANGED <<read, epoch, gen, requests, answers, held, asking, target, pressed,
-                 clicks, waited>>
+  /\ UNCHANGED <<epoch, gen, read, requests, answers, win>>
 
 Press ==
-  /\ held # None /\ ~Checking /\ clicks < MaxClicks
-  /\ clicks' = clicks + 1 /\ asking' = TRUE /\ requests' = requests + 1
-  /\ pressed' = held.epoch
-  /\ UNCHANGED <<read, epoch, gen, pub, frames, answers, held, target, waited>>
+  /\ win.held # None /\ ~Checking /\ win.clicks < MaxClicks
+  /\ requests' = requests + 1
+  /\ win' = [win EXCEPT !.clicks = @ + 1, !.asking = TRUE, !.pressed = win.held.epoch]
+  /\ UNCHANGED <<epoch, gen, pub, frames, read, answers>>
 
 Accept ==
   /\ requests > 0 /\ gen < MaxGen
   /\ requests' = requests - 1 /\ gen' = gen + 1
   /\ answers' = answers \cup {[epoch |-> epoch, gen |-> gen + 1, ok |-> TRUE]}
-  /\ UNCHANGED <<read, epoch, pub, frames, held, asking, target, pressed, clicks,
-                 waited>>
+  /\ UNCHANGED <<epoch, pub, frames, read, win>>
 
 \* Rate limited, or no generation left to start in this bounded run.
 Refuse ==
   /\ requests > 0
   /\ requests' = requests - 1
   /\ answers' = answers \cup {[epoch |-> epoch, gen |-> 0, ok |-> FALSE]}
-  /\ UNCHANGED <<read, epoch, gen, pub, frames, held, asking, target, pressed,
-                 clicks, waited>>
+  /\ UNCHANGED <<epoch, gen, pub, frames, read, win>>
 
 Hear(a) ==
   /\ answers' = answers \ {a}
-  /\ asking' = FALSE
-  /\ IF a.ok
-       THEN /\ target' = TakeTarget(a, held, pressed)
-            /\ waited' = [epoch |-> a.epoch, gen |-> a.gen]
-       ELSE UNCHANGED <<target, waited>>
-  /\ UNCHANGED <<read, epoch, gen, pub, frames, requests, held, pressed, clicks>>
+  /\ win' = IF a.ok
+              THEN [win EXCEPT !.asking = FALSE,
+                               !.target = TakeTarget(a, win.held, win.pressed),
+                               !.waited = [epoch |-> a.epoch, gen |-> a.gen]]
+              ELSE [win EXCEPT !.asking = FALSE]
+  /\ UNCHANGED <<epoch, gen, pub, frames, read, requests>>
 
 Receive ==
   /\ frames # <<>>
-  /\ LET f == Head(frames)
-         h == Newer(held, f)
-     IN /\ held' = h
-        /\ target' = IF Settled(target, h) THEN None ELSE target
+  /\ Hold(Head(frames))
   /\ frames' = Tail(frames)
-  /\ UNCHANGED <<read, epoch, gen, pub, requests, answers, asking, pressed, clicks,
-                 waited>>
+  /\ UNCHANGED <<epoch, gen, pub, read, requests, answers>>
 
 Ask ==
   /\ read = None /\ pub > 0
   /\ read' = [epoch |-> epoch, gen |-> pub]
-  /\ UNCHANGED <<epoch, gen, pub, frames, requests, answers, held, asking,
-                 target, pressed, clicks, waited>>
+  /\ UNCHANGED <<epoch, gen, pub, frames, requests, answers, win>>
 
 Land ==
   /\ read # None
-  /\ LET h == Newer(held, read)
-     IN /\ held' = h
-        /\ target' = IF Settled(target, h) THEN None ELSE target
+  /\ Hold(read)
   /\ read' = None
-  /\ UNCHANGED <<epoch, gen, pub, frames, requests, answers, asking, pressed,
-                 clicks, waited>>
+  /\ UNCHANGED <<epoch, gen, pub, frames, requests, answers>>
 
 \* The connection drops: requests on it fail, frames and a read answered on
 \* it are dropped, and the window hears each lost request as an error.
@@ -146,35 +139,36 @@ Restart ==
   /\ frames' = <<>> /\ read' = None /\ requests' = 0
   /\ answers' = answers \cup
        IF requests > 0 THEN {[epoch |-> epoch, gen |-> 0, ok |-> FALSE]} ELSE {}
-  /\ UNCHANGED <<held, asking, target, pressed, clicks, waited>>
+  /\ UNCHANGED win
 
 Next ==
   \/ Input \/ Publish \/ Press \/ Accept \/ Refuse \/ Receive \/ Restart
   \/ Ask \/ Land
   \/ \E a \in answers : Hear(a)
 
-Spec ==
-  /\ Init /\ [][Next]_vars
-  /\ WF_vars(Publish) /\ WF_vars(Accept) /\ WF_vars(Refuse) /\ WF_vars(Receive)
-  /\ WF_vars(Land)
-  /\ \A a \in Answer : WF_vars(a \in answers /\ Hear(a))
+Spec == Init /\ [][Next]_vars
 
 \* RUNUPD-021: a row that stopped checking shows a status at or after the
 \* generation its Re-check started, unless that gateway process has gone.
 DoneMeansSeen ==
-  (~Checking /\ waited # None /\ waited.epoch = held.epoch) => held.gen >= waited.gen
+  (~Checking /\ win.waited # None /\ win.waited.epoch = win.held.epoch)
+    => win.held.gen >= win.waited.gen
 
-\* RUNUPD-010: once every frame has arrived, the window holds what the
-\* gateway publishes now, across a restart.
-HeldCurrent == (frames = <<>> /\ read = None /\ pub > 0) => held = [epoch |-> epoch, gen |-> pub]
+\* RUNUPD-010: once every frame and read has arrived, the window holds what
+\* the gateway publishes now, across a restart.
+HeldCurrent ==
+  (frames = <<>> /\ read = None /\ pub > 0) => win.held = [epoch |-> epoch, gen |-> pub]
 
 \* RUNUPD-021: an older status never replaces a newer one in one epoch.
-NeverOlder == [][held.epoch = held'.epoch => held'.gen >= held.gen]_vars
+NeverOlder == win.held.epoch = win.peak.epoch => win.held.gen >= win.peak.gen
+
+\* A Re-check always ends: once nothing more is on its way and the gateway
+\* has published every generation it started, no row is still checking.
+CheckingEnds ==
+  (frames = <<>> /\ read = None /\ answers = {} /\ requests = 0 /\ pub = gen)
+    => ~Checking
 
 \* Probes replace this with the negation of a reachable situation.
 Witness == TRUE
-
-\* A Re-check always ends.
-CheckingEnds == Checking ~> ~Checking
 
 ====

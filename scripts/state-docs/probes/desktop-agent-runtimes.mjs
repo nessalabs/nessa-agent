@@ -6,36 +6,34 @@ const replaceOnce = (spec, from, to) => {
 const witness = (spec, claim) =>
   replaceOnce(spec, "\nWitness == TRUE", `\nWitness == ${claim}`)
 
+const newer =
+  "Newer(h, f) == IF h.epoch # f.epoch THEN f ELSE IF f.gen > h.gen THEN f ELSE h"
+
 const document = "desktop-agent-runtimes"
 
 export const probes = [
   {
     document,
-    name: "Apply a read answered on a connection that has since dropped",
-    expectedRules: ["HeldCurrent"],
-    mutate: (spec) =>
-      replaceOnce(spec, "/\\ frames' = <<>> /\\ read' = None /\\", "/\\ frames' = <<>> /\\ UNCHANGED read /\\"),
-  },
-  {
-    document,
     name: "Take every frame and read, older generations included",
     expectedRules: ["NeverOlder"],
-    mutate: (spec) =>
-      replaceOnce(
-        spec,
-        "Newer(h, f) == IF h.epoch # f.epoch THEN f ELSE IF f.gen > h.gen THEN f ELSE h",
-        "Newer(h, f) == f",
-      ),
+    mutate: (spec) => replaceOnce(spec, newer, "Newer(h, f) == f"),
   },
   {
     document,
     name: "Order frames by generation across a gateway restart",
     expectedRules: ["HeldCurrent"],
     mutate: (spec) =>
+      replaceOnce(spec, newer, "Newer(h, f) == IF f.gen > h.gen THEN f ELSE h"),
+  },
+  {
+    document,
+    name: "Apply a read answered on a connection that has since dropped",
+    expectedRules: ["HeldCurrent"],
+    mutate: (spec) =>
       replaceOnce(
         spec,
-        "Newer(h, f) == IF h.epoch # f.epoch THEN f ELSE IF f.gen > h.gen THEN f ELSE h",
-        "Newer(h, f) == IF f.gen > h.gen THEN f ELSE h",
+        "/\\ frames' = <<>> /\\ read' = None /\\ requests' = 0",
+        "/\\ frames' = <<>> /\\ UNCHANGED read /\\ requests' = 0",
       ),
   },
   {
@@ -75,23 +73,20 @@ export const probes = [
     document,
     name: "Witness: a Re-check answer arrives before its status",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, "~(target # None /\\ ~asking)"),
+    mutate: (spec) => witness(spec, "~(win.target # None /\\ ~win.asking)"),
   },
   {
     document,
     name: "Witness: a Re-check is answered by the process that replaced the one asked",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(spec, "~(target # None /\\ target.epoch # held.epoch)"),
+      witness(spec, "~(win.target # None /\\ win.target.epoch # win.held.epoch)"),
   },
   {
     document,
     name: "Witness: a Re-check ends with the status it started",
     expectedRules: ["Witness"],
     mutate: (spec) =>
-      witness(
-        spec,
-        "~(~Checking /\\ waited # None /\\ held = waited)",
-      ),
+      witness(spec, "~(~Checking /\\ win.waited # None /\\ win.held = win.waited)"),
   },
 ]

@@ -22,7 +22,7 @@ export function asked(
   return { asking, waiting: checks.waiting }
 }
 
-export function refused(checks: RuntimeChecks, agents: readonly string[]): RuntimeChecks {
+export function unasked(checks: RuntimeChecks, agents: readonly string[]): RuntimeChecks {
   const asking = new Map(checks.asking)
   for (const agent of agents) asking.delete(agent)
   return { asking, waiting: checks.waiting }
