@@ -1,4 +1,18 @@
-export type ChatViewKind = "decisions" | "outputs" | "changes"
+export type ChatViewKind = "decisions" | "outputs" | "changes" | "artifact"
+
+export type ArtifactMode = "viewing" | "editing"
+
+export interface ArtifactChoices {
+  readonly mode: ArtifactMode
+  readonly outline: boolean
+  readonly comments: boolean
+}
+
+export const firstArtifactChoices: ArtifactChoices = {
+  mode: "viewing",
+  outline: false,
+  comments: false,
+}
 
 export interface FileTabs {
   readonly open: readonly string[]
@@ -17,7 +31,16 @@ export type SidebarChoice = "unset" | "shown" | "hidden"
 
 export type ChatView =
   | (ViewBase & { readonly kind: "decisions"; readonly askId: string | null })
-  | (ViewBase & { readonly kind: "outputs"; readonly tabs: FileTabs })
+  | (ViewBase & {
+      readonly kind: "outputs"
+      readonly tabs: FileTabs
+      readonly artifact: ArtifactChoices
+    })
+  | (ViewBase & {
+      readonly kind: "artifact"
+      readonly artifactId: string
+      readonly artifact: ArtifactChoices
+    })
   | (ViewBase & {
       readonly kind: "changes"
       readonly mode: ChangesMode
@@ -32,6 +55,12 @@ export type ChatViewRequest =
     }
   | { readonly kind: "outputs"; readonly sessionId: string; readonly file?: string }
   | { readonly kind: "changes"; readonly sessionId: string }
+  | {
+      readonly kind: "artifact"
+      readonly sessionId: string
+      readonly artifactId: string
+      readonly choices?: Partial<ArtifactChoices>
+    }
 
 export interface ChatDetailsCard {
   readonly pane: number
@@ -54,6 +83,7 @@ export type ChatDetailsEvent =
   | { readonly kind: "setSidebarHidden"; readonly hidden: boolean }
   | { readonly kind: "setFileTabs"; readonly tabs: FileTabs }
   | { readonly kind: "setChangesMode"; readonly mode: ChangesMode }
+  | { readonly kind: "setArtifactChoices"; readonly choices: Partial<ArtifactChoices> }
   | {
       readonly kind: "keep"
       readonly panes: readonly number[]
@@ -72,6 +102,15 @@ export function chatViewOf(request: ChatViewRequest): ChatView {
         tabs: request.file
           ? { open: [request.file], active: request.file }
           : { open: [], active: null },
+        artifact: firstArtifactChoices,
+      }
+    case "artifact":
+      return {
+        ...base,
+        sideChat: true,
+        kind: "artifact",
+        artifactId: request.artifactId,
+        artifact: { ...firstArtifactChoices, ...request.choices },
       }
     case "changes":
       return { ...base, kind: "changes", mode: "overview", chosen: "unset" }
@@ -120,9 +159,32 @@ export function stepChatDetails(
           : view.sidebarHidden
       return { ...state, view: { ...view, mode: event.mode, sidebarHidden } }
     }
-    case "setFileTabs":
+    case "setFileTabs": {
       if (state.view?.kind !== "outputs") return state
-      return { ...state, view: { ...state.view, tabs: event.tabs } }
+      const switched = event.tabs.active !== state.view.tabs.active
+      return {
+        ...state,
+        view: {
+          ...state.view,
+          tabs: event.tabs,
+          artifact: switched
+            ? { ...state.view.artifact, mode: "viewing", comments: false }
+            : state.view.artifact,
+        },
+      }
+    }
+    case "setArtifactChoices": {
+      const view = state.view
+      if (view?.kind !== "outputs" && view?.kind !== "artifact") return state
+      const artifact = { ...view.artifact, ...event.choices }
+      if (
+        artifact.mode === view.artifact.mode &&
+        artifact.outline === view.artifact.outline &&
+        artifact.comments === view.artifact.comments
+      )
+        return state
+      return { ...state, view: { ...view, artifact } }
+    }
     case "keep": {
       const cardGone = state.card !== null && !event.panes.includes(state.card.pane)
       const viewGone =

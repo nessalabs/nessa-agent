@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 import {
   productOutputs,
@@ -61,6 +61,24 @@ test("gateway staging copies the generation inputs and outputs that outputs.mjs 
         named.has(match[1]) || trees.some((tree) => match[1].startsWith(`${tree}/`)),
         `${name} reads ${match[1]}, which outputs.mjs does not name`,
       )
+})
+
+test("every path a workflow harness copies from the checkout exists", () => {
+  const workflows = readdirSync(".github/workflows").filter((name) =>
+    name.endsWith(".yml"),
+  )
+  let copied = 0
+  for (const name of workflows)
+    for (const match of readFileSync(`.github/workflows/${name}`, "utf8").matchAll(
+      /shutil\.copy(?:tree|2)\('([^'$]+)'/g,
+    )) {
+      copied += 1
+      assert.ok(
+        existsSync(match[1]),
+        `${name} copies ${match[1]}, which is not in the checkout`,
+      )
+    }
+  assert.ok(copied > 0, "the workflows' harness copies are found")
 })
 
 test("local and CI aggregate the same named frontend and native checks", () => {

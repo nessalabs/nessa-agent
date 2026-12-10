@@ -64,6 +64,7 @@ export const {
   viewSideChatSet: setViewSideChat,
   viewSidebarSet: setViewSidebarHidden,
   viewFileTabsSet: setViewFileTabs,
+  artifactChoicesSet: setArtifactChoices,
   outputPinned: pinOutput,
   outputUnpinned: unpinOutput,
   outputsRefreshed: refreshOutputs,
@@ -79,6 +80,7 @@ export type WorkspaceCommand<Result = void> = ThunkAction<
 
 export { followWorkspace, loadWorkspace } from "./index-commands"
 export { unpublishOutput } from "./output-commands"
+export { artifactPorts, openArtifact } from "./artifact-commands"
 export {
   closeTerminal,
   interruptTerminal,

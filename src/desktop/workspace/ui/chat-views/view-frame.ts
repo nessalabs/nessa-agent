@@ -5,4 +5,5 @@ export interface ViewFrame {
   readonly sidebarHidden: boolean
   readonly onSidebarHiddenChange: (hidden: boolean) => void
   readonly sideChat: FocusViewSideChat
+  readonly container: HTMLElement | null
 }

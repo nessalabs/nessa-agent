@@ -62,7 +62,85 @@ const sharedProjectSources = [
   "src/desktop/issues/ui/project-chats.",
 ]
 
+const ARTIFACTS = "src/desktop/workspace/ui/artifacts/"
+
+const openArtifactChat = async (page) => {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.keyboard.type("Remove the vault passphrase")
+  await page.keyboard.press("Enter")
+  await page.locator("[data-artifact-chip]").first().waitFor()
+}
+
+const artifactSources = [
+  ARTIFACTS,
+  "src/desktop/workspace/ui/chat-views/",
+  "src/desktop/workspace/adapters/in-memory/sample-artifacts.ts",
+]
+
 export const screens = [
+  {
+    name: "artifact-document",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-comments",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page
+        .locator("[data-artifact-view]")
+        .getByRole("button", { name: "Comments", exact: true })
+        .click()
+      await page.locator(".artifact-comments").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator('[data-artifact-chip="unlock-flow.html"]').first().click()
+      await page
+        .locator("[data-artifact-frame], [data-artifact-page-unavailable]")
+        .first()
+        .waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-outputs",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page.locator('[data-slot="focus-view-actions"] button').first().click()
+      await page.getByRole("menuitem", { name: "Show in Outputs" }).click()
+      await page.locator("[data-output-row]").first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
   {
     name: "workspace",
     page: "/desktop.html",
@@ -260,6 +338,38 @@ export const screens = [
       await page.locator(css.tunnel).waitFor()
     },
     sources: ["src/desktop/settings/ui/tunnel-group.tsx"],
+  },
+  {
+    name: "settings-agents",
+    page: "/settings-preview.html?view=agents&claude=outdated",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes.css",
+      "src/desktop/settings/fixture/agent-runtimes-fixture.tsx",
+    ],
+  },
+  {
+    name: "settings-agents-loading",
+    page: "/settings-preview.html?view=agents&listed=no",
+    ready: "[data-agent-runtimes-skeleton]",
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-dialog",
+    page: "/settings-preview.html?view=agents&claude=outdated",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes.css",
+    ],
   },
   {
     name: "settings-accounts",

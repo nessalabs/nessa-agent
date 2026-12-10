@@ -758,7 +758,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "artifact.window": {
     phase: "artifacts-D",
     means: "the desktop artifact view, drafts, merge and comments",
-    absence: notShipped,
+    absence: () => undefined,
   },
   ...legacyEntries,
   "legacy.junit": {

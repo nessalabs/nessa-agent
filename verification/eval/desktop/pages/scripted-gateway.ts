@@ -232,7 +232,7 @@ export async function openScriptedGatewayPage(
           })
           return
         } else if (frame.method === "conversation.unsubscribe") {
-          result = { ok: true, payload: {} }
+          result = { ok: true, payload: { subscriptionId: String(params.subscriptionId ?? "") } }
         } else if (frame.method === "auth.session") {
           result = { ok: true, payload: sessionReady }
         } else if (frame.method === "channel.list") {

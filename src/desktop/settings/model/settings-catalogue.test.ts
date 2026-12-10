@@ -120,6 +120,7 @@ describe("the settings catalogue", () => {
     expect(tabsOf("chat").map((tab) => tab.id)).toEqual(["decisions"])
     expect(tabsOf("terminal").map((tab) => tab.id)).toEqual(["terminal-resume"])
     expect(tabsOf("connections").map((tab) => tab.id)).toEqual([
+      "agents",
       "integrations",
       "accounts",
       "devices",
@@ -197,7 +198,7 @@ describe("searchSettings", () => {
   it("finds a category by its label, on its first tab", () => {
     expect(searchSettings("connections")[0]).toMatchObject({
       category: "connections",
-      tab: "integrations",
+      tab: "agents",
       label: "Connections",
     })
   })

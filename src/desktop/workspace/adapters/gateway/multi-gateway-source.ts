@@ -141,6 +141,7 @@ function qualifyUpdate(gatewayId: string, update: WorkspaceUpdate): WorkspaceUpd
     case "resync":
       return update
     case "catalog":
+    case "runtimes":
       return { ...update, gatewayId }
   }
 }

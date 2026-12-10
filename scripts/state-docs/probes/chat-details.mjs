@@ -27,8 +27,8 @@ export const probes = [
     expectedRules: ["CardClosedInView"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ card\' = [q \\in Panes |-> "closed"]\n  /\\ ResetView\n  /\\ UNCHANGED <<alive, focus, ranInView>>',
-        "  /\\ ResetView\n  /\\ UNCHANGED <<alive, focus, card, ranInView>>",
+        '  /\\ card\' = [q \\in Panes |-> "closed"]\n  /\\ OpenedView(kind)\n  /\\ UNCHANGED <<alive, focus, ranInView>>',
+        "  /\\ OpenedView(kind)\n  /\\ UNCHANGED <<alive, focus, card, ranInView>>",
       ),
   },
   {
@@ -37,8 +37,8 @@ export const probes = [
     expectedRules: ["OneView"],
     mutate: (spec) =>
       spec.replace(
-        '/\\ views\' = {[kind |-> "decisions", session |-> v.session]}',
-        '/\\ views\' = views \\cup {[kind |-> "decisions", session |-> v.session]}',
+        "/\\ views' = {[kind |-> kind, session |-> v.session]}",
+        "/\\ views' = views \\cup {[kind |-> kind, session |-> v.session]}",
       ),
   },
   {

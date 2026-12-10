@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
+import type { Page } from "playwright"
 import type { AgentHandle, PersonClient } from "../src/api.ts"
+import { waitFor } from "../src/index.ts"
 import { settled } from "./conversations.ts"
+import { chatRow } from "./pages/rows.ts"
 import { end, say } from "./steps/artifacts.ts"
 
 export const ARTIFACT_ID = /^[0-9a-f]{32}$/
@@ -84,4 +87,20 @@ export async function readText(
   assert.ok(newest, `${name} is listed`)
   const bytes = await owner.attachments.fetch(conversationId, newest)
   return Buffer.from(await bytes.arrayBuffer()).toString("utf8")
+}
+
+export async function openArtifactInWindow(
+  page: Page,
+  conversationId: string,
+  name: string,
+  abort: AbortSignal,
+): Promise<void> {
+  await waitFor(
+    () => chatRow(page, conversationId).count(),
+    (count) => count > 0,
+    abort,
+    "the chat to be listed in the window",
+  )
+  await chatRow(page, conversationId).first().click()
+  await page.locator(`[data-published-file="${name}"]`).first().click()
 }

@@ -25,6 +25,8 @@ import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
 import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
 import { probes as artifactVersions } from "./probes/artifact-versions.mjs"
 import { probes as artifactComments } from "./probes/artifact-comments.mjs"
+import { probes as artifactView } from "./probes/artifact-view.mjs"
+import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
@@ -123,6 +125,7 @@ import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
+import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 
 const probes = [
   ...desktop,
@@ -146,6 +149,8 @@ const probes = [
   ...artifactEdits,
   ...artifactVersions,
   ...artifactComments,
+  ...artifactView,
+  ...artifactDraft,
   ...artifactAsk,
   ...chatDetails,
   ...changesService,
@@ -244,6 +249,7 @@ const probes = [
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
   ...agentRuntimes,
+  ...desktopAgentRuntimes,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

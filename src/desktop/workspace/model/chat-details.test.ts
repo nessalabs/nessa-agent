@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   workspaceKeysSuspended,
   cardOpenOn,
+  firstArtifactChoices,
   noChatDetails,
   stepChatDetails,
   type ChatDetails,
@@ -263,6 +264,56 @@ describe("chat details (card and focus view, one per window)", () => {
       sideChat: false,
       sidebarHidden: false,
       tabs: { open: ["f1"], active: "f1" },
+      artifact: firstArtifactChoices,
+    })
+  })
+
+  it("opens an artifact with its chat beside it, and keeps its choices until another file is active", () => {
+    let state = stepChatDetails(noChatDetails, {
+      kind: "openView",
+      view: {
+        kind: "artifact",
+        sessionId: "s1",
+        artifactId: "a1",
+        choices: { mode: "editing" },
+      },
+    })
+    expect(state.view).toMatchObject({
+      kind: "artifact",
+      artifactId: "a1",
+      sideChat: true,
+      artifact: { mode: "editing", outline: false, comments: false },
+    })
+    state = stepChatDetails(state, {
+      kind: "setArtifactChoices",
+      choices: { comments: true },
+    })
+    expect(state.view).toMatchObject({ artifact: { mode: "editing", comments: true } })
+    const same = stepChatDetails(state, {
+      kind: "setArtifactChoices",
+      choices: { comments: true },
+    })
+    expect(same).toBe(state)
+
+    state = stepChatDetails(noChatDetails, {
+      kind: "openView",
+      view: { kind: "outputs", sessionId: "s1", file: "f1" },
+    })
+    state = stepChatDetails(state, {
+      kind: "setArtifactChoices",
+      choices: { mode: "editing", comments: true, outline: true },
+    })
+    state = stepChatDetails(state, {
+      kind: "setFileTabs",
+      tabs: { open: ["f1"], active: "f1" },
+    })
+    expect(state.view).toMatchObject({ artifact: { mode: "editing", comments: true } })
+    state = stepChatDetails(state, {
+      kind: "setFileTabs",
+      tabs: { open: ["f1", "f2"], active: "f2" },
+    })
+    expect(state.view).toMatchObject({
+      artifact: { mode: "viewing", comments: false, outline: true },
     })
   })
 

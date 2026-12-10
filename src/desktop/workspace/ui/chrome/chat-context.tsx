@@ -269,12 +269,13 @@ function ContextFacts({ transcript }: { transcript: Transcript | undefined }) {
  * the newest record for each name (#1566), so a name is one file whose bytes
  * a republish replaces: its tab stays, and no window of records shifts a key.
  */
-export function publishedKeys<T extends { name: string }>(
+export function publishedKeys<T extends { artifactId: string }>(
   published: readonly T[],
 ): { file: T; key: string }[] {
   const keyed = new Map<string, { file: T; key: string }>()
   for (const file of published)
-    if (!keyed.has(file.name)) keyed.set(file.name, { file, key: file.name })
+    if (!keyed.has(file.artifactId))
+      keyed.set(file.artifactId, { file, key: file.artifactId })
   return [...keyed.values()]
 }
 
