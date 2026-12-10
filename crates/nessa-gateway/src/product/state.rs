@@ -1097,8 +1097,8 @@ impl ProductRouteState {
         catalog["nativeHooks"] = native_hooks_value(selection);
         let wire = self.agents.gateway_catalog.wire();
         catalog["snapshotId"] = wire.snapshot_id.into();
-        catalog["catalog"] =
-            serde_json::to_value(wire.status()).expect("generated catalog status serializes");
+        catalog["catalog"] = serde_json::to_value(catalog_status(&wire))
+            .expect("generated catalog status serializes");
         catalog["gatewayEpoch"] = wire.gateway_epoch.into();
         let sources = self
             .agents
@@ -1378,5 +1378,16 @@ mod tests {
         assert_eq!(default.handshake_timeout(), Duration::from_secs(10));
         assert_eq!(default.write_timeout(), Duration::from_secs(5));
         assert_eq!(default.current_state_interval(), Duration::from_secs(1));
+    }
+}
+
+pub fn catalog_status(
+    wire: &crate::agents::application::CatalogWire,
+) -> nessa_protocol::product::generated::AgentCatalogStatus {
+    nessa_protocol::product::generated::AgentCatalogStatus {
+        revision: wire.revision,
+        source: wire.source.into(),
+        override_state: wire.override_state.into(),
+        override_problem: None,
     }
 }

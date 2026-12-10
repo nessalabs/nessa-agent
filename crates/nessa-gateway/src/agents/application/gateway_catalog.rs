@@ -47,14 +47,3 @@ pub struct CatalogWire {
     pub source: &'static str,
     pub override_state: &'static str,
 }
-
-impl CatalogWire {
-    pub fn status(&self) -> nessa_protocol::product::generated::AgentCatalogStatus {
-        nessa_protocol::product::generated::AgentCatalogStatus {
-            revision: self.revision,
-            source: self.source.into(),
-            override_state: self.override_state.into(),
-            override_problem: None,
-        }
-    }
-}

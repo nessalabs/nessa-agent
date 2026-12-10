@@ -66,8 +66,8 @@ pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings, ProductDependencies,
-    ProductRouteState, SessionSettings,
+    catalog_status, GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings,
+    ProductDependencies, ProductRouteState, SessionSettings,
 };
 
 mod agent37;
