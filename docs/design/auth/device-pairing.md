@@ -249,6 +249,34 @@ A new ordering goes into this table before its implementation. Source-call count
 
 Issue264 is complete only with real owner create/code/approve/deny/status/revoke commands, actual registry/Cedar key credential publication, one-use expiry/budget enforcement, exact receiver staging/fencing, and the native Rust client pairing against a separate gateway process using this selected crypto profile. Pure transition tests alone do not meet that finish line. The coupled issue265 proof/channel boundary is authorized here; sync record route and cache integration consumes their canonical owners rather than duplicating them.
 
+### The owner's phone by account introduction
+
+A phone signed in to the owner's Nessa Cloud account can replace the code with
+an account introduction ([ADR 2111](../../adr/todo/2111-account-introduced-phone-pairing.md),
+[Nessa Cloud](../nessa-cloud.md)). It is a third record kind beside the code and
+the signed owner-phone record: `PairingRecord::new_account_introduced` makes a
+`gateway-owner-conversation-read-write` invitation marked `introduced` in the
+registry, and its one `Introduce` event takes it from Available straight to
+Claimed for the TLS-proved key. There is no code, PAKE or claim receipt: the
+phone's issuer token and its signature binding the gateway's native key and the
+TLS key take their place, checked by the Nessa Cloud verifier before the
+registry is touched. From Claimed the record uses the existing approve, deny,
+stage, activate, status and Cedar owners, so the owner still approves the exact
+key.
+
+| Record kind / input | Owner and result | Evidence |
+| --- | --- | --- |
+| `Introduce(attempt, D, introduction)` on a new introduced record | Available to Claimed with one attempt, outcome Claimed, input the SHA-256 of the phone token, actor `Device(D)`, expiry 900 s after creation | `spec_ndev_015_an_introduction_claims_its_record_for_the_proved_key`, `spec_ndev_021_an_introduction_commits_one_claimed_record_for_the_owner` |
+| Any class other than `gateway-owner-conversation-read-write` | `new_account_introduced` refuses | `spec_ndev_016_only_an_owner_phone_intent_is_introduced` |
+| Reserve or `OwnerPhoneApproved` on an introduced record; `Introduce` on a code record or a record already claimed | Refused; the kinds never mix | `spec_ndev_017_an_introduced_record_refuses_code_and_signed_paths` |
+| `pairing.approve` with the introduced key, then stage and activate | Approved, `owner_approved_key` is `D`, then Active | `spec_ndev_018_approval_names_the_introduced_key_then_activates`, `spec_ndev_028_an_approved_introduction_names_the_introduced_key`, `spec_ndev_036_approving_the_introduced_key_makes_the_phone_active` |
+| `pairing.deny` | Terminal Denied at the decision's time, owner as initiator; starts a 10 minute cool-down for that phone | `spec_ndev_019_a_declined_introduction_ends_denied_at_its_time`, `spec_ndev_025_a_declined_phone_is_refused_for_ten_minutes` |
+| Expiry passes unanswered | Terminal Expired, actor System; approval then refuses Expired | `spec_ndev_020_an_unanswered_introduction_expires_and_cannot_be_approved`, `spec_ndev_027_an_introduced_record_expires_unanswered`, `spec_ndev_031_a_lapsed_record_ends_expired_before_the_next_introduction` |
+| Same `(A_p, D)` again | The existing record; no new transition | `spec_ndev_022_the_same_phone_and_key_is_answered_with_its_record` |
+| Another `D` while `A_p` has an open record; a fifth open introduced record | `busy` | `spec_ndev_023_another_key_for_a_waiting_phone_is_busy`, `spec_ndev_024_more_than_the_open_cap_is_busy`, `spec_ndev_030_only_an_open_record_for_the_phone_is_busy` |
+| More than one active person on the gateway | `unavailable`; the registry is the single owner of whom a phone is introduced to | `spec_ndev_026_a_gateway_serving_two_people_refuses_introductions` |
+| Reopen with the `introduced` marker removed, an empty history, or an `Introduce` not made by the device | Restore refuses the registry | `spec_ndev_029_restore_refuses_an_introduced_marker_without_its_introduction` |
+
 Run focused formatting, Clippy, Rustdoc and tests with `CARGO_TARGET_DIR=target/pairing CARGO_BUILD_JOBS=2` while other tasks retain build capacity. Record actual lockfile/transitive MSRV, supported platform compilation, official OPAQUE vectors and native two-process adversarial cases. Break each touched rule in a temporary revert probe, print/confirm the mutation, prove its enforcing test fails, then restore before frozen verification. No independent audit of opaque-ke4.0.1 or this application profile is claimed. Hardware/OS/device compromise, invitation theft, online exhaustion and offline cache recall remain the stated limits.
 
 ### Current registry representation
