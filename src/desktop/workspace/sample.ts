@@ -14,6 +14,7 @@ export type {
 } from "./adapters/in-memory/seeded-workspace"
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
 export { sampleChanges } from "./adapters/in-memory/sample-changes"
+export { sampleArtifactBytes } from "./adapters/in-memory/sample-artifacts"
 export {
   inMemoryChannels,
   type InMemoryChannels,

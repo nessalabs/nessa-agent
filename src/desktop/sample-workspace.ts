@@ -15,6 +15,7 @@ import {
   inMemorySharing,
   inMemorySource,
   sampleAppSession,
+  sampleArtifactBytes,
   sampleChanges,
   sampleDecisions,
   sampleWidgetSession,
@@ -42,6 +43,7 @@ export interface SampleParts {
   readonly issues: IssuesSource
   readonly decisions: DecisionSource
   readonly changes: ChangesSource
+  readonly heldFile: (digest: string) => string | undefined
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -69,5 +71,6 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
     changes: sampleChanges(),
+    heldFile: sampleArtifactBytes,
   }
 }

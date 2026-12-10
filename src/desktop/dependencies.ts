@@ -166,7 +166,6 @@ import { unreadSubagentSource, type SubagentSource } from "./subagents"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
 import { asIssueClient, issueGateway } from "./issues/adapters/gateway/issue-gateway"
 import type { SampleParts, SampleWorkspace } from "./sample-workspace"
-import { sampleArtifactBytes } from "./workspace/adapters/in-memory/sample-artifacts"
 import {
   createQuestionFlights,
   defaultGatewayTiming,
@@ -691,8 +690,8 @@ export function createDesktopDependencies(
           return read(rawId, file, signal)
         }
       : async (_sessionId, file) => {
-          const bytes = samples ? sampleArtifactBytes(file.digest) : undefined
-          if (!bytes) throw new HeldFileReadError("not-held")
+          const bytes = samples?.heldFile(file.digest)
+          if (bytes === undefined) throw new HeldFileReadError("not-held")
           return new Blob([bytes], { type: file.mimeType })
         },
   }
