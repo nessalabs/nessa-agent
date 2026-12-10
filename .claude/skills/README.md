@@ -12,6 +12,9 @@ commit `715c1807e08c497cfd1dc4feb450a2a3300ef2a9` (2026-11-09), unchanged:
 `animation-performance`, `animation-vocabulary`, `apple-design`, `gestures`,
 `write-swift`, `pick-ui-library`, `prototype`, `break-ui`.
 
+`interrupt-ui` is copied, unchanged, from commit
+`5feb47473c2b4f0b160c7d82f5361e0669e6864f` (2026-12-09).
+
 Left out because Nessa does not use what they cover: `animate-expo` (React
 Native and Expo), `ask-sonner` (the Sonner toast library) and `mobile-native`
 (a web app running in a phone browser).
