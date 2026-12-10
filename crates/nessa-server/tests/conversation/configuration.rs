@@ -834,7 +834,7 @@ fn spec_hostrt_006_the_captured_selectors_and_plumbing_reach_the_launch() {
 #[cfg(unix)]
 #[test]
 fn spec_hostrt_006_user_settings_set_selectors_and_pass_the_rest_unhashed() {
-    let settings = crate::agents::infrastructure::ClaudeUserSettings {
+    let settings = crate::agents::infrastructure::UserSettings {
         env: BTreeMap::from([
             ("AWS_REGION".to_owned(), "us-west-2".to_owned()),
             ("HTTPS_PROXY".to_owned(), "http://settings:8080".to_owned()),
@@ -885,13 +885,16 @@ fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
         (OsString::from("HOME"), OsString::from("/home/me")),
     ]);
     assert_eq!(
-        build::account_directory(AgentId::CLAUDE, &account),
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &account),
         Some(PathBuf::from("/accounts/work"))
     );
     let default = BTreeMap::from([(OsString::from("HOME"), OsString::from("/home/me"))]);
     assert_eq!(
-        build::account_directory(AgentId::CLAUDE, &default),
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &default),
         Some(PathBuf::from("/home/me/.claude"))
     );
-    assert_eq!(build::account_directory(AgentId::KIRO, &default), None);
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::KIRO, &default),
+        None
+    );
 }

@@ -25,8 +25,14 @@ fn provider_keys_and_env_are_read_and_nothing_else() {
         ])
     );
     assert_eq!(
-        settings.session.keys().collect::<Vec<_>>(),
-        ["awsAuthRefresh", "modelOverrides"]
+        settings
+            .session
+            .keys()
+            .collect::<std::collections::BTreeSet<_>>(),
+        std::collections::BTreeSet::from([
+            &"awsAuthRefresh".to_owned(),
+            &"modelOverrides".to_owned()
+        ])
     );
 }
 
@@ -39,24 +45,15 @@ fn a_model_override_that_is_not_text_is_left_out() {
 #[test]
 fn a_missing_unreadable_or_oversized_file_reads_as_no_settings() {
     let directory = tempfile::tempdir().expect("directory");
-    assert_eq!(
-        user_settings(directory.path()),
-        ClaudeUserSettings::default()
-    );
+    assert_eq!(user_settings(directory.path()), UserSettings::default());
     std::fs::write(directory.path().join("settings.json"), "{not json").expect("write");
-    assert_eq!(
-        user_settings(directory.path()),
-        ClaudeUserSettings::default()
-    );
+    assert_eq!(user_settings(directory.path()), UserSettings::default());
     let big = format!(
         "{{\"env\":{{\"A\":\"{}\"}}}}",
         "x".repeat(MAX_SETTINGS_BYTES as usize)
     );
     std::fs::write(directory.path().join("settings.json"), big).expect("write");
-    assert_eq!(
-        user_settings(directory.path()),
-        ClaudeUserSettings::default()
-    );
+    assert_eq!(user_settings(directory.path()), UserSettings::default());
     std::fs::write(
         directory.path().join("settings.json"),
         r#"{"env":{"CLAUDE_CODE_USE_VERTEX":"1"}}"#,

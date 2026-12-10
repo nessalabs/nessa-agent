@@ -1554,23 +1554,21 @@ pub(super) mod build {
         agent: AgentId,
         environment: &mut LaunchEnvironment,
     ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
-        if agent != AgentId::CLAUDE {
-            return Default::default();
-        }
-        let Some(directory) = account_directory(agent, &environment.process) else {
-            return Default::default();
-        };
-        user_settings(
-            agent,
-            crate::agents::infrastructure::claude_user_settings(&directory),
-            &mut environment.process,
-            &mut environment.credentials,
-        )
+        crate::agents::infrastructure::account_settings(agent, &environment.process)
+            .map(|settings| {
+                user_settings(
+                    agent,
+                    settings,
+                    &mut environment.process,
+                    &mut environment.credentials,
+                )
+            })
+            .unwrap_or_default()
     }
 
     pub(super) fn user_settings(
         agent: AgentId,
-        settings: crate::agents::infrastructure::ClaudeUserSettings,
+        settings: crate::agents::infrastructure::UserSettings,
         process: &mut BTreeMap<OsString, OsString>,
         credentials: &mut BTreeMap<OsString, OsString>,
     ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
@@ -1593,22 +1591,6 @@ pub(super) mod build {
         }
         forwarded.session = settings.session;
         forwarded
-    }
-
-    pub(super) fn account_directory(
-        agent: AgentId,
-        process: &BTreeMap<OsString, OsString>,
-    ) -> Option<PathBuf> {
-        let variable = agent.descriptor().launch.account_home?;
-        process
-            .get(std::ffi::OsStr::new(variable))
-            .map(PathBuf::from)
-            .or_else(|| {
-                process
-                    .get(std::ffi::OsStr::new("HOME"))
-                    .map(|home| PathBuf::from(home).join(".claude"))
-            })
-            .filter(|directory| directory.is_absolute())
     }
 
     pub(super) struct LaunchEnvironment {
