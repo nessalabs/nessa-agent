@@ -76,6 +76,4 @@ pub use commands::{
     startup_events,
 };
 pub(crate) use commands::{desktop_startup_wait, GatewayReader, GatewayUnread};
-pub use selection::{
-    current, login_shell_path, platform_context, reconciliation_audit, reconciliation_ids,
-};
+pub use selection::{current, platform_context, reconciliation_audit, reconciliation_ids};

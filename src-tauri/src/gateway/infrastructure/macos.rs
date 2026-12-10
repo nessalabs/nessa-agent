@@ -10,7 +10,7 @@ use crate::gateway::domain::value_objects::{
     AuditDeliveryReceipt, LifecycleCommandResult, LifecycleEffect, LifecycleEffectPredicate,
     LifecycleFailedPhase, LifecycleObservation, LifecycleObservationSource,
     LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCleanupDecision,
-    ReconciliationIncarnation, ReconciliationTarget, SearchPath, ServiceConfiguration,
+    ReconciliationIncarnation, ReconciliationTarget, ServiceConfiguration,
 };
 use nessa_local_storage::{OpenMode, PrivateDirectory};
 use serde::Deserialize;
@@ -313,11 +313,10 @@ impl GatewayHost for Launchd {
         &self,
         runtime: &Path,
         stage: &str,
-        agent_path: Option<&SearchPath>,
         attempt: &GatewayReconciliationAttempt,
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {
-        register(self, runtime, stage, agent_path, attempt, progress).map_err(|error| match error {
+        register(self, runtime, stage, attempt, progress).map_err(|error| match error {
             RegisterFailure::Physical(message) => GatewayError::Registration(message),
             RegisterFailure::Audit(error) => error,
         })
@@ -1546,7 +1545,6 @@ fn register(
     host: &Launchd,
     runtime: &Path,
     stage: &str,
-    agent_path: Option<&SearchPath>,
     attempt: &GatewayReconciliationAttempt,
     progress: &dyn GatewayReconciliationProgress,
 ) -> Result<ReconciledGateway, RegisterFailure> {
@@ -1606,8 +1604,7 @@ fn register(
     }
     let arguments = launch_settings(runtime_for_definition);
     let agents = home.join("Library/LaunchAgents");
-    let agent_path = registered_agent_path(agent_path, installed.as_ref(), runtime_for_definition);
-    let environment = service_environment(configuration, home, &agent_path, &fingerprint);
+    let environment = service_environment(configuration, home, &fingerprint);
     let mut definition = launch_definition(&label, &arguments, &data, &environment, &log);
     let installed_data = installed
         .as_ref()
@@ -2051,10 +2048,11 @@ fn register(
     Ok(gateway)
 }
 
+const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
 fn service_environment(
     configuration: &ServiceConfiguration,
     home: &Path,
-    agent_path: &SearchPath,
     fingerprint: &str,
 ) -> serde_json::Map<String, Value> {
     let mut environment = serde_json::Map::new();
@@ -2063,8 +2061,7 @@ fn service_environment(
         ("NESSA_STAGE", configuration.stage().to_owned()),
         ("NESSA_HOST", "127.0.0.1".into()),
         ("NESSA_PORT", configuration.port().to_string()),
-        ("PATH", SearchPath::system().as_str().to_owned()),
-        ("NESSA_AGENT_PATH", agent_path.as_str().to_owned()),
+        ("PATH", SYSTEM_PATH.to_owned()),
         ("NESSA_RUNTIME_FINGERPRINT", fingerprint.to_owned()),
         (
             "NESSA_DATA_DIR",
@@ -2194,36 +2191,6 @@ fn runtime_fingerprint(runtime: &Path) -> Result<String, String> {
         return Err("Invalid runtime fingerprint".into());
     }
     Ok(manifest.fingerprint)
-}
-/// The search path this registration will give the agent.
-///
-/// Three sources, in order of authority:
-///
-/// 1. what an installed definition for this exact runtime already says. A shell
-///    profile is launch context, not durable service configuration, so changing
-///    it cannot retire a healthy same-runtime gateway;
-/// 2. for a new runtime, what the login shell said this launch;
-/// 3. failing that — no shell, no prior registration — the system path, which
-///    is a working `PATH` with none of the user's tools on it.
-///
-/// The staged runtime comes out of all three. It is where Nessa's own `node`
-/// lives, and an agent that finds that one by name is running a Node the user
-/// did not choose.
-fn registered_agent_path(
-    resolved: Option<&SearchPath>,
-    installed: Option<&Value>,
-    runtime: &Path,
-) -> SearchPath {
-    let registered = installed
-        .filter(|definition| definition.get("ProgramArguments") == Some(&launch_settings(runtime)))
-        .and_then(|definition| definition.get("EnvironmentVariables"))
-        .and_then(|environment| environment.get("NESSA_AGENT_PATH"))
-        .and_then(Value::as_str)
-        .and_then(|path| SearchPath::parse(path).ok());
-    registered
-        .or_else(|| resolved.cloned())
-        .and_then(|path| path.excluding(runtime))
-        .unwrap_or_else(SearchPath::system)
 }
 fn service_matches(path: &Path, expected: &Value) -> bool {
     read_definition(path).is_ok_and(|actual| actual == *expected)
@@ -2454,10 +2421,10 @@ mod tests {
         bootstrap_recovery_decision, bootstrap_succeeded, cleanup_bootstrap_with, control,
         disabled_service, finish_bootstrap, gave_up_retry, installed_generation,
         matches_reconciled_gateway, prepare_data_directory, publish_definition,
-        recovery_probe_port, registered_agent_path, run_bootstrap, runtime_fingerprint,
-        service_environment, service_matches, startup, unavailable_service,
-        unload_plan_after_retirement, unreadable_process_identity, BootstrapCleanupDecision,
-        BootstrapFailure, BootstrapRecoveryDecision, SearchPath,
+        recovery_probe_port, run_bootstrap, runtime_fingerprint, service_environment,
+        service_matches, startup, unavailable_service, unload_plan_after_retirement,
+        unreadable_process_identity, BootstrapCleanupDecision, BootstrapFailure,
+        BootstrapRecoveryDecision,
     };
     use crate::gateway::application::{
         GatewayError, GatewayReconciliationIntent, GatewayReconciliationProgress,
@@ -3306,7 +3273,7 @@ mod tests {
         let plist = directory.join("gateway.plist");
         fs::write(
             &plist,
-            r#"{"ProgramArguments":["/Applications/Nessa.app/runtime/nessa","server","--desktop-runtime","/Applications/Nessa.app/runtime"],"WorkingDirectory":"/Users/me/.nessa","EnvironmentVariables":{"NESSA_RUNTIME_FINGERPRINT":"current","HOME":"/Users/me","NESSA_STAGE":"prod","NESSA_HOST":"127.0.0.1","NESSA_PORT":"7420","PATH":"/usr/bin:/bin:/usr/sbin:/sbin","NESSA_AGENT_PATH":"/opt/homebrew/bin:/usr/bin:/bin"}}"#,
+            r#"{"ProgramArguments":["/Applications/Nessa.app/runtime/nessa","server","--desktop-runtime","/Applications/Nessa.app/runtime"],"WorkingDirectory":"/Users/me/.nessa","EnvironmentVariables":{"NESSA_RUNTIME_FINGERPRINT":"current","HOME":"/Users/me","NESSA_STAGE":"prod","NESSA_HOST":"127.0.0.1","NESSA_PORT":"7420","PATH":"/usr/bin:/bin:/usr/sbin:/sbin"}}"#,
         )
         .unwrap();
         let expected: Value = serde_json::from_slice(&fs::read(&plist).unwrap()).unwrap();
@@ -3326,11 +3293,6 @@ mod tests {
         let mut changed = expected.clone();
         changed["EnvironmentVariables"]["CLAUDE_CONFIG_DIR"] = json!("/new/provider");
         assert!(!service_matches(&plist, &changed));
-        // The agent's path is part of the service definition, so changing it is
-        // a re-registration and not something that quietly takes effect.
-        let mut changed = expected.clone();
-        changed["EnvironmentVariables"]["NESSA_AGENT_PATH"] = json!("/opt/homebrew/bin:/usr/bin");
-        assert!(!service_matches(&plist, &changed));
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -3344,9 +3306,8 @@ mod tests {
             AgentDirectories::new(),
         )
         .unwrap();
-        let path = SearchPath::parse("/opt/homebrew/bin:/usr/bin:/bin").unwrap();
-        let first = service_environment(&base, Path::new("/Users/me"), &path, "fingerprint");
-        let same = service_environment(&base, Path::new("/Users/me"), &path, "fingerprint");
+        let first = service_environment(&base, Path::new("/Users/me"), "fingerprint");
+        let same = service_environment(&base, Path::new("/Users/me"), "fingerprint");
         assert_eq!(first, same);
         for inherited in ["USER", "LOGNAME", "TMPDIR"] {
             assert!(!first.contains_key(inherited));
@@ -3363,7 +3324,7 @@ mod tests {
             )]),
         )
         .unwrap();
-        let changed = service_environment(&changed, Path::new("/Users/me"), &path, "fingerprint");
+        let changed = service_environment(&changed, Path::new("/Users/me"), "fingerprint");
         let differences = changed
             .iter()
             .filter(|(key, value)| first.get(*key) != Some(*value))
@@ -3385,10 +3346,9 @@ mod tests {
             AgentDirectories::new(),
         )
         .unwrap();
-        let path = SearchPath::parse("/usr/bin:/bin").unwrap();
         let home = Path::new("/Users/me");
-        let first = service_environment(&configuration, home, &path, "fingerprint");
-        let again = service_environment(&configuration, home, &path, "fingerprint");
+        let first = service_environment(&configuration, home, "fingerprint");
+        let again = service_environment(&configuration, home, "fingerprint");
         assert_eq!(first, again);
         let mut keys = first.keys().map(String::as_str).collect::<Vec<_>>();
         keys.sort_unstable();
@@ -3396,7 +3356,6 @@ mod tests {
             keys,
             [
                 "HOME",
-                "NESSA_AGENT_PATH",
                 "NESSA_DATA_DIR",
                 "NESSA_HOST",
                 "NESSA_PORT",
@@ -3415,102 +3374,6 @@ mod tests {
         ] {
             assert!(!first.contains_key(inherited), "{inherited}");
         }
-    }
-
-    /// The two ends of one variable, which no type connects: this host writes
-    /// it into the service definition and the gateway reads it out of its own
-    /// environment. Renaming it on one side alone leaves an agent quietly back
-    /// on the system path, which is the failure this whole change is about.
-    #[test]
-    fn the_gateway_reads_the_agent_path_variable_this_host_writes() {
-        let gateway = include_str!("../../../../crates/nessa-server/src/composition/agent.rs");
-        assert!(
-            include_str!("macos.rs").contains(r#"("NESSA_AGENT_PATH", agent_path"#),
-            "this host no longer registers NESSA_AGENT_PATH"
-        );
-        assert!(
-            gateway.contains(r#"var_os("NESSA_AGENT_PATH")"#),
-            "crates/nessa-server/src/composition/agent.rs does not read NESSA_AGENT_PATH"
-        );
-    }
-
-    /// The whole point of the retained path: launch context does not rewrite a
-    /// healthy definition for the exact same runtime.
-    #[test]
-    fn shell_changes_keep_the_registered_path_for_the_same_runtime() {
-        let runtime = Path::new("/Users/me/Library/Application Support/Nessa/runtimes/abc");
-        let installed = json!({
-            "ProgramArguments": launch_settings(runtime),
-            "EnvironmentVariables": {"NESSA_AGENT_PATH": "/opt/homebrew/bin:/usr/bin:/bin"}
-        });
-        let registered = SearchPath::parse("/opt/homebrew/bin:/usr/bin:/bin").unwrap();
-        let changed = SearchPath::parse("/new/shell/bin:/usr/bin:/bin").unwrap();
-        assert_eq!(
-            registered_agent_path(Some(&changed), Some(&installed), runtime),
-            registered
-        );
-        assert_eq!(
-            registered_agent_path(None, Some(&installed), runtime),
-            registered
-        );
-    }
-
-    #[test]
-    fn a_new_runtime_uses_the_current_resolved_path() {
-        let old_runtime = Path::new("/staged/old");
-        let new_runtime = Path::new("/staged/new");
-        let installed = json!({
-            "ProgramArguments": launch_settings(old_runtime),
-            "EnvironmentVariables": {"NESSA_AGENT_PATH": "/old/bin:/usr/bin"}
-        });
-        let resolved = SearchPath::parse("/new/bin:/usr/bin").unwrap();
-
-        assert_eq!(
-            registered_agent_path(Some(&resolved), Some(&installed), new_runtime),
-            resolved
-        );
-    }
-
-    /// A first launch with no login shell to read, and a definition that has
-    /// nothing usable to keep, still leaves the agent a working path.
-    #[test]
-    fn nothing_to_resolve_and_nothing_registered_falls_back_to_the_system_path() {
-        let runtime = Path::new("/staged/runtime");
-        for installed in [
-            None,
-            Some(json!({})),
-            Some(json!({"EnvironmentVariables": {}})),
-            Some(json!({"EnvironmentVariables": {"NESSA_AGENT_PATH": ""}})),
-            Some(json!({"EnvironmentVariables": {"NESSA_AGENT_PATH": "relative:./bin"}})),
-            Some(json!({"EnvironmentVariables": {"NESSA_AGENT_PATH": 7}})),
-            Some(json!({"EnvironmentVariables": {"NESSA_AGENT_PATH": "/staged/runtime"}})),
-        ] {
-            assert_eq!(
-                registered_agent_path(None, installed.as_ref(), runtime),
-                SearchPath::system(),
-                "{installed:?}"
-            );
-        }
-    }
-
-    /// Nessa's own `node`, `nessa` and `nessa-mcp` live in the staged runtime.
-    /// Whichever source the path came from, that directory is not on it.
-    #[test]
-    fn the_staged_runtime_never_reaches_the_agents_path() {
-        let runtime = Path::new("/staged/runtime");
-        let resolved = SearchPath::parse("/staged/runtime:/opt/homebrew/bin:/usr/bin").unwrap();
-        assert_eq!(
-            registered_agent_path(Some(&resolved), None, runtime).as_str(),
-            "/opt/homebrew/bin:/usr/bin"
-        );
-        let installed = json!({
-            "ProgramArguments": launch_settings(runtime),
-            "EnvironmentVariables": {"NESSA_AGENT_PATH": "/usr/bin:/staged/runtime"}
-        });
-        assert_eq!(
-            registered_agent_path(None, Some(&installed), runtime).as_str(),
-            "/usr/bin"
-        );
     }
 }
 

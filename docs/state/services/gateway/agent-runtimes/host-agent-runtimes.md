@@ -10,8 +10,13 @@ summary: "The gateway captures the login shell's environment, finds each agent
   only both together admit a launch."
 parent: gateway
 sources:
-  - src-tauri/src/gateway/infrastructure/login_shell.rs
-  - src-tauri/src/gateway/domain/value_objects/search_path.rs
+  - crates/nessa-login-shell/src/infrastructure/account.rs
+  - crates/nessa-login-shell/src/search_path.rs
+  - crates/nessa-gateway/src/agents/application/host_environment.rs
+  - crates/nessa-gateway/src/agents/application/login_shell.rs
+  - crates/nessa-server/src/composition/host_environment.rs
+  - crates/nessa-server/src/composition/agent.rs
+  - crates/nessa-server/src/composition/mcp_servers.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/installed_launch.rs
   - crates/nessa-gateway/src/agents/application/launch_sources.rs
@@ -66,17 +71,49 @@ owner of which program an agent runs (contract C1); `HostEnvironment` is the
 only owner of the launch environment (C2). The contract sections C1 to C9 and
 the round 3 decisions N1 to N10 named on these pages are the shared contract
 of [#2109](https://github.com/nessalabs/nessa-agent/issues/2109), settled in
-its decision record. The sources listed are today's code this design
-replaces; the new owners do not exist on main yet. The window, setup, readiness and
-the launch path read their answers and never look for programs themselves.
+its decision record. `HostEnvironment` is built (P1-R1a); `HostRuntimes`
+does not exist on main yet. The window, setup, readiness and the launch path
+read their answers and never look for programs themselves.
 
-## Current behavior (what this replaces)
+## Current behavior
 
-A packaged gateway never looks for an installed CLI. It downloads the release
-Nessa pinned (`crates/nessa-agent-install`) into `<data>/agents` and launches
-only that. The desktop reads the login shell's PATH once per app launch and
-writes `NESSA_AGENT_PATH` into the service definition; a headless gateway reads
-no login shell.
+Until `HostRuntimes` lands, a packaged gateway does not look for an installed
+CLI: it launches the program its configuration names.
+
+Every gateway (desktop service, SSH host, cloud box, developer loop) captures
+its own login shell through `HostEnvironment`
+(`crates/nessa-gateway/src/agents/application/host_environment.rs`). The
+adapter, `crates/nessa-login-shell`, asks the shell named in the account
+record, from the account's home, with a cleared environment, `TERM=dumb`, its
+own session and process group, random markers around each answer, a 5 s
+deadline per probe, a 10 s budget per capture, a 2 s reap and a 64 KiB output
+cap. It returns `PATH`, the values of the provider selector and plumbing
+variables the agent descriptors list (`LaunchFacts::shell_environment`), and
+the names of the credential variables that are set. A credential value is
+never printed by the shell: its presence is asked with `printenv` into
+`/dev/null`. No value is logged.
+
+One capture runs at a time. `recapture()` cancels the running one, joins its
+worker (whose shell's process group is killed) and only then starts the next;
+an answer from a superseded generation is dropped.
+
+The agent's `PATH` is the captured login `PATH` followed by the entries of the
+gateway's own `PATH` that it does not already hold, so a developer loop or an
+eval world keeps the programs it put on its own `PATH`. Before the capture is
+ready, or after it failed, the agent gets the gateway's own `PATH`. Launches
+wait for the capture of the current generation to finish or fail (C2). The
+desktop no longer writes `NESSA_AGENT_PATH`; its service definition carries a
+fixed system `PATH` for the gateway process itself.
+
+Startup waits once for the first capture, bounded by its budget, before it
+composes the configured MCP servers and the background-task runner. Their
+environment is fixed for the life of the process: they keep the startup
+capture's `PATH`, and a Re-check or a later capture changes agent launches
+only. Using a changed `PATH` there needs a gateway restart. When the startup
+capture fails or times out, those two start with the gateway's own `PATH` and
+nothing else. A profile that hangs therefore costs at most the capture budget,
+once, at startup; after that it never blocks serving, and a Re-check never
+does.
 
 ## Proposed behavior
 
@@ -123,8 +160,7 @@ Shadowed. Each candidate is canonicalized and checked (regular executable,
 safe ancestors, no version-manager shim, resolved with HOME as working
 directory) before it is probed; a refused candidate is `invalid` with its
 reason when nothing else is usable. Relative and empty PATH entries are
-dropped (`src-tauri/src/gateway/domain/value_objects/search_path.rs`, moving to
-the gateway), and `SearchPath::excluding(staged runtime)` keeps Nessa's own
+dropped (`crates/nessa-login-shell/src/search_path.rs`), and `SearchPath::excluding(staged runtime)` keeps Nessa's own
 node off the list.
 
 ## Owners

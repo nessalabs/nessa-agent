@@ -28,7 +28,7 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 
 ### Capture (P1-R1a)
 
-- **HOSTRT-011**: Every gateway, headless included, captures its own login shell; a profile that hangs costs at most the capture budget and never blocks startup or serving.
+- **HOSTRT-011**: Every gateway, headless included, captures its own login shell; a profile that hangs costs at most the capture budget, once, at startup; after that it never blocks serving, and a Re-check never does. MCP server launches and the background-task runner keep the startup capture for the life of the process (a Re-check or a later capture updates agent launches only; using a changed `PATH` there needs a gateway restart), and when the startup capture fails or times out they start with the gateway's own environment and nothing else.
   Required scenarios: hanging-profile-does-not-block, ssh-host-reads-status
 - **HOSTRT-014** [model]: At most one capture is in flight; a new one kills the old.
   Model rules: gateway-host-agent-runtimes#SingleFlight

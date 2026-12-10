@@ -7,9 +7,9 @@ use super::linux::SystemdGateway;
 use super::macos::{LaunchctlDisabledServiceStatus, Launchd, NativeLaunchctl};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::reconciliation_audit::FileReconciliationAudit;
+use super::reconciliation_ids::RandomReconciliationIds;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 use super::unsupported::{Unsupported, UnsupportedAudit};
-use super::reconciliation_ids::RandomReconciliationIds;
 use crate::gateway::domain::value_objects::ServiceConfiguration;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::gateway::domain::value_objects::ServiceManager;

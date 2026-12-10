@@ -15,8 +15,7 @@ use crate::gateway::domain::value_objects::{
     ReconciliationHistoryFact, ReconciliationIncarnation, ReconciliationIntentDeliveryRecord,
     ReconciliationIntentRecord, ReconciliationOutcomeDisposition, ReconciliationOutcomeRecord,
     ReconciliationPhysicalRecord, ReconciliationRejectedReport, ReconciliationRequestRecord,
-    ReconciliationTarget, SystemdJobAttempt,
-    SystemdRuntimeObservation,
+    ReconciliationTarget, SystemdJobAttempt, SystemdRuntimeObservation,
 };
 #[cfg(any(target_os = "macos", test))]
 use std::sync::mpsc;
@@ -1494,9 +1493,9 @@ pub(crate) mod testing {
         GatewayReconciliationOutcomeError, GatewayReconciliationProgress,
         GatewayReconciliationRequest, GatewayStartup, GatewayStartupEvents, GatewayStopSession,
         LifecycleCommandResult, LifecycleObservation, LifecycleObservationSource,
-        LifecyclePhysicalOutcome, LifecyclePlanStep,
-        ReconciledGateway, ReconciliationCleanupDecision, ReconciliationCorrelation,
-        ReconciliationHistoryFact, ReconciliationIncarnation, ReconciliationTarget,
+        LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciledGateway,
+        ReconciliationCleanupDecision, ReconciliationCorrelation, ReconciliationHistoryFact,
+        ReconciliationIncarnation, ReconciliationTarget,
     };
     use crate::gateway::domain::value_objects::ReconciliationInitiator;
     use std::{
@@ -1662,7 +1661,6 @@ pub(crate) mod testing {
             Gateway::bootstrap_with_dependencies(
                 crate::gateway::application::GatewayRuntimeDependencies::new(
                     host.clone(),
-                    system_login_shell(),
                     discard_startup_events(),
                     sequential_reconciliation_ids(),
                     discard_reconciliation_audit(),

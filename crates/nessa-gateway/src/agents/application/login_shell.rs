@@ -1,8 +1,8 @@
-use crate::agents::domain::value_objects::SearchPath;
+use nessa_login_shell::ShellQuestion;
+pub use nessa_login_shell::{CaptureCancel, ShellError, ShellReport};
 use nessa_types::agents::launch::ShellVariableRole;
 use nessa_types::agents::AgentId;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CaptureRequest {
@@ -40,43 +40,12 @@ impl CaptureRequest {
             .filter(|(_, role)| **role == ShellVariableRole::Credential)
             .map(|(name, _)| name.as_str())
     }
-}
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct ShellReport {
-    pub path: SearchPath,
-    pub values: BTreeMap<String, String>,
-    pub credential_names: BTreeSet<String>,
-}
-
-impl std::fmt::Debug for ShellReport {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("ShellReport")
-            .field("values", &self.values.keys().collect::<Vec<_>>())
-            .field("credential_names", &self.credential_names)
-            .finish_non_exhaustive()
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShellError {
-    TimedOut,
-    TooMuchOutput,
-    Failed,
-    Cancelled,
-}
-
-#[derive(Debug, Default)]
-pub struct CaptureCancel(AtomicBool);
-
-impl CaptureCancel {
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-
-    pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+    pub fn question(&self) -> ShellQuestion {
+        ShellQuestion {
+            valued: self.valued().map(str::to_owned).collect(),
+            credentials: self.credentials().map(str::to_owned).collect(),
+        }
     }
 }
 

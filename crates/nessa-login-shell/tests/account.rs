@@ -1,8 +1,5 @@
 use super::unix::{between, carried_environment, AccountLoginShell, Probe, Question, OUTPUT_LIMIT};
-use crate::agents::application::{
-    CaptureCancel, CaptureRequest, LoginShell, ShellError, ShellReport,
-};
-use nessa_types::agents::AgentId;
+use crate::{CaptureCancel, ShellError, ShellQuestion, ShellReport};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -87,8 +84,23 @@ fn still_running(pid: i32) -> bool {
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
-fn claude() -> CaptureRequest {
-    CaptureRequest::for_agents([AgentId::CLAUDE])
+fn claude() -> ShellQuestion {
+    let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    ShellQuestion {
+        valued: names(&[
+            "AWS_CONFIG_FILE",
+            "AWS_PROFILE",
+            "AWS_REGION",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "lower_case",
+        ]),
+        credentials: names(&[
+            "AWS_ACCESS_KEY_ID",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_SECRET_ACCESS_KEY",
+            "NOT; SAFE",
+        ]),
+    }
 }
 
 fn capture_with(
@@ -313,10 +325,58 @@ fn spec_hostrt_025_capture_names_only() {
     assert!(!format!("{report:?}").contains("bedrock-canary-profile"));
 }
 
+#[derive(Clone, Default)]
+struct Log(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn spec_hostrt_025_capture_values_not_logged() {
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    tracing::subscriber::with_default(subscriber, || {
+        capture(BEDROCK_PROFILE, "logged-answer").expect("the shell answers");
+        let failing = format!("{BEDROCK_PROFILE}\nexit 7");
+        assert_eq!(
+            capture(&failing, "logged-failure"),
+            Err(ShellError::Failed)
+        );
+    });
+    let written = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        written.contains("reading the login shell did not work"),
+        "{written}"
+    );
+    for canary in [
+        "bedrock-canary-profile",
+        "us-west-2",
+        "/home/me/.aws/config",
+        "secret-canary-value",
+        "bearer-canary-value",
+        "unlisted-canary-value",
+    ] {
+        assert!(!written.contains(canary), "{canary} reached the log");
+    }
+}
+
 #[test]
 fn a_credential_value_is_never_printed_by_the_shell() {
     let question = Question::with_token("t".into(), &claude());
     let command = question.command();
+    assert!(!command.contains("lower_case") && !command.contains("NOT; SAFE"));
     assert!(command.contains("/usr/bin/printenv AWS_SECRET_ACCESS_KEY >/dev/null"));
     assert!(!command.contains("/usr/bin/printenv AWS_SECRET_ACCESS_KEY;"));
 }

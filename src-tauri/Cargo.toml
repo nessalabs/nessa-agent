@@ -22,6 +22,7 @@ nessa-timer = { path = "../crates/nessa-timer" }
 nessa-ssh-forward = { path = "../crates/nessa-ssh-forward" }
 zeroize = { version = "=1.9.0", features = ["serde"] }
 nessa-local-storage = { path = "../crates/nessa-local-storage" }
+nessa-login-shell = { path = "../crates/nessa-login-shell" }
 nessa-gateway-endpoint = { path = "../crates/nessa-gateway-endpoint" }
 nessa-agent-credentials = { path = "../crates/nessa-agent-credentials" }
 # `macos-private-api` is what makes the transparent, undecorated window legal

@@ -82,5 +82,5 @@ impl SearchPath {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/agents/search_path.rs"]
+#[path = "../tests/search_path.rs"]
 mod tests;

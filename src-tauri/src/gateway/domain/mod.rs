@@ -1,9 +1,5 @@
 //! What the gateway context owns as rules rather than as effects.
 //!
-//! These are immutable evidence for why
-//! service reconciliation was requested and by whom. Their construction has no
-//! launchd, filesystem, framework, clock, or randomness.
-//!
 //! ```text
 //! application::Gateway ──request/attempt evidence▶ infrastructure audit
 //! ```

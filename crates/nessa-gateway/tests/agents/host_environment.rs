@@ -1,5 +1,5 @@
 use super::*;
-use crate::agents::domain::value_objects::SearchPath;
+use nessa_login_shell::SearchPath;
 use nessa_types::agents::AgentId;
 use std::collections::BTreeSet;
 use std::path::Path;
