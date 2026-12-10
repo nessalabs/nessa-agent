@@ -46,7 +46,7 @@ import {
 } from "../../model/artifacts"
 import type { ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
-import { agentName, agentOf, modelName, type ModelRef } from "../../model/workspace-index"
+import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import {
   CommentsRail,
   findText,
@@ -88,9 +88,7 @@ const open = openInBrowser(hasNativeHost())
 
 function spokenAgent(model: ModelRef | undefined): string {
   if (!model) return "the agent"
-  const agent = agentOf(model)
-  const name = agentName(agent)
-  return name === agent ? (modelName(model).split(" ")[0] ?? name) : name
+  return agentName(agentOf(model))
 }
 
 export function ArtifactDocument({
