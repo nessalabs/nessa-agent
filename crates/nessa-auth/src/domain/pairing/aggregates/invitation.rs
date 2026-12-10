@@ -1,6 +1,6 @@
 use super::super::{
-    AttemptId, ConsentClass, ConsentIntent, DeviceKey, InvitationId, OwnerPhoneRequestId,
-    PairingError, PairingInitiator, PairingPolicy,
+    AccountIntroduction, AttemptId, ConsentClass, ConsentIntent, DeviceKey, InvitationId,
+    OwnerPhoneRequestId, PairingError, PairingInitiator, PairingPolicy,
 };
 use crate::domain::{
     CredentialId, CredentialTransition, PrincipalId, ResourceId, RevocationCause, TransitionCause,
@@ -91,6 +91,7 @@ pub(crate) enum Event {
     Reserve(AttemptId, DeviceKey, [u8; 32]),
     Fail(AttemptId, DeviceKey, AttemptFailure),
     Claim(AttemptId, DeviceKey),
+    Introduce(AttemptId, DeviceKey, AccountIntroduction),
     Approve(DeviceKey, u64),
     OwnerPhoneApproved(OwnerPhoneRequestId, DeviceKey, [u8; 32]),
     Stage(CredentialId, AttemptId, u64),
@@ -119,6 +120,11 @@ impl PairingEvent {
     /// Apply an externally verified KE3 result to its earlier reservation.
     pub fn claim(id: AttemptId, key: DeviceKey) -> Self {
         Self(Event::Claim(id, key))
+    }
+    /// A verified account introduction claims an introduced record for the
+    /// key its connection proved, as the one attempt that won it.
+    pub fn introduce(id: AttemptId, key: DeviceKey, introduction: AccountIntroduction) -> Self {
+        Self(Event::Introduce(id, key, introduction))
     }
     /// Consent to the exact claimed key and immutable intent generation.
     pub fn approve(key: DeviceKey, generation: u64) -> Self {
@@ -208,6 +214,10 @@ pub struct PairingRecord {
     /// Made for a signed original request (`new_owner_phone`): it admits no
     /// PAKE attempt, and only that request's approval moves it on.
     signed_original: bool,
+    /// Made for an account introduction (`new_account_introduced`): it admits
+    /// no PAKE attempt and no signed original; only `Introduce` claims it.
+    account_introduced: bool,
+    introduction: Option<AccountIntroduction>,
     owner_phone: Option<(OwnerPhoneRequestId, DeviceKey, [u8; 32])>,
     stage: Option<ReceiverStage>,
     terminal: Option<TerminalDecision>,
@@ -222,7 +232,7 @@ impl PairingRecord {
         created_at_ms: u64,
         policy: PairingPolicy,
     ) -> Result<Self, PairingError> {
-        Self::initial(id, intent, created_at_ms, policy, false)
+        Self::initial(id, intent, created_at_ms, policy, false, false)
     }
     /// Create the separate signed-owner consistency boundary. It admits no PAKE attempts.
     /// This initial value publishes no authority until the original approval is committed.
@@ -235,7 +245,22 @@ impl PairingRecord {
         if intent.class() != ConsentClass::OwnerPhoneReadWrite {
             return Err(PairingError::Invalid);
         }
-        Self::initial(id, intent, created_at_ms, policy, true)
+        Self::initial(id, intent, created_at_ms, policy, true, false)
+    }
+    /// Create the record a phone signed in to the owner's Nessa Cloud account
+    /// introduces itself into. It admits no PAKE attempt and no signed
+    /// original; `Introduce` moves it straight to Claimed, and the owner
+    /// still approves the claimed key as for a code.
+    pub fn new_account_introduced(
+        id: InvitationId,
+        intent: ConsentIntent,
+        created_at_ms: u64,
+        policy: PairingPolicy,
+    ) -> Result<Self, PairingError> {
+        if intent.class() != ConsentClass::OwnerPhoneReadWrite {
+            return Err(PairingError::Invalid);
+        }
+        Self::initial(id, intent, created_at_ms, policy, false, true)
     }
     fn initial(
         id: InvitationId,
@@ -243,6 +268,7 @@ impl PairingRecord {
         created_at_ms: u64,
         policy: PairingPolicy,
         signed_original: bool,
+        account_introduced: bool,
     ) -> Result<Self, PairingError> {
         let expires_at_ms = created_at_ms
             .checked_add(policy.lifetime_ms())
@@ -257,6 +283,8 @@ impl PairingRecord {
             attempts: Box::new([]),
             claim: None,
             signed_original,
+            account_introduced,
+            introduction: None,
             owner_phone: None,
             stage: None,
             terminal: None,
@@ -309,6 +337,23 @@ impl PairingRecord {
     /// than redeemed by code.
     pub fn signed_original(&self) -> bool {
         self.signed_original
+    }
+    /// Whether this enrollment was made for an account introduction.
+    pub fn account_introduced(&self) -> bool {
+        self.account_introduced
+    }
+    /// What the introducing phone said about itself, once it claimed the record.
+    pub fn introduction(&self) -> Option<&AccountIntroduction> {
+        self.introduction.as_ref()
+    }
+    /// When the record ended by an owner or system decision, in Unix
+    /// milliseconds. `None` while it is live, and for a credential revocation,
+    /// whose own transition keeps its time.
+    pub fn ended_at_ms(&self) -> Option<u64> {
+        match self.terminal.as_ref()? {
+            TerminalDecision::End { at_ms, .. } => Some(*at_ms),
+            TerminalDecision::CredentialRevoked { .. } => None,
+        }
     }
     /// The key the owner consented to: the signed original's key, or the key
     /// that won the code once the owner approved it. This is the one place
@@ -493,7 +538,7 @@ impl PairingRecord {
             }
 
             Event::Reserve(id, key, input) => {
-                if self.signed_original {
+                if self.signed_original || self.account_introduced {
                     return Err(PairingError::Ineligible);
                 }
                 if self.reservation_status(*id, *key, *input)?.is_some() {
@@ -547,6 +592,24 @@ impl PairingRecord {
                     attempts[index].outcome = AttemptOutcome::Failed(cause);
                 }
                 next.attempts = attempts.into_boxed_slice();
+            }
+            Event::Introduce(id, key, introduction) => {
+                if !self.account_introduced || !self.attempts.is_empty() {
+                    return Err(PairingError::Ineligible);
+                }
+                self.available(at_ms)?;
+                if actor != PairingInitiator::Device(*key) {
+                    return Err(PairingError::WrongActor);
+                }
+                next.attempts = Box::new([Attempt {
+                    id: *id,
+                    key: *key,
+                    input: *introduction.digest(),
+                    outcome: AttemptOutcome::Claimed,
+                }]);
+                next.claim = Some((*id, *key));
+                next.introduction = Some(introduction.clone());
+                next.phase = PairingPhase::Claimed;
             }
             Event::Approve(key, generation) => {
                 self.owner(&actor)?;

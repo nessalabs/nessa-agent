@@ -13,3 +13,6 @@ mod owner_phone;
 
 #[path = "domain/pairing/person_link.rs"]
 mod person_link;
+
+#[path = "domain/pairing/introduction.rs"]
+mod introduction;

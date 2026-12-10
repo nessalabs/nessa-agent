@@ -408,6 +408,14 @@ impl PairingPolicy {
             attempts: MAX_ATTEMPTS,
         }
     }
+    /// An account introduction: fifteen minutes, matching how long the
+    /// phone waits for approval, and its one attempt, the introduction.
+    pub fn introduced() -> Self {
+        Self {
+            lifetime_ms: 900_000,
+            attempts: 1,
+        }
+    }
     /// Positive lifetime in milliseconds.
     pub fn lifetime_ms(&self) -> u64 {
         self.lifetime_ms

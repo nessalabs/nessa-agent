@@ -22,4 +22,4 @@ mod person_link;
 pub use person_link::{PersonLinkCause, PersonLinkChange, PersonLinkInitiator};
 
 mod introduction;
-pub use introduction::IntroductionRefusal;
+pub use introduction::{AccountIntroduction, IntroductionRefusal};

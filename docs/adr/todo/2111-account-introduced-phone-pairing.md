@@ -44,6 +44,9 @@ The directory only helps the phone find `K` and the relay. It never grants.
    `Claimed`. It refuses Reserve, Begin and `OwnerPhoneApproved`. From Claimed
    it reuses approve, deny, stage, activate, status and Cedar unchanged, so
    `owner_approved_key` is `D` only after `pairing.approve`.
+   The attempt's input is the SHA-256 of the phone's issuer token
+   (`IntroductionMessage::token_digest`), so the record names the exact token
+   it was admitted with without storing it.
 3. **Checking the account is identity proof; capping is capacity.** Both stay
    in Rust (CODING_STANDARDS, "What is not policy"). No Cedar bundle changes.
    An owner-phone purpose session is refused `pairing.pending`,
@@ -80,6 +83,9 @@ record. Each row is at least one test.
 | Claimed | expiry passes | system | Terminal `Expired` | existing `End(Expired)` |
 | Terminal `Expired` | `pairing.approve` | owner | refused `Expired`; the dialog shows "This request expired" | existing |
 | Approved or later | introduction for the same `(A_p, D)` | device | the record's current status | none |
+| Active for `(A_p, D')`, `D' != D` | introduction with `D` | device `D` | a new Claimed record; only an open record (Available, Claimed, Approved, Staging) for `A_p` is `busy` | as the first row |
+| Terminal `Denied` 10 minutes or more ago, or `Expired`, for `A_p` | introduction | device | a new Claimed record | as the first row |
+| Claimed past its expiry | any introduction | device | the record ends `Expired` first, then the introduction is decided against what remains | existing `End(Expired)`, actor `System` |
 | any | introduction over a tunnel connection | device | refused at the connection, like every request except `OpenProduct` | none |
 
 Introductions change: `pairing.waiting` is pushed after each committed
