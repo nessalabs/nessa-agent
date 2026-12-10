@@ -75,10 +75,10 @@ async fn an_unopened_view_carries_the_conversations_model() {
     let catalog: AgentsListResult = serde_json::from_value(json!({
         "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
-            "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
+            "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false, "effortLevels": [], "fastMode": false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
+        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));
@@ -123,10 +123,10 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
     let catalog: AgentsListResult = serde_json::from_value(json!({
         "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
-            "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
+            "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false, "effortLevels": [], "fastMode": false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
+        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));
@@ -178,11 +178,9 @@ async fn wire_control_budget(
         "\u{1}".repeat(ActionContext::MAX_IDENTITY_BYTES),
     )
     .unwrap();
-    Arc::get_mut(state.agents.catalog.as_mut().unwrap())
-        .unwrap()
-        .agents[0]
-        .models[0]
-        .model_id = model.as_str().to_owned();
+    let mut listed = state.agents_listing().unwrap();
+    listed.agents[0].models[0].model_id = model.as_str().to_owned();
+    state.agents.catalog = Some(Arc::new(listed));
     projection.model_selection(
         model.as_str().to_owned(),
         ConversationApprovalMode::Ask,
@@ -196,6 +194,7 @@ async fn wire_control_budget(
     view.messages = (0..40)
         .map(|index| ConversationMessage {
             uploads: Vec::new(),
+            artifact: None,
             authentication_required: None,
             usage_limit: None,
             turn_facts: None,
@@ -420,6 +419,7 @@ async fn view_snapshot(first: bool, expect_enabled: bool, expect_resuming: bool)
 fn limit_message(execution_id: &str) -> ConversationMessage {
     ConversationMessage {
         uploads: Vec::new(),
+        artifact: None,
         authentication_required: None,
         required_work_failed: None,
         turn_facts: None,
@@ -501,10 +501,10 @@ fn reading_state() -> ProductRouteState {
     let catalog: AgentsListResult = serde_json::from_value(json!({
         "agents":[{"agent":"claude","launchSource":"default","defaultModel":"selected-model","models":[{
             "modelId":"selected-model","displayName":"Selected model",
-            "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false,
+            "maxContextWindowTokens":100000,"reasoning":false,"imageInput":false, "effortLevels": [], "fastMode": false,
             "approvalModes":[{"id":"ask","name":"Ask","description":"Ask first"}]
         }]}],
-        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"},"launchSources":[]
+        "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
     state.agents.catalog = Some(Arc::new(catalog));

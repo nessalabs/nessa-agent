@@ -97,6 +97,16 @@ models link back to the source that owns those decisions.
 - [Delete a file a chat published](output-unpublish.md)
 - [Settle a model change before an agent opens](model-change-settle.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
+- [Find each agent's program on this computer](agent-runtimes/host-agent-runtimes.md) (proposed, #2109)
+- [Start only the program that was checked](agent-runtimes/host-agent-runtime-launch.md) (proposed, #2109)
+- [One conversation start across its owners](agent-runtimes/agent-runtime-start.md) (proposed, #2109)
+- [One agent's runtime status, Re-check and pin](agent-runtimes/agent-runtime-status.md) (proposed, #2109)
+- [Update an agent's CLI from Nessa](agent-runtimes/agent-runtime-update.md) (deferred design, #2109)
+- [One catalog snapshot for every reader](agent-runtimes/catalog-snapshot.md) (proposed, #2109)
+- [A turn is priced with the snapshot it started on](agent-runtimes/catalog-turn-pricing.md) (proposed, #2109)
+- [Which signed catalog revision a gateway runs](agent-runtimes/catalog-activation.md) (later phase, #2109)
+- [Which agents this gateway can run, snapshot by snapshot](agent-runtimes/agent-registry.md) (proposed, #2109)
+- [Keeping what belongs to an agent that is not listed](agent-runtimes/retired-agent-data.md) (proposed, #2109)
 - [One leader per org deployment, fenced at every store](deployment-leader.md) (proposed, ADR 1705)
 - [External effects are at least once, keyed by intent](deployment-leader-effects.md) (proposed, ADR 1705)
 - [Run teammates' turns in one team chat's sandbox](sandbox-turn.md) (proposed, ADR 1705)
@@ -119,6 +129,7 @@ models link back to the source that owns those decisions.
 - [Keep several accounts for an agent](agent-accounts.md) (proposed)
 - [Know which account needs signing in](agent-account-sign-in.md) (proposed)
 - [Run a chat on the account the person chose](conversation-account.md) (proposed)
+- [Answer setup's agent question without starting anything](agent-readiness-cache.md)
 
 
 [Busy record discovery](record-read-discovery.md) owns the distinction between

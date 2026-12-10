@@ -29,7 +29,7 @@ Read at nessa-agent ea562d80 (2026-12-07). Part of the [evaluation suite](../eva
 | nessa-placement | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
 | **all** | **193** | 4 | 3 | 14 | 2 | 10 | 26 | 11 | 2 | 8 | 97 | 16 |
 
-Clean: nessa-agent-credentials, nessa-agent-install, nessa-agent-launch, nessa-app-package, nessa-aws, nessa-backup, nessa-desktop-notices, nessa-device-client, nessa-gateway-endpoint, nessa-host-core, nessa-images, nessa-issues, nessa-kms-aws, nessa-local-database, nessa-local-storage, nessa-peer-gateways, nessa-policy-table, nessa-projection, nessa-protocol, nessa-secrets, nessa-sql, nessa-ssh-forward, nessa-telemetry, nessa-terminal-helper, nessa-timer, nessa-types, nessa-vault
+Clean: nessa-agent-credentials, nessa-agent-launch, nessa-app-package, nessa-aws, nessa-backup, nessa-desktop-notices, nessa-device-client, nessa-gateway-endpoint, nessa-host-core, nessa-images, nessa-issues, nessa-kms-aws, nessa-local-database, nessa-local-storage, nessa-peer-gateways, nessa-policy-table, nessa-projection, nessa-protocol, nessa-secrets, nessa-sql, nessa-ssh-forward, nessa-telemetry, nessa-terminal-helper, nessa-timer, nessa-types, nessa-vault
 
 | Area | Kind | Date.now() | performance.now() | setTimeout( |
 |---|---|---:|---:|---:|

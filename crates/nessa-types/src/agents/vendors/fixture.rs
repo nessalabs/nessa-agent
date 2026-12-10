@@ -57,6 +57,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             named("QUOKKA_KEY"),
         ],
         terminal_sign_out: Some(named("quokka sign-out")),
+        shell_environment: &[],
     },
     mark: named("quokka"),
     figure: None,

@@ -629,7 +629,7 @@ mod tests {
     };
     use gateway::domain::value_objects::{
         AuditDeliveryReceipt, LifecycleCommandResult, LifecycleObservation,
-        LifecycleObservationSource, SearchPath,
+        LifecycleObservationSource,
     };
     use settings::testing::in_memory;
     use std::path::Path;
@@ -648,7 +648,6 @@ mod tests {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -717,7 +716,6 @@ mod tests {
     fn reconciled_gateway(host: Arc<FakeHost>) -> Gateway {
         let gateway = Gateway::bootstrap(
             host,
-            gateway::application::testing::system_login_shell(),
             gateway::application::testing::discard_startup_events(),
             gateway::application::testing::sequential_reconciliation_ids(),
             gateway::application::testing::discard_reconciliation_audit(),

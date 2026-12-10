@@ -51,11 +51,13 @@ export function harnessInfo(agent) {
     antigravity: "Antigravity ACP Server",
   }
   if (Object.hasOwn(pinned, agent)) {
-    const file = join(repoRoot, "crates/nessa-agent-install/data/agent-releases.json")
+    const file = join(repoRoot, "catalog/runtimes.json")
     const versions = new Set(
-      JSON.parse(readFileSync(file, "utf8")).agents[agent].map(({ version }) => version),
+      JSON.parse(readFileSync(file, "utf8")).agents[agent].bands.map(
+        ({ maxTestedCliVersion }) => maxTestedCliVersion,
+      ),
     )
-    if (versions.size !== 1) throw new Error(`${file} does not pin one ${agent} release`)
+    if (versions.size !== 1) throw new Error(`${file} does not test one ${agent} version`)
     return { name: pinned[agent], version: [...versions][0] }
   }
   const file = join(repoRoot, `crates/nessa-sdk/harnesses/${agent}-acp/package.json`)
@@ -94,7 +96,7 @@ const OPENCODE_MODES = [
 ]
 
 const catalog = JSON.parse(
-  readFileSync(join(repoRoot, "crates/nessa-sdk/data/models.json"), "utf8"),
+  readFileSync(join(repoRoot, "catalog/models.json"), "utf8"),
 ).models
 
 export const configOptions = (agent, values) =>

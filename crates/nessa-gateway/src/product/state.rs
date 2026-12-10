@@ -1,7 +1,7 @@
 use super::admission::Admission;
 use super::operational_limits::OperationalLimits;
 use super::turn_timing::TurnTimings;
-use crate::agents::application::{AgentProbe, SharedAgentReadiness};
+use crate::agents::application::{AgentProbe, AgentReadinessCache};
 use crate::agents::infrastructure::NativeHooksPreferences;
 use crate::attachments::http::UploadRoute;
 use crate::conversation::application::{
@@ -18,7 +18,6 @@ use crate::mcp_servers::{
 use crate::timer::clock;
 use crate::webhooks::infrastructure::WebhookRuntime;
 use axum::extract::FromRef;
-use nessa_agent_install::application::AgentInstallations;
 use nessa_attachments::{
     application::{AttachmentService, HeldReads},
     entrypoint::socket::SocketUploads,
@@ -98,7 +97,7 @@ pub struct ProductRouteState {
     /// deadlines are promised on, not [`Self::clock`]: the two answer the
     /// same question only until the operating system corrects its wall clock.
     pub view_clock: Arc<dyn Clock>,
-    pub agent_readiness: Arc<SharedAgentReadiness>,
+    pub agent_readiness: Arc<AgentReadinessCache>,
     // Each feature's dependencies, grouped by the methods that use them. A
     // field is `None` where composition did not set that feature up, and its
     // methods then answer `*_not_configured` or `*_unavailable`.
@@ -198,11 +197,12 @@ pub struct ReadRoutes {
     pub(crate) catalogue_owner: Option<Owner>,
 }
 
-/// The agent catalogue, installs and native hooks (`agents.*`).
 #[derive(Clone, Default)]
 pub struct AgentRoutes {
-    pub installations: Option<Arc<dyn AgentInstallations>>,
-    pub catalog: Option<Arc<AgentsListResult>>,
+    pub runtimes: crate::agents::application::SharedHostRuntimes,
+    pub rechecks: Arc<crate::agents::application::RecheckCommands>,
+    pub gateway_catalog: crate::agents::application::GatewayCatalog,
+    pub catalog: Option<Arc<dyn crate::product::agents_listing::AgentsListing>>,
     /// Claude and Codex native-hook choices. None when this route has no
     /// conversation directory. OpenCode is not in the store.
     pub native_hooks: Option<Arc<NativeHooksPreferences>>,
@@ -361,14 +361,7 @@ pub struct GuestRoutes {
     pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }
 
-/// The pre-authentication onboarding route is given one way to ask this machine
-/// about its agents, and nothing else. It runs before there is a session, so it
-/// has no use for the rest of this state and must not be able to reach it.
-///
-/// It is handed the shared reader rather than the probe itself because the route
-/// is unauthenticated: whoever is calling chooses how many requests arrive, and
-/// the reader is what keeps that from choosing how many probes this server runs.
-impl FromRef<ProductRouteState> for Arc<SharedAgentReadiness> {
+impl FromRef<ProductRouteState> for Arc<AgentReadinessCache> {
     fn from_ref(state: &ProductRouteState) -> Self {
         state.agent_readiness.clone()
     }
@@ -388,6 +381,12 @@ impl FromRef<ProductRouteState> for UploadRoute {
 impl FromRef<ProductRouteState> for ResourceRoute {
     fn from_ref(state: &ProductRouteState) -> Self {
         ResourceRoute::new(state.mcp.resource_tickets.clone())
+    }
+}
+
+impl FromRef<ProductRouteState> for crate::agents::application::GatewayCatalog {
+    fn from_ref(state: &ProductRouteState) -> Self {
+        state.agents.gateway_catalog.clone()
     }
 }
 
@@ -417,10 +416,6 @@ pub struct ProductDependencies {
     pub owner_phone_receivers: Option<Arc<dyn OwnerPhoneReceiverAuthority>>,
     /// Existing server clock used only to report health uptime.
     pub uptime_clock: Arc<dyn UptimeClock>,
-    /// Asks this host which agents could start here. Chosen in composition so
-    /// no route handler constructs a machine probe of its own. How often it may
-    /// be asked is this state's to decide, not composition's — see
-    /// [`SharedAgentReadiness`].
     pub agent_probe: Arc<dyn AgentProbe>,
 }
 
@@ -491,7 +486,7 @@ impl ProductRouteState {
             previews: Default::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
-            agent_readiness: Arc::new(SharedAgentReadiness::new(dependencies.agent_probe)),
+            agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
     }
 
@@ -1000,9 +995,19 @@ impl ProductRouteState {
         self
     }
 
-    /// Install only composition-selected pinned releases through the authenticated gateway.
-    pub fn with_agent_installations(mut self, installations: Arc<dyn AgentInstallations>) -> Self {
-        self.agents.installations = Some(installations);
+    pub fn with_host_runtimes(
+        mut self,
+        runtimes: Arc<dyn crate::agents::application::HostRuntimes>,
+    ) -> Self {
+        self.agents.runtimes = crate::agents::application::SharedHostRuntimes(runtimes);
+        self
+    }
+
+    pub fn with_gateway_catalog(
+        mut self,
+        catalog: crate::agents::application::GatewayCatalog,
+    ) -> Self {
+        self.agents.gateway_catalog = catalog;
         self
     }
 
@@ -1018,6 +1023,35 @@ impl ProductRouteState {
     pub fn with_agents_catalog(mut self, catalog: AgentsListResult) -> Self {
         self.agents.catalog = Some(Arc::new(catalog));
         self
+    }
+
+    pub fn with_agents_listing(
+        mut self,
+        listing: Arc<dyn crate::product::agents_listing::AgentsListing>,
+    ) -> Self {
+        self.agents.catalog = Some(listing);
+        self
+    }
+
+    pub fn agents_listing(&self) -> Option<AgentsListResult> {
+        self.listed_now().map(|(_, listed)| listed)
+    }
+
+    fn listed_now(
+        &self,
+    ) -> Option<(
+        Arc<nessa_catalog::application::CatalogSnapshot>,
+        AgentsListResult,
+    )> {
+        let listing = self.agents.catalog.as_ref()?;
+        let snapshot = self.agents.gateway_catalog.current();
+        match listing.list(&snapshot) {
+            Ok(listed) => Some((snapshot, listed)),
+            Err(error) => {
+                tracing::error!(%error, snapshot = snapshot.id().get(), "the agent catalog could not be listed from the current catalog snapshot");
+                None
+            }
+        }
     }
 
     /// The stored launch sources `agents.setLaunchSource` changes.
@@ -1062,15 +1096,9 @@ impl ProductRouteState {
         self
     }
 
-    /// The agent catalog as it is now: the agents composed at startup and
-    /// the native hooks choice stored now.
-    /// `None` where conversations are not configured. `agents.list` answers
-    /// it and every `agents.listed` frame carries it, so the two are read
-    /// the same way.
     pub fn agents_catalog_now(&self) -> Option<Value> {
-        let composed = self.agents.catalog.as_ref()?;
-        let mut catalog =
-            serde_json::to_value(composed.as_ref()).expect("generated catalog serializes");
+        let (snapshot, composed) = self.listed_now()?;
+        let mut catalog = serde_json::to_value(&composed).expect("generated catalog serializes");
         // The stored hooks choice, read now. The composed catalog's own copy
         // is never shown.
         let selection = self
@@ -1080,6 +1108,21 @@ impl ProductRouteState {
             .map(|hooks| hooks.selection())
             .unwrap_or_else(crate::agents::application::NativeHooksSelection::off);
         catalog["nativeHooks"] = native_hooks_value(selection);
+        let wire = self.agents.gateway_catalog.wire_of(&snapshot);
+        catalog["snapshotId"] = wire.snapshot_id.into();
+        catalog["catalog"] = serde_json::to_value(catalog_status(&wire))
+            .expect("generated catalog status serializes");
+        catalog["gatewayEpoch"] = wire.gateway_epoch.into();
+        catalog["runtimes"] = serde_json::to_value(
+            self.agents
+                .runtimes
+                .0
+                .statuses()
+                .iter()
+                .map(super::agent_runtime::wire_status)
+                .collect::<Vec<_>>(),
+        )
+        .expect("generated runtime status serializes");
         let sources = self
             .agents
             .launch_sources
@@ -1106,6 +1149,10 @@ impl ProductRouteState {
                     .map(|sources| sources.changes()),
             )
             .collect()
+    }
+
+    pub fn runtime_status_changes(&self) -> watch::Receiver<()> {
+        self.agents.runtimes.0.changes()
     }
 
     /// A wake-up after each native hooks command, seen as of now; `None`
@@ -1290,6 +1337,17 @@ fn native_hooks_value(selection: crate::agents::application::NativeHooksSelectio
             })
             .collect(),
     )
+}
+
+pub fn catalog_status(
+    wire: &crate::agents::application::CatalogWire,
+) -> nessa_protocol::product::generated::AgentCatalogStatus {
+    nessa_protocol::product::generated::AgentCatalogStatus {
+        revision: wire.revision,
+        source: wire.source.into(),
+        override_state: wire.override_state.into(),
+        override_problem: wire.override_problem.clone(),
+    }
 }
 
 #[cfg(test)]

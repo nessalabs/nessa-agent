@@ -1,20 +1,18 @@
 import { describe, expect, it } from "vitest"
 
-import { agentInstallRequestId, agentsList } from "./agents-validate.js"
+import { agentsList, runtimeRequestId } from "./agents-validate.js"
 import { checkedShape } from "./product-shape.js"
 
-describe("agent installation request ID", () => {
+describe("runtime request ID", () => {
   it.each(["\uD800", "\uDC00", "valid\uD800", "\uDC00valid"])(
     "rejects an unpaired UTF-16 surrogate before encoding",
     (requestId) => {
-      expect(() => agentInstallRequestId(requestId)).toThrow(
-        "Invalid agent installation request ID",
-      )
+      expect(() => runtimeRequestId(requestId)).toThrow("Invalid runtime request ID")
     },
   )
 
   it("preserves a valid surrogate pair", () => {
-    expect(agentInstallRequestId("\uD83D\uDCA9")).toBe("\uD83D\uDCA9")
+    expect(runtimeRequestId("\uD83D\uDCA9")).toBe("\uD83D\uDCA9")
   })
 })
 
@@ -33,6 +31,8 @@ describe("the agent catalog", () => {
               maxContextWindowTokens: 200000,
               reasoning: true,
               imageInput: true,
+              effortLevels: [],
+              fastMode: false,
               approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
             },
           ],
@@ -41,6 +41,10 @@ describe("the agent catalog", () => {
       defaultAgent: "claude",
       nativeHooks: { claude: "off", codex: "off" },
       launchSources: [],
+      runtimes: [],
+      catalog: { revision: 1, source: "baseline", overrideState: "none" },
+      snapshotId: 1,
+      gatewayEpoch: "0123456789abcdef0123456789abcdef",
     }
     expect(agentsList(catalog)).toEqual(catalog)
     expect(() => agentsList({ ...catalog, defaultAgent: "codex" })).toThrow(

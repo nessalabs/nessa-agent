@@ -1,0 +1,34 @@
+.desktop-command-terminal {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.desktop-command-terminal-title {
+  font-family: var(--font-mono);
+  font-size: var(--desktop-text-footnote);
+}
+
+[data-slot] .desktop-command-terminal-peek,
+.desktop-command-terminal-peek[role="dialog"] {
+  inset: 0;
+  width: min(860px, calc(100% - 48px));
+  max-width: 860px;
+  height: min(520px, calc(100% - 48px));
+  margin: auto;
+}
+
+.desktop-command-terminal-peek [data-slot="focus-view-body"] {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 12px 12px;
+  overflow: hidden;
+}
+
+.desktop-command-terminal-peek [data-slot="focus-view-body"] > * {
+  flex: 1;
+  min-height: 0;
+}

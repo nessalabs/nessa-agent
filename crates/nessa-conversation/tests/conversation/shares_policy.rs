@@ -184,6 +184,151 @@ const ROWS: &[Row] = &[
         asker: Asker::Person("ana"),
         ..kai("reads-while-it-lasts", AccessAction::Read, ShareRole::Read)
     },
+    Row {
+        today: true,
+        ..owner("artifact-reads-follow-read", AccessAction::ArtifactRead)
+    },
+    Row {
+        today: true,
+        ..kai(
+            "artifact-reads-follow-read",
+            AccessAction::ArtifactRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        share: Some((ShareRole::Read, Ends::Passed)),
+        ..kai(
+            "artifact-reads-follow-read",
+            AccessAction::ArtifactRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        deleted: true,
+        ..owner("artifact-reads-follow-read", AccessAction::ArtifactRead)
+    },
+    Row {
+        share: None,
+        ..kai(
+            "artifact-reads-follow-read",
+            AccessAction::ArtifactRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        today: true,
+        ..owner(
+            "artifact-comments-follow-comment",
+            AccessAction::ArtifactComment,
+        )
+    },
+    Row {
+        today: true,
+        ..kai(
+            "artifact-comments-follow-comment",
+            AccessAction::ArtifactComment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        today: true,
+        ..kai(
+            "artifact-comments-follow-comment",
+            AccessAction::ArtifactComment,
+            ShareRole::Use,
+        )
+    },
+    kai(
+        "artifact-comments-follow-comment",
+        AccessAction::ArtifactComment,
+        ShareRole::Read,
+    ),
+    Row {
+        share: Some((ShareRole::Comment, Ends::Passed)),
+        ..kai(
+            "artifact-comments-follow-comment",
+            AccessAction::ArtifactComment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        deleted: true,
+        ..kai(
+            "artifact-comments-follow-comment",
+            AccessAction::ArtifactComment,
+            ShareRole::Comment,
+        )
+    },
+    Row {
+        deleted: true,
+        ..owner(
+            "artifact-comments-follow-comment",
+            AccessAction::ArtifactComment,
+        )
+    },
+    Row {
+        asker: Asker::Elsewhere("boss"),
+        ..owner(
+            "artifact-comments-follow-comment",
+            AccessAction::ArtifactComment,
+        )
+    },
+    Row {
+        today: true,
+        ..owner(
+            "artifact-writes-stay-with-owner",
+            AccessAction::ArtifactRevise,
+        )
+    },
+    Row {
+        today: true,
+        ..owner(
+            "artifact-writes-stay-with-owner",
+            AccessAction::ArtifactUnpublish,
+        )
+    },
+    kai(
+        "artifact-writes-stay-with-owner",
+        AccessAction::ArtifactRevise,
+        ShareRole::Use,
+    ),
+    kai(
+        "artifact-writes-stay-with-owner",
+        AccessAction::ArtifactRevise,
+        ShareRole::Comment,
+    ),
+    kai(
+        "artifact-writes-stay-with-owner",
+        AccessAction::ArtifactUnpublish,
+        ShareRole::Use,
+    ),
+    kai(
+        "artifact-writes-stay-with-owner",
+        AccessAction::ArtifactUnpublish,
+        ShareRole::Comment,
+    ),
+    Row {
+        deleted: true,
+        ..owner(
+            "artifact-writes-stay-with-owner",
+            AccessAction::ArtifactRevise,
+        )
+    },
+    Row {
+        asker: Asker::Elsewhere("boss"),
+        ..owner(
+            "artifact-writes-stay-with-owner",
+            AccessAction::ArtifactRevise,
+        )
+    },
+    Row {
+        asker: Asker::OtherApp("boss"),
+        ..owner(
+            "artifact-writes-stay-with-owner",
+            AccessAction::ArtifactUnpublish,
+        )
+    },
     kai("nothing-past-reading", AccessAction::Act, ShareRole::Use),
     kai("nothing-past-reading", AccessAction::Share, ShareRole::Use),
     kai("nothing-past-reading", AccessAction::Shares, ShareRole::Use),
@@ -790,6 +935,21 @@ fn holds(scenario: &str) {
 }
 
 #[test]
+fn spec_artifact_010_artifact_reads_follow_read() {
+    holds("artifact-reads-follow-read");
+}
+
+#[test]
+fn spec_artifact_010_artifact_comments_follow_comment() {
+    holds("artifact-comments-follow-comment");
+}
+
+#[test]
+fn spec_artifact_010_artifact_writes_stay_with_owner() {
+    holds("artifact-writes-stay-with-owner");
+}
+
+#[test]
 fn spec_share_001_owner_shares() {
     holds("owner-shares");
 }
@@ -854,6 +1014,7 @@ const MUTANTS: &[(&str, &str, &str, &str)] = &[
     ("share.comment", "comment-needs-comment", "contains(\"comment\")", "contains(\"read\")"),
     ("share.comment", "comment-needs-comment", "context.nowMs < context.share.endsAtMs", "true"),
     ("share.comment", "comment-needs-comment", "    !resource.deleted &&\n", ""),
+    ("share.comment", "artifact-comments-follow-comment", "NessaConversation::Action::\"artifact.comment\"", "NessaConversation::Action::\"conversation.comment\""),
     ("share.drive", "drive-needs-use-and-a-key", "    context.agentCredential == \"api_key\" &&\n", ""),
     ("share.drive", "drive-needs-use-and-a-key", "contains(\"drive\")", "contains(\"comment\")"),
     ("share.drive", "drive-needs-use-and-a-key", "context.nowMs < context.share.endsAtMs", "true"),

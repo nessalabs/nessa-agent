@@ -1383,6 +1383,8 @@ mod tests {
             plan: None,
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
+            comments_owed: Vec::new(),
+            receipts: Vec::new(),
             notes: Vec::new(),
         };
         let mut changes = vec![SessionChange::Opened {

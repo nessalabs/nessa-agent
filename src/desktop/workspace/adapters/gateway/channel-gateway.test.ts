@@ -40,6 +40,8 @@ describe("making a channel on the gateway", () => {
       maxContextWindowTokens: 1,
       reasoning: false,
       imageInput: false,
+      effortLevels: [],
+      fastMode: false,
       approvalModes: [],
     })
     const source = channelGateway({
@@ -55,7 +57,11 @@ describe("making a channel on the gateway", () => {
         ],
         defaultAgent: "codex",
         nativeHooks: { claude: "off", codex: "off" },
+        catalog: { revision: 1, source: "baseline", overrideState: "none" },
+        snapshotId: 1,
+        gatewayEpoch: "0123456789abcdef0123456789abcdef",
         launchSources: [],
+        runtimes: [],
       }),
     })
     const channel = await source.create({ ...emptyDraft(model), name: "x" }, "r")

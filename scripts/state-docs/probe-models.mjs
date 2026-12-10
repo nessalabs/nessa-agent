@@ -21,11 +21,17 @@ import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
+import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
+import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
+import { probes as artifactVersions } from "./probes/artifact-versions.mjs"
+import { probes as artifactComments } from "./probes/artifact-comments.mjs"
+import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
+import { probes as agentReadinessCache } from "./probes/agent-readiness-cache.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
@@ -115,6 +121,7 @@ import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.m
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
+import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 
 const probes = [
   ...desktop,
@@ -134,11 +141,17 @@ const probes = [
   ...turnProgress,
   ...midTurnInput,
   ...publishFile,
+  ...outputUnpublish,
+  ...artifactEdits,
+  ...artifactVersions,
+  ...artifactComments,
+  ...artifactAsk,
   ...chatDetails,
   ...changesService,
   ...projectPlace,
   ...harnessAgentChoice,
   ...agentSignInEvidence,
+  ...agentReadinessCache,
   ...signInRecovery,
   ...retryRow,
   ...cleanupProof,
@@ -228,6 +241,7 @@ const probes = [
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
+  ...agentRuntimes,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

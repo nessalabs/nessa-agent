@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import catalog from "../../../crates/nessa-sdk/data/models.json"
+import catalog from "../../../catalog/models.json"
 import {
   agentForProvider,
   composerModels,

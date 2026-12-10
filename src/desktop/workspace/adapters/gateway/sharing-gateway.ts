@@ -147,6 +147,18 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.ProfileNotUsable]: "other",
   [ConversationErrorCode.ModelAccountMissing]: "other",
   [ConversationErrorCode.OwnerRequired]: "other",
+  [ConversationErrorCode.MethodUnavailable]: "other",
+  [ConversationErrorCode.ArtifactNotFound]: "other",
+  [ConversationErrorCode.StaleVersion]: "other",
+  [ConversationErrorCode.ReplaceRequired]: "other",
+  [ConversationErrorCode.EditNotFound]: "other",
+  [ConversationErrorCode.EditAmbiguous]: "other",
+  [ConversationErrorCode.NotADocument]: "other",
+  [ConversationErrorCode.VersionCap]: "other",
+  [ConversationErrorCode.Quota]: "other",
+  [ConversationErrorCode.OutputsFull]: "other",
+  [ConversationErrorCode.CommentTargetGone]: "other",
+  [ConversationErrorCode.RateLimited]: "other",
 }
 
 /**

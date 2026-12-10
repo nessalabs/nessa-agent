@@ -45,6 +45,7 @@ pub use audit::{
     NativeHooksLaunchCause, NativeHooksLaunchRecord, QueueAdmissionRecord, QueueOrderCause,
     QueueOrderRecord, QueueSettlementRecord, SessionClosureRecord, SteeringAcknowledgementRecord,
     SteeringAuditCause, SteeringAuditStage, TurnResumption, TurnResumptionRecord,
+    UntestedVersionLaunchRecord,
 };
 pub use controller::ExecutionController;
 pub use events::{ExecutionEvent, ExecutionUpdate, PlanProgress};

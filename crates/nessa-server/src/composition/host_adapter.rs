@@ -1,0 +1,389 @@
+use super::agent::AgentRuntime;
+use crate::core::RunError;
+use nessa_catalog::application::{CatalogAdmission, CatalogReader};
+use nessa_catalog::domain::{BandAdapter, CliVersion};
+use nessa_gateway::agents::application::{
+    search_path, settled_status, AdmittedRuntime, BandVersion, Capture, GatewayCatalog,
+    HostEnvironment, HostRuntimeParts, HostRuntimeSettings, HostRuntimes, LocalHostRuntimes,
+    ProgramUnknown, RuntimePins,
+};
+use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
+use nessa_protocol::agents::AgentId;
+use nessa_sdk::application::agent_execution::providers::{
+    ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
+    ExecutableUseSnapshot, ReportedVersion,
+};
+use nessa_types::agents::runtimes::{RuntimeRefusal, RuntimeState};
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
+
+#[derive(Clone)]
+pub(super) struct HostLaunch {
+    runtimes: Arc<dyn HostRuntimes>,
+    catalog: Arc<dyn CatalogReader>,
+    environment: Arc<dyn HostEnvironment>,
+    pins: Arc<StoredPins>,
+}
+
+#[derive(Default)]
+struct StoredPins {
+    pins: OnceLock<Arc<dyn RuntimePins>>,
+    handed_over: AtomicBool,
+}
+
+impl RuntimePins for StoredPins {
+    fn pin(&self, agent: AgentId) -> Option<PathBuf> {
+        self.pins.get().and_then(|pins| pins.pin(agent))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum HostProgram {
+    Ready(PathBuf),
+    Absent,
+    NotRunnable(RuntimeRefusal),
+}
+
+impl HostLaunch {
+    #[cfg(test)]
+    pub(super) fn new(
+        runtimes: Arc<dyn HostRuntimes>,
+        catalog: Arc<dyn CatalogReader>,
+        environment: Arc<dyn HostEnvironment>,
+    ) -> Self {
+        let launch = Self::with_pins(runtimes, catalog, environment, Arc::default());
+        launch.read_pins_from(Arc::new(nessa_gateway::agents::application::NoRuntimePins));
+        launch
+    }
+
+    fn with_pins(
+        runtimes: Arc<dyn HostRuntimes>,
+        catalog: Arc<dyn CatalogReader>,
+        environment: Arc<dyn HostEnvironment>,
+        pins: Arc<StoredPins>,
+    ) -> Self {
+        Self {
+            runtimes,
+            catalog,
+            environment,
+            pins,
+        }
+    }
+
+    pub(super) fn read_pins_from(&self, pins: Arc<dyn RuntimePins>) {
+        if self.pins.pins.set(pins).is_ok() {
+            for agent in AgentId::ALL.iter().copied() {
+                if self.pins.pin(agent).is_some() {
+                    self.runtimes.after_pin_change(agent);
+                }
+            }
+            self.pins.handed_over.store(true, Ordering::Release);
+        }
+    }
+
+    pub(super) fn start(catalog: &GatewayCatalog, environment: Arc<dyn HostEnvironment>) -> Self {
+        let reader = catalog.reader().clone();
+        let settings = HostRuntimeSettings {
+            process_path: std::env::var_os("PATH")
+                .map(|path| search_path(&path))
+                .unwrap_or_default(),
+            ..HostRuntimeSettings::of_this_process(bundled_adapters())
+        };
+        let probe = LocalRuntimeProbe::of_this_process(settings.home.clone());
+        let pins = Arc::new(StoredPins::default());
+        let runtimes = LocalHostRuntimes::start(HostRuntimeParts {
+            environment: environment.clone(),
+            catalog: reader.clone(),
+            probe: Arc::new(probe),
+            pins: pins.clone(),
+            settings,
+        });
+        Self::with_pins(Arc::new(runtimes), reader, environment, pins)
+    }
+
+    pub(super) fn runtimes(&self) -> &Arc<dyn HostRuntimes> {
+        &self.runtimes
+    }
+
+    pub(super) fn program(&self, agent: AgentId) -> HostProgram {
+        if !self.pins.handed_over.load(Ordering::Acquire) {
+            return HostProgram::NotRunnable(RuntimeRefusal::Resolving);
+        }
+        let status = self.runtimes.status(agent);
+        match (status.state, status.provisional, status.path) {
+            (RuntimeState::Ready, false, Some(path)) => HostProgram::Ready(PathBuf::from(path)),
+            (RuntimeState::Missing | RuntimeState::Unresolved, _, _) => HostProgram::Absent,
+            (state, _, _) => {
+                HostProgram::NotRunnable(state.refusal().unwrap_or(RuntimeRefusal::Resolving))
+            }
+        }
+    }
+
+    pub(super) async fn settled(&self, agent: AgentId, within: Duration) {
+        let _ = nessa_timer::clock::timeout(within, settled_status(self.runtimes.as_ref(), agent))
+            .await;
+    }
+
+    pub(super) fn use_of(
+        &self,
+        agent: AgentId,
+        spawned: PathBuf,
+        cli: PathBuf,
+        built_with: &Capture,
+    ) -> ExecutableUseSnapshot {
+        ExecutableUseSnapshot::new(
+            spawned.clone(),
+            Arc::new(HostExecutableUse {
+                agent,
+                spawned,
+                cli,
+                built_with: built_with.clone(),
+                launch: self.clone(),
+            }),
+        )
+        .expect("the use names the path it governs")
+    }
+
+    fn check(
+        &self,
+        agent: AgentId,
+        cli: &Path,
+        spawning_with: Option<&Capture>,
+        admission: &CatalogAdmission,
+    ) -> Result<AdmittedRuntime, RuntimeRefusal> {
+        if !self.pins.handed_over.load(Ordering::Acquire) {
+            return Err(RuntimeRefusal::Resolving);
+        }
+        let admitted = self.runtimes.admit(agent, admission)?;
+        if admitted.executable != cli {
+            return Err(RuntimeRefusal::Changed);
+        }
+        if spawning_with.is_some_and(|built_with| self.environment.current() != *built_with) {
+            return Err(RuntimeRefusal::Changed);
+        }
+        Ok(admitted)
+    }
+}
+
+impl nessa_gateway::agents::application::AgentPrograms for HostLaunch {
+    fn program(&self, agent: AgentId) -> Result<Option<PathBuf>, ProgramUnknown> {
+        match HostLaunch::program(self, agent) {
+            HostProgram::Ready(path) => Ok(Some(path)),
+            HostProgram::Absent => Ok(None),
+            HostProgram::NotRunnable(_) => Err(ProgramUnknown),
+        }
+    }
+}
+
+struct HostExecutableUse {
+    agent: AgentId,
+    spawned: PathBuf,
+    cli: PathBuf,
+    built_with: Capture,
+    launch: HostLaunch,
+}
+
+impl ExecutableUse for HostExecutableUse {
+    fn executable(&self) -> &Path {
+        &self.spawned
+    }
+
+    fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+        let admission = self.launch.catalog.admission();
+        match self
+            .launch
+            .check(self.agent, &self.cli, Some(&self.built_with), &admission)
+        {
+            Ok(admitted) => Ok(Box::new(HostUseGuard {
+                admission: Some(admission),
+                reported: Arc::new(admitted.version),
+            })),
+            Err(refusal) => Err(ExecutableUseAdmissionFailure::without_owner(
+                ExecutableUseError::new(refusal.code()),
+            )),
+        }
+    }
+
+    fn check_session(&self) -> Result<(), ExecutableUseError> {
+        let admission = self.launch.catalog.admission();
+        self.launch
+            .check(self.agent, &self.cli, None, &admission)
+            .map(drop)
+            .map_err(|refusal| ExecutableUseError::new(refusal.code()))
+    }
+}
+
+struct HostUseGuard {
+    admission: Option<CatalogAdmission>,
+    reported: Arc<dyn ReportedVersion>,
+}
+
+impl ExecutableUseGuard for HostUseGuard {
+    fn release(&mut self) -> Result<(), ExecutableUseError> {
+        self.admission.take();
+        Ok(())
+    }
+
+    fn spawned(&mut self) {
+        self.admission.take();
+    }
+
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        Some(self.reported.clone())
+    }
+}
+
+pub(super) fn direct_program_use(
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+) -> ExecutableUseSnapshot {
+    ExecutableUseSnapshot::new(
+        program.executable().to_owned(),
+        Arc::new(DirectProgramUse {
+            agent,
+            program,
+            catalog,
+        }),
+    )
+    .expect("the use names the path it governs")
+}
+
+struct DirectProgramUse {
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+}
+
+impl ExecutableUse for DirectProgramUse {
+    fn executable(&self) -> &Path {
+        self.program.executable()
+    }
+
+    fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+        let program = self.program.admit()?;
+        if program.reported_version().is_some() {
+            return Ok(program);
+        }
+        let admission = self.catalog.admission();
+        let Some(band) = admission
+            .snapshot()
+            .runtimes()
+            .agent(self.agent)
+            .and_then(|rules| {
+                Some(BandVersion {
+                    agent: self.agent,
+                    band: rules.band(&BandAdapter::Direct)?.clone(),
+                    detection: rules.detection.clone(),
+                })
+            })
+        else {
+            return Err(ExecutableUseAdmissionFailure::with_confirmed_generation(
+                ExecutableUseError::new(RuntimeRefusal::Unresolved.code()),
+                program,
+            ));
+        };
+        Ok(Box::new(BandUseGuard {
+            program,
+            admission: Some(admission),
+            band: Arc::new(band),
+        }))
+    }
+
+    fn check_session(&self) -> Result<(), ExecutableUseError> {
+        self.program.check_session()
+    }
+}
+
+struct BandUseGuard {
+    program: Box<dyn ExecutableUseGuard>,
+    admission: Option<CatalogAdmission>,
+    band: Arc<BandVersion>,
+}
+
+impl ExecutableUseGuard for BandUseGuard {
+    fn release(&mut self) -> Result<(), ExecutableUseError> {
+        self.admission.take();
+        self.program.release()
+    }
+
+    fn spawned(&mut self) {
+        self.admission.take();
+        self.program.spawned();
+    }
+
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        Some(self.band.clone())
+    }
+}
+
+pub(super) struct HostAdapter {
+    pub runtime: AgentRuntime,
+    pub environment: BTreeMap<OsString, OsString>,
+}
+
+impl HostAdapter {
+    pub fn new(
+        agent: AgentId,
+        adapter: &AgentRuntime,
+        cli: PathBuf,
+        launch: &HostLaunch,
+        built_with: &Capture,
+    ) -> Result<Self, RunError> {
+        let variable = agent
+            .descriptor()
+            .launch
+            .bundled
+            .as_ref()
+            .ok_or_else(|| RunError::Agent(format!("{} has no bundled adapter", agent.name())))?
+            .executable_variable;
+        let environment = BTreeMap::from([(OsString::from(variable), cli.as_os_str().to_owned())]);
+        let command = launch.use_of(
+            agent,
+            adapter.command.executable().to_owned(),
+            cli,
+            built_with,
+        );
+        Ok(Self {
+            runtime: AgentRuntime {
+                command,
+                ..adapter.clone()
+            },
+            environment,
+        })
+    }
+}
+
+pub(super) fn bundled_adapters() -> BTreeMap<AgentId, BandAdapter> {
+    nessa_agent_launch::vendors::adapter_versions()
+        .into_iter()
+        .map(|(agent, version)| {
+            (
+                agent,
+                BandAdapter::Bundled(
+                    CliVersion::parse(version).expect("a shipped adapter names a semantic version"),
+                ),
+            )
+        })
+        .collect()
+}
+
+pub(super) fn host_arguments(agent: AgentId) -> Vec<String> {
+    agent
+        .descriptor()
+        .launch
+        .installed_arguments
+        .iter()
+        .map(|argument| (*argument).to_owned())
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "../../tests/composition/host_adapter.rs"]
+mod tests;

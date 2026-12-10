@@ -114,6 +114,8 @@ use nessa_protocol::product::generated::{
     ApprovalModeChoice as WireApprovalModeChoice,
 };
 #[cfg(unix)]
+use nessa_sdk::application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice};
+#[cfg(unix)]
 use nessa_sdk::application::agent_execution::subagents::{
     LiveCapacity, OwnershipCoordinator, OwnershipDependencies, OwnershipStore,
 };
@@ -121,11 +123,6 @@ use nessa_sdk::application::agent_execution::subagents::{
 use nessa_sdk::infrastructure::clock::RuntimeClock;
 #[cfg(unix)]
 use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershipStore};
-#[cfg(unix)]
-use nessa_sdk::{
-    application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice},
-    infrastructure::model_metadata_json::load_catalog,
-};
 use nessa_sync::replication::domain::Id as RecordId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
 #[cfg(unix)]
@@ -223,7 +220,11 @@ pub(super) async fn product_state(
         .auth_directory
         .as_ref()
         .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
-    let mut settings = super::runtime_config::RuntimeConfig::load(directory)?;
+    let mut settings = if bundle.is_some() {
+        super::runtime_config::RuntimeConfig::load_for_desktop(directory).await?
+    } else {
+        super::runtime_config::RuntimeConfig::load(directory)?
+    };
     if let Some(bundle) = bundle {
         super::desktop::configure(
             &mut settings,
@@ -233,6 +234,21 @@ pub(super) async fn product_state(
                 .ok_or_else(|| setup_error("invalid data root"))?,
         )?;
     }
+    let catalog_service = super::catalog::start(directory)?;
+    leader.scheduler().spawn(
+        "catalog_override",
+        Box::pin(nessa_catalog::application::keep_current(
+            catalog_service.clone(),
+            nessa_catalog::application::OVERRIDE_POLL,
+        )),
+    );
+    let host_environment = super::host_environment::start(bundle);
+    let gateway_catalog = nessa_gateway::agents::application::GatewayCatalog::start(Arc::new(
+        catalog_service.catalog().clone(),
+    ));
+    #[cfg(unix)]
+    let host_launch =
+        super::host_adapter::HostLaunch::start(&gateway_catalog, host_environment.clone());
     let policy = Arc::new(CedarPolicyEvaluator::new().map_err(setup_error)?);
     let owner_phone_policy = Arc::new(
         crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
@@ -623,12 +639,21 @@ pub(super) async fn product_state(
         Arc::downgrade(
             &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
+        Arc::new(super::catalog::CatalogTurnPrices::new(
+            super::catalog::namespace(directory)?,
+            &catalog_service,
+        )),
     )?;
     let mut creation_counts: Option<
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
     > = None;
     let agent_accounts = match (&settings.agents, &receivers) {
-        (Some(_), Some(_)) => Some(agent_accounts(directory, credential_namespace.clone())?),
+        (Some(_), Some(_)) => Some(agent_accounts(
+            directory,
+            credential_namespace.clone(),
+            #[cfg(unix)]
+            host_launch.clone(),
+        )?),
         _ => None,
     };
     let (conversations, agent_probe, warm_ups, mcp, (conversation_work, channel_work)) =
@@ -642,6 +667,10 @@ pub(super) async fn product_state(
                     agent_credentials.clone(),
                     packaged_agents,
                     ConversationSettings {
+                        gateway_catalog: gateway_catalog.clone(),
+                        host_environment: host_environment.clone(),
+                        #[cfg(unix)]
+                        host: host_launch.clone(),
                         record_origin: record_origin.clone(),
                         stop_children_on_parent_stop: settings
                             .subagents
@@ -902,6 +931,16 @@ pub(super) async fn product_state(
     {
         product = product.with_model_accounts(accounts);
     }
+    product = product.with_gateway_catalog(gateway_catalog.clone());
+    #[cfg(unix)]
+    {
+        product = product.with_host_runtimes(host_launch.runtimes().clone());
+        product
+            .agent_readiness
+            .follow(Some(host_launch.runtimes().changes()));
+    }
+    #[cfg(not(unix))]
+    product.agent_readiness.follow(None);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }
@@ -910,16 +949,6 @@ pub(super) async fn product_state(
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());
-    }
-    if bundle.is_some() {
-        product =
-            product.with_agent_installations(Arc::new(super::install_command::GatewayInstaller {
-                account_id: super::install_command::local_account_id(),
-                root: directory
-                    .parent()
-                    .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
-                    .join("agents"),
-            }));
     }
     #[cfg(unix)]
     {
@@ -1141,7 +1170,7 @@ pub(super) async fn product_state(
             .with_record_source(reader)
             .with_catalogue_source(catalogue)
             .with_attachments(attachments.0, attachments.1)
-            .with_agents_catalog(agents_catalog)
+            .with_agents_listing(agents_catalog)
             .with_native_hooks(native_hooks)
             .with_launch_sources(launch_sources)
             .with_agent_accounts(
@@ -1215,6 +1244,7 @@ pub(super) async fn product_state(
 fn launch_files(
     agents: Option<&AgentsConfig>,
     unavailable: &HashSet<AgentId>,
+    captured: &nessa_gateway::agents::application::Capture,
 ) -> HashMap<AgentId, AgentLaunchFiles> {
     agents
         .map(|agents| {
@@ -1228,7 +1258,7 @@ fn launch_files(
                         AgentLaunchFiles {
                             command: runtime.command.executable().to_owned(),
                             paths: runtime.paths(),
-                            environment: super::agent::launch_environment(id),
+                            environment: super::agent::launch_environment(id, captured),
                         },
                     )
                 })
@@ -1250,7 +1280,7 @@ struct BuiltConversations {
     metadata: Arc<LocalConversationStore>,
     share_grants: Arc<dyn ShareGrants>,
     attachments: (AttachmentService, HeldReads),
-    agents_catalog: AgentsListResult,
+    agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing>,
     native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     /// Which configured agents this run cannot start even though they are
@@ -1280,6 +1310,10 @@ struct BuiltConversations {
 // Read only where conversations run: Unix process supervision.
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationSettings {
+    gateway_catalog: nessa_gateway::agents::application::GatewayCatalog,
+    host_environment: Arc<dyn nessa_gateway::agents::application::HostEnvironment>,
+    #[cfg(unix)]
+    host: super::host_adapter::HostLaunch,
     stop_children_on_parent_stop: bool,
     live_threads: Option<usize>,
     /// How much work one passive read may do.
@@ -1649,6 +1683,9 @@ async fn conversations(
     settings: ConversationSettings,
 ) -> Result<BuiltConversations, RunError> {
     let ConversationSettings {
+        gateway_catalog,
+        host_environment,
+        host: host_launch,
         stop_children_on_parent_stop,
         live_threads,
         read_work_budget,
@@ -1667,6 +1704,7 @@ async fn conversations(
         local_team,
         agent_accounts,
     } = settings;
+    let startup_capture = nessa_gateway::agents::application::settled(&*host_environment).await;
     let launches: Arc<dyn nessa_gateway::agents::application::AccountLaunches> =
         agent_accounts.clone();
     let gate: Arc<dyn nessa_types::agents::launch::OpeningGate> = Arc::new(
@@ -1706,7 +1744,9 @@ async fn conversations(
                     libc::geteuid()
                 }),
                 &gateway,
-                super::mcp_servers::server_environment(|key| std::env::var_os(key)),
+                super::mcp_servers::server_environment(&startup_capture, |key| {
+                    std::env::var_os(key)
+                }),
                 packaged_agents,
                 built_in,
             )
@@ -1770,8 +1810,8 @@ async fn conversations(
     // How far a conversation's environment got toward running its agent, for its view.
     let setup_steps = crate::conversation::application::SetupSteps::new(Arc::new(SystemClock));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let host = nessa_agent_install::infrastructure::host_platform();
-    let keyed_profiles = EffectiveKeyedProfile::decide_all(agents, packaged_agents, &host);
+    let start_catalog = gateway_catalog.current();
+    let keyed_profiles = EffectiveKeyedProfile::decide_all(agents, &start_catalog, packaged_agents);
     for (agent, profile) in &keyed_profiles {
         if let Some(reason) = profile.invalid_reason() {
             tracing::error!(agent = agent.name(), %reason, "configured keyed agent policy is invalid");
@@ -1807,11 +1847,6 @@ async fn conversations(
         crate::conversation::infrastructure::LocalShareRows::new(&grants_path, &channels_path),
     ));
     let receivers: Arc<dyn ReceiverAuthority> = receivers;
-    let current_keyed_models: Vec<_> = keyed_profiles
-        .iter()
-        .filter_map(|(_, profile)| profile.configured())
-        .map(|profile| profile.validated().model())
-        .collect();
     let attachments = super::attachments::attachments(
         &directory
             .parent()
@@ -1819,22 +1854,15 @@ async fn conversations(
             .join("attachments"),
         metadata.clone(),
         access_policy.clone(),
-        // The image limits from the catalog, which is the one place they
-        // are recorded, taken across every configured agent's model rather
-        // than the selected one's: the store is shared by conversations
-        // that each run on their own agent. Every uploaded image is fitted
-        // to them, using the running system's decoder for the encodings the
-        // image library does not read itself.
-        Arc::new(
-            ModelImageNormalizer::new(
-                super::agent::image_limits(agents, &current_keyed_models)?.as_ref(),
-                nessa_images::platform_decoder(),
-            )
-            .map_err(|error| RunError::Agent(format!("model image limits: {error}")))?,
-        ),
+        Arc::new(ModelImageNormalizer::new(
+            Arc::new(super::agent::CatalogImageLimits(
+                gateway_catalog.reader().clone(),
+            )),
+            nessa_images::platform_decoder(),
+        )),
         clock.clone(),
     )?;
-    let managed_adapters: HashSet<AgentId> = if packaged_agents {
+    let host_adapters: HashSet<AgentId> = if packaged_agents {
         AgentId::ALL
             .iter()
             .copied()
@@ -1849,7 +1877,7 @@ async fn conversations(
         .map(|(agent, _)| *agent)
         .collect();
     let mut deferred = configured_keyed.clone();
-    deferred.extend(managed_adapters.iter().copied());
+    deferred.extend(host_adapters.iter().copied());
     // One clock for every agent binding this server composes, including the
     // ones a later model change switches to (`ProviderDependencies`).
     let agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock> =
@@ -1867,7 +1895,11 @@ async fn conversations(
             .as_ref()
             .map(|local_team| local_team.team_homes()),
         gate.clone(),
+        gateway_catalog.reader().clone(),
+        startup_capture.clone(),
     )?;
+    #[cfg(unix)]
+    host_launch.read_pins_from(built.launch_sources.clone());
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
     // and the operating system scans each of them separately on its first
@@ -1962,7 +1994,7 @@ async fn conversations(
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     let fixed_probe = LocalAgentProbe::from_environment(
-        launch_files(Some(agents), &built.unavailable)
+        launch_files(Some(agents), &built.unavailable, &startup_capture)
             .into_iter()
             .filter(|(agent, _)| !is_keyed(*agent))
             .collect(),
@@ -1973,7 +2005,7 @@ async fn conversations(
         .any(|agent| super::keyed_profile::warms_up_at_start(*agent));
     let mut configured: HashSet<AgentId> = built.providers.keys().copied().collect();
     configured.extend(configured_keyed.iter().copied());
-    configured.extend(managed_adapters.iter().copied());
+    configured.extend(host_adapters.iter().copied());
     configured.extend(
         built
             .started_sources
@@ -1986,23 +2018,18 @@ async fn conversations(
         .collect::<Vec<_>>();
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
         fixed: built.providers,
-        managed_adapters,
+        host_adapters,
         fixed_probe,
         config: agents.clone(),
         keyed: keyed_profiles,
-        store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
-            directory
-                .parent()
-                .expect("conversation root already validated")
-                .join("agents"),
-        )),
-        host,
+        host: host_launch,
         credentials,
         provider_directory: root.clone(),
         clock: clock.clone(),
         images: attachments.images.clone(),
         native_hooks: built.native_hooks.clone(),
         started_sources: built.started_sources.clone(),
+        catalog: gateway_catalog.reader().clone(),
         permission_memory: permission_memory.clone(),
         warm_up: CurrentKeyedWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
         telemetry: telemetry.clone(),
@@ -2012,16 +2039,23 @@ async fn conversations(
             .map(|local_team| local_team.team_homes()),
         gate,
         launches,
+        host_environment: host_environment.clone(),
+        startup_capture: startup_capture.clone(),
     }));
     let selected = resolver.default_agent()?;
-    let agents_catalog = agent_catalog(
+    let agents_catalog = ComposedAgentsListing::new(
+        gateway_catalog.clone(),
         agents,
         &configured,
         selected,
         &keyed_models,
-        attachments.service.offers_images(),
-        &built.started_sources,
-    )?;
+        built.started_sources.clone(),
+    )?
+    .compiled_defaults(&start_catalog)?;
+    crate::product::agents_listing::AgentsListing::list(&agents_catalog, &start_catalog)
+        .map_err(RunError::Agent)?;
+    let agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing> =
+        Arc::new(agents_catalog);
     // The one registry of how each agent deletes its own record of a session:
     // the fixed agents' bindings, built above, and OpenCode's, whose binding
     // is built from the current generation each time it is asked, as a cold
@@ -2192,6 +2226,13 @@ async fn conversations(
                 )
             })?,
     ));
+    if let Some(opened) = leader.sql(&super::leader::ARTIFACT_COMMENTS) {
+        service.bind_artifact_comments(Arc::new(
+            crate::conversation::infrastructure::artifact_comments::SqlArtifactComments::new(
+                opened.store,
+            ),
+        ));
+    }
     service.bind_usage_limit_preference_policy(Arc::new(
         crate::conversation::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
             |_| {
@@ -2238,7 +2279,7 @@ async fn conversations(
         crate::conversation::infrastructure::LocalBackgroundTasks::open(&background_path)
             .map_err(|error| RunError::Agent(format!("background task store: {error}")))?;
     let background_environment =
-        super::mcp_servers::server_environment(|key| std::env::var_os(key))
+        super::mcp_servers::server_environment(&startup_capture, |key| std::env::var_os(key))
             .into_iter()
             .collect();
     let background_runner: Arc<
@@ -2369,97 +2410,150 @@ fn environments(root: &Path) -> Environments {
 }
 
 #[cfg(unix)]
-fn agent_catalog(
-    config: &AgentsConfig,
-    configured: &HashSet<AgentId>,
+struct ComposedAgentsListing {
+    gateway: nessa_gateway::agents::application::GatewayCatalog,
+    defaults: Vec<(AgentId, String, bool)>,
     selected: AgentId,
-    keyed_models: &[(AgentId, String)],
-    uploads_offer_images: bool,
-    started_sources: &super::agent::StartedSources,
-) -> Result<AgentsListResult, RunError> {
-    let models = load_catalog(
-        std::fs::File::open(&config.catalog)
-            .map_err(|_| RunError::Agent("cannot read model catalog".into()))?,
-    )
-    .map_err(|error| RunError::Agent(error.to_string()))?
-    .models();
-    let agents = AgentId::ALL
-        .iter()
-        .copied()
-        .filter(|agent| configured.contains(agent))
-        .map(|agent| {
-            let keyed_model = keyed_models
-                .iter()
-                .find(|(keyed_agent, _)| *keyed_agent == agent);
-            let default_model = match keyed(agent) {
-                Some(spec) => keyed_model
-                    .map(|(_, model)| model.as_str())
-                    .ok_or_else(|| {
+    started_sources: Arc<super::agent::StartedSources>,
+}
+
+#[cfg(unix)]
+impl ComposedAgentsListing {
+    fn new(
+        gateway: nessa_gateway::agents::application::GatewayCatalog,
+        config: &AgentsConfig,
+        configured: &HashSet<AgentId>,
+        selected: AgentId,
+        keyed_models: &[(AgentId, String)],
+        started_sources: Arc<super::agent::StartedSources>,
+    ) -> Result<Self, RunError> {
+        let defaults = AgentId::ALL
+            .iter()
+            .copied()
+            .filter(|agent| configured.contains(agent))
+            .map(|agent| {
+                let keyed_model = keyed_models
+                    .iter()
+                    .find(|(keyed_agent, _)| *keyed_agent == agent);
+                let default_model = match keyed(agent) {
+                    Some(spec) => keyed_model.map(|(_, model)| model.clone()).ok_or_else(|| {
                         RunError::Agent(format!(
                             "{} profile missing",
                             spec.agent.descriptor().display_name
                         ))
                     })?,
-                None => config
-                    .runtime(agent)
-                    .map(|runtime| runtime.model.as_str())
-                    .ok_or_else(|| RunError::Agent("agent runtime missing".into()))?,
-            };
-            let provider = super::agent::catalog_provider(agent);
-            // A keyed agent that runs one model launches its one validated
-            // static profile. Do not advertise catalog entries its current
-            // resolver cannot compose.
-            let one_model = keyed(agent).is_some_and(|spec| !spec.launch.model_per_conversation);
-            let options = models
-                .iter()
-                .filter(|model| {
-                    model.provider == provider && (!one_model || model.model_id == default_model)
-                })
-                .map(|model| {
-                    let modes = nessa_sdk::infrastructure::acp::vendors::approval_modes(
-                        agent,
-                        &model.model_id,
-                    );
-                    AgentModelOption {
-                        model_id: model.model_id.clone(),
-                        display_name: model.display_name.clone(),
-                        max_context_window_tokens: u64::from(model.max_context_window_tokens),
-                        reasoning: model.reasoning.is_some(),
-                        image_input: uploads_offer_images && model.image_input.is_some(),
-                        approval_modes: modes.iter().copied().map(wire_mode_choice).collect(),
-                    }
-                })
-                .collect::<Vec<_>>();
-            if !options.iter().any(|model| model.model_id == default_model) {
+                    None => config
+                        .runtime(agent)
+                        .map(|runtime| runtime.model.clone())
+                        .ok_or_else(|| RunError::Agent("agent runtime missing".into()))?,
+                };
+                let one_model =
+                    keyed(agent).is_some_and(|spec| !spec.launch.model_per_conversation);
+                Ok((agent, default_model, one_model))
+            })
+            .collect::<Result<Vec<_>, RunError>>()?;
+        Ok(Self {
+            gateway,
+            defaults,
+            selected,
+            started_sources,
+        })
+    }
+
+    fn compiled_defaults(
+        self,
+        start: &nessa_catalog::application::CatalogSnapshot,
+    ) -> Result<Self, RunError> {
+        for (agent, default_model, _) in &self.defaults {
+            let provider = super::agent::catalog_provider(*agent);
+            if start.added_by_override(provider, default_model) {
                 return Err(RunError::Agent(format!(
-                    "default model {default_model} missing from {provider} catalog"
+                    "default model {default_model} is added by override.json; a configured default must be a compiled catalog model"
                 )));
             }
-            Ok(AgentOption {
-                agent: agent.name().into(),
-                default_model: default_model.into(),
-                models: options,
-                launch_source: wire_started_source(started_sources.get(agent)),
-            })
-        })
-        .collect::<Result<Vec<_>, RunError>>()?;
-    Ok(AgentsListResult {
-        agents,
-        default_agent: selected.name().into(),
-        native_hooks: serde_json::from_value(
-            crate::agents::application::NativeHooksAgent::all()
-                .map(|agent| {
-                    (
-                        nessa_types::agents::vendors::named_back(agent.name()),
-                        serde_json::json!("off"),
-                    )
+        }
+        Ok(self)
+    }
+}
+
+#[cfg(unix)]
+impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
+    fn list(
+        &self,
+        snapshot: &nessa_catalog::application::CatalogSnapshot,
+    ) -> Result<AgentsListResult, String> {
+        let wire = self.gateway.wire_of(snapshot);
+        let models = snapshot.models().models();
+        let agents = self
+            .defaults
+            .iter()
+            .map(|(agent, default_model, one_model)| {
+                let agent = *agent;
+                let provider = super::agent::catalog_provider(agent);
+                let options = models
+                    .iter()
+                    .filter(|model| {
+                        model.provider == provider
+                            && (!one_model || &model.model_id == default_model)
+                    })
+                    .map(|model| {
+                        let modes = super::agent::offered_modes(agent, snapshot, &model.model_id);
+                        AgentModelOption {
+                            model_id: model.model_id.clone(),
+                            display_name: model.display_name.clone(),
+                            max_context_window_tokens: u64::from(model.max_context_window_tokens),
+                            reasoning: model.reasoning.is_some(),
+                            image_input: super::agent::image_limits_for(
+                                snapshot,
+                                agent,
+                                &model.model_id,
+                            )
+                            .is_some(),
+                            approval_modes: modes.into_iter().map(wire_mode_choice).collect(),
+                            effort_levels: model
+                                .reasoning
+                                .as_ref()
+                                .map(|reasoning| reasoning.effort_levels.clone())
+                                .unwrap_or_default(),
+                            fast_mode: model.fast_mode,
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                if !options.iter().any(|model| &model.model_id == default_model) {
+                    return Err(format!(
+                        "default model {default_model} missing from {provider} catalog"
+                    ));
+                }
+                Ok(AgentOption {
+                    agent: agent.name().into(),
+                    default_model: default_model.clone(),
+                    models: options,
+                    launch_source: wire_started_source(self.started_sources.get(agent)),
                 })
-                .collect::<serde_json::Map<_, _>>()
-                .into(),
-        )
-        .map_err(|error| RunError::Agent(error.to_string()))?,
-        launch_sources: Vec::new(),
-    })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(AgentsListResult {
+            agents,
+            default_agent: self.selected.name().into(),
+            native_hooks: serde_json::from_value(
+                crate::agents::application::NativeHooksAgent::all()
+                    .map(|agent| {
+                        (
+                            nessa_types::agents::vendors::named_back(agent.name()),
+                            serde_json::json!("off"),
+                        )
+                    })
+                    .collect::<serde_json::Map<_, _>>()
+                    .into(),
+            )
+            .map_err(|error| error.to_string())?,
+            launch_sources: Vec::new(),
+            runtimes: Vec::new(),
+            catalog: nessa_gateway::product::catalog_status(&wire),
+            snapshot_id: wire.snapshot_id,
+            gateway_epoch: wire.gateway_epoch,
+        })
+    }
 }
 
 #[cfg(unix)]
@@ -2681,6 +2775,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 fn agent_accounts(
     directory: &std::path::Path,
     credentials: CredentialNamespace,
+    #[cfg(unix)] host: super::host_adapter::HostLaunch,
 ) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
     use nessa_gateway::agents::application::{
         gateway_run, AdmissionParts, AgentAccounts, ProcessGroups,
@@ -2718,15 +2813,7 @@ fn agent_accounts(
         Arc::new(ProcessAccountSignOut),
     );
     #[cfg(unix)]
-    let accounts = accounts.with_programs(Arc::new(super::installed_launch::InstalledPrograms {
-        host: nessa_agent_install::infrastructure::host_platform(),
-        store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
-            directory
-                .parent()
-                .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
-                .join("agents"),
-        )),
-    }));
+    let accounts = accounts.with_programs(Arc::new(host));
     accounts
         .start()
         .map_err(|_| RunError::Agent("the agent accounts start could not run".into()))?;

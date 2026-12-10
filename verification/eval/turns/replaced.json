@@ -740,8 +740,8 @@
       "path": "scripts/smoke-install-agent.mjs",
       "cases": [
         {
-          "rule": "AGENTSEL-010",
-          "scenario": "install-agent-cli-contract",
+          "rule": "RUNUPD-008",
+          "scenario": "install-methods-gone",
           "tier": "merge"
         }
       ]
@@ -840,8 +840,8 @@
       "path": "scripts/agents/smoke-native-downloads.mjs",
       "cases": [
         {
-          "rule": "AGENTSEL-010",
-          "scenario": "native-downloads-survive-gateway-restart",
+          "rule": "HOSTRT-040",
+          "scenario": "status-names-snapshot-and-epoch",
           "tier": "nightly"
         }
       ]

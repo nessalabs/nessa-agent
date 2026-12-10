@@ -20,6 +20,7 @@ pub fn send_params(intent: &PhoneIntent) -> ConversationSendParams {
         attachments: attachments(intent),
         files: Vec::new(),
         spoken: None,
+        artifact: None,
     }
 }
 
@@ -39,6 +40,7 @@ pub fn receipt_params(intent: &PhoneIntent) -> ConversationReceiptParams {
         approval_mode: None,
         environment: None,
         channel_id: None,
+        artifact: None,
     }
 }
 

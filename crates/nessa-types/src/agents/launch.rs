@@ -49,10 +49,8 @@ impl LaunchIdentity {
 pub enum LaunchSource {
     /// The adapter shipped inside Nessa.
     Bundled,
-    /// The adapter the person installed on this machine.
+    /// The program the person installed on this machine.
     Installed,
-    /// An adapter Nessa downloaded and keeps up to date.
-    Managed,
     /// The agent's mock, the descriptor's `mock_command`: no account and no
     /// credential, for tests and demos.
     Mock,
@@ -177,6 +175,28 @@ pub struct LaunchFacts {
     /// after the program with the installed program, so a login the vendor
     /// keeps outside the folder (a keyring entry named for it) goes too.
     pub terminal_sign_out: Option<&'static str>,
+    /// The login-shell variables a capture reads for it, each with its role.
+    pub shell_environment: &'static [ShellVariable],
+}
+
+/// One login-shell variable a capture reads.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ShellVariable {
+    /// The variable's name.
+    pub name: &'static str,
+    /// What the capture keeps of it.
+    pub role: ShellVariableRole,
+}
+
+/// What a capture keeps of a login-shell variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ShellVariableRole {
+    /// Its value: it chooses a provider, region, profile or endpoint.
+    Selector,
+    /// Its value: a file, proxy or certificate the CLI reads.
+    Plumbing,
+    /// Its name only, when present.
+    Credential,
 }
 
 /// How an agent's interactive program is recognised from a terminal title.

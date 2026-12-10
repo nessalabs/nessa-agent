@@ -35,10 +35,15 @@ export type Capability =
   | "fault.proxy"
   | "fault.slowStore"
   | "fault.flags"
+  | "fault.loginShell"
   | "fault.partition"
   | "fault.agent"
   | "effects.canary"
   | "metrics"
+  | "artifact.versions"
+  | "artifact.comments"
+  | "artifact.agent"
+  | "artifact.window"
   | `legacy.${LegacyKind}`
   | "legacy.junit"
 

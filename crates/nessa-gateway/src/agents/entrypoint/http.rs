@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
-use crate::agents::application::{ReadingFailure, SharedAgentReadiness};
+use crate::agents::application::{AgentReadinessCache, ReadingFailure};
 use crate::agents::domain::Readiness;
 use crate::core::served_origin::{BearerOrigin, ServedOrigin};
 use nessa_protocol::agents::AgentId;
@@ -49,41 +49,21 @@ fn readiness_name(readiness: Readiness) -> &'static str {
     }
 }
 
-/// `GET /onboarding/agents`.
-///
-/// Deliberately unauthenticated. It answers the question asked while Nessa is
-/// being set up — before there is a session, and before there is anything to
-/// authenticate with — so requiring a session would make it unanswerable
-/// exactly when it is needed.
-///
-/// What it discloses is bounded to make that safe: a name and a state per
-/// agent, no paths, no versions, no account, and never a credential. To
-/// anything that can already reach this port, "an agent is installed here" is
-/// not a secret worth a handshake.
-/// What this costs is bounded by [`SharedAgentReadiness`], which runs one probe
-/// however many callers are asking and stops waiting for it after a deadline. A
-/// reading that did not arrive is reported as no reading — see [`declined`] —
-/// rather than as an agent that is missing or signed out.
 pub async fn handle_http_agents(
-    State(host): State<Arc<SharedAgentReadiness>>,
+    State(readiness): State<Arc<AgentReadinessCache>>,
     State(served): State<ServedOrigin>,
     headers: HeaderMap,
 ) -> Response {
-    // Who asked is settled before the machine is touched. A page this server
-    // does not trust gets its refusal without a single file, process, or
-    // keychain being consulted on its behalf.
     let allowed = match served.bearer(&headers) {
         BearerOrigin::Refused => return StatusCode::FORBIDDEN.into_response(),
         allowed => allowed,
     };
-    let mut response = match host.read().await {
+    let mut response = match readiness.kept().await {
         Ok(agents) => Json(AgentsReadinessView {
             agents: view(agents),
         })
         .into_response(),
         Err(ReadingFailure::Undetermined) => declined(),
-        // The asking came apart rather than ran long. That is this server
-        // failing, not this server declining, and it is reported as one.
         Err(ReadingFailure::Lost) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     // Attached to whatever came out, including a refusal to answer: a browser
@@ -101,13 +81,14 @@ pub async fn handle_http_agents(
 /// before any session exists: build facts only, never an account or a path.
 pub async fn handle_http_described(
     State(served): State<ServedOrigin>,
+    State(catalog): State<crate::agents::application::GatewayCatalog>,
     headers: HeaderMap,
 ) -> Response {
     let allowed = match served.bearer(&headers) {
         BearerOrigin::Refused => return StatusCode::FORBIDDEN.into_response(),
         allowed => allowed,
     };
-    let mut response = Json(crate::product::agents_describe::describe()).into_response();
+    let mut response = Json(crate::product::agents_describe::describe(&catalog)).into_response();
     if let BearerOrigin::Cross(origin) = allowed {
         response
             .headers_mut()

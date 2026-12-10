@@ -1,6 +1,7 @@
 //! Keeps executable-use ownership attached to each ACP process generation.
 #![deny(missing_docs)]
 
+use nessa_types::agents::runtimes::RuntimeRefusal;
 use std::{
     fmt,
     path::{Path, PathBuf},
@@ -150,6 +151,12 @@ pub trait ExecutableUse: Send + Sync {
 
     /// Durably admits one process generation before its spawn is attempted.
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure>;
+
+    /// Checks again, right before the started process opens a session, that
+    /// the program it will run is still the one admitted.
+    fn check_session(&self) -> Result<(), ExecutableUseError> {
+        Ok(())
+    }
 }
 
 /// One admitted executable-use generation.
@@ -163,6 +170,46 @@ pub trait ExecutableUseGuard: Send {
     /// A failure leaves the guard owned so the caller can retry without
     /// repeating already-confirmed process cleanup.
     fn release(&mut self) -> Result<(), ExecutableUseError>;
+
+    /// Called once the spawn this generation was admitted for has returned,
+    /// whether it started a process or not.
+    fn spawned(&mut self) {}
+
+    /// The check this admission holds the started program's version to, at
+    /// `initialize`. Taken before the spawn and kept for that process's life,
+    /// so a later catalog publish applies to the next spawn only. An
+    /// admission that checked no version answers nothing, and an agent whose
+    /// `initialize` names its own program then never starts.
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        None
+    }
+}
+
+/// Decides whether the program a process started is one its admission let
+/// run a turn, and how it stands against the newest tested version.
+pub trait ReportedVersion: Send + Sync {
+    /// `reported` is the program's own version from its `initialize` answer,
+    /// or `None` when `initialize` names a bundled adapter rather than the
+    /// program it drives; the admission then answers for the program it
+    /// verified. A refusal names why it may not run a turn.
+    fn check(&self, reported: Option<&str>) -> Result<VersionFit, RuntimeRefusal>;
+}
+
+/// How an accepted version stands against the newest one the catalog tested.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VersionFit {
+    /// At or below the newest tested version.
+    Tested,
+    /// Above the newest tested version, which the catalog lets run; the
+    /// turn's execution audit records it.
+    AboveTested {
+        /// The agent whose program it is.
+        agent: String,
+        /// The version that was checked, as the catalog reads it.
+        version: String,
+        /// The newest version the catalog tested.
+        max_tested: String,
+    },
 }
 
 /// Immutable executable path paired with its process-use authority.
@@ -205,7 +252,9 @@ impl ExecutableUseSnapshot {
     }
 
     /// Creates a snapshot for a bundled or user-selected executable that has
-    /// no managed-installation reclamation policy.
+    /// no managed-installation reclamation policy. Its admission checks no
+    /// version, so an agent that reports its own program's version in
+    /// `initialize` never opens on it alone.
     pub fn unmanaged(executable: PathBuf) -> Self {
         let authority = Arc::new(UnmanagedExecutableUse {
             executable: executable.clone(),
@@ -224,6 +273,11 @@ impl ExecutableUseSnapshot {
     /// Durably admits one process generation before spawn.
     pub fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
         self.authority.admit()
+    }
+
+    /// Checks the program again right before a session is opened on it.
+    pub fn check_session(&self) -> Result<(), ExecutableUseError> {
+        self.authority.check_session()
     }
 }
 

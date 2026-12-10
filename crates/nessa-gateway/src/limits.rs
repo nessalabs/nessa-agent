@@ -5,6 +5,7 @@
 //! [`OperationalLimits`], a fixed socket constant, or a bound the protocol
 //! schema publishes. `docs/limits.md` is that catalogue rendered, and the
 //! test beside this module refuses a copy that has drifted.
+use crate::conversation::application::MAX_DOCUMENT_BYTES;
 use crate::conversation::application::{
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
@@ -13,7 +14,7 @@ use crate::conversation::application::{
     MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
     MAX_PENDING_DIRECTORY_RECORDS,
 };
-use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
+use crate::conversation::domain::{ArtifactEdits, ToolRules, MAX_DIRECTORY_PATH_BYTES};
 use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
@@ -32,7 +33,9 @@ use nessa_protocol::product::generated::{
     SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactRecord, NoteRecord, NoteText};
+use nessa_sdk::application::agent_execution::sessions::{
+    ArtifactReceipt, ArtifactRecord, NoteRecord, NoteText, MAX_HELD_BYTES,
+};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -326,6 +329,36 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a file published once a conversation records this many is refused unread",
         },
         Limit {
+            id: "artifact.versions",
+            tier: "fixed",
+            owner: "nessa-sdk ArtifactRecord::MAX_VERSIONS, the schema's ArtifactVersion maximum",
+            meaning: "a publish that would record one more version of an artifact holding this many is refused version_cap and nothing is recorded",
+        },
+        Limit {
+            id: "artifact.held_bytes",
+            tier: "fixed",
+            owner: "nessa-sdk MAX_HELD_BYTES",
+            meaning: "a new file past the bytes a conversation's artifacts already hold together is refused quota and nothing is recorded",
+        },
+        Limit {
+            id: "artifact.write_receipts",
+            tier: "fixed",
+            owner: "nessa-sdk ArtifactReceipt::MAX_PER_CONVERSATION",
+            meaning: "past this many a conversation's oldest write receipt is let go of; a retry of its request is decided again as a new write",
+        },
+        Limit {
+            id: "artifact.edits",
+            tier: "fixed",
+            owner: "nessa-conversation ArtifactEdits::MAX_EDITS",
+            meaning: "an edit_artifact call with more edits is refused invalid_request and nothing is recorded",
+        },
+        Limit {
+            id: "artifact.document_bytes",
+            tier: "fixed",
+            owner: "nessa-conversation MAX_DOCUMENT_BYTES",
+            meaning: "an edit_artifact or a publish_file replace over a document larger than this is refused too_large and nothing is recorded",
+        },
+        Limit {
             id: "artifact.read_range_bytes",
             tier: "fixed",
             owner: "attachments HeldReads::MAX_RANGE_BYTES, the schema's ArtifactReadParams maxBytes",
@@ -611,6 +644,14 @@ pub fn effective_json(
         "artifact.conversation_records",
         count(ArtifactRecord::MAX_PER_CONVERSATION),
     );
+    put("artifact.versions", u64::from(ArtifactRecord::MAX_VERSIONS));
+    put("artifact.held_bytes", MAX_HELD_BYTES);
+    put(
+        "artifact.write_receipts",
+        count(ArtifactReceipt::MAX_PER_CONVERSATION),
+    );
+    put("artifact.edits", count(ArtifactEdits::MAX_EDITS));
+    put("artifact.document_bytes", count(MAX_DOCUMENT_BYTES));
     put(
         "artifact.read_range_bytes",
         count(HeldReads::MAX_RANGE_BYTES),

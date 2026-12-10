@@ -38,20 +38,13 @@ fn agents_where(fact: impl Fn(&AgentDescriptor) -> bool) -> BTreeSet<String> {
 }
 
 #[test]
-fn spec_agent_001_registries_match_descriptors_installable_agents() {
-    assert_eq!(
-        strings(&definition("InstallableAgent")["enum"]),
-        agents_where(|_| true)
-    );
-}
-
-#[test]
 fn spec_agent_001_registries_match_descriptors_agent_lists_hold_every_agent() {
     for (definition_name, field) in [
         ("AgentsListResult", "agents"),
-        ("AgentInstallOptionsResult", "agents"),
+        ("AgentsRuntimeStatusResult", "agents"),
         ("AgentsDescribeResult", "agents"),
         ("AgentsListResult", "launchSources"),
+        ("AgentsListResult", "runtimes"),
     ] {
         let most = definition(definition_name)["properties"][field]["maxItems"]
             .as_u64()

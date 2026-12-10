@@ -708,6 +708,32 @@ async fn a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request() 
             .await,
         Err(MutationFailure::Conflict)
     ));
+    let asking = |artifact: &str| SubmittedMessage {
+        artifact: Some(crate::application::SubmittedArtifact {
+            artifact: artifact.into(),
+            version: 1,
+            quote: None,
+            comment: None,
+        }),
+        ..message("hello")
+    };
+    for asked in [asking(&"a".repeat(32)), asking(&"b".repeat(32))] {
+        assert!(matches!(
+            service
+                .submit_command(
+                    storage.clone(),
+                    other.clone(),
+                    caller("submit"),
+                    Initiation::owner(),
+                    true,
+                    "turn".into(),
+                    asked,
+                    SubmissionMode::Queue,
+                )
+                .await,
+            Err(MutationFailure::Conflict)
+        ));
+    }
     assert!(matches!(
         service
             .submit_command(
@@ -2005,16 +2031,12 @@ async fn unpublish_waits_for_a_message_being_sent() {
     let target = id();
     opened(&service, &provider, &target).await;
     let submission = service.inner.records.mode_changes().lock(&target).await;
-    let file = nessa_sdk::application::agent_execution::sessions::PublishedFile::new(
-        nessa_sdk::domain::common::value_objects::Sha256Digest::from_bytes([7; 32]),
-        nessa_sdk::domain::common::value_objects::MediaType::parse("text/html").unwrap(),
-        12,
-    )
-    .unwrap();
+    let artifact =
+        nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes([7; 16]);
     let task = {
         let service = service.clone();
         let target = target.clone();
-        tokio::spawn(async move { service.unpublish(target, caller("delete"), file).await })
+        tokio::spawn(async move { service.unpublish(target, caller("delete"), artifact).await })
     };
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!task.is_finished());

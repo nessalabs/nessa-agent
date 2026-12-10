@@ -54,6 +54,7 @@ const DEFAULT_METHODS = [
   "pairing.setLinking",
   "pairing.setTunnel",
   "pairing.tunnel",
+  "vault.status",
 ]
 
 function grant(action: string) {
@@ -252,6 +253,7 @@ export async function openScriptedGatewayPage(
               defaultAgent: "claude",
               nativeHooks: { claude: "off", codex: "off" },
               launchSources: [],
+              runtimes: [],
               agents: [
                 {
                   agent: "claude",
@@ -289,6 +291,8 @@ export async function openScriptedGatewayPage(
           result = { ok: true, payload: { revision: 0, limits: [] } }
         } else if (frame.method === "credential.list") {
           result = { ok: true, payload: { credentials: [] } }
+        } else if (frame.method === "vault.status") {
+          result = { ok: true, payload: { state: "unlocked" } }
         } else {
           result = {
             ok: false,

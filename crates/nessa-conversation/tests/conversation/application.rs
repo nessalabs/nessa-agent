@@ -1477,6 +1477,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                     text: "Hello".into(),
                     images: Vec::new(),
                     files: Vec::new(),
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -1516,6 +1517,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -1835,6 +1837,7 @@ async fn permission_consumption_case(
                 text: "change file".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -1976,6 +1979,7 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
                     text: "change files".into(),
                     images: Vec::new(),
                     files: Vec::new(),
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -2095,6 +2099,7 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
                 text: "change files".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -2191,6 +2196,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
                 text: "write a big file".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -2340,6 +2346,7 @@ async fn asking(service: &ConversationService) -> ConversationId {
                 text: "choose".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -2735,6 +2742,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -2752,6 +2760,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
                 text: "Again".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -2775,6 +2784,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -3623,6 +3633,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
                         text: text.into(),
                         images: Vec::new(),
                         files: Vec::new(),
+                        artifact: None,
                     },
                     SubmissionMode::Queue,
                 )
@@ -4230,6 +4241,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -4451,6 +4463,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -4468,6 +4481,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
                 text: "Followup".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Steer,
         )
@@ -4519,6 +4533,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -4540,6 +4555,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -4567,6 +4583,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
                 text: "Again".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -4682,6 +4699,8 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         plan: None,
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
+        comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     };
     lease
@@ -4768,6 +4787,7 @@ async fn desktop_quit_keeps_gateway_admission_open() {
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -5584,6 +5604,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                     text: "Hello".into(),
                     images: Vec::new(),
                     files: Vec::new(),
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -5607,6 +5628,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )

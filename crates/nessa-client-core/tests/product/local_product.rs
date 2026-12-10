@@ -345,7 +345,7 @@ fn a_timed_out_exchange_is_not_read_by_the_next_call() {
     );
     assert!(client.retired());
     let again = client
-        .exchange("agents.install", json!({}), Duration::from_secs(1))
+        .exchange("server.health", json!({}), Duration::from_secs(1))
         .expect_err("a retired connection is not reused");
     assert!(matches!(
         again,

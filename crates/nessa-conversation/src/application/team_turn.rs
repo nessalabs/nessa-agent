@@ -1,5 +1,5 @@
 use nessa_agent_launch::protocol::{
-    OriginKind, Payer, TurnAccounts, TurnFactsRecord, TURN_FACTS_VERSION,
+    OriginKind, Payer, TurnAccounts, TurnFactsRecord, TurnPrices, TURN_FACTS_VERSION,
 };
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
 use nessa_deployment::application::Revision;
@@ -10,7 +10,7 @@ use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
 use crate::application::agent_profiles::AgentProfile;
 use crate::application::model_accounts::{payer, ModelAccounts, PayerMissing};
 use crate::domain::ProfileId;
-use nessa_agent_launch::spec::LaunchAgent;
+use nessa_agent_launch::spec::{EgressProvider, LaunchAgent};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TeamTurnFacts {
@@ -23,6 +23,40 @@ pub struct TeamTurnFacts {
     pub profile_revision: Revision,
     pub agent: AgentId,
     pub model: ConversationModelId,
+    pub prices: TurnPrices,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StampRefusal {
+    ModelUnpriced,
+    Unwritten,
+}
+
+#[async_trait::async_trait]
+pub trait TurnPriceStamp: Send + Sync {
+    async fn stamp(
+        &self,
+        provider: EgressProvider,
+        model: &ConversationModelId,
+    ) -> Result<TurnPrices, StampRefusal>;
+}
+
+impl From<StampRefusal> for crate::application::ConversationError {
+    fn from(refused: StampRefusal) -> Self {
+        match refused {
+            StampRefusal::ModelUnpriced => Self::ModelUnavailable,
+            StampRefusal::Unwritten => Self::Unavailable,
+        }
+    }
+}
+
+impl From<StartRefusal> for crate::application::ConversationError {
+    fn from(refused: StartRefusal) -> Self {
+        match refused {
+            StartRefusal::AgentUnsupported => Self::AgentUnsupported,
+            StartRefusal::ModelAccountMissing => Self::ModelAccountMissing,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -31,6 +65,13 @@ pub struct TeamTurnStart {
     pub revision: Revision,
     pub owner: GroupId,
     pub root: GroupId,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TurnBy<'a> {
+    pub organization: &'a OrganizationId,
+    pub initiator: &'a PrincipalId,
+    pub origin_kind: OriginKind,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,20 +85,42 @@ impl TeamTurnStart {
         agent == Some(self.profile.agent) && model == &self.profile.model
     }
 
-    pub fn facts(
+    pub fn paid(
         &self,
         agent: AgentId,
-        model: &ConversationModelId,
         accounts: &ModelAccounts,
-        organization: &OrganizationId,
-        initiator: &PrincipalId,
-        origin_kind: OriginKind,
-    ) -> Result<TeamTurnFacts, StartRefusal> {
+    ) -> Result<EgressProvider, StartRefusal> {
+        self.payer_for(agent, accounts)
+            .map(|(provider, _)| provider)
+    }
+
+    fn payer_for(
+        &self,
+        agent: AgentId,
+        accounts: &ModelAccounts,
+    ) -> Result<(EgressProvider, Payer), StartRefusal> {
         let provider = LaunchAgent::named(agent.name())
             .ok_or(StartRefusal::AgentUnsupported)?
             .provider();
         let payer = payer(accounts, &self.owner, &self.root, provider)
             .map_err(|PayerMissing| StartRefusal::ModelAccountMissing)?;
+        Ok((provider, payer))
+    }
+
+    pub fn facts(
+        &self,
+        agent: AgentId,
+        model: &ConversationModelId,
+        accounts: &ModelAccounts,
+        by: TurnBy<'_>,
+        prices: TurnPrices,
+    ) -> Result<TeamTurnFacts, StartRefusal> {
+        let TurnBy {
+            organization,
+            initiator,
+            origin_kind,
+        } = by;
+        let (_, payer) = self.payer_for(agent, accounts)?;
         Ok(TeamTurnFacts {
             owning_team: self.owner.clone(),
             payer,
@@ -72,6 +135,7 @@ impl TeamTurnStart {
             profile_revision: self.revision,
             agent,
             model: model.clone(),
+            prices,
         })
     }
 }
@@ -98,6 +162,7 @@ impl std::error::Error for FactsError {}
 impl TeamTurnFacts {
     pub fn encode(&self) -> Result<HostTurnFacts, FactsError> {
         check_accounts(&self.payer, &self.accounts)?;
+        check_prices(&self.prices)?;
         let encoded = TurnFactsRecord {
             v: TURN_FACTS_VERSION,
             owning_team: self.owning_team.as_str().to_owned(),
@@ -109,6 +174,7 @@ impl TeamTurnFacts {
             profile_revision: self.profile_revision.get(),
             agent: self.agent.name().to_owned(),
             model: self.model.as_str().to_owned(),
+            prices: self.prices.clone(),
         };
         let bytes = encoded.encode().ok_or(FactsError::Unreadable)?;
         HostTurnFacts::new(bytes).ok_or(FactsError::TooLarge)
@@ -117,6 +183,7 @@ impl TeamTurnFacts {
     pub fn decode(facts: &HostTurnFacts) -> Result<Self, FactsError> {
         let encoded = TurnFactsRecord::decode(facts.as_bytes()).ok_or(FactsError::Unreadable)?;
         check_accounts(&encoded.payer, &encoded.accounts)?;
+        check_prices(&encoded.prices)?;
         Ok(Self {
             owning_team: GroupId::new(encoded.owning_team)
                 .map_err(|_| FactsError::Invalid("owning team"))?,
@@ -130,8 +197,16 @@ impl TeamTurnFacts {
             agent: AgentId::parse(&encoded.agent).ok_or(FactsError::Invalid("agent"))?,
             model: ConversationModelId::new(encoded.model)
                 .map_err(|_| FactsError::Invalid("model"))?,
+            prices: encoded.prices,
         })
     }
+}
+
+fn check_prices(prices: &TurnPrices) -> Result<(), FactsError> {
+    prices
+        .well_formed()
+        .then_some(())
+        .ok_or(FactsError::Invalid("price digest"))
 }
 
 fn check_accounts(payer: &Payer, accounts: &TurnAccounts) -> Result<(), FactsError> {

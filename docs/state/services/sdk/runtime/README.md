@@ -74,7 +74,7 @@ flowchart TB
     AppCall[App tool policy and review]
     Resource[One-use app resource]
     AppMessage[App message and model context]
-    Install[Install pinned runtime]
+    Install[Find the installed program]
     Stop[Attachment close and confirmed cleanup]
     Restore[Restore committed history]
     Read[Authorized physical history read]
@@ -105,7 +105,6 @@ flowchart TB
 - [An authorized receiver reads physical history without opening an agent](an-authorized-receiver-reads-physical-history-without-opening-an-agent.md)
 - [An MCP tool shares its upstream session with its app](an-mcp-tool-shares-its-upstream-session-with-its-app.md)
 - [Approve, deny, withdraw, or answer an agent's review](approve-deny-withdraw-or-answer-an-agent-s-review.md)
-- [Install or replace a pinned agent runtime](install-or-replace-a-pinned-agent-runtime.md)
 - [Read an app resource once and release its ticket](read-an-app-resource-once-and-release-its-ticket.md)
 - [Restart and restore committed conversation history](restart-and-restore-committed-conversation-history.md)
 - [Select a model, approval preset, or reasoning effort](select-a-model-approval-preset-or-reasoning-effort.md)

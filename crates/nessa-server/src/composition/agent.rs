@@ -36,9 +36,9 @@
 //! up here, which is a fact about this installation and not about the machine —
 //! rather than substituted for at startup.
 #[cfg(unix)]
-use super::managed_adapter::ManagedAdapter;
-#[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
+#[cfg(unix)]
+use crate::agents::application::Capture;
 #[cfg(unix)]
 use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
 #[cfg(unix)]
@@ -50,6 +50,8 @@ use crate::core::RunError;
 use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers};
 #[cfg(unix)]
 use nessa_auth::application::ports::Clock;
+#[cfg(unix)]
+use nessa_catalog::application::{CatalogReader, CatalogSnapshot};
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 use nessa_sdk::domain::agent_execution::permissions::{
@@ -62,19 +64,17 @@ use nessa_sdk::{
         common::value_objects::TokenLimits,
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
-    infrastructure::model_metadata_json::load_catalog,
 };
 use serde::{Deserialize, Deserializer};
 #[cfg(any(unix, test))]
 use std::collections::HashSet;
 #[cfg(unix)]
-use std::{collections::BTreeMap, ffi::OsString, fs::File, path::Path, sync::Arc};
+use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct AgentsConfig {
-    pub catalog: PathBuf,
     pub workspace: PathBuf,
     /// The MCP servers configured at startup, each with whether it is on and
     /// its own variables (`mcp_servers::infrastructure::stored_servers`, the
@@ -373,10 +373,7 @@ impl AgentsConfig {
     #[cfg(unix)]
     fn validate_for(&self, configured: &HashSet<AgentId>) -> Result<(), RunError> {
         self.selected_from(configured)?;
-        if [&self.catalog, &self.workspace]
-            .iter()
-            .any(|path| !path.is_absolute())
-        {
+        if !self.workspace.is_absolute() {
             return Err(RunError::Agent("agent paths must be absolute".into()));
         }
         for (agent, runtime) in self.agents() {
@@ -398,28 +395,18 @@ impl AgentsConfig {
         Ok(())
     }
 }
-/// The `PATH` the agent's process tree gets: Claude Code, its Bash tool, and
-/// the Nessa MCP shell tool all inherit this one.
-///
-/// It is deliberately not this process's own. A packaged gateway is a launchd
-/// service, and the `PATH` launchd gives it is the system one — nothing the user
-/// installed is on it, which is how "run the tests" became `command not found:
-/// pnpm` on a machine where every terminal has `pnpm`. The desktop host resolves
-/// the user's login-shell path once, when it registers the service, and hands it
-/// over as `NESSA_AGENT_PATH`: a variable of Nessa's own, so widening what the
-/// agent can reach never widens what the service itself can.
-///
-/// A developer loop has no host and no such variable, and there the process
-/// `PATH` *is* the developer's own shell path, which is the right answer.
 #[cfg(unix)]
 pub(super) fn agent_search_path(
-    resolved: Option<OsString>,
+    captured: &Capture,
     inherited: Option<OsString>,
 ) -> Option<OsString> {
-    resolved
-        .filter(|path| !path.is_empty())
-        .or(inherited)
-        .filter(|path| !path.is_empty())
+    let inherited = inherited.filter(|path| !path.is_empty());
+    let process: Vec<PathBuf> = inherited.iter().flat_map(std::env::split_paths).collect();
+    let entries = crate::agents::application::launch_search_path(captured, &process);
+    if entries.is_empty() {
+        return None;
+    }
+    std::env::join_paths(entries).ok().or(inherited)
 }
 
 pub(super) const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
@@ -432,45 +419,11 @@ fn output_tokens() -> u32 {
     4096
 }
 
-/// The environment every agent process inherits, beyond its credentials.
-///
-/// `env_clear` is what the bindings launch with, so anything an agent needs
-/// has to be named. The vendor-specific entries are each agent's own
-/// directory variable: naming every one of them for every agent would be
-/// shorter and would also hand each agent a pointer into the others'
-/// configuration.
-///
-/// OpenCode's XDG variables are collected at this shared boundary, then treated
-/// as untrusted launch input by its SDK adapter. That adapter removes `HOME`, all
-/// four XDG roots, and alternate config inputs before retaining the provider
-/// configuration. At process spawn it assigns fresh private HOME, config, data,
-/// cache, and state roots, disables project config and external plugins, and
-/// therefore exposes none of the caller's plugins, provider configuration, or
-/// `auth.json` account data. Credentials enter through the separately selected
-/// credential environment alone.
-///
-/// Nothing here tells an agent *how* to sign in. Codex's adapter will take a
-/// `DEFAULT_AUTH_REQUEST` and sign itself in from the environment key at
-/// startup, which makes an environment-only key work — and does it by writing
-/// that key, in plaintext, into the user's own `auth.json` under `CODEX_HOME`,
-/// where it then outlives the variable and is used in preference to it. A
-/// gateway starting an agent must not move the operator's credential onto the
-/// user's disk, so it is not asked for. Setting
-/// `cli_auth_credentials_store = "ephemeral"` does not avoid the write, which
-/// was checked against the pinned adapter rather than assumed.
 #[cfg(unix)]
-fn process_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
-    // `PATH` is the one entry that is not simply inherited: under launchd this
-    // process's own `PATH` is launchd's, not the user's, and an agent given it
-    // cannot find the tools every terminal on that machine can.
-    // `agent_search_path` decides which of the two is handed over; this reads
-    // the two it decides between, and nothing else here knows the rule.
+fn process_environment(agent: AgentId, captured: &Capture) -> BTreeMap<OsString, OsString> {
     inherited_environment(
         agent,
-        agent_search_path(
-            std::env::var_os("NESSA_AGENT_PATH"),
-            std::env::var_os("PATH"),
-        ),
+        agent_search_path(captured, std::env::var_os("PATH")),
         |key: &str| std::env::var_os(key),
     )
 }
@@ -531,8 +484,11 @@ fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
 /// Inheriting this server's whole environment would let the probe find a
 /// sign-in the launch then cannot use.
 #[cfg(unix)]
-pub(super) fn launch_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
-    let mut environment = process_environment(agent);
+pub(super) fn launch_environment(
+    agent: AgentId,
+    captured: &Capture,
+) -> BTreeMap<OsString, OsString> {
+    let mut environment = process_environment(agent, captured);
     environment.extend(credential_environment(agent));
     environment
 }
@@ -547,6 +503,19 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
     agent.descriptor().catalog_provider
 }
 
+pub(super) fn offered_modes(
+    agent: AgentId,
+    catalog: &CatalogSnapshot,
+    model_id: &str,
+) -> Vec<nessa_sdk::application::agent_execution::providers::ApprovalModeChoice> {
+    let added = catalog.added_by_override(catalog_provider(agent), model_id);
+    nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+        .iter()
+        .filter(|choice| !added || choice.id == ApprovalMode::Ask)
+        .copied()
+        .collect()
+}
+
 /// The model this agent runs, as the catalog records it.
 ///
 /// Read here rather than inside the provider because two things need it: the
@@ -555,26 +524,23 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
 #[cfg(unix)]
 pub(super) fn model(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ModelMetadata, RunError> {
-    model_by_id(agent, config, &runtime.model)
+    model_by_id(agent, catalog, &runtime.model)
 }
 
 #[cfg(unix)]
 fn model_by_id(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     model_id: &str,
 ) -> Result<ModelMetadata, RunError> {
     ModelMetadata::try_from(
-        load_catalog(
-            File::open(&config.catalog)
-                .map_err(|_| RunError::Agent("cannot read model catalog".into()))?,
-        )
-        .map_err(|e| RunError::Agent(e.to_string()))?
-        .select(catalog_provider(agent), model_id)
-        .map_err(|e| RunError::Agent(e.to_string()))?,
+        catalog
+            .models()
+            .select(catalog_provider(agent), model_id)
+            .map_err(|e| RunError::Agent(e.to_string()))?,
     )
     .map_err(|e| RunError::Agent(e.to_string()))
 }
@@ -588,19 +554,12 @@ pub(super) struct ValidatedKeyedPolicy {
 }
 
 #[cfg(unix)]
-impl ValidatedKeyedPolicy {
-    pub(super) fn model(&self) -> &ModelMetadata {
-        &self.model
-    }
-}
-
-#[cfg(unix)]
 pub(super) fn validate_keyed_policy(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ValidatedKeyedPolicy, RunError> {
-    let model = model(agent, config, runtime)?;
+    let model = model(agent, catalog, runtime)?;
     let limits = TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
         .map_err(|error| RunError::Agent(error.to_string()))?;
     nessa_sdk::infrastructure::acp::vendors::validate_policy(
@@ -617,77 +576,36 @@ pub(super) fn validate_keyed_policy(
     })
 }
 
-/// The image limits every configured agent can meet.
-///
-/// Uploads are kept once and shared: one attachment store, holding images for
-/// conversations that each run on their own agent. So an image is fitted to
-/// what the strictest configured model accepts rather than to the selected
-/// one's — fitting it to one agent's model and sending it to another's is how
-/// an image that uploaded cleanly comes back refused at the moment it is sent,
-/// which is the one place there is nothing left to do about it.
-///
-/// `None` is a gateway that keeps no images: either no configured model
-/// publishes image input, or the models between them share no encoding, and in
-/// both cases there is no image this gateway could store and then send.
 #[cfg(unix)]
-pub(super) fn image_limits(
-    config: &AgentsConfig,
-    current_keyed: &[&ModelMetadata],
-) -> Result<Option<ImageInputLimits>, RunError> {
-    let mut strictest: Option<ImageInputLimits> = None;
-    let configured = config
-        .agents()
-        .into_iter()
-        .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent))
-        .map(|(agent, runtime)| (agent, runtime.model.as_str()));
-    let configured = configured
-        .map(|(agent, model_id)| model_by_id(agent, config, model_id))
-        .chain(current_keyed.iter().map(|model| Ok((*model).clone())));
-    for model in configured {
-        let Some(limits) = model?.image_input().cloned() else {
-            // A model that takes no images cannot be met by any image at all.
-            return Ok(None);
-        };
-        strictest = Some(match strictest {
-            None => limits,
-            Some(held) => match narrower(&held, &limits) {
-                Some(both) => both,
-                // No encoding both accept, so nothing is storable for both.
-                None => return Ok(None),
-            },
-        });
+pub(super) fn image_limits_for(
+    catalog: &CatalogSnapshot,
+    agent: AgentId,
+    model_id: &str,
+) -> Option<ImageInputLimits> {
+    let limits = model_by_id(agent, catalog, model_id)
+        .ok()?
+        .image_input()
+        .cloned()?;
+    match nessa_attachments::infrastructure::fitted_limits(&limits) {
+        Ok(_) => Some(limits),
+        Err(error) => {
+            tracing::warn!(agent = agent.name(), model = model_id, ?error, "a model's image limits name no encoding an image can be prepared in; it is offered no images");
+            None
+        }
     }
-    Ok(strictest)
 }
 
-/// The limits an image has to meet to satisfy both models.
-///
-/// Every figure is the smaller of the two, and the encodings are those both
-/// accept, in the first's published order. `None` when that leaves no encoding.
-/// Taking the smaller of each edge cannot break the rule that neither smaller
-/// edge exceeds the maximum: each model already satisfies it, so the smallest
-/// maximum is at least its own model's smaller edges, and so at least the
-/// smallest of them.
 #[cfg(unix)]
-fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageInputLimits> {
-    let media_types: Vec<_> = held
-        .media_types()
-        .iter()
-        .filter(|media_type| other.media_types().contains(media_type))
-        .copied()
-        .collect();
-    if media_types.is_empty() {
-        return None;
+pub(super) struct CatalogImageLimits(pub(super) Arc<dyn CatalogReader>);
+
+#[cfg(unix)]
+impl nessa_attachments::infrastructure::ModelImageLimits for CatalogImageLimits {
+    fn image_limits(
+        &self,
+        model: &nessa_attachments::domain::ImageModel,
+    ) -> Option<ImageInputLimits> {
+        image_limits_for(&self.0.current(), model.agent(), model.model())
     }
-    ImageInputLimits::new(
-        media_types,
-        held.max_encoded_bytes().min(other.max_encoded_bytes()),
-        held.max_edge_px().min(other.max_edge_px()),
-        held.many_images_max_edge_px()
-            .min(other.many_images_max_edge_px()),
-        held.native_long_edge_px().min(other.native_long_edge_px()),
-    )
-    .ok()
 }
 
 /// Build a provider for every configured agent that can be built.
@@ -714,17 +632,6 @@ fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageIn
 /// *not* downgraded is the agent the installation is set to use. That one is
 /// still fatal, because a server that cannot start a conversation on the agent
 /// it is set to is not a degraded server.
-///
-/// Most of readiness is answered somewhere else and deliberately stays that
-/// way: the current-agent resolver reads the managed store on every ask, so an
-/// agent missing here because it is not installed yet still reports
-/// `not-installed` now and `ready` after a later verified install. Narrowing
-/// the probe to what was built at startup would freeze that answer to what was
-/// true once.
-///
-/// That holds for everything an install can change and for nothing else, which
-/// is why the agents left out come back in two groups rather than one. See
-/// [`ConfiguredAgents::unavailable`].
 #[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn providers(
@@ -738,6 +645,8 @@ pub(super) fn providers(
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     team_homes: Option<PathBuf>,
     gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
+    catalog: Arc<dyn CatalogReader>,
+    capture: Capture,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -780,6 +689,8 @@ pub(super) fn providers(
         team_homes,
         gate,
         started_sources: started_sources.clone(),
+        catalog,
+        capture,
     };
     for (agent, runtime) in config.agents() {
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
@@ -801,7 +712,7 @@ pub(super) fn providers(
             runtime,
             ApprovalMode::Ask,
             &dependencies,
-            build::environment(agent, credential_environment(agent)),
+            build::environment(agent, &dependencies.capture, credential_environment(agent)),
             None,
         ) {
             Ok(provider) => provider,
@@ -893,7 +804,7 @@ pub(super) fn provider_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::signed_in(agent, sign_in),
+        build::signed_in(agent, &dependencies.capture, sign_in),
         Some(policy),
     )?;
     Ok(ConversationAgent {
@@ -941,7 +852,7 @@ pub(super) fn provider_for_fixed(
         &runtime,
         mode,
         dependencies,
-        build::environment(agent, credential_environment(agent)),
+        build::environment(agent, &dependencies.capture, credential_environment(agent)),
         None,
     )?;
     Ok(ConversationAgent {
@@ -954,26 +865,21 @@ pub(super) fn provider_for_fixed(
     })
 }
 
-/// Build a bundled adapter around one verified native dependency. The same
-/// snapshot supplies both the environment override and process-use authority.
 #[cfg(unix)]
-pub(super) fn provider_for_managed_adapter(
+pub(super) fn provider_for_host_adapter(
     agent: AgentId,
     config: &AgentsConfig,
     model: &str,
     mode: ApprovalMode,
     dependencies: &ProviderDependencies,
-    native: ExecutableUseSnapshot,
+    launch: super::host_adapter::HostAdapter,
 ) -> Result<build::ProviderComposition, RunError> {
-    let configured = config
-        .runtime(agent)
-        .ok_or_else(|| RunError::Agent("agent adapter missing".into()))?;
-    let launch = ManagedAdapter::new(agent, configured, native)?;
     let runtime = AgentRuntime {
         model: model.into(),
         ..launch.runtime
     };
-    let mut environment = build::environment(agent, credential_environment(agent));
+    let mut environment =
+        build::environment(agent, &dependencies.capture, credential_environment(agent));
     environment.process.extend(launch.environment);
     build::provider(
         agent,
@@ -986,8 +892,6 @@ pub(super) fn provider_for_managed_adapter(
     )
 }
 
-/// A bundled-adapter agent started on its mock: the adapter as configured,
-/// with the mock in place of the real agent, never the managed install.
 #[cfg(unix)]
 pub(super) fn provider_for_mocked_adapter(
     agent: AgentId,
@@ -1009,7 +913,7 @@ pub(super) fn provider_for_mocked_adapter(
         &runtime,
         mode,
         dependencies,
-        build::environment(agent, credential_environment(agent)),
+        build::environment(agent, &dependencies.capture, credential_environment(agent)),
         None,
     )
 }
@@ -1032,7 +936,7 @@ pub(super) fn session_eraser_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::signed_in(agent, sign_in),
+        build::signed_in(agent, &dependencies.capture, sign_in),
         Some(policy),
     )
     .map(|built| built.session_eraser)
@@ -1104,6 +1008,8 @@ pub(super) struct ProviderDependencies {
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
     /// The program each agent starts from this run, read once at start.
     pub(super) started_sources: Arc<StartedSources>,
+    pub(super) catalog: Arc<dyn CatalogReader>,
+    pub(super) capture: Capture,
 }
 
 /// The source each agent's providers are built from this run: the stored
@@ -1128,7 +1034,7 @@ impl StartedSources {
                 .map(|agent| {
                     let choice = selection.get(*agent);
                     let found = choice == LaunchSourceChoice::Mock
-                        && build::mock_command(*agent, &process_environment(*agent)).is_some();
+                        && build::mock_command(*agent, std::env::var_os("PATH")).is_some();
                     (*agent, StartedSource::at_start(choice, found))
                 })
                 .collect(),
@@ -1237,17 +1143,19 @@ pub(super) mod build {
             agents::AgentError,
             executions::ExecutionAudit,
             providers::{AgentProvider, ApprovalMode, ProviderSessionDeleter, UserImageSource},
+            sessions::ArtifactName,
         },
         domain::{
             agent_execution::{
                 permissions::PermissionOfferPolicy,
                 prompts::{
-                    AppModelContext, CarriedHistory, LinkedFile, McpAppSource, NoteContext,
-                    PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder, UserMessage,
+                    AppModelContext, ArtifactAsk, CarriedHistory, LinkedFile, McpAppSource,
+                    NoteContext, PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder,
+                    UserMessage,
                 },
                 tools::MAX_MCP_NAME_BYTES,
             },
-            common::value_objects::TokenLimits,
+            common::value_objects::{MediaType, TokenLimits},
         },
         infrastructure::{
             acp::sessions::{AcpConfig, McpServerList, StandInSessions},
@@ -1308,19 +1216,9 @@ pub(super) mod build {
     ///   (the path's last component, punctuation backslash-escaped and then
     ///   escaped once, 6 bytes at most for each byte), both from at most
     ///   `LinkedFile::MAX_PATH_BYTES` (4 096): 10 × 9 × 4 096 = 368 640.
-    /// - Notes, which a turn admitted while the conversation is idle takes:
-    ///   `UserMessage::MAX_NOTES` (8), each at most `NoteContext::MAX_TEXT_BYTES`
-    ///   (8 KiB) of text, naming the surface it was left from
-    ///   (`NoteContext::MAX_SURFACE_BYTES`, 256), both escaped twice:
-    ///   8 × 7 × (8 192 + 256) = 473 088.
     /// - The earlier turns the first turn after a fork or an agent switch is
     ///   given: at most `CarriedHistory::MAX_TEXT_BYTES` (64 KiB) of text,
     ///   escaped twice: 7 × 65 536 = 458 752.
-    /// - Everything else, which none of the message's senders writes: the
-    ///   request around it and every block's keys, quotes and braces, as the
-    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 12 748.
-    ///
-    /// 15 587 132 in all, 1 190 084 under [`MAX_FRAME_BYTES`].
     const LARGEST_MESSAGE_FRAME_BYTES: usize =
         (UserMessage::MAX_IMAGE_BYTES as usize + 2 * UserMessage::MAX_IMAGES) / 3 * 4
             + ESCAPED_ONCE * MAX_MCP_MESSAGE_BYTES
@@ -1332,8 +1230,13 @@ pub(super) mod build {
             + UserMessage::MAX_FILES * (3 + ESCAPED_ONCE) * LinkedFile::MAX_PATH_BYTES
             + UserMessage::MAX_NOTES
                 * ESCAPED_TWICE
-                * (NoteContext::MAX_TEXT_BYTES + NoteContext::MAX_SURFACE_BYTES)
+                * (NoteContext::MAX_TEXT_BYTES
+                    + NoteContext::MAX_SURFACE_BYTES
+                    + NoteContext::MAX_ABOUT_KIND_BYTES
+                    + NoteContext::MAX_ABOUT_KEY_BYTES)
             + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
+            + ESCAPED_TWICE
+                * (ArtifactAsk::MAX_QUOTE_BYTES + ArtifactName::MAX_BYTES + MediaType::MAX_BYTES)
             + AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES;
     const _: () = assert!(
         LARGEST_MESSAGE_FRAME_BYTES <= MAX_FRAME_BYTES,
@@ -1512,7 +1415,7 @@ pub(super) mod build {
         let name = descriptor
             .mock_command
             .ok_or_else(|| RunError::Agent(format!("{} has no mock", agent.name())))?;
-        let found = mock_command(agent, &environment.process).ok_or_else(|| {
+        let found = mock_command(agent, std::env::var_os("PATH")).ok_or_else(|| {
             RunError::Agent(format!(
                 "{name} is not on {}'s search path; its launch source is the mock",
                 agent.name()
@@ -1536,15 +1439,13 @@ pub(super) mod build {
         Ok((runtime, environment))
     }
 
-    /// Where `agent`'s mock is on the search path in `process`, if anywhere.
     pub(in crate::composition) fn mock_command(
         agent: AgentId,
-        process: &BTreeMap<OsString, OsString>,
+        gateway_path: Option<OsString>,
     ) -> Option<PathBuf> {
         let name = agent.descriptor().mock_command?;
-        process
-            .get(std::ffi::OsStr::new("PATH"))
-            .into_iter()
+        gateway_path
+            .iter()
             .flat_map(std::env::split_paths)
             .map(|directory| directory.join(name))
             .find(|candidate| candidate.is_file())
@@ -1558,10 +1459,11 @@ pub(super) mod build {
 
     pub(super) fn environment(
         agent: AgentId,
+        captured: &crate::agents::application::Capture,
         credentials: BTreeMap<OsString, OsString>,
     ) -> LaunchEnvironment {
         LaunchEnvironment {
-            process: super::process_environment(agent),
+            process: super::process_environment(agent, captured),
             credentials,
             sign_in_folder: None,
         }
@@ -1569,11 +1471,12 @@ pub(super) mod build {
 
     pub(super) fn signed_in(
         agent: AgentId,
+        captured: &crate::agents::application::Capture,
         sign_in: super::KeyedLaunchSignIn,
     ) -> LaunchEnvironment {
         LaunchEnvironment {
             sign_in_folder: sign_in.sign_in_folder,
-            ..environment(agent, sign_in.environment)
+            ..environment(agent, captured, sign_in.environment)
         }
     }
 
@@ -1604,6 +1507,17 @@ pub(super) mod build {
             );
             environment.sign_in_folder = None;
         }
+        let mocked = match agent.descriptor().launch.bundled {
+            Some(_) => mocked,
+            None => AgentRuntime {
+                command: crate::composition::host_adapter::direct_program_use(
+                    agent,
+                    mocked.command.clone(),
+                    dependencies.catalog.clone(),
+                ),
+                ..mocked
+            },
+        };
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {
@@ -1613,7 +1527,7 @@ pub(super) mod build {
                     "a keyed agent's policy was supplied to another agent".into(),
                 ));
             }
-            None => super::model(agent, config, runtime)?,
+            None => super::model(agent, &dependencies.catalog.current(), runtime)?,
         };
         let workspace = config
             .workspace

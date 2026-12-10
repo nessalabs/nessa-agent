@@ -18,12 +18,13 @@
 # signs them with it. Still unproven past that point: a stapled ticket, and an
 # agent actually running out of a downloaded bundle.
 #
-#   tag v* ──▶ version ──▶ updater-key ──┬─▶ build (macos-latest,    aarch64) ─┐
-#                                        ├─▶ build (macos-15-intel, x86_64) ──┤
-#                                        ├─▶ build (ubuntu-22.04,   x86_64) ──┤
-#                                        └─▶ host-bundle (glibc 2.28 container)┤
-#                                                                             ▼
-#                                release (draft): latest.json, host-manifest.json
+#   tag v* ──▶ version ──▶ updater-key ──▶ host-bundle (glibc 2.28, x86_64 + aarch64)
+#                                              │ every app carries the bundles
+#                                              ├─▶ build (macos-latest,    aarch64) ─┐
+#                                              ├─▶ build (macos-15-intel, x86_64) ──┤
+#                                              └─▶ build (ubuntu-22.04,   x86_64) ──┤
+#                                                                                   ▼
+#                                      release (draft): latest.json, host-manifest.json
 #
 # Arrows are `needs`: nothing to the right starts until everything to its left
 # passed. The builds converge because one `latest.json` has to describe every
@@ -222,7 +223,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.updater-target }}
-    needs: [version, updater-key]
+    needs: [version, updater-key, host-bundle]
     strategy:
       # Every row's failure is worth seeing in one run; none ships without the
       # others regardless, because the release job needs all of them.
@@ -338,6 +339,11 @@ jobs:
         # ceilings: five minutes for each update, 45 for install.
         run: bash scripts/desktop/install-linux-build-deps.sh
         timeout-minutes: 65
+      - name: Take the signed Linux host bundles into the app
+        uses: actions/download-artifact@v4
+        with:
+          name: release-host
+          path: src-tauri/host-bundles
       # --target is passed although it is always the runner's own architecture,
       # and that is the point: prepare-macos.mjs and prepare-linux.mjs refuse a
       # triple that is not the host's, so if a runner image ever changes
@@ -351,6 +357,8 @@ jobs:
       # downloads. On Linux the build command makes the .deb, both what a
       # person downloads and what an update of a .deb install installs.
       - name: Build, sign and verify the bundle
+        env:
+          NESSA_REQUIRE_HOST_BUNDLES: "1"
         run: pnpm app:build --target ${{ matrix.target }} ${{ matrix.bundles && format('--bundles {0}', matrix.bundles) || '' }}
       - name: Remove the App Store Connect key and the signing keychain
         if: always() && runner.os == 'macOS'
@@ -373,9 +381,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The headless Linux runtime for `nessa host add`: built in a glibc 2.28
-  # container, packed, described from its own bytes and signed with the
-  # updater key. host-bundle.yml owns the steps.
+  # The headless Linux runtimes for `nessa host add` (x86_64 and aarch64):
+  # built in a glibc 2.28 container, packed, described from their own bytes
+  # and signed with the updater key. host-bundle.yml owns the steps; every app
+  # build carries the result.
   host-bundle:
     name: Host bundle
     needs: [version, updater-key]
@@ -460,8 +469,9 @@ jobs:
           machine but the one that built it. Linux packages are not code-signed;
           like every update, they are checked against the updater key.
 
-          `nessa-host-*-linux-x86_64.tar.zst` is the headless gateway runtime
-          for any x86_64 Linux with glibc 2.28 or later, installed on a host by
+          `nessa-host-*-linux-x86_64.tar.zst` and `nessa-host-*-linux-aarch64.tar.zst`
+          are the headless gateway runtime for any x86_64 or aarch64 Linux with
+          glibc 2.28 or later, installed on a host by
           `nessa host add`. `host-manifest.json` lists each one's sha256 and is
           signed with the updater key (`host-manifest.json.sig`).
 

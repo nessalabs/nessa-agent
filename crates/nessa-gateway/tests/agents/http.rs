@@ -1,6 +1,3 @@
-//! Who may read the answer, and the names it is given in. The host is a stub:
-//! this test must never ask the machine it runs on about credentials.
-
 use super::*;
 use crate::agents::application::AgentProbeEvidence;
 use crate::agents::application::{AgentProbe, ProbeFailure};
@@ -11,8 +8,6 @@ use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-/// Long enough that no test here ever reaches it by accident, short enough that
-/// a test which does reach it fails rather than stalls.
 const TEST_DEADLINE: Duration = Duration::from_secs(5);
 
 fn from(origin: Option<&str>) -> HeaderMap {
@@ -23,18 +18,18 @@ fn from(origin: Option<&str>) -> HeaderMap {
     headers
 }
 
-/// The route's view of a machine: one shared reader over the given probe.
-fn reading(probe: Arc<dyn AgentProbe>, deadline: Duration) -> State<Arc<SharedAgentReadiness>> {
-    State(Arc::new(SharedAgentReadiness::with_deadline(
+fn reading(probe: Arc<dyn AgentProbe>, deadline: Duration) -> State<Arc<AgentReadinessCache>> {
+    State(Arc::new(AgentReadinessCache::with_deadline(
         probe, deadline,
     )))
 }
 
-fn host(probe: StubAgentProbe) -> State<Arc<SharedAgentReadiness>> {
-    reading(Arc::new(probe), TEST_DEADLINE)
+fn host(probe: StubAgentProbe) -> State<Arc<AgentReadinessCache>> {
+    let state = reading(Arc::new(probe), TEST_DEADLINE);
+    state.0.refresh();
+    state
 }
 
-/// A host that counts how many times it was asked anything.
 #[derive(Default)]
 struct CountingProbe {
     asked: AtomicUsize,
@@ -47,15 +42,6 @@ impl AgentProbe for CountingProbe {
             installed: Ok(true),
             authenticated: Some(Ok(true)),
         })
-    }
-}
-
-/// A host that fails in the one way a blocking thread reports back as a lost task.
-struct PanickingProbe;
-
-impl AgentProbe for PanickingProbe {
-    fn evidence(&self, _agent: AgentId) -> Option<AgentProbeEvidence> {
-        panic!("this machine came apart while being asked");
     }
 }
 
@@ -130,55 +116,99 @@ async fn refuses_a_page_on_any_other_origin() {
 }
 
 #[tokio::test]
-async fn a_refused_page_never_gets_this_machine_searched_on_its_behalf() {
-    // Answering means filesystem reads and, on macOS, a subprocess. A site the
-    // server will not answer must not be able to make it do that work at all.
+async fn spec_hostrt_009_the_route_never_asks_the_machine_itself() {
     let counted = Arc::new(CountingProbe::default());
-    let machine = reading(counted.clone(), TEST_DEADLINE);
-    let response = handle_http_agents(
-        machine.clone(),
-        State(ServedOrigin::Loopback),
-        from(Some("https://evil.example")),
-    )
-    .await;
-    assert_eq!(response.status(), 403);
+    let machine = reading(counted.clone(), Duration::from_millis(100));
+    for origin in [
+        None,
+        Some("tauri://localhost"),
+        Some("https://evil.example"),
+    ] {
+        let response =
+            handle_http_agents(machine.clone(), State(ServedOrigin::Loopback), from(origin)).await;
+        assert_ne!(response.status(), 200);
+    }
+    let callers: Vec<_> = (0..8)
+        .map(|_| {
+            let machine = machine.clone();
+            tokio::spawn(async move {
+                handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await
+            })
+        })
+        .collect();
+    for caller in callers {
+        assert_eq!(caller.await.unwrap().status(), 503);
+    }
     assert_eq!(counted.asked.load(Ordering::SeqCst), 0);
 
-    let allowed = handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await;
-    assert_eq!(allowed.status(), 200);
-    assert!(counted.asked.load(Ordering::SeqCst) > 0);
+    machine.0.refresh();
+    let asked_once = {
+        let response =
+            handle_http_agents(machine.clone(), State(ServedOrigin::Loopback), from(None)).await;
+        assert_eq!(response.status(), 200);
+        counted.asked.load(Ordering::SeqCst)
+    };
+    for _ in 0..4 {
+        let response =
+            handle_http_agents(machine.clone(), State(ServedOrigin::Loopback), from(None)).await;
+        assert_eq!(response.status(), 200);
+    }
+    assert_eq!(counted.asked.load(Ordering::SeqCst), asked_once);
 }
 
 #[tokio::test]
-async fn a_host_that_falls_over_while_being_asked_does_not_take_the_handler_with_it() {
-    // The asking happens on a blocking thread, so its failure arrives as a
-    // failed join rather than as an unwind through the request.
-    let response = handle_http_agents(
-        reading(Arc::new(PanickingProbe), TEST_DEADLINE),
-        State(ServedOrigin::Loopback),
-        from(None),
-    )
-    .await;
+async fn spec_hostrt_009_a_route_caller_waits_for_a_probe_already_running_without_starting_another()
+{
+    let probe = Arc::new(WaitingAgentProbe::default());
+    let machine = reading(probe.clone(), TEST_DEADLINE);
+    machine.0.refresh();
+    probe.started().await;
+    let callers: Vec<_> = (0..8)
+        .map(|_| {
+            let machine = machine.clone();
+            tokio::spawn(async move {
+                handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await
+            })
+        })
+        .collect();
+    tokio::task::yield_now().await;
+    assert!(callers.iter().all(|caller| !caller.is_finished()));
+    probe.release();
+    for caller in callers {
+        assert_eq!(caller.await.unwrap().status(), 200);
+    }
+    assert_eq!(probe.most_at_once(), 1);
+    assert_eq!(probe.runs(), AgentId::ALL.len());
+}
+
+struct PanickingProbe;
+
+impl AgentProbe for PanickingProbe {
+    fn evidence(&self, _agent: AgentId) -> Option<AgentProbeEvidence> {
+        panic!("this machine came apart while being asked");
+    }
+}
+
+#[tokio::test]
+async fn a_probe_that_came_apart_is_reported_as_this_server_failing() {
+    let machine = reading(Arc::new(PanickingProbe), TEST_DEADLINE);
+    machine.0.refresh();
+    let response = handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await;
     assert_eq!(response.status(), 500);
 }
 
 #[tokio::test]
 async fn a_machine_that_will_not_answer_is_reported_as_no_answer_rather_than_as_no_agent() {
-    // Gate 7. The three names on the wire are all claims about the agent, and
-    // this server found none of them out — it stopped waiting. Saying
-    // "not-installed" would send the person to install what they have, and
-    // "needs-authentication" would send them to sign in again; both would be
-    // this server making something up about their machine.
     let probe = Arc::new(WaitingAgentProbe::default());
+    let machine = reading(probe.clone(), Duration::from_millis(50));
+    machine.0.refresh();
     let response = handle_http_agents(
-        reading(probe.clone(), Duration::from_millis(50)),
+        machine,
         State(ServedOrigin::Loopback),
         from(Some("tauri://localhost")),
     )
     .await;
     assert_eq!(response.status(), 503);
-    // The page is told it is a refusal to answer rather than left unable to
-    // read the status at all.
     assert_eq!(
         response
             .headers()
@@ -187,41 +217,6 @@ async fn a_machine_that_will_not_answer_is_reported_as_no_answer_rather_than_as_
         Some("tauri://localhost")
     );
     probe.release();
-}
-
-#[tokio::test]
-async fn many_callers_at_once_still_only_ask_this_machine_once() {
-    // The route is unauthenticated, so how many requests arrive is not this
-    // server's choice. How many probes they turn into is: every caller is asking
-    // the same parameterless question, so one probe answers all of them — one
-    // blocking thread, and on macOS one `security` process, not eight.
-    const CALLERS: usize = 8;
-    let probe = Arc::new(WaitingAgentProbe::default());
-    let machine = reading(probe.clone(), TEST_DEADLINE);
-
-    let callers: Vec<_> = (0..CALLERS)
-        .map(|_| {
-            let machine = machine.clone();
-            tokio::spawn(async move {
-                handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await
-            })
-        })
-        .collect();
-    probe.started().await;
-    probe.release();
-
-    for caller in callers {
-        assert_eq!(caller.await.unwrap().status(), 200, "every caller answered");
-    }
-    assert_eq!(
-        probe.most_at_once(),
-        1,
-        "{CALLERS} callers must never put more than one probe on this machine at a time"
-    );
-    assert!(
-        probe.runs() <= CALLERS,
-        "a caller arriving after the shared probe finished asks again, but none asks twice"
-    );
 }
 
 #[tokio::test]

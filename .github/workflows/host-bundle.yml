@@ -1,5 +1,6 @@
-# The headless host bundle: the prepared Linux runtime, built in a glibc 2.28
-# container, packed as nessa-host-<version>-linux-x86_64.tar.zst, described by
+# The headless host bundles: the prepared Linux runtime for x86_64 and aarch64,
+# each built natively in a glibc 2.28 container, packed as
+# nessa-host-<version>-linux-<machine>.tar.zst, described together by one
 # host-manifest.json and signed with the updater key. The rules each step
 # enforces are on docs/state/services/tooling/host-bundle.md.
 #
@@ -41,8 +42,18 @@ concurrency:
 
 jobs:
   build:
-    name: Host bundle linux-x86_64
-    runs-on: ubuntu-22.04
+    name: Host bundle ${{ matrix.key }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: linux-x86_64
+            target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+          - key: linux-aarch64
+            target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
       BUILD_IMAGE: almalinux:8.10-20261114@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
@@ -75,13 +86,55 @@ jobs:
             VERSION="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
           fi
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
-      - name: Pack the bundle and describe it from its own bytes
+      - name: Pack the bundle
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          node scripts/desktop/host-bundle.mjs pack --version "$VERSION" --directory "$STAGING"
-          node scripts/desktop/host-bundle.mjs manifest --version "$VERSION" --directory "$STAGING"
+          node scripts/desktop/host-bundle.mjs pack --version "$VERSION" --target "$TARGET" --directory "$STAGING"
+          ls -l "$STAGING"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-bundle-${{ matrix.key }}
+          path: ${{ env.STAGING }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  manifest:
+    name: Host manifest
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      STAGING: host-staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/pnpm-install
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: host-bundle-*
+          path: ${{ env.STAGING }}
+          merge-multiple: true
+      - name: Choose the version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then
+            VERSION="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          fi
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Describe every bundle from its own bytes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/desktop/host-bundle.mjs manifest --version "$VERSION" --directory "$STAGING"
       - name: Sign the manifest with the release key
         if: inputs.version != ''
         env:
@@ -106,7 +159,7 @@ jobs:
           rm -f "$key" "$key.pub"
       - uses: actions/upload-artifact@v4
         with:
-          name: release-host-linux-x86_64
+          name: release-host
           path: ${{ env.STAGING }}/
           if-no-files-found: error
           retention-days: 7

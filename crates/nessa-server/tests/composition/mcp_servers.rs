@@ -35,7 +35,6 @@ fn server(name: &str, args: &[&str]) -> StdioMcpServer {
 
 fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
     AgentsConfig {
-        catalog: PathBuf::from("/runtime/models.json"),
         workspace: std::env::temp_dir(),
         mcp_servers: servers
             .into_iter()
@@ -211,27 +210,37 @@ fn a_server_is_started_with_the_users_variables_and_the_agents_search_path() {
         ("USER", "me"),
         ("LANG", "en_US.UTF-8"),
         ("PATH", "/usr/bin"),
-        ("NESSA_AGENT_PATH", "/login/shell/path"),
         ("ANTHROPIC_API_KEY", "secret"),
         ("CODEX_HOME", "/codex"),
     ]);
     let lookup = |key: &str| variables.get(key).map(OsString::from);
-    let environment = server_environment(lookup);
+    use crate::agents::application::{
+        Capture, CaptureGeneration, CaptureState, CapturedEnvironment, HostEnvironment,
+        UncapturedEnvironment,
+    };
+    let captured = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(std::sync::Arc::new(CapturedEnvironment::new(
+            vec!["/login/shell/path".into()],
+            BTreeMap::new(),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    };
+    let environment = server_environment(&captured, lookup);
     let expected: BTreeMap<OsString, OsString> = [
         ("HOME", "/home/me"),
         ("USER", "me"),
         ("LANG", "en_US.UTF-8"),
-        // The agents' search path, as the Nessa shell tool had it under an agent.
-        ("PATH", "/login/shell/path"),
+        ("PATH", "/login/shell/path:/usr/bin"),
     ]
     .into_iter()
     .map(|(key, value)| (key.into(), value.into()))
     .collect();
     assert_eq!(environment, expected);
-    // Without the host's search path, the process's own.
     let without = |key: &str| (key == "PATH").then(|| OsString::from("/usr/bin"));
     assert_eq!(
-        server_environment(without),
+        server_environment(&UncapturedEnvironment::default().current(), without),
         BTreeMap::from([(OsString::from("PATH"), OsString::from("/usr/bin"))])
     );
 }
@@ -675,7 +684,7 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
 async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_launched() {
     use super::super::runtime_config::RuntimeConfig;
     let parsed = RuntimeConfig::parse(
-        br#"{"agents":{"catalog":"/m.json","workspace":"/w","mcpServers":[
+        br#"{"agents":{"workspace":"/w","mcpServers":[
             {"name":"plain","command":"/usr/bin/python3"},
             {"name":"off","command":"/usr/bin/python3","enabled":false,"env":{"TOKEN":"secret"}}
         ]}}"#,
@@ -699,7 +708,7 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
     );
     assert!(!format!("{config:?}").contains("secret"));
     assert!(RuntimeConfig::parse(
-        br#"{"agents":{"catalog":"/m.json","workspace":"/w","mcpServers":[
+        br#"{"agents":{"workspace":"/w","mcpServers":[
             {"name":"x","command":"/usr/bin/python3","url":"https://example.com"}]}}"#
     )
     .is_err());
@@ -1511,7 +1520,7 @@ async fn a_repeated_variable_name_in_the_file_is_refused_in_either_order() {
         r#"{"TOKEN":"first","TOKEN":"first"}"#,
     ] {
         let file = format!(
-            r#"{{"agents":{{"catalog":"/m.json","workspace":"/w","mcpServers":[
+            r#"{{"agents":{{"workspace":"/w","mcpServers":[
                 {{"name":"dup","command":"/usr/bin/python3","env":{env}}}]}}}}"#
         );
         let Err(refused) = RuntimeConfig::parse(file.as_bytes()) else {
@@ -1547,10 +1556,6 @@ async fn a_repeated_variable_name_in_the_file_is_refused_in_either_order() {
     }
 }
 
-/// C-null: `"agents": null` is absent to the reader — the runtime
-/// configuration starts with no agents block — and to the writer, which
-/// lists no stored server and writes a block from the running catalog and
-/// workspace that the runtime configuration then starts with.
 #[tokio::test]
 async fn c_null_agents_is_read_and_written_as_absent() {
     use super::super::runtime_config::RuntimeConfig;
@@ -1576,18 +1581,11 @@ async fn c_null_agents_is_read_and_written_as_absent() {
         .unwrap()
         .agents
         .unwrap();
-    assert_eq!(agents.catalog, config.catalog);
     assert_eq!(agents.workspace, config.workspace);
     let stored: Vec<_> = agents.mcp_servers.iter().map(|each| each.name()).collect();
     assert_eq!(stored, ["mcptest"]);
 }
 
-/// A first write with no `agents` block starts one from the running catalog
-/// and workspace. One whose path is not UTF-8 could not be written as it
-/// is, so no settings are composed at all — the methods answer
-/// `mcp_servers_not_configured`, never `config_invalid`, which says the file
-/// is at fault — whether or not the file has an `agents` block, and nothing
-/// is written.
 #[tokio::test]
 async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
     use super::settings;
@@ -1595,37 +1593,23 @@ async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
     let not_utf8 = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/nessa-\xff-path"));
     for file in [
         &br#"{"session":{"writeTimeoutMs":75}}"#[..],
-        &br#"{"agents":{"catalog":"/m.json","workspace":"/w","mcpServers":[]}}"#[..],
+        &br#"{"agents":{"workspace":"/w","mcpServers":[]}}"#[..],
     ] {
-        for catalog in [false, true] {
-            let (root, config_path, composed, mut config) = composed_in(file).await;
-            let utf8 = settings(
-                &composed,
-                &config,
-                config_path.clone(),
-                root.path().join("audit-utf8"),
-            )
-            .unwrap();
-            assert!(utf8.is_some(), "UTF-8 paths compose settings");
-            if catalog {
-                config.catalog = not_utf8.clone();
-            } else {
-                config.workspace = not_utf8.clone();
-            }
-            let composed_settings = settings(
-                &composed,
-                &config,
-                config_path.clone(),
-                root.path().join("audit"),
-            )
-            .unwrap();
-            assert!(composed_settings.is_none(), "catalog: {catalog}");
-            assert_eq!(
-                std::fs::read(&config_path).unwrap(),
-                file,
-                "nothing is written"
-            );
-        }
+        let (root, config_path, composed, mut config) = composed_in(file).await;
+        config.workspace = not_utf8.clone();
+        let composed_settings = settings(
+            &composed,
+            &config,
+            config_path.clone(),
+            root.path().join("audit"),
+        )
+        .unwrap();
+        assert!(composed_settings.is_none());
+        assert_eq!(
+            std::fs::read(&config_path).unwrap(),
+            file,
+            "nothing is written"
+        );
     }
 }
 

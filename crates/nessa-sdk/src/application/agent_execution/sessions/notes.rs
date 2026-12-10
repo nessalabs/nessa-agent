@@ -152,9 +152,9 @@ pub struct HostMark {
 }
 impl HostMark {
     /// Longest kind, in bytes.
-    pub const MAX_KIND_BYTES: usize = 32;
+    pub const MAX_KIND_BYTES: usize = NoteContext::MAX_ABOUT_KIND_BYTES;
     /// Longest key, in bytes.
-    pub const MAX_KEY_BYTES: usize = 128;
+    pub const MAX_KEY_BYTES: usize = NoteContext::MAX_ABOUT_KEY_BYTES;
 
     /// A mark of `kind` naming `key`: each not blank and within its bound;
     /// otherwise [`NoteValueError::Mark`].
@@ -334,8 +334,14 @@ impl NoteRecord {
             Initiator::Grant(_) | Initiator::Shared(_) => NoteAuthor::Grant,
             Initiator::Agent(_) => NoteAuthor::Agent,
         };
-        NoteContext::new(author, self.actor.surface_id(), self.text.as_str())
-            .map_err(|error| corrupt(&error.to_string()))
+        let context = NoteContext::new(author, self.actor.surface_id(), self.text.as_str())
+            .map_err(|error| corrupt(&error.to_string()))?;
+        match &self.mark {
+            Some(mark) => context
+                .about(mark.kind(), mark.key())
+                .map_err(|error| corrupt(&error.to_string())),
+            None => Ok(context),
+        }
     }
 
     /// Whether its lifetime is over at `now_ms`.

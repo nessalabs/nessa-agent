@@ -48,6 +48,9 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.9.1(jiti@2.7.0))
+      '@nessalabs/lightbox':
+        specifier: file:vendor/nessalabs-lightbox-20e3130.tgz
+        version: file:vendor/nessalabs-lightbox-20e3130.tgz(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
@@ -151,8 +154,8 @@ importers:
   verification/eval:
     devDependencies:
       '@nessalabs/mock-agents':
-        specifier: git+https://github.com/nessalabs/mock-agents.git#b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837
-        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837
+        specifier: git+https://github.com/nessalabs/mock-agents.git#d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d
+        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d
 
 packages:
 
@@ -956,8 +959,21 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837':
-    resolution: {gitHosted: true, integrity: sha512-mpKlJevrY3Mp9tHeKSGbmKvgqTnKgSmy7kDJlQEOIPTR+Xkj3qoAID08LeB1Lxrk3KPyp4SZEIMJPL2FsH/RDg==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837}
+  '@nessalabs/lightbox@file:vendor/nessalabs-lightbox-20e3130.tgz':
+    resolution: {integrity: sha512-P2ZEerHkCYGBjO550375TL8W0IUbn2ikLbJ+C3uRA95KAn0vTTef2luUL3+HPP4yRz6Opi9P2/6TwSa1eSocMA==, tarball: file:vendor/nessalabs-lightbox-20e3130.tgz}
+    version: 0.1.0
+    hasBin: true
+    peerDependencies:
+      playwright: '>=1.40'
+      react: '>=18'
+      react-dom: '>=18'
+      vite: '>=5'
+    peerDependenciesMeta:
+      playwright:
+        optional: true
+
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d':
+    resolution: {gitHosted: true, integrity: sha512-+YcHG6mUZVaNnWZJkZGPA8nnQREvudUtzOEk4JZFNirm9VffzcaepKkfT31j+klrJ1SbVpyttljqcWCL7v+Lzw==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d}
     version: 0.1.0
     engines: {node: '>=22'}
     hasBin: true
@@ -3127,7 +3143,15 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/b7c0d2ebe08901d7ce8ce6af1bfc339b4f465837': {}
+  '@nessalabs/lightbox@file:vendor/nessalabs-lightbox-20e3130.tgz(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))':
+    dependencies:
+      react: 19.2.8
+      react-dom: 19.2.8(react@19.2.8)
+      vite: 7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0)
+    optionalDependencies:
+      playwright: 1.63.0
+
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/d2c3e8dbfcb6c856c7d24cdf5a4bbd278d1b315d': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:

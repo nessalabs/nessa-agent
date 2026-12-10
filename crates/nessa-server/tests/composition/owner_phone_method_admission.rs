@@ -169,12 +169,12 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
             "ordinary method policy is asked once"
         );
         policy.methods.lock().unwrap().clear();
-        let denied = probe.call("agents.install", json!({}));
+        let denied = probe.call("agentAccount.add", json!({}));
         assert_eq!(denied["ok"], false);
         assert_eq!(denied["error"]["code"],"forbidden","canonical method policy precedes handler validation/effects despite its coarse conversation.write grant");
         assert_eq!(
             policy.methods.lock().unwrap().clone(),
-            vec!["agents.install".to_owned()]
+            vec!["agentAccount.add".to_owned()]
         );
         assert_eq!(health.0.load(Ordering::SeqCst), 1);
         // The phone's card reads what a review or question asks before it is

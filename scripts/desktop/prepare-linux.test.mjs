@@ -25,7 +25,6 @@ function fixture(t) {
   for (const [name, contents] of [
     ["target/release/nessa", "gateway"],
     ["target/release/nessa-mcp", "mcp"],
-    ["crates/nessa-sdk/data/models.json", '{"models":[]}'],
     ["dist/desktop.html", "<!doctype html>"],
     ["dist/assets/desktop.js", "window"],
   ]) {
@@ -107,7 +106,6 @@ test("Linux assembly publishes and freshly verifies the complete runtime", (t) =
     "nessa-mcp",
     "claude-acp/node_modules/.bin/agent",
     "codex-acp/node_modules/.bin/agent",
-    "models.json",
     "NODE-LICENSE",
     "manifest.json",
     "web/desktop.html",
@@ -133,6 +131,7 @@ test("Linux platform, architecture, and requested target refuse before effects",
     { platform: "darwin", arch: "x64", requestedTarget: LINUX_RUNTIME_TARGET },
     { platform: "linux", arch: "arm64", requestedTarget: LINUX_RUNTIME_TARGET },
     { platform: "linux", arch: "x64", requestedTarget: "aarch64-unknown-linux-gnu" },
+    { platform: "linux", arch: "ia32" },
   ]) {
     let effects = 0
     assert.throws(() =>

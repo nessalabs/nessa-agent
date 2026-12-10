@@ -13,9 +13,9 @@ use nessa_protocol::conversation::plan::{
 };
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
-    ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
-    ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
-    ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
+    ConversationArtifactAsk, ConversationAsked, ConversationBound, ConversationBudgetExhausted,
+    ConversationBudgetPeriod, ConversationBudgetScope, ConversationCapabilities,
+    ConversationEarlier, ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
     ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
     ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
     ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
@@ -31,7 +31,8 @@ use nessa_protocol::conversation::view::{
     MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES,
 };
 use nessa_sdk::application::agent_execution::permissions::{
-    ApprovalRuleReference, CancellationOrigin, DeclinedReview, PermissionCancellation,
+    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
+    PermissionCancellation,
 };
 use nessa_sdk::application::agent_execution::{
     agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
@@ -1556,6 +1557,7 @@ impl Projection {
             attachments: Vec::new(),
             files: Vec::new(),
             uploads: Vec::new(),
+            artifact: None,
             app: None,
             agent: None,
             steering_target: None,
@@ -2299,6 +2301,17 @@ impl Projection {
             .filter(|_| !internal)
             .map(IntoView::into_view)
             .collect();
+        self.view.messages[index].artifact = record
+            .request
+            .user_message
+            .artifact()
+            .filter(|_| !internal)
+            .map(|ask| ConversationArtifactAsk {
+                artifact_id: ask.artifact().to_string(),
+                version: ask.version(),
+                quote: ask.quote().map(str::to_owned),
+                comment_id: ask.comment(),
+            });
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);
@@ -2551,13 +2564,30 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
                     .iter()
                     .filter(|option| option.kept_by_harness()),
             )
-            .map(|option| ConversationPermissionOption {
-                id: option.id().as_str().into(),
-                label: option.label().into(),
-                effect: ConversationPermissionOptionEffect::view_of(option.decision().effect()),
+            .map(|option| {
+                permission_option(
+                    option.id().as_str(),
+                    option.label(),
+                    ConversationPermissionOptionEffect::view_of(option.decision().effect()),
+                    option.kept_by_harness(),
+                )
             })
             .collect(),
     })
+}
+
+pub fn permission_option(
+    id: &str,
+    label: &str,
+    effect: ConversationPermissionOptionEffect,
+    kept_by_harness: bool,
+) -> ConversationPermissionOption {
+    ConversationPermissionOption {
+        id: id.into(),
+        label: label.into(),
+        effect,
+        remembers: kept_by_harness || is_remember_option(id),
+    }
 }
 
 /// Bound the complete service result after its metadata and authority additions.

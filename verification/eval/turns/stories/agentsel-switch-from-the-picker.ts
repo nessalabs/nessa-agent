@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
+import catalog from "../../../../catalog/models.json" with { type: "json" }
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat, pickModel } from "../pages/chat.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"

@@ -230,10 +230,7 @@ async fn cli_vault(
         let session = opened.vault.session(
             uuid::Uuid::new_v4().to_string(),
             nessa_vault::application::Caller {
-                principal: format!(
-                    "local-account:{}",
-                    super::install_command::local_account_id()
-                ),
+                principal: format!("local-account:{}", local_account_id()),
                 credential: "local-filesystem-and-passphrase".into(),
             },
         );
@@ -334,6 +331,16 @@ impl RelayStore for IssueWake {
     ) -> Result<Vec<crate::github_relay::domain::Event>, Failure> {
         self.inner.events(binding).await
     }
+}
+
+#[cfg(unix)]
+fn local_account_id() -> String {
+    format!("unix:{}", unsafe { libc::geteuid() })
+}
+
+#[cfg(not(unix))]
+fn local_account_id() -> String {
+    "unsupported-process-account".to_owned()
 }
 
 #[cfg(test)]

@@ -773,6 +773,7 @@ pub struct SubmittedMessage {
     /// Files on this machine the message points the agent at, in attachment
     /// order. Nothing was uploaded for these.
     pub files: Vec<SubmittedFile>,
+    pub artifact: Option<SubmittedArtifact>,
     /// How the person's own client says it sent this, when a client sent
     /// it. Recorded with the turn's origin, and nothing more: it decides
     /// nothing, and is not part of what makes two sends the same message.
@@ -794,6 +795,14 @@ pub struct SentFrom {
     pub client: String,
     /// The words came from a voice call.
     pub spoken: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubmittedArtifact {
+    pub artifact: String,
+    pub version: u32,
+    pub quote: Option<String>,
+    pub comment: Option<String>,
 }
 
 /// A path as a caller submitted it, before any of it has been checked.
@@ -963,6 +972,7 @@ pub enum AttachmentReleaseCause {
     ConversationDeleted,
     /// The verified caller unpublished one file the conversation held.
     FileUnpublished,
+    RevisionRefused,
 }
 
 /// A verified caller's release of one conversation's uploaded files.
@@ -1011,8 +1021,7 @@ pub trait ConversationAttachments: Send + Sync {
         Box::pin(async { Err(super::PublishRefusal::Unavailable) })
     }
 
-    /// Whether the configured upload store prepares images for conversations.
-    fn offers_images(&self) -> bool;
+    fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;
     /// Whether the conversation holds an upload whose digest, media type, and
     /// size all agree with `image`.
     fn holds<'a>(
@@ -1047,6 +1056,34 @@ pub trait ConversationAttachments: Send + Sync {
         &self,
         range: HeldRange,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, HeldRangeError>> + Send + '_>>;
+
+    fn read_held_whole(
+        &self,
+        whole: HeldRange,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, HeldRangeError>> + Send + '_>> {
+        Box::pin(async move {
+            let size = whole.file.size();
+            if size > whole.max_bytes as u64 {
+                return Err(HeldRangeError::Unavailable);
+            }
+            let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+            let mut offset = whole.offset;
+            while offset < size {
+                let range = HeldRange {
+                    offset,
+                    max_bytes: usize::try_from(size - offset).unwrap_or(usize::MAX),
+                    ..whole.clone()
+                };
+                let read = self.read_held(range).await?;
+                if read.is_empty() {
+                    return Err(HeldRangeError::Unavailable);
+                }
+                offset += read.len() as u64;
+                bytes.extend_from_slice(&read);
+            }
+            Ok(bytes)
+        })
+    }
 }
 
 /// One range of a held file, asked for a person.

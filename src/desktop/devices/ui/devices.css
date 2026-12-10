@@ -298,23 +298,25 @@ button.devices-tile:focus-visible,
 }
 
 .devices-facts {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 14px 32px;
+  width: 100%;
+  max-width: 720px;
   margin: 0;
+  padding: 20px 24px;
   border-radius: var(--desktop-radius-lg);
   background: var(--desktop-pane-fill);
   box-shadow: var(--desktop-card-rim);
 }
 
-.devices-facts > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
+.devices-facts:empty {
+  display: none;
 }
 
-.devices-facts > div + div {
-  border-top: 1px solid var(--desktop-rim);
+.devices-facts > div {
+  display: contents;
 }
 
 .devices-facts dt {
@@ -324,10 +326,13 @@ button.devices-tile:focus-visible,
 .devices-facts dd {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.devices-facts-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
 }
 
 /* ——— Adding a computer ——— */
@@ -626,4 +631,9 @@ button.devices-tile:focus-visible,
 }
 .devices-detail-figure.cloud-mark {
   width: 96px;
+}
+
+.devices-page .devices-ssh-remove {
+  align-self: flex-start;
+  gap: 6px;
 }

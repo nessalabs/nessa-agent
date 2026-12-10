@@ -400,8 +400,8 @@ each hop below says which of the two it delivers.
   `RUST_LOG` are read through `EnvSource` into `Environment`. The exporter builder gets values and has its own
   env lookup disabled. Interpretation is
   `TelemetryConfig::from_environment(&Environment)`, a pure function with
-  tests. `NESSA_RUNTIME_FINGERPRINT` and `NESSA_AGENT_PATH` move behind the
-  same seam because they are the same defect.
+  tests. `NESSA_RUNTIME_FINGERPRINT` moves behind the
+  same seam because it is the same defect.
 - Bootstrap: load `Environment`, then build one layered subscriber: `fmt` text
   on stderr (unchanged, so `gateway.log` stays the artefact a person sends
   us), `fmt` JSON with `FmtSpan::CLOSE` to `<data>/logs/trace/` (below), and

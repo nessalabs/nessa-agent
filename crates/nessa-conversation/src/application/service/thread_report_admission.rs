@@ -243,6 +243,7 @@ impl ConversationService {
                         path: file.path().into(),
                     })
                     .collect(),
+                artifact: None,
             };
             let mode = if record.submission == InvocationSubmission::Queued {
                 SubmissionMode::Queue

@@ -1022,14 +1022,255 @@ pub struct ArtifactReadParams {
     pub offset: u64,
     pub max_bytes: u64,
 }
+pub type ArtifactId = String;
+pub type ArtifactVersion = u64;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactSourceKind {
+    #[serde(rename = "lease")]
+    Lease,
+    #[serde(rename = "person")]
+    Person,
+}
+impl ArtifactSourceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lease => "lease",
+            Self::Person => "person",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactSource {
+    pub kind: ArtifactSourceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactActorKind {
+    #[serde(rename = "person")]
+    Person,
+    #[serde(rename = "agent")]
+    Agent,
+}
+impl ArtifactActorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent => "agent",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactActor {
+    pub kind: ArtifactActorKind,
+    pub person: String,
+    pub surface: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactGetParams {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactGetResult {
+    pub artifact: ConversationArtifact,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactVersionsParams {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactVersionsResult {
+    pub artifact_id: ArtifactId,
+    pub versions: Vec<ConversationArtifact>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactUpload {
+    pub digest: String,
+    pub size: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactReviseParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub base_version: ArtifactVersion,
+    pub upload: ArtifactUpload,
+    pub replace: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactWriteResult {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub change: u64,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactUnpublishParams {
     pub conversation_id: String,
     pub request_id: String,
-    pub digest: String,
-    pub mime_type: String,
-    pub size: u64,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactAnchor {
+    pub quote: String,
+    pub prefix: String,
+    pub suffix: String,
+}
+pub type ArtifactCommentId = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCommentReply {
+    pub reply_id: ArtifactCommentId,
+    pub author: ArtifactActor,
+    pub text: String,
+    pub created_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactComment {
+    pub comment_id: ArtifactCommentId,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<ArtifactAnchor>,
+    pub outdated: bool,
+    pub author: ArtifactActor,
+    pub text: String,
+    pub created_at: u64,
+    pub replies: Vec<ArtifactCommentReply>,
+    pub reply_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ArtifactCommentCursor>,
+    pub resolved: bool,
+}
+pub type ArtifactCommentCursor = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCommentsParams {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ArtifactCommentCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCommentsResult {
+    pub artifact_id: ArtifactId,
+    pub comments: Vec<ArtifactComment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ArtifactCommentCursor>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactRepliesParams {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    pub comment_id: ArtifactCommentId,
+    pub before: ArtifactCommentCursor,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactRepliesResult {
+    pub artifact_id: ArtifactId,
+    pub comment_id: ArtifactCommentId,
+    pub replies: Vec<ArtifactCommentReply>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ArtifactCommentCursor>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCommentParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<ArtifactAnchor>,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactReplyParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub comment_id: ArtifactCommentId,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactResolveParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub comment_id: ArtifactCommentId,
+    pub resolved: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCommentResult {
+    pub request_id: String,
+    pub comment: ArtifactComment,
+    pub change: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactChangeKind {
+    #[serde(rename = "version")]
+    Version,
+    #[serde(rename = "comments")]
+    Comments,
+    #[serde(rename = "unpublished")]
+    Unpublished,
+}
+impl ArtifactChangeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Version => "version",
+            Self::Comments => "comments",
+            Self::Unpublished => "unpublished",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactChanged {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    pub kind: ArtifactChangeKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<ArtifactVersion>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationArtifactReference {
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<ArtifactCommentId>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1390,6 +1631,8 @@ pub struct ConversationMessage {
     pub uploads: Option<Vec<UploadedFileAttachment>>,
     pub files: Vec<LinkedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<ConversationMessageApp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
@@ -1449,6 +1692,7 @@ pub struct ConversationPermissionOption {
     pub id: String,
     pub label: String,
     pub effect: ConversationPermissionOptionEffect,
+    pub remembers: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationPermissionOptionEffect {
@@ -1617,9 +1861,13 @@ pub struct ConversationView {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationArtifact {
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub source: ArtifactSource,
+    pub actor: ArtifactActor,
+    pub recorded_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
-    pub lease: String,
     pub name: String,
     pub digest: String,
     pub mime_type: String,
@@ -1853,6 +2101,8 @@ pub struct ConversationObserveResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSendParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactReference>,
     pub conversation_id: String,
     pub request_id: String,
     pub execution_id: String,
@@ -1974,6 +2224,8 @@ pub struct ConversationReceiptParams {
     pub uploads: Option<Vec<UploadedFileAttachment>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<LinkedFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3277,6 +3529,8 @@ pub struct AgentModelOption {
     pub reasoning: bool,
     pub image_input: bool,
     pub approval_modes: Vec<ApprovalModeChoice>,
+    pub effort_levels: Vec<String>,
+    pub fast_mode: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3380,6 +3634,197 @@ pub struct AgentsListResult {
     pub default_agent: String,
     pub native_hooks: AgentsNativeHooks,
     pub launch_sources: Vec<AgentLaunchSourceChoice>,
+    pub runtimes: Vec<AgentRuntimeStatus>,
+    pub catalog: AgentCatalogStatus,
+    pub snapshot_id: CatalogSnapshotId,
+    pub gateway_epoch: GatewayEpoch,
+}
+pub type GatewayEpoch = String;
+pub type CatalogSnapshotId = u64;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentCatalogStatus {
+    pub revision: u64,
+    pub source: String,
+    pub override_state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub override_problem: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeState {
+    #[serde(rename = "resolving")]
+    Resolving,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "unresolved")]
+    Unresolved,
+    #[serde(rename = "outdated")]
+    Outdated,
+    #[serde(rename = "blocked")]
+    Blocked,
+    #[serde(rename = "shadowed")]
+    Shadowed,
+    #[serde(rename = "invalid")]
+    Invalid,
+    #[serde(rename = "managed")]
+    Managed,
+}
+impl AgentRuntimeState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Resolving => "resolving",
+            Self::Ready => "ready",
+            Self::Missing => "missing",
+            Self::Unresolved => "unresolved",
+            Self::Outdated => "outdated",
+            Self::Blocked => "blocked",
+            Self::Shadowed => "shadowed",
+            Self::Invalid => "invalid",
+            Self::Managed => "managed",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeInvalidReason {
+    #[serde(rename = "pinned_missing")]
+    PinnedMissing,
+    #[serde(rename = "not_regular_file")]
+    NotRegularFile,
+    #[serde(rename = "not_executable")]
+    NotExecutable,
+    #[serde(rename = "unsafe_folder")]
+    UnsafeFolder,
+    #[serde(rename = "temporary_folder")]
+    TemporaryFolder,
+    #[serde(rename = "unsupported_shim")]
+    UnsupportedShim,
+    #[serde(rename = "version_unreadable")]
+    VersionUnreadable,
+    #[serde(rename = "path_unstorable")]
+    PathUnstorable,
+}
+impl AgentRuntimeInvalidReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PinnedMissing => "pinned_missing",
+            Self::NotRegularFile => "not_regular_file",
+            Self::NotExecutable => "not_executable",
+            Self::UnsafeFolder => "unsafe_folder",
+            Self::TemporaryFolder => "temporary_folder",
+            Self::UnsupportedShim => "unsupported_shim",
+            Self::VersionUnreadable => "version_unreadable",
+            Self::PathUnstorable => "path_unstorable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeStatus {
+    pub agent: String,
+    pub state: AgentRuntimeState,
+    pub provisional: bool,
+    pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newer_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalid_reason: Option<AgentRuntimeInvalidReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_command: Option<String>,
+    pub generation: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsRuntimeStatusResult {
+    pub agents: Vec<AgentRuntimeStatus>,
+    pub snapshot_id: CatalogSnapshotId,
+    pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsRecheckRuntimesParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeGeneration {
+    pub agent: String,
+    pub generation: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsRecheckRuntimesResult {
+    pub generations: Vec<AgentRuntimeGeneration>,
+    pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetExecutablePathParams {
+    pub agent: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub path: Option<String>,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetExecutablePathResult {
+    pub status: AgentRuntimeStatus,
+    pub snapshot_id: CatalogSnapshotId,
+    pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeCommandErrorCode {
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "agent_executable_invalid")]
+    AgentExecutableInvalid,
+    #[serde(rename = "rate_limited")]
+    RateLimited,
+    #[serde(rename = "agent_runtime_managed")]
+    AgentRuntimeManaged,
+    #[serde(rename = "agent_runtime_storage_failed")]
+    AgentRuntimeStorageFailed,
+    #[serde(rename = "agent_runtime_audit_failed")]
+    AgentRuntimeAuditFailed,
+    #[serde(rename = "conversations_not_configured")]
+    ConversationsNotConfigured,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
+}
+impl AgentRuntimeCommandErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RequestReused => "request_reused",
+            Self::AgentExecutableInvalid => "agent_executable_invalid",
+            Self::RateLimited => "rate_limited",
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentExecutableInvalidDetails {
+    pub reason: AgentRuntimeInvalidReason,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeRateLimitedDetails {
+    pub retry_after_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3391,6 +3836,8 @@ pub struct AgentsNativeHooks {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsDescribeResult {
     pub agents: Vec<AgentDescription>,
+    pub snapshot_id: CatalogSnapshotId,
+    pub gateway_epoch: GatewayEpoch,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3578,57 +4025,6 @@ pub struct ApprovalModeChange {
     pub request_id: String,
     pub requested_mode: ApprovalMode,
     pub status: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentInstallParams {
-    pub agent: InstallableAgent,
-    pub request_id: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentInstallOffer {
-    pub agent: InstallableAgent,
-    pub version: String,
-    pub archive_bytes: u64,
-    pub installed: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentInstallOptionsResult {
-    pub agents: Vec<AgentInstallOffer>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentInstallResult {
-    pub agent: InstallableAgent,
-    pub version: String,
-    pub downloaded: bool,
-    pub cleanup_pending: bool,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum InstallableAgent {
-    #[serde(rename = "claude")]
-    Claude,
-    #[serde(rename = "codex")]
-    Codex,
-    #[serde(rename = "opencode")]
-    Opencode,
-    #[serde(rename = "kiro")]
-    Kiro,
-    #[serde(rename = "antigravity")]
-    Antigravity,
-}
-impl InstallableAgent {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-            Self::Opencode => "opencode",
-            Self::Kiro => "kiro",
-            Self::Antigravity => "antigravity",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -9061,9 +9457,9 @@ pub const MAX_PRODUCT_CLIENT_ID_CHARACTERS: usize = 256;
 /// Published bound from the product schema.
 pub const MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS: usize = 256;
 /// Published bound from the product schema.
-pub const MIN_AGENT_INSTALL_REQUEST_ID_CHARACTERS: usize = 1;
+pub const MAX_RUNTIME_REQUEST_ID_BYTES: usize = 256;
 /// Published bound from the product schema.
-pub const MAX_AGENT_INSTALL_REQUEST_ID_BYTES: usize = 256;
+pub const MAX_EXECUTABLE_PATH_BYTES: usize = 4096;
 /// Published bound from the product schema.
 pub const MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS: usize = 1;
 /// Published bound from the product schema.
@@ -9100,6 +9496,9 @@ pub const MAX_QUESTION_ENTRY_MESSAGE_BYTES: usize = 48;
 pub const MAX_MCP_CONTEXT_BYTES: usize = 8192;
 /// Published bound from the product schema.
 pub const MIN_MCP_MESSAGE_CHARACTERS: usize = 1;
+pub const RECHECKS_PER_WINDOW: usize = 6;
+pub const REMEMBERED_RECHECKS: usize = 64;
+pub const RECHECK_WINDOW_MS: u64 = 60000;
 /// Published request-frame maximum from the product schema, in bytes.
 pub const MAX_PAYLOAD_BYTES: i64 = 65536;
 /// Published decimal shape from the product schema, including a view cursor position.
@@ -9179,6 +9578,14 @@ pub mod product_method {
     pub const CONVERSATION_REORDER: &str = "conversation.reorder";
     pub const ARTIFACT_READ: &str = "artifact.read";
     pub const ARTIFACT_UNPUBLISH: &str = "artifact.unpublish";
+    pub const ARTIFACT_GET: &str = "artifact.get";
+    pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
+    pub const ARTIFACT_REVISE: &str = "artifact.revise";
+    pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
+    pub const ARTIFACT_REPLIES: &str = "artifact.replies";
+    pub const ARTIFACT_COMMENT: &str = "artifact.comment";
+    pub const ARTIFACT_REPLY: &str = "artifact.reply";
+    pub const ARTIFACT_RESOLVE: &str = "artifact.resolve";
     pub const ATTACHMENT_BEGIN: &str = "attachment.begin";
     pub const ATTACHMENT_WRITE: &str = "attachment.write";
     pub const AGENT_ACCOUNT_LIST: &str = "agentAccount.list";
@@ -9195,11 +9602,12 @@ pub mod product_method {
     pub const AGENTS_SET_NATIVE_HOOKS: &str = "agents.setNativeHooks";
     pub const AGENTS_SUBSCRIBE: &str = "agents.subscribe";
     pub const AGENTS_UNSUBSCRIBE: &str = "agents.unsubscribe";
+    pub const AGENTS_RUNTIME_STATUS: &str = "agents.runtimeStatus";
+    pub const AGENTS_RECHECK_RUNTIMES: &str = "agents.recheckRuntimes";
+    pub const AGENTS_SET_EXECUTABLE_PATH: &str = "agents.setExecutablePath";
     pub const CONVERSATION_SET_APPROVAL_MODE: &str = "conversation.setApprovalMode";
     pub const CONVERSATION_SET_USAGE_LIMIT_AUTO_CONTINUE: &str =
         "conversation.setUsageLimitAutoContinue";
-    pub const AGENTS_INSTALL_OPTIONS: &str = "agents.installOptions";
-    pub const AGENTS_INSTALL: &str = "agents.install";
     pub const CONVERSATION_CATALOGUE_HEAD: &str = "conversation.catalogueHead";
     pub const CONVERSATION_CATALOGUE_MANIFEST: &str = "conversation.catalogueManifest";
     pub const CONVERSATION_CATALOGUE_RESOLVE: &str = "conversation.catalogueResolve";
@@ -9435,6 +9843,7 @@ pub mod product_event {
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
     pub const CONVERSATION_EVENTS: &str = "conversation.events";
+    pub const ARTIFACT_CHANGED: &str = "artifact.changed";
     pub const TERMINAL_OUTPUT: &str = "terminal.output";
     pub const TERMINAL_LISTED: &str = "terminal.listed";
 }
@@ -9625,7 +10034,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 294
+                items.len() <= 303
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -9709,6 +10118,14 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.reorder",
     "artifact.read",
     "artifact.unpublish",
+    "artifact.get",
+    "artifact.versions",
+    "artifact.revise",
+    "artifact.comments",
+    "artifact.replies",
+    "artifact.comment",
+    "artifact.reply",
+    "artifact.resolve",
     "attachment.begin",
     "attachment.write",
     "agentAccount.list",
@@ -9725,10 +10142,11 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agents.setNativeHooks",
     "agents.subscribe",
     "agents.unsubscribe",
+    "agents.runtimeStatus",
+    "agents.recheckRuntimes",
+    "agents.setExecutablePath",
     "conversation.setApprovalMode",
     "conversation.setUsageLimitAutoContinue",
-    "agents.installOptions",
-    "agents.install",
     "conversation.catalogueHead",
     "conversation.catalogueManifest",
     "conversation.catalogueResolve",
@@ -10013,595 +10431,309 @@ impl ProductLane {
 /// in an exhaustive match does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    /// `session.authenticate`
     SessionAuthenticate,
-    /// `auth.session`
     AuthSession,
-    /// `session.refresh`
     SessionRefresh,
-    /// `server.health`
     ServerHealth,
-    /// `server.reach`
     ServerReach,
-    /// `server.activity`
     ServerActivity,
-    /// `server.drain`
     ServerDrain,
-    /// `server.reopen`
     ServerReopen,
-    /// `credential.issue`
     CredentialIssue,
-    /// `credential.list`
     CredentialList,
-    /// `credential.revoke`
     CredentialRevoke,
-    /// `group.list`
     GroupList,
-    /// `group.members`
     GroupMembers,
-    /// `group.create`
     GroupCreate,
-    /// `person.rename`
     PersonRename,
-    /// `person.membership`
     PersonMembership,
-    /// `person.invite`
     PersonInvite,
-    /// `person.invites`
     PersonInvites,
-    /// `person.withdrawInvite`
     PersonWithdrawInvite,
-    /// `person.remove`
     PersonRemove,
-    /// `person.restore`
     PersonRestore,
-    /// `person.setRole`
     PersonSetRole,
-    /// `group.rename`
     GroupRename,
-    /// `group.move`
     GroupMove,
-    /// `group.delete`
     GroupDelete,
-    /// `group.addMember`
     GroupAddMember,
-    /// `group.removeMember`
     GroupRemoveMember,
-    /// `browser.loginCode`
     BrowserLoginCode,
-    /// `conversation.create`
     ConversationCreate,
-    /// `conversation.read`
     ConversationRead,
-    /// `conversation.recordsHead`
     ConversationRecordsHead,
-    /// `conversation.recordsPage`
     ConversationRecordsPage,
-    /// `conversation.list`
     ConversationList,
-    /// `conversation.observe`
     ConversationObserve,
-    /// `conversation.send`
     ConversationSend,
-    /// `conversation.steer`
     ConversationSteer,
-    /// `conversation.remove`
     ConversationRemove,
-    /// `conversation.stop`
     ConversationStop,
-    /// `conversation.receipt`
     ConversationReceipt,
-    /// `conversation.message`
     ConversationMessage,
-    /// `conversation.messageStatus`
     ConversationMessageStatus,
-    /// `conversation.answer`
     ConversationAnswer,
-    /// `conversation.permissionReview`
     ConversationPermissionReview,
-    /// `conversation.questionReview`
     ConversationQuestionReview,
-    /// `conversation.answerQuestion`
     ConversationAnswerQuestion,
-    /// `conversation.cancel`
     ConversationCancel,
-    /// `conversation.close`
     ConversationClose,
-    /// `conversation.archive`
     ConversationArchive,
-    /// `conversation.unarchive`
     ConversationUnarchive,
-    /// `conversation.rename`
     ConversationRename,
-    /// `conversation.decisions`
     ConversationDecisions,
-    /// `conversation.decisionSettings`
     ConversationDecisionSettings,
-    /// `conversation.pauseAutoPick`
     ConversationPauseAutoPick,
-    /// `conversation.setDecisionSettings`
     ConversationSetDecisionSettings,
-    /// `conversation.delete`
     ConversationDelete,
-    /// `conversation.reorder`
     ConversationReorder,
-    /// `artifact.read`
     ArtifactRead,
-    /// `artifact.unpublish`
     ArtifactUnpublish,
-    /// `attachment.begin`
+    ArtifactGet,
+    ArtifactVersions,
+    ArtifactRevise,
+    ArtifactComments,
+    ArtifactReplies,
+    ArtifactComment,
+    ArtifactReply,
+    ArtifactResolve,
     AttachmentBegin,
-    /// `attachment.write`
     AttachmentWrite,
-    /// `agentAccount.list`
     AgentAccountList,
-    /// `agentAccount.add`
     AgentAccountAdd,
-    /// `agentAccount.rename`
     AgentAccountRename,
-    /// `agentAccount.setDefault`
     AgentAccountSetDefault,
-    /// `agentAccount.setKey`
     AgentAccountSetKey,
-    /// `agentAccount.remove`
     AgentAccountRemove,
-    /// `agentAccount.signInCommand`
     AgentAccountSignInCommand,
-    /// `agents.list`
     AgentsList,
-    /// `agents.describe`
     AgentsDescribe,
-    /// `agents.applyLaunchSources`
     AgentsApplyLaunchSources,
-    /// `agents.setLaunchSource`
     AgentsSetLaunchSource,
-    /// `agents.setNativeHooks`
     AgentsSetNativeHooks,
-    /// `agents.subscribe`
     AgentsSubscribe,
-    /// `agents.unsubscribe`
     AgentsUnsubscribe,
-    /// `conversation.setApprovalMode`
+    AgentsRuntimeStatus,
+    AgentsRecheckRuntimes,
+    AgentsSetExecutablePath,
     ConversationSetApprovalMode,
-    /// `conversation.setUsageLimitAutoContinue`
     ConversationSetUsageLimitAutoContinue,
-    /// `agents.installOptions`
-    AgentsInstallOptions,
-    /// `agents.install`
-    AgentsInstall,
-    /// `conversation.catalogueHead`
     ConversationCatalogueHead,
-    /// `conversation.catalogueManifest`
     ConversationCatalogueManifest,
-    /// `conversation.catalogueResolve`
     ConversationCatalogueResolve,
-    /// `mcp.callTool`
     McpCallTool,
-    /// `mcp.readResource`
     McpReadResource,
-    /// `mcp.releaseApp`
     McpReleaseApp,
-    /// `mcp.sendMessage`
     McpSendMessage,
-    /// `mcp.updateModelContext`
     McpUpdateModelContext,
-    /// `mcpServers.list`
     McpServersList,
-    /// `mcpServers.save`
     McpServersSave,
-    /// `mcpServers.remove`
     McpServersRemove,
-    /// `mcpServers.inspect`
     McpServersInspect,
-    /// `mcpServers.authorize`
     McpServersAuthorize,
-    /// `mcpServers.revoke`
     McpServersRevoke,
-    /// `apps.trusted`
     AppsTrusted,
-    /// `apps.untrust`
     AppsUntrust,
-    /// `apps.starter`
     AppsStarter,
-    /// `apps.review`
     AppsReview,
-    /// `apps.install`
     AppsInstall,
-    /// `apps.installed`
     AppsInstalled,
-    /// `apps.read`
     AppsRead,
-    /// `apps.uninstall`
     AppsUninstall,
-    /// `apps.issueCredential`
     AppsIssueCredential,
-    /// `apps.revokeCredentials`
     AppsRevokeCredentials,
-    /// `apps.stop`
     AppsStop,
-    /// `apps.transferBegin`
     AppsTransferBegin,
-    /// `apps.transferWrite`
     AppsTransferWrite,
-    /// `apps.transferRead`
     AppsTransferRead,
-    /// `phone.endpoint`
     PhoneEndpoint,
-    /// `phone.authorize`
     PhoneAuthorize,
-    /// `phone.status`
     PhoneStatus,
-    /// `pairing.create`
     PairingCreate,
-    /// `pairing.pending`
     PairingPending,
-    /// `pairing.status`
     PairingStatus,
-    /// `pairing.approve`
     PairingApprove,
-    /// `pairing.deny`
     PairingDeny,
-    /// `pairing.cancel`
     PairingCancel,
-    /// `pairing.setLinking`
     PairingSetLinking,
-    /// `pairing.setTunnel`
     PairingSetTunnel,
-    /// `pairing.tunnel`
     PairingTunnel,
-    /// `github.liveEvents`
     GithubLiveEvents,
-    /// `github.status`
     GithubStatus,
-    /// `github.connect`
     GithubConnect,
-    /// `devices.list`
     DevicesList,
-    /// `github.cancel`
     GithubCancel,
-    /// `github.disconnect`
     GithubDisconnect,
-    /// `github.repositories`
     GithubRepositories,
-    /// `peer.enroll`
     PeerEnroll,
-    /// `peer.list`
     PeerList,
-    /// `peer.forget`
     PeerForget,
-    /// `peer.relay`
     PeerRelay,
-    /// `peer.follow`
     PeerFollow,
-    /// `remote.list`
     RemoteList,
-    /// `remote.add`
     RemoteAdd,
-    /// `remote.remove`
     RemoteRemove,
-    /// `remote.credential`
     RemoteCredential,
-    /// `grants.subscribe`
     GrantsSubscribe,
-    /// `grants.page`
     GrantsPage,
-    /// `grants.unsubscribe`
     GrantsUnsubscribe,
-    /// `conversation.subscribe`
     ConversationSubscribe,
-    /// `conversation.subscribeList`
     ConversationSubscribeList,
-    /// `conversation.unsubscribe`
     ConversationUnsubscribe,
-    /// `conversation.share`
     ConversationShare,
-    /// `conversation.unshare`
     ConversationUnshare,
-    /// `conversation.shares`
     ConversationShares,
-    /// `directory.share`
     DirectoryShare,
-    /// `directory.revoke`
     DirectoryRevoke,
-    /// `directory.grants`
     DirectoryGrants,
-    /// `conversation.permissionRules`
     ConversationPermissionRules,
-    /// `conversation.revokePermissionRule`
     ConversationRevokePermissionRule,
-    /// `workspace.publish`
     WorkspacePublish,
-    /// `workspace.answer`
     WorkspaceAnswer,
-    /// `workspace.arrange`
     WorkspaceArrange,
-    /// `workspace.closePane`
     WorkspaceClosePane,
-    /// `channel.create`
     ChannelCreate,
-    /// `owner.transfer`
     OwnerTransfer,
-    /// `owner.choices`
     OwnerChoices,
-    /// `owner.people`
     OwnerPeople,
-    /// `channel.list`
     ChannelList,
-    /// `channel.setCoordinator`
     ChannelSetCoordinator,
-    /// `channel.setHome`
     ChannelSetHome,
-    /// `channel.folderPack`
     ChannelFolderPack,
-    /// `channel.folderRead`
     ChannelFolderRead,
-    /// `channel.folderSeed`
     ChannelFolderSeed,
-    /// `replyStyle.read`
     ReplyStyleRead,
-    /// `replyStyle.set`
     ReplyStyleSet,
-    /// `conversation.subscribeEvents`
     ConversationSubscribeEvents,
-    /// `conversation.readEarlier`
     ConversationReadEarlier,
-    /// `conversation.peek`
     ConversationPeek,
-    /// `conversation.setModel`
     ConversationSetModel,
-    /// `conversation.switchAgent`
     ConversationSwitchAgent,
-    /// `conversation.fork`
     ConversationFork,
-    /// `vault.status`
     VaultStatus,
-    /// `vault.setup`
     VaultSetup,
-    /// `vault.unlock`
     VaultUnlock,
-    /// `vault.changePassphrase`
     VaultChangePassphrase,
-    /// `vault.lock`
     VaultLock,
-    /// `boat.status`
     BoatStatus,
-    /// `boat.save`
     BoatSave,
-    /// `boat.signIn`
     BoatSignIn,
-    /// `boat.cancelSignIn`
     BoatCancelSignIn,
-    /// `boat.disconnect`
     BoatDisconnect,
-    /// `agent37.status`
     Agent37Status,
-    /// `agent37.save`
     Agent37Save,
-    /// `agent37.disconnect`
     Agent37Disconnect,
-    /// `cloud.read`
     CloudRead,
-    /// `cloud.choose`
     CloudChoose,
-    /// `preview.open`
     PreviewOpen,
-    /// `cloud.aws.profiles`
     CloudAwsProfiles,
-    /// `cloud.aws.begin`
     CloudAwsBegin,
-    /// `cloud.aws.read`
     CloudAwsRead,
-    /// `cloud.aws.plan`
     CloudAwsPlan,
-    /// `cloud.aws.back`
     CloudAwsBack,
-    /// `cloud.aws.approve`
     CloudAwsApprove,
-    /// `cloud.aws.remove`
     CloudAwsRemove,
-    /// `cloud.aws.again`
     CloudAwsAgain,
-    /// `cloud.aws.close`
     CloudAwsClose,
-    /// `cloud.aws.gateway`
     CloudAwsGateway,
-    /// `cloud.boxes.list`
     CloudBoxesList,
-    /// `cloud.boxes.create`
     CloudBoxesCreate,
-    /// `cloud.boxes.ensure`
     CloudBoxesEnsure,
-    /// `cloud.boxes.wake`
     CloudBoxesWake,
-    /// `cloud.boxes.sleep`
     CloudBoxesSleep,
-    /// `cloud.boxes.rename`
     CloudBoxesRename,
-    /// `cloud.boxes.delete`
     CloudBoxesDelete,
-    /// `conversation.webhook.cursor`
     ConversationWebhookCursor,
-    /// `conversation.webhook.reset`
     ConversationWebhookReset,
-    /// `conversation.resetSandbox`
     ConversationResetSandbox,
-    /// `voice.status`
     VoiceStatus,
-    /// `voice.saveKey`
     VoiceSaveKey,
-    /// `voice.forgetKey`
     VoiceForgetKey,
-    /// `voice.startCall`
     VoiceStartCall,
-    /// `terminal.open`
     TerminalOpen,
-    /// `terminal.list`
     TerminalList,
-    /// `terminal.attach`
     TerminalAttach,
-    /// `terminal.focus`
     TerminalFocus,
-    /// `terminal.fit`
     TerminalFit,
-    /// `terminal.detach`
     TerminalDetach,
-    /// `terminal.input`
     TerminalInput,
-    /// `terminal.history`
     TerminalHistory,
-    /// `terminal.close`
     TerminalClose,
-    /// `terminal.rename`
     TerminalRename,
-    /// `terminal.resumeSettings`
     TerminalResumeSettings,
-    /// `terminal.setResumeSettings`
     TerminalSetResumeSettings,
-    /// `terminal.forgetSaved`
     TerminalForgetSaved,
-    /// `issue.create`
     IssueCreate,
-    /// `issue.list`
     IssueList,
-    /// `issue.read`
     IssueRead,
-    /// `issue.readText`
     IssueReadText,
-    /// `issue.update`
     IssueUpdate,
-    /// `issue.setStatus`
     IssueSetStatus,
-    /// `issue.handOff`
     IssueHandOff,
-    /// `issue.setHelper`
     IssueSetHelper,
-    /// `issue.comment`
     IssueComment,
-    /// `issue.linkExternal`
     IssueLinkExternal,
-    /// `changes.read`
     ChangesRead,
-    /// `changes.file`
     ChangesFile,
-    /// `changes.guide.read`
     ChangesGuideRead,
-    /// `changes.guide.set`
     ChangesGuideSet,
-    /// `issue.readSource`
     IssueReadSource,
-    /// `issue.setSource`
     IssueSetSource,
-    /// `issue.sync`
     IssueSync,
-    /// `issue.readGithub`
     IssueReadGithub,
-    /// `issue.subscribe`
     IssueSubscribe,
-    /// `issue.page`
     IssuePage,
-    /// `issue.unsubscribe`
     IssueUnsubscribe,
-    /// `share.grant`
     ShareGrant,
-    /// `share.revoke`
     ShareRevoke,
-    /// `share.list`
     ShareList,
-    /// `share.received`
     ShareReceived,
-    /// `share.chats`
     ShareChats,
-    /// `share.candidates`
     ShareCandidates,
-    /// `org.keys`
     OrgKeys,
-    /// `org.attestGateway`
     OrgAttestGateway,
-    /// `org.attestSession`
     OrgAttestSession,
-    /// `share.offer`
     ShareOffer,
-    /// `share.offerRevoke`
     ShareOfferRevoke,
-    /// `share.offers`
     ShareOffers,
-    /// `org.link`
     OrgLink,
-    /// `org.gatewayProof`
     OrgGatewayProof,
-    /// `org.unlink`
     OrgUnlink,
-    /// `org.linkStatus`
     OrgLinkStatus,
-    /// `guest.refresh`
     GuestRefresh,
-    /// `guest.key`
     GuestKey,
-    /// `guest.dial`
     GuestDial,
-    /// `guest.hangUp`
     GuestHangUp,
-    /// `budget.list`
     BudgetList,
-    /// `budget.set`
     BudgetSet,
-    /// `budget.remove`
     BudgetRemove,
-    /// `modelUsage.list`
     ModelUsageList,
-    /// `usage.summary`
     UsageSummary,
-    /// `modelAccount.get`
     ModelAccountGet,
-    /// `modelAccount.setKey`
     ModelAccountSetKey,
-    /// `modelAccount.clearKey`
     ModelAccountClearKey,
-    /// `profile.list`
     ProfileList,
-    /// `profile.save`
     ProfileSave,
-    /// `profile.remove`
     ProfileRemove,
-    /// `profile.attachConnector`
     ProfileAttachConnector,
-    /// `profile.detachConnector`
     ProfileDetachConnector,
-    /// `connector.list`
     ConnectorList,
-    /// `connector.create`
     ConnectorCreate,
-    /// `connector.remove`
     ConnectorRemove,
-    /// `conversation.setProfile`
     ConversationSetProfile,
-    /// `connector.authorize`
     ConnectorAuthorize,
-    /// `connector.revoke`
     ConnectorRevoke,
-    /// `githubApp.read`
     GithubAppRead,
-    /// `githubApp.register`
     GithubAppRegister,
-    /// `nessaCloud.status`
     NessaCloudStatus,
-    /// `nessaCloud.signIn`
     NessaCloudSignIn,
-    /// `nessaCloud.cancelSignIn`
     NessaCloudCancelSignIn,
-    /// `nessaCloud.disconnect`
     NessaCloudDisconnect,
-    /// `nessaCloudHooks.list`
     NessaCloudHooksList,
-    /// `nessaCloudHooks.create`
     NessaCloudHooksCreate,
-    /// `nessaCloudHooks.revoke`
     NessaCloudHooksRevoke,
-    /// `nessaCloudHooks.quota`
     NessaCloudHooksQuota,
-    /// `nessaCloudHooks.deadLetters`
     NessaCloudHooksDeadLetters,
-    /// `nessaCloudHooks.dismissDeadLetter`
     NessaCloudHooksDismissDeadLetter,
 }
 
@@ -10666,6 +10798,14 @@ impl ProductMethod {
         ProductMethod::ConversationReorder,
         ProductMethod::ArtifactRead,
         ProductMethod::ArtifactUnpublish,
+        ProductMethod::ArtifactGet,
+        ProductMethod::ArtifactVersions,
+        ProductMethod::ArtifactRevise,
+        ProductMethod::ArtifactComments,
+        ProductMethod::ArtifactReplies,
+        ProductMethod::ArtifactComment,
+        ProductMethod::ArtifactReply,
+        ProductMethod::ArtifactResolve,
         ProductMethod::AttachmentBegin,
         ProductMethod::AttachmentWrite,
         ProductMethod::AgentAccountList,
@@ -10682,10 +10822,11 @@ impl ProductMethod {
         ProductMethod::AgentsSetNativeHooks,
         ProductMethod::AgentsSubscribe,
         ProductMethod::AgentsUnsubscribe,
+        ProductMethod::AgentsRuntimeStatus,
+        ProductMethod::AgentsRecheckRuntimes,
+        ProductMethod::AgentsSetExecutablePath,
         ProductMethod::ConversationSetApprovalMode,
         ProductMethod::ConversationSetUsageLimitAutoContinue,
-        ProductMethod::AgentsInstallOptions,
-        ProductMethod::AgentsInstall,
         ProductMethod::ConversationCatalogueHead,
         ProductMethod::ConversationCatalogueManifest,
         ProductMethod::ConversationCatalogueResolve,
@@ -10969,6 +11110,14 @@ impl ProductMethod {
             "conversation.reorder" => Some(ProductMethod::ConversationReorder),
             "artifact.read" => Some(ProductMethod::ArtifactRead),
             "artifact.unpublish" => Some(ProductMethod::ArtifactUnpublish),
+            "artifact.get" => Some(ProductMethod::ArtifactGet),
+            "artifact.versions" => Some(ProductMethod::ArtifactVersions),
+            "artifact.revise" => Some(ProductMethod::ArtifactRevise),
+            "artifact.comments" => Some(ProductMethod::ArtifactComments),
+            "artifact.replies" => Some(ProductMethod::ArtifactReplies),
+            "artifact.comment" => Some(ProductMethod::ArtifactComment),
+            "artifact.reply" => Some(ProductMethod::ArtifactReply),
+            "artifact.resolve" => Some(ProductMethod::ArtifactResolve),
             "attachment.begin" => Some(ProductMethod::AttachmentBegin),
             "attachment.write" => Some(ProductMethod::AttachmentWrite),
             "agentAccount.list" => Some(ProductMethod::AgentAccountList),
@@ -10985,12 +11134,13 @@ impl ProductMethod {
             "agents.setNativeHooks" => Some(ProductMethod::AgentsSetNativeHooks),
             "agents.subscribe" => Some(ProductMethod::AgentsSubscribe),
             "agents.unsubscribe" => Some(ProductMethod::AgentsUnsubscribe),
+            "agents.runtimeStatus" => Some(ProductMethod::AgentsRuntimeStatus),
+            "agents.recheckRuntimes" => Some(ProductMethod::AgentsRecheckRuntimes),
+            "agents.setExecutablePath" => Some(ProductMethod::AgentsSetExecutablePath),
             "conversation.setApprovalMode" => Some(ProductMethod::ConversationSetApprovalMode),
             "conversation.setUsageLimitAutoContinue" => {
                 Some(ProductMethod::ConversationSetUsageLimitAutoContinue)
             }
-            "agents.installOptions" => Some(ProductMethod::AgentsInstallOptions),
-            "agents.install" => Some(ProductMethod::AgentsInstall),
             "conversation.catalogueHead" => Some(ProductMethod::ConversationCatalogueHead),
             "conversation.catalogueManifest" => Some(ProductMethod::ConversationCatalogueManifest),
             "conversation.catalogueResolve" => Some(ProductMethod::ConversationCatalogueResolve),
@@ -11277,6 +11427,14 @@ impl ProductMethod {
             ProductMethod::ConversationReorder => "conversation.reorder",
             ProductMethod::ArtifactRead => "artifact.read",
             ProductMethod::ArtifactUnpublish => "artifact.unpublish",
+            ProductMethod::ArtifactGet => "artifact.get",
+            ProductMethod::ArtifactVersions => "artifact.versions",
+            ProductMethod::ArtifactRevise => "artifact.revise",
+            ProductMethod::ArtifactComments => "artifact.comments",
+            ProductMethod::ArtifactReplies => "artifact.replies",
+            ProductMethod::ArtifactComment => "artifact.comment",
+            ProductMethod::ArtifactReply => "artifact.reply",
+            ProductMethod::ArtifactResolve => "artifact.resolve",
             ProductMethod::AttachmentBegin => "attachment.begin",
             ProductMethod::AttachmentWrite => "attachment.write",
             ProductMethod::AgentAccountList => "agentAccount.list",
@@ -11293,12 +11451,13 @@ impl ProductMethod {
             ProductMethod::AgentsSetNativeHooks => "agents.setNativeHooks",
             ProductMethod::AgentsSubscribe => "agents.subscribe",
             ProductMethod::AgentsUnsubscribe => "agents.unsubscribe",
+            ProductMethod::AgentsRuntimeStatus => "agents.runtimeStatus",
+            ProductMethod::AgentsRecheckRuntimes => "agents.recheckRuntimes",
+            ProductMethod::AgentsSetExecutablePath => "agents.setExecutablePath",
             ProductMethod::ConversationSetApprovalMode => "conversation.setApprovalMode",
             ProductMethod::ConversationSetUsageLimitAutoContinue => {
                 "conversation.setUsageLimitAutoContinue"
             }
-            ProductMethod::AgentsInstallOptions => "agents.installOptions",
-            ProductMethod::AgentsInstall => "agents.install",
             ProductMethod::ConversationCatalogueHead => "conversation.catalogueHead",
             ProductMethod::ConversationCatalogueManifest => "conversation.catalogueManifest",
             ProductMethod::ConversationCatalogueResolve => "conversation.catalogueResolve",
@@ -11581,6 +11740,14 @@ impl ProductMethod {
             ProductMethod::ConversationReorder => Some("conversation.write"),
             ProductMethod::ArtifactRead => Some("conversation.read"),
             ProductMethod::ArtifactUnpublish => Some("conversation.write"),
+            ProductMethod::ArtifactGet => Some("conversation.read"),
+            ProductMethod::ArtifactVersions => Some("conversation.read"),
+            ProductMethod::ArtifactRevise => Some("conversation.write"),
+            ProductMethod::ArtifactComments => Some("conversation.read"),
+            ProductMethod::ArtifactReplies => Some("conversation.read"),
+            ProductMethod::ArtifactComment => Some("conversation.write"),
+            ProductMethod::ArtifactReply => Some("conversation.write"),
+            ProductMethod::ArtifactResolve => Some("conversation.write"),
             ProductMethod::AttachmentBegin => Some("conversation.write"),
             ProductMethod::AttachmentWrite => Some("conversation.write"),
             ProductMethod::AgentAccountList => Some("server.read"),
@@ -11597,10 +11764,11 @@ impl ProductMethod {
             ProductMethod::AgentsSetNativeHooks => Some("credential.manage"),
             ProductMethod::AgentsSubscribe => Some("server.read"),
             ProductMethod::AgentsUnsubscribe => Some("server.read"),
+            ProductMethod::AgentsRuntimeStatus => Some("server.read"),
+            ProductMethod::AgentsRecheckRuntimes => Some("runtime.manage"),
+            ProductMethod::AgentsSetExecutablePath => Some("runtime.manage"),
             ProductMethod::ConversationSetApprovalMode => Some("conversation.write"),
             ProductMethod::ConversationSetUsageLimitAutoContinue => Some("credential.manage"),
-            ProductMethod::AgentsInstallOptions => Some("server.read"),
-            ProductMethod::AgentsInstall => Some("conversation.write"),
             ProductMethod::ConversationCatalogueHead => Some("conversation.read"),
             ProductMethod::ConversationCatalogueManifest => Some("conversation.read"),
             ProductMethod::ConversationCatalogueResolve => Some("conversation.read"),
@@ -11884,6 +12052,14 @@ impl ProductMethod {
             ProductMethod::ConversationReorder => false,
             ProductMethod::ArtifactRead => true,
             ProductMethod::ArtifactUnpublish => false,
+            ProductMethod::ArtifactGet => true,
+            ProductMethod::ArtifactVersions => true,
+            ProductMethod::ArtifactRevise => false,
+            ProductMethod::ArtifactComments => true,
+            ProductMethod::ArtifactReplies => true,
+            ProductMethod::ArtifactComment => true,
+            ProductMethod::ArtifactReply => true,
+            ProductMethod::ArtifactResolve => true,
             ProductMethod::AttachmentBegin => false,
             ProductMethod::AttachmentWrite => false,
             ProductMethod::AgentAccountList => false,
@@ -11900,10 +12076,11 @@ impl ProductMethod {
             ProductMethod::AgentsSetNativeHooks => false,
             ProductMethod::AgentsSubscribe => false,
             ProductMethod::AgentsUnsubscribe => false,
+            ProductMethod::AgentsRuntimeStatus => false,
+            ProductMethod::AgentsRecheckRuntimes => false,
+            ProductMethod::AgentsSetExecutablePath => false,
             ProductMethod::ConversationSetApprovalMode => false,
             ProductMethod::ConversationSetUsageLimitAutoContinue => false,
-            ProductMethod::AgentsInstallOptions => false,
-            ProductMethod::AgentsInstall => false,
             ProductMethod::ConversationCatalogueHead => false,
             ProductMethod::ConversationCatalogueManifest => false,
             ProductMethod::ConversationCatalogueResolve => false,
@@ -12185,6 +12362,14 @@ impl ProductMethod {
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
             ProductMethod::ArtifactUnpublish => ProductLane::Controls,
+            ProductMethod::ArtifactGet => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactRevise => ProductLane::Controls,
+            ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactComment => ProductLane::Requests,
+            ProductMethod::ArtifactReply => ProductLane::Requests,
+            ProductMethod::ArtifactResolve => ProductLane::Requests,
             ProductMethod::AttachmentBegin => ProductLane::UploadBegins,
             ProductMethod::AttachmentWrite => ProductLane::Requests,
             ProductMethod::AgentAccountList => ProductLane::Requests,
@@ -12201,10 +12386,11 @@ impl ProductMethod {
             ProductMethod::AgentsSetNativeHooks => ProductLane::Requests,
             ProductMethod::AgentsSubscribe => ProductLane::Requests,
             ProductMethod::AgentsUnsubscribe => ProductLane::Requests,
+            ProductMethod::AgentsRuntimeStatus => ProductLane::Requests,
+            ProductMethod::AgentsRecheckRuntimes => ProductLane::Requests,
+            ProductMethod::AgentsSetExecutablePath => ProductLane::Requests,
             ProductMethod::ConversationSetApprovalMode => ProductLane::Requests,
             ProductMethod::ConversationSetUsageLimitAutoContinue => ProductLane::Requests,
-            ProductMethod::AgentsInstallOptions => ProductLane::Requests,
-            ProductMethod::AgentsInstall => ProductLane::Requests,
             ProductMethod::ConversationCatalogueHead => ProductLane::RecordReads,
             ProductMethod::ConversationCatalogueManifest => ProductLane::RecordReads,
             ProductMethod::ConversationCatalogueResolve => ProductLane::RecordReads,
@@ -12493,6 +12679,14 @@ impl ProductMethod {
             ProductMethod::ConversationReorder => Some(&["ConversationReorderResult"]),
             ProductMethod::ArtifactRead => Some(&["ArtifactReadResult"]),
             ProductMethod::ArtifactUnpublish => Some(&["ConversationMutationResult"]),
+            ProductMethod::ArtifactGet => Some(&["ArtifactGetResult"]),
+            ProductMethod::ArtifactVersions => Some(&["ArtifactVersionsResult"]),
+            ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
+            ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
+            ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
+            ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
+            ProductMethod::ArtifactReply => Some(&["ArtifactCommentResult"]),
+            ProductMethod::ArtifactResolve => Some(&["ArtifactCommentResult"]),
             ProductMethod::AttachmentBegin => Some(&["AttachmentBeginResult"]),
             ProductMethod::AttachmentWrite => Some(&["AttachmentWriteResult"]),
             ProductMethod::AgentAccountList => Some(&["AgentAccountListResult"]),
@@ -12509,14 +12703,15 @@ impl ProductMethod {
             ProductMethod::AgentsSetNativeHooks => Some(&["AgentsSetNativeHooksResult"]),
             ProductMethod::AgentsSubscribe => Some(&["ConversationSubscribeResult"]),
             ProductMethod::AgentsUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::AgentsRuntimeStatus => Some(&["AgentsRuntimeStatusResult"]),
+            ProductMethod::AgentsRecheckRuntimes => Some(&["AgentsRecheckRuntimesResult"]),
+            ProductMethod::AgentsSetExecutablePath => Some(&["AgentsSetExecutablePathResult"]),
             ProductMethod::ConversationSetApprovalMode => {
                 Some(&["ConversationSetApprovalModeResult"])
             }
             ProductMethod::ConversationSetUsageLimitAutoContinue => {
                 Some(&["ConversationSetUsageLimitAutoContinueResult"])
             }
-            ProductMethod::AgentsInstallOptions => Some(&["AgentInstallOptionsResult"]),
-            ProductMethod::AgentsInstall => Some(&["AgentInstallResult"]),
             ProductMethod::ConversationCatalogueHead => Some(&["ConversationCatalogueHeadResult"]),
             ProductMethod::ConversationCatalogueManifest => {
                 Some(&["ConversationCatalogueManifestResult"])
@@ -12940,6 +13135,30 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => ProductParams::ArtifactUnpublish(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ArtifactGet => ProductParams::ArtifactGet(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactVersions => ProductParams::ArtifactVersions(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactReplies => ProductParams::ArtifactReplies(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactComment => ProductParams::ArtifactComment(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactReply => ProductParams::ArtifactReply(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactResolve => ProductParams::ArtifactResolve(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AttachmentBegin => ProductParams::AttachmentBegin(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -12992,6 +13211,16 @@ impl ProductMethod {
             ProductMethod::AgentsUnsubscribe => ProductParams::AgentsUnsubscribe(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AgentsRuntimeStatus => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsRuntimeStatus,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AgentsRecheckRuntimes => ProductParams::AgentsRecheckRuntimes(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentsSetExecutablePath => ProductParams::AgentsSetExecutablePath(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationSetApprovalMode => {
                 ProductParams::ConversationSetApprovalMode(
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
@@ -13002,13 +13231,6 @@ impl ProductMethod {
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
                 )
             }
-            ProductMethod::AgentsInstallOptions => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsInstallOptions,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AgentsInstall => ProductParams::AgentsInstall(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
             ProductMethod::ConversationCatalogueHead => ProductParams::ConversationCatalogueHead(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -13783,6 +14005,14 @@ pub enum ProductParams {
     ConversationReorder(ConversationReorderParams),
     ArtifactRead(ArtifactReadParams),
     ArtifactUnpublish(ArtifactUnpublishParams),
+    ArtifactGet(ArtifactGetParams),
+    ArtifactVersions(ArtifactVersionsParams),
+    ArtifactRevise(ArtifactReviseParams),
+    ArtifactComments(ArtifactCommentsParams),
+    ArtifactReplies(ArtifactRepliesParams),
+    ArtifactComment(ArtifactCommentParams),
+    ArtifactReply(ArtifactReplyParams),
+    ArtifactResolve(ArtifactResolveParams),
     AttachmentBegin(AttachmentBeginParams),
     AttachmentWrite(AttachmentWriteParams),
     AgentAccountList,
@@ -13799,10 +14029,11 @@ pub enum ProductParams {
     AgentsSetNativeHooks(AgentsSetNativeHooksParams),
     AgentsSubscribe,
     AgentsUnsubscribe(ConversationUnsubscribeParams),
+    AgentsRuntimeStatus,
+    AgentsRecheckRuntimes(AgentsRecheckRuntimesParams),
+    AgentsSetExecutablePath(AgentsSetExecutablePathParams),
     ConversationSetApprovalMode(ConversationSetApprovalModeParams),
     ConversationSetUsageLimitAutoContinue(ConversationSetUsageLimitAutoContinueParams),
-    AgentsInstallOptions,
-    AgentsInstall(AgentInstallParams),
     ConversationCatalogueHead(ConversationCatalogueHeadParams),
     ConversationCatalogueManifest(ConversationCatalogueManifestParams),
     ConversationCatalogueResolve(ConversationCatalogueResolveParams),
@@ -14094,6 +14325,14 @@ impl ProductParams {
             ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
             ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,
             ProductParams::ArtifactUnpublish(_) => ProductMethod::ArtifactUnpublish,
+            ProductParams::ArtifactGet(_) => ProductMethod::ArtifactGet,
+            ProductParams::ArtifactVersions(_) => ProductMethod::ArtifactVersions,
+            ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
+            ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
+            ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
+            ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,
+            ProductParams::ArtifactReply(_) => ProductMethod::ArtifactReply,
+            ProductParams::ArtifactResolve(_) => ProductMethod::ArtifactResolve,
             ProductParams::AttachmentBegin(_) => ProductMethod::AttachmentBegin,
             ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
             ProductParams::AgentAccountList => ProductMethod::AgentAccountList,
@@ -14110,14 +14349,15 @@ impl ProductParams {
             ProductParams::AgentsSetNativeHooks(_) => ProductMethod::AgentsSetNativeHooks,
             ProductParams::AgentsSubscribe => ProductMethod::AgentsSubscribe,
             ProductParams::AgentsUnsubscribe(_) => ProductMethod::AgentsUnsubscribe,
+            ProductParams::AgentsRuntimeStatus => ProductMethod::AgentsRuntimeStatus,
+            ProductParams::AgentsRecheckRuntimes(_) => ProductMethod::AgentsRecheckRuntimes,
+            ProductParams::AgentsSetExecutablePath(_) => ProductMethod::AgentsSetExecutablePath,
             ProductParams::ConversationSetApprovalMode(_) => {
                 ProductMethod::ConversationSetApprovalMode
             }
             ProductParams::ConversationSetUsageLimitAutoContinue(_) => {
                 ProductMethod::ConversationSetUsageLimitAutoContinue
             }
-            ProductParams::AgentsInstallOptions => ProductMethod::AgentsInstallOptions,
-            ProductParams::AgentsInstall(_) => ProductMethod::AgentsInstall,
             ProductParams::ConversationCatalogueHead(_) => ProductMethod::ConversationCatalogueHead,
             ProductParams::ConversationCatalogueManifest(_) => {
                 ProductMethod::ConversationCatalogueManifest

@@ -2575,6 +2575,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
                 files: vec![SubmittedFile {
                     path: "/tmp/notes.txt".into(),
                 }],
+                artifact: None,
             },
             SubmissionMode::Queue,
         )

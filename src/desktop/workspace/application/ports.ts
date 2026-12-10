@@ -7,6 +7,16 @@ import type { WindowChange, WindowChangeOutcome } from "../model/window-change"
 import type { FailureDiagnostic } from "../model/failure"
 import type { DraftImage } from "../model/draft-images"
 import type { ChatProfiles } from "../model/team-chat-profile"
+import type {
+  ArtifactAnchor,
+  ArtifactComment,
+  ArtifactCommitCause,
+  ArtifactCommitOutcome,
+  ArtifactDraft,
+  ArtifactKey,
+  ArtifactRefusal,
+  ArtifactVersion,
+} from "../model/artifacts"
 /**
  * What the workspace needs from whoever holds the sessions: the one port a
  * backend implements to attach. `adapters/gateway/` implements it over the
@@ -654,6 +664,8 @@ export interface WorkspaceDependencies {
   readonly outputPins?: RememberedPins
   /** Where published files are deleted. Absent: the window offers no Delete. */
   readonly outputs?: PublishedOutputs
+  readonly artifacts?: ArtifactSource
+  readonly artifactDrafts?: ArtifactDrafts
   /**
    * Asks already on their way, for this composed store. A second card joins
    * the send when its choices and initiator match, and hears how it settled.
@@ -794,16 +806,58 @@ export interface WindowCommandInbox {
   listen(carryOut: (change: WindowChange) => Promise<WindowChangeOutcome>): () => void
 }
 
-/**
- * Deleting a file a session's agent published (`artifact.unpublish`): every
- * record of it and of its name leaves the session's view, which says so on
- * its next read. The owner's alone.
- */
 export interface PublishedOutputs {
-  unpublish(
-    sessionId: string,
-    file: { readonly digest: string; readonly mimeType: string; readonly size: number },
-  ): Promise<void>
+  unpublish(sessionId: string, artifactId: string): Promise<void>
+}
+
+export interface ArtifactSource {
+  newest(
+    key: ArtifactKey,
+  ): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
+  versions(
+    key: ArtifactKey,
+  ): Promise<{ readonly versions: readonly ArtifactVersion[]; readonly change: number }>
+  comments(
+    key: ArtifactKey,
+  ): Promise<{ readonly comments: readonly ArtifactComment[]; readonly change: number }>
+  comment(
+    key: ArtifactKey,
+    requestId: string,
+    comment: {
+      readonly version: number
+      readonly anchor?: ArtifactAnchor
+      readonly text: string
+    },
+  ): Promise<
+    | { readonly comment: ArtifactComment; readonly change: number }
+    | { readonly refused: ArtifactRefusal }
+  >
+  reply(
+    key: ArtifactKey,
+    requestId: string,
+    commentId: string,
+    text: string,
+  ): Promise<
+    | { readonly comment: ArtifactComment; readonly change: number }
+    | { readonly refused: ArtifactRefusal }
+  >
+  resolve(
+    key: ArtifactKey,
+    requestId: string,
+    commentId: string,
+    resolved: boolean,
+  ): Promise<
+    | { readonly comment: ArtifactComment; readonly change: number }
+    | { readonly refused: ArtifactRefusal }
+  >
+}
+
+export interface ArtifactDrafts {
+  read(key: ArtifactKey): Promise<ArtifactDraft | undefined>
+  write(key: ArtifactKey, baseVersion: number, text: string): Promise<ArtifactDraft>
+  keep(key: ArtifactKey, blocks: readonly string[]): Promise<ArtifactDraft>
+  commit(key: ArtifactKey, cause: ArtifactCommitCause): Promise<ArtifactCommitOutcome>
+  discard(key: ArtifactKey): Promise<void>
 }
 
 /** Pinned published files kept outside the window's state, between launches. */

@@ -32,7 +32,7 @@ use crate::application::agent_execution::agents::{
 use crate::application::agent_execution::executions::{
     AdmittedQuestion, ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEvent,
     ExecutionRequest, ExecutionUpdate, LateProviderResultRecord, NativeHooksLaunchCause,
-    NativeHooksLaunchRecord, PermissionAuthoritySource, PlanProgress,
+    NativeHooksLaunchRecord, PermissionAuthoritySource, PlanProgress, UntestedVersionLaunchRecord,
 };
 
 use crate::application::agent_execution::permissions::{
@@ -47,8 +47,8 @@ use crate::application::agent_execution::providers::{
     ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange,
     ModelChangeEffect, NativeExecutionHandoff, ObservationFailureCause, OperationCapabilities,
     PromptUsage, ProviderExecutionReply, ProviderOperationCapabilities, ProviderOperationFailure,
-    ProviderOperationResult, ProviderSessionState, ResourceCleanup, SessionCloseRequest,
-    SteeringOutcome,
+    ProviderOperationResult, ProviderSessionState, ReportedVersion, ResourceCleanup,
+    SessionCloseRequest, SteeringOutcome, VersionFit,
 };
 use crate::application::agent_execution::traces::{
     LocalTraceStore, PermissionFact, TraceRecorder, TurnIdentity,
@@ -74,6 +74,7 @@ use crate::infrastructure::{
     json_rpc::{self, Envelope, Reader, RpcError, RpcId},
     process::{ProcessOutput, ProcessScope},
 };
+use nessa_types::agents::runtimes::RuntimeRefusal;
 use serde_json::{json, Value};
 use std::time::Duration;
 use std::{
@@ -108,15 +109,39 @@ pub(in crate::infrastructure::acp) fn initialize_params(questions: bool) -> Valu
 }
 
 /// Whether an agent's `initialize` answer is one this client works with: ACP
-/// protocol 1, and whatever the profile requires of it.
+/// protocol 1, whatever the profile requires of it, and, for an agent that
+/// names its own program there, the version its admission let start.
 pub(in crate::infrastructure::acp) fn check_initialize<P: AcpProfile>(
     profile: &P,
     init: &Value,
-) -> Result<(), AgentError> {
+    admitted: Option<&Arc<dyn ReportedVersion>>,
+) -> Result<Option<VersionFit>, AgentError> {
     if init.get("protocolVersion").and_then(Value::as_u64) != Some(1) {
         return Err(json_rpc::protocol("requires ACP protocol 1"));
     }
-    profile.validate_initialize(init)
+    profile.validate_initialize(init)?;
+    let reported = match profile.started_program() {
+        Some(_) => Some(
+            init.pointer("/agentInfo/version")
+                .and_then(Value::as_str)
+                .ok_or_else(|| admission_refused(RuntimeRefusal::Invalid.code()))?,
+        ),
+        None => None,
+    };
+    match (admitted, reported) {
+        (Some(admitted), _) => admitted
+            .check(reported)
+            .map(Some)
+            .map_err(|refusal| admission_refused(refusal.code())),
+        (None, Some(_)) => Err(admission_refused(RuntimeRefusal::Unresolved.code())),
+        (None, None) => Ok(None),
+    }
+}
+
+pub(in crate::infrastructure::acp) fn admission_refused(
+    code: impl std::fmt::Display,
+) -> AgentError {
+    AgentError::Configuration(format!("executable use admission failed: {code}"))
 }
 
 /// Turn a provider's error response into this adapter's error, reporting what
@@ -601,6 +626,8 @@ struct Worker<P> {
     launch_cause: NativeHooksLaunchCause,
     /// The conversation this process was opened for, when the open named one.
     session_key: Option<String>,
+    /// What this process's admission holds its reported version to.
+    admitted_version: Option<Arc<dyn ReportedVersion>>,
     /// Spans for the turns this process runs. Recording never fails the turn.
     traces: TraceRecorder,
 }
@@ -626,6 +653,7 @@ pub(in crate::infrastructure::acp) async fn run<P: AcpProfile>(
     launch_id: u64,
     launch_cause: NativeHooksLaunchCause,
     session_key: Option<String>,
+    admitted_version: Option<Arc<dyn ReportedVersion>>,
     hold_remembered_allows: Arc<AtomicBool>,
     traces: Arc<LocalTraceStore>,
 ) {
@@ -685,6 +713,7 @@ pub(in crate::infrastructure::acp) async fn run<P: AcpProfile>(
         launch_id,
         launch_cause,
         session_key,
+        admitted_version,
         traces: TraceRecorder::new(traces.clone(), traces.capture()),
     };
     let mut execution = None;
@@ -1290,7 +1319,26 @@ impl<P: AcpProfile> Worker<P> {
         // protocol budget here rather than carrying the remainder of a budget
         // that was sized for the operating system's work.
         let deadline = self.config.clock.now() + self.config.startup_timeout;
-        check_initialize(&self.profile, &init)?;
+        let fit = check_initialize(&self.profile, &init, self.admitted_version.as_ref())?;
+        if let Some(VersionFit::AboveTested {
+            agent,
+            version,
+            max_tested,
+        }) = fit
+        {
+            self.record_audit(
+                ExecutionAuditRecord::UntestedVersionLaunch(UntestedVersionLaunchRecord::new(
+                    self.session_key.clone(),
+                    self.launch_id,
+                    agent,
+                    version,
+                    max_tested,
+                    self.launch_cause,
+                )),
+                AuditEffectPhase::Lifecycle,
+            )
+            .await?;
+        }
         self.steering_supported = self.profile.supports_steering(&init);
         self.agent_accepts_images =
             init.pointer("/agentCapabilities/promptCapabilities/image") == Some(&Value::Bool(true));
@@ -1315,6 +1363,9 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             "session/new"
         };
+        self.config.executable.check_session().map_err(|error| {
+            AgentError::Configuration(format!("executable session check failed: {error}"))
+        })?;
         let result = self
             .rpc(method, params, deadline, None)
             .await

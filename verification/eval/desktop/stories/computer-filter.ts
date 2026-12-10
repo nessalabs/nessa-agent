@@ -38,7 +38,7 @@ function card(title: string, number: number) {
 
 export default story(
   {
-    rule: "REMOTEHOST-003",
+    rule: "REMOTEHOST-004",
     scenario: "issues-sidebar-groups-projects-by-computer-and-filters-one",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },

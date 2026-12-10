@@ -1,0 +1,250 @@
+---
+id: gateway-host-agent-runtimes
+title: Find each agent's program on this computer
+kind: statechart
+status: proposed
+summary: "The gateway captures the login shell's environment, finds each agent
+  CLI in a fixed order (pin, login-shell PATH, process PATH, catalog fallback
+  paths), reads its version, and reports one status per agent. Whether the
+  program is found and whether its launch environment is ready are two facts;
+  only both together admit a launch."
+parent: gateway
+sources:
+  - crates/nessa-login-shell/src/infrastructure/account.rs
+  - crates/nessa-login-shell/src/search_path.rs
+  - crates/nessa-gateway/src/agents/application/host_environment.rs
+  - crates/nessa-gateway/src/agents/application/login_shell.rs
+  - crates/nessa-server/src/composition/host_environment.rs
+  - crates/nessa-server/src/composition/agent.rs
+  - crates/nessa-server/src/composition/mcp_servers.rs
+  - crates/nessa-server/src/composition/current_agent.rs
+  - crates/nessa-server/src/composition/host_adapter.rs
+  - crates/nessa-gateway/src/agents/domain/runtime_resolution.rs
+  - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-gateway/src/agents/infrastructure/runtime_probe.rs
+  - crates/nessa-gateway/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway/src/agents/application/readiness.rs
+  - crates/nessa-gateway/src/agents/entrypoint/http.rs
+sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/HostRuntimeResolution.tla
+  config: tla/services/gateway/HostRuntimeResolution.cfg
+  steps:
+    Init: The gateway starts and begins one login-shell capture.
+    Recheck: An admin pressed Re-check; the running capture is killed and a new one
+      starts.
+    ExternalReprobe: A spawn found the file changed; every candidate is asked again.
+    CaptureFinish: The current capture finished or failed; the launch environment is
+      now known.
+    Publish: The catalog published a new snapshot that raises the minimum.
+    SetPin: An admin pinned a program with agents.setExecutablePath.
+    ProbeStart: The gateway asks one candidate for its version.
+    ProbeFinish: A version answer of the current generation lands.
+    FileChange: A program was installed, replaced or removed; nothing notices yet.
+    ProfileEdit: The person changed their shell profile; nothing notices yet.
+    Launch: A conversation start is admitted.
+    Readiness: A readiness answer (auth status) runs under the launch environment.
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-10T05:17:54.099Z
+  config: tla/services/gateway/HostRuntimeResolution.cfg
+  modelDigest: d6d7d59dfc4d7d9e08c0a684d95fd09816c091a86d643c5b7b025445636bc5a6
+  states: 1320
+  held:
+    - TypeOK
+    - SingleFlight
+    - NoMissingWhileCapturing
+    - KnownTruthful
+    - CaptureTruthful
+    - ShadowedOnlyWithNewer
+    - ReadyInBand
+    - OrderFollowsContract
+    - LaunchHasCapturedEnv
+    - ProvisionalNeverAdmits
+    - Converges
+  broke: []
+  unchecked: []
+---
+# Find each agent's program on this computer
+
+Related: [Start only the program that was checked](host-agent-runtime-launch.md), [Check the version the started agent reports](host-agent-runtime-handshake.md), [One agent's runtime status, Re-check and pin](agent-runtime-status.md).
+
+Nessa runs the agent CLIs the person installed. `HostRuntimes` is the only
+owner of which program an agent runs (contract C1); `HostEnvironment` is the
+only owner of the launch environment (C2). The contract sections C1 to C9 and
+the round 3 decisions N1 to N10 named on these pages are the shared contract
+of [#2109](https://github.com/nessalabs/nessa-agent/issues/2109), settled in
+its decision record. `HostEnvironment` (P1-R1a) and `HostRuntimes` (P1-R1b)
+are built. The window, setup, readiness and the launch path read their answers
+and never look for programs themselves.
+
+## Current behavior
+
+Every gateway (desktop service, SSH host, cloud box, developer loop) captures
+its own login shell through `HostEnvironment`
+(`crates/nessa-gateway/src/agents/application/host_environment.rs`). The
+adapter, `crates/nessa-login-shell`, asks the shell named in the account
+record, from the account's home, with a cleared environment, `TERM=dumb`, its
+own session and process group, random markers around each answer, a 5 s
+deadline per probe, a 10 s budget per capture, a 2 s reap and a 64 KiB output
+cap. It returns `PATH`, the values of the provider selector and plumbing
+variables the agent descriptors list (`LaunchFacts::shell_environment`), and
+the names of the credential variables that are set. A credential value is
+never printed by the shell: its presence is asked with `printenv` into
+`/dev/null`. No value is logged.
+
+One capture runs at a time. `recapture()` cancels the running one, joins its
+worker (whose shell's process group is killed) and only then starts the next;
+an answer from a superseded generation is dropped. A worker that cannot start
+or that panics leaves the capture `Failed`, never `InFlight`.
+
+The agent's `PATH` is the captured login `PATH` followed by the entries of the
+gateway's own `PATH` that it does not already hold
+(`launch_search_path`, the one builder, used by `HostRuntimes` for candidates
+and admission and by composition for the launch), so a developer loop or an
+eval world keeps the programs it put on its own `PATH`. Before the capture is
+ready, or after it failed, the agent gets the gateway's own `PATH`.
+
+A conversation start, and a deletion of an agent's session record, waits for
+the capture of the current generation to finish or fail, for at most the
+capture budget plus the reap (`SETTLE_LIMIT`), and builds its probe files and
+its launch environment from that one settled capture (C2). In composition an
+installed program's launch is built only on `AtCapture`, which only a settle
+or a read of the current capture makes, so no path can build one from the
+startup capture. A readiness answer uses the capture current when it is asked and
+answers unknown while one is in flight. A launch of an installed program
+records the capture it was built with; at spawn, if a Re-check has replaced
+that capture, the spawn is refused `agent_runtime_changed` and the next start
+builds again. Agents composed once at startup (a configured fixed command) and
+their readiness keep the startup capture. The desktop no longer writes
+`NESSA_AGENT_PATH`; its service definition carries the system `PATH`
+(`SearchPath::system()`) for the gateway process itself.
+
+Startup waits once for the first capture, bounded by its budget, before it
+composes the configured MCP servers and the background-task runner. Their
+environment is fixed for the life of the process: they keep the startup
+capture's `PATH`, and a Re-check or a later capture changes agent launches
+only. Using a changed `PATH` there needs a gateway restart. When the startup
+capture fails or times out, those two start with the gateway's own `PATH` and
+nothing else. A profile that hangs therefore costs at most the capture budget,
+once, at startup; after that it never blocks serving, and after a Re-check a
+conversation start waits at most `SETTLE_LIMIT`.
+
+## Proposed behavior
+
+~~~mermaid card=lifecycle
+stateDiagram-v2
+    [*] --> Resolving: gateway starts / capture begins
+    state Resolving {
+        [*] --> Capturing
+        Capturing --> Probing: capture of this generation finished or failed / generation + 1
+        Probing --> Probing: answer of the current generation / record version
+    }
+    Resolving --> Ready: first present candidate in band, capture finished
+    Resolving --> Missing: capture finished, no candidate present
+    Resolving --> Unresolved: capture failed, no candidate present
+    Resolving --> Outdated: first candidate below minimum or blocked, none newer in band
+    Resolving --> Shadowed: first candidate out of band, a later one newer and in band
+    Ready --> Resolving: Re-check, publish, pin, external re-probe / generation + 1
+    Missing --> Resolving: Re-check / generation + 1
+    Unresolved --> Resolving: Re-check / generation + 1
+    Outdated --> Resolving: Re-check, publish, pin / generation + 1
+    Shadowed --> Resolving: Re-check, pin / generation + 1
+    class Resolving working
+    class Ready done
+    class Missing refused
+    class Unresolved uncertain
+    class Outdated refused
+    class Shadowed waiting
+~~~
+
+Status names and fields are C7's enum (`blocked`, `invalid`, `managed` are
+derived the same way and are unit-tested, not modelled). While the capture
+runs, a fallback-path program already verified and in band may show as Ready
+with `provisional`: display only. A provisional Ready never admits a launch,
+and nothing (launch or readiness answer) runs before the capture of the current
+generation has finished or failed (C2). After a failed capture the launch
+environment is the gateway's own plus user settings, and the status says so.
+
+## As built (R1b)
+
+`LocalHostRuntimes` (nessa-gateway) implements `HostRuntimes`. The decision
+over probed candidates is the pure `runtime_resolution::decide`; the file
+checks and the version question are the `RuntimeProbe` port, whose local
+adapter `LocalRuntimeProbe` is a registered process adapter. Pins come through
+the `RuntimePins` port (`NoRuntimePins` until the pin store lands).
+
+- Each agent has its own generation. A capture tick re-probes every agent; a
+  catalog publish recomputes every status from the stored facts under the new
+  snapshot without asking the files again; Re-check asks `HostEnvironment`
+  for a new capture and forgets cached version answers.
+- A probe's answer is applied only if its generation is still current.
+- The version question runs with a cleared environment (`PATH` from the
+  capture, `HOME`, run from home), no stdin, its own process group, 3 s and
+  64 KiB at most, at most four at once; on timeout its whole process group
+  is killed. The folder the program was found in comes first on that `PATH`,
+  so an npm or nvm `#!/usr/bin/env node` script finds its own node. Only an
+  answer is cached, by file, identity, arguments and search path; a cache
+  cleared by Re-check is not refilled by a question asked before it.
+- A publish whose detection rules (names, fallback paths, version question or
+  pattern) differ for an agent re-probes that agent; otherwise it only
+  recomputes.
+- A candidate whose path has a `shims` folder or names a version manager's
+  shim, that lives under a temporary folder, that is not a regular file or not
+  executable, or whose file or any folder above it others can write is
+  `invalid` with that reason; resolution skips it.
+- The composition reads `status` only once it settles (at most 5 s at a cold
+  open), so a turn never sees a status of an older capture.
+
+## Candidates and order
+
+In order (C1): the pin from `launch-sources.json`, the captured login-shell
+PATH, the process PATH, the catalog fallback paths for this platform. The
+first candidate that is present wins; a later candidate only matters for
+Shadowed. Each candidate is canonicalized and checked (regular executable,
+safe ancestors, no version-manager shim, resolved with HOME as working
+directory) before it is probed; a refused candidate is `invalid` with its
+reason when nothing else is usable. Relative and empty PATH entries are
+dropped (`crates/nessa-login-shell/src/search_path.rs`), and `SearchPath::excluding(staged runtime)` keeps Nessa's own
+node off the list.
+
+## Owners
+
+| Fact | Owner | Readers |
+| --- | --- | --- |
+| Launch environment of the current capture (PATH, provider selectors, plumbing; never credentials) | `HostEnvironment` (C2) | `HostRuntimes`, the launch path, readiness |
+| Candidate list and order | `HostRuntimes` (C1) | none outside |
+| Version and file identity per candidate | `HostRuntimes` probe lane | admission, status |
+| Minimum, blocked and max-tested versions | the current `CatalogSnapshot` (C6) | `HostRuntimes`; status is computed against the current snapshot only |
+| Pin | `launch-sources.json`, written only by `agents.setExecutablePath` (C1) | `HostRuntimes` |
+| Per-agent status and generation | `HostRuntimes` (C7) | `agents.runtimeStatus`, `agents.list`, readiness, admission; each change refreshes the [agent readiness cache](../agent-readiness-cache.md) that `GET /onboarding/agents` serves (starts no process) |
+
+## Generations and what is dropped
+
+Per agent, one `generation` (C7). It goes up on every input: a capture that
+lands, a snapshot publish, a pin change, a Re-check, an external re-probe. An
+answer stamped with an older generation is dropped when it lands. Captures
+are single flight: a Re-check kills the running capture before starting the
+next, so there is never more than one.
+
+## Rules (checked by HostRuntimeResolution)
+
+| Rule | Invariant |
+| --- | --- |
+| HOSTRT-001 Never Missing or Unresolved while the capture that could find the program runs | `NoMissingWhileCapturing` |
+| HOSTRT-002 An answer or capture from an older generation never changes what is known | `KnownTruthful`, `CaptureTruthful` |
+| HOSTRT-004 Shadowed only when a later candidate is verified newer and in band | `ShadowedOnlyWithNewer` |
+| HOSTRT-005 After the last change and a Re-check, the status settles on what disk and profile say (needs a Re-check or an external re-probe: nothing watches files) | `Converges` (liveness) |
+| HOSTRT-014 At most one capture is in flight; Re-check supersedes it | `SingleFlight` |
+| HOSTRT-015 Ready is never reported below the minimum of the current snapshot, provisional included | `ReadyInBand` |
+| HOSTRT-016 The candidate that wins is the first present one in C1 order | `OrderFollowsContract` |
+| HOSTRT-017 No launch and no readiness answer without the launch environment of the current capture | `LaunchHasCapturedEnv` |
+| HOSTRT-018 A provisional Ready never admits a launch | `ProvisionalNeverAdmits` |
+
+Bounds and omissions: one agent, three candidates (pin, login PATH, fallback;
+the process PATH has the same visibility as the fallback and its rank is a
+unit test), versions absent / below minimum / in band, one input change of any
+kind (file, profile, pin, publish). Not modelled: sign-in evidence, probe time
+out and output cap (a time out is an answer: `invalid`), candidate hardening,
+several agents (they share only the probe lane's bound).

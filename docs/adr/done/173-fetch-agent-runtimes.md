@@ -2,7 +2,7 @@
 
 - **Issue:** [173](https://github.com/nessalabs/nessa-agent/issues/173)
 - **Date:** 2026-09-27
-- **Status:** accepted
+- **Status:** superseded by [2109](../todo/2109-use-installed-agent-clis.md)
 - **Scope confirmed:** 2026-09-27. Download native runtimes; keep Node and the
   JavaScript adapters and their required dependencies bundled.
 

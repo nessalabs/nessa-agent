@@ -360,8 +360,6 @@ it("offers Fast and the levels only where the catalogue records them for the mod
     host.querySelector(
       '.desktop-chip-model [data-slot="model-level-picker-trigger-level"]',
     )?.textContent ?? null
-  // Claude Opus 5 publishes Fast; Claude Sonnet 5 does not; Claude Haiku 4.5
-  // reasons with no level recorded (crates/nessa-sdk/data/models.json).
   await render("claude-opus-5")
   expect(fast()?.disabled).toBe(false)
   expect(level()).toBe("Medium")

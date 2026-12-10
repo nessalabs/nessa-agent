@@ -95,6 +95,14 @@ test("a value is matched as a whole run of tokens", () => {
   assert.ok(!runs.some((run) => run.run.join(" ") === "api"))
 })
 
+test("a model provider's own variables are not agent identity", () => {
+  const runs = forbiddenRuns([
+    { name: "one", values: ["one", "AWS_PROFILE", "ONE_TOKEN"] },
+  ])
+  assert.ok(!runs.some((run) => run.run[0] === "aws"))
+  assert.ok(runs.some((run) => run.run.join(" ") === "one token"))
+})
+
 test("every allowance names a stored spelling still in its file", async () => {
   const { readFileSync } = await import("node:fs")
   const { allowed } = await import("./check-agent-sources.mjs")
