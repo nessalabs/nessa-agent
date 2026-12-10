@@ -1918,6 +1918,13 @@ describe("the view's artifacts", () => {
         actor: { kind: "agent", person: "owner", surface: "panel" },
       },
       { ...artifact, name: "😀".repeat(63) + "abc", size: 64 * 1024 * 1024 },
+      {
+        ...artifact,
+        version: 2,
+        source: { kind: "person" },
+        actor: { kind: "person", person: "owner", surface: "panel", personName: "Owner" },
+        executionId: undefined,
+      },
     ]
     expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
       listed,
@@ -1946,6 +1953,19 @@ describe("the view's artifacts", () => {
       [{ ...artifact, version: 0 }, /version/],
       [{ ...artifact, version: bounds.maxArtifactVersions + 1 }, /version/],
       [{ ...artifact, executionId: "other" }, /actor/],
+      [
+        {
+          ...artifact,
+          source: { kind: "person" },
+          actor: {
+            kind: "person",
+            person: "owner",
+            surface: "panel",
+            executionId: "running",
+          },
+        },
+        /actor/,
+      ],
       [
         { ...artifact, actor: { kind: "agent", person: "owner", surface: "panel" } },
         /actor/,

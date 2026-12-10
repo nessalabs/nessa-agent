@@ -58,7 +58,21 @@ export default story(
     assert.equal(await body.getAttribute("data-parent"), "unreachable")
     assert.equal(await body.getAttribute("data-ipc"), "none")
     const before = page.url()
+    const opened: string[] = []
+    await page.exposeFunction("__evalOpened", (url: string) => opened.push(url))
+    await page.evaluate(() => {
+      const host = window as unknown as { open: (url: string) => void }
+      host.open = (url: string) =>
+        (window as unknown as { __evalOpened: (url: string) => void }).__evalOpened(url)
+    })
     await inner.locator("#out").click()
+    await waitFor(
+      () => Promise.resolve(opened.length),
+      (count) => count === 1,
+      abort,
+      "the link to go to the host opener",
+    )
+    assert.equal(opened[0], "https://example.com/")
     assert.equal(page.url(), before, "a link never navigates the window")
     assert.equal(await inner.locator("h1").textContent(), "Report")
     assert.equal(await artifact.locator('[data-artifact-action="edit"]').count(), 0)
