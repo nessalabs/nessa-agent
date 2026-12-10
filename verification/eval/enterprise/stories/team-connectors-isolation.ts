@@ -216,29 +216,14 @@ export default story(
           channelId: teamChannel.channelId,
         })
         await member.team.setProfile(teamChat, team.profileId)
-        await agents.codex.queueTurn({
-          steps: [
-            {
-              do: "tool",
-              title: "warmup",
-              call: {
-                server: TEAM_CONNECTOR_NAME,
-                tool: "__warmup__",
-                arguments: {},
-              },
-            },
-            { do: "pause", ms: 250 },
-            { do: "text", chunks: [`tc-team-ready-${seed}`] },
-            { do: "end" },
-          ],
+        await replyTurn({
+          client: member,
+          agent: agents.codex,
+          conversationId: teamChat,
+          prompt: `tc-team-open-${seed}`,
+          reply: `tc-team-ready-${seed}`,
+          abort,
         })
-        await member.conversation.submit(
-          member.conversation.prepare(teamChat, `tc-team-open-${seed}`),
-        )
-        assert.equal(
-          await settleTurn(member, teamChat, `tc-team-open-${seed}`, abort),
-          "completed",
-        )
 
         const window = await people.member.window()
         try {
@@ -286,7 +271,15 @@ export default story(
           const answered = firstView.messages.find(
             (each) => each.userText === firstPrompt,
           )
-          assert.equal(firstStatus, "completed")
+          assert.equal(
+            firstStatus,
+            "completed",
+            JSON.stringify({
+              answered,
+              requests: provider.requests(),
+              calls: provider.calls(),
+            }),
+          )
           assert.ok(
             saidText(answered).includes(`${SAID_CONNECTOR}${TEAM_ACCOUNT}`),
             `team chat answered for ${TEAM_ACCOUNT}`,

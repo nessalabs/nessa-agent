@@ -70,16 +70,25 @@ export default story(
 
       const consoleErrorsA: string[] = []
       const consoleErrorsB: string[] = []
+      const pageErrorsA: string[] = []
+      const pageErrorsB: string[] = []
 
       const isExpectedReconnect = (text: string) =>
-        text.includes("/browser/session") && text.includes("ERR_CONNECTION_REFUSED")
+        text.includes("/browser/session") &&
+        (text.includes("ERR_CONNECTION_REFUSED") || text.includes("ERR_CONNECTION_RESET"))
 
       windowA = await people.owner.window("chromium")
+      windowA.page.on("pageerror", (error) => {
+        pageErrorsA.push(error.message)
+      })
       windowA.page.on("console", (message) => {
         if (message.type() === "error" && !isExpectedReconnect(message.text()))
           consoleErrorsA.push(message.text())
       })
       windowB = await people.owner.window("chromium")
+      windowB.page.on("pageerror", (error) => {
+        pageErrorsB.push(error.message)
+      })
       windowB.page.on("console", (message) => {
         if (message.type() === "error" && !isExpectedReconnect(message.text()))
           consoleErrorsB.push(message.text())
@@ -120,41 +129,62 @@ export default story(
       assert.deepEqual(consoleErrorsA, [], "window A console clean before restart")
       assert.deepEqual(consoleErrorsB, [], "window B console clean before restart")
 
-      const awaitReconnect = (win: Window) =>
-        new Promise<void>((resolve) => {
-          const onSocket = (ws: {
-            url(): string
-            once(event: "framereceived", fn: () => void): void
-          }) => {
+      const watchReconnect = (win: Window) => {
+        let onSocket:
+          | ((ws: {
+              url(): string
+              once(event: "framereceived", fn: () => void): void
+            }) => void)
+          | undefined
+        const cleanup = () => {
+          if (onSocket) {
+            win.page.off("websocket", onSocket)
+            onSocket = undefined
+          }
+        }
+        const promise = new Promise<void>((resolve) => {
+          onSocket = (ws) => {
             if (!ws.url().includes("/browser/session")) return
             ws.once("framereceived", () => {
-              win.page.off("websocket", onSocket)
+              cleanup()
               resolve()
             })
           }
           win.page.on("websocket", onSocket)
         })
-      const reconnectedA = awaitReconnect(windowA)
-      const reconnectedB = awaitReconnect(windowB)
+        return { promise, cleanup }
+      }
+      const reconnectedA = watchReconnect(windowA)
+      const reconnectedB = watchReconnect(windowB)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let onAbort: (() => void) | undefined
+      try {
+        await world.server.restart()
 
-      await world.server.restart()
-
-      await Promise.race([
-        Promise.all([reconnectedA, reconnectedB]),
-        new Promise<never>((_, reject) => {
-          const timer = setTimeout(
-            () =>
-              reject(
-                new Error("timed out waiting for windows to reconnect after restart"),
-              ),
-            30_000,
-          )
-          abort.addEventListener("abort", () => {
-            clearTimeout(timer)
-            reject(new Error("aborted while waiting for reconnect"))
-          })
-        }),
-      ])
+        await Promise.race([
+          Promise.all([reconnectedA.promise, reconnectedB.promise]),
+          new Promise<never>((_, reject) => {
+            if (abort.aborted) {
+              reject(new Error("aborted while waiting for reconnect"))
+              return
+            }
+            timer = setTimeout(
+              () =>
+                reject(
+                  new Error("timed out waiting for windows to reconnect after restart"),
+                ),
+              30_000,
+            )
+            onAbort = () => reject(new Error("aborted while waiting for reconnect"))
+            abort.addEventListener("abort", onAbort, { once: true })
+          }),
+        ])
+      } finally {
+        if (timer !== undefined) clearTimeout(timer)
+        if (onAbort) abort.removeEventListener("abort", onAbort)
+        reconnectedA.cleanup()
+        reconnectedB.cleanup()
+      }
 
       const secondReply = `two-window-after-restart-${seed}`
       await codex.queueTurn({
@@ -164,28 +194,20 @@ export default story(
       await waitTranscriptShows(windowA, secondReply, abort)
       await waitTranscriptShows(windowB, secondReply, abort)
 
-      const isReconnectNoise = (line: string) =>
-        /WebSocket|ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/i.test(line)
+      assert.deepEqual(pageErrorsA, [], "window A pageerrors clean after restart")
+      assert.deepEqual(pageErrorsB, [], "window B pageerrors clean after restart")
       assert.deepEqual(
-        windowA.errors().filter((line) => !isReconnectNoise(line)),
+        windowA.errors().filter((line) => !isExpectedReconnect(line)),
         [],
         "window A clean after restart",
       )
       assert.deepEqual(
-        windowB.errors().filter((line) => !isReconnectNoise(line)),
+        windowB.errors().filter((line) => !isExpectedReconnect(line)),
         [],
         "window B clean after restart",
       )
-      assert.deepEqual(
-        consoleErrorsA.filter((line) => !isReconnectNoise(line)),
-        [],
-        "window A console clean after restart",
-      )
-      assert.deepEqual(
-        consoleErrorsB.filter((line) => !isReconnectNoise(line)),
-        [],
-        "window B console clean after restart",
-      )
+      assert.deepEqual(consoleErrorsA, [], "window A console clean after restart")
+      assert.deepEqual(consoleErrorsB, [], "window B console clean after restart")
     } finally {
       try {
         await windowA?.close().catch(() => {})
