@@ -148,6 +148,9 @@ and the eval stories in a real window against a local gateway:
 (one presentation per state, a refused temporary path stores nothing, a
 pinned outdated program shows its update command, the pin cleared),
 [`runupd-agents-tab-recheck`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-recheck.ts)
-(Check again says "Checking" until its generation settles) and
+(Check again says "Checking" until its generation settles),
+[`runupd-agents-tab-picker`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-picker.ts)
+(under the faked desktop host the system's picker chooses the program; a
+cancelled pick changes nothing) and
 [`runupd-agents-tab-copy`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-copy.ts)
 (the copy button puts the command on the clipboard and nothing runs it).
