@@ -6,12 +6,12 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, ConversationCaller,
-    ConversationError, ConversationService, FailureRetry, GrantedConversationRead,
-    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    binding_of, error_code, rule_principal, ArtifactRevise, CatalogueHead, CommandStanding,
+    ConversationCaller, ConversationError, ConversationService, FailureRetry,
+    GrantedConversationRead, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
+    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
     UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
@@ -53,7 +53,9 @@ use nessa_protocol::product::generated::{
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
+    ArtifactGetParams, ArtifactGetResult, ArtifactReviseParams, ArtifactUnpublishParams,
+    ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
+    ConversationArtifact as WireArtifact, ConversationMessageDelivery, ConversationMessageParams,
     ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
     ConversationMessageStatusParams, ConversationMessageStatusResult, WorkOwner,
 };
@@ -1085,6 +1087,78 @@ async fn answer(
                     },
                 ))
             }
+            "artifact.get" | "artifact.versions" => {
+                let (conversation, artifact_id) = if frame.method == "artifact.get" {
+                    let params = target_params!(ArtifactGetParams);
+                    (params.conversation_id, params.artifact_id)
+                } else {
+                    let params = target_params!(ArtifactVersionsParams);
+                    (params.conversation_id, params.artifact_id)
+                };
+                let id = conversation_id(&conversation)?;
+                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let artifact =
+                    ArtifactId::parse(&artifact_id).map_err(|_| ConversationError::InvalidInput)?;
+                let listing = service.artifact_versions(&id, &artifact).await?;
+                let versions = listing
+                    .versions
+                    .iter()
+                    .map(wire_artifact)
+                    .collect::<Result<Vec<_>, _>>()?;
+                if frame.method == "artifact.get" {
+                    let newest = versions
+                        .into_iter()
+                        .last()
+                        .ok_or(ConversationError::ArtifactNotFound)?;
+                    Ok(success(
+                        &frame.id,
+                        &ArtifactGetResult {
+                            artifact: newest,
+                            change: listing.change,
+                        },
+                    ))
+                } else {
+                    Ok(success(
+                        &frame.id,
+                        &ArtifactVersionsResult {
+                            artifact_id,
+                            versions,
+                            change: listing.change,
+                        },
+                    ))
+                }
+            }
+            "artifact.revise" => {
+                let params = target_params!(ArtifactReviseParams);
+                let artifact = ArtifactId::parse(&params.artifact_id)
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                let written = service
+                    .revise(
+                        conversation_id(&params.conversation_id)?,
+                        session_caller(params.request_id.clone()),
+                        ArtifactRevise {
+                            artifact,
+                            base_version: u32::try_from(params.base_version)
+                                .map_err(|_| ConversationError::InvalidInput)?,
+                            digest: params.upload.digest,
+                            size: params.upload.size,
+                            replace: params.replace,
+                        },
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ArtifactWriteResult {
+                        request_id: params.request_id,
+                        artifact_id: written.recorded.id.to_string(),
+                        version: u64::from(written.recorded.version),
+                        change: written.change,
+                    },
+                ))
+            }
             "artifact.unpublish" => {
                 let params = target_params!(ArtifactUnpublishParams);
                 let artifact = ArtifactId::parse(&params.artifact_id)
@@ -1795,6 +1869,16 @@ fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static 
         nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
             .as_str()
     })
+}
+
+fn wire_artifact(
+    record: &nessa_sdk::application::agent_execution::sessions::ArtifactRecord,
+) -> Result<WireArtifact, ConversationError> {
+    use nessa_projection::ViewOf;
+    let viewed = nessa_protocol::conversation::view::ConversationArtifact::view_of(record);
+    serde_json::to_value(viewed)
+        .and_then(serde_json::from_value)
+        .map_err(|_| ConversationError::Unavailable)
 }
 
 /// What `params` asks to send, with where it says it came from: `client`,

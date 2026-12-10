@@ -20,6 +20,14 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::AttachmentNotFound => ConversationErrorCode::AttachmentNotFound,
         ConversationError::ArtifactNotFound => ConversationErrorCode::ArtifactNotFound,
         ConversationError::MethodUnavailable => ConversationErrorCode::MethodUnavailable,
+        ConversationError::StaleVersion => ConversationErrorCode::StaleVersion,
+        ConversationError::ReplaceRequired => ConversationErrorCode::ReplaceRequired,
+        ConversationError::EditNotFound => ConversationErrorCode::EditNotFound,
+        ConversationError::EditAmbiguous => ConversationErrorCode::EditAmbiguous,
+        ConversationError::NotADocument => ConversationErrorCode::NotADocument,
+        ConversationError::VersionCap => ConversationErrorCode::VersionCap,
+        ConversationError::Quota => ConversationErrorCode::Quota,
+        ConversationError::OutputsFull => ConversationErrorCode::OutputsFull,
         // Everything was let go and only the evidence of it was lost, so there
         // is no cleanup left to retry: the answer is the lost record.
         ConversationError::AttachmentCleanup {

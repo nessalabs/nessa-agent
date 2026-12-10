@@ -3075,14 +3075,14 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationFork
-        | ProductMethod::ArtifactUnpublish => {
+        | ProductMethod::ArtifactUnpublish
+        | ProductMethod::ArtifactGet
+        | ProductMethod::ArtifactVersions
+        | ProductMethod::ArtifactRevise => {
             super::conversation::dispatch_from(state, session, frame, initiation, places.client)
                 .await
         }
-        ProductMethod::ArtifactGet
-        | ProductMethod::ArtifactVersions
-        | ProductMethod::ArtifactRevise
-        | ProductMethod::ArtifactComments
+        ProductMethod::ArtifactComments
         | ProductMethod::ArtifactComment
         | ProductMethod::ArtifactReply
         | ProductMethod::ArtifactResolve => failure(

@@ -496,6 +496,7 @@ async fn measure_save_cost_as_history_grows() {
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             comments_owed: Vec::new(),
+            receipts: Vec::new(),
             notes: Vec::new(),
             id: id.clone(),
             provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -857,6 +858,7 @@ async fn manager_asked(
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
         id: id.clone(),
         provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -1651,6 +1653,7 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             comments_owed: Vec::new(),
+            receipts: Vec::new(),
             notes: Vec::new(),
         }
     };
@@ -1853,13 +1856,18 @@ mod artifact_records {
             actor: actor(),
             recorded_at_ms: 1_700_000_000_000,
             fresh: ArtifactId::from_bytes([FRESH.fetch_add(1, Ordering::SeqCst); 16]),
+            write: crate::application::agent_execution::sessions::ArtifactWrite::Publish,
+            request: None,
         }
     }
     fn as_version(artifact: &NewArtifact, id: ArtifactId, version: u32) -> ArtifactRecord {
         ArtifactRecord {
             id,
             version,
-            ..artifact.clone().identify(&[])
+            ..crate::application::agent_execution::sessions::test_support::identify(
+                artifact.clone(),
+                &[],
+            )
         }
     }
     /// A loaded conversation whose turn `active` runs under the live `lease-1`.

@@ -236,6 +236,7 @@ fn release_request(release: AttachmentRelease) -> ReleaseRequest {
             AttachmentReleaseCause::ConversationClosed => ReleaseCause::ConversationClosed,
             AttachmentReleaseCause::ConversationDeleted => ReleaseCause::ConversationDeleted,
             AttachmentReleaseCause::FileUnpublished => ReleaseCause::FileUnpublished,
+            AttachmentReleaseCause::RevisionRefused => ReleaseCause::RevisionRefused,
         },
         principal_id: release.initiator_principal_id,
         surface_id: release.initiator_surface_id,

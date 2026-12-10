@@ -15,6 +15,14 @@ pub enum ConversationError {
     AttachmentNotFound,
     ArtifactNotFound,
     MethodUnavailable,
+    StaleVersion,
+    ReplaceRequired,
+    EditNotFound,
+    EditAmbiguous,
+    NotADocument,
+    VersionCap,
+    Quota,
+    OutputsFull,
     /// The conversation closed, but letting go of its uploads did not complete.
     AttachmentRelease(Box<ConversationError>),
     /// What a release of uploads could not complete, after all of it was

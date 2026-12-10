@@ -293,7 +293,10 @@ pub(super) enum ChangeUndo {
     /// evidence for an event that was rolled back.
     Evidence(ProviderEvidence),
     Lease(Option<super::CurrentLease>),
-    Artifact,
+    Artifact {
+        receipt: bool,
+        evicted: Option<super::ArtifactReceipt>,
+    },
     ArtifactRemoved(Vec<(usize, super::ArtifactRecord)>, usize),
     ArtifactReleased(usize, super::PublishedFile),
     Note,
@@ -573,6 +576,7 @@ impl continuation::Continuation {
                     turn_outcomes: Vec::new(),
                     unreleased: Vec::new(),
                     comments_owed: Vec::new(),
+                    receipts: Vec::new(),
                 });
             }
             SessionChange::InputAccepted(record) => {
@@ -1070,7 +1074,10 @@ impl continuation::Continuation {
                 };
                 record.admit_saved(snapshot, turn_actor)?;
                 snapshot.artifacts.push(record.clone());
-                undo.push(ChangeUndo::Artifact);
+                let kept = snapshot.receipts.len();
+                let evicted = super::artifacts::keep_receipt(&mut snapshot.receipts, record);
+                let receipt = snapshot.receipts.len() + usize::from(evicted.is_some()) > kept;
+                undo.push(ChangeUndo::Artifact { receipt, evicted });
             }
             SessionChange::ArtifactRemoved { artifact, .. } => {
                 let snapshot = candidate
@@ -1354,17 +1361,24 @@ impl continuation::Continuation {
                     .saturating_add(super::retained::lease(prior.as_ref()));
                 snapshot.lease = prior;
             }
-            ChangeUndo::Artifact => {
-                let record = self
-                    .snapshot
-                    .as_mut()
-                    .expect("open")
-                    .artifacts
-                    .pop()
-                    .expect("artifact record");
+            ChangeUndo::Artifact { receipt, evicted } => {
+                let snapshot = self.snapshot.as_mut().expect("open");
+                let record = snapshot.artifacts.pop().expect("artifact record");
                 self.snapshot_bytes = self
                     .snapshot_bytes
                     .saturating_sub(super::retained::artifact(&record));
+                if receipt {
+                    let kept = snapshot.receipts.pop().expect("artifact receipt");
+                    self.snapshot_bytes = self
+                        .snapshot_bytes
+                        .saturating_sub(super::retained::receipt(&kept));
+                }
+                if let Some(evicted) = evicted {
+                    self.snapshot_bytes = self
+                        .snapshot_bytes
+                        .saturating_add(super::retained::receipt(&evicted));
+                    snapshot.receipts.insert(0, evicted);
+                }
             }
             ChangeUndo::ArtifactRemoved(removed, owed) => {
                 let snapshot = self.snapshot.as_mut().expect("open");

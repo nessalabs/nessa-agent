@@ -74,6 +74,8 @@ struct SnapshotCodec<I, Q> {
     unreleased: Vec<WireArtifactFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     comments_owed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    receipts: Vec<super::artifacts::WireReceipt>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +119,11 @@ impl Serialize for SnapshotRef<'_> {
                 .comments_owed
                 .iter()
                 .map(ToString::to_string)
+                .collect(),
+            receipts: value
+                .receipts
+                .iter()
+                .map(super::artifacts::WireReceipt::from)
                 .collect(),
         }
         .serialize(serializer)
@@ -240,6 +247,11 @@ impl Snapshot {
                 .iter()
                 .map(|id| ArtifactId::parse(id).map_err(corrupt))
                 .collect::<Result<_, _>>()?,
+            receipts: value
+                .receipts
+                .into_iter()
+                .map(super::artifacts::WireReceipt::decode)
+                .collect::<Result<_, _>>()?,
         };
         super::validate(&snapshot)?;
         Ok(snapshot)
@@ -294,6 +306,7 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
     }
 }
 

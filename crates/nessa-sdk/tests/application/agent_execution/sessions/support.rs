@@ -109,6 +109,7 @@ pub(super) fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -257,4 +258,16 @@ pub(super) fn invocation_mut<'a>(
         .iter_mut()
         .find(|record| record.request.execution_id.as_str() == id)
         .unwrap()
+}
+
+pub(super) fn identify(
+    next: super::NewArtifact,
+    artifacts: &[super::ArtifactRecord],
+) -> super::ArtifactRecord {
+    let mut held = snapshot(Vec::new());
+    held.artifacts = artifacts.to_vec();
+    match next.decide(&held) {
+        super::artifacts::Decision::Record { record, .. } => *record,
+        _ => panic!("the write is decided as a record"),
+    }
 }

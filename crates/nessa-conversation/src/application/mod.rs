@@ -324,13 +324,19 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
+    artifact_change, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
+    EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
+    MAX_DOCUMENT_BYTES,
+};
+pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL,
-    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL,
+    READ_CHANGES_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
+    UPDATE_PLAN_TOOL,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
@@ -366,7 +372,6 @@ pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
-pub use service::{PlanWriteError, PublishFileError, PublishedFileAnswer};
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use session_key::conversation_session;

@@ -68,6 +68,7 @@ pub(super) fn snapshot(value: &SessionSnapshot) -> usize {
     for file in &value.unreleased {
         bytes = bytes.saturating_add(published_file(file));
     }
+    bytes = bytes.saturating_add(receipts(&value.receipts));
     bytes.saturating_add(lease(value.lease.as_ref()))
 }
 
@@ -153,6 +154,18 @@ pub(super) fn artifact(record: &ArtifactRecord) -> usize {
         .saturating_add(record.name.as_str().len())
         .saturating_add(record.file.media_type().as_str().len())
         .saturating_add(actor(&record.actor))
+}
+
+/// One receipt's payload beyond its slot in the list.
+pub(super) fn receipt(receipt: &super::ArtifactReceipt) -> usize {
+    receipt
+        .principal
+        .len()
+        .saturating_add(receipt.request.len())
+}
+
+fn receipts(receipts: &[super::ArtifactReceipt]) -> usize {
+    receipts.iter().map(receipt).fold(0, usize::saturating_add)
 }
 
 /// One removed file's payload beyond its slot in the list.
@@ -380,6 +393,12 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .comments_owed
                 .capacity()
                 .saturating_mul(size_of::<super::ArtifactId>()),
+        )
+        .saturating_add(
+            value
+                .receipts
+                .capacity()
+                .saturating_mul(size_of::<super::ArtifactReceipt>()),
         )
 }
 
@@ -620,7 +639,8 @@ pub(super) fn touched(
             .map(artifact)
             .chain(snapshot.unreleased.iter().map(published_file))
             .fold(0, usize::saturating_add),
-        SessionChange::Artifact(_) | SessionChange::Note(_) | SessionChange::NoteRetired(_) => 0,
+        SessionChange::Artifact(_) => receipts(&snapshot.receipts),
+        SessionChange::Note(_) | SessionChange::NoteRetired(_) => 0,
     })
 }
 pub(super) fn append_payload(change: &SessionChange) -> usize {

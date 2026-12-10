@@ -43,6 +43,9 @@ pub enum ArtifactValueError {
     Path,
     /// An artifact id is not 32 lowercase hexadecimal digits.
     Id,
+    /// A replacement lists more than [`ArtifactReplacement::MAX_BLOCKS`]
+    /// blocks, or not in ascending order.
+    Replacement,
 }
 impl fmt::Display for ArtifactValueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -66,6 +69,11 @@ impl fmt::Display for ArtifactValueError {
                 f,
                 "an artifact id must be {} lowercase hexadecimal digits",
                 ArtifactId::TEXT_BYTES
+            ),
+            Self::Replacement => write!(
+                f,
+                "a replacement lists at most {} blocks, ascending",
+                ArtifactReplacement::MAX_BLOCKS
             ),
         }
     }
@@ -196,10 +204,168 @@ pub enum ArtifactSource {
         turn: Option<ExecutionId>,
     },
     /// Written by the person in the record's actor, from a surface of
-    /// theirs. This build admits none ([`ArtifactRecordError::PersonSource`]).
-    ///
-    /// [`ArtifactRecordError::PersonSource`]: super::ArtifactRecordError::PersonSource
+    /// theirs (`artifact.revise`): never the first version of a name.
     Person,
+}
+
+/// What a write asks of the artifact it records a version of, decided under
+/// the session lock from the facts the conversation owns: the newest version
+/// of the artifact, the write receipts, and the request's own fields
+/// (`docs/state/services/gateway/artifact-edits.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArtifactWrite {
+    /// `publish_file` naming no artifact: the first version of a name, or the
+    /// next version of a plain output. Over a document or page it is
+    /// [`ArtifactRecordError::ReplaceRequired`].
+    ///
+    /// [`ArtifactRecordError::ReplaceRequired`]: super::ArtifactRecordError::ReplaceRequired
+    Publish,
+    /// A whole new version of `id` built on version `base`, which must be the
+    /// newest: the agent's `publish_file` naming the artifact, or the
+    /// person's `artifact.revise`.
+    Whole {
+        /// The artifact.
+        id: ArtifactId,
+        /// The version the bytes were built on.
+        base: u32,
+        /// Who writes it, and so which rules hold.
+        by: WholeWriter,
+        /// Set when the writer said it replaces content: what it overrides.
+        replace: Option<ArtifactReplacement>,
+    },
+    /// The agent's `edit_artifact`: the bytes are the newest version as read
+    /// at version `from` with the edits applied, recorded only while `from`
+    /// is still the newest.
+    Patch {
+        /// The artifact.
+        id: ArtifactId,
+        /// The version the edits were applied to.
+        from: u32,
+    },
+}
+
+/// Who writes a whole version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WholeWriter {
+    /// The agent's `publish_file`: over a document or page it must say
+    /// replace.
+    Agent,
+    /// The person's `artifact.revise`: only of a document or page.
+    Person,
+}
+
+/// A version recorded as an explicit replacement: the blocks of the version
+/// it was built on that it overrides, by index, blank-line separated, so the
+/// audit names what was taken over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtifactReplacement {
+    overridden: Box<[u32]>,
+}
+impl ArtifactReplacement {
+    /// Most block indices one replacement lists.
+    pub const MAX_BLOCKS: usize = 4096;
+
+    /// The replacement of `base` by `new`: every block of `base` that `new`
+    /// does not keep at the same index, at most [`Self::MAX_BLOCKS`].
+    pub fn between(base: &[u8], new: &[u8]) -> Self {
+        let before = blocks(base);
+        let after = blocks(new);
+        let overridden = before
+            .iter()
+            .enumerate()
+            .filter(|(index, block)| after.get(*index) != Some(*block))
+            .map(|(index, _)| u32::try_from(index).unwrap_or(u32::MAX))
+            .take(Self::MAX_BLOCKS)
+            .collect();
+        Self { overridden }
+    }
+    /// Read a stored list; [`ArtifactValueError::Replacement`] past
+    /// [`Self::MAX_BLOCKS`] or out of order.
+    pub fn from_overridden(overridden: Vec<u32>) -> Result<Self, ArtifactValueError> {
+        if overridden.len() > Self::MAX_BLOCKS
+            || overridden.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return Err(ArtifactValueError::Replacement);
+        }
+        Ok(Self {
+            overridden: overridden.into_boxed_slice(),
+        })
+    }
+    /// The overridden blocks, by index, ascending.
+    pub fn overridden(&self) -> &[u32] {
+        &self.overridden
+    }
+}
+
+fn blocks(text: &[u8]) -> Vec<&[u8]> {
+    let mut blocks = Vec::new();
+    let mut start = 0;
+    let mut index = 0;
+    while index < text.len() {
+        if text[index..].starts_with(b"\n\n") {
+            blocks.push(&text[start..index]);
+            while index < text.len() && text[index] == b'\n' {
+                index += 1;
+            }
+            start = index;
+        } else {
+            index += 1;
+        }
+    }
+    let mut end = text.len();
+    while end > start && text[end - 1] == b'\n' {
+        end -= 1;
+    }
+    if start < end {
+        blocks.push(&text[start..end]);
+    }
+    blocks
+}
+
+/// Whether a version of this media type is a document (markdown) or a page
+/// (HTML), whose writes follow [`ArtifactWrite`]'s rules.
+pub fn is_document(media_type: &MediaType) -> bool {
+    matches!(media_type.as_str(), "text/markdown" | "text/html")
+}
+
+/// The answer a write got, kept by the conversation after its artifact is
+/// removed, so the same request again is answered with it before anything
+/// else is decided. Keyed by who asked and the request they asked with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtifactReceipt {
+    /// The principal who asked.
+    pub principal: Box<str>,
+    /// The request they asked with.
+    pub request: Box<str>,
+    /// What it recorded.
+    pub recorded: ArtifactRecorded,
+}
+impl ArtifactReceipt {
+    /// Most receipts a conversation keeps; the oldest goes first.
+    pub const MAX_PER_CONVERSATION: usize = 4096;
+
+    fn answers(&self, actor: &ActionContext, request: &str) -> bool {
+        &*self.principal == actor.principal_id() && &*self.request == request
+    }
+}
+
+pub(super) fn keep_receipt(
+    receipts: &mut Vec<ArtifactReceipt>,
+    record: &ArtifactRecord,
+) -> Option<ArtifactReceipt> {
+    let request = record.request.as_deref()?;
+    if receipts
+        .iter()
+        .any(|receipt| receipt.answers(&record.actor, request))
+    {
+        return None;
+    }
+    receipts.push(ArtifactReceipt {
+        principal: record.actor.principal_id().into(),
+        request: request.into(),
+        recorded: record.recorded(),
+    });
+    (receipts.len() > ArtifactReceipt::MAX_PER_CONVERSATION).then(|| receipts.remove(0))
 }
 
 /// A file to record in a conversation, before the conversation gives it
@@ -220,6 +386,11 @@ pub struct NewArtifact {
     pub recorded_at_ms: u64,
     /// A random id, taken only when its name lists no artifact.
     pub fresh: ArtifactId,
+    /// What the write asks of the artifact.
+    pub write: ArtifactWrite,
+    /// The request the actor asked with, when the write is one a retry may
+    /// send again: the conversation keeps its answer as a receipt.
+    pub request: Option<Box<str>>,
 }
 
 /// The identity a recorded file was given.
@@ -256,6 +427,11 @@ pub struct ArtifactRecord {
     pub actor: ActionContext,
     /// When it was recorded, in milliseconds since the Unix epoch.
     pub recorded_at_ms: u64,
+    /// Set when it was recorded as an explicit replacement of the version
+    /// before it: the audit of what it overrode.
+    pub replaced: Option<ArtifactReplacement>,
+    /// The request its actor asked with, when its write keeps a receipt.
+    pub request: Option<Box<str>>,
 }
 impl ArtifactRecord {
     /// The turn its source names, for a file published under a lease while
@@ -316,7 +492,7 @@ impl ArtifactRecord {
         turn_actor: impl Fn(&ExecutionId) -> Option<ActionContext>,
     ) -> Result<(), ArtifactRefusal> {
         let (lease, turn) = match &self.source {
-            ArtifactSource::Person => return Err(ArtifactRefusal::PersonSource),
+            ArtifactSource::Person => return self.admit_person(snapshot),
             ArtifactSource::Lease { lease, turn } => (lease, turn),
         };
         let current = snapshot
@@ -359,6 +535,22 @@ impl ArtifactRecord {
         }
         // Last, so a refusal for room is one the record would otherwise
         // pass: what lets a file already recorded be answered as recorded.
+        if snapshot.artifacts.len() >= Self::MAX_PER_CONVERSATION {
+            return Err(ArtifactRefusal::Full);
+        }
+        Ok(())
+    }
+
+    fn admit_person(&self, snapshot: &SessionSnapshot) -> Result<(), ArtifactRefusal> {
+        if self.version < 2 {
+            return Err(ArtifactRefusal::PersonSource);
+        }
+        if self.version > Self::MAX_VERSIONS {
+            return Err(ArtifactRefusal::VersionCap);
+        }
+        if !self.follows(&snapshot.artifacts) {
+            return Err(ArtifactRefusal::Identity);
+        }
         if snapshot.artifacts.len() >= Self::MAX_PER_CONVERSATION {
             return Err(ArtifactRefusal::Full);
         }
@@ -428,21 +620,153 @@ impl NewArtifact {
         })
     }
 
-    /// The record this file makes after `artifacts`: the next version of
-    /// the artifact its name lists, or version 1 of [`Self::fresh`].
-    pub fn identify(self, artifacts: &[ArtifactRecord]) -> ArtifactRecord {
-        let (id, version) = match newest_of(artifacts, &self.name) {
-            Some(newest) => (newest.id, newest.version.saturating_add(1)),
-            None => (self.fresh, 1),
+    /// What the conversation decides for this write after `snapshot`: the
+    /// receipt of the same request, first of all; then the write's own
+    /// rules against the newest version of the artifact it names
+    /// ([`ArtifactWrite`]); then the record it makes, the next version of
+    /// that artifact or version 1 of [`Self::fresh`].
+    pub(super) fn decide(self, snapshot: &SessionSnapshot) -> Decision {
+        if let Some(receipt) = self.request.as_deref().and_then(|request| {
+            snapshot
+                .receipts
+                .iter()
+                .find(|receipt| receipt.answers(&self.actor, request))
+        }) {
+            return Decision::Answered(receipt.recorded);
+        }
+        let artifacts = &snapshot.artifacts;
+        let listed = |id: &ArtifactId| artifacts.iter().rev().find(|record| &record.id == id);
+        let (newest, replaced) = match &self.write {
+            ArtifactWrite::Publish => {
+                let newest = newest_of(artifacts, &self.name);
+                if newest.is_some_and(|newest| is_document(newest.file.media_type())) {
+                    return Decision::Refused(WriteRefusal::ReplaceRequired);
+                }
+                (newest, None)
+            }
+            ArtifactWrite::Whole {
+                id,
+                base,
+                by,
+                replace,
+            } => {
+                let Some(newest) = listed(id) else {
+                    return Decision::Refused(WriteRefusal::NotFound);
+                };
+                let document = is_document(newest.file.media_type());
+                if *by == WholeWriter::Person && !document {
+                    return Decision::Refused(WriteRefusal::NotADocument);
+                }
+                if *base != newest.version {
+                    return Decision::Refused(WriteRefusal::Stale);
+                }
+                if *by == WholeWriter::Agent && document && replace.is_none() {
+                    return Decision::Refused(WriteRefusal::ReplaceRequired);
+                }
+                if newest.file == self.file {
+                    return Decision::Answered(newest.recorded());
+                }
+                (Some(newest), replace.clone())
+            }
+            ArtifactWrite::Patch { id, from } => {
+                let Some(newest) = listed(id) else {
+                    return Decision::Refused(WriteRefusal::NotFound);
+                };
+                if !is_document(newest.file.media_type()) {
+                    return Decision::Refused(WriteRefusal::NotADocument);
+                }
+                if *from != newest.version {
+                    return Decision::Refused(WriteRefusal::Moved);
+                }
+                if newest.file == self.file {
+                    return Decision::Answered(newest.recorded());
+                }
+                (Some(newest), None)
+            }
         };
-        ArtifactRecord {
-            id,
-            version,
-            source: self.source,
-            name: self.name,
-            file: self.file,
-            actor: self.actor,
-            recorded_at_ms: self.recorded_at_ms,
+        if newest.is_some_and(|newest| newest.version >= ArtifactRecord::MAX_VERSIONS)
+            && self.recorded_in(artifacts).is_none()
+        {
+            return Decision::Refused(WriteRefusal::VersionCap);
+        }
+        if !held_room(artifacts, &self.file) {
+            return Decision::Refused(WriteRefusal::Quota);
+        }
+        let already = self.recorded_in(artifacts).map(ArtifactRecord::recorded);
+        let (id, version, name) = match newest {
+            Some(newest) => (
+                newest.id,
+                newest.version.saturating_add(1),
+                newest.name.clone(),
+            ),
+            None => (self.fresh, 1, self.name),
+        };
+        Decision::Record {
+            record: Box::new(ArtifactRecord {
+                id,
+                version,
+                source: self.source,
+                name,
+                file: self.file,
+                actor: self.actor,
+                recorded_at_ms: self.recorded_at_ms,
+                replaced,
+                request: self.request,
+            }),
+            already,
+        }
+    }
+}
+
+/// Most bytes the distinct files of one conversation's artifacts may hold
+/// together: another file past it is refused `quota`.
+pub const MAX_HELD_BYTES: u64 = 512 * 1024 * 1024;
+
+fn held_room(artifacts: &[ArtifactRecord], file: &PublishedFile) -> bool {
+    let mut seen: Vec<&PublishedFile> = Vec::new();
+    let mut held = 0_u64;
+    for record in artifacts {
+        if !seen.contains(&&record.file) {
+            seen.push(&record.file);
+            held = held.saturating_add(record.file.size());
+        }
+    }
+    seen.contains(&file) || held.saturating_add(file.size()) <= MAX_HELD_BYTES
+}
+
+/// What [`NewArtifact::decide`] found.
+pub(super) enum Decision {
+    /// The same request was answered before, or the write adds nothing to
+    /// the newest version.
+    Answered(ArtifactRecorded),
+    /// Refused by the write's own rules; nothing is retained.
+    Refused(WriteRefusal),
+    /// The record to admit, and the same file already its name's newest by
+    /// the same person, if it is.
+    Record {
+        record: Box<ArtifactRecord>,
+        already: Option<ArtifactRecorded>,
+    },
+}
+
+/// Why a write's own rules refused it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WriteRefusal {
+    NotFound,
+    Stale,
+    ReplaceRequired,
+    NotADocument,
+    Moved,
+    VersionCap,
+    Quota,
+}
+
+impl ArtifactRecord {
+    /// The identity it was given.
+    pub fn recorded(&self) -> ArtifactRecorded {
+        ArtifactRecorded {
+            id: self.id,
+            version: self.version,
         }
     }
 }
@@ -468,7 +792,7 @@ pub(super) enum ArtifactRefusal {
     LeaseUnreadable,
     /// The record names a turn the conversation did not accept.
     UnknownTurn,
-    /// A person wrote the record, which this build admits from nobody.
+    /// A person's record would be the first version of its name.
     PersonSource,
     /// Its id and version do not follow the records before it.
     Identity,
@@ -484,7 +808,7 @@ impl fmt::Display for ArtifactRefusal {
             }
             Self::LeaseUnreadable => "the latest lease cannot be read",
             Self::UnknownTurn => "it names a turn the conversation did not accept",
-            Self::PersonSource => "a person wrote it, which this build does not admit",
+            Self::PersonSource => "a person's version cannot be the first of its name",
             Self::VersionCap => "the artifact has its most versions",
             Self::Identity => {
                 "its id and version are not the next version of its name's artifact or a new id at version 1"
@@ -547,8 +871,23 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
                 .into(),
         ));
     }
+    if snapshot.receipts.len() > ArtifactReceipt::MAX_PER_CONVERSATION
+        || snapshot
+            .receipts
+            .iter()
+            .enumerate()
+            .any(|(index, receipt)| {
+                snapshot.receipts[..index].iter().any(|earlier| {
+                    earlier.principal == receipt.principal && earlier.request == receipt.request
+                })
+            })
+    {
+        return Err(StorageError::Corrupt(
+            "artifact record: a receipt kept twice or too many kept".into(),
+        ));
+    }
     for (index, record) in snapshot.artifacts.iter().enumerate() {
-        if matches!(record.source, ArtifactSource::Person) {
+        if matches!(record.source, ArtifactSource::Person) && record.version < 2 {
             return Err(StorageError::Corrupt(format!(
                 "artifact record: {}",
                 ArtifactRefusal::PersonSource
