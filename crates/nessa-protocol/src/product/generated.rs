@@ -1631,6 +1631,8 @@ pub struct ConversationMessage {
     pub uploads: Option<Vec<UploadedFileAttachment>>,
     pub files: Vec<LinkedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<ConversationMessageApp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
@@ -2222,6 +2224,8 @@ pub struct ConversationReceiptParams {
     pub uploads: Option<Vec<UploadedFileAttachment>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<LinkedFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

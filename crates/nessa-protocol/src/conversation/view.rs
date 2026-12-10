@@ -287,6 +287,8 @@ pub struct ConversationMessage {
     pub files: Vec<ConversationLinkedFile>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uploads: Vec<ConversationUploadedFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactAsk>,
     /// The app that wrote this turn on the person's behalf; absent when the
     /// person wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -490,6 +492,16 @@ pub struct ConversationAttachment {
 #[serde(rename_all = "camelCase")]
 pub struct ConversationLinkedFile {
     pub path: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationArtifactAsk {
+    pub artifact_id: String,
+    pub version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<String>,
 }
 /// One review waiting on a person, as a view lists it: its key and who asked,
 /// with the start of the tool's name to say what it is while the rest is

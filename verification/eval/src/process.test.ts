@@ -5,9 +5,14 @@ import { join } from "node:path"
 import { test } from "node:test"
 import {
   EVAL_LOG_VARIABLE,
+  killTrackedGroup,
   psGroupMembers,
   statGroup,
   systemProcesses,
+  trackedGroupMembers,
+  trackedLeft,
+  trackProcess,
+  type TrackedProcess,
   workingFolders,
 } from "./process.ts"
 import { realTimer } from "./time.ts"
@@ -45,6 +50,83 @@ test("ps lists a group's members and leaves out the exited ones", () => {
   ].join("\n")
   assert.deepEqual(psGroupMembers(listing, 10), [10, 12])
   assert.deepEqual(psGroupMembers(listing, 7), [])
+})
+
+test("trackedLeft returns live tagged or rooted processes and prunes exited ones", () => {
+  const tracked = new Map<number, TrackedProcess>([
+    [101, { pid: 101, tag: "world-a", command: "nessa gateway" }],
+    [
+      102,
+      {
+        pid: 102,
+        tag: "other",
+        command: "node worker.js",
+        cwd: "C:\\eval\\world-a\\sub",
+      },
+    ],
+    [103, { pid: 103, tag: "world-a", command: "exited-worker" }],
+    [104, { pid: 104, tag: "world-b", command: "unrelated", cwd: "C:\\other" }],
+  ])
+  const live = new Set([101, 102, 104])
+  const found = trackedLeft(
+    tracked,
+    { tag: "world-a", root: "C:\\eval\\world-a" },
+    (pid) => live.has(pid),
+  )
+  assert.deepEqual(found, [
+    { pid: 101, command: "nessa gateway" },
+    { pid: 102, command: "node worker.js" },
+  ])
+  assert.equal(tracked.has(103), false)
+  assert.equal(tracked.has(104), true)
+})
+
+test("trackProcess untrack deletes only its own entry when a PID is reused", () => {
+  const tracked = new Map<number, TrackedProcess>()
+  const untrackFirst = trackProcess(
+    tracked,
+    { pid: 404 },
+    { tag: "world-1", command: "node", args: ["first.js"] },
+  )
+  const untrackSecond = trackProcess(
+    tracked,
+    { pid: 404 },
+    { tag: "world-2", command: "node", args: ["second.js"] },
+  )
+  untrackFirst()
+  assert.equal(tracked.get(404)?.tag, "world-2")
+  untrackSecond()
+  assert.equal(tracked.has(404), false)
+})
+
+test("trackedGroupMembers and killTrackedGroup refuse untracked PIDs and stop signals", () => {
+  const tracked = new Map<number, TrackedProcess>([
+    [505, { pid: 505, tag: "world-a", command: "nessa gateway" }],
+  ])
+  assert.deepEqual(
+    trackedGroupMembers(tracked, 505, () => true),
+    [505],
+  )
+  assert.deepEqual(
+    trackedGroupMembers(tracked, 505, () => false),
+    [],
+  )
+  assert.deepEqual(
+    trackedGroupMembers(tracked, 999, () => true),
+    [],
+  )
+
+  const killed: Array<[number, NodeJS.Signals]> = []
+  const killer = (pid: number, signal: NodeJS.Signals) => {
+    killed.push([pid, signal])
+    return true
+  }
+  assert.equal(killTrackedGroup(tracked, 999, "SIGKILL", killer), false)
+  assert.equal(killTrackedGroup(tracked, 505, "SIGSTOP", killer), false)
+  assert.equal(killTrackedGroup(tracked, 505, "SIGCONT", killer), false)
+  assert.deepEqual(killed, [])
+  assert.equal(killTrackedGroup(tracked, 505, "SIGTERM", killer), true)
+  assert.deepEqual(killed, [[505, "SIGTERM"]])
 })
 
 function unreapedIn(group: number): number {

@@ -270,17 +270,19 @@ export default function AgentsOverview({
   // row lay the page out early. A later chunk does not move it again. A
   // cancelled try (StrictMode's second mount, a quick leave) leaves the next
   // to land.
-  const landed = useRef(false)
+  const landed = useRef<"none" | "column" | "item">("none")
   const cancelLand = useRef<(() => void) | null>(null)
   useEffect(() => () => cancelLand.current?.(), [])
   useEffect(() => {
-    if (landed.current || cancelLand.current !== null || !ready) return
+    if (landed.current === "item" || cancelLand.current !== null || !ready) return
     // The peek's frame is its own. Focusing in it forces a layout beside
     // that paint (`overview.test.tsx`).
     if (drawn > 0 && !peekDrawn) return
     const id = currentNow.current
     const column = list.current
     if (!column) return
+    if (landed.current === "column" && (id === null || document.activeElement !== column))
+      return
     if (
       id !== null &&
       column.querySelector(`[data-overview-item="${CSS.escape(id)}"]`) === null
@@ -306,11 +308,11 @@ export default function AgentsOverview({
       () => {
         if (cancelLand.current !== cancel) return
         cancelLand.current = null
-        landed.current = true
+        landed.current = currentNow.current === null ? "column" : "item"
       },
     )
     cancelLand.current = cancel
-  }, [ready, drawn, peekDrawn, focusItem])
+  }, [ready, drawn, peekDrawn, current, focusItem])
 
   useEffect(() => {
     if (!filled || drawn >= rowCount) return

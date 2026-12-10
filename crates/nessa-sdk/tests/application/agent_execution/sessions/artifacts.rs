@@ -1047,3 +1047,33 @@ fn a_replacement_past_its_list_says_every_later_block_was_overridden() {
         Ok(replaced.clone())
     );
 }
+
+#[test]
+fn a_lease_is_live_for_its_own_turn_and_its_running_commands_only() {
+    let lease = |id: &str| LeaseId::new(id).unwrap();
+    let running = fold(&[issued("lease-1"), command_issued("command-1", "call-1")]).unwrap();
+    assert_eq!(live_under(&running, &lease("lease-1")), Ok(false));
+    assert_eq!(live_under(&running, &lease("command-1")), Ok(true));
+    assert_eq!(
+        live_under(&running, &lease("lease-2")),
+        Err(ArtifactRefusal::NotThisLease)
+    );
+    let ended = fold(&[
+        issued("lease-1"),
+        command_issued("command-1", "call-1"),
+        command_ended("command-1"),
+        LeaseRecord::Ending {
+            lease: lease("lease-1"),
+            cause: LeaseEndCause::Closed,
+            actor: None,
+        },
+    ])
+    .unwrap();
+    for gone in ["lease-1", "command-1"] {
+        assert_eq!(
+            live_under(&ended, &lease(gone)),
+            Err(ArtifactRefusal::NotThisLease),
+            "{gone}"
+        );
+    }
+}

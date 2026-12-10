@@ -13,16 +13,16 @@ export default story(
   {
     rule: "THREAD-010",
     scenario: "plan-pill-shows-steps",
-    needs: ["world.local", "agent.mock", "world.window.chromium"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: ["world.local", "agent.mock", "agent.mock.kiro", "world.window.chromium"],
+    world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const codex = world.agent("codex")
+    const kiro = world.agent("kiro")
     const { conversationId } = await seedConversation(
       client,
-      (turn) => codex.queueTurn(turn),
-      "codex",
+      (turn) => kiro.queueTurn(turn),
+      "kiro",
       "seed plan-pill conversation",
       abort,
     )
@@ -31,7 +31,7 @@ export default story(
     try {
       const dock = await openChat(window.page, conversationId)
 
-      await codex.queueTurn({
+      await kiro.queueTurn({
         steps: [
           {
             do: "tool",
@@ -181,8 +181,8 @@ export default story(
 
       const { conversationId: otherId } = await seedConversation(
         client,
-        (otherTurn) => codex.queueTurn(otherTurn),
-        "codex",
+        (otherTurn) => kiro.queueTurn(otherTurn),
+        "kiro",
         "other conversation to visit away from plan",
         abort,
       )

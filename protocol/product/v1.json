@@ -2183,7 +2183,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 200,
-          "x-whole": "crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs#MAX_VERSIONS",
+          "x-whole": "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs#MAX_VERSIONS",
           "items": { "$ref": "#/$defs/ConversationArtifact" },
           "description": "Its versions, oldest first; versions are dense (1, 2, 3...)."
         },
@@ -3841,6 +3841,10 @@
           "items": { "$ref": "#/$defs/LinkedFile" },
           "description": "Files the user pointed this turn at, in attachment order. No bytes were ever carried for them."
         },
+        "artifact": {
+          "$ref": "#/$defs/ConversationArtifactReference",
+          "description": "The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none."
+        },
         "app": {
           "$ref": "#/$defs/ConversationMessageApp",
           "description": "The app that wrote this turn on the person's behalf; absent when the person wrote it."
@@ -5467,7 +5471,7 @@
       "properties": {
         "artifact": {
           "$ref": "#/$defs/ConversationArtifactReference",
-          "description": "The artifact this message asks the agent about (Ask agent). Refused method_unavailable by a gateway that cannot give artifacts to its agents yet."
+          "description": "The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed."
         },
         "conversationId": {
           "type": "string",
@@ -5689,6 +5693,10 @@
           "maxItems": 10,
           "items": { "$ref": "#/$defs/LinkedFile" },
           "description": "Original submit or steer file paths, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none."
+        },
+        "artifact": {
+          "$ref": "#/$defs/ConversationArtifactReference",
+          "description": "The original submit or steer artifact reference. Omitted means the send named none."
         },
         "agent": {
           "type": "string",

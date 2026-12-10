@@ -41,6 +41,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
                 text: "first".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -64,6 +65,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
                     text: execution.into(),
                     images: Vec::new(),
                     files: Vec::new(),
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
             )

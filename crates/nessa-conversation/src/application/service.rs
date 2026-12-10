@@ -31,6 +31,8 @@ mod principals;
 mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod artifact_comments;
+mod artifact_reads;
+pub use artifact_reads::{ArtifactText, ReadArtifactError};
 mod records;
 mod reply_styles;
 mod resource_shares;
@@ -94,8 +96,9 @@ use crate::domain::{
     ToolSource,
 };
 pub use agent_tools::{
-    AccessRequestOutcome, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL,
-    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    AccessRequestOutcome, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
+    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -169,8 +172,8 @@ use nessa_sdk::domain::agent_execution::{
         PermissionOptionId,
     },
     prompts::{
-        ImageReference, LinkedFile, McpAppSource, MessageSender, PromptText, UploadedFileReference,
-        UserMessage,
+        ArtifactAsk, ImageReference, LinkedFile, McpAppSource, MessageSender, PromptText,
+        UploadedFileReference, UserMessage,
     },
     questions::{QuestionChoice, QuestionId},
     sessions::{ExecutionSessionId, SessionId},
@@ -4379,7 +4382,21 @@ impl ConversationService {
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         )
-        .map_err(|_| ConversationError::InvalidInput)?;
+        .map_err(|_| ConversationError::InvalidInput)?
+        .asking(
+            message
+                .artifact
+                .map(|ask| {
+                    ArtifactAsk::new(
+                        &ask.artifact,
+                        ask.version,
+                        ask.quote.as_deref(),
+                        ask.comment.as_deref(),
+                    )
+                    .map_err(|_| ConversationError::InvalidInput)
+                })
+                .transpose()?,
+        );
         Ok((execution, message))
     }
 

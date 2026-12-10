@@ -53,16 +53,26 @@ export default story(
       await trigger.waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(await control.locator('[data-reply-style-view="thread"]').count(), 0)
 
-      const pickCustom = async () => {
-        await trigger.click({ timeout: STEP_MS })
-        await window.page
-          .locator('[role="menuitemradio"][data-value="custom"]')
-          .first()
-          .click({ timeout: STEP_MS })
-      }
-
       const writer = window.page.locator('[data-reply-style-writer="thread"]')
       const field = writer.locator('[data-reply-style-text="thread"]')
+      const pickCustom = async () => {
+        const option = window.page
+          .locator('[role="menuitemradio"][data-value="custom"]')
+          .first()
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          if ((await writer.count()) > 0) return
+          if ((await option.count()) === 0) {
+            await trigger.click({ timeout: STEP_MS })
+          }
+          try {
+            await option.click({ timeout: 5_000 })
+            return
+          } catch (error) {
+            if ((await writer.count()) > 0) return
+            if (attempt === 2) throw error
+          }
+        }
+      }
       await pickCustom()
       await writer.waitFor({ state: "visible", timeout: STEP_MS })
       await waitFor(

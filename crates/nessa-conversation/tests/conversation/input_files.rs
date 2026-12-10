@@ -161,6 +161,7 @@ impl Fixture {
                         size: file.size(),
                         name: file.name().into(),
                     }],
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
             )
