@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 #[cfg(unix)]
 use std::ffi::OsString;
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::time::Duration;
 
 #[test]
