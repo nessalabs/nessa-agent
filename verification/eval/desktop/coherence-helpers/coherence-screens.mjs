@@ -399,6 +399,21 @@ export const screens = [
     ],
   },
   {
+    name: "workspace-owner-note",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByText("Frosted sidebar loses blur mid-slide").first().click()
+      await page.locator("[data-note]").first().waitFor()
+      await page.mouse.move(1400, 880)
+    },
+    sources: [
+      "src/conversation/ui/transcript-note.tsx",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+    ],
+  },
+  {
     name: "shared-project-board",
     page: `${sharesPreview.page}?view=project`,
     ready: sharesPreview.ready,

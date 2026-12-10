@@ -2552,14 +2552,30 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
                     .iter()
                     .filter(|option| option.kept_by_harness()),
             )
-            .map(|option| ConversationPermissionOption {
-                id: option.id().as_str().into(),
-                label: option.label().into(),
-                effect: ConversationPermissionOptionEffect::view_of(option.decision().effect()),
-                remembers: option.kept_by_harness() || is_remember_option(option.id().as_str()),
+            .map(|option| {
+                permission_option(
+                    option.id().as_str(),
+                    option.label(),
+                    ConversationPermissionOptionEffect::view_of(option.decision().effect()),
+                    option.kept_by_harness(),
+                )
             })
             .collect(),
     })
+}
+
+pub fn permission_option(
+    id: &str,
+    label: &str,
+    effect: ConversationPermissionOptionEffect,
+    kept_by_harness: bool,
+) -> ConversationPermissionOption {
+    ConversationPermissionOption {
+        id: id.into(),
+        label: label.into(),
+        effect,
+        remembers: kept_by_harness || is_remember_option(id),
+    }
 }
 
 /// Bound the complete service result after its metadata and authority additions.

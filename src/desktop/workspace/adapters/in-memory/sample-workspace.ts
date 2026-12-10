@@ -94,13 +94,23 @@ export function sampleWorkspace(now: number): {
   }))
   const transcripts = new Map(
     samples.map((sample): [string, Transcript] => {
-      const messages: Message[] = sample.messages.map(
-        ([role, minutes, parts], index) => ({
-          id: `${sample.id}-${index + 1}`,
-          role,
-          at: ago(minutes),
-          parts,
-        }),
+      const messages: Message[] = sample.messages.map(([role, minutes, parts], index) =>
+        role === "note"
+          ? {
+              id: `${sample.id}-${index + 1}`,
+              role,
+              at: ago(minutes),
+              parts: [],
+              note: {
+                id: `${sample.id}-note-${index + 1}`,
+                text: parts
+                  .map((part) => (part.kind === "text" ? part.text : ""))
+                  .join(""),
+                author: { kind: "owner", surface: "desktop" },
+                deliveryState: "pending",
+              },
+            }
+          : { id: `${sample.id}-${index + 1}`, role, at: ago(minutes), parts },
       )
       const activity: Activity | null = sample.activity
         ? { label: sample.activity[0], since: now - sample.activity[1] * 1000 }

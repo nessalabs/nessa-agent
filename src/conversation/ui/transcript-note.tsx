@@ -72,7 +72,7 @@ export function TranscriptNote({
 export type OwnWordsBubble = (words: ReactNode) => ReactNode
 
 const kitBubble: OwnWordsBubble = (words) => (
-  <ChatMessage tone="sent">
+  <ChatMessage tone="sent" animateIn={false}>
     <ChatBubble>{words}</ChatBubble>
   </ChatMessage>
 )
@@ -103,7 +103,11 @@ function OwnerNote({
         )}
       </div>
       {bubble(
-        <span data-note-text dir="auto" className="whitespace-pre-wrap">
+        <span
+          data-note-text
+          dir="auto"
+          className="whitespace-pre-wrap [overflow-wrap:anywhere]"
+        >
           {note.text}
         </span>,
       )}

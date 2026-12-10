@@ -49,6 +49,12 @@ export function messageAuthor(app: MessageApp): Said {
   return ["Sent by ", named(app.tool), ", from ", named(app.server)]
 }
 
+const ownWords = (words: ReactNode) => (
+  <div className="workspace-bubble">
+    <p>{words}</p>
+  </div>
+)
+
 /**
  * One message. The person's is a bubble, saying so when it has not reached
  * the agent, and saying above it which MCP App wrote it when one did
@@ -63,12 +69,6 @@ export function messageAuthor(app: MessageApp): Said {
  * was only tool runs draws nothing. Memoised on the message itself, so a
  * reply streaming in renders only the message it grows.
  */
-const ownWords = (words: ReactNode) => (
-  <div className="workspace-bubble">
-    <p>{words}</p>
-  </div>
-)
-
 export const Message = memo(function Message({
   sessionId,
   message,

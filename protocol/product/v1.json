@@ -3407,7 +3407,7 @@
         },
         "remembers": {
           "type": "boolean",
-          "description": "Whether choosing it is remembered past the reviewed request: Nessa's rule for the project, or the agent's own \"don't ask again\". A surface offers it as an always choice by this, never by its identifier."
+          "description": "Whether choosing it is remembered past the reviewed request: Nessa's rule for the project, trust in the app that asks, or the agent's own \"don't ask again\". A surface offers it as an always choice by this, never by its identifier."
         }
       },
       "required": ["id", "label", "effect", "remembers"]

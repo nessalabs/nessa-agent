@@ -1329,7 +1329,7 @@ describe("who asks for an approval (#436)", () => {
               id: "nessa.remember.deny",
               label: "Always deny in this project",
               effect: "deny",
-              remembers: false,
+              remembers: true,
             },
             {
               id: "allow_always",

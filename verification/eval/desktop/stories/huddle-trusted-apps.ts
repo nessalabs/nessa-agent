@@ -198,7 +198,7 @@ export default story(
                   id: "always",
                   label: "Always allow this app",
                   effect: "allow",
-                  remembers: false,
+                  remembers: true,
                 },
                 { id: "deny", label: "Deny", effect: "deny", remembers: false },
               ],
