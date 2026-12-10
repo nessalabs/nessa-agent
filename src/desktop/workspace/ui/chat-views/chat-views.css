@@ -109,7 +109,7 @@
 
 .chat-outputs-view [data-slot="code-block"],
 .chat-outputs-view [data-slot="code-block"] pre {
-  background: transparent !important;
+  background: transparent;
 }
 
 .chat-outputs-view[data-artifact-output] [data-slot="focus-view-body"] {

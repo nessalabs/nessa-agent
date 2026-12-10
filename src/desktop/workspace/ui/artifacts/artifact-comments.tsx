@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type RefObject,
+} from "react"
 import { useClock } from "../../../../clock"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { ResizeEdge } from "../../../ui/resize-edge"
@@ -184,7 +191,7 @@ export function CommentsRail({
         ref={rail}
         className="artifact-comments"
         aria-label="Comments"
-        style={{ width }}
+        style={{ "--artifact-comments-width": `${width}px` } as CSSProperties}
       >
         <header className="artifact-comments-header">
           <span>Comments</span>
