@@ -50,13 +50,7 @@ const openOrganizationSignIn = openInBrowser(hasNativeHost())
 import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
-import {
-  AddSshHost,
-  SshHostPage,
-  sshHostStatus,
-  sshHostWord,
-  useSshHosts,
-} from "./ssh-hosts"
+import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
 import type { SshHostRow } from "../../workspace"
 
 /** What the page last read. `undefined`: not answered yet. */
@@ -536,7 +530,7 @@ function SshHostTiles({
       name={row.alias}
       kind={row.version ? `SSH host · Nessa ${row.version}` : "SSH host"}
       status={sshHostStatus(row)}
-      said={sshHostWord(row)}
+      said={row.said}
       onClick={() => onOpen(row.alias)}
       data-devices-ssh-host={row.alias}
       data-ssh-host-state={row.state}

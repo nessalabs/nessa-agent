@@ -67,6 +67,7 @@ export interface SshHostRow {
   readonly alias: string
   readonly added: boolean
   readonly state: SshHostState
+  readonly said: string
   readonly resolves?: string
   readonly version?: string
   readonly failed?: string
@@ -132,7 +133,7 @@ const failedWords: Record<SshHostAction | "open", string> = {
   remove: "Could not remove",
 }
 
-const refusalWords: Readonly<Record<string, string>> = {
+export const refusalWords: Readonly<Record<string, string>> = {
   unsupported_platform: "Not supported",
   needs_interactive_auth: "Needs sign-in",
   ssh_failed: "Could not reach it",
@@ -142,6 +143,21 @@ const refusalWords: Readonly<Record<string, string>> = {
 
 export function failureWord(code: string, action: SshHostAction | "open"): string {
   return Object.hasOwn(refusalWords, code) ? refusalWords[code] : failedWords[action]
+}
+
+const stateWords: Record<Exclude<SshHostState, "busy">, string> = {
+  notAdded: "Not added",
+  connecting: "Connecting…",
+  connected: "Connected",
+  needsAuth: "Needs sign-in",
+  unreachable: "Unreachable",
+  refused: "Needs adding again",
+}
+
+export function shellWord(word: string): string {
+  return /^[A-Za-z0-9._@%+=:,/-]+$/.test(word)
+    ? word
+    : `'${word.replaceAll("'", `'\\''`)}'`
 }
 
 export interface SshHostRowsInput {
@@ -174,6 +190,7 @@ function rowOf(
       alias: host.name,
       added: Boolean(gateway),
       state: "busy",
+      said: busyWords[run.action](host.name, input.appVersion),
       gatewayId: gateway?.gatewayId,
       detail: joined(where, busyWords[run.action](host.name, input.appVersion)),
       buttons: [],
@@ -182,24 +199,25 @@ function rowOf(
   }
   const failed =
     run?.kind === "failed" ? `${failedWords[run.action]}: ${run.detail}` : undefined
-  const said =
+  const failure =
     run?.kind === "failed" && failed
       ? { failed, failedWord: failureWord(run.code, run.action) }
       : {}
   if (!gateway) {
     return {
       ...known,
-      ...said,
+      ...failure,
       alias: host.name,
       added: false,
       state: "notAdded",
+      said: stateWords.notAdded,
       detail: joined(where, failed),
       buttons: ["add"],
     }
   }
   const base = {
     ...known,
-    ...said,
+    ...failure,
     alias: host.name,
     added: true,
     gatewayId: gateway.gatewayId,
@@ -209,6 +227,7 @@ function rowOf(
     return {
       ...base,
       state: "refused",
+      said: stateWords.refused,
       detail: joined(
         where,
         failed ??
@@ -224,8 +243,9 @@ function rowOf(
     return {
       ...base,
       state: "needsAuth",
-      detail: joined(where, failed, "Needs you to sign in: run"),
-      command: `ssh ${host.name}`,
+      said: stateWords.needsAuth,
+      detail: joined(where, failed, "Needs you to sign in"),
+      command: `ssh ${shellWord(host.name)}`,
       buttons: ["retry", "remove"],
     }
   }
@@ -233,6 +253,7 @@ function rowOf(
     return {
       ...base,
       state: "unreachable",
+      said: stateWords.unreachable,
       detail: joined(where, failed, `Not reachable after ${forward.fails} tries`),
       buttons: ["retry", "remove"],
     }
@@ -245,6 +266,7 @@ function rowOf(
     return {
       ...base,
       state: "connected",
+      said: stateWords.connected,
       detail: joined(
         where,
         failed,
@@ -260,6 +282,7 @@ function rowOf(
   return {
     ...base,
     state: "connecting",
+    said: stateWords.connecting,
     detail: joined(where, failed, "Connecting…"),
     buttons: ["remove"],
   }

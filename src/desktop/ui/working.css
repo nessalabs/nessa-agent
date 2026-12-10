@@ -1,0 +1,28 @@
+.desktop-working {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 28px;
+  height: 28px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.desktop-working svg {
+  flex: none;
+  animation: desktop-working 0.8s linear infinite;
+}
+
+@keyframes desktop-working {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-working svg {
+    animation-duration: 2.4s;
+  }
+}

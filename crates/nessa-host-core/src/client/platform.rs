@@ -80,6 +80,15 @@ mod tests {
     }
 
     #[test]
+    fn the_unsupported_platform_advice_names_every_built_machine() {
+        let advice = crate::client::Cause::UnsupportedPlatform.advice();
+        for target in BUNDLE_TARGETS {
+            let machine = target.trim_start_matches("linux-");
+            assert!(advice.contains(machine), "{advice} misses {machine}");
+        }
+    }
+
+    #[test]
     fn each_linux_machine_names_its_own_bundle() {
         for (machine, target) in [
             ("x86_64", "linux-x86_64"),

@@ -31,21 +31,17 @@ import {
   HOST_MANIFEST,
   hostBundleName,
   hostTarget,
+  hostTargetOfArch,
 } from "./release-assets.mjs"
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
 
 export const HOST_MANIFEST_SCHEMA = 1
 
-const NATIVE_HOST_TARGETS = {
-  x64: "x86_64-unknown-linux-gnu",
-  arm64: "aarch64-unknown-linux-gnu",
-}
-
 export function hostTargetOf(arch) {
-  if (!Object.hasOwn(NATIVE_HOST_TARGETS, arch))
-    throw new Error(`No host bundle is built on ${arch}`)
-  return NATIVE_HOST_TARGETS[arch]
+  const target = hostTargetOfArch(arch)
+  if (!target) throw new Error(`No host bundle is built on ${arch}`)
+  return target
 }
 
 export const GLIBC_LIBRARIES = new Set([

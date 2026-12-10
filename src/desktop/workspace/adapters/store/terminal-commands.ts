@@ -38,19 +38,6 @@ export function newTerminal(
   }
 }
 
-export function runInNewShell(
-  command: string,
-): WorkspaceCommand<Promise<string | undefined>> {
-  return async (dispatch, _getState, { terminals, newId }) => {
-    if (!terminals) return undefined
-    const entry = await terminals.open({ kind: "shell" }, newId(), startFit)
-    dispatch(listedNow(entry))
-    dispatch(workspaceActions.openTerminal({ terminalId: entry.id }))
-    terminals.input(entry.id, new TextEncoder().encode(`${command}\r`))
-    return entry.id
-  }
-}
-
 /**
  * Opens a terminal beside the focused pane, as `openBeside` opens a session:
  * where the room the page measures allows, else in the pane's place.

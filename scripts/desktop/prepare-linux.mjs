@@ -5,13 +5,10 @@ import { pathToFileURL } from "node:url"
 
 import { NODE_VERSION, prepareBundledNode } from "./prepare-node.mjs"
 import { assembleDesktopRuntime } from "./prepare-runtime.mjs"
+import { hostTargetOfArch } from "./release-assets.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
 
 export const LINUX_RUNTIME_TARGET = "x86_64-unknown-linux-gnu"
-export const LINUX_RUNTIME_TARGETS = Object.freeze({
-  x64: LINUX_RUNTIME_TARGET,
-  arm64: "aarch64-unknown-linux-gnu",
-})
 const PROBE_TIMEOUT_MS = 5_000
 
 function completedProbe(result, name) {
@@ -65,9 +62,8 @@ export function prepareLinuxRuntime({
 } = {}) {
   if (platform !== "linux")
     throw new Error("Bundled Linux runtime preparation requires Linux")
-  if (!Object.hasOwn(LINUX_RUNTIME_TARGETS, arch))
-    throw new Error("Bundled Linux runtime preparation requires x64 or arm64")
-  const target = LINUX_RUNTIME_TARGETS[arch]
+  const target = hostTargetOfArch(arch)
+  if (!target) throw new Error("Bundled Linux runtime preparation requires x64 or arm64")
   if (requestedTarget && requestedTarget !== target)
     throw new Error(`Bundled Linux runtime preparation requires ${target}`)
 

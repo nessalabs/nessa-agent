@@ -72,7 +72,9 @@ impl Cause {
             Self::WrongGateway | Self::AuthRefused => {
                 "the host was reinstalled: `nessa host remove <name>`, then `nessa host add <name>`"
             }
-            Self::UnsupportedPlatform => "Nessa hosts run on Linux x86_64 with glibc 2.28 or newer",
+            Self::UnsupportedPlatform => {
+                "Nessa hosts run on Linux x86_64 or aarch64 with a glibc at least as new as the bundle names"
+            }
             Self::Downgrade => "name the older version with --version to go back to it",
             Self::NotAdded => "add the host first with `nessa host add <name>`",
             Self::AlreadyAdded => "this host is already added under the name in the detail; use that name",

@@ -1,7 +1,11 @@
 import type { ReactNode } from "react"
 import { createContext, useContext, useEffect, useState } from "react"
 import { ContactAvatar } from "@nessa-ui/react/message-actions/contact-avatar"
-import type { GatewayRegistryPort, SshHostsController } from "../../workspace"
+import type {
+  GatewayRegistryPort,
+  SshHostsController,
+  SshHostsView,
+} from "../../workspace"
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
 import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import type { GithubGateway } from "../adapters/github-gateway"
@@ -211,6 +215,22 @@ export function TerminalResumeProvider({
 }
 
 export const SshHostsContext = createContext<SshHostsController | undefined>(undefined)
+
+export function useSshHosts(following = true): {
+  readonly hosts: SshHostsController | undefined
+  readonly view: SshHostsView | undefined
+} {
+  const hosts = useContext(SshHostsContext)
+  const [view, setView] = useState<SshHostsView | undefined>(() => hosts?.view())
+  useEffect(() => {
+    if (!hosts || !following) return
+    const stop = hosts.subscribe(setView)
+    void hosts.sync()
+    void hosts.list()
+    return stop
+  }, [hosts, following])
+  return { hosts, view }
+}
 
 export function SshHostsProvider({
   hosts,

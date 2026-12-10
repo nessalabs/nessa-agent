@@ -13,7 +13,6 @@ import {
   openTerminalBeside,
   renameTerminal,
   runInConversation,
-  runInNewShell,
 } from "./commands"
 
 const id = (n: number) => `t_${n.toString(16).padStart(32, "0")}`
@@ -127,23 +126,6 @@ describe("a new terminal", () => {
     const panes = made.getState().workspace.panes
     await expect(made.dispatch(newTerminal())).resolves.toBeUndefined()
     expect(made.getState().workspace.panes).toBe(panes)
-  })
-})
-
-describe("a command run in a new shell", () => {
-  it("opens a shell on this machine's gateway, shows it and types the command", async () => {
-    const memory = memoryTerminals()
-    const made = await store(memory.source)
-    const terminalId = await made.dispatch(runInNewShell("ssh gpu"))
-    expect(terminalId).toBe(id(1))
-    expect(memory.opened).toEqual([{ kind: "shell" }])
-    expect(shownIn(made.getState().workspace.panes)).toContain(`terminal ${id(1)}`)
-    expect(memory.typed).toEqual([[id(1), [...new TextEncoder().encode("ssh gpu\r")]]])
-  })
-
-  it("is nothing where the window has no terminals", async () => {
-    const made = await store()
-    await expect(made.dispatch(runInNewShell("ssh gpu"))).resolves.toBeUndefined()
   })
 })
 

@@ -86,7 +86,6 @@ export {
   openTerminalBeside,
   renameTerminal,
   runInConversation,
-  runInNewShell,
 } from "./terminal-commands"
 export {
   canNudge,

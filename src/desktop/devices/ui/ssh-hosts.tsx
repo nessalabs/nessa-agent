@@ -1,121 +1,25 @@
 import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure } from "@nessa-ui/react/device-figure"
 import { PageHeader } from "@nessa-ui/react/page-header"
-import { useContext, useEffect, useRef, useState } from "react"
-import type {
-  SshHostButton,
-  SshHostRow,
-  SshHostState,
-  SshHostsController,
-  SshHostsView,
-} from "../../workspace"
-import { useClipboardWrite } from "../../../conversation"
-import { IconButton } from "../../ui/icon-button"
+import { useEffect, useRef, useState } from "react"
+import { CommandTerminal, type SshHostButton, type SshHostRow } from "../../workspace"
+import { ErrorNote } from "../../ui/error-note"
 import { DesktopIcon } from "../../ui/icons"
-import { SshHostsContext } from "../../settings/ui/settings-wiring"
+import { Working } from "../../ui/working"
+import { Group, ItemRow } from "../../settings/ui/settings-controls"
+import { useSshHosts } from "../../settings/ui/settings-wiring"
+import { MachineGlyph } from "../../settings/ui/ssh-hosts-group"
 import type { DeviceStatus } from "../model/devices"
 import { BackButton } from "./back-button"
-import { DevicesTerminalContext } from "./devices-context"
 
-const busyWords = { add: "Installing", update: "Updating", remove: "Removing" } as const
-
-const stateWords: Record<Exclude<SshHostState, "busy">, string> = {
-  notAdded: "Not added",
-  connecting: "Connecting",
-  connected: "Connected",
-  needsAuth: "Needs sign-in",
-  unreachable: "Unreachable",
-  refused: "Reinstalled",
-}
-
-export function sshHostWord(row: SshHostRow): string {
-  if (row.state === "busy") return `${busyWords[row.busy ?? "add"]}…`
-  return stateWords[row.state]
-}
+export { useSshHosts }
 
 export function sshHostStatus(row: SshHostRow): DeviceStatus {
   return row.state === "connected" ? "online" : "offline"
 }
 
-export function useSshHosts(): {
-  readonly hosts: SshHostsController | undefined
-  readonly view: SshHostsView | undefined
-} {
-  const hosts = useContext(SshHostsContext)
-  const [view, setView] = useState<SshHostsView | undefined>(() => hosts?.view())
-  useEffect(() => {
-    if (!hosts) return
-    const stop = hosts.subscribe(setView)
-    void hosts.sync()
-    void hosts.list()
-    return stop
-  }, [hosts])
-  return { hosts, view }
-}
-
 function Dot({ status }: { status: DeviceStatus }) {
   return <i className="devices-dot" data-status={status} aria-hidden="true" />
-}
-
-function Working({ label }: { label: string }) {
-  return (
-    <span className="devices-ssh-working" role="status">
-      <svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
-        <g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-          <circle cx="10" cy="10" r="6.25" opacity="0.25" />
-          <path d="M16.25 10A6.25 6.25 0 0 0 10 3.75" />
-        </g>
-      </svg>
-      {label}
-    </span>
-  )
-}
-
-function Failed({ row }: { row: SshHostRow }) {
-  const write = useClipboardWrite()
-  const [copied, setCopied] = useState(false)
-  if (!row.failed) return null
-  return (
-    <span className="devices-ssh-failed" data-ssh-host-failed={row.alias}>
-      {row.failedWord ?? row.failed}
-      {write ? (
-        <IconButton
-          icon={copied ? "check" : "copy"}
-          label={copied ? "Copied" : "Copy details"}
-          size="sm"
-          tone="faint"
-          onClick={() => void write(row.failed ?? "").then(() => setCopied(true))}
-          data-ssh-host-copy=""
-        />
-      ) : null}
-    </span>
-  )
-}
-
-function SignIn({ command }: { command: string }) {
-  const run = useContext(DevicesTerminalContext)
-  const [failed, setFailed] = useState(false)
-  if (!run || failed)
-    return (
-      <>
-        Run <code>{command}</code> once in a terminal, then Retry
-      </>
-    )
-  return (
-    <span className="devices-ssh-version">
-      <Button
-        variant="tinted"
-        size="24"
-        shape="pill"
-        onClick={() => void run(command).catch(() => setFailed(true))}
-        data-ssh-host-action="signIn"
-      >
-        <DesktopIcon name="terminal" size={12} />
-        Sign in in a terminal
-      </Button>
-      <span className="devices-muted">then Retry</span>
-    </span>
-  )
 }
 
 const actionNames: Record<SshHostButton, (row: SshHostRow) => string> = {
@@ -148,7 +52,6 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
     void hosts.press(button, alias)
   }
   const lead = row.buttons.find((button) => button !== "remove" && button !== "update")
-  const word = sshHostWord(row)
   return (
     <div
       className="devices-page"
@@ -165,15 +68,18 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
         />
         <div className="devices-heading">
           <PageHeader title={alias} />
-          <p className="devices-status devices-detail-status" data-ssh-host-word={word}>
+          <p
+            className="devices-status devices-detail-status"
+            data-ssh-host-word={row.said}
+          >
             <Dot status={sshHostStatus(row)} />
-            {word}
+            {row.said}
             <span className="devices-muted">{" · "}SSH host</span>
           </p>
         </div>
         {row.state === "busy" ? (
           <span className="devices-detail-action">
-            <Working label={word} />
+            <Working label={row.said} />
           </span>
         ) : lead ? (
           <Button
@@ -193,7 +99,7 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
           </Button>
         ) : null}
       </header>
-      <dl className="devices-ssh-facts">
+      <dl className="devices-facts">
         {row.resolves ? (
           <div>
             <dt>Address</dt>
@@ -203,7 +109,7 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
         {row.version ? (
           <div>
             <dt>Nessa</dt>
-            <dd className="devices-ssh-version">
+            <dd className="devices-facts-inline">
               {row.version}
               {row.updateTo && row.buttons.includes("update") ? (
                 <Button
@@ -224,15 +130,24 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
           <div>
             <dt>Sign in</dt>
             <dd>
-              <SignIn command={row.command} />
+              <CommandTerminal
+                command={row.command}
+                label="Sign in in a terminal"
+                onClosed={() => press("retry")}
+                data-ssh-host-sign-in={alias}
+              />
             </dd>
           </div>
         ) : null}
-        {row.failed ? (
+        {row.failed && row.failedWord ? (
           <div>
             <dt>Last try</dt>
             <dd>
-              <Failed row={row} />
+              <ErrorNote
+                said={row.failedWord}
+                details={row.failed}
+                data-ssh-host-failed={alias}
+              />
             </dd>
           </div>
         ) : null}
@@ -240,7 +155,7 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
       {row.buttons.includes("remove") ? (
         <Button
           className="devices-ssh-remove"
-          variant="outline"
+          variant="danger"
           size="28"
           shape="pill"
           onClick={() => press("remove")}
@@ -283,40 +198,48 @@ export function AddSshHost({
           here.
         </p>
       ) : (
-        <ul className="devices-ssh-list" aria-label="SSH hosts">
-          {rows.map((row) => (
-            <li key={row.alias} className="devices-ssh-row" data-ssh-host={row.alias}>
-              <span className="devices-ssh-glyph">
-                <DesktopIcon name="server" size={18} />
-              </span>
-              <span className="devices-ssh-text">
-                <span className="devices-ssh-name">{row.alias}</span>
-                {row.failed ? (
-                  <Failed row={row} />
-                ) : row.resolves ? (
-                  <span className="devices-muted">{row.resolves}</span>
-                ) : null}
-              </span>
-              {row.state === "busy" ? (
-                <Working label={sshHostWord(row)} />
-              ) : (
-                <Button
-                  variant="tinted"
-                  size="28"
-                  shape="pill"
-                  disabled={!hosts}
-                  onClick={() => {
-                    setAdding(row.alias)
-                    void hosts?.press("add", row.alias)
-                  }}
-                  data-ssh-host-action="add"
-                >
-                  Add
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="devices-settings settings-surface">
+          <Group>
+            {rows.map((row) => (
+              <ItemRow
+                key={row.alias}
+                data-ssh-host={row.alias}
+                leading={<MachineGlyph icon="server" quiet />}
+                label={row.alias}
+                detail={
+                  row.failed && row.failedWord ? (
+                    <ErrorNote
+                      said={row.failedWord}
+                      details={row.failed}
+                      data-ssh-host-failed={row.alias}
+                    />
+                  ) : (
+                    row.resolves
+                  )
+                }
+                control={
+                  row.state === "busy" ? (
+                    <Working label={row.said} />
+                  ) : (
+                    <Button
+                      variant="tinted"
+                      size="28"
+                      shape="pill"
+                      disabled={!hosts}
+                      onClick={() => {
+                        setAdding(row.alias)
+                        void hosts?.press("add", row.alias)
+                      }}
+                      data-ssh-host-action="add"
+                    >
+                      Add
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </Group>
+        </div>
       )}
     </div>
   )

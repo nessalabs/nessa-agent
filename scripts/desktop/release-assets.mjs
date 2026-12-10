@@ -158,10 +158,16 @@ export function stagedAssets(productName, version, target) {
 }
 
 const HOST_TARGETS = {
-  "x86_64-unknown-linux-gnu": { key: "linux-x86_64", machine: "x86_64", glibc: "2.28" },
+  "x86_64-unknown-linux-gnu": {
+    key: "linux-x86_64",
+    machine: "x86_64",
+    arch: "x64",
+    glibc: "2.28",
+  },
   "aarch64-unknown-linux-gnu": {
     key: "linux-aarch64",
     machine: "aarch64",
+    arch: "arm64",
     glibc: "2.28",
   },
 }
@@ -169,6 +175,10 @@ const HOST_TARGETS = {
 export const HOST_BUNDLE_TARGETS = Object.keys(HOST_TARGETS)
 
 export const HOST_MANIFEST = "host-manifest.json"
+
+export function hostTargetOfArch(arch) {
+  return Object.keys(HOST_TARGETS).find((target) => HOST_TARGETS[target].arch === arch)
+}
 
 export function hostTarget(target) {
   if (!Object.hasOwn(HOST_TARGETS, target))

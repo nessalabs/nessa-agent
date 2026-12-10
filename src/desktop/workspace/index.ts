@@ -219,3 +219,4 @@ export {
   useSharePeople,
   type ShareableWork,
 } from "./ui/share-people"
+export { CommandTerminal } from "./ui/terminals/command-terminal"

@@ -12,11 +12,9 @@ import type {
   SshHostsView,
 } from "../../workspace"
 import type { DevicesGateway } from "../adapters/devices-gateway"
-import {
-  DevicesProvider,
-  DevicesTerminalContext,
-  type RunInTerminal,
-} from "./devices-context"
+import type { TerminalSource } from "../../workspace/application/ports"
+import { TerminalSourceProvider } from "../../workspace/ui/terminals/terminal-source"
+import { DevicesProvider } from "./devices-context"
 import DevicesView from "./devices-view"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -45,6 +43,7 @@ const box: SshHostRow = {
   alias: "box",
   added: true,
   state: "connected",
+  said: "Connected",
   resolves: "10.0.0.7",
   version: "0.2.1",
   gatewayId: "gw-box",
@@ -56,6 +55,7 @@ const gpu: SshHostRow = {
   alias: "gpu",
   added: true,
   state: "needsAuth",
+  said: "Needs sign-in",
   version: "0.2.2",
   gatewayId: "gw-gpu",
   detail: "",
@@ -66,6 +66,7 @@ const pi: SshHostRow = {
   alias: "pi",
   added: false,
   state: "notAdded",
+  said: "Not added",
   resolves: "pi.local",
   detail: "",
   buttons: ["add"],
@@ -98,7 +99,7 @@ function controller(rows: readonly SshHostRow[]) {
 
 async function mount(
   hosts?: SshHostsController,
-  outside: { run?: RunInTerminal; copy?: (text: string) => Promise<void> } = {},
+  outside: { terminals?: TerminalSource; copy?: (text: string) => Promise<void> } = {},
 ): Promise<{ host: HTMLElement; root: Root }> {
   const host = document.createElement("div")
   document.body.append(host)
@@ -107,13 +108,13 @@ async function mount(
     root.render(
       <ClockProvider now={() => 1_000_000} elapsed={() => 1_000_000}>
         <ClipboardProvider write={outside.copy ?? (async () => {})}>
-          <DevicesTerminalContext.Provider value={outside.run}>
+          <TerminalSourceProvider source={outside.terminals}>
             <SshHostsProvider hosts={hosts}>
               <DevicesProvider gateway={gateway}>
                 <DevicesView />
               </DevicesProvider>
             </SshHostsProvider>
-          </DevicesTerminalContext.Provider>
+          </TerminalSourceProvider>
         </ClipboardProvider>
       </ClockProvider>,
     ),
@@ -159,7 +160,10 @@ it("opens a host's page, where its actions go to the one SSH hosts controller", 
     ["remove", "box"],
   ])
   await act(async () =>
-    show([{ ...box, state: "busy", busy: "remove", buttons: [] }, gpu]),
+    show([
+      { ...box, state: "busy", said: "Removing…", busy: "remove", buttons: [] },
+      gpu,
+    ]),
   )
   expect(host.querySelector('[data-ssh-host-page="box"]')).not.toBeNull()
   expect(host.textContent).toContain("Removing…")
@@ -173,23 +177,64 @@ it("a host that needs sign-in says the command and offers Retry first", async ()
   const { hosts, pressed } = controller([gpu])
   const { host, root } = await mount(hosts)
   await click(host, '[data-devices-ssh-host="gpu"]')
-  expect(host.querySelector("code")?.textContent).toBe("ssh gpu")
+  expect(host.querySelector("[data-ssh-host-sign-in] code")?.textContent).toBe("ssh gpu")
   await click(host, ".devices-detail-action")
   expect(pressed).toEqual([["retry", "gpu"]])
   await act(async () => root.unmount())
 })
 
-it("a host that needs sign-in runs its ssh command in a terminal from one button", async () => {
-  const { hosts } = controller([gpu])
-  const ran: string[] = []
-  const { host, root } = await mount(hosts, {
-    run: async (command) => {
-      ran.push(command)
+it("a host that needs sign-in runs its ssh command in a terminal peek, and retries when it closes", async () => {
+  const { hosts, pressed } = controller([gpu])
+  const opened: unknown[] = []
+  const typed: string[] = []
+  const closed: string[] = []
+  const terminals: TerminalSource = {
+    follow: () => () => {},
+    open: async (request) => {
+      opened.push(request)
+      return {
+        id: "t_1",
+        title: "zsh",
+        kind: "shell",
+        channelId: "here",
+        requestId: "r",
+        folder: "/tmp",
+        shell: "/bin/zsh",
+        runsOn: "here",
+        startedAtMs: 1,
+        state: "running",
+      }
     },
-  })
+    view: () =>
+      ({
+        subscribe: () => () => {},
+        fit: () => {},
+        focus: () => {},
+        input: () => {},
+        history: () => {},
+        release: () => {},
+      }) as unknown as ReturnType<TerminalSource["view"]>,
+    input: (_id, bytes) => {
+      typed.push(new TextDecoder().decode(bytes))
+    },
+    close: async (terminalId) => {
+      closed.push(terminalId)
+    },
+    rename: async () => {},
+  }
+  const { host, root } = await mount(hosts, { terminals })
   await click(host, '[data-devices-ssh-host="gpu"]')
-  await click(host, '[data-ssh-host-action="signIn"]')
-  expect(ran).toEqual(["ssh gpu"])
+  await click(host, "[data-command-terminal-start]")
+  await act(async () => {})
+  expect(opened).toEqual([{ kind: "shell" }])
+  expect(typed).toEqual(["ssh gpu\r"])
+  const peek = document.querySelector<HTMLElement>('[data-command-terminal-peek="t_1"]')
+  expect(peek).not.toBeNull()
+  await act(async () => {
+    peek?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  })
+  expect(closed).toEqual(["t_1"])
+  expect(pressed).toEqual([["retry", "gpu"]])
   await act(async () => root.unmount())
 })
 
@@ -205,8 +250,10 @@ it("a failed try says it in a word and copies the whole detail", async () => {
   await click(host, '[data-devices-action="add"]')
   await click(host, '[data-devices-add="ssh"]')
   const said = host.querySelector('[data-ssh-host-failed="pi"]')
-  expect(said?.textContent).toBe("Not supported")
-  await click(host, '[data-ssh-host-failed="pi"] [data-ssh-host-copy]')
+  expect(said?.querySelector(".desktop-error-note-said")?.textContent).toBe(
+    "Not supported",
+  )
+  await click(host, '[data-ssh-host-failed="pi"] [data-error-copy]')
   expect(copied).toEqual([failed])
   await act(async () => root.unmount())
 })
@@ -223,8 +270,15 @@ it("Add device › SSH host lists hosts not added yet and opens the one just add
   ).toEqual(["pi"])
   await click(host, '[data-ssh-host="pi"] [data-ssh-host-action="add"]')
   expect(pressed).toEqual([["add", "pi"]])
-  await act(async () => show([box, { ...pi, state: "busy", busy: "add", buttons: [] }]))
-  expect(host.querySelector('[data-ssh-host="pi"]')?.textContent).toContain("Installing…")
+  await act(async () =>
+    show([
+      box,
+      { ...pi, state: "busy", said: "Installing Nessa…", busy: "add", buttons: [] },
+    ]),
+  )
+  expect(host.querySelector('[data-ssh-host="pi"]')?.textContent).toContain(
+    "Installing Nessa…",
+  )
   await act(async () =>
     show([
       box,

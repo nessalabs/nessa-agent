@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   heldForwards,
@@ -6,6 +7,8 @@ import {
   readHostListing,
   failureWord,
   refusalOf,
+  refusalWords,
+  shellWord,
   sshHostRows,
   type SshForwardView,
   type SshHostRowsInput,
@@ -228,5 +231,22 @@ describe("versions and receipts", () => {
     })
     expect(failureWord("unsupported_platform", "add")).toBe("Not supported")
     expect(failureWord("locked", "update")).toBe("Could not update")
+  })
+})
+
+describe("words for what the host CLI refused", () => {
+  it("name only refusal codes the CLI can send", () => {
+    const causes = readFileSync(
+      new URL("../../../../crates/nessa-host-core/src/client/cause.rs", import.meta.url),
+      "utf8",
+    )
+    for (const code of Object.keys(refusalWords))
+      expect(causes, code).toContain(`=> "${code}"`)
+  })
+
+  it("quote a host name that is not one plain shell word", () => {
+    expect(shellWord("gpu-box.internal")).toBe("gpu-box.internal")
+    expect(shellWord("my box")).toBe("'my box'")
+    expect(shellWord("a'b;rm")).toBe("'a'\\''b;rm'")
   })
 })
