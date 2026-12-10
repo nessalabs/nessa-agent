@@ -2232,7 +2232,7 @@ button.issue-git-chip:focus-visible {
   align-items: center;
   gap: 4px;
   color: var(--desktop-faint);
-  font-size: var(--desktop-text-footnote);
+  font-size: 12px;
   white-space: nowrap;
 }
 
