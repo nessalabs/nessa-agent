@@ -42,6 +42,20 @@ A person who saw the code and claimed first is the key the desktop shows, so
 the fingerprint comparison is what the owner's consent rests on. The code is
 single use with charged attempts.
 
+## Pairing by account introduction
+
+Amended 2026-12-10 by [ADR 2111](2111-account-introduced-phone-pairing.md).
+A phone signed in to the owner's Nessa Cloud account can also start an owner
+phone enrollment without a code. It presents an issuer-signed phone token and
+an introduction signed by the token's phone key, binding the gateway's native
+key and the TLS key it proves on the connection. The gateway checks the
+account against its own stored connection and creates an
+`OwnerPhoneReadWrite` record that starts Claimed by that key
+(`PairingRecord::new_account_introduced`). From there it is code pairing's
+record: the owner compares the fingerprint and approves the exact key with
+`pairing.approve`, and `owner_approved_key` answers that key only after the
+approval. The account check proves who is asking; it never consents.
+
 ## Lifecycle
 
 This table is the order for authorizing an owner phone and for the connection that follows. `SessionCloseReason` stays the wire reason. `connection_outcome` in `crates/nessa-protocol/src/product_contract/outcome.rs` is the only projection of a reason, or of a close that carried none, into what the client does next. `retryable()` stays on the reason and is not copied into that projection. A command that already happened is idempotent success; it is not a close and it does not end the session.

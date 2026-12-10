@@ -403,6 +403,7 @@ export default story(
         JSON.stringify({
           webUrl: hooksOrigin,
           hooksUrl: hooksOrigin,
+          devicesUrl: hooksOrigin,
           issuerPublicKey: rawIssuerPublicKeyHex,
         }),
       )

@@ -3,7 +3,7 @@ use crate::product::generated::RecordScope;
 use nessa_auth::domain::{
     pairing::{
         AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent,
-        InvitationId, PairingError, PublicIntent, TerminalCause,
+        IntroductionRefusal, InvitationId, PairingError, PublicIntent, TerminalCause,
     },
     Action, AudienceId, CredentialId, Grant, OrganizationId, Resource, ResourceId,
 };
@@ -154,6 +154,19 @@ pub(super) enum WireRequest<'a> {
         public: WirePublic<'a>,
         credential: Cow<'a, str>,
     },
+    Introduce {
+        attempt: [u8; AttemptId::LENGTH],
+        #[serde(rename = "phoneToken")]
+        phone_token: Cow<'a, str>,
+        #[serde(rename = "phoneKey")]
+        phone_key: [u8; 32],
+        #[serde(rename = "deviceName")]
+        device_name: Cow<'a, str>,
+        platform: Cow<'a, str>,
+        #[serde(rename = "issuedAtMs")]
+        issued_at_ms: u64,
+        signature: Cow<'a, [u8]>,
+    },
 }
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -177,6 +190,9 @@ pub(super) enum WireReply<'a> {
     Refused {},
     #[serde(rename = "recordCarrierV1Accepted")]
     RecordCarrierV1Accepted {},
+    IntroductionRefused {
+        cause: WireIntroductionRefusal,
+    },
 }
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "stage", rename_all = "camelCase", deny_unknown_fields)]
@@ -300,3 +316,4 @@ macro_rules! mapped_enum {
 }
 mapped_enum!(WireTerminalCause, TerminalCause, {CredentialRevoked, Denied, Cancelled, Expired, Restarted});
 mapped_enum!(WireAttemptFailure, AttemptFailure, {InvalidProof, ConnectionClosed, HandshakeDeadline, VerifierUnavailable});
+mapped_enum!(WireIntroductionRefusal, IntroductionRefusal, {NotThisAccount, Unavailable, Busy, RecentlyDeclined, Invalid});

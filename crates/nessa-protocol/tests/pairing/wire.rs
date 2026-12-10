@@ -1,4 +1,6 @@
 //! Public codec tests. Domain transitions prove representation, not enrollment effects.
+#[path = "wire/introduction.rs"]
+mod introduction;
 #[path = "wire/owner_phone.rs"]
 mod owner_phone;
 use crate::pairing::{

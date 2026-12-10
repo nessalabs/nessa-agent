@@ -172,6 +172,19 @@ impl NativeIdentity {
             proved_at_ms,
         ))
     }
+    /// Cross-sign a Nessa Cloud device record whose canonical message hashes
+    /// to `record_digest`. The message starts with
+    /// [`DEVICE_RECORD_NATIVE_CONTEXT`], never with the 64 spaces a TLS 1.3
+    /// handshake signature starts with.
+    pub fn sign_device_record(
+        &self,
+        record_digest: &[u8; 32],
+    ) -> Result<[u8; 64], PairingCryptoError> {
+        self.sign_message(&device_record_native_message(
+            &self.public_key(),
+            record_digest,
+        ))
+    }
     fn sign_message(&self, message: &[u8]) -> Result<[u8; 64], PairingCryptoError> {
         let pair = Ed25519KeyPair::from_seed_unchecked(self.seed.expose_bytes())
             .map_err(|_| PairingCryptoError::Unavailable)?;
@@ -226,6 +239,29 @@ fn tunnel_origin_message(key: &[u8; 32], origin: &[u8]) -> Vec<u8> {
 pub fn verify_tunnel_origin(key: &[u8; 32], origin: &[u8], signature: &[u8; 64]) -> bool {
     UnparsedPublicKey::new(&ED25519, key)
         .verify(&tunnel_origin_message(key, origin), signature)
+        .is_ok()
+}
+/// What every Nessa Cloud device record cross-signature by a native key
+/// starts with.
+pub const DEVICE_RECORD_NATIVE_CONTEXT: &[u8] = b"nessa-device-record-native-v1\0";
+/// The context, the native key, then the record digest: the one layout a
+/// device record cross-signature signs.
+pub fn device_record_native_message(key: &[u8; 32], record_digest: &[u8; 32]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(DEVICE_RECORD_NATIVE_CONTEXT.len() + 64);
+    message.extend_from_slice(DEVICE_RECORD_NATIVE_CONTEXT);
+    message.extend_from_slice(key);
+    message.extend_from_slice(record_digest);
+    message
+}
+/// Whether `signature` is `key`'s cross-signature over a record hashing to
+/// `record_digest`, as [`NativeIdentity::sign_device_record`] makes it.
+pub fn verify_device_record_native(
+    key: &[u8; 32],
+    record_digest: &[u8; 32],
+    signature: &[u8; 64],
+) -> bool {
+    UnparsedPublicKey::new(&ED25519, key)
+        .verify(&device_record_native_message(key, record_digest), signature)
         .is_ok()
 }
 /// What every organization statement signature starts with.

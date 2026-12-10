@@ -15,9 +15,10 @@ pub use aggregates::{
 };
 pub use value_objects::{
     is_peer_principal, peer_principal, AttemptId, ConsentClass, ConsentIntent, ConsentIntentId,
-    DeviceKey, DisclosedConsent, InvitationId, OwnerPhoneContext, OwnerPhoneRequest,
-    OwnerPhoneRequestId, OwnerPhoneSource, PairingError, PairingInitiator, PairingPolicy,
-    PersonLinkCause, PersonLinkChange, PersonLinkInitiator, PublicIntent, PEER_PRINCIPAL_PREFIX,
+    DeviceKey, DisclosedConsent, IntroductionRefusal, InvitationId, OwnerPhoneContext,
+    OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource, PairingError, PairingInitiator,
+    PairingPolicy, PersonLinkCause, PersonLinkChange, PersonLinkInitiator, PublicIntent,
+    PEER_PRINCIPAL_PREFIX,
 };
 
 pub(crate) use aggregates::Event;

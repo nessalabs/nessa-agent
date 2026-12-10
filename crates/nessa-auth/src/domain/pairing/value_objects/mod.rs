@@ -20,3 +20,6 @@ pub use owner_phone::{OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource};
 
 mod person_link;
 pub use person_link::{PersonLinkCause, PersonLinkChange, PersonLinkInitiator};
+
+mod introduction;
+pub use introduction::IntroductionRefusal;
