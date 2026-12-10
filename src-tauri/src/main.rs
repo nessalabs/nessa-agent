@@ -180,6 +180,7 @@ fn main() {
             attachments::read_attachment_bytes,
             channel_paths::choose_channel_folder,
             channel_paths::choose_channel_resources,
+            channel_paths::choose_agent_program,
             channel_paths::home_folder,
             gateway_config::open_gateway_config,
             saving::save_file_begin,

@@ -1,3 +1,4 @@
+import type { HeldRuntimes } from "../../model/agent-runtimes"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
@@ -332,6 +333,10 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ gatewayId: string; catalog: ModelCatalog }>,
     ) => updates.catalogListed(state, payload),
+    runtimesListed: (
+      state,
+      { payload }: Payload<{ gatewayId: string; runtimes: HeldRuntimes }>,
+    ) => updates.runtimesListed(state, payload),
     sessionRemoved: (
       state,
       { payload }: Payload<{ sessionId: string; revision: number; draftId: string }>,

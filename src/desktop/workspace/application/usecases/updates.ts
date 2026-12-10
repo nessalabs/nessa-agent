@@ -1,3 +1,4 @@
+import { holdRuntimes, type HeldRuntimes } from "../../model/agent-runtimes"
 /**
  * What the source says: the index, its updates, and the conversations
  * read for the panes that show them. Every one is a replacement with a
@@ -352,6 +353,16 @@ export function updateReceived(
 
 export function agentsDescribed(state: WorkspaceState): WorkspaceState {
   return { ...state, describedRevision: state.describedRevision + 1 }
+}
+
+export function runtimesListed(
+  state: WorkspaceState,
+  { gatewayId, runtimes }: { gatewayId: string; runtimes: HeldRuntimes },
+): WorkspaceState {
+  const held = Object.hasOwn(state.runtimes, gatewayId) ? state.runtimes[gatewayId] : undefined
+  const next = holdRuntimes(held, runtimes)
+  if (next === held) return state
+  return { ...state, runtimes: { ...state.runtimes, [gatewayId]: next } }
 }
 
 export function catalogListed(

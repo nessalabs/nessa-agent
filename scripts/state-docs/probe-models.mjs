@@ -122,6 +122,7 @@ import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
+import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 
 const probes = [
   ...desktop,
@@ -242,6 +243,7 @@ const probes = [
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
   ...agentRuntimes,
+  ...desktopAgentRuntimes,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"
