@@ -659,6 +659,34 @@ async fn spec_catalog_010_images_follow_the_conversations_own_model() {
 }
 
 #[tokio::test]
+async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_before_acceptance() {
+    let attachments = Arc::new(MemoryAttachments::default());
+    let (service, provider, _, _) = image_fixture(true, Some(attachments.clone()));
+    let id = new_id();
+    service
+        .create(
+            id.clone(),
+            caller("panel", "create"),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let gif =
+        ImageReference::new(Sha256Digest::from_bytes([7; 32]), ImageMediaType::Gif, 1024).unwrap();
+    attachments.held.lock().unwrap().push((
+        OrganizationId::new("org").unwrap(),
+        id.clone(),
+        gif.clone(),
+    ));
+    assert!(matches!(
+        send(&service, &id, "first", "look", &[gif]).await,
+        Err(ConversationError::ImagesUnsupported)
+    ));
+    assert!(provider.executions.lock().unwrap().is_empty());
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn an_agent_whose_answer_is_not_known_is_not_told_no_and_the_view_keeps_its_last_answer() {
     let attachments = Arc::new(MemoryAttachments::default());
     let (service, provider, _, _) = image_fixture(true, Some(attachments.clone()));

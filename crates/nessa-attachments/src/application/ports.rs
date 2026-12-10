@@ -355,10 +355,6 @@ pub type NormalizeFuture<'a> = PortFuture<'a, NormalizedImage, NormalizeError>;
 /// work; it is called with the whole verified upload, once. What it returns is
 /// checked by the caller: it must be an image a message can name.
 pub trait ImageNormalizer: Send + Sync {
-    /// Whether any image is prepared for the selected model. `false` is a model
-    /// with no recorded image limits: it is offered none, so an upload that
-    /// says it is an image is refused before a ticket is issued rather than
-    /// normalized into something no message could ever name.
     fn offers_images(&self, model: &ImageModel) -> bool;
     /// Fit `original` to the selected model. What the bytes are is read from
     /// the bytes; the client's declared media type is not an input.

@@ -66,7 +66,7 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 - **CATALOG-015** [model]: A price file a stamped turn names stays readable while any live turn names it.
   Model rules: gateway-catalog-turn-pricing#StampedDigestReadable
   Required scenarios: stamped-digest-kept
-- **CATALOG-010**: An image is fitted to the conversation's own model; a model with no image limits, or limits that name no encoding an image can be prepared in, refuses images for its chats only. `agents.list`, the conversation view, send and upload apply one rule. An upload ticket follows the conversation's committed model; while an agent or model switch is being committed the view and send follow the running agent, so for that moment a ticket or a send can be refused.
+- **CATALOG-010**: An image is fitted to the conversation's own model; a model with no image limits, or limits that name no encoding an image can be prepared in, refuses images for its chats only. `agents.list`, the conversation view, send and upload apply one rule, and a held image the current model's limits refuse (after a switch) is refused at send before it is accepted. An upload ticket follows the conversation's committed model; while an agent or model switch is being committed the view and send follow the running agent, so for that moment a ticket or a send can be refused.
   Required scenarios: per-model-images
 
 ### Desktop (P1-C-desktop)

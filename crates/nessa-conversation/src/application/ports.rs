@@ -1012,7 +1012,6 @@ pub trait ConversationAttachments: Send + Sync {
         Box::pin(async { Err(super::PublishRefusal::Unavailable) })
     }
 
-    /// Whether the configured upload store prepares images for conversations.
     fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;
     /// Whether the conversation holds an upload whose digest, media type, and
     /// size all agree with `image`.

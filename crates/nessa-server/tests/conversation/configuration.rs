@@ -8,7 +8,6 @@ use crate::agents::application::{CaptureGeneration, CaptureState, CapturedEnviro
 #[cfg(unix)]
 use crate::composition::local_auth::SystemClock;
 #[cfg(unix)]
-#[cfg(unix)]
 use std::ffi::OsStr;
 
 #[cfg(unix)]
