@@ -218,16 +218,10 @@ export function OutsideApps({
       )}
       {dialog.phase === "showing" && (
         <ItemRow
-          label={
-            dialog.secret ? (
-              <code data-outside-key-secret="">{dialog.secret}</code>
-            ) : (
-              dialog.name
-            )
-          }
+          label={dialog.secret ? `Key for ${dialog.name}` : dialog.name}
           detail={
             dialog.secret
-              ? `The key for ${dialog.name}. It is shown only now; keep it somewhere private.`
+              ? "Shown only now. Keep it somewhere private."
               : "This key was made, but its secret was already shown once. Revoke it and make another."
           }
           control={
@@ -253,7 +247,13 @@ export function OutsideApps({
               </RowAction>
             </span>
           }
-        />
+        >
+          {dialog.secret && (
+            <code className="settings-code" data-outside-key-secret="">
+              {dialog.secret}
+            </code>
+          )}
+        </ItemRow>
       )}
       {problem && (
         <p role="alert" className="settings-boat-note" data-outside-key-problem="">

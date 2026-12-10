@@ -19,7 +19,6 @@ import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import {
-  inTab,
   issueTabs,
   listOrder,
   listRows,
@@ -305,7 +304,7 @@ export function IssuesView({
     ...copy,
     held: Object.fromEntries(
       boardCards(copy)
-        .filter((card) => inTab(tab, status(card)) && matches(card, query))
+        .filter((card) => matches(card, query))
         .map((card) => [card.issueId, card]),
     ),
   }
@@ -326,16 +325,18 @@ export function IssuesView({
       }}
     >
       <div className="issues-tabs-row">
-        <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
-          <TabsList aria-label="Which tasks" className="issues-tabs">
-            {issueTabs.map((each) => (
-              <TabsTrigger key={each.id} value={each.id} className="issues-tab">
-                {each.label}
-                <span className="issues-count nessa-count">{counts[each.id]}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {showing === "list" ? (
+          <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
+            <TabsList aria-label="Which tasks" className="issues-tabs">
+              {issueTabs.map((each) => (
+                <TabsTrigger key={each.id} value={each.id} className="issues-tab">
+                  {each.label}
+                  <span className="issues-count nessa-count">{counts[each.id]}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        ) : null}
         <span className="issues-spacer" />
         <SegmentedControl
           aria-label="Show tasks as"
@@ -408,7 +409,6 @@ export function IssuesView({
         ) : showing === "board" ? (
           <IssuesBoard
             project={project}
-            tab={tab}
             copy={boardCopy}
             tracked={tracked}
             known={known && own}

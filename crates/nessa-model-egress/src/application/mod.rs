@@ -1,6 +1,7 @@
 pub mod gateway;
 pub mod keys;
 pub mod limits;
+pub mod prices;
 pub mod proxy;
 pub mod reconcile;
 pub mod request;
@@ -18,6 +19,7 @@ pub use gateway::{
 };
 pub use keys::{ModelKeyWriter, ModelKeys, ProviderKey};
 pub use limits::{CostLimitStore, LimitApplied};
+pub use prices::{PriceSource, PricesPending};
 pub use proxy::{Answer, Egress, EgressParts, Incoming, Route};
 pub use reconcile::{
     days_due, drift_alerts, first_open, DayRecord, DayRecorded, PayerDays, ProviderDay,

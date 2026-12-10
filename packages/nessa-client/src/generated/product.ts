@@ -1490,6 +1490,8 @@ export interface ConversationMessage {
   uploads?: UploadedFileAttachment[]
   /** Files the user pointed this turn at, in attachment order. No bytes were ever carried for them. */
   files: LinkedFile[]
+  /** The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none. */
+  artifact?: ConversationArtifactReference
   /** The app that wrote this turn on the person's behalf; absent when the person wrote it. */
   app?: ConversationMessageApp
   /** The verified source turn whose agent wrote this input; absent for a person or app. */
@@ -1562,6 +1564,8 @@ export interface ConversationPermissionOption {
   label: string
   /** What choosing this option decides for the reviewed request, as the gateway's domain classified the provider's offer: allow it, or deny it. A surface picks an option by this, never by its label or identifier. */
   effect: ConversationPermissionOptionEffect
+  /** Whether choosing it is remembered past the reviewed request: Nessa's rule for the project, trust in the app that asks, or the agent's own "don't ask again". A surface offers it as an always choice by this, never by its identifier. */
+  remembers: boolean
 }
 /** Whether a permission option allows or denies the reviewed request. Only options that decide that one request are offered: the gateway offers no review with a choice that reaches further. */
 export const ConversationPermissionOptionEffect = {
@@ -2044,7 +2048,7 @@ export interface ConversationObserveResult {
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface ConversationSendParams {
-  /** The artifact this message asks the agent about (Ask agent). Refused method_unavailable by a gateway that cannot give artifacts to its agents yet. */
+  /** The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed. */
   artifact?: ConversationArtifactReference
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -2138,6 +2142,8 @@ export interface ConversationReceiptParams {
   uploads?: UploadedFileAttachment[]
   /** Original submit or steer file paths, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */
   files?: LinkedFile[]
+  /** The original submit or steer artifact reference. Omitted means the send named none. */
+  artifact?: ConversationArtifactReference
   /** Creation hint. Omitted when the original creation named no agent. */
   agent?: string
   /** Creation hint. Omitted when the original creation named no model. */
@@ -3512,6 +3518,8 @@ export interface AgentsListResult {
   nativeHooks: AgentsNativeHooks
   /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
   launchSources: AgentLaunchSourceChoice[]
+  /** Every agent's runtime status as agents.runtimeStatus answers it now. agents.subscribe reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here. */
+  runtimes: AgentRuntimeStatus[]
   /** The catalog snapshot current when this answer was built: its models, prices and agent runtime rules, from the compiled catalog and the gateway's override.json. */
   catalog: AgentCatalogStatus
   /** The catalog snapshot this answer was built from. */
@@ -3547,7 +3555,7 @@ export const AgentRuntimeState = {
   Managed: "managed",
 } as const
 export type AgentRuntimeState = (typeof AgentRuntimeState)[keyof typeof AgentRuntimeState]
-/** Why a candidate program cannot be run. */
+/** Why a candidate program cannot be run. path_unstorable: the program's real path is not UTF-8, is longer than a pin may be, or holds control characters, so it cannot be pinned. */
 export const AgentRuntimeInvalidReason = {
   PinnedMissing: "pinned_missing",
   NotRegularFile: "not_regular_file",
@@ -3556,6 +3564,7 @@ export const AgentRuntimeInvalidReason = {
   TemporaryFolder: "temporary_folder",
   UnsupportedShim: "unsupported_shim",
   VersionUnreadable: "version_unreadable",
+  PathUnstorable: "path_unstorable",
 } as const
 export type AgentRuntimeInvalidReason =
   (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]
@@ -3595,7 +3604,7 @@ export interface AgentsRuntimeStatusResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Capture the login shell again and look for each agent's program again. A command, rate limited per gateway. */
+/** Capture the login shell again and look for each agent's program again. A command, rate limited per gateway: at most x-recheckBudget.perWindow Re-checks are accepted in any x-recheckBudget.windowMs. Only an accepted Re-check counts, and it counts even if HostRuntimes then refuses it; a refusal before acceptance (agent_runtime_managed, request_reused, rate_limited, or temporarily_unavailable for a duplicate still running) and a replay of an answered requestId do not. Refusals carry an AgentRuntimeCommandErrorCode. */
 export interface AgentsRecheckRuntimesParams {
   /** Only this agent; every agent when absent. */
   agent?: string
@@ -3616,11 +3625,11 @@ export interface AgentsRecheckRuntimesResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. */
+/** Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. Refusals carry an AgentRuntimeCommandErrorCode. */
 export interface AgentsSetExecutablePathParams {
   /** The agent's wire name. */
   agent: string
-  /** Absolute path of the program; null clears the pin. */
+  /** Absolute path of the program, no control characters; null clears the pin. */
   path: string | null
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -3633,6 +3642,29 @@ export interface AgentsSetExecutablePathResult {
   snapshotId: CatalogSnapshotId
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
+}
+/** Why the gateway refused agents.recheckRuntimes or agents.setExecutablePath. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
+export const AgentRuntimeCommandErrorCode = {
+  RequestReused: "request_reused",
+  AgentExecutableInvalid: "agent_executable_invalid",
+  RateLimited: "rate_limited",
+  AgentRuntimeManaged: "agent_runtime_managed",
+  AgentRuntimeStorageFailed: "agent_runtime_storage_failed",
+  AgentRuntimeAuditFailed: "agent_runtime_audit_failed",
+  ConversationsNotConfigured: "conversations_not_configured",
+  TemporarilyUnavailable: "temporarily_unavailable",
+} as const
+export type AgentRuntimeCommandErrorCode =
+  (typeof AgentRuntimeCommandErrorCode)[keyof typeof AgentRuntimeCommandErrorCode]
+/** Attached to a refusal coded agent_executable_invalid. */
+export interface AgentExecutableInvalidDetails {
+  /** Why the path is not a program this gateway would start. */
+  reason: AgentRuntimeInvalidReason
+}
+/** Attached to a refusal coded rate_limited. */
+export interface AgentRuntimeRateLimitedDetails {
+  /** Milliseconds, rounded up, until a Re-check can start again; at most x-recheckBudget.windowMs. */
+  retryAfterMs: number
 }
 /** The choice in effect for the next process start of each harness. Off keeps Nessa's request to leave that harness's hooks off. On means hooks can approve, deny, or change a tool call and its result without Nessa asking, and can run commands when the agent starts. For Claude, on also applies the repo's .claude settings, including its allow rules and startup hooks, so turn it on only for projects you trust. Applies the next time each conversation's agent starts. */
 export interface AgentsNativeHooks {

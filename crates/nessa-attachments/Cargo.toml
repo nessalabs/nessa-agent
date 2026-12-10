@@ -19,6 +19,7 @@ nessa-protocol = { path = "../nessa-protocol" }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-sync = { workspace = true }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
 futures-util = "0.3"
 getrandom = "0.3"
 serde = { version = "1", features = ["derive"] }

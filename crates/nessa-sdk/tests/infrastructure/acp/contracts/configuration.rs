@@ -368,7 +368,9 @@ async fn fails_closed_on_invalid_configuration() {
                 "wrong-mode" => {
                     AgentError::Protocol("provider permission mode did not match selection".into())
                 }
-                "wrong-version" => AgentError::Protocol("requires Claude ACP 0.76.0".into()),
+                "wrong-version" => {
+                    AgentError::Protocol("requires the Claude ACP adapter Nessa ships".into())
+                }
                 mode if mode.starts_with("duplicate-") => {
                     AgentError::Protocol("duplicate model or mode config option".into())
                 }

@@ -16,12 +16,16 @@ export default story(
     rule: "GWPAIR-001",
     scenario: "gateway-pairing-invitation-lifecycle-and-resume",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    world: {
+      gateway: gateway.local({ native: true }),
+      agents: { codex: mock.codex() },
+    },
   },
   async ({ world, people, abort }) => {
     assert.ok(world.gateway, "local gateway is running")
     const ownerToken = readFileSync(world.gateway.ownerTokenFile, "utf8").trim()
     const client = await people.owner.app()
+    const ownerClient = await people.owner.client()
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
 
@@ -114,6 +118,19 @@ export default story(
     )
 
     await page.getByRole("button", { name: "Back", exact: true }).click()
+    await waitFor(
+      () => page.locator(DEVICES_ADD_ACTION).count(),
+      (count) => count === 1,
+      abort,
+      "Back button to return to Devices list",
+    )
+    await page.locator(DEVICES_ADD_ACTION).first().click()
+    await waitFor(
+      () => page.locator(DEVICES_GATEWAY_TILE).count(),
+      (count) => count === 1,
+      abort,
+      "Add gateway tile to render again",
+    )
     await page.locator(DEVICES_GATEWAY_TILE).click()
     await waitFor(
       () => page.locator(GATEWAY_PAIRING_PAGE).count(),
@@ -143,7 +160,7 @@ export default story(
       .getAttribute("data-gateway-invitation")
     assert.ok(invitationHex, "invitation element carries hex id")
     const invitationId = Array.from(Buffer.from(invitationHex, "hex"))
-    const status = await client.pairing.status(invitationId)
+    const status = await ownerClient.pairing.status(invitationId)
     assert.equal(status.samePerson, true, "canonical samePerson=true stored on gateway")
     assert.equal(
       await page.getByRole("checkbox", { includeHidden: true }).count(),
@@ -196,7 +213,7 @@ export default story(
       "reload must not reconstruct the one-use code",
     )
 
-    await client.pairing.cancel(invitationId)
+    await ownerClient.pairing.cancel(invitationId)
     assert.deepEqual(opened.errors(), [])
   },
 )

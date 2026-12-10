@@ -202,6 +202,7 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     launch_id: 0,
                     launch_cause: crate::application::agent_execution::executions::NativeHooksLaunchCause::Open,
                     session_key: None,
+                    admitted_version: None,
                     hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
                     traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off(),
                     ),

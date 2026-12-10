@@ -1928,6 +1928,48 @@ fn a_review_says_what_each_offered_option_decides() {
 }
 
 #[test]
+fn a_review_says_which_options_are_remembered_past_the_request() {
+    let allow = |id: &str| {
+        PermissionOption::new(
+            PermissionOptionId::new(id).unwrap(),
+            id,
+            PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request()),
+        )
+        .unwrap()
+    };
+    let options = PermissionOptions::new(
+        vec![
+            allow("allow_always").kept_by_the_harness(),
+            allow("once"),
+            allow("nessa.remember.allow"),
+        ],
+        &PermissionOfferPolicy::once_only(),
+    )
+    .unwrap();
+    let shown = agent_review(&pending_review(options, "{}", None)).unwrap();
+    let wire = serde_json::to_value(&shown.options).unwrap();
+    let remembered: Vec<_> = wire
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|option| {
+            (
+                option["id"].as_str().unwrap(),
+                option["remembers"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        remembered,
+        [
+            ("once", false),
+            ("nessa.remember.allow", true),
+            ("allow_always", true),
+        ]
+    );
+}
+
+#[test]
 fn only_the_exact_live_execution_can_offer_a_committed_interaction() {
     let mut projection = projection();
     let snapshot = review_snapshot(vec![asked("execution", "question"), review("{}".into())]);
@@ -2278,6 +2320,7 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
         .map(
             |_| nessa_protocol::conversation::view::ConversationMessage {
                 uploads: Vec::new(),
+                artifact: None,
                 user_text: "y".repeat(8_000),
                 retried: None,
                 resumed_from: None,
@@ -4441,6 +4484,9 @@ fn spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed() {
         profile_revision: 4,
         agent: "claude".into(),
         model: "the-model".into(),
+        prices: nessa_agent_launch::protocol::TurnPrices {
+            digest: "ab".repeat(32),
+        },
     };
     let read = |facts: Option<HostTurnFacts>| {
         let mut snapshot = review_snapshot(Vec::new());

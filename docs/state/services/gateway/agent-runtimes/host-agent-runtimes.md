@@ -68,7 +68,7 @@ modelCheck:
 ---
 # Find each agent's program on this computer
 
-Related: [Start only the program that was checked](host-agent-runtime-launch.md), [One agent's runtime status, Re-check and pin](agent-runtime-status.md).
+Related: [Start only the program that was checked](host-agent-runtime-launch.md), [Check the version the started agent reports](host-agent-runtime-handshake.md), [One agent's runtime status, Re-check and pin](agent-runtime-status.md).
 
 Nessa runs the agent CLIs the person installed. `HostRuntimes` is the only
 owner of which program an agent runs (contract C1); `HostEnvironment` is the

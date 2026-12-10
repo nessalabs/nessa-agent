@@ -773,6 +773,7 @@ pub struct SubmittedMessage {
     /// Files on this machine the message points the agent at, in attachment
     /// order. Nothing was uploaded for these.
     pub files: Vec<SubmittedFile>,
+    pub artifact: Option<SubmittedArtifact>,
     /// How the person's own client says it sent this, when a client sent
     /// it. Recorded with the turn's origin, and nothing more: it decides
     /// nothing, and is not part of what makes two sends the same message.
@@ -794,6 +795,14 @@ pub struct SentFrom {
     pub client: String,
     /// The words came from a voice call.
     pub spoken: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubmittedArtifact {
+    pub artifact: String,
+    pub version: u32,
+    pub quote: Option<String>,
+    pub comment: Option<String>,
 }
 
 /// A path as a caller submitted it, before any of it has been checked.
@@ -1012,8 +1021,7 @@ pub trait ConversationAttachments: Send + Sync {
         Box::pin(async { Err(super::PublishRefusal::Unavailable) })
     }
 
-    /// Whether the configured upload store prepares images for conversations.
-    fn offers_images(&self) -> bool;
+    fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;
     /// Whether the conversation holds an upload whose digest, media type, and
     /// size all agree with `image`.
     fn holds<'a>(

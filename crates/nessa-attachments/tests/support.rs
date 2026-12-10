@@ -1,5 +1,6 @@
 //! Test-only ports for the attachment service. Every double can fail the way
 //! its real counterpart can, because those are the paths nothing else reaches.
+use crate::domain::ImageModel;
 use crate::{
     application::{
         ArtifactBytes, ArtifactRange, ArtifactReadError, AttachmentArtifacts, AttachmentAudit,
@@ -265,6 +266,7 @@ impl AttachmentAudit for RecordingAudit {
 /// Who owns which conversation, which were deleted, or no answer at all.
 #[derive(Default)]
 pub struct FixedOwnership {
+    pub models: Mutex<HashMap<ConversationId, ImageModel>>,
     pub owners: Mutex<HashMap<ConversationId, (OrganizationId, PrincipalId)>>,
     pub deleted: Mutex<Vec<ConversationId>>,
     pub unavailable: AtomicBool,
@@ -303,7 +305,16 @@ impl ConversationOwnership for FixedOwnership {
             } else if self.deleted.lock().unwrap().contains(conversation_id) {
                 Ownership::Deleted
             } else {
-                Ownership::Owned
+                Ownership::Owned(Some(
+                    self.models
+                        .lock()
+                        .unwrap()
+                        .get(conversation_id)
+                        .cloned()
+                        .unwrap_or_else(|| {
+                            ImageModel::new(nessa_types::agents::AgentId::CLAUDE, "claude-sonnet-5")
+                        }),
+                ))
             })
         })
     }
@@ -329,7 +340,9 @@ impl TicketSecrets for CountingSecrets {
 pub struct StubNormalizer {
     answer: Mutex<Result<NormalizedImage, NormalizeError>>,
     offers: bool,
+    pub only: Option<nessa_types::agents::AgentId>,
     pub seen: Mutex<Vec<Vec<u8>>>,
+    pub fitted_to: Mutex<Vec<ImageModel>>,
 }
 impl StubNormalizer {
     pub fn producing(bytes: &[u8], media_type: &str) -> Self {
@@ -345,7 +358,9 @@ impl StubNormalizer {
         Self {
             answer: Mutex::new(answer),
             offers: true,
+            only: None,
             seen: Mutex::default(),
+            fitted_to: Mutex::default(),
         }
     }
     /// A model with no recorded image limits: it is offered no images, so
@@ -354,16 +369,19 @@ impl StubNormalizer {
         Self {
             answer: Mutex::new(Err(NormalizeError::NotOffered)),
             offers: false,
+            only: None,
             seen: Mutex::default(),
+            fitted_to: Mutex::default(),
         }
     }
 }
 impl ImageNormalizer for StubNormalizer {
-    fn offers_images(&self) -> bool {
-        self.offers
+    fn offers_images(&self, model: &ImageModel) -> bool {
+        self.offers && self.only.is_none_or(|agent| agent == model.agent())
     }
-    fn normalize(&self, original: Vec<u8>) -> NormalizeFuture<'_> {
+    fn normalize<'a>(&'a self, model: &'a ImageModel, original: Vec<u8>) -> NormalizeFuture<'a> {
         Box::pin(async move {
+            self.fitted_to.lock().unwrap().push(model.clone());
             self.seen.lock().unwrap().push(original);
             self.answer.lock().unwrap().clone()
         })

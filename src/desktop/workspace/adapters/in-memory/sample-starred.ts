@@ -159,12 +159,15 @@ export const starredSamples: readonly SampleSession[] = [
     preview:
       "Opacity below 1 made the peek its own backdrop root. Fixed by sliding instead.",
     pinned: true,
-    messages: exchange(
-      "When the sidebar peeks in, the blur switches off for a few frames. Why?",
-      "An ancestor with opacity below 1 becomes the backdrop root for the glass inside it, so while the peek faded in, the blur had nothing behind it to sample. It now slides fully opaque, like the Dock, and only turns invisible once it is off-screen.",
-      60,
-      [read("src/desktop/styles.css")],
-    ),
+    messages: [
+      ...exchange(
+        "When the sidebar peeks in, the blur switches off for a few frames. Why?",
+        "An ancestor with opacity below 1 becomes the backdrop root for the glass inside it, so while the peek faded in, the blur had nothing behind it to sample. It now slides fully opaque, like the Dock, and only turns invisible once it is off-screen.",
+        60,
+        [read("src/desktop/styles.css")],
+      ),
+      ["note", 50, [text("Looks right on the Mac now, thanks.")]],
+    ],
   },
   {
     id: "traffic-lights",

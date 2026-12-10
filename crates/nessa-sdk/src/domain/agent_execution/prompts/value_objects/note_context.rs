@@ -28,6 +28,7 @@ pub struct NoteContext {
     author: NoteAuthor,
     surface: Box<str>,
     text: Box<str>,
+    about: Option<(Box<str>, Box<str>)>,
 }
 impl NoteContext {
     /// Most UTF-8 bytes of a note's text, the bound a note is left under.
@@ -35,6 +36,12 @@ impl NoteContext {
     /// Most UTF-8 bytes of the surface it was left from, the bound a verified
     /// surface identity has.
     pub const MAX_SURFACE_BYTES: usize = 256;
+    /// Most UTF-8 bytes of the kind a note is about, the bound a host mark's
+    /// kind has.
+    pub const MAX_ABOUT_KIND_BYTES: usize = 32;
+    /// Most UTF-8 bytes of the key a note is about, the bound a host mark's
+    /// key has.
+    pub const MAX_ABOUT_KEY_BYTES: usize = 128;
 
     /// The note `text` left by `author` from `surface`.
     ///
@@ -61,7 +68,33 @@ impl NoteContext {
             author,
             surface: bounded(surface, "note surface", Self::MAX_SURFACE_BYTES)?,
             text: bounded(text, "note text", Self::MAX_TEXT_BYTES)?,
+            about: None,
         })
+    }
+    /// The same note, naming what the host left it about: the `kind` and
+    /// `key` of its host mark, such as an issue comment. The words stay the
+    /// author's own; what they are about travels beside them.
+    ///
+    /// # Errors
+    ///
+    /// [`ExecutionError::EmptyValue`] for a blank kind or key;
+    /// [`ExecutionError::ValueTooLong`] past [`Self::MAX_ABOUT_KIND_BYTES`]
+    /// or [`Self::MAX_ABOUT_KEY_BYTES`].
+    pub fn about(self, kind: &str, key: &str) -> Result<Self, ExecutionError> {
+        Ok(Self {
+            about: Some((
+                bounded(kind, "note about kind", Self::MAX_ABOUT_KIND_BYTES)?,
+                bounded(key, "note about key", Self::MAX_ABOUT_KEY_BYTES)?,
+            )),
+            ..self
+        })
+    }
+    /// What the host left it about, as `(kind, key)`; `None` for a note a
+    /// person or agent left directly.
+    pub fn subject(&self) -> Option<(&str, &str)> {
+        self.about
+            .as_ref()
+            .map(|(kind, key)| (kind.as_ref(), key.as_ref()))
     }
     /// Under which authority it was left.
     pub fn author(&self) -> NoteAuthor {

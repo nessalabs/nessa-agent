@@ -54,7 +54,7 @@ async function queueTurnOrSkip(
 const sendEnterpriseTurn: Action = {
   name: "send-enterprise-turn",
   async run(context, random) {
-    const client = await context.people.owner.client()
+    const client = await context.people.owner.app()
     const codex = context.world.agent("codex")
     const ids = chatsOf(context.world)
     let conversationId =
@@ -113,7 +113,7 @@ const createTeamGroup: Action = {
 }
 
 async function settleAtRest(context: CheckContext): Promise<void> {
-  const client = await context.people.owner.client()
+  const client = await context.people.owner.app()
   const ids = chatsOf(context.world)
 
   const hasMessage = await waitFor(

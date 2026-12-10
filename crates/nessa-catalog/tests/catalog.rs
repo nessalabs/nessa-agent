@@ -57,8 +57,8 @@ fn each_band_names_the_adapter_this_build_ships() {
             .unwrap()
     };
     for (name, shipped) in [
-        ("claude", nessa_agent_launch::vendors::claude::VERSION),
-        ("codex", nessa_agent_launch::vendors::codex::VERSION),
+        ("claude", nessa_agent_launch::vendors::claude::version()),
+        ("codex", nessa_agent_launch::vendors::codex::version()),
     ] {
         let adapter = BandAdapter::Bundled(CliVersion::parse(shipped).unwrap());
         assert!(
@@ -318,4 +318,50 @@ fn two_waiting_publishes_round() {
     late.join().unwrap();
     assert_eq!(*changes.borrow(), last);
     assert_eq!(catalog.current().id(), last);
+}
+
+fn recorded_versions(agent: &str) -> Vec<String> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let clients: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("scripts/agents/mcp-clients.json")).unwrap(),
+    )
+    .unwrap();
+    let mut versions: Vec<String> = clients["agents"][agent]["version"]
+        .as_str()
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    for entry in std::fs::read_dir(root.join("verification/agents/recordings")).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if let Some(rest) = name
+            .strip_prefix(&format!("{agent}-"))
+            .and_then(|rest| rest.strip_suffix(".json"))
+        {
+            versions.push(rest.to_owned());
+        }
+    }
+    versions
+}
+
+#[test]
+fn spec_agent_008_every_direct_agents_newest_tested_version_was_recorded() {
+    let catalog = baseline().unwrap();
+    let snapshot = catalog.current();
+    for agent in AgentId::ALL
+        .iter()
+        .filter(|agent| agent.descriptor().launch.bundled.is_none())
+    {
+        let rules = snapshot.runtimes().agent(*agent).unwrap();
+        let band = rules.band(&BandAdapter::Direct).unwrap();
+        let tested = band.max_tested_cli_version.to_string();
+        let recorded = recorded_versions(agent.name());
+        assert!(
+            recorded
+                .iter()
+                .any(|text| rules.detection.version(text).as_ref()
+                    == Some(&band.max_tested_cli_version)),
+            "{} is tested up to {tested}, but its recordings name only {recorded:?}: record it again",
+            agent.name()
+        );
+    }
 }

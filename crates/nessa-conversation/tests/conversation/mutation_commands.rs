@@ -708,6 +708,32 @@ async fn a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request() 
             .await,
         Err(MutationFailure::Conflict)
     ));
+    let asking = |artifact: &str| SubmittedMessage {
+        artifact: Some(crate::application::SubmittedArtifact {
+            artifact: artifact.into(),
+            version: 1,
+            quote: None,
+            comment: None,
+        }),
+        ..message("hello")
+    };
+    for asked in [asking(&"a".repeat(32)), asking(&"b".repeat(32))] {
+        assert!(matches!(
+            service
+                .submit_command(
+                    storage.clone(),
+                    other.clone(),
+                    caller("submit"),
+                    Initiation::owner(),
+                    true,
+                    "turn".into(),
+                    asked,
+                    SubmissionMode::Queue,
+                )
+                .await,
+            Err(MutationFailure::Conflict)
+        ));
+    }
     assert!(matches!(
         service
             .submit_command(

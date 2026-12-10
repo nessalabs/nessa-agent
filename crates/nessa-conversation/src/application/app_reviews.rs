@@ -37,11 +37,10 @@ use super::mcp_apps::{
     ContextDrop, DroppedContexts, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     McpAppWithdrawal,
 };
-use nessa_projection::{review_entry, MAX_LISTED_REVIEWS};
+use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
 use nessa_protocol::conversation::view::{
-    ConversationPermission, ConversationPermissionAsk, ConversationPermissionOption,
-    ConversationPermissionOptionEffect, ConversationPermissionOrigin, ConversationReviewEntry,
-    ConversationReviewKind,
+    ConversationPermission, ConversationPermissionAsk, ConversationPermissionOptionEffect,
+    ConversationPermissionOrigin, ConversationReviewEntry, ConversationReviewKind,
 };
 use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
@@ -880,11 +879,7 @@ fn review_of(
         arguments_json: arguments_json.to_owned(),
         options: options(ask)
             .iter()
-            .map(|&(id, label, effect)| ConversationPermissionOption {
-                id: id.into(),
-                label: label.into(),
-                effect,
-            })
+            .map(|&(id, label, effect)| permission_option(id, label, effect, false))
             .collect(),
         origin: ConversationPermissionOrigin::App {
             server: server.to_owned(),

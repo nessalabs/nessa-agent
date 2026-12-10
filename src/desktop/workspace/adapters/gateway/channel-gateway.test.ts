@@ -59,6 +59,7 @@ const codexLists =
     snapshotId: 1,
     gatewayEpoch: "0123456789abcdef0123456789abcdef",
     launchSources: [],
+    runtimes: [],
   })
 
 describe("making a channel on the gateway", () => {

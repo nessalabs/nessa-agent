@@ -38,6 +38,9 @@ pub enum ExecutionError {
     /// The input an agent reported for a tool call is not the JSON text of
     /// one object.
     InvalidToolInput,
+    /// An artifact or comment identity is not 32 lowercase hexadecimal
+    /// digits, or a version is outside 1 to the most an artifact holds.
+    InvalidArtifactReference,
     /// An update names a different MCP server or tool than the one already
     /// observed for this tool call. The first identity stands.
     DifferentMcpTool,

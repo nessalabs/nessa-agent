@@ -59,11 +59,16 @@ export default story(
         `${column.status} counts ${column.count}`,
       )
     }
-    for (const [, status] of SEEDED)
-      assert.ok(
-        columns.some((column) => column.status === status),
-        `the board has no ${status} column`,
-      )
+    assert.deepEqual(
+      columns.map((column) => column.status),
+      ["backlog", "todo", "working", "review", "done"],
+      "the board shows every status side by side",
+    )
+    assert.equal(
+      await page.getByRole("tablist", { name: "Which tasks" }).count(),
+      0,
+      "the board has no tabs",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

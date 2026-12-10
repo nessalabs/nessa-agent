@@ -24,6 +24,7 @@ base64 = "0.22"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
+nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-local-database = { path = "../nessa-local-database" }
 tracing = "0.1"
 event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite"] }
