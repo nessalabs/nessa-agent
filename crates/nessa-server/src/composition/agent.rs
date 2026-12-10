@@ -422,6 +422,9 @@ pub(super) fn agent_search_path(
         .filter(|path| !path.is_empty())
 }
 
+pub(super) const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
+pub(super) const BUNDLED_OUTPUT_TOKENS: u32 = 64_000;
+
 fn context_tokens() -> u32 {
     100_000
 }

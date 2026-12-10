@@ -4,7 +4,7 @@
 //! [`super::provisioning::ensure_local_credentials`], which the developer loop
 //! asks for by the same name; nothing here provisions separately.
 use super::{
-    agent::{AgentRuntime, AgentsConfig},
+    agent::{AgentRuntime, AgentsConfig, BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS},
     runtime_config::RuntimeConfig,
 };
 use crate::mcp_servers::domain::{
@@ -154,8 +154,8 @@ pub(super) fn configure(
                 model: default_model.into(),
                 tools_enabled: true,
                 mock: false,
-                context_tokens: 100_000,
-                output_tokens: 4096,
+                context_tokens: BUNDLED_CONTEXT_TOKENS,
+                output_tokens: BUNDLED_OUTPUT_TOKENS,
             });
     }
     // Only the Nessa-owned server is replaced, in memory: `config.json` never
