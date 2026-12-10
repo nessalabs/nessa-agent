@@ -31,7 +31,7 @@ import {
 } from "@nessa-ui/react/dropdown-menu"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession } from "../../adapters/store/selectors"
-import { agentName, agentOf } from "../../model/workspace-index"
+import { agentName, agentOf, modelName, type ModelRef } from "../../model/workspace-index"
 import {
   CommentsRail,
   SelectionActions,
@@ -58,7 +58,7 @@ export function ArtifactPane({ open }: { open: OpenArtifact }) {
   const [comments, setComments] = useState<CommentDraft | "open">()
   const threads = useArtifactComments(file.name)
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
-  const agent = model ? spokenAgent(agentName(agentOf(model))) : "the agent"
+  const agent = model ? spokenAgent(model) : "the agent"
   const comment = (draft: CommentDraft) => setComments(draft)
   const Icon = kind === "html" ? AppWindow : FileText
   return (
@@ -415,12 +415,8 @@ export function ArtifactResizeEdge({ open }: { open: OpenArtifact }) {
   )
 }
 
-const providerNames: Record<string, string> = {
-  anthropic: "Claude",
-  openai: "Codex",
-  opencode: "OpenCode",
-}
-
-function spokenAgent(name: string): string {
-  return providerNames[name] ?? name
+function spokenAgent(model: ModelRef): string {
+  const agent = agentOf(model)
+  const name = agentName(agent)
+  return name === agent ? (modelName(model).split(" ")[0] ?? name) : name
 }

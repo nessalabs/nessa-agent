@@ -25,7 +25,7 @@ const threads = new Map<string, ArtifactComment[]>([
         replies: [
           {
             id: "c1r1",
-            author: "Claude",
+            author: "",
             agent: true,
             at: "11:34 AM",
             text: "Yes, where the host has a TPM. Without one it stays a file key, and the plan says so under Open questions.",
@@ -158,9 +158,9 @@ export function CommentsRail({
               {thread.quote ? (
                 <blockquote className="artifact-thread-quote">{thread.quote}</blockquote>
               ) : null}
-              <CommentBody comment={thread} />
+              <CommentBody comment={thread} agent={agent} />
               {thread.replies.map((reply) => (
-                <CommentBody key={reply.id} comment={reply} />
+                <CommentBody key={reply.id} comment={reply} agent={agent} />
               ))}
               <button
                 type="button"
@@ -244,8 +244,10 @@ export function CommentsRail({
 
 function CommentBody({
   comment,
+  agent,
 }: {
   comment: Omit<ArtifactComment, "replies" | "quote">
+  agent: string
 }) {
   return (
     <div className="artifact-comment">
@@ -257,7 +259,7 @@ function CommentBody({
         >
           {comment.agent ? <Sparkle /> : comment.author.slice(0, 1)}
         </span>
-        <strong>{comment.author}</strong>
+        <strong>{comment.author || agent}</strong>
         <time>{comment.at}</time>
       </div>
       <p>{comment.text}</p>
