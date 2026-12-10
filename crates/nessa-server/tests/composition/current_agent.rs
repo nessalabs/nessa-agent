@@ -797,7 +797,7 @@ async fn cold_resolution_refuses_pin_and_credential_contradictions_without_redec
         serde_json::json!({"verifiedOn": "2026-09-24", "models": []}).to_string(),
     )
     .unwrap();
-    resolver.config.catalog = catalog;
+    resolver.config.catalog = Some(catalog);
     assert!(resolver.evidence(AgentId::OPENCODE).is_some());
     assert!(resolver.resolve(AgentId::OPENCODE).await.unwrap().is_some());
 }

@@ -645,6 +645,27 @@
       "destructive": false
     },
     {
+      "name": "agents.runtimeStatus",
+      "params": null,
+      "grant": "server.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "agents.recheckRuntimes",
+      "params": "AgentsRecheckRuntimesParams",
+      "grant": "runtime.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "agents.setExecutablePath",
+      "params": "AgentsSetExecutablePathParams",
+      "grant": "runtime.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "conversation.setApprovalMode",
       "params": "ConversationSetApprovalModeParams",
       "grant": "conversation.write",
@@ -655,20 +676,6 @@
       "name": "conversation.setUsageLimitAutoContinue",
       "params": "ConversationSetUsageLimitAutoContinueParams",
       "grant": "credential.manage",
-      "readOnly": false,
-      "destructive": false
-    },
-    {
-      "name": "agents.installOptions",
-      "params": null,
-      "grant": "server.read",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
-      "name": "agents.install",
-      "params": "AgentInstallParams",
-      "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
     },

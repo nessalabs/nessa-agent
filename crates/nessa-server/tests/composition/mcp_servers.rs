@@ -35,7 +35,7 @@ fn server(name: &str, args: &[&str]) -> StdioMcpServer {
 
 fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
     AgentsConfig {
-        catalog: PathBuf::from("/runtime/models.json"),
+        catalog: Some(PathBuf::from("/runtime/models.json")),
         workspace: std::env::temp_dir(),
         mcp_servers: servers
             .into_iter()
@@ -1547,10 +1547,6 @@ async fn a_repeated_variable_name_in_the_file_is_refused_in_either_order() {
     }
 }
 
-/// C-null: `"agents": null` is absent to the reader — the runtime
-/// configuration starts with no agents block — and to the writer, which
-/// lists no stored server and writes a block from the running catalog and
-/// workspace that the runtime configuration then starts with.
 #[tokio::test]
 async fn c_null_agents_is_read_and_written_as_absent() {
     use super::super::runtime_config::RuntimeConfig;
@@ -1576,18 +1572,12 @@ async fn c_null_agents_is_read_and_written_as_absent() {
         .unwrap()
         .agents
         .unwrap();
-    assert_eq!(agents.catalog, config.catalog);
+    assert_eq!(agents.catalog, None);
     assert_eq!(agents.workspace, config.workspace);
     let stored: Vec<_> = agents.mcp_servers.iter().map(|each| each.name()).collect();
     assert_eq!(stored, ["mcptest"]);
 }
 
-/// A first write with no `agents` block starts one from the running catalog
-/// and workspace. One whose path is not UTF-8 could not be written as it
-/// is, so no settings are composed at all — the methods answer
-/// `mcp_servers_not_configured`, never `config_invalid`, which says the file
-/// is at fault — whether or not the file has an `agents` block, and nothing
-/// is written.
 #[tokio::test]
 async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
     use super::settings;
@@ -1595,37 +1585,32 @@ async fn a_fallback_path_that_is_not_utf8_composes_no_settings() {
     let not_utf8 = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/nessa-\xff-path"));
     for file in [
         &br#"{"session":{"writeTimeoutMs":75}}"#[..],
-        &br#"{"agents":{"catalog":"/m.json","workspace":"/w","mcpServers":[]}}"#[..],
+        &br#"{"agents":{"workspace":"/w","mcpServers":[]}}"#[..],
     ] {
-        for catalog in [false, true] {
-            let (root, config_path, composed, mut config) = composed_in(file).await;
-            let utf8 = settings(
-                &composed,
-                &config,
-                config_path.clone(),
-                root.path().join("audit-utf8"),
-            )
-            .unwrap();
-            assert!(utf8.is_some(), "UTF-8 paths compose settings");
-            if catalog {
-                config.catalog = not_utf8.clone();
-            } else {
-                config.workspace = not_utf8.clone();
-            }
-            let composed_settings = settings(
-                &composed,
-                &config,
-                config_path.clone(),
-                root.path().join("audit"),
-            )
-            .unwrap();
-            assert!(composed_settings.is_none(), "catalog: {catalog}");
-            assert_eq!(
-                std::fs::read(&config_path).unwrap(),
-                file,
-                "nothing is written"
-            );
-        }
+        let (root, config_path, composed, mut config) = composed_in(file).await;
+        config.catalog = Some(not_utf8.clone());
+        let utf8 = settings(
+            &composed,
+            &config,
+            config_path.clone(),
+            root.path().join("audit-utf8"),
+        )
+        .unwrap();
+        assert!(utf8.is_some(), "a catalog path is never written");
+        config.workspace = not_utf8.clone();
+        let composed_settings = settings(
+            &composed,
+            &config,
+            config_path.clone(),
+            root.path().join("audit"),
+        )
+        .unwrap();
+        assert!(composed_settings.is_none());
+        assert_eq!(
+            std::fs::read(&config_path).unwrap(),
+            file,
+            "nothing is written"
+        );
     }
 }
 

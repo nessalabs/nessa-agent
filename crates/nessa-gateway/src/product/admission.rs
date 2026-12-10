@@ -64,9 +64,6 @@ pub struct Admission {
     /// are asked at once is bounded again, and lower, by the conversation
     /// service.
     deletions: Arc<Semaphore>,
-    /// One agent install at a time, taken by `agents.install` inside its
-    /// `requests` permit.
-    installs: Arc<Semaphore>,
 }
 
 impl Admission {
@@ -79,7 +76,6 @@ impl Admission {
             artifact_reads: Arc::new(Semaphore::new(HeldReads::CONCURRENT_READS)),
             change_reads: Arc::new(Semaphore::new(ChangesService::CONCURRENT_READS)),
             deletions: Arc::new(Semaphore::new(limits.deletions())),
-            installs: Arc::new(Semaphore::new(1)),
         }
     }
 
@@ -138,10 +134,6 @@ impl Admission {
 
     pub fn record_reads(&self) -> &Arc<Semaphore> {
         &self.record_reads
-    }
-
-    pub fn installs(&self) -> &Arc<Semaphore> {
-        &self.installs
     }
 
     #[cfg(test)]

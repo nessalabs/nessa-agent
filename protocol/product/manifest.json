@@ -460,6 +460,24 @@
       "lane": "requests",
       "result": "ConversationSubscribeResult"
     },
+    "agents.runtimeStatus": {
+      "params": null,
+      "grant": "server.read",
+      "lane": "requests",
+      "result": "AgentsRuntimeStatusResult"
+    },
+    "agents.recheckRuntimes": {
+      "params": "AgentsRecheckRuntimesParams",
+      "grant": "runtime.manage",
+      "lane": "requests",
+      "result": "AgentsRecheckRuntimesResult"
+    },
+    "agents.setExecutablePath": {
+      "params": "AgentsSetExecutablePathParams",
+      "grant": "runtime.manage",
+      "lane": "requests",
+      "result": "AgentsSetExecutablePathResult"
+    },
     "conversation.setApprovalMode": {
       "params": "ConversationSetApprovalModeParams",
       "grant": "conversation.write",
@@ -471,18 +489,6 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "ConversationSetUsageLimitAutoContinueResult"
-    },
-    "agents.installOptions": {
-      "params": null,
-      "grant": "server.read",
-      "lane": "requests",
-      "result": "AgentInstallOptionsResult"
-    },
-    "agents.install": {
-      "params": "AgentInstallParams",
-      "grant": "conversation.write",
-      "lane": "requests",
-      "result": "AgentInstallResult"
     },
     "conversation.catalogueHead": {
       "params": "ConversationCatalogueHeadParams",

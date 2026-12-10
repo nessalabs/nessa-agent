@@ -601,6 +601,9 @@ export function fakeGateway(
         Object.values(NativeHooksAgent).map((agent) => [agent, "off"]),
       ) as Record<NativeHooksAgent, "off">,
       launchSources: [],
+      catalog: { revision: 1, source: "baseline", overrideState: "none" },
+      snapshotId: 1,
+      gatewayEpoch: "0123456789abcdef0123456789abcdef",
     } as AgentsListResult,
   }
   const listed = (): ConversationListResult => ({

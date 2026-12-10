@@ -325,19 +325,23 @@
     "readOnly": false,
     "destructive": false
   },
+  "agents.runtimeStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agents.recheckRuntimes": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.setExecutablePath": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.setApprovalMode": {
     "readOnly": false,
     "destructive": false
   },
   "conversation.setUsageLimitAutoContinue": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "agents.installOptions": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "agents.install": {
     "readOnly": false,
     "destructive": false
   },

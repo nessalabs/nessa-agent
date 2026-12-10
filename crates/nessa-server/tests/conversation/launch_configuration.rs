@@ -42,7 +42,7 @@ const BUDGETS_JSON: &str = include_str!("../../../../protocol/defaults/agent-sta
 
 fn agents_config() -> AgentsConfig {
     AgentsConfig {
-        catalog: PathBuf::from("/runtime/models.json"),
+        catalog: Some(PathBuf::from("/runtime/models.json")),
         workspace: PathBuf::from("/workspace"),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),
@@ -687,7 +687,7 @@ fn composed_provider(
     catalog: &std::path::Path,
 ) -> Arc<dyn AgentProvider> {
     let config = AgentsConfig {
-        catalog: catalog.to_owned(),
+        catalog: Some(catalog.to_owned()),
         workspace: workspace.to_owned(),
         mcp_servers: Vec::new(),
         stand_ins: Default::default(),

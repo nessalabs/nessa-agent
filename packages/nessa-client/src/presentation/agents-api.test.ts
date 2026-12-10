@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest"
 import { createAgentsApi } from "./agents-api.js"
 
 const offered = {
+  catalog: { revision: 1, source: "baseline", overrideState: "none" },
+  snapshotId: 1,
+  gatewayEpoch: "0123456789abcdef0123456789abcdef",
   defaultAgent: "claude",
   nativeHooks: { claude: "off", codex: "off" },
   launchSources: [],
@@ -18,6 +21,8 @@ const offered = {
           maxContextWindowTokens: 200000,
           reasoning: true,
           imageInput: true,
+          effortLevels: [],
+          fastMode: false,
           approvalModes: [
             {
               id: "ask",
@@ -60,45 +65,101 @@ describe("authenticated agent choices", () => {
   })
 })
 
-it("requests pinned installation with an explicit invocation and long download timeout", async () => {
-  const result = {
-    agent: "claude",
-    version: "1.0",
-    downloaded: true,
-    cleanupPending: false,
-  }
-  const request = vi.fn().mockResolvedValue(result)
+const ready = {
+  agent: "claude",
+  state: "ready",
+  provisional: false,
+  pinned: false,
+  path: "/usr/local/bin/claude",
+  version: "2.1.257",
+  generation: 3,
+}
+
+it("reads runtime statuses with the snapshot and gateway process they came from", async () => {
+  const answer = { agents: [ready], snapshotId: 2, gatewayEpoch: offered.gatewayEpoch }
+  const request = vi.fn().mockResolvedValue(answer)
   const api = createAgentsApi({ request })
-  expect(await api.install("claude", "invocation")).toEqual(result)
-  expect(request).toHaveBeenCalledWith(
-    "agents.install",
-    { agent: "claude", requestId: "invocation" },
-    { atLeastMs: 46 * 60 * 1000 },
-  )
+  expect(await api.runtimeStatus()).toEqual(answer)
+  expect(request).toHaveBeenCalledWith("agents.runtimeStatus", {})
 })
 
 it.each([
-  { agent: "unknown", version: "1", archiveBytes: 10, installed: false },
-  { agent: "claude", version: "1", archiveBytes: -1, installed: false },
-  { agent: "claude", version: "1", archiveBytes: 10, installed: "yes" },
-])("rejects invalid download offers before display", async (offer) => {
-  const api = createAgentsApi({ request: vi.fn().mockResolvedValue({ agents: [offer] }) })
-  await expect(api.installOptions()).rejects.toThrow()
+  { agents: [ready], snapshotId: 0, gatewayEpoch: offered.gatewayEpoch },
+  { agents: [ready], snapshotId: 1, gatewayEpoch: "not-an-epoch" },
+  { agents: [ready, ready], snapshotId: 1, gatewayEpoch: offered.gatewayEpoch },
+  {
+    agents: [{ ...ready, state: "installing" }],
+    snapshotId: 1,
+    gatewayEpoch: offered.gatewayEpoch,
+  },
+  {
+    agents: [{ ...ready, invalidReason: "not_executable" }],
+    snapshotId: 1,
+    gatewayEpoch: offered.gatewayEpoch,
+  },
+  {
+    agents: [{ ...ready, generation: -1 }],
+    snapshotId: 1,
+    gatewayEpoch: offered.gatewayEpoch,
+  },
+])("rejects a runtime status answer that contradicts itself", async (invalid) => {
+  const api = createAgentsApi({ request: vi.fn().mockResolvedValue(invalid) })
+  await expect(api.runtimeStatus()).rejects.toThrow()
 })
 
-it("uses the published UTF-8 version bound for offers and results", async () => {
-  const version = "é".repeat(bounds.maxAgentInstallVersionBytes / 2)
-  const offer = { agent: "claude", version, archiveBytes: 1, installed: true }
-  const result = { agent: "claude", version, downloaded: false, cleanupPending: false }
-  const request = vi.fn().mockResolvedValue({ agents: [offer] })
+it("sends a Re-check for one agent or all, and reads the generations it started", async () => {
+  const answer = {
+    generations: [{ agent: "claude", generation: 4 }],
+    gatewayEpoch: offered.gatewayEpoch,
+  }
+  const request = vi.fn().mockResolvedValue(answer)
   const api = createAgentsApi({ request })
-  expect(await api.installOptions()).toEqual({ agents: [offer] })
-  request.mockResolvedValue(result)
-  expect(await api.install("claude", "bounded")).toEqual(result)
-  request.mockResolvedValue({ ...result, version: version + "é" })
-  await expect(api.install("claude", "oversized")).rejects.toThrow()
-  request.mockResolvedValue({ agents: [{ ...offer, version: version + "é" }] })
-  await expect(api.installOptions()).rejects.toThrow()
+  expect(await api.recheckRuntimes("again", "claude")).toEqual(answer)
+  expect(request).toHaveBeenLastCalledWith("agents.recheckRuntimes", {
+    agent: "claude",
+    requestId: "again",
+  })
+  await api.recheckRuntimes("every")
+  expect(request).toHaveBeenLastCalledWith("agents.recheckRuntimes", {
+    requestId: "every",
+  })
+})
+
+it("pins or clears an executable path and checks the answer names the same agent", async () => {
+  const answer = {
+    status: { ...ready, pinned: true },
+    snapshotId: 2,
+    gatewayEpoch: offered.gatewayEpoch,
+  }
+  const request = vi.fn().mockResolvedValue(answer)
+  const api = createAgentsApi({ request })
+  expect(await api.setExecutablePath("claude", "/opt/claude", "pin")).toEqual(answer)
+  expect(request).toHaveBeenLastCalledWith("agents.setExecutablePath", {
+    agent: "claude",
+    path: "/opt/claude",
+    requestId: "pin",
+  })
+  await api.setExecutablePath("claude", null, "clear")
+  expect(request).toHaveBeenLastCalledWith("agents.setExecutablePath", {
+    agent: "claude",
+    path: null,
+    requestId: "clear",
+  })
+  await expect(api.setExecutablePath("codex", null, "other")).rejects.toThrow()
+})
+
+it("rejects invalid runtime request IDs and paths before dispatch", async () => {
+  const request = vi.fn()
+  const api = createAgentsApi({ request })
+  for (const requestId of ["", "x".repeat(bounds.maxRuntimeRequestIdBytes + 1), "\uD800"])
+    await expect(api.recheckRuntimes(requestId)).rejects.toThrow(
+      "Invalid runtime request ID",
+    )
+  for (const path of ["", "x".repeat(bounds.maxExecutablePathBytes + 1), "\uDC00"])
+    await expect(api.setExecutablePath("claude", path, "pin")).rejects.toThrow(
+      "Invalid executable path",
+    )
+  expect(request).not.toHaveBeenCalled()
 })
 
 it("enforces the schema-owned configured-agent count for unique valid rows", async () => {
@@ -112,52 +173,14 @@ it("enforces the schema-owned configured-agent count for unique valid rows", asy
       defaultAgent: "agent-0",
       nativeHooks: offered.nativeHooks,
       launchSources: offered.launchSources,
+      catalog: offered.catalog,
+      snapshotId: offered.snapshotId,
+      gatewayEpoch: offered.gatewayEpoch,
     }),
   })
   expect((await api.list()).agents).toHaveLength(bounds.maxConfiguredAgents)
   agents.push({ ...offered.agents[0], agent: "one-too-many" })
   await expect(api.list()).rejects.toThrow("Invalid agents.list answer")
-})
-
-it("rejects invalid invocation IDs before dispatch and preserves bounded IDs", async () => {
-  const limit = bounds.maxAgentInstallRequestIdBytes
-  const result = {
-    agent: "claude",
-    version: "1",
-    downloaded: true,
-    cleanupPending: false,
-  }
-  const request = vi.fn().mockResolvedValue(result)
-  const api = createAgentsApi({ request })
-  for (const requestId of [
-    "",
-    "x".repeat(limit + 1),
-    "é".repeat(Math.floor(limit / 2)) + "x",
-    "x".repeat(4097),
-    "\uD800",
-    "\uDC00",
-  ]) {
-    await expect(api.install("claude", requestId)).rejects.toThrow(
-      "Invalid agent installation request ID",
-    )
-  }
-  expect(request).not.toHaveBeenCalled()
-  for (const requestId of [
-    "x".repeat(limit),
-    "é".repeat(Math.floor(limit / 2)),
-    "\0".repeat(limit),
-    "\u007f".repeat(limit),
-    "\u0085".repeat(Math.floor(limit / 2)),
-    "\\".repeat(limit),
-    "\uD83D\uDCA9",
-  ]) {
-    expect(await api.install("claude", requestId)).toEqual(result)
-    expect(request).toHaveBeenLastCalledWith(
-      "agents.install",
-      { agent: "claude", requestId },
-      { atLeastMs: 46 * 60 * 1000 },
-    )
-  }
 })
 
 it("sends a native-hooks choice and reads the choice now in effect", async () => {

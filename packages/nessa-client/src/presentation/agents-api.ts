@@ -1,22 +1,24 @@
 import type {
-  AgentInstallOptionsResult,
-  AgentInstallResult,
   AgentsDescribeResult,
   AgentLaunchSource,
   AgentsListResult,
   AgentsApplyLaunchSourcesResult,
   AgentsSetLaunchSourceResult,
+  AgentsRecheckRuntimesResult,
+  AgentsRuntimeStatusResult,
+  AgentsSetExecutablePathResult,
   AgentsSetNativeHooksResult,
-  InstallableAgent,
   NativeHooksAgent,
 } from "../generated/product.js"
 import { ProductMethod } from "../generated/product.js"
 import type { RpcRequester } from "../application/session-port.js"
 import {
-  agentInstallOptions,
-  agentInstallResult,
-  agentInstallRequestId,
   agentsDescribe,
+  agentsRecheckRuntimes,
+  agentsRuntimeStatus,
+  agentsSetExecutablePath,
+  executablePath,
+  runtimeRequestId,
   agentsList,
   agentsApplyLaunchSources,
   agentsSetLaunchSource,
@@ -33,15 +35,13 @@ export type AgentsApi = {
   /** Read every agent this gateway's build knows, with its facts, in listing
    * order. Surfaces read agent facts only from this answer. */
   describe(): Promise<AgentsDescribeResult>
-  /** Read supported native downloads and current managed installation state. */
-  installOptions(): Promise<AgentInstallOptionsResult>
-  /** Download the pinned runtime on explicit request. A lost response does not
-   * cancel installation; refresh installOptions before making a new attempt.
-   * requestId must be well-formed Unicode and satisfy the product schema's nonempty UTF-8 byte bound
-   * published by AgentInstallParams; invalid IDs are rejected before sending.
-   * The gateway retains this attempt ID with authenticated audit attribution.
-   */
-  install(agent: InstallableAgent, requestId: string): Promise<AgentInstallResult>
+  runtimeStatus(): Promise<AgentsRuntimeStatusResult>
+  recheckRuntimes(requestId: string, agent?: string): Promise<AgentsRecheckRuntimesResult>
+  setExecutablePath(
+    agent: string,
+    path: string | null,
+    requestId: string,
+  ): Promise<AgentsSetExecutablePathResult>
   /**
    * Allow or restore suppression of one harness's own hooks. The next launch
    * omits Nessa's suppression request when `enabled` is true. OpenCode is not
@@ -78,15 +78,23 @@ export type AgentsApi = {
 export function createAgentsApi(port: RpcRequester): AgentsApi {
   const session = checkedRequests(port)
   return {
-    installOptions: async () =>
-      agentInstallOptions(await session.request(ProductMethod.AgentsInstallOptions, {})),
-    install: async (agent, requestId) =>
-      agentInstallResult(
-        await session.request(
-          ProductMethod.AgentsInstall,
-          { agent, requestId: agentInstallRequestId(requestId) },
-          { atLeastMs: 46 * 60 * 1000 },
-        ),
+    runtimeStatus: async () =>
+      agentsRuntimeStatus(await session.request(ProductMethod.AgentsRuntimeStatus, {})),
+    recheckRuntimes: async (requestId, agent) =>
+      agentsRecheckRuntimes(
+        await session.request(ProductMethod.AgentsRecheckRuntimes, {
+          ...(agent === undefined ? {} : { agent }),
+          requestId: runtimeRequestId(requestId),
+        }),
+      ),
+    setExecutablePath: async (agent, path, requestId) =>
+      agentsSetExecutablePath(
+        await session.request(ProductMethod.AgentsSetExecutablePath, {
+          agent,
+          path: executablePath(path),
+          requestId: runtimeRequestId(requestId),
+        }),
+        { agent },
       ),
     describe: async () =>
       agentsDescribe(await session.request(ProductMethod.AgentsDescribe, {})),

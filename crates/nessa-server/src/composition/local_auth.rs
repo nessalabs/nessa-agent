@@ -110,7 +110,7 @@ use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::product::generated::AgentsListResult;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{
-    AgentModelOption, AgentOption, ApprovalMode as WireApprovalMode,
+    AgentCatalogStatus, AgentModelOption, AgentOption, ApprovalMode as WireApprovalMode,
     ApprovalModeChoice as WireApprovalModeChoice,
 };
 #[cfg(unix)]
@@ -223,6 +223,15 @@ pub(super) async fn product_state(
         .auth_directory
         .as_ref()
         .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
+    #[cfg(unix)]
+    if bundle.is_some() {
+        super::runtime_config::remove_catalog_key(
+            directory
+                .parent()
+                .ok_or_else(|| setup_error("invalid data root"))?,
+        )
+        .await?;
+    }
     let mut settings = super::runtime_config::RuntimeConfig::load(directory)?;
     if let Some(bundle) = bundle {
         super::desktop::configure(
@@ -233,6 +242,10 @@ pub(super) async fn product_state(
                 .ok_or_else(|| setup_error("invalid data root"))?,
         )?;
     }
+    let gateway_catalog = nessa_gateway::agents::application::GatewayCatalog::start(Arc::new(
+        nessa_catalog::infrastructure::baseline()
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
     let policy = Arc::new(CedarPolicyEvaluator::new().map_err(setup_error)?);
     let owner_phone_policy = Arc::new(
         crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
@@ -642,6 +655,7 @@ pub(super) async fn product_state(
                     agent_credentials.clone(),
                     packaged_agents,
                     ConversationSettings {
+                        gateway_catalog: gateway_catalog.clone(),
                         record_origin: record_origin.clone(),
                         stop_children_on_parent_stop: settings
                             .subagents
@@ -902,6 +916,7 @@ pub(super) async fn product_state(
     {
         product = product.with_model_accounts(accounts);
     }
+    product = product.with_gateway_catalog(gateway_catalog.clone());
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }
@@ -910,16 +925,6 @@ pub(super) async fn product_state(
     }
     if let Some(runtime) = &webhooks {
         product = product.with_webhooks(runtime.clone());
-    }
-    if bundle.is_some() {
-        product =
-            product.with_agent_installations(Arc::new(super::install_command::GatewayInstaller {
-                account_id: super::install_command::local_account_id(),
-                root: directory
-                    .parent()
-                    .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
-                    .join("agents"),
-            }));
     }
     #[cfg(unix)]
     {
@@ -1280,6 +1285,7 @@ struct BuiltConversations {
 // Read only where conversations run: Unix process supervision.
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationSettings {
+    gateway_catalog: nessa_gateway::agents::application::GatewayCatalog,
     stop_children_on_parent_stop: bool,
     live_threads: Option<usize>,
     /// How much work one passive read may do.
@@ -1649,6 +1655,7 @@ async fn conversations(
     settings: ConversationSettings,
 ) -> Result<BuiltConversations, RunError> {
     let ConversationSettings {
+        gateway_catalog,
         stop_children_on_parent_stop,
         live_threads,
         read_work_budget,
@@ -2015,6 +2022,7 @@ async fn conversations(
     }));
     let selected = resolver.default_agent()?;
     let agents_catalog = agent_catalog(
+        &gateway_catalog,
         agents,
         &configured,
         selected,
@@ -2370,6 +2378,7 @@ fn environments(root: &Path) -> Environments {
 
 #[cfg(unix)]
 fn agent_catalog(
+    gateway_catalog: &nessa_gateway::agents::application::GatewayCatalog,
     config: &AgentsConfig,
     configured: &HashSet<AgentId>,
     selected: AgentId,
@@ -2377,8 +2386,9 @@ fn agent_catalog(
     uploads_offer_images: bool,
     started_sources: &super::agent::StartedSources,
 ) -> Result<AgentsListResult, RunError> {
+    let wire = gateway_catalog.wire();
     let models = load_catalog(
-        std::fs::File::open(&config.catalog)
+        std::fs::File::open(config.catalog_path()?)
             .map_err(|_| RunError::Agent("cannot read model catalog".into()))?,
     )
     .map_err(|error| RunError::Agent(error.to_string()))?
@@ -2427,6 +2437,12 @@ fn agent_catalog(
                         reasoning: model.reasoning.is_some(),
                         image_input: uploads_offer_images && model.image_input.is_some(),
                         approval_modes: modes.iter().copied().map(wire_mode_choice).collect(),
+                        effort_levels: model
+                            .reasoning
+                            .as_ref()
+                            .map(|reasoning| reasoning.effort_levels.clone())
+                            .unwrap_or_default(),
+                        fast_mode: model.fast_mode,
                     }
                 })
                 .collect::<Vec<_>>();
@@ -2459,6 +2475,14 @@ fn agent_catalog(
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
         launch_sources: Vec::new(),
+        catalog: AgentCatalogStatus {
+            revision: wire.revision,
+            source: wire.source.into(),
+            override_state: "none".into(),
+            override_problem: None,
+        },
+        snapshot_id: wire.snapshot_id,
+        gateway_epoch: wire.gateway_epoch,
     })
 }
 

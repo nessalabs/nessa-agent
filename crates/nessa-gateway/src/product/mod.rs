@@ -122,7 +122,7 @@ pub use github::GithubRoutes;
 pub use native::{DeviceCredentials, NativeSessions};
 
 mod agent_accounts;
-mod agent_install;
+mod agent_runtime;
 
 #[cfg(test)]
 pub use conversation::dispatch as dispatch_conversation;

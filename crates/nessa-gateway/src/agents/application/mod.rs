@@ -29,6 +29,18 @@ pub use accounts::{
     SignOutCommand, SignOutFailed, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL,
     MAX_KEY_BYTES, MAX_OWN_ACCOUNTS, REMOVAL_RECHECK,
 };
+mod gateway_catalog;
+pub use gateway_catalog::{CatalogWire, GatewayCatalog};
+mod host_environment;
+pub use host_environment::{
+    Capture, CaptureFailure, CaptureGeneration, CaptureState, CapturedEnvironment, HostEnvironment,
+    UncapturedEnvironment,
+};
+mod host_runtimes;
+pub use host_runtimes::{
+    AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
+    RuntimeCommandRefusal, SharedHostRuntimes, UnresolvedHostRuntimes,
+};
 mod launch_sources;
 pub use launch_sources::{
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,

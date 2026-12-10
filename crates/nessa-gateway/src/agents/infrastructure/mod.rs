@@ -24,6 +24,7 @@
 /// The agent accounts store.
 pub mod accounts;
 mod agent_credentials;
+mod baseline_catalog;
 #[cfg(target_os = "macos")]
 mod agent_credentials_macos;
 mod caller_kinds;

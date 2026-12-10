@@ -2894,7 +2894,10 @@ async fn dispatch_authorized(
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
             }
-            success(&frame.id, &super::agents_describe::describe())
+            success(
+                &frame.id,
+                &super::agents_describe::describe(&state.agents.gateway_catalog),
+            )
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
         ProductMethod::AgentsApplyLaunchSources => {
@@ -2910,9 +2913,11 @@ async fn dispatch_authorized(
         | ProductMethod::AgentAccountRemove => {
             super::agent_accounts::dispatch(state, session, frame).await
         }
-        ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
-            super::agent_install::dispatch(state, session, frame).await
+        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
+        ProductMethod::AgentsRecheckRuntimes => {
+            super::agent_runtime::recheck_runtimes(state, frame)
         }
+        ProductMethod::AgentsSetExecutablePath => super::agent_runtime::set_executable_path(frame),
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             super::webhook_reset::dispatch(state, session, frame).await
         }
@@ -6007,6 +6012,54 @@ mod tests {
             mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
         assert!(!ok);
         assert_eq!(answer["code"], "invalid_request");
+    }
+
+    #[tokio::test]
+    async fn spec_runupd_001_only_an_admin_reaches_the_runtime_commands() {
+        let commands = [
+            ("agents.recheckRuntimes", json!({"requestId": "again"})),
+            (
+                "agents.setExecutablePath",
+                json!({"agent": "codex", "path": null, "requestId": "pin"}),
+            ),
+        ];
+        for (method, _) in &commands {
+            assert_eq!(action_for_method(method), Some("runtime.manage"));
+        }
+        assert_eq!(
+            action_for_method("agents.runtimeStatus"),
+            Some("server.read")
+        );
+        for (role, reached) in [
+            (MembershipRole::Member, false),
+            (MembershipRole::Admin, true),
+        ] {
+            let (state, authority) = fixture(role);
+            *authority
+                .snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+                role,
+                MembershipStatus::Active,
+                &["server.read", "credential.manage"],
+            );
+            let session = authenticate(&state).await;
+            for (method, params) in &commands {
+                let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
+                assert!(!ok);
+                let expected = if reached {
+                    "temporarily_unavailable"
+                } else {
+                    "forbidden"
+                };
+                assert_eq!(answer["code"], expected, "{method} for {role:?}");
+            }
+            let (ok, answer) =
+                mcp_servers_call(&state, &session, "agents.runtimeStatus", json!({})).await;
+            assert!(ok, "{answer}");
+            assert_eq!(answer["snapshotId"], 1);
+            assert_eq!(answer["gatewayEpoch"].as_str().unwrap().len(), 32);
+        }
     }
 
     /// `server.activity` answers for the whole gateway, so it is the owner's
@@ -9583,7 +9636,6 @@ mod tests {
         include!("../../tests/conversation/record_receiver.rs");
     }
     include!("../../tests/attachments/gateway.rs");
-    include!("../../tests/agent_install/gateway.rs");
     include!("../../tests/mcp_servers/gateway.rs");
 
     mod apply_launch_sources {
@@ -9662,7 +9714,7 @@ mod tests {
                     "launchSource": "default"
                 }],
                 "defaultAgent": "codex",
-                "nativeHooks": { "claude": "off", "codex": "off" },
+                "nativeHooks": { "claude": "off", "codex": "off" }, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
                 "launchSources": [{ "agent": "codex", "source": "default" }]
             }))
             .unwrap();

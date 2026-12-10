@@ -18,7 +18,6 @@ use crate::mcp_servers::{
 use crate::timer::clock;
 use crate::webhooks::infrastructure::WebhookRuntime;
 use axum::extract::FromRef;
-use nessa_agent_install::application::AgentInstallations;
 use nessa_attachments::{
     application::{AttachmentService, HeldReads},
     entrypoint::socket::SocketUploads,
@@ -198,10 +197,10 @@ pub struct ReadRoutes {
     pub(crate) catalogue_owner: Option<Owner>,
 }
 
-/// The agent catalogue, installs and native hooks (`agents.*`).
 #[derive(Clone, Default)]
 pub struct AgentRoutes {
-    pub installations: Option<Arc<dyn AgentInstallations>>,
+    pub runtimes: crate::agents::application::SharedHostRuntimes,
+    pub gateway_catalog: crate::agents::application::GatewayCatalog,
     pub catalog: Option<Arc<AgentsListResult>>,
     /// Claude and Codex native-hook choices. None when this route has no
     /// conversation directory. OpenCode is not in the store.
@@ -388,6 +387,12 @@ impl FromRef<ProductRouteState> for UploadRoute {
 impl FromRef<ProductRouteState> for ResourceRoute {
     fn from_ref(state: &ProductRouteState) -> Self {
         ResourceRoute::new(state.mcp.resource_tickets.clone())
+    }
+}
+
+impl FromRef<ProductRouteState> for crate::agents::application::GatewayCatalog {
+    fn from_ref(state: &ProductRouteState) -> Self {
+        state.agents.gateway_catalog.clone()
     }
 }
 
@@ -1000,9 +1005,19 @@ impl ProductRouteState {
         self
     }
 
-    /// Install only composition-selected pinned releases through the authenticated gateway.
-    pub fn with_agent_installations(mut self, installations: Arc<dyn AgentInstallations>) -> Self {
-        self.agents.installations = Some(installations);
+    pub fn with_host_runtimes(
+        mut self,
+        runtimes: Arc<dyn crate::agents::application::HostRuntimes>,
+    ) -> Self {
+        self.agents.runtimes = crate::agents::application::SharedHostRuntimes(runtimes);
+        self
+    }
+
+    pub fn with_gateway_catalog(
+        mut self,
+        catalog: crate::agents::application::GatewayCatalog,
+    ) -> Self {
+        self.agents.gateway_catalog = catalog;
         self
     }
 
@@ -1080,6 +1095,11 @@ impl ProductRouteState {
             .map(|hooks| hooks.selection())
             .unwrap_or_else(crate::agents::application::NativeHooksSelection::off);
         catalog["nativeHooks"] = native_hooks_value(selection);
+        let wire = self.agents.gateway_catalog.wire();
+        catalog["snapshotId"] = wire.snapshot_id.into();
+        catalog["gatewayEpoch"] = wire.gateway_epoch.into();
+        catalog["catalog"]["revision"] = wire.revision.into();
+        catalog["catalog"]["source"] = wire.source.into();
         let sources = self
             .agents
             .launch_sources
