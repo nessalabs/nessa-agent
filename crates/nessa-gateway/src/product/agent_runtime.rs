@@ -2,13 +2,15 @@ use super::socket::{failure, failure_with_details, success, LaunchSourceCaller};
 use super::state::ProductRouteState;
 use crate::agents::application::{
     pin_executable, ExecutablePin, LaunchSourceChange, LaunchSourceSetting, PinRefusal,
-    PinStoreFailure, RecheckRefusal, RuntimeCommandRefusal,
+    PinStoreFailure, RecheckRefusal,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AgentRuntimeGeneration, AgentRuntimeInvalidReason, AgentRuntimeState, AgentRuntimeStatus,
-    AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
-    AgentsSetExecutablePathParams, AgentsSetExecutablePathResult, MAX_RUNTIME_REQUEST_ID_BYTES,
+    AgentExecutableInvalidDetails, AgentRuntimeCommandErrorCode as Code, AgentRuntimeGeneration,
+    AgentRuntimeInvalidReason, AgentRuntimeRateLimitedDetails, AgentRuntimeState,
+    AgentRuntimeStatus, AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult,
+    AgentsRuntimeStatusResult, AgentsSetExecutablePathParams, AgentsSetExecutablePathResult,
+    MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};
@@ -90,17 +92,17 @@ pub(super) async fn recheck_runtimes(
                 gateway_epoch: state.agents.gateway_catalog.wire().gateway_epoch,
             },
         ),
-        Ok(Err(RecheckRefusal::RateLimited(wait))) => failure_with_details(
+        Ok(Err(RecheckRefusal::RateLimited(wait))) => refused(
             &frame.id,
-            "rate_limited",
-            json!({ "retryAfterMs": whole_milliseconds(wait) }),
+            Code::RateLimited,
+            &AgentRuntimeRateLimitedDetails {
+                retry_after_ms: whole_milliseconds(wait),
+            },
         ),
-        Ok(Err(RecheckRefusal::Managed)) => {
-            failure(&frame.id, RuntimeCommandRefusal::Managed.code())
-        }
-        Ok(Err(RecheckRefusal::RequestReused)) => failure(&frame.id, "request_reused"),
+        Ok(Err(RecheckRefusal::Managed)) => failure(&frame.id, Code::AgentRuntimeManaged.as_str()),
+        Ok(Err(RecheckRefusal::RequestReused)) => failure(&frame.id, Code::RequestReused.as_str()),
         Ok(Err(RecheckRefusal::Unavailable)) | Err(_) => {
-            failure(&frame.id, RuntimeCommandRefusal::Unavailable.code())
+            failure(&frame.id, Code::TemporarilyUnavailable.as_str())
         }
     }
 }
@@ -129,11 +131,12 @@ pub(super) async fn set_executable_path(
     };
     let runtimes = state.agents.runtimes.0.clone();
     let Some(sources) = state.agents.launch_sources.clone() else {
-        return if runtimes.status(agent).state == RuntimeState::Managed {
-            failure(&frame.id, RuntimeCommandRefusal::Managed.code())
+        let code = if runtimes.status(agent).state == RuntimeState::Managed {
+            Code::AgentRuntimeManaged
         } else {
-            failure(&frame.id, "conversations_not_configured")
+            Code::ConversationsNotConfigured
         };
+        return failure(&frame.id, code.as_str());
     };
     let caller = LaunchSourceCaller::of(state, session);
     let asked = params.path;
@@ -157,37 +160,45 @@ pub(super) async fn set_executable_path(
             asked.as_deref(),
             change,
         )
-        .map(|answer| (answer, catalog.wire()))
+        .map(|status| (status, catalog.wire()))
     })
     .await;
     match answered {
-        Ok(Ok((answer, wire))) => success(
+        Ok(Ok((status, wire))) => success(
             &frame.id,
             &AgentsSetExecutablePathResult {
-                status: wire_status(&answer.status),
+                status: wire_status(&status),
                 snapshot_id: wire.snapshot_id,
                 gateway_epoch: wire.gateway_epoch,
             },
         ),
-        Ok(Err(PinRefusal::Invalid(reason))) => failure_with_details(
+        Ok(Err(PinRefusal::Invalid(reason))) => refused(
             &frame.id,
-            "agent_executable_invalid",
-            json!({ "reason": wire_reason(reason) }),
+            Code::AgentExecutableInvalid,
+            &AgentExecutableInvalidDetails {
+                reason: wire_reason(reason),
+            },
         ),
-        Ok(Err(PinRefusal::Managed)) => failure(&frame.id, RuntimeCommandRefusal::Managed.code()),
-        Ok(Err(PinRefusal::Unrepresentable)) => failure(&frame.id, "invalid_request"),
-        Ok(Err(PinRefusal::Stored(PinStoreFailure::RequestReused))) => {
-            failure(&frame.id, "request_reused")
-        }
-        Ok(Err(PinRefusal::Stored(PinStoreFailure::Storage))) => {
-            failure(&frame.id, "agent_runtime_storage_failed")
-        }
-        Ok(Err(PinRefusal::Stored(PinStoreFailure::Audit))) => {
-            failure(&frame.id, "agent_runtime_audit_failed")
-        }
-        Ok(Err(PinRefusal::Unavailable)) | Err(_) => {
-            failure(&frame.id, RuntimeCommandRefusal::Unavailable.code())
-        }
+        Ok(Err(refusal)) => failure(&frame.id, pin_code(refusal).as_str()),
+        Err(_) => failure(&frame.id, Code::TemporarilyUnavailable.as_str()),
+    }
+}
+
+fn pin_code(refusal: PinRefusal) -> Code {
+    match refusal {
+        PinRefusal::Invalid(_) => Code::AgentExecutableInvalid,
+        PinRefusal::Managed => Code::AgentRuntimeManaged,
+        PinRefusal::Unavailable => Code::TemporarilyUnavailable,
+        PinRefusal::Stored(PinStoreFailure::RequestReused) => Code::RequestReused,
+        PinRefusal::Stored(PinStoreFailure::Storage) => Code::AgentRuntimeStorageFailed,
+        PinRefusal::Stored(PinStoreFailure::Audit) => Code::AgentRuntimeAuditFailed,
+    }
+}
+
+fn refused(request_id: &str, code: Code, details: &impl serde::Serialize) -> OutgoingMessage {
+    match serde_json::to_value(details) {
+        Ok(details) => failure_with_details(request_id, code.as_str(), details),
+        Err(_) => failure(request_id, code.as_str()),
     }
 }
 
@@ -235,5 +246,6 @@ fn wire_reason(reason: InvalidReason) -> AgentRuntimeInvalidReason {
         InvalidReason::TemporaryFolder => AgentRuntimeInvalidReason::TemporaryFolder,
         InvalidReason::UnsupportedShim => AgentRuntimeInvalidReason::UnsupportedShim,
         InvalidReason::VersionUnreadable => AgentRuntimeInvalidReason::VersionUnreadable,
+        InvalidReason::PathUnstorable => AgentRuntimeInvalidReason::PathUnstorable,
     }
 }

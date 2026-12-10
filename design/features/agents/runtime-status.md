@@ -30,9 +30,9 @@ A launch the status does not admit is refused with
 - **RUNUPD-002**: `agents.runtimeStatus`, the `runtimes` of `agents.list` and every `agents.listed` frame return HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; they start no process, and the agents subscription sends again each time HostRuntimes publishes.
   Model rules: gateway-agent-runtime-status#StatusCurrent
   Required scenarios: status-starts-no-process, catalog-carries-published-status
-- **RUNUPD-003**: `agents.setExecutablePath` refuses an invalid candidate with `agent_executable_invalid` and its reason and stores nothing; a valid one is stored as its canonical file in `launch-sources.json`, beside the mock choice and without changing it, with requested and outcome records, and HostRuntimes starts a new generation before it answers; the same request id for another path or setting is `request_reused`; `null` clears the pin.
+- **RUNUPD-003**: `agents.setExecutablePath` refuses an invalid candidate with `agent_executable_invalid` and its reason and stores nothing; a valid one is stored as its canonical file in `launch-sources.json`, beside the mock choice and without changing it, with requested and outcome records, and HostRuntimes starts a new generation before it answers; the same request id for another path or setting is `request_reused`, judged by that agent's setting alone; a canonical path that cannot be kept is `agent_executable_invalid` with `path_unstorable`; `null` clears the pin.
   Model rules: gateway-runtime-pin-command#NothingInvalidStored
-  Required scenarios: invalid-pin-stores-nothing, pin-recorded-before-answer, request-reused
+  Required scenarios: invalid-pin-stores-nothing, pin-recorded-before-answer, request-reused, path-unstorable, retry-after-other-agent
 - **RUNUPD-004** [model]: Every input (pin, capture, snapshot, Re-check, external re-probe) starts a new generation; a probe started before it never publishes. A pin command that reached the store starts one even when it answers a storage or audit failure, and the probe reads the pin stored when it starts.
   Model rules: gateway-agent-runtime-status#StatusCurrent, gateway-runtime-pin-command#PinSeen
 - **RUNUPD-005**: A pin applies to the next spawn; a live chat keeps its process; a parked chat resumes its native session on the new path.

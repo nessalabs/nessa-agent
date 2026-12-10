@@ -1,5 +1,9 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import type {
+  AgentRuntimeRateLimitedDetails,
+  AgentsRuntimeStatusResult,
+} from "@nessa/client"
 import { gateway, mock, story } from "../../src/index.ts"
 
 async function recheck(
@@ -33,12 +37,23 @@ export default story(
       assert.ok(attempt <= 16, "a burst of Re-checks is limited")
       late = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
     }
-    const wait = (late.details as { retryAfterMs?: unknown } | undefined)?.retryAfterMs
+    const wait = (late.details as AgentRuntimeRateLimitedDetails | undefined)
+      ?.retryAfterMs
     assert.ok(
       typeof wait === "number" && wait > 0 && wait <= 60_000,
       `the refusal says how long to wait: ${String(wait)}`,
     )
+    const codexGeneration = (status: AgentsRuntimeStatusResult) =>
+      status.agents.find((each) => each.agent === "codex")?.generation
+    const refused = await owner.agents.runtimeStatus()
+    const again = await recheck((id) => owner.agents.recheckRuntimes(id, "codex"))
+    assert.equal(again.code, "rate_limited")
     const after = await owner.agents.runtimeStatus()
     assert.equal(after.gatewayEpoch, before.gatewayEpoch)
+    assert.equal(
+      codexGeneration(after),
+      codexGeneration(refused),
+      "a refused Re-check starts no capture",
+    )
   },
 )

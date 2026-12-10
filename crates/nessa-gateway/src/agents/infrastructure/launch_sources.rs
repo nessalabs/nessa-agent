@@ -22,6 +22,7 @@ use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, Priv
 use nessa_types::agents::AgentId;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -65,16 +66,26 @@ pub struct LaunchSourcePreferences {
 
 type DirectorySync = fn(&Path) -> std::io::Result<()>;
 
-/// The file's content: the choices and how many changes made them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Stored {
     selection: LaunchSourceSelection,
+    slots: BTreeMap<String, Slot>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Slot {
     revision: u64,
-    /// The command that wrote this revision, by `command_id`.
     writer: Option<String>,
 }
 
-/// One command's name: its agent, principal and request id.
+fn slot_name(change: &LaunchSourceChange) -> String {
+    let kind = match change.setting {
+        LaunchSourceSetting::Source(_) => "source",
+        LaunchSourceSetting::Pin(_) => "pin",
+    };
+    format!("{kind}:{}", change.agent.name())
+}
+
 fn command_id(change: &LaunchSourceChange) -> String {
     let correlation = json!([change.agent.name(), change.principal_id, change.request_id]);
     format!("{:x}", Sha256::digest(correlation.to_string().as_bytes()))
@@ -111,8 +122,7 @@ impl LaunchSourcePreferences {
                                 .unwrap_or(selection)
                         },
                     ),
-                    revision: 0,
-                    writer: None,
+                    slots: BTreeMap::new(),
                 };
                 if seeded != Stored::default() {
                     write(&directory, &seeded, sync).map_err(|_| LaunchSourceError::Storage)?;
@@ -152,15 +162,6 @@ impl LaunchSourcePreferences {
 
     /// Store the change's choice, recorded before and after. Answers whether
     /// this command changed the stored choice.
-    ///
-    /// A command is named by its agent, principal and request id. Once its
-    /// outcome is recorded it is finished, and a retry changes nothing. A
-    /// retry of an unfinished one goes on only when nothing else changed the
-    /// stored choice since its first attempt (the revision it recorded), or
-    /// when its own write is the one change since; otherwise it is refused,
-    /// as is the id reused for another choice. Asking again for the choice
-    /// stored now syncs its directory, which finishes a change whose sync
-    /// failed.
     pub fn set(&self, change: LaunchSourceChange) -> Result<bool, LaunchSourceError> {
         let mut current = self.stored.lock().unwrap_or_else(|p| p.into_inner());
         let next = current
@@ -182,14 +183,14 @@ impl LaunchSourcePreferences {
             return Ok(false);
         }
         let now = change.setting.current(&current.selection, change.agent);
+        let name = slot_name(&change);
+        let slot = current.slots.get(&name).cloned().unwrap_or_default();
         let (before, revision, landed) = match first {
-            None => (now, current.revision, false),
-            Some(first) if first.revision == current.revision => {
-                (first.before, first.revision, false)
-            }
+            None => (now, slot.revision, false),
+            Some(first) if first.revision == slot.revision => (first.before, first.revision, false),
             Some(first)
-                if first.revision + 1 == current.revision
-                    && current.writer.as_deref() == Some(command_id(&change).as_str()) =>
+                if first.revision + 1 == slot.revision
+                    && slot.writer.as_deref() == Some(command_id(&change).as_str()) =>
             {
                 (first.before, first.revision, true)
             }
@@ -203,10 +204,19 @@ impl LaunchSourcePreferences {
         ))?;
         let applied = landed || next != current.selection;
         let written = if next != current.selection {
+            let written = Slot {
+                revision: slot.revision + 1,
+                writer: Some(command_id(&change)),
+            };
             let stored = Stored {
                 selection: next,
-                revision: current.revision + 1,
-                writer: Some(command_id(&change)),
+                slots: current
+                    .slots
+                    .iter()
+                    .map(|(each, slot)| (each.clone(), slot.clone()))
+                    .filter(|(each, _)| *each != name)
+                    .chain([(name.clone(), written)])
+                    .collect(),
             };
             match write(&self.directory, &stored, self.sync) {
                 Err(WriteFailure::Unpublished) => return Err(LaunchSourceError::Storage),
@@ -282,6 +292,7 @@ fn read(path: &Path) -> Option<Stored> {
     Some(parse(&bytes))
 }
 
+const SLOTS: &str = "slots";
 const REVISION: &str = "revision";
 const WRITER: &str = "writer";
 const PINS: &str = "pins";
@@ -290,11 +301,21 @@ fn parse(bytes: &[u8]) -> Stored {
     let Ok(Value::Object(members)) = serde_json::from_slice::<Value>(bytes) else {
         return Stored::default();
     };
-    let revision = members.get(REVISION).and_then(Value::as_u64).unwrap_or(0);
-    let writer = members
-        .get(WRITER)
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    let slots = members
+        .get(SLOTS)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(name, slot)| {
+            (
+                name.clone(),
+                Slot {
+                    revision: slot.get(REVISION).and_then(Value::as_u64).unwrap_or(0),
+                    writer: slot.get(WRITER).and_then(Value::as_str).map(str::to_owned),
+                },
+            )
+        })
+        .collect();
     let selection = members
         .iter()
         .filter_map(|(name, value)| {
@@ -321,11 +342,7 @@ fn parse(bytes: &[u8]) -> Stored {
         .fold(selection, |selection, (agent, pin)| {
             selection.with_pin(agent, Some(pin))
         });
-    Stored {
-        selection,
-        revision,
-        writer,
-    }
+    Stored { selection, slots }
 }
 
 fn write(directory: &Path, stored: &Stored, sync: DirectorySync) -> Result<(), WriteFailure> {
@@ -342,9 +359,18 @@ fn write(directory: &Path, stored: &Stored, sync: DirectorySync) -> Result<(), W
     if !pins.is_empty() {
         document.insert(PINS.to_owned(), Value::Object(pins));
     }
-    document.insert(REVISION.to_owned(), Value::from(stored.revision));
-    if let Some(writer) = &stored.writer {
-        document.insert(WRITER.to_owned(), Value::from(writer.as_str()));
+    let slots: Map<String, Value> = stored
+        .slots
+        .iter()
+        .map(|(name, slot)| {
+            (
+                name.clone(),
+                json!({ REVISION: slot.revision, WRITER: slot.writer }),
+            )
+        })
+        .collect();
+    if !slots.is_empty() {
+        document.insert(SLOTS.to_owned(), Value::Object(slots));
     }
     let bytes = serde_json::to_vec(&document).map_err(|_| WriteFailure::Unpublished)?;
     if bytes.len() as u64 >= MAX_BYTES {
@@ -1210,7 +1236,6 @@ mod tests {
             Some("/opt/claude")
         );
         assert_eq!(stored.selection.pins().count(), 1);
-        assert_eq!(stored.revision, 2);
     }
 
     #[test]

@@ -79,7 +79,16 @@ stateDiagram-v2
 3. A request id (per agent and principal) already used is looked up first, by
    the path the caller typed: the same path reuses the canonical file its first
    attempt validated, without validating again; another path or setting is
-   `request_reused`. The change then goes through the launch-sources store:
+   `request_reused`. A canonical file whose path cannot be kept (not UTF-8,
+   longer than the schema's path bound, or holding control characters) is
+   refused as `agent_executable_invalid` with reason `path_unstorable`. The
+   path rule is the schema's: `ExecutablePin` takes the generated bound, and
+   the schema's pattern refuses the same control characters.
+   A retry of an unfinished command is judged by its own agent's setting: each
+   setting (an agent's source, an agent's pin) keeps its own revision and last
+   writer in `launch-sources.json`, so a change to another agent or to the
+   same agent's other setting never turns a retry into `request_reused`.
+   The change then goes through the launch-sources store:
    requested record (with the typed path), file replaced through a private
    temporary file, outcome record. A retry of a finished command changes
    nothing. A file that would exceed the store's limit is not written.
@@ -98,7 +107,12 @@ Re-checks answers that Re-check's generations again (the same agent) or
 `request_reused` (another), and spends nothing. Each gateway then allows six
 Re-checks in any 60 seconds of the monotonic clock (`RecheckCommands`); the
 seventh answers `rate_limited` with `retryAfterMs` (rounded up), spends nothing
-and starts no capture. A Re-check HostRuntimes refuses still counts.
+and starts no capture. A Re-check HostRuntimes refuses still counts. The
+ledger lock is not held while HostRuntimes looks again: the request id is
+remembered first, a concurrent duplicate is answered `temporarily_unavailable`,
+and a refused look forgets the id so its retry is tried again. The codes and
+their `details` are the schema's `AgentRuntimeCommandErrorCode`,
+`AgentExecutableInvalidDetails` and `AgentRuntimeRateLimitedDetails`.
 Single flight of the capture itself is `HostEnvironment`'s.
 
 ## Status on the wire

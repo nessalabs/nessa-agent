@@ -12,15 +12,6 @@ pub enum RuntimeCommandRefusal {
     Unavailable,
 }
 
-impl RuntimeCommandRefusal {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Managed => RuntimeRefusal::Managed.code(),
-            Self::Unavailable => "temporarily_unavailable",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CandidateRefusal {
     Invalid(InvalidReason),

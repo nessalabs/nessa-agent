@@ -3450,6 +3450,8 @@ pub enum AgentRuntimeInvalidReason {
     UnsupportedShim,
     #[serde(rename = "version_unreadable")]
     VersionUnreadable,
+    #[serde(rename = "path_unstorable")]
+    PathUnstorable,
 }
 impl AgentRuntimeInvalidReason {
     pub fn as_str(self) -> &'static str {
@@ -3461,6 +3463,7 @@ impl AgentRuntimeInvalidReason {
             Self::TemporaryFolder => "temporary_folder",
             Self::UnsupportedShim => "unsupported_shim",
             Self::VersionUnreadable => "version_unreadable",
+            Self::PathUnstorable => "path_unstorable",
         }
     }
 }
@@ -3527,6 +3530,49 @@ pub struct AgentsSetExecutablePathResult {
     pub status: AgentRuntimeStatus,
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeCommandErrorCode {
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "agent_executable_invalid")]
+    AgentExecutableInvalid,
+    #[serde(rename = "rate_limited")]
+    RateLimited,
+    #[serde(rename = "agent_runtime_managed")]
+    AgentRuntimeManaged,
+    #[serde(rename = "agent_runtime_storage_failed")]
+    AgentRuntimeStorageFailed,
+    #[serde(rename = "agent_runtime_audit_failed")]
+    AgentRuntimeAuditFailed,
+    #[serde(rename = "conversations_not_configured")]
+    ConversationsNotConfigured,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
+}
+impl AgentRuntimeCommandErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RequestReused => "request_reused",
+            Self::AgentExecutableInvalid => "agent_executable_invalid",
+            Self::RateLimited => "rate_limited",
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentExecutableInvalidDetails {
+    pub reason: AgentRuntimeInvalidReason,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeRateLimitedDetails {
+    pub retry_after_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

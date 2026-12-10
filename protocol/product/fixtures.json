@@ -618,6 +618,9 @@
     "text": "Showing April, zoomed to the second week",
     "structuredContentJson": "{\"month\":4,\"week\":2}"
   },
+  "AgentRuntimeCommandErrorCode": "rate_limited",
+  "AgentExecutableInvalidDetails": { "reason": "not_executable" },
+  "AgentRuntimeRateLimitedDetails": { "retryAfterMs": 9000 },
   "McpRemoteErrorDetails": {
     "code": -32602,
     "message": "Invalid params"

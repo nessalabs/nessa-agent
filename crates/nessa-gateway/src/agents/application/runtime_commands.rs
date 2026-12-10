@@ -31,15 +31,8 @@ pub trait PinStore: Send + Sync {
 pub enum PinRefusal {
     Managed,
     Invalid(InvalidReason),
-    Unrepresentable,
     Unavailable,
     Stored(PinStoreFailure),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PinAnswer {
-    pub status: AgentRuntimeStatus,
-    pub generation: u64,
 }
 
 pub fn pin_executable(
@@ -48,7 +41,7 @@ pub fn pin_executable(
     agent: AgentId,
     asked: Option<&str>,
     change: impl Fn(Option<ExecutablePin>) -> LaunchSourceChange,
-) -> Result<PinAnswer, PinRefusal> {
+) -> Result<AgentRuntimeStatus, PinRefusal> {
     if runtimes.status(agent).state == RuntimeState::Managed {
         return Err(PinRefusal::Managed);
     }
@@ -70,7 +63,10 @@ pub fn pin_executable(
                         CandidateRefusal::Managed => PinRefusal::Managed,
                         CandidateRefusal::Unavailable => PinRefusal::Unavailable,
                     })?;
-                Some(ExecutablePin::new(&facts.executable).ok_or(PinRefusal::Unrepresentable)?)
+                Some(
+                    ExecutablePin::new(&facts.executable)
+                        .ok_or(PinRefusal::Invalid(InvalidReason::PathUnstorable))?,
+                )
             }
         },
     };
@@ -78,12 +74,9 @@ pub fn pin_executable(
     if stored == Err(PinStoreFailure::RequestReused) {
         return Err(PinRefusal::Stored(PinStoreFailure::RequestReused));
     }
-    let generation = runtimes.after_pin_change(agent);
+    runtimes.after_pin_change(agent);
     stored.map_err(PinRefusal::Stored)?;
-    Ok(PinAnswer {
-        status: runtimes.status(agent),
-        generation,
-    })
+    Ok(runtimes.status(agent))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,7 +92,7 @@ struct Answered {
     principal: String,
     request_id: String,
     agent: Option<AgentId>,
-    generations: Vec<(AgentId, u64)>,
+    generations: Option<Vec<(AgentId, u64)>>,
 }
 
 #[derive(Default)]
@@ -129,42 +122,67 @@ impl RecheckCommands {
         {
             return Err(RecheckRefusal::Managed);
         }
-        let mut ledger = self
-            .ledger
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(first) = ledger
-            .answered
-            .iter()
-            .find(|each| each.principal == principal && each.request_id == request_id)
         {
-            return if first.agent == agent {
-                Ok(first.generations.clone())
-            } else {
-                Err(RecheckRefusal::RequestReused)
-            };
+            let mut ledger = self.ledger();
+            if let Some(first) = ledger
+                .answered
+                .iter()
+                .find(|each| each.principal == principal && each.request_id == request_id)
+            {
+                return match (first.agent == agent, &first.generations) {
+                    (false, _) => Err(RecheckRefusal::RequestReused),
+                    (true, Some(generations)) => Ok(generations.clone()),
+                    (true, None) => Err(RecheckRefusal::Unavailable),
+                };
+            }
+            ledger.take(now).map_err(RecheckRefusal::RateLimited)?;
+            ledger.remember(Answered {
+                principal: principal.to_owned(),
+                request_id: request_id.to_owned(),
+                agent,
+                generations: None,
+            });
         }
-        ledger.take(now).map_err(RecheckRefusal::RateLimited)?;
-        match runtimes.recheck(agent) {
+        let answered = runtimes.recheck(agent);
+        let mut ledger = self.ledger();
+        let entry = ledger
+            .answered
+            .iter_mut()
+            .find(|each| each.principal == principal && each.request_id == request_id);
+        match answered {
             Ok(generations) => {
-                if ledger.answered.len() == REMEMBERED_RECHECKS {
-                    ledger.answered.pop_front();
+                if let Some(entry) = entry {
+                    entry.generations = Some(generations.clone());
                 }
-                ledger.answered.push_back(Answered {
-                    principal: principal.to_owned(),
-                    request_id: request_id.to_owned(),
-                    agent,
-                    generations: generations.clone(),
-                });
                 Ok(generations)
             }
-            Err(RuntimeCommandRefusal::Managed) => Err(RecheckRefusal::Managed),
-            Err(RuntimeCommandRefusal::Unavailable) => Err(RecheckRefusal::Unavailable),
+            Err(refusal) => {
+                ledger
+                    .answered
+                    .retain(|each| !(each.principal == principal && each.request_id == request_id));
+                Err(match refusal {
+                    RuntimeCommandRefusal::Managed => RecheckRefusal::Managed,
+                    RuntimeCommandRefusal::Unavailable => RecheckRefusal::Unavailable,
+                })
+            }
         }
+    }
+
+    fn ledger(&self) -> std::sync::MutexGuard<'_, Ledger> {
+        self.ledger
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
 impl Ledger {
+    fn remember(&mut self, answered: Answered) {
+        if self.answered.len() == REMEMBERED_RECHECKS {
+            self.answered.pop_front();
+        }
+        self.answered.push_back(answered);
+    }
+
     fn take(&mut self, now: Instant) -> Result<(), Duration> {
         while self
             .taken

@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 #[derive(Default)]
 struct Audit {
     records: Mutex<Vec<LaunchSourceEvidence>>,
+    failing: Mutex<Option<LaunchSourcePhase>>,
 }
 
 impl LaunchSourceAudit for Audit {
@@ -45,6 +46,9 @@ impl LaunchSourceAudit for Audit {
     }
 
     fn record(&self, evidence: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed> {
+        if *self.failing.lock().unwrap() == Some(evidence.phase) {
+            return Err(LaunchSourceAuditFailed);
+        }
         self.records.lock().unwrap().push(evidence.clone());
         Ok(())
     }
@@ -478,10 +482,66 @@ async fn spec_runupd_007_a_managed_gateway_without_launch_sources_still_says_man
     assert_eq!(answer["code"], "agent_runtime_managed");
 }
 
-#[test]
-fn spec_runupd_003_a_pin_takes_exactly_the_paths_the_schema_takes() {
+#[tokio::test]
+async fn spec_runupd_004_a_pin_whose_records_fail_still_announces_what_is_stored() {
+    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    *setup.audit.failing.lock().unwrap() = Some(LaunchSourcePhase::Requested);
+    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
+    assert!(!ok);
+    assert_eq!(answer["code"], "agent_runtime_audit_failed");
+    assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
+    assert_eq!(*setup.runtimes.pins_seen.lock().unwrap(), vec![None]);
+
+    *setup.audit.failing.lock().unwrap() = Some(LaunchSourcePhase::Outcome);
+    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-2").await;
+    assert!(!ok);
+    assert_eq!(answer["code"], "agent_runtime_audit_failed");
+    let stored = "/canonical/usr/local/bin/claude".to_owned();
     assert_eq!(
-        crate::agents::application::MAX_EXECUTABLE_PIN_BYTES,
-        nessa_protocol::product::generated::MAX_EXECUTABLE_PATH_BYTES
+        setup
+            .sources
+            .selection()
+            .pin(AgentId::CLAUDE)
+            .map(|pin| pin.as_str().to_owned()),
+        Some(stored.clone())
     );
+    assert_eq!(
+        *setup.runtimes.pins_seen.lock().unwrap(),
+        vec![None, Some(stored)]
+    );
+}
+
+#[tokio::test]
+async fn spec_runupd_003_a_program_whose_real_path_cannot_be_kept_is_refused_with_its_reason() {
+    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    let asked = format!("/{}", "a".repeat(4090));
+    let (ok, answer) = pin(&setup, json!(asked), "pin-1").await;
+    assert!(!ok);
+    assert_eq!(answer["code"], "agent_executable_invalid");
+    assert_eq!(answer["details"]["reason"], "path_unstorable");
+    assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
+    assert!(setup.runtimes.pins_seen.lock().unwrap().is_empty());
+
+    let (ok, answer) = pin(&setup, json!("/opt/a\tb/claude"), "pin-2").await;
+    assert!(!ok);
+    assert_eq!(answer["code"], "invalid_request");
+}
+
+#[tokio::test]
+async fn spec_runupd_003_a_pin_retry_survives_another_agent_s_launch_source_change() {
+    let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    *setup.audit.failing.lock().unwrap() = Some(LaunchSourcePhase::Outcome);
+    let (ok, _) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
+    assert!(!ok);
+    *setup.audit.failing.lock().unwrap() = None;
+    let (ok, answer) = call(
+        &setup,
+        "agents.setLaunchSource",
+        json!({ "agent": "codex", "source": "mock", "requestId": "source-1" }),
+    )
+    .await;
+    assert!(ok, "{answer}");
+    let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
+    assert!(ok, "{answer}");
+    assert_eq!(answer["status"]["path"], "/canonical/usr/local/bin/claude");
 }

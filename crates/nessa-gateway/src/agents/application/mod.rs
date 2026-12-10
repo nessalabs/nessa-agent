@@ -46,7 +46,6 @@ pub use launch_sources::{
     ExecutablePin, LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange,
     LaunchSourceChoice, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
     LaunchSourceRestartPhase, LaunchSourceSelection, LaunchSourceSetting, StartedSource,
-    MAX_EXECUTABLE_PIN_BYTES,
 };
 mod native_hooks;
 mod ports;
@@ -60,8 +59,8 @@ pub use ports::{
     AgentProbe, AgentProbeEvidence, LaunchLease, NoCredential, ProbeFailure,
 };
 pub use runtime_commands::{
-    pin_executable, PinAnswer, PinRefusal, PinStore, PinStoreFailure, RecheckCommands,
-    RecheckRefusal, RECHECKS_PER_WINDOW, RECHECK_WINDOW,
+    pin_executable, PinRefusal, PinStore, PinStoreFailure, RecheckCommands, RecheckRefusal,
+    RECHECKS_PER_WINDOW, RECHECK_WINDOW,
 };
 mod readiness;
 pub use readiness::ReadAgentReadiness;
