@@ -159,20 +159,33 @@ export const screens = [
       "src/desktop/settings/ui/settings.css",
     ],
   },
-  ...["switch", "kiro"].map((surface) => ({
-    name: `agent-setup-${surface}`,
-    page: `/verification/desktop/fixtures/send-failure/index.html?surface=${surface}`,
-    ready:
-      surface === "kiro" ? '[aria-label="Kiro setup"]' : '[aria-label="Claude setup"]',
+  ...["claude", "codex", "kiro"].map((agent) => ({
+    name: `agent-setup-${agent}`,
+    page: `/setup-preview.html?card=${agent}`,
+    ready: `[aria-label="${agent === "claude" ? "Claude" : agent === "codex" ? "Codex" : "Kiro"} setup"]`,
     size: { width: 1000, height: 800 },
     sources: [
-      "verification/desktop/fixtures/send-failure/",
       "src/onboarding/ui/selected-agent-setup.tsx",
       "src/onboarding/ui/agent-api-key-form.tsx",
       "src/provider-authentication/ui/agent-action-card.",
-      ...(surface === "switch" ? ["src/desktop/workspace/ui/send-failure.tsx"] : []),
     ],
   })),
+  {
+    name: "composer-tray",
+    page: "/tray-preview.html",
+    ready: "[data-composer-tray-trigger]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator("[data-composer-tray-trigger]").click()
+      await page.locator('.nessa-composer-tray[role="dialog"]').waitFor()
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/ui/composer-tray.tsx",
+      "src/panel/ui/app.tsx",
+    ],
+  },
   {
     name: "settings-terminal-overflow",
     page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
