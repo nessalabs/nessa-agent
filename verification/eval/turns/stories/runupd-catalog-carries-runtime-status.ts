@@ -16,7 +16,11 @@ export default story(
     assert.equal(cleared.status.agent, "codex")
     assert.equal(cleared.status.pinned, false, "clearing a pin leaves the agent unpinned")
     const again = await owner.agents.setExecutablePath("codex", null, requestId)
-    assert.equal(again.status.pinned, false, "a retry of the same command answers the same")
+    assert.equal(
+      again.status.pinned,
+      false,
+      "a retry of the same command answers the same",
+    )
     const status = await owner.agents.runtimeStatus()
     const listed = await owner.agents.list()
     assert.equal(listed.gatewayEpoch, status.gatewayEpoch)

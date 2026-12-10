@@ -302,7 +302,8 @@ const controls = [
     document: "gateway-runtime-pin-command",
     name: "Store a path before validating it",
     expectedRules: ["NothingInvalidStored"],
-    mutate: (spec) => swap(spec, [["\nValidateFirst == TRUE", "\nValidateFirst == FALSE"]]),
+    mutate: (spec) =>
+      swap(spec, [["\nValidateFirst == TRUE", "\nValidateFirst == FALSE"]]),
   },
   {
     document: "gateway-runtime-pin-command",
