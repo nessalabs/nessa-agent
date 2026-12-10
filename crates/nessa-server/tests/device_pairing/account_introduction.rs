@@ -94,7 +94,7 @@ fn sign_in(fixture: &Fixture) {
         json!({
             "webUrl": "https://cloud.nessalabs.ai",
             "hooksUrl": "https://eu1.hooks.nessalabs.ai",
-            "devicesUrl": "https://nessa-devices.nessalabs.workers.dev",
+            "devicesUrl": "https://devices.nessa.page",
             "issuerPublicKey": issuer().public_key().to_hex(),
         })
         .to_string()

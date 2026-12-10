@@ -134,7 +134,7 @@ pub fn config() -> NessaCloudConfig {
     let raw = json!({
         "webUrl": "https://cloud.nessalabs.ai",
         "hooksUrl": "https://eu1.hooks.nessalabs.ai",
-        "devicesUrl": "https://nessa-devices.nessalabs.workers.dev",
+        "devicesUrl": "https://devices.nessa.page",
         "issuerPublicKey": hex::encode(issuer().1.as_bytes()),
     });
     NessaCloudConfig::parse(raw.to_string().as_bytes()).unwrap()

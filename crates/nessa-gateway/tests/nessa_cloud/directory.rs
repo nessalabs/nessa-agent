@@ -39,7 +39,7 @@ fn fixture(signed_in: bool, linking: bool, relay: Option<&str>) -> Fixture {
         relay: relay.map(str::to_owned),
         machine: name.clone(),
         platform: "macos",
-        devices_url: "https://nessa-devices.nessalabs.workers.dev".into(),
+        devices_url: "https://devices.nessa.page".into(),
         audit: cloud.audit.clone(),
         clock: cloud.clock.clone(),
     }));

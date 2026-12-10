@@ -1231,7 +1231,7 @@ async fn spec_ndev_055_nessa_cloud_status_names_the_directory_listing_when_conne
         relay: Some("relay.nessalabs.ai:443".into()),
         machine: Arc::new(Named(std::sync::Mutex::new(Some("Ada’s Mac".into())))),
         platform: "macos",
-        devices_url: "https://nessa-devices.nessalabs.workers.dev".into(),
+        devices_url: "https://devices.nessa.page".into(),
         audit: signed_in.audit.clone(),
         clock: signed_in.clock.clone(),
     }));

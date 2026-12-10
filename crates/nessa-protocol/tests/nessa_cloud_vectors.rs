@@ -429,7 +429,7 @@ fn spec_ndev_010_wire_bodies_match_the_directory_shapes() {
 
     let bundle: PhoneCallbackBundleWire = serde_json::from_value(serde_json::json!({
         "userId": "user_2abc", "username": null, "email": "a@b.c", "tier": "free",
-        "expiresAt": 1_767_992_000_u64, "devicesUrl": "https://nessa-devices.nessalabs.workers.dev",
+        "expiresAt": 1_767_992_000_u64, "devicesUrl": "https://devices.nessa.page",
         "phoneToken": text(&v, &["phoneToken", "token"]),
     }))
     .unwrap();
