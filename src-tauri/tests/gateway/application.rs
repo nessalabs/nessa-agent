@@ -2,14 +2,14 @@ use super::*;
 use crate::gateway::application::ports::GatewayLifecycleRecovery;
 use crate::gateway::{
     application::{
-        testing::{self, FixedLoginShell},
-        GatewayStartup, GatewayStartupEvents, GatewayStartupPhase, LoginShellError,
-        RuntimeCopyPhase, RuntimeCopyProgress,
+        testing::{self},
+        GatewayStartup, GatewayStartupEvents, GatewayStartupPhase, RuntimeCopyPhase,
+        RuntimeCopyProgress,
     },
     domain::value_objects::{
         LifecycleRecordKind, ReconciliationCause, ReconciliationCorrelation,
         ReconciliationEvidence, ReconciliationIncarnation, ReconciliationInitiator,
-        ReconciliationTarget, SearchPathError,
+        ReconciliationTarget,
     },
 };
 use std::{
@@ -21,10 +21,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-
-fn login_shell(path: &str) -> Arc<FixedLoginShell> {
-    Arc::new(FixedLoginShell(Ok(SearchPath::parse(path).unwrap())))
-}
 
 struct ControlledOutcomeClock(Mutex<Instant>);
 
@@ -95,34 +91,6 @@ fn admit_fresh(
     progress.intent_admitted(intent).unwrap();
 }
 
-/// A login shell that answers whatever it is told to, and counts being asked.
-struct CountingLoginShell {
-    answers: Mutex<Vec<Result<SearchPath, LoginShellError>>>,
-    resolutions: Mutex<usize>,
-}
-impl CountingLoginShell {
-    fn new(answers: Vec<Result<SearchPath, LoginShellError>>) -> Arc<Self> {
-        Arc::new(Self {
-            answers: Mutex::new(answers),
-            resolutions: Mutex::new(0),
-        })
-    }
-    fn resolutions(&self) -> usize {
-        *self.resolutions.lock().unwrap()
-    }
-}
-impl LoginShellPath for CountingLoginShell {
-    fn resolve(&self) -> Result<SearchPath, LoginShellError> {
-        *self.resolutions.lock().unwrap() += 1;
-        let mut answers = self.answers.lock().unwrap();
-        if answers.is_empty() {
-            Err(LoginShellError::TimedOut)
-        } else {
-            answers.remove(0)
-        }
-    }
-}
-
 struct FakeHost {
     registration: Result<ReconciledGateway, GatewayError>,
     stop_result: Result<(), GatewayError>,
@@ -133,14 +101,10 @@ impl GatewayHost for FakeHost {
         &self,
         _: &Path,
         stage: &str,
-        agent_path: Option<&SearchPath>,
         attempt: &GatewayReconciliationAttempt,
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {
-        self.calls.lock().unwrap().push(format!(
-            "register:{stage}:{}",
-            agent_path.map_or("-", SearchPath::as_str)
-        ));
+        self.calls.lock().unwrap().push(format!("register:{stage}"));
         let registration = self.registration.clone();
         let service = registration
             .as_ref()
@@ -174,7 +138,6 @@ fn gateway_instances_use_only_their_injected_service_and_surface_stop_failure() 
         });
         let gateway = Gateway::bootstrap(
             host.clone(),
-            login_shell("/opt/homebrew/bin:/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             testing::discard_reconciliation_audit(),
@@ -188,10 +151,7 @@ fn gateway_instances_use_only_their_injected_service_and_surface_stop_failure() 
         );
         assert_eq!(
             *host.calls.lock().unwrap(),
-            [
-                "register:ci:/opt/homebrew/bin:/usr/bin".to_string(),
-                format!("stop:{identity}")
-            ]
+            ["register:ci".to_string(), format!("stop:{identity}")]
         );
     }
 }
@@ -210,7 +170,6 @@ fn claimed_blocked_stop_becomes_indeterminate_and_starts_no_later_cleanup() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -258,7 +217,6 @@ fn claimed_blocked_stop_becomes_indeterminate_and_starts_no_later_cleanup() {
     let audit = Arc::new(RecordingAudit::default());
     let gateway = Arc::new(Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -306,7 +264,6 @@ fn proof_blocked_across_quit_deadline_never_claims_or_dispatches() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -352,7 +309,6 @@ fn proof_blocked_across_quit_deadline_never_claims_or_dispatches() {
     });
     let gateway = Arc::new(Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -391,7 +347,6 @@ fn failed_registration_is_retried_and_never_derives_a_service_to_stop() {
     });
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/opt/homebrew/bin:/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -408,10 +363,7 @@ fn failed_registration_is_retried_and_never_derives_a_service_to_stop() {
         gateway.stop_agents(Instant::now() + Duration::from_secs(30)),
         Err(GatewayError::NotReconciled)
     );
-    assert_eq!(
-        *host.calls.lock().unwrap(),
-        ["register:ci:/opt/homebrew/bin:/usr/bin"; 3]
-    );
+    assert_eq!(*host.calls.lock().unwrap(), ["register:ci"; 3]);
 }
 
 #[test]
@@ -425,7 +377,6 @@ fn later_failed_reconciliation_preserves_candidate_for_native_revalidation() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -461,7 +412,6 @@ fn later_failed_reconciliation_preserves_candidate_for_native_revalidation() {
     });
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/opt/homebrew/bin:/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -474,121 +424,6 @@ fn later_failed_reconciliation_preserves_candidate_for_native_revalidation() {
         .stop_agents(Instant::now() + Duration::from_secs(30))
         .unwrap();
     assert_eq!(*host.calls.lock().unwrap(), ["gui/501/exact-reconciled"]);
-}
-
-/// A login shell that hangs, fails or answers with nonsense is not a reason to
-/// leave the user without a gateway. The registration still happens; the host is
-/// told there is no resolved path this launch, which is a different fact from
-/// "the user has nothing on their path".
-#[test]
-fn a_login_shell_that_cannot_be_read_still_registers_the_service() {
-    for failure in [
-        LoginShellError::TimedOut,
-        LoginShellError::Unavailable("No such file or directory".into()),
-        LoginShellError::Rejected(SearchPathError::NoAbsoluteEntry),
-    ] {
-        let host = Arc::new(FakeHost {
-            registration: Ok(reconciled("gui/501/so.nessa.gateway.ci")),
-            stop_result: Ok(()),
-            calls: Mutex::new(vec![]),
-        });
-        let gateway = Gateway::bootstrap(
-            host.clone(),
-            Arc::new(FixedLoginShell(Err(failure.clone()))),
-            testing::discard_startup_events(),
-            testing::sequential_reconciliation_ids(),
-            testing::discard_reconciliation_audit(),
-            "/runtime".into(),
-            "ci".into(),
-        );
-        tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main)).unwrap();
-        assert_eq!(*host.calls.lock().unwrap(), ["register:ci:-"], "{failure}");
-    }
-}
-
-/// Reconciling again is routine — every webview load does it — so the login
-/// shell is asked once and the answer is reused, whatever it was. A profile
-/// edited while Nessa is open must not produce a second, different path: that
-/// would be a changed service definition, which retires the running gateway and
-/// stops its agents in the middle of a session nobody asked to interrupt.
-#[test]
-fn reconciling_again_reuses_the_path_rather_than_asking_the_login_shell_again() {
-    let login_shell = CountingLoginShell::new(vec![
-        Ok(SearchPath::parse("/opt/homebrew/bin:/usr/bin").unwrap()),
-        Ok(SearchPath::parse("/somewhere/else").unwrap()),
-    ]);
-    let host = Arc::new(FakeHost {
-        registration: Ok(reconciled("gui/501/so.nessa.gateway.ci")),
-        stop_result: Ok(()),
-        calls: Mutex::new(vec![]),
-    });
-    let gateway = Gateway::bootstrap(
-        host.clone(),
-        login_shell.clone(),
-        testing::discard_startup_events(),
-        testing::sequential_reconciliation_ids(),
-        testing::discard_reconciliation_audit(),
-        "/runtime".into(),
-        "ci".into(),
-    );
-    for _ in 0..3 {
-        tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main)).unwrap();
-    }
-    assert_eq!(login_shell.resolutions(), 1);
-    assert_eq!(
-        *host.calls.lock().unwrap(),
-        ["register:ci:/opt/homebrew/bin:/usr/bin"; 3]
-    );
-}
-
-/// The same holds for a shell that could not be read: the failure is the
-/// outcome, remembered as such. Otherwise every panel load would spend the
-/// whole deadline again on a profile already known to hang.
-#[test]
-fn a_login_shell_that_failed_once_is_not_asked_again_this_session() {
-    let login_shell = CountingLoginShell::new(vec![
-        Err(LoginShellError::TimedOut),
-        Ok(SearchPath::parse("/opt/homebrew/bin:/usr/bin").unwrap()),
-    ]);
-    let host = Arc::new(FakeHost {
-        registration: Ok(reconciled("gui/501/so.nessa.gateway.ci")),
-        stop_result: Ok(()),
-        calls: Mutex::new(vec![]),
-    });
-    let gateway = Gateway::bootstrap(
-        host.clone(),
-        login_shell.clone(),
-        testing::discard_startup_events(),
-        testing::sequential_reconciliation_ids(),
-        testing::discard_reconciliation_audit(),
-        "/runtime".into(),
-        "ci".into(),
-    );
-    for _ in 0..2 {
-        tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main)).unwrap();
-    }
-    assert_eq!(login_shell.resolutions(), 1);
-    assert_eq!(*host.calls.lock().unwrap(), ["register:ci:-"; 2]);
-}
-
-/// Every failure names itself, because the fallback is only discoverable if it
-/// is reported: the symptom otherwise is a tool that works in every terminal
-/// and not in Nessa.
-#[test]
-fn every_login_shell_failure_can_be_reported() {
-    for (failure, wording) in [
-        (LoginShellError::TimedOut, "deadline"),
-        (
-            LoginShellError::Unavailable("no such shell".into()),
-            "no such shell",
-        ),
-        (
-            LoginShellError::Rejected(SearchPathError::Control),
-            "control characters",
-        ),
-    ] {
-        assert!(failure.to_string().contains(wording), "{failure:?}");
-    }
 }
 
 fn reconciled(service: &str) -> ReconciledGateway {
@@ -789,7 +624,6 @@ fn a_restored_no_effect_attempt_settles_before_the_current_attempt_opens() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -836,7 +670,6 @@ fn a_restored_no_effect_attempt_settles_before_the_current_attempt_opens() {
     let host = Arc::new(RecoveryHost(Mutex::new(Vec::new())));
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit,
@@ -1036,7 +869,6 @@ fn settled_stop_at_deadline_starts_no_success_or_rejection_outcome_delivery() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             _: &GatewayReconciliationAttempt,
             _: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -1249,7 +1081,6 @@ fn stop_outcome_delivery_preserves_attempt_retry_and_physical_facts() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             _: &GatewayReconciliationAttempt,
             _: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -1480,7 +1311,6 @@ fn stop_outcome_is_audited_after_the_response_receiver_is_dropped() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             _: &GatewayReconciliationAttempt,
             _: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -1604,7 +1434,6 @@ impl GatewayHost for AuditedHost {
         &self,
         _: &Path,
         _: &str,
-        _: Option<&SearchPath>,
         attempt: &GatewayReconciliationAttempt,
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {
@@ -1697,7 +1526,6 @@ fn exact_delivery_retry_recovers_published_intent_and_outcome() {
             result: AuditedPhysicalResult::Confirmed,
             stopped: Mutex::new(Vec::new()),
         }),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -1758,7 +1586,6 @@ impl GatewayHost for PersistentCompletionFailureHost {
         &self,
         _: &Path,
         _: &str,
-        _: Option<&SearchPath>,
         attempt: &GatewayReconciliationAttempt,
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {
@@ -1793,7 +1620,6 @@ fn persistent_completion_failure_never_attempts_a_terminal_outcome() {
     let audit = Arc::new(PersistentCompletionFailureAudit::default());
     let gateway = Gateway::bootstrap(
         Arc::new(PersistentCompletionFailureHost),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -1828,7 +1654,6 @@ fn confirmed_refused_and_partial_effects_are_audited_with_delivery_failures_sepa
             });
             let gateway = Gateway::bootstrap(
                 host.clone(),
-                login_shell("/usr/bin"),
                 testing::discard_startup_events(),
                 testing::sequential_reconciliation_ids(),
                 audit.clone(),
@@ -1941,7 +1766,6 @@ fn every_reconciliation_entry_point_preserves_its_cause_and_verified_initiator()
             result: AuditedPhysicalResult::Confirmed,
             stopped: Mutex::new(Vec::new()),
         }),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -1997,7 +1821,6 @@ fn initial_request_id_failure_advances_startup_without_calling_the_host() {
     )])));
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         ids,
         testing::discard_reconciliation_audit(),
@@ -2031,7 +1854,6 @@ fn initial_attempt_id_failure_advances_startup_without_installing_a_receipt() {
     ])));
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         ids,
         testing::discard_reconciliation_audit(),
@@ -2070,7 +1892,6 @@ fn allocator_panic_is_typed_and_a_later_retry_can_own_a_fresh_receipt() {
     });
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         Arc::new(PanickingOnceIds(AtomicUsize::new(0))),
         testing::discard_reconciliation_audit(),
@@ -2130,7 +1951,6 @@ fn id_allocation_can_inspect_the_startup_snapshot_without_holding_lifecycle_stat
             stop_result: Ok(()),
             calls: Mutex::new(Vec::new()),
         }),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         ids.clone(),
         testing::discard_reconciliation_audit(),
@@ -2156,7 +1976,6 @@ fn joining_request_id_failure_does_not_replace_the_active_owner_projection() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -2197,7 +2016,6 @@ fn joining_request_id_failure_does_not_replace_the_active_owner_projection() {
     let audit = Arc::new(RecordingAudit::default());
     let gateway = Arc::new(Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         Arc::new(QueuedReconciliationIds(Mutex::new(vec![
             Ok(correlation(1)),
@@ -2260,7 +2078,6 @@ fn failed_intent_delivery_is_terminally_audited_and_cannot_be_replaced() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -2302,7 +2119,6 @@ fn failed_intent_delivery_is_terminally_audited_and_cannot_be_replaced() {
         let host = Arc::new(IgnoringIntentFailureHost(Mutex::new(Vec::new())));
         let gateway = Gateway::bootstrap(
             host.clone(),
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit.clone(),
@@ -2425,7 +2241,6 @@ fn concurrent_duplicate_intents_are_refused_before_a_second_sink_delivery() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -2479,7 +2294,6 @@ fn concurrent_duplicate_intents_are_refused_before_a_second_sink_delivery() {
                 audit: audit.clone(),
                 conflicting_target,
             }),
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit.clone(),
@@ -2590,7 +2404,6 @@ fn effects_before_intent_acknowledgement_remain_rejected_after_late_acknowledgem
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -2646,7 +2459,6 @@ fn effects_before_intent_acknowledgement_remain_rejected_after_late_acknowledgem
         });
         let gateway = Gateway::bootstrap(
             host.clone(),
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit.clone(),
@@ -2704,7 +2516,6 @@ fn panicking_outcome_audit_is_reported_without_losing_confirmed_stop_identity() 
     });
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit,
@@ -2737,7 +2548,6 @@ fn joined_audit_failure_rejects_only_the_joiner_and_does_not_cancel_the_owner() 
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -2775,7 +2585,6 @@ fn joined_audit_failure_rejects_only_the_joiner_and_does_not_cancel_the_owner() 
             entered: Mutex::new(Some(entered_tx)),
             release: Mutex::new(release_rx),
         }),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -2852,7 +2661,6 @@ fn a_later_credential_load_retries_failed_startup_with_revisioned_events() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -2880,7 +2688,6 @@ fn a_later_credential_load_retries_failed_startup_with_revisioned_events() {
             Err(GatewayError::Registration("not yet".into())),
             Ok(reconciled("recovered")),
         ]))),
-        login_shell("/usr/bin"),
         events.clone(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -2919,7 +2726,6 @@ fn a_changed_identity_advances_ready_even_if_native_progress_was_missed() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -2956,7 +2762,6 @@ fn a_changed_identity_advances_ready_even_if_native_progress_was_missed() {
     });
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         events.clone(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -2991,7 +2796,6 @@ fn native_restart_progress_transitions_ready_through_starting() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3022,7 +2826,6 @@ fn native_restart_progress_transitions_ready_through_starting() {
     let events = Arc::new(RecordingEvents::default());
     let gateway = Gateway::bootstrap(
         Arc::new(RestartingHost(Mutex::new(0))),
-        login_shell("/usr/bin"),
         events.clone(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -3061,7 +2864,6 @@ fn starting_projection_names_each_reported_step_and_ready_stays_ready() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3097,7 +2899,6 @@ fn starting_projection_names_each_reported_step_and_ready_stays_ready() {
     let events = Arc::new(RecordingEvents::default());
     let gateway = Gateway::bootstrap(
         Arc::new(SteppingHost(Mutex::new(0))),
-        login_shell("/usr/bin"),
         events.clone(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -3154,7 +2955,6 @@ fn receipt_settlement_does_not_wait_for_startup_event_delivery() {
             stop_result: Ok(()),
             calls: Mutex::new(vec![]),
         }),
-        login_shell("/usr/bin"),
         events,
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -3192,7 +2992,6 @@ fn panicking_host_and_event_adapters_cannot_strand_startup() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             _: &GatewayReconciliationAttempt,
             _: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3217,7 +3016,6 @@ fn panicking_host_and_event_adapters_cannot_strand_startup() {
 
     let gateway = Gateway::bootstrap(
         Arc::new(PanickingHost),
-        login_shell("/usr/bin"),
         Arc::new(PanickingEvents),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -3246,7 +3044,6 @@ fn concurrent_waiters_run_one_registration_and_share_its_ready_identity() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3279,7 +3076,6 @@ fn concurrent_waiters_run_one_registration_and_share_its_ready_identity() {
     });
     let gateway = Arc::new(Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         testing::discard_reconciliation_audit(),
@@ -3325,7 +3121,6 @@ fn caller_cancelled_after_admission_but_before_owner_launch_cannot_strand_the_re
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3359,7 +3154,6 @@ fn caller_cancelled_after_admission_but_before_owner_launch_cannot_strand_the_re
     let audit = Arc::new(RecordingAudit::default());
     let gateway = Arc::new(Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -3489,7 +3283,6 @@ impl GatewayHost for RetainedIdentityHost {
         &self,
         _: &Path,
         _: &str,
-        _: Option<&SearchPath>,
         attempt: &GatewayReconciliationAttempt,
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {
@@ -3557,7 +3350,6 @@ fn retained_identity_gateway(
     (
         Gateway::bootstrap(
             host.clone(),
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit,
@@ -3657,7 +3449,6 @@ fn partial_outcomes_preserve_each_confirmed_native_boundary() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3708,7 +3499,6 @@ fn partial_outcomes_preserve_each_confirmed_native_boundary() {
         let audit = Arc::new(RecordingAudit::default());
         let gateway = Gateway::bootstrap(
             Arc::new(BoundaryHost(expected.clone())),
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit.clone(),
@@ -3733,7 +3523,6 @@ fn malformed_success_is_audited_as_rejected_and_never_projects_ready() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3762,7 +3551,6 @@ fn malformed_success_is_audited_as_rejected_and_never_projects_ready() {
     let host = Arc::new(MalformedSuccessHost(Mutex::new(Vec::new())));
     let gateway = Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -3810,7 +3598,6 @@ fn invalid_history_cannot_hide_an_ineligible_claimed_identity() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -3839,7 +3626,6 @@ fn invalid_history_cannot_hide_an_ineligible_claimed_identity() {
     let audit = Arc::new(RecordingAudit::default());
     let gateway = Gateway::bootstrap(
         Arc::new(ContradictoryHost),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         audit.clone(),
@@ -4211,7 +3997,6 @@ fn a_deferred_publication_is_journaled_after_the_gateway_is_ready() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -4262,7 +4047,6 @@ fn a_deferred_publication_is_journaled_after_the_gateway_is_ready() {
             ready: host_ready,
             capture: host_capture,
         }),
-        login_shell("/usr/bin"),
         Arc::new(DeferredPublicationEvents(ready)),
         testing::sequential_reconciliation_ids(),
         Arc::new(DeferredPublicationAudit {
@@ -4357,7 +4141,6 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -4413,7 +4196,6 @@ fn deferred_copy_progress_is_forwarded_without_rewriting_startup() {
             capture: host_capture,
             copying,
         }),
-        login_shell("/usr/bin"),
         Arc::new(ProgressEvents {
             ready,
             log: log.clone(),
@@ -4479,7 +4261,6 @@ fn a_rejected_stage_plan_does_not_start_the_copy_or_publish_ready() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -4512,7 +4293,6 @@ fn a_rejected_stage_plan_does_not_start_the_copy_or_publish_ready() {
         Arc::new(Host {
             started: host_started,
         }),
-        login_shell("/usr/bin"),
         events.clone(),
         testing::sequential_reconciliation_ids(),
         Arc::new(DeferredPublicationAudit {
@@ -4570,7 +4350,6 @@ fn surface_readiness_returns_while_the_deferred_copy_is_still_running() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -4624,7 +4403,6 @@ fn surface_readiness_returns_while_the_deferred_copy_is_still_running() {
             started: Mutex::new(Some(started_tx)),
             release: host_release,
         }),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         Arc::new(DeferredPublicationAudit {
@@ -4702,7 +4480,6 @@ fn quit_during_deferred_publication_stops_the_ready_gateway_without_waiting_for_
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -4764,7 +4541,6 @@ fn quit_during_deferred_publication_stops_the_ready_gateway_without_waiting_for_
     });
     let gateway = Arc::new(Gateway::bootstrap(
         host.clone(),
-        login_shell("/usr/bin"),
         testing::discard_startup_events(),
         testing::sequential_reconciliation_ids(),
         Arc::new(DeferredPublicationAudit {
@@ -4826,7 +4602,6 @@ fn a_publication_record_failure_after_ready_keeps_a_newer_revision() {
             &self,
             _: &Path,
             _: &str,
-            _: Option<&SearchPath>,
             attempt: &GatewayReconciliationAttempt,
             progress: &dyn GatewayReconciliationProgress,
         ) -> Result<ReconciledGateway, GatewayError> {
@@ -4854,7 +4629,6 @@ fn a_publication_record_failure_after_ready_keeps_a_newer_revision() {
     }
     let gateway = Gateway::bootstrap(
         Arc::new(Host),
-        login_shell("/usr/bin"),
         events.clone(),
         testing::sequential_reconciliation_ids(),
         Arc::new(DeferredPublicationAudit {

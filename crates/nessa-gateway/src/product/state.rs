@@ -1,7 +1,7 @@
 use super::admission::Admission;
 use super::operational_limits::OperationalLimits;
 use super::turn_timing::TurnTimings;
-use crate::agents::application::{AgentProbe, SharedAgentReadiness};
+use crate::agents::application::{AgentProbe, AgentReadinessCache};
 use crate::agents::infrastructure::NativeHooksPreferences;
 use crate::attachments::http::UploadRoute;
 use crate::conversation::application::{
@@ -97,7 +97,7 @@ pub struct ProductRouteState {
     /// deadlines are promised on, not [`Self::clock`]: the two answer the
     /// same question only until the operating system corrects its wall clock.
     pub view_clock: Arc<dyn Clock>,
-    pub agent_readiness: Arc<SharedAgentReadiness>,
+    pub agent_readiness: Arc<AgentReadinessCache>,
     // Each feature's dependencies, grouped by the methods that use them. A
     // field is `None` where composition did not set that feature up, and its
     // methods then answer `*_not_configured` or `*_unavailable`.
@@ -360,14 +360,7 @@ pub struct GuestRoutes {
     pub calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy>,
 }
 
-/// The pre-authentication onboarding route is given one way to ask this machine
-/// about its agents, and nothing else. It runs before there is a session, so it
-/// has no use for the rest of this state and must not be able to reach it.
-///
-/// It is handed the shared reader rather than the probe itself because the route
-/// is unauthenticated: whoever is calling chooses how many requests arrive, and
-/// the reader is what keeps that from choosing how many probes this server runs.
-impl FromRef<ProductRouteState> for Arc<SharedAgentReadiness> {
+impl FromRef<ProductRouteState> for Arc<AgentReadinessCache> {
     fn from_ref(state: &ProductRouteState) -> Self {
         state.agent_readiness.clone()
     }
@@ -422,10 +415,6 @@ pub struct ProductDependencies {
     pub owner_phone_receivers: Option<Arc<dyn OwnerPhoneReceiverAuthority>>,
     /// Existing server clock used only to report health uptime.
     pub uptime_clock: Arc<dyn UptimeClock>,
-    /// Asks this host which agents could start here. Chosen in composition so
-    /// no route handler constructs a machine probe of its own. How often it may
-    /// be asked is this state's to decide, not composition's — see
-    /// [`SharedAgentReadiness`].
     pub agent_probe: Arc<dyn AgentProbe>,
 }
 
@@ -496,7 +485,7 @@ impl ProductRouteState {
             previews: Default::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
-            agent_readiness: Arc::new(SharedAgentReadiness::new(dependencies.agent_probe)),
+            agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
     }
 

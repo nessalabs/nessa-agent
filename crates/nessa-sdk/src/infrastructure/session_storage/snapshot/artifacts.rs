@@ -13,7 +13,8 @@ use super::{permissions::Actor, tools::corrupt};
 use crate::{
     application::agent_execution::permissions::ActionContext,
     application::agent_execution::sessions::{
-        ArtifactId, ArtifactName, ArtifactRecord, ArtifactSource, PublishedFile, StorageError,
+        ArtifactId, ArtifactName, ArtifactReceipt, ArtifactRecord, ArtifactRecorded,
+        ArtifactReplacement, ArtifactSource, PublishedFile, StorageError,
     },
     domain::{
         agent_execution::{executions::ExecutionId, leases::LeaseId},
@@ -38,6 +39,10 @@ pub(super) struct WireArtifact {
     size: u64,
     actor: Actor,
     recorded_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replaced: Option<Vec<u32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    request: Option<String>,
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,6 +72,11 @@ impl From<&ArtifactRecord> for WireArtifact {
             size: value.file.size(),
             actor: (&value.actor).into(),
             recorded_at_ms: value.recorded_at_ms,
+            replaced: value
+                .replaced
+                .as_ref()
+                .map(|replaced| replaced.overridden().to_vec()),
+            request: value.request.as_deref().map(Into::into),
         }
     }
 }
@@ -102,6 +112,55 @@ impl WireArtifact {
             .map_err(corrupt)?,
             actor: self.actor.decode()?,
             recorded_at_ms: self.recorded_at_ms,
+            replaced: self
+                .replaced
+                .map(ArtifactReplacement::from_overridden)
+                .transpose()
+                .map_err(corrupt)?,
+            request: match self.request {
+                Some(request) if request.is_empty() => {
+                    return Err(StorageError::Corrupt(
+                        "artifact record: its request is empty".into(),
+                    ))
+                }
+                request => request.map(Into::into),
+            },
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WireReceipt {
+    principal: String,
+    request: String,
+    id: String,
+    version: u32,
+}
+impl From<&ArtifactReceipt> for WireReceipt {
+    fn from(value: &ArtifactReceipt) -> Self {
+        Self {
+            principal: value.principal.to_string(),
+            request: value.request.to_string(),
+            id: value.recorded.id.to_string(),
+            version: value.recorded.version,
+        }
+    }
+}
+impl WireReceipt {
+    pub(super) fn decode(self) -> Result<ArtifactReceipt, StorageError> {
+        if self.principal.is_empty() || self.request.is_empty() || self.version == 0 {
+            return Err(StorageError::Corrupt(
+                "artifact receipt: a key part is empty or its version is 0".into(),
+            ));
+        }
+        Ok(ArtifactReceipt {
+            principal: self.principal.into(),
+            request: self.request.into(),
+            recorded: ArtifactRecorded {
+                id: ArtifactId::parse(&self.id).map_err(corrupt)?,
+                version: self.version,
+            },
         })
     }
 }
@@ -228,6 +287,8 @@ mod tests {
             )
             .unwrap(),
             actor: actor(),
+            replaced: None,
+            request: None,
         }
     }
     fn with_artifacts(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {
@@ -441,6 +502,51 @@ mod tests {
         text["comments_owed"] = serde_json::json!(["not-an-id"]);
         assert!(matches!(
             decode(&text.to_string()),
+            Err(StorageError::Corrupt(_))
+        ));
+    }
+
+    #[test]
+    fn a_replacement_and_its_request_round_trip_through_the_semantic_stream() {
+        let mut record = artifact("plan.md", None);
+        record.version = 3;
+        record.replaced = Some(ArtifactReplacement::from_overridden(vec![0, 2]).unwrap());
+        record.request = Some("call-1".into());
+        let encoded = encode_batch(&[SessionChange::Artifact(record.clone())]).unwrap();
+        let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
+        assert_eq!(decoded, vec![SessionChange::Artifact(record.clone())]);
+        for (key, value) in [
+            ("replaced", serde_json::json!([2, 1])),
+            ("request", serde_json::json!("")),
+        ] {
+            let batch = field(&record, key, value);
+            assert!(
+                matches!(
+                    decode_batch(batch.as_bytes(), &ProviderContext::Absent),
+                    Err(StorageError::Corrupt(_))
+                ),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_checkpoint_keeps_its_receipts_once_each() {
+        let mut snapshot = with_artifacts(vec![artifact("plan.md", None)]);
+        assert!(!checkpoint(&snapshot).contains("receipts"));
+        let receipt = |request: &str| ArtifactReceipt {
+            principal: "person".into(),
+            request: request.into(),
+            recorded: ArtifactRecorded {
+                id: numbered(0),
+                version: 1,
+            },
+        };
+        snapshot.receipts = vec![receipt("r-1"), receipt("r-2")];
+        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        snapshot.receipts.push(receipt("r-1"));
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
             Err(StorageError::Corrupt(_))
         ));
     }

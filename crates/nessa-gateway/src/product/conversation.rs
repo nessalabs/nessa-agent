@@ -6,8 +6,8 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, CommentReader,
-    ConversationCaller, ConversationError, ConversationService, FailureRetry,
+    binding_of, error_code, rule_principal, ArtifactRevise, CatalogueHead, CommandStanding,
+    CommentReader, ConversationCaller, ConversationError, ConversationService, FailureRetry,
     GrantedConversationRead, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
     PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
     RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
@@ -53,11 +53,12 @@ use nessa_protocol::product::generated::{
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ArtifactCommentParams, ArtifactCommentsParams, ArtifactRepliesParams, ArtifactReplyParams,
-    ArtifactResolveParams, ArtifactUnpublishParams, ConversationMessageDelivery,
-    ConversationMessageParams, ConversationMessageReceipt, ConversationMessageRetiredReason,
-    ConversationMessageState, ConversationMessageStatusParams, ConversationMessageStatusResult,
-    WorkOwner,
+    ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult,
+    ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams, ArtifactReviseParams,
+    ArtifactUnpublishParams, ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
+    ConversationArtifact as WireArtifact, ConversationMessageDelivery, ConversationMessageParams,
+    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
+    ConversationMessageStatusParams, ConversationMessageStatusResult, WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -107,7 +108,7 @@ pub async fn dispatch_from(
 ) -> OutgoingMessage {
     let method = frame.method.clone();
     let request_id = frame.id.clone();
-    match answer(state, session, frame, initiation, client).await {
+    match Box::pin(answer(state, session, frame, initiation, client)).await {
         Ok(response) => response,
         Err(error) => {
             trace_refusal_causes(&method, &error);
@@ -1087,6 +1088,9 @@ async fn answer(
                     },
                 ))
             }
+            "artifact.get" | "artifact.versions" | "artifact.revise" => {
+                Box::pin(artifact_answer(state, session, service, frame)).await
+            }
             "artifact.comments" => {
                 let params = params!(ArtifactCommentsParams);
                 let conversation = conversation_id(&params.conversation_id)?;
@@ -1907,6 +1911,138 @@ fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static 
         nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
             .as_str()
     })
+}
+
+async fn artifact_answer(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    service: &ConversationService,
+    frame: RequestFrame,
+) -> Result<OutgoingMessage, ConversationError> {
+    async fn admitted(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        conversation: &str,
+        writes: bool,
+    ) -> Result<Result<(ConversationId, CommentReader), &'static str>, ConversationError> {
+        let id = conversation_id(conversation)?;
+        if !writes {
+            if let Err(code) = super::read_access::admit_conversation(state, session, &id).await {
+                return Ok(Err(code));
+            }
+            return Ok(
+                match super::read_access::peer_artifact_read(state, session, &id).await {
+                    Ok(Some(())) => Ok((id, CommentReader::AdmittedByGrant)),
+                    Ok(None) => Ok((id, CommentReader::Checked)),
+                    Err(code) => Err(code),
+                },
+            );
+        }
+        if let Err(code) = super::read_access::admit_command_target(
+            state,
+            session,
+            &id,
+            crate::conversation::application::AccessAction::Act,
+        )
+        .await
+        {
+            return Ok(Err(code));
+        }
+        super::shared_chat::refuse_write(state, session, &id).await?;
+        Ok(Ok((id, CommentReader::Checked)))
+    }
+    match frame.method.as_str() {
+        "artifact.revise" => {
+            let params: ArtifactReviseParams = serde_json::from_value(frame.params)
+                .map_err(|_| ConversationError::InvalidInput)?;
+            let id = match admitted(state, session, &params.conversation_id, true).await? {
+                Ok((id, _)) => id,
+                Err(code) => return Ok(failure(&frame.id, code)),
+            };
+            let artifact = ArtifactId::parse(&params.artifact_id)
+                .map_err(|_| ConversationError::InvalidInput)?;
+            let written = service
+                .revise(
+                    id,
+                    caller(session, params.request_id.clone()),
+                    ArtifactRevise {
+                        artifact,
+                        base_version: u32::try_from(params.base_version)
+                            .map_err(|_| ConversationError::InvalidInput)?,
+                        digest: params.upload.digest,
+                        size: params.upload.size,
+                        replace: params.replace,
+                    },
+                )
+                .await?;
+            Ok(success(
+                &frame.id,
+                &ArtifactWriteResult {
+                    request_id: params.request_id,
+                    artifact_id: written.recorded.id.to_string(),
+                    version: u64::from(written.recorded.version),
+                    change: written.change,
+                },
+            ))
+        }
+        method => {
+            let (conversation, artifact_id) = if method == "artifact.get" {
+                let params: ArtifactGetParams = serde_json::from_value(frame.params)
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                (params.conversation_id, params.artifact_id)
+            } else {
+                let params: ArtifactVersionsParams = serde_json::from_value(frame.params)
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                (params.conversation_id, params.artifact_id)
+            };
+            let (id, reader) = match admitted(state, session, &conversation, false).await? {
+                Ok(admitted) => admitted,
+                Err(code) => return Ok(failure(&frame.id, code)),
+            };
+            let artifact =
+                ArtifactId::parse(&artifact_id).map_err(|_| ConversationError::InvalidInput)?;
+            let listing = service
+                .artifact_versions(&id, &caller(session, frame.id.clone()), reader, &artifact)
+                .await?;
+            let versions = listing
+                .versions
+                .iter()
+                .map(wire_artifact)
+                .collect::<Result<Vec<_>, _>>()?;
+            if method == "artifact.get" {
+                let newest = versions
+                    .into_iter()
+                    .last()
+                    .ok_or(ConversationError::ArtifactNotFound)?;
+                Ok(success(
+                    &frame.id,
+                    &ArtifactGetResult {
+                        artifact: newest,
+                        change: listing.change,
+                    },
+                ))
+            } else {
+                Ok(success(
+                    &frame.id,
+                    &ArtifactVersionsResult {
+                        artifact_id,
+                        versions,
+                        change: listing.change,
+                    },
+                ))
+            }
+        }
+    }
+}
+
+fn wire_artifact(
+    record: &nessa_sdk::application::agent_execution::sessions::ArtifactRecord,
+) -> Result<WireArtifact, ConversationError> {
+    use nessa_projection::ViewOf;
+    let viewed = nessa_protocol::conversation::view::ConversationArtifact::view_of(record);
+    serde_json::to_value(viewed)
+        .and_then(serde_json::from_value)
+        .map_err(|_| ConversationError::Unavailable)
 }
 
 /// What `params` asks to send, with where it says it came from: `client`,

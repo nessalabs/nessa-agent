@@ -3766,27 +3766,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nessa-agent-install"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "getrandom 0.3.4",
- "libc",
- "nessa-auth",
- "nessa-https-archives",
- "nessa-local-storage",
- "nessa-protocol",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "tracing",
- "url",
- "uuid",
-]
-
-[[package]]
 name = "nessa-agent-launch"
 version = "0.1.0"
 dependencies = [
@@ -3824,6 +3803,7 @@ dependencies = [
  "nessa-desktop-notices",
  "nessa-gateway-endpoint",
  "nessa-local-storage",
+ "nessa-login-shell",
  "nessa-ssh-forward",
  "nessa-timer",
  "nessa-types",
@@ -4270,6 +4250,7 @@ dependencies = [
  "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-login-shell",
  "nessa-mcp-authorization",
  "nessa-model-egress",
  "nessa-peer-gateways",
@@ -4417,6 +4398,16 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "nessa-login-shell"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nessa-timer",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4722,7 +4713,6 @@ dependencies = [
  "getrandom 0.3.4",
  "libc",
  "nessa-agent-credentials",
- "nessa-agent-install",
  "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",

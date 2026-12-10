@@ -1085,6 +1085,7 @@ fn seed(
             plan: None,
             unreleased: Vec::new(),
             comments_owed: Vec::new(),
+            receipts: Vec::new(),
             handoffs: Vec::new(),
             notes: Vec::new(),
             turn_outcomes: Vec::new(),

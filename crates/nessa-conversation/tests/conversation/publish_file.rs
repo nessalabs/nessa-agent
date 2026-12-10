@@ -145,20 +145,20 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
     fs::create_dir(fixture.folder.path().join("out")).unwrap();
-    let plan = fixture.folder.path().join("out/plan.md");
+    let plan = fixture.folder.path().join("out/plan.txt");
 
     fs::write(&plan, b"# Plan v1\n").unwrap();
     let first = tools
-        .call("publish_file", json!({"path": "out/plan.md"}))
+        .call("publish_file", json!({"path": "out/plan.txt"}))
         .await;
     assert_eq!(first["isError"], false, "{first}");
-    assert_eq!(first["structuredContent"]["name"], "plan.md");
-    assert_eq!(first["structuredContent"]["mediaType"], "text/markdown");
+    assert_eq!(first["structuredContent"]["name"], "plan.txt");
+    assert_eq!(first["structuredContent"]["mediaType"], "text/plain");
     assert_eq!(first["structuredContent"]["kept"], "held");
     assert_eq!(first["structuredContent"]["digest"], digest(b"# Plan v1\n"));
     assert_eq!(
         outputs(&fixture).await,
-        [("plan.md".to_owned(), digest(b"# Plan v1\n"))]
+        [("plan.txt".to_owned(), digest(b"# Plan v1\n"))]
     );
     {
         let records = fixture.audit.records.lock().unwrap();
@@ -169,28 +169,28 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
 
     fs::write(&plan, b"# Plan v2\n").unwrap();
     let second = tools
-        .call("publish_file", json!({"path": "out/plan.md"}))
+        .call("publish_file", json!({"path": "out/plan.txt"}))
         .await;
     assert_eq!(second["structuredContent"]["kept"], "held", "{second}");
     assert_eq!(
         outputs(&fixture).await,
-        [("plan.md".to_owned(), digest(b"# Plan v2\n"))]
+        [("plan.txt".to_owned(), digest(b"# Plan v2\n"))]
     );
 
     fs::write(&plan, b"# Plan v1\n").unwrap();
     let third = tools
-        .call("publish_file", json!({"path": "out/plan.md"}))
+        .call("publish_file", json!({"path": "out/plan.txt"}))
         .await;
     assert_eq!(third["structuredContent"]["kept"], "alreadyHeld", "{third}");
     assert_eq!(
         outputs(&fixture).await,
-        [("plan.md".to_owned(), digest(b"# Plan v1\n"))]
+        [("plan.txt".to_owned(), digest(b"# Plan v1\n"))]
     );
 
     let renamed = tools
         .call(
             "publish_file",
-            json!({"path": plan.to_str().unwrap(), "name": "Plan.md", "mediaType": "text/plain"}),
+            json!({"path": plan.to_str().unwrap(), "name": "Plan.txt", "mediaType": "text/plain"}),
         )
         .await;
     assert_eq!(
@@ -200,8 +200,8 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
     assert_eq!(
         outputs(&fixture).await,
         [
-            ("plan.md".to_owned(), digest(b"# Plan v1\n")),
-            ("Plan.md".to_owned(), digest(b"# Plan v1\n")),
+            ("plan.txt".to_owned(), digest(b"# Plan v1\n")),
+            ("Plan.txt".to_owned(), digest(b"# Plan v1\n")),
         ]
     );
     let held: Vec<_> = fixture
@@ -320,8 +320,22 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
     );
     assert!(held(&fixture));
     fs::write(fixture.folder.path().join("page.html"), b"<p>two</p>").unwrap();
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"<p>one</p>",
+        "text/html",
+    );
     let next = tools
-        .call("publish_file", json!({"path": "page.html"}))
+        .call(
+            "publish_file",
+            json!({
+                "path": "page.html",
+                "artifactId": again["structuredContent"]["artifactId"],
+                "baseVersion": 1,
+                "replace": true,
+            }),
+        )
         .await;
     assert_eq!(
         next["structuredContent"]["artifactId"],
@@ -349,4 +363,316 @@ fn an_id_no_version_records_is_not_found_even_when_owed_releases_finished() {
             Err(crate::application::ConversationError::ArtifactNotFound)
         ));
     }
+}
+
+fn structured(answer: &Value) -> &Value {
+    assert_eq!(answer["isError"], false, "{answer}");
+    &answer["structuredContent"]
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_document_is_replaced_only_from_its_newest_version_and_by_saying_so() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let plan = fixture.folder.path().join("plan.md");
+    fs::write(&plan, b"# Plan\n\nOne.\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(structured(&first)["version"], 1);
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"# Plan\n\nOne.\n",
+        "text/markdown",
+    );
+
+    fs::write(&plan, b"# Plan\n\nTwo.\n").unwrap();
+    let bare = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    assert_eq!(refused(&bare), "replace_required");
+    let unsaid = tools
+        .call(
+            "publish_file",
+            json!({"path": "plan.md", "artifactId": id, "baseVersion": 1}),
+        )
+        .await;
+    assert_eq!(refused(&unsaid), "replace_required");
+    let stale = tools
+        .call(
+            "publish_file",
+            json!({"path": "plan.md", "artifactId": id, "baseVersion": 2, "replace": true}),
+        )
+        .await;
+    assert_eq!(refused(&stale), "stale_version");
+    let replaced = tools
+        .call(
+            "publish_file",
+            json!({"path": "plan.md", "artifactId": id, "baseVersion": 1, "replace": true}),
+        )
+        .await;
+    assert_eq!(structured(&replaced)["artifactId"], id.as_str());
+    assert_eq!(structured(&replaced)["version"], 2);
+    let live = fixture
+        .service
+        .resolve(&fixture.source, &caller("read"))
+        .await
+        .unwrap();
+    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let newest = snapshot.artifacts.last().unwrap();
+    assert_eq!(newest.replaced.as_ref().unwrap().overridden(), &[1]);
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"# Plan\n\nTwo.\n",
+        "text/markdown",
+    );
+
+    fs::write(
+        fixture.folder.path().join("draft.md"),
+        b"# Plan\n\nThree.\n",
+    )
+    .unwrap();
+    let renamed = tools
+        .call(
+            "publish_file",
+            json!({"path": "draft.md", "artifactId": id, "baseVersion": 2, "replace": true}),
+        )
+        .await;
+    assert_eq!(structured(&renamed)["version"], 3);
+    assert_eq!(structured(&renamed)["name"], "plan.md");
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_edit_patches_the_newest_version_of_a_document() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(
+        fixture.folder.path().join("plan.md"),
+        b"# Plan\n\nOne.\n\nTwo.\n",
+    )
+    .unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"# Plan\n\nOne.\n\nTwo.\n",
+        "text/markdown",
+    );
+
+    let patched = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "Two.", "new": "Two, said the agent."}]}),
+        )
+        .await;
+    assert_eq!(structured(&patched)["version"], 2);
+    assert_eq!(
+        outputs(&fixture).await,
+        [(
+            "plan.md".to_owned(),
+            digest(b"# Plan\n\nOne.\n\nTwo, said the agent.\n")
+        )]
+    );
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"# Plan\n\nOne.\n\nTwo, said the agent.\n",
+        "text/markdown",
+    );
+    let missing = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "Three.", "new": "Four."}]}),
+        )
+        .await;
+    assert_eq!(refused(&missing), "edit_not_found");
+    let twice = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "\n\n", "new": "\n"}]}),
+        )
+        .await;
+    assert_eq!(refused(&twice), "edit_ambiguous");
+    let gone = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": "0".repeat(32), "edits": [{"old": "a", "new": "b"}]}),
+        )
+        .await;
+    assert_eq!(refused(&gone), "artifact_not_found");
+
+    fs::write(fixture.folder.path().join("shot.png"), b"png").unwrap();
+    let image = tools
+        .call("publish_file", json!({"path": "shot.png"}))
+        .await;
+    let image_id = structured(&image)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let plain = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": image_id, "edits": [{"old": "png", "new": "gif"}]}),
+        )
+        .await;
+    assert_eq!(refused(&plain), "not_a_document");
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_edit_that_grows_a_document_past_its_limit_is_refused() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let mut body = b"One.\n".to_vec();
+    body.resize(8 * 1024 * 1024 - 2, b'x');
+    fs::write(fixture.folder.path().join("big.md"), &body).unwrap();
+    let first = tools.call("publish_file", json!({"path": "big.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fixture
+        .attachments
+        .held
+        .hold("org", &fixture.source.to_string(), &body, "text/markdown");
+
+    let grown = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "One.", "new": "One, and more."}]}),
+        )
+        .await;
+    assert_eq!(refused(&grown), "too_large");
+    let fits = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "One.", "new": "Two."}]}),
+        )
+        .await;
+    assert_eq!(structured(&fits)["version"], 2);
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() {
+    use crate::application::{ArtifactRevise, ConversationError};
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = ArtifactId::parse(structured(&first)["artifactId"].as_str().unwrap()).unwrap();
+    let conversation = fixture.source.to_string();
+    let upload = |bytes: &'static [u8]| {
+        let attachments = &fixture.attachments;
+        let conversation = conversation.clone();
+        async move {
+            attachments.ownership.give(&conversation, "org", "owner");
+            let stored = attachments
+                .upload(&conversation, bytes, "text/markdown")
+                .await;
+            attachments.ownership.give(&conversation, "org", "person");
+            stored
+        }
+    };
+    let ask = |stored: &nessa_attachments::domain::Attachment, base_version| ArtifactRevise {
+        artifact: id,
+        base_version,
+        digest: stored.digest().to_string(),
+        size: stored.size(),
+        replace: false,
+    };
+    let held = |stored: &nessa_attachments::domain::Attachment| {
+        fixture
+            .attachments
+            .store
+            .held()
+            .into_iter()
+            .any(|hold| hold.stored().digest() == stored.digest())
+    };
+
+    let mine = upload(b"# Plan\n\nmine\n").await;
+    let written = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .await
+        .unwrap();
+    assert_eq!((written.recorded.id, written.recorded.version), (id, 2));
+    assert_eq!(written.change, 2);
+    let again = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .await
+        .unwrap();
+    assert_eq!(again, written);
+    assert!(held(&mine));
+
+    let late = upload(b"# Plan\n\nlate\n").await;
+    assert!(held(&late));
+    let stale = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-2"), ask(&late, 1))
+        .await;
+    assert!(
+        matches!(stale, Err(ConversationError::StaleVersion)),
+        "{stale:?}"
+    );
+    assert!(!held(&late));
+    assert!(held(&mine));
+
+    let listing = fixture
+        .service
+        .artifact_versions(
+            &fixture.source,
+            &caller("read"),
+            crate::application::CommentReader::Checked,
+            &id,
+        )
+        .await
+        .unwrap();
+    assert_eq!(listing.versions.len(), 2);
+    let stranger = crate::application::ConversationCaller {
+        principal_id: PrincipalId::new("stranger").unwrap(),
+        ..caller("read")
+    };
+    assert!(matches!(
+        fixture
+            .service
+            .artifact_versions(
+                &fixture.source,
+                &stranger,
+                crate::application::CommentReader::Checked,
+                &id,
+            )
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+
+    fixture
+        .service
+        .unpublish(fixture.source.clone(), caller("write"), id)
+        .await
+        .unwrap();
+    let after = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .await
+        .unwrap();
+    assert_eq!(after.recorded, written.recorded);
+    let _ = release.send(());
 }

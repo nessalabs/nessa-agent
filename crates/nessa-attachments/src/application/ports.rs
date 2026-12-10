@@ -442,6 +442,7 @@ pub enum ReleaseCause {
     ConversationDeleted,
     /// The verified caller unpublished one file the conversation held.
     FileUnpublished,
+    RevisionRefused,
 }
 
 /// The verified request behind a release.

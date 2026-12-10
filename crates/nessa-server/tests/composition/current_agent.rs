@@ -175,7 +175,11 @@ impl HostRuntimes for Runtimes {
 }
 
 fn host(runtimes: Arc<dyn HostRuntimes>) -> HostLaunch {
-    HostLaunch::new(runtimes, Arc::new(baseline().unwrap()))
+    HostLaunch::new(
+        runtimes,
+        Arc::new(baseline().unwrap()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    )
 }
 
 #[derive(Clone)]
@@ -352,6 +356,10 @@ fn resolver_keyed(
         catalog: Arc::new(baseline_catalog()),
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         launches: Arc::new(crate::agents::application::NoAccountLaunches),
+        host_environment: Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+        startup_capture: crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
         native_hooks: crate::agents::infrastructure::NativeHooksPreferences::open(
             root.join("providers"),
             Arc::new(SystemClock),
@@ -1232,7 +1240,7 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
 fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerprint {
     // Observe the actual configured provider without starting preparation.
     // The completion port owns equality and the successful-preparation fact.
-    let agent = resolver
+    let agent = AtCapture(resolver.clone())
         .observe_keyed(AgentId::OPENCODE, None)
         .provider
         .unwrap()
@@ -1731,9 +1739,17 @@ fn managed_probe_retries_the_same_release_before_observing_another_runtime() {
             fail: true,
         })),
     );
-    assert!(source.host_evidence(AgentId::CLAUDE).installed.is_err());
+    assert!(AtCapture(source.clone())
+        .host_evidence(AgentId::CLAUDE)
+        .installed
+        .is_err());
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(source.host_evidence(AgentId::CLAUDE).installed, Ok(false));
+    assert_eq!(
+        AtCapture(source.clone())
+            .host_evidence(AgentId::CLAUDE)
+            .installed,
+        Ok(false)
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert!(source.probe_cleanup.lock().unwrap().is_empty());
 }
@@ -1759,7 +1775,10 @@ fn unknown_probe_cleanup_retains_one_owner_without_releasing_or_admitting_again(
         },
     );
     for _ in 0..3 {
-        assert!(source.host_evidence(AgentId::CODEX).installed.is_err());
+        assert!(AtCapture(source.clone())
+            .host_evidence(AgentId::CODEX)
+            .installed
+            .is_err());
     }
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
@@ -1779,7 +1798,7 @@ fn a_probe_whose_program_moved_before_admission_observes_nothing() {
         Arc::new(ClaudeCredentials),
         HashMap::new(),
     );
-    let evidence = source.host_evidence_with(AgentId::CLAUDE, |_| {
+    let evidence = AtCapture(source.clone()).host_evidence_with(AgentId::CLAUDE, |_| {
         panic!("a refused admission must not observe the program")
     });
     assert!(evidence.installed.is_err());
@@ -1800,7 +1819,7 @@ fn a_probe_with_an_unconfirmed_child_blocks_another_observation() {
         HashMap::new(),
     );
     let observed = AtomicUsize::new(0);
-    let evidence = source.host_evidence_with(AgentId::CLAUDE, |_| {
+    let evidence = AtCapture(source.clone()).host_evidence_with(AgentId::CLAUDE, |_| {
         observed.fetch_add(1, Ordering::SeqCst);
         Some(AgentProbeEvidence {
             installed: Ok(true),
@@ -1814,7 +1833,7 @@ fn a_probe_with_an_unconfirmed_child_blocks_another_observation() {
     );
     assert_eq!(source.probe_cleanup.lock().unwrap().len(), 1);
     for _ in 0..2 {
-        assert!(source
+        assert!(AtCapture(source.clone())
             .host_evidence_with(AgentId::CLAUDE, |_| panic!(
                 "an uncertain child must block another observation"
             ))
@@ -1914,7 +1933,7 @@ fn a_managed_agent_started_on_its_mock_never_asks_the_real_install_or_account() 
         },
         Arc::new(started),
     );
-    let evidence = resolver.host_evidence(AgentId::CLAUDE);
+    let evidence = AtCapture(resolver.clone()).host_evidence(AgentId::CLAUDE);
     assert_eq!(evidence.installed, Ok(true));
     assert_eq!(evidence.authenticated, None);
     assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
@@ -2059,8 +2078,8 @@ fn kiro_sign_in(resolver: &CurrentAgentResolver) -> Result<Option<KeyedSignIn>, 
     let profile = resolver
         .keyed_profile(AgentId::KIRO)
         .expect("Kiro is configured");
-    let launch = resolver.keyed_runtime(profile);
-    resolver.keyed_sign_in(profile, &launch)
+    let launch = AtCapture(resolver.clone()).keyed_runtime(profile);
+    AtCapture(resolver.clone()).keyed_sign_in(profile, &launch)
 }
 
 #[cfg(unix)]
@@ -2205,11 +2224,11 @@ fn spec_kirosi_002_install_unknown() {
     let (resolver, asked) = kiro_resolver(root.path(), KIRO_SIGNED_IN, CredentialAnswer::Missing);
     let profile = resolver.keyed_profile(AgentId::KIRO).unwrap();
     assert!(matches!(
-        resolver.keyed_sign_in(profile, &Err(ProbeFailure::Unanswered)),
+        AtCapture(resolver.clone()).keyed_sign_in(profile, &Err(ProbeFailure::Unanswered)),
         Err(ProbeFailure::Unanswered)
     ));
     assert!(matches!(
-        resolver.keyed_sign_in(profile, &Ok(None)),
+        AtCapture(resolver.clone()).keyed_sign_in(profile, &Ok(None)),
         Ok(None)
     ));
     assert!(!asked.exists());
@@ -2234,11 +2253,18 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
     let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(PathBuf::from(
         "/home/person/.local/bin/claude",
     ))));
-    let launch = HostLaunch::new(runtimes, Arc::new(catalog.clone()));
+    let launch = HostLaunch::new(
+        runtimes,
+        Arc::new(catalog.clone()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
     let command = launch.use_of(
         AgentId::CLAUDE,
         PathBuf::from("/home/person/.local/bin/claude"),
         PathBuf::from("/home/person/.local/bin/claude"),
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
     );
     let mut pending = HashMap::new();
     let answer = admitted(

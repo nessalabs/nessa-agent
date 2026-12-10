@@ -55,7 +55,7 @@ export type CapabilityEnv = {
   tool(name: CapabilityTool): Lookup
 }
 
-export type EvalFeature = "sim-clock" | "slow-store" | "flags"
+export type EvalFeature = "sim-clock" | "slow-store" | "flags" | "login-shell"
 
 export type CapabilityEntry = {
   readonly phase: Phase
@@ -718,6 +718,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     evalFeature: "flags",
     absence: evalWorld,
   },
+  "fault.loginShell": {
+    phase: "E3",
+    means: "a stand-in login shell (control/login-shell) the gateway captures from",
+    evalFeature: "login-shell",
+    absence: evalWorld,
+  },
   "fault.partition": {
     phase: "E4",
     means: "cut a replica off Postgres",
@@ -737,7 +743,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "artifacts-A",
     means:
       "artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise",
-    absence: notShipped,
+    absence: localWorld,
   },
   "artifact.comments": {
     phase: "artifacts-B",

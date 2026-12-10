@@ -30,10 +30,10 @@ use crate::gateway::{
         AuditDeliveryReceipt, LifecycleCommandResult, LifecycleEffect, LifecycleEffectPredicate,
         LifecycleFailedPhase, LifecycleObservation, LifecycleObservationSource,
         LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCleanupDecision,
-        ReconciliationIncarnation, ReconciliationTarget, RetirementRefusal, SearchPath,
-        ServiceConfiguration, SystemdJobAttempt, SystemdJobConclusion, SystemdJobMode,
-        SystemdJobOperation, SystemdJobTerminal, SystemdManagerIdentity, SystemdRuntimeObservation,
-        SystemdUnitName, SystemdUnitState,
+        ReconciliationIncarnation, ReconciliationTarget, RetirementRefusal, ServiceConfiguration,
+        SystemdJobAttempt, SystemdJobConclusion, SystemdJobMode, SystemdJobOperation,
+        SystemdJobTerminal, SystemdManagerIdentity, SystemdRuntimeObservation, SystemdUnitName,
+        SystemdUnitState,
     },
     infrastructure::retirement::{refusal_read, stop_allowed_after, RetirementFailure},
 };
@@ -387,7 +387,6 @@ impl GatewayHost for SystemdGateway {
         &self,
         runtime: &Path,
         stage: &str,
-        agent_path: Option<&SearchPath>,
         attempt: &GatewayReconciliationAttempt,
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {
@@ -508,8 +507,6 @@ impl GatewayHost for SystemdGateway {
             Ok(())
         };
         let staged_runtime = paths.runtime_root.join(&fingerprint);
-        let path = chosen_agent_path(agent_path, installed.as_ref(), &staged_runtime)
-            .map_err(pre_admission)?;
         let render_generation = |generation: &str| {
             render(UnitDefinition {
                 unit: &unit,
@@ -517,7 +514,6 @@ impl GatewayHost for SystemdGateway {
                 configuration: &configuration,
                 working_directory: &data,
                 home: &self.home,
-                agent_path: &path,
                 fingerprint: &fingerprint,
                 generation,
             })
@@ -1904,7 +1900,6 @@ fn owned_render(
         configuration: &configuration,
         working_directory: authority.data,
         home: authority.home,
-        agent_path: &declaration.agent_path,
         fingerprint: target.runtime_fingerprint(),
         generation: target.service_generation(),
     })?;
@@ -2601,30 +2596,6 @@ fn portable_incarnation(
     )
     .map(Some)
     .map_err(|error| GatewayError::Registration(error.to_string()))
-}
-
-fn chosen_agent_path(
-    supplied: Option<&SearchPath>,
-    installed: Option<&UnitSnapshot>,
-    staged_runtime: &Path,
-) -> Result<SearchPath, GatewayError> {
-    let candidate = supplied
-        .cloned()
-        .or_else(|| {
-            installed
-                .and_then(|snapshot| snapshot.exec_start_ex.first())
-                .and_then(|entry| environment_value(&entry.1, "NESSA_AGENT_PATH"))
-                .and_then(|value| SearchPath::parse(value).ok())
-        })
-        .ok_or_else(|| {
-            GatewayError::Registration(
-                "The account search path is unavailable and no registered path can be retained"
-                    .into(),
-            )
-        })?;
-    candidate.excluding(staged_runtime).ok_or_else(|| {
-        GatewayError::Registration("The agent search path only contained the staged runtime".into())
-    })
 }
 
 fn reusable_generation(
@@ -4320,7 +4291,7 @@ mod tests {
             sequence: AtomicUsize::new(0),
         };
         let error = gateway
-            .register(Path::new("/unused"), "dev", None, &attempt, &progress)
+            .register(Path::new("/unused"), "dev", &attempt, &progress)
             .unwrap_err();
         assert!(error.to_string().ends_with("Nessa made no service change"));
         assert_eq!(unit.as_str(), "nessa-gateway-prod.service");
@@ -4751,7 +4722,6 @@ mod tests {
                 configuration: &configuration,
                 working_directory: &data,
                 home: &home,
-                agent_path: &SearchPath::parse("/usr/bin").unwrap(),
                 fingerprint: target.runtime_fingerprint(),
                 generation: target.service_generation(),
             })
@@ -4810,14 +4780,17 @@ mod tests {
             }
         }
 
-        fn render_for(&self, target: &ReconciliationTarget, agent_path: &str) -> Vec<u8> {
+        fn render_for(&self, target: &ReconciliationTarget, directory: Option<&str>) -> Vec<u8> {
+            let configuration = directory.map_or_else(
+                || self.configuration.clone(),
+                |directory| with_claude_directory(&self.configuration, directory),
+            );
             render(UnitDefinition {
                 unit: &self.unit,
                 runtime: &self.paths.runtime_root.join(target.runtime_fingerprint()),
-                configuration: &self.configuration,
+                configuration: &configuration,
                 working_directory: &self.data,
                 home: &self.home,
-                agent_path: &SearchPath::parse(agent_path).unwrap(),
                 fingerprint: target.runtime_fingerprint(),
                 generation: target.service_generation(),
             })
@@ -4832,7 +4805,7 @@ mod tests {
                 "d".repeat(64),
             )
             .unwrap();
-            let bytes = self.render_for(&other, "/usr/bin");
+            let bytes = self.render_for(&other, None);
             (other, bytes)
         }
 
@@ -5132,13 +5105,7 @@ mod tests {
                     always: always_advertise,
                 }),
             )
-            .register(
-                &installed.runtime,
-                "prod",
-                Some(&SearchPath::parse("/usr/bin").unwrap()),
-                &installed.attempt(),
-                progress,
-            )
+            .register(&installed.runtime, "prod", &installed.attempt(), progress)
     }
 
     fn recording_progress() -> RecordingProgress {
@@ -5206,56 +5173,42 @@ mod tests {
     }
 
     #[test]
-    fn a_running_owned_unit_admits_path_and_directory_replacements_as_new_targets_before_effects() {
-        for directory_change in [false, true] {
-            let installed = Installed::new();
-            let script = Script::new(&installed);
-            script.started_elsewhere.store(true, Ordering::SeqCst);
-            let gateway = installed.gateway(
-                Arc::new(ScriptedFactory(script.clone())),
-                Arc::new(installed.context(Some(installed.advertisement()))),
-            );
-            if directory_change {
-                let mut configuration = gateway.configuration.lock().unwrap();
-                *configuration = with_claude_directory(&configuration, "/work/claude-new");
-            }
-            let path = SearchPath::parse(if directory_change {
-                "/usr/bin"
-            } else {
-                "/usr/bin:/opt/new-tools"
-            })
-            .unwrap();
-            let progress = CaptureIntent(Mutex::new(None));
-            assert!(matches!(
-                gateway.register(
-                    &installed.runtime,
-                    "prod",
-                    Some(&path),
-                    &installed.attempt(),
-                    &progress
-                ),
-                Err(GatewayError::Audit { .. })
-            ));
-            let intent = progress.0.lock().unwrap();
-            let intent = intent
-                .as_ref()
-                .expect("exact prior configuration validates before admission");
-            assert_eq!(intent.before().unwrap().target(), &installed.target);
-            assert_ne!(
-                intent.target().service_generation(),
-                installed.target.service_generation()
-            );
-            assert_eq!(
-                intent.target().runtime_fingerprint(),
-                installed.target.runtime_fingerprint()
-            );
-            assert_eq!(script.reloads.load(Ordering::SeqCst), 0);
-            assert_eq!(script.starts.load(Ordering::SeqCst), 0);
-            assert_eq!(
-                fs::read(&installed.paths.unit_file).unwrap(),
-                installed.bytes
-            );
+    fn a_running_owned_unit_admits_directory_replacements_as_new_targets_before_effects() {
+        let installed = Installed::new();
+        let script = Script::new(&installed);
+        script.started_elsewhere.store(true, Ordering::SeqCst);
+        let gateway = installed.gateway(
+            Arc::new(ScriptedFactory(script.clone())),
+            Arc::new(installed.context(Some(installed.advertisement()))),
+        );
+        {
+            let mut configuration = gateway.configuration.lock().unwrap();
+            *configuration = with_claude_directory(&configuration, "/work/claude-new");
         }
+        let progress = CaptureIntent(Mutex::new(None));
+        assert!(matches!(
+            gateway.register(&installed.runtime, "prod", &installed.attempt(), &progress),
+            Err(GatewayError::Audit { .. })
+        ));
+        let intent = progress.0.lock().unwrap();
+        let intent = intent
+            .as_ref()
+            .expect("exact prior configuration validates before admission");
+        assert_eq!(intent.before().unwrap().target(), &installed.target);
+        assert_ne!(
+            intent.target().service_generation(),
+            installed.target.service_generation()
+        );
+        assert_eq!(
+            intent.target().runtime_fingerprint(),
+            installed.target.runtime_fingerprint()
+        );
+        assert_eq!(script.reloads.load(Ordering::SeqCst), 0);
+        assert_eq!(script.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            fs::read(&installed.paths.unit_file).unwrap(),
+            installed.bytes
+        );
     }
 
     #[test]
@@ -5272,33 +5225,24 @@ mod tests {
             reusable_generation(Some(&installed.snapshot), Some(&original)),
             Some(installed.target.service_generation().to_owned())
         );
-        for (path, directory) in [
-            ("/usr/bin:/opt/new-tools", None),
-            ("/usr/bin", Some("/work/new-claude")),
-        ] {
-            let configuration = directory.map_or_else(
-                || installed.configuration.clone(),
-                |directory| with_claude_directory(&installed.configuration, directory),
-            );
-            let desired = render(UnitDefinition {
-                unit: &installed.unit,
-                runtime: &installed
-                    .paths
-                    .runtime_root
-                    .join(installed.target.runtime_fingerprint()),
-                configuration: &configuration,
-                working_directory: &installed.data,
-                home: &installed.home,
-                agent_path: &SearchPath::parse(path).unwrap(),
-                fingerprint: installed.target.runtime_fingerprint(),
-                generation: installed.target.service_generation(),
-            })
-            .unwrap();
-            assert_eq!(
-                reusable_generation(Some(&installed.snapshot), Some(&desired)),
-                None
-            );
-        }
+        let configuration = with_claude_directory(&installed.configuration, "/work/new-claude");
+        let desired = render(UnitDefinition {
+            unit: &installed.unit,
+            runtime: &installed
+                .paths
+                .runtime_root
+                .join(installed.target.runtime_fingerprint()),
+            configuration: &configuration,
+            working_directory: &installed.data,
+            home: &installed.home,
+            fingerprint: installed.target.runtime_fingerprint(),
+            generation: installed.target.service_generation(),
+        })
+        .unwrap();
+        assert_eq!(
+            reusable_generation(Some(&installed.snapshot), Some(&desired)),
+            None
+        );
     }
 
     #[test]
@@ -5350,7 +5294,6 @@ mod tests {
             configuration: &original,
             working_directory: &installed.data,
             home: &installed.home,
-            agent_path: &SearchPath::parse("/usr/bin").unwrap(),
             fingerprint: installed.target.runtime_fingerprint(),
             generation: installed.target.service_generation(),
         })
@@ -5381,7 +5324,7 @@ mod tests {
             "c".repeat(64),
         )
         .unwrap();
-        let new_bytes = installed.render_for(&new_target, "/usr/bin:/opt/new-tools");
+        let new_bytes = installed.render_for(&new_target, Some("/work/new-claude"));
         #[cfg(target_os = "linux")]
         replace_owned_bytes(
             &installed.paths.unit_file,
@@ -5625,9 +5568,7 @@ mod tests {
             &other_digest,
             authority
         ));
-        // Same target, another agent path: the reused generation makes the
-        // planned render declare the installed target.
-        let same_target = installed.render_for(&installed.target, "/opt/tools:/usr/bin");
+        let same_target = installed.render_for(&installed.target, Some("/work/other-claude"));
         assert!(unreplaced_definition(
             &installed.bytes,
             &installed.paths,
@@ -5652,7 +5593,7 @@ mod tests {
     fn a_definition_publication_that_never_ran_has_nothing_to_settle() {
         let installed = Installed::new();
         let (other, other_bytes) = installed.other_target();
-        let same_target = installed.render_for(&installed.target, "/opt/tools:/usr/bin");
+        let same_target = installed.render_for(&installed.target, Some("/work/other-claude"));
         let authority = installed.authority();
         for (target, planned) in [
             (&other, &other_bytes),

@@ -242,11 +242,13 @@ pub(super) async fn product_state(
             nessa_catalog::application::OVERRIDE_POLL,
         )),
     );
+    let host_environment = super::host_environment::start(bundle);
     let gateway_catalog = nessa_gateway::agents::application::GatewayCatalog::start(Arc::new(
         catalog_service.catalog().clone(),
     ));
     #[cfg(unix)]
-    let host_launch = super::host_adapter::HostLaunch::start(&gateway_catalog);
+    let host_launch =
+        super::host_adapter::HostLaunch::start(&gateway_catalog, host_environment.clone());
     let policy = Arc::new(CedarPolicyEvaluator::new().map_err(setup_error)?);
     let owner_phone_policy = Arc::new(
         crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
@@ -662,6 +664,7 @@ pub(super) async fn product_state(
                     packaged_agents,
                     ConversationSettings {
                         gateway_catalog: gateway_catalog.clone(),
+                        host_environment: host_environment.clone(),
                         #[cfg(unix)]
                         host: host_launch.clone(),
                         record_origin: record_origin.clone(),
@@ -928,7 +931,12 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         product = product.with_host_runtimes(host_launch.runtimes().clone());
+        product
+            .agent_readiness
+            .follow(Some(host_launch.runtimes().changes()));
     }
+    #[cfg(not(unix))]
+    product.agent_readiness.follow(None);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }
@@ -1232,6 +1240,7 @@ pub(super) async fn product_state(
 fn launch_files(
     agents: Option<&AgentsConfig>,
     unavailable: &HashSet<AgentId>,
+    captured: &nessa_gateway::agents::application::Capture,
 ) -> HashMap<AgentId, AgentLaunchFiles> {
     agents
         .map(|agents| {
@@ -1245,7 +1254,7 @@ fn launch_files(
                         AgentLaunchFiles {
                             command: runtime.command.executable().to_owned(),
                             paths: runtime.paths(),
-                            environment: super::agent::launch_environment(id),
+                            environment: super::agent::launch_environment(id, captured),
                         },
                     )
                 })
@@ -1298,6 +1307,7 @@ struct BuiltConversations {
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationSettings {
     gateway_catalog: nessa_gateway::agents::application::GatewayCatalog,
+    host_environment: Arc<dyn nessa_gateway::agents::application::HostEnvironment>,
     #[cfg(unix)]
     host: super::host_adapter::HostLaunch,
     stop_children_on_parent_stop: bool,
@@ -1670,6 +1680,7 @@ async fn conversations(
 ) -> Result<BuiltConversations, RunError> {
     let ConversationSettings {
         gateway_catalog,
+        host_environment,
         host: host_launch,
         stop_children_on_parent_stop,
         live_threads,
@@ -1689,6 +1700,7 @@ async fn conversations(
         local_team,
         agent_accounts,
     } = settings;
+    let startup_capture = nessa_gateway::agents::application::settled(&*host_environment).await;
     let launches: Arc<dyn nessa_gateway::agents::application::AccountLaunches> =
         agent_accounts.clone();
     let gate: Arc<dyn nessa_types::agents::launch::OpeningGate> = Arc::new(
@@ -1728,7 +1740,9 @@ async fn conversations(
                     libc::geteuid()
                 }),
                 &gateway,
-                super::mcp_servers::server_environment(|key| std::env::var_os(key)),
+                super::mcp_servers::server_environment(&startup_capture, |key| {
+                    std::env::var_os(key)
+                }),
                 packaged_agents,
                 built_in,
             )
@@ -1890,6 +1904,7 @@ async fn conversations(
             .map(|local_team| local_team.team_homes()),
         gate.clone(),
         gateway_catalog.reader().clone(),
+        startup_capture.clone(),
     )?;
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
@@ -1985,7 +2000,7 @@ async fn conversations(
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     let fixed_probe = LocalAgentProbe::from_environment(
-        launch_files(Some(agents), &built.unavailable)
+        launch_files(Some(agents), &built.unavailable, &startup_capture)
             .into_iter()
             .filter(|(agent, _)| !is_keyed(*agent))
             .collect(),
@@ -2030,6 +2045,8 @@ async fn conversations(
             .map(|local_team| local_team.team_homes()),
         gate,
         launches,
+        host_environment: host_environment.clone(),
+        startup_capture: startup_capture.clone(),
     }));
     let selected = resolver.default_agent()?;
     let agents_catalog = ComposedAgentsListing::new(
@@ -2269,7 +2286,7 @@ async fn conversations(
         crate::conversation::infrastructure::LocalBackgroundTasks::open(&background_path)
             .map_err(|error| RunError::Agent(format!("background task store: {error}")))?;
     let background_environment =
-        super::mcp_servers::server_environment(|key| std::env::var_os(key))
+        super::mcp_servers::server_environment(&startup_capture, |key| std::env::var_os(key))
             .into_iter()
             .collect();
     let background_runner: Arc<
