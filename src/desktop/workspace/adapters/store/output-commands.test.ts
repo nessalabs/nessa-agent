@@ -136,8 +136,8 @@ it("keeps pins between launches and lets one go only when the view says its file
 it("reads pins kept from the last launch into the first state", async () => {
   const pin: OutputPin = {
     sessionId: "a",
+    artifactId: file.artifactId,
     name: file.name,
-    digest: file.digest,
     mimeType: file.mimeType,
     size: file.size,
   }

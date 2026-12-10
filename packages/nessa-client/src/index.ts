@@ -195,7 +195,7 @@ export type {
   CredentialRevokeResult,
 } from "./generated/product.js"
 
-export type { SessionTermination } from "./generated/product.js"
+export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
 export { RecordReadErrorCode } from "./generated/product.js"
 export { PairingEnrollee } from "./generated/product.js"
 export {

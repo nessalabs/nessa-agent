@@ -671,6 +671,7 @@ export interface WorkspaceDependencies {
   /** Where published files are deleted. Absent: the window offers no Delete. */
   readonly outputs?: PublishedOutputs
   readonly artifacts?: ArtifactSource
+  readonly artifactChanges?: ArtifactChanges
   readonly artifactDrafts?: ArtifactDrafts
   readonly pageSandbox?: SandboxOrigin
   /**
@@ -852,6 +853,9 @@ export interface ArtifactSource {
     resolved: boolean,
   ): Promise<ArtifactCommentAnswer>
   revise(key: ArtifactKey, commit: SentCommit): Promise<ArtifactRevision>
+}
+
+export interface ArtifactChanges {
   follow(sessionId: string, listener: (change: ArtifactChange) => void): () => void
 }
 

@@ -48,6 +48,16 @@ export interface ArtifactComment {
   readonly resolved: boolean
 }
 
+export type ArtifactChange =
+  | {
+      readonly kind: "version"
+      readonly key: ArtifactKey
+      readonly version: number
+      readonly change: number
+    }
+  | { readonly kind: "comments"; readonly key: ArtifactKey; readonly change: number }
+  | { readonly kind: "removed"; readonly key: ArtifactKey; readonly change: number }
+
 export type ArtifactRefusal =
   | "not-found"
   | "stale-version"

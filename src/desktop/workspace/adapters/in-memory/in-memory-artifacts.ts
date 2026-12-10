@@ -1,5 +1,5 @@
 import { artifactBounds } from "@nessa/client"
-import type { ArtifactSource } from "../../application/ports"
+import type { ArtifactChanges, ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,
   type ArtifactAnchor,
@@ -31,7 +31,7 @@ interface Held {
   gone: boolean
 }
 
-export interface InMemoryArtifacts extends ArtifactSource {
+export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
   bytes(digest: string): string | undefined
   publish(key: ArtifactKey, text: string, by: "person" | "agent"): number
   unpublish(key: ArtifactKey): void

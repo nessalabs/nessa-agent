@@ -96,7 +96,13 @@ import {
   noAgentInstallations,
   type AgentInstallations,
 } from "../onboarding/application/agent-installations"
-import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
+import type {
+  AgentsApi,
+  ArtifactChanged,
+  AttachmentApi,
+  McpAppsApi,
+  OrgApi,
+} from "@nessa/client"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -177,6 +183,7 @@ import {
   rememberedFilter,
   rememberedPins,
   outputsGateway,
+  artifactChangeHub,
   artifactsGateway,
   asArtifactsClient,
   createArtifactDrafts,
@@ -379,12 +386,20 @@ export function createDesktopDependencies(
       ? sampleParts(options.sample, { now, after })
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
+  const artifactChangesHere = artifactChangeHub()
   const widgets = widgetRegistry(options.widgets, samples, apps)
   // The servers are managed on the gateway's own source's client, beside
   // its conversations; a source composition names has no client to give.
   const source =
     options.workspace === undefined && gateway
-      ? gatewayWorkspace(gateway, { now, after }, widgets, apps, options.reviewNotices)
+      ? gatewayWorkspace(
+          gateway,
+          { now, after },
+          widgets,
+          apps,
+          options.reviewNotices,
+          (change) => artifactChangesHere.take(LOCAL_GATEWAY_ID, change),
+        )
       : undefined
   if (source) learnAgentsFrom((listener) => source.followClient(listener))
   const localChannels = source
@@ -420,6 +435,8 @@ export function createDesktopDependencies(
             digest: sha256Digest,
           },
           connectRemote: options.connectRemote,
+          onArtifactChanged: (gatewayId, change) =>
+            artifactChangesHere.take(gatewayId, change),
           cloudBoxes: {
             ensure: async (cloud) => {
               const client = await source.connected()
@@ -560,6 +577,11 @@ export function createDesktopDependencies(
   return {
     workspace,
     ...(artifacts ? { artifacts } : {}),
+    ...(source
+      ? { artifactChanges: artifactChangesHere }
+      : sampleArtifacts
+        ? { artifactChanges: sampleArtifacts }
+        : {}),
     ...(artifactDrafts ? { artifactDrafts } : {}),
     ...(apps?.sandbox ? { pageSandbox: apps.sandbox } : {}),
     gatewayRegistry,
@@ -860,6 +882,7 @@ function gatewayWorkspace(
   registry: DesktopWidgetRegistry,
   apps: AppsOptions | undefined,
   reviewNotices: HostNotices | undefined,
+  onArtifactChanged: (change: ArtifactChanged) => void,
 ): GatewaySource<WindowGatewayClient> {
   const waiting = reviewWaiting(reviewNotices)
   const onReviewWaiting = waiting.reviews
@@ -870,7 +893,14 @@ function gatewayWorkspace(
     digest: sha256Digest,
   }
   if (!apps)
-    return gatewaySource({ connect, clock, onReviewWaiting, onAsksWaiting, imageBytes })
+    return gatewaySource({
+      connect,
+      clock,
+      onReviewWaiting,
+      onAsksWaiting,
+      onArtifactChanged,
+      imageBytes,
+    })
   const mcpApps = (): Promise<McpAppsApi> =>
     source.connected().then((client) => client.mcpApps)
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
@@ -878,6 +908,7 @@ function gatewayWorkspace(
     clock,
     onReviewWaiting,
     onAsksWaiting,
+    onArtifactChanged,
     imageBytes,
     apps: gatewayApps({
       registry,

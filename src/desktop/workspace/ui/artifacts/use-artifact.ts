@@ -67,7 +67,7 @@ export function useArtifactText(
 type Read = "version" | "comments"
 
 export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
-  const { source } = useArtifactPorts()
+  const { source, changes } = useArtifactPorts()
   const [shown, apply] = useReducer(applyArtifactNews, nothingShown)
   const [unavailable, setUnavailable] = useState<ReadonlySet<Read>>(new Set())
   const [asked, ask] = useReducer((count: number) => count + 1, 0)
@@ -108,15 +108,15 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
   }, [source, sessionId, artifactId, commentsAsked])
   const latest = useLatest(shown)
   useEffect(() => {
-    if (!source) return
-    return source.follow(sessionId, (change) => {
+    if (!changes) return
+    return changes.follow(sessionId, (change) => {
       if (change.key.artifactId !== artifactId) return
       if (change.kind === "removed") apply({ kind: "gone" })
       else if (artifactNewsWanted(latest.current, change))
         if (change.kind === "version") ask()
         else askComments()
     })
-  }, [source, sessionId, artifactId, latest])
+  }, [changes, sessionId, artifactId, latest])
   const version =
     shown.version ??
     (unavailable.has("version") && fallback ? versionOfFile(fallback) : undefined)

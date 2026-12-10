@@ -1,9 +1,4 @@
-import {
-  NessaRpcError,
-  type ArtifactsApi,
-  type AttachmentApi,
-  type NessaClientEvents,
-} from "@nessa/client"
+import { NessaRpcError, type ArtifactsApi, type AttachmentApi } from "@nessa/client"
 import { AttachmentStagingError, sha256Digest, stageFile } from "../../../../conversation"
 import type { ArtifactSource } from "../../application/ports"
 import {
@@ -20,12 +15,10 @@ import { parseQualifiedId } from "../../model/gateway-id"
 type ConversationArtifact = Awaited<ReturnType<ArtifactsApi["get"]>>["artifact"]
 type WireComment = Awaited<ReturnType<ArtifactsApi["comment"]>>["comment"]
 type ArtifactActor = WireComment["author"]
-type ArtifactChanged = NessaClientEvents["artifact.changed"]
 
 export interface ArtifactsClient {
   readonly artifacts: ArtifactsApi
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
-  on(event: "artifact.changed", handler: (change: ArtifactChanged) => void): () => void
 }
 
 export function asArtifactsClient(client: object): ArtifactsClient {
@@ -222,35 +215,6 @@ export function artifactsGateway(
         if (refusal === "stale-version") return { kind: "stale" }
         if (refusal) return { kind: "refused", refusal }
         return { kind: "lost" }
-      }
-    },
-    follow(sessionId, listener) {
-      const { gatewayId, rawId } = parseQualifiedId(sessionId)
-      let stop: (() => void) | undefined
-      let stopped = false
-      void client(gatewayId)
-        .then((api) => {
-          if (stopped) return
-          stop = api.on("artifact.changed", (change) => {
-            if (change.conversationId !== rawId) return
-            const key = { sessionId, artifactId: change.artifactId }
-            if (change.kind === "unpublished")
-              listener({ kind: "removed", key, change: change.change })
-            else if (change.kind === "comments")
-              listener({ kind: "comments", key, change: change.change })
-            else if (change.version !== undefined)
-              listener({
-                kind: "version",
-                key,
-                version: change.version,
-                change: change.change,
-              })
-          })
-        })
-        .catch(() => undefined)
-      return () => {
-        stopped = true
-        stop?.()
       }
     },
   }

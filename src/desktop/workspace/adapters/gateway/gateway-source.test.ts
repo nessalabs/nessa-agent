@@ -2413,11 +2413,17 @@ describe("a connection that could not be made says why (#419)", () => {
         return inner.connectionState
       },
       onConnectionStateChange: inner.onConnectionStateChange.bind(inner),
-      on: ((event, handler) => {
-        const off = inner.on(event, handler)
-        queueMicrotask(() => handler({ reviews: [newer] }))
+      on: ((event: string, handler: (payload: never) => void) => {
+        const off = (inner.on as (e: string, h: (payload: never) => void) => () => void)(
+          event,
+          handler,
+        )
+        if (event === "permission.reviewWaiting")
+          queueMicrotask(() =>
+            (handler as (payload: unknown) => void)({ reviews: [newer] }),
+          )
         return off
-      }) satisfies GatewayClient["on"],
+      }) as GatewayClient["on"],
       close: inner.close.bind(inner),
     }
     const clients = [first.client, handingOver]

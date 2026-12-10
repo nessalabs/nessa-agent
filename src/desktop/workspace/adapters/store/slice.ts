@@ -114,9 +114,7 @@ const workspaceSlice = createSlice({
     }),
     outputUnpinned: (
       state,
-      {
-        payload,
-      }: Payload<{ sessionId: string; file: Pick<FilePart, "name" | "digest"> }>,
+      { payload }: Payload<{ sessionId: string; file: Pick<FilePart, "artifactId"> }>,
     ) => ({
       ...state,
       outputPins: unpinOutput(state.outputPins, payload.sessionId, payload.file),

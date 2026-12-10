@@ -8446,7 +8446,6 @@ export const bounds = {
   maxIssueTextBytes: 16384,
   maxArtifactQuoteBytes: 2048,
   maxArtifactAnchorContextCharacters: 32,
-  maxArtifactVersions: 200,
   maxReviewInputBytes: 33554432,
   maxReviewOptions: 64,
   maxReviewOptionLabelBytes: 2048,

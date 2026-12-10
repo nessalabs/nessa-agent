@@ -97,7 +97,7 @@ export function ArtifactFocus({
                       openView({
                         kind: "outputs",
                         sessionId,
-                        ...(file ? { file: file.name } : {}),
+                        ...(file ? { file: file.artifactId } : {}),
                       }),
                     )
                   }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
+import { personName } from "../../../../conversation"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import {
   artifactCommentsWidth,
@@ -314,7 +315,7 @@ export function refusalWords(refusal: ArtifactRefusal): string {
 
 function authorName(author: ArtifactAuthor, agent: string): string {
   if (author.kind === "agent") return agent
-  return author.personName ?? "Someone"
+  return personName({ displayName: author.personName })
 }
 
 function CommentBody({

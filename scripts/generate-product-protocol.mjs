@@ -939,7 +939,6 @@ const bounds = {
     schema.$defs.ArtifactAnchor.properties.prefix.maxLength,
     schema.$defs.ArtifactAnchor.properties.suffix.maxLength,
   ]),
-  maxArtifactVersions: schema.$defs.ArtifactVersion.maximum,
   maxReviewInputBytes: permission.argumentsJson["x-utf8MaxBytes"],
   maxReviewOptions: permission.options.maxItems,
   maxReviewOptionLabelBytes:
