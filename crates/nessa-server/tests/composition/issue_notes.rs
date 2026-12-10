@@ -55,7 +55,7 @@ fn a_long_comment_is_cut_to_fit_a_note_and_says_it_was_cut() {
     let text = note_text(&row(&body));
     assert!(text.len() <= NoteText::MAX_BYTES);
     assert!(NoteText::new(text.clone()).is_ok());
-    assert!(text.ends_with("[Cut here. The whole comment is on the task.]"));
+    assert!(text.ends_with("[Cut here. The whole comment is on the issue.]"));
     assert_eq!(text, note_text(&row(&body)));
 }
 

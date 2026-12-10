@@ -1926,6 +1926,48 @@ fn a_review_says_what_each_offered_option_decides() {
 }
 
 #[test]
+fn a_review_says_which_options_are_remembered_past_the_request() {
+    let allow = |id: &str| {
+        PermissionOption::new(
+            PermissionOptionId::new(id).unwrap(),
+            id,
+            PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request()),
+        )
+        .unwrap()
+    };
+    let options = PermissionOptions::new(
+        vec![
+            allow("allow_always").kept_by_the_harness(),
+            allow("once"),
+            allow("nessa.remember.allow"),
+        ],
+        &PermissionOfferPolicy::once_only(),
+    )
+    .unwrap();
+    let shown = agent_review(&pending_review(options, "{}", None)).unwrap();
+    let wire = serde_json::to_value(&shown.options).unwrap();
+    let remembered: Vec<_> = wire
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|option| {
+            (
+                option["id"].as_str().unwrap(),
+                option["remembers"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        remembered,
+        [
+            ("once", false),
+            ("nessa.remember.allow", true),
+            ("allow_always", true),
+        ]
+    );
+}
+
+#[test]
 fn only_the_exact_live_execution_can_offer_a_committed_interaction() {
     let mut projection = projection();
     let snapshot = review_snapshot(vec![asked("execution", "question"), review("{}".into())]);

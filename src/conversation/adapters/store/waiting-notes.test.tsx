@@ -143,7 +143,7 @@ it("draws an input waiting that the view lists apart from its turns after every 
     )
   })
   const order = [
-    ...container.querySelectorAll("[data-note], [data-slot='chat-bubble']"),
+    ...container.querySelectorAll("[data-note], :not([data-note] *)[data-slot='chat-bubble']"),
   ].map((element) =>
     element.hasAttribute("data-note")
       ? `note:${element.getAttribute("data-note")}`

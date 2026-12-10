@@ -148,8 +148,8 @@ const permission = (
   title: "Run pnpm test",
   options: [
     // Listed deny first, and labelled nothing like their effect: the effect decides.
-    { id: "opt-b", label: "Nope", effect: "deny", keptByHarness: false },
-    { id: "opt-a", label: "Sure", effect: "allow", keptByHarness: false },
+    { id: "opt-b", label: "Nope", effect: "deny", remembers: false },
+    { id: "opt-a", label: "Sure", effect: "allow", remembers: false },
   ],
   toolName: "bash",
   origin: { kind: "harness" },
@@ -3222,8 +3222,8 @@ describe("writes", () => {
     const { gateway, source } = started()
     const asked = permission({
       options: [
-        { id: "first", label: "Ship", effect: "allow", keptByHarness: false },
-        { id: "second", label: "Run", effect: "allow", keptByHarness: false },
+        { id: "first", label: "Ship", effect: "allow", remembers: false },
+        { id: "second", label: "Run", effect: "allow", remembers: false },
       ],
     })
     gateway.views.set(
@@ -3265,12 +3265,12 @@ describe("writes", () => {
     const { gateway, source } = started()
     const asked = permission({
       options: [
-        { id: "opt-a", label: "Allow", effect: "allow", keptByHarness: false },
+        { id: "opt-a", label: "Allow", effect: "allow", remembers: false },
         {
           id: "allow_always",
           label: "Don't ask again",
           effect: "allow",
-          keptByHarness: true,
+          remembers: true,
         },
       ],
     })
@@ -3295,12 +3295,12 @@ describe("writes", () => {
     const { gateway, source } = started()
     const asked = permission({
       options: [
-        { id: "opt-a", label: "Allow", effect: "allow", keptByHarness: false },
+        { id: "opt-a", label: "Allow", effect: "allow", remembers: false },
         {
           id: "nessa.remember.allow",
           label: "Always allow in this project",
           effect: "allow",
-          keptByHarness: false,
+          remembers: true,
         },
       ],
     })
@@ -3334,7 +3334,7 @@ describe("writes", () => {
     expect(gateway.calls.find((call) => call.method === "answer")?.args[1]).toBe("opt-b")
     const allowOnly = permission({
       permissionId: "p2",
-      options: [{ id: "only", label: "Allow", effect: "allow", keptByHarness: false }],
+      options: [{ id: "only", label: "Allow", effect: "allow", remembers: false }],
     })
     gateway.views.set(
       conversationA,
@@ -4653,8 +4653,8 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     toolName: "app_delete_row",
     origin: { kind: "app", server: "mcptest", tool: "app_delete_row" },
     options: [
-      { id: "allow", label: "Allow", effect: "allow", keptByHarness: false },
-      { id: "deny", label: "Deny", effect: "deny", keptByHarness: false },
+      { id: "allow", label: "Allow", effect: "allow", remembers: false },
+      { id: "deny", label: "Deny", effect: "deny", remembers: false },
     ],
   })
 

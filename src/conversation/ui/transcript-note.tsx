@@ -1,4 +1,6 @@
+import type { ReactNode } from "react"
 import { Card } from "@nessa-ui/react/card"
+import { ChatBubble, ChatMessage } from "@nessa-ui/react/chat-bubbles"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
 import { noteAuthorLabel, noteStateLabel, personName, type Note } from "../model"
@@ -26,11 +28,19 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
  * The one row for every transcript that shows notes: the panel's and the
  * desktop window's.
  */
-export function TranscriptNote({ note }: { note: Note }) {
+export function TranscriptNote({
+  note,
+  bubble = kitBubble,
+}: {
+  note: Note
+  /** The host's bubble for the person's own words; the kit's where not said. */
+  bubble?: OwnWordsBubble
+}) {
   const state = noteStateLabel(note)
   if (note.author.person !== undefined)
     return <CommentRow note={note} person={note.author.person} state={state} />
-  if (note.author.kind === "owner") return <OwnerNote note={note} state={state} />
+  if (note.author.kind === "owner")
+    return <OwnerNote note={note} state={state} bubble={bubble} />
   return (
     <Card
       role="note"
@@ -65,8 +75,28 @@ export function TranscriptNote({ note }: { note: Note }) {
   )
 }
 
-/** The owner's own note: their words in a bubble, like their message. */
-function OwnerNote({ note, state }: { note: Note; state: string | null }) {
+/**
+ * How a host draws the person's own words: the bubble its transcript gives
+ * their messages. The panel's is the kit's sent bubble.
+ */
+export type OwnWordsBubble = (words: ReactNode) => ReactNode
+
+const kitBubble: OwnWordsBubble = (words) => (
+  <ChatMessage tone="sent">
+    <ChatBubble>{words}</ChatBubble>
+  </ChatMessage>
+)
+
+/** The owner's own note: their words in the host's message bubble. */
+function OwnerNote({
+  note,
+  state,
+  bubble,
+}: {
+  note: Note
+  state: string | null
+  bubble: OwnWordsBubble
+}) {
   return (
     <div
       role="note"
@@ -83,13 +113,11 @@ function OwnerNote({ note, state }: { note: Note; state: string | null }) {
           </StatusLabel>
         )}
       </div>
-      <p
-        data-note-text
-        dir="auto"
-        className="m-0 max-w-[min(84%,540px)] min-w-0 rounded-2xl rounded-br-sm bg-foreground/[0.075] px-4 py-2 font-sans nessa-text-2 whitespace-pre-wrap [overflow-wrap:anywhere]"
-      >
-        {note.text}
-      </p>
+      {bubble(
+        <span data-note-text dir="auto" className="whitespace-pre-wrap">
+          {note.text}
+        </span>,
+      )}
     </div>
   )
 }

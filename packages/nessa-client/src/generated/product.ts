@@ -1295,8 +1295,8 @@ export interface ConversationPermissionOption {
   label: string
   /** What choosing this option decides for the reviewed request, as the gateway's domain classified the provider's offer: allow it, or deny it. A surface picks an option by this, never by its label or identifier. */
   effect: ConversationPermissionOptionEffect
-  /** Whether the agent itself remembers this choice past the reviewed request (its own "don't ask again"). Such options follow the once-only ones. */
-  keptByHarness: boolean
+  /** Whether choosing it is remembered past the reviewed request: Nessa's rule for the project, or the agent's own "don't ask again". A surface offers it as an always choice by this, never by its identifier. */
+  remembers: boolean
 }
 /** Whether a permission option allows or denies the reviewed request. Only options that decide that one request are offered: the gateway offers no review with a choice that reaches further. */
 export const ConversationPermissionOptionEffect = {

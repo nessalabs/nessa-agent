@@ -94,7 +94,7 @@ it("lists a long tool name or message clipped as the gateway clips it", () => {
     argumentsJson: "{}",
     origin: { kind: "harness" },
     ask: "tool",
-    options: [{ id: "allow", label: "Allow", effect: "allow", keptByHarness: false }],
+    options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
   })
   // The two-byte character would pass the bound, so the entry stops before it.
   expect(review.toolName).toBe("x".repeat(viewEntryBounds.toolNameBytes - 1))

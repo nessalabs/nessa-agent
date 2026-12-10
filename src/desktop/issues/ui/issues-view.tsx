@@ -20,7 +20,6 @@ import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import {
-  inTab,
   issueTabs,
   listOrder,
   listRows,

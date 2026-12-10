@@ -222,7 +222,7 @@ export function conversationPermission(value: unknown): ConversationPermission {
     ids.add(id)
     text(option, "label", bounds.maxReviewOptionLabelBytes, false)
     oneOf(text(option, "effect"), Object.values(ConversationPermissionOptionEffect))
-    flag(option, "keptByHarness")
+    flag(option, "remembers")
   }
   if (permission.deadline !== undefined) deadlineOf(permission.deadline)
   return permission as unknown as ConversationPermission

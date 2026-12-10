@@ -22,7 +22,7 @@ const SWEEP_EVERY: Duration = Duration::from_secs(60);
 const RATE_BACKOFF_MS: i64 = 5_000;
 const MAX_BACKOFF_MS: i64 = 5 * 60 * 1000;
 const EXPIRED_AFTER_MS: i64 = NoteRecord::PENDING_LIFETIME_MS as i64 + 60_000;
-const CUT_NOTE: &str = "\n\n[Cut here. The whole comment is on the task.]";
+const CUT_NOTE: &str = "\n\n[Cut here. The whole comment is on the issue.]";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct IssueMark {

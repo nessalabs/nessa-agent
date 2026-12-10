@@ -64,8 +64,9 @@
  *   retry wait starts as for any failed connect; a person's next call
  *   connects again.
  * - **What the gateway does not keep**: pins are refused as `not-supported`.
- *   An always answer is sent only for `nessa.remember.allow` when the review
- *   offers it; any other always is refused as `not-supported` before a read.
+ *   An answer is sent only when its scope agrees with the option the review
+ *   offers: always for an allow the gateway says is remembered, once for any
+ *   other; a mismatch is refused as `not-supported` once the review is read.
  *   A message asking a conversation
  *   for another model than the one the gateway says it runs (before a frame
  *   says, it cannot be told, and the message goes); there is no unread
@@ -1809,7 +1810,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     within(async (live) => {
       const { permission, target } = await waitingReview(sessionId, approvalId)
       const option = permission.options.find((offered) => offered.id === optionId)
-      if (!option || option.effect !== effect || (lasting && !remembersAllow(option)))
+      if (
+        !option ||
+        option.effect !== effect ||
+        (effect === "allow" && lasting !== remembersAllow(option))
+      )
         throw new WorkspaceSourceError("not-supported")
       await dispatch(live, (connected) =>
         connected.conversation.answer(target, option.id),

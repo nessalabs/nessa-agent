@@ -479,7 +479,6 @@
   min-width: 0;
   min-height: 0;
   max-height: 100%;
-  border: 1px solid var(--issues-line);
   border-radius: 12px;
   background: var(--issues-group);
   transition: background-color var(--desktop-fast) ease;
@@ -510,18 +509,13 @@
   opacity: 0.55;
 }
 
-.issues-column:has(> .issues-column-list[data-refusing]) {
-  background: transparent;
-  border-style: dashed;
-}
-
 .issues-column-list > [data-slot="kanban-drop-indicator"] {
   inset-inline: 6px;
   border-radius: 10px;
 }
 
 .issue-card:is([data-dragging="true"], [data-lifted="true"]) {
-  background: color-mix(in oklab, var(--foreground) 3%, var(--background));
+  background: var(--popover);
 }
 
 .issue-card {

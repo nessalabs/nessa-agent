@@ -884,7 +884,7 @@ fn review_of(
                 id: id.into(),
                 label: label.into(),
                 effect,
-                kept_by_harness: false,
+                remembers: false,
             })
             .collect(),
         origin: ConversationPermissionOrigin::App {

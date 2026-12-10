@@ -1,4 +1,4 @@
-import { memo } from "react"
+import { memo, type ReactNode } from "react"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
@@ -63,6 +63,12 @@ export function messageAuthor(app: MessageApp): Said {
  * was only tool runs draws nothing. Memoised on the message itself, so a
  * reply streaming in renders only the message it grows.
  */
+const ownWords = (words: ReactNode) => (
+  <div className="workspace-bubble">
+    <p>{words}</p>
+  </div>
+)
+
 export const Message = memo(function Message({
   sessionId,
   message,
@@ -79,7 +85,7 @@ export const Message = memo(function Message({
   if (message.role === "note")
     return (
       <div className="workspace-message" data-role="note" data-new={isNew || undefined}>
-        <TranscriptNote note={message.note} />
+        <TranscriptNote note={message.note} bubble={ownWords} />
       </div>
     )
   if (message.role === "unreadable")

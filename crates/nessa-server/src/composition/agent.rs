@@ -1319,9 +1319,9 @@ pub(super) mod build {
     ///   escaped twice: 7 × 65 536 = 458 752.
     /// - Everything else, which none of the message's senders writes: the
     ///   request around it and every block's keys, quotes and braces, as the
-    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 13 060.
+    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 27 984.
     ///
-    /// 15 596 404 in all, 1 180 812 under [`MAX_FRAME_BYTES`].
+    /// 15 611 328 in all, 1 165 888 under [`MAX_FRAME_BYTES`].
     const LARGEST_MESSAGE_FRAME_BYTES: usize =
         (UserMessage::MAX_IMAGE_BYTES as usize + 2 * UserMessage::MAX_IMAGES) / 3 * 4
             + ESCAPED_ONCE * MAX_MCP_MESSAGE_BYTES

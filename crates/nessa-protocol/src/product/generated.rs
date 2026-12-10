@@ -1449,7 +1449,7 @@ pub struct ConversationPermissionOption {
     pub id: String,
     pub label: String,
     pub effect: ConversationPermissionOptionEffect,
-    pub kept_by_harness: bool,
+    pub remembers: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationPermissionOptionEffect {

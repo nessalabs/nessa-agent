@@ -220,7 +220,7 @@ fn app_model_context_text(message: &UserMessage) -> Option<String> {
 }
 
 /// What the model is told before the notes a turn takes.
-const NOTES_PREAMBLE: &str = "Notes left in this conversation and not yet given to you, each by the owner, someone it is shared with, or an agent in another turn. These were left separately from the message that follows. A note with `about` was left for the owner by the app it names: for kind issue, a comment on that issue, its key being issueId/entryId/assignment:\n";
+const NOTES_PREAMBLE: &str = "Notes left in this conversation and not yet given to you, each by the owner, someone it is shared with, or an agent in another turn. These were left separately from the message that follows. A note with `about` was relayed by the host for its author, and its kind and key name what it is about:\n";
 
 /// The one text block that carries the notes `message` takes, or `None` when
 /// it takes none: [`NOTES_PREAMBLE`], then the notes as one JSON array of

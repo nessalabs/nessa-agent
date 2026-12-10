@@ -422,23 +422,14 @@ const approvalChoices: {
 }
 
 /**
- * The option id of Nessa's project allow rule. A harness `allow_always`
- * keeps its own id, so selecting it sends that id back and stores no Nessa
- * rule.
- */
-export const REMEMBER_ALLOW_OPTION = "nessa.remember.allow"
-
-/**
- * Whether an allow is remembered past this request: Nessa's project rule, or
- * the agent's own "don't ask again". Either is the card's always choice.
+ * Whether an allow is remembered past this request, as the gateway says:
+ * Nessa's project rule, or the agent's own "don't ask again". Either is the
+ * card's always choice, and selecting it sends that option's own id back.
  */
 export function remembersAllow(
   option: ConversationPermission["options"][number],
 ): boolean {
-  return (
-    option.effect === "allow" &&
-    (option.id === REMEMBER_ALLOW_OPTION || option.keptByHarness)
-  )
+  return option.effect === "allow" && option.remembers
 }
 
 /** The answers a review offers, in the order the view lists them. */

@@ -399,6 +399,23 @@ export const screens = [
     ],
   },
   {
+    name: "shared-project-board",
+    page: `${sharesPreview.page}?view=project`,
+    ready: sharesPreview.ready,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(sharesPreview.tasks).click()
+      await page.locator(sharesPreview.taskRow).first().waitFor()
+      await page
+        .getByRole("button", { name: "Board", exact: true })
+        .or(page.getByRole("radio", { name: "Board" }))
+        .first()
+        .click()
+      await page.locator(".issue-card").first().waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-board.tsx"],
+  },
+  {
     name: "shared-with-you-reached",
     page: `${sharesPreview.page}?view=list&reached=1&away=1`,
     ready: sharesPreview.ready,

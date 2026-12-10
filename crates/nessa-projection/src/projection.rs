@@ -31,7 +31,8 @@ use nessa_protocol::conversation::view::{
     MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES,
 };
 use nessa_sdk::application::agent_execution::permissions::{
-    ApprovalRuleReference, CancellationOrigin, DeclinedReview, PermissionCancellation,
+    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
+    PermissionCancellation,
 };
 use nessa_sdk::application::agent_execution::{
     agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
@@ -2555,7 +2556,7 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
                 id: option.id().as_str().into(),
                 label: option.label().into(),
                 effect: ConversationPermissionOptionEffect::view_of(option.decision().effect()),
-                kept_by_harness: option.kept_by_harness(),
+                remembers: option.kept_by_harness() || is_remember_option(option.id().as_str()),
             })
             .collect(),
     })
