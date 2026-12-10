@@ -103,6 +103,7 @@ fn excluding_the_only_entry_leaves_no_path_at_all() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_directory_that_is_not_utf8_removes_nothing() {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
