@@ -124,6 +124,12 @@ impl CodexProfile {
     }
 }
 impl AcpProfile for CodexProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::codex::DESCRIPTOR,
+        )
+    }
+
     fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Codex
     }

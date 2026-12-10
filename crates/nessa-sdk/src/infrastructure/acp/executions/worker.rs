@@ -120,24 +120,24 @@ pub(in crate::infrastructure::acp) fn check_initialize<P: AcpProfile>(
         return Err(json_rpc::protocol("requires ACP protocol 1"));
     }
     profile.validate_initialize(init)?;
-    if !profile.names_started_program() {
+    if profile.started_program().is_none() {
         return Ok(None);
     }
     let reported = init
         .pointer("/agentInfo/version")
         .and_then(Value::as_str)
         .ok_or_else(|| json_rpc::protocol("initialize names no agent version"))?;
-    let refused = |refusal: RuntimeRefusal| {
-        AgentError::Configuration(format!(
-            "executable use admission failed: {}",
-            refusal.code()
-        ))
-    };
     admitted
-        .ok_or_else(|| refused(RuntimeRefusal::Unresolved))?
-        .check(reported)
+        .ok_or(RuntimeRefusal::Unresolved)
+        .and_then(|admitted| admitted.check(reported))
         .map(Some)
-        .map_err(refused)
+        .map_err(|refusal| admission_refused(refusal.code()))
+}
+
+pub(in crate::infrastructure::acp) fn admission_refused(
+    code: impl std::fmt::Display,
+) -> AgentError {
+    AgentError::Configuration(format!("executable use admission failed: {code}"))
 }
 
 /// Turn a provider's error response into this adapter's error, reporting what
@@ -1316,15 +1316,20 @@ impl<P: AcpProfile> Worker<P> {
         // that was sized for the operating system's work.
         let deadline = self.config.clock.now() + self.config.startup_timeout;
         let fit = check_initialize(&self.profile, &init, self.admitted_version.as_ref())?;
-        if let (Some(VersionFit::AboveTested { max_tested }), Some(version)) = (
-            fit,
-            init.pointer("/agentInfo/version").and_then(Value::as_str),
-        ) {
+        if let (
+            Some(VersionFit::AboveTested {
+                version,
+                max_tested,
+            }),
+            Some(agent),
+        ) = (fit, self.profile.started_program())
+        {
             self.record_audit(
                 ExecutionAuditRecord::UntestedVersionLaunch(UntestedVersionLaunchRecord::new(
                     self.session_key.clone(),
                     self.launch_id,
-                    version.to_owned(),
+                    agent,
+                    version,
                     max_tested,
                     self.launch_cause,
                 )),

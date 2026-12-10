@@ -394,6 +394,10 @@ struct PanicProfile {
     startup: bool,
 }
 impl AcpProfile for PanicProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }

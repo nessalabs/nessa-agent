@@ -55,7 +55,7 @@ fn spec_agent_020_antigravity_conversation_accepts_the_recorded_harness() {
     let frames = recorded()["frames"].clone();
     let profile = profile(ApprovalMode::Ask, None);
     profile.validate_initialize(&frames["initialize"]).unwrap();
-    assert!(profile.names_started_program());
+    assert_eq!(profile.started_program(), Some("antigravity"));
     let mut other = frames["initialize"].clone();
     other["agentInfo"]["name"] = "Another ACP Server".into();
     assert!(profile.validate_initialize(&other).is_err());

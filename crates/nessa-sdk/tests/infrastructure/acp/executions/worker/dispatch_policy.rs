@@ -139,6 +139,10 @@ async fn worker_projection_after_reload(
     restored
 }
 impl AcpProfile for PolicyProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }

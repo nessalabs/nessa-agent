@@ -426,7 +426,7 @@ impl Shared {
                 text
             }
         };
-        parse_version(rules, &text)
+        rules.detection.version(&text)
     }
 }
 
@@ -437,14 +437,6 @@ fn probe_search_path(found: &Path, search_path: &[PathBuf]) -> Vec<PathBuf> {
         .into_iter()
         .chain(search_path.iter().cloned())
         .collect()
-}
-
-pub fn parse_version(rules: &AgentRuntimeRules, text: &str) -> Option<CliVersion> {
-    text.lines().find_map(|line| {
-        let captures = rules.detection.version_pattern.captures(line.trim())?;
-        let found = captures.get(1).or_else(|| captures.get(0))?;
-        CliVersion::parse(found.as_str())
-    })
 }
 
 fn expand(path: &str, home: Option<&Path>) -> Option<PathBuf> {
@@ -609,7 +601,7 @@ impl HostRuntimes for LocalHostRuntimes {
         });
         let version = text
             .as_deref()
-            .and_then(|text| parse_version(&rules, text))
+            .and_then(|text| rules.detection.version(text))
             .ok_or(CandidateRefusal::Invalid(InvalidReason::VersionUnreadable))?;
         Ok(CandidateFacts {
             executable,
@@ -681,9 +673,9 @@ impl HostRuntimes for LocalHostRuntimes {
             return Err(RuntimeRefusal::Changed);
         }
         let adapter = self.shared.adapter(agent);
+        let rules = rules.as_ref().ok_or(RuntimeRefusal::Unresolved)?;
         let band = rules
-            .as_ref()
-            .and_then(|rules| rules.band(&adapter))
+            .band(&adapter)
             .cloned()
             .ok_or(RuntimeRefusal::Unresolved)?;
         Ok(AdmittedRuntime {
@@ -692,6 +684,7 @@ impl HostRuntimes for LocalHostRuntimes {
             version: VerifiedVersion {
                 version: version.clone(),
                 band,
+                detection: rules.detection.clone(),
             },
             environment,
             generation,

@@ -413,17 +413,17 @@ fn harness_pin(harness: &str, package: &str) -> String {
 fn the_spec_names_the_versions_the_harnesses_install() {
     assert_eq!(
         harness_pin("claude-acp", "@agentclientprotocol/claude-agent-acp"),
-        CLAUDE_ACP_VERSION
+        *CLAUDE_ACP_VERSION
     );
     assert_eq!(
         harness_pin("codex-acp", "@agentclientprotocol/codex-acp"),
-        CODEX_ACP_VERSION
+        *CODEX_ACP_VERSION
     );
     for agent in agents() {
         let spec = launch_spec(agent);
         let pinned = match agent.agent().name() {
-            "claude" => CLAUDE_ACP_VERSION,
-            "codex" => CODEX_ACP_VERSION,
+            "claude" => CLAUDE_ACP_VERSION.as_str(),
+            "codex" => CODEX_ACP_VERSION.as_str(),
             other => panic!("no pin for {other}"),
         };
         assert_eq!(spec.version, pinned);

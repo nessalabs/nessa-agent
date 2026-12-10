@@ -8,7 +8,11 @@ use crate::spec::{
     LaunchAgent, LaunchPart, NativeHome, Placeholder, HELPER_TTL_MS, TOKEN_HELPER_VARIABLE,
 };
 
-pub const VERSION: &str = "0.76.0";
+pub static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    super::harness_version(include_str!(
+        "../../../nessa-sdk/harnesses/claude-acp/package.json"
+    ))
+});
 
 pub(crate) fn spec() -> AgentLaunchSpec {
     let native_home = NativeHome {

@@ -80,8 +80,10 @@ impl AcpProfile for KiroProfile {
         Ok(())
     }
 
-    fn names_started_program(&self) -> bool {
-        true
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::kiro::DESCRIPTOR,
+        )
     }
 
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {

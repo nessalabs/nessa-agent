@@ -3,12 +3,12 @@ id: gateway-host-agent-runtime-handshake
 title: Check the version the started agent reports
 kind: statechart
 status: proposed
-summary: "A direct agent (OpenCode, Kiro, Antigravity) names its own program's
-  version in `initialize`. The admission that let it start decides whether that
+summary: "A direct agent (its descriptor names no bundled adapter: OpenCode,
+  Kiro, Antigravity) names its own program's version in `initialize`. The admission that let it start decides whether that
   version may run a turn: exactly the version HostRuntimes verified for the
   file, or, for a program nothing probed (its mock or a configured command), a
-  version inside the band of the snapshot current at admission. A version above
-  an unenforced max-tested runs and is audited first."
+  version inside the band of the snapshot its admission holds until the spawn
+  returns. A version above an unenforced max-tested runs and is audited first."
 parent: gateway-host-agent-runtimes
 sources:
   - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
@@ -101,10 +101,16 @@ the caller's existing refusal path takes over. A publish after the spawn does
 not change the check a running process is held to; it applies to the next
 spawn (contracts N4).
 
+Both versions are read with the catalog's `versionPattern` for the agent, the
+one rule the probe of `--version` uses, so a suffix such as `-nightly` never
+makes the same program look changed.
+
 A version above an unenforced max-tested is accepted, and the worker records
-`untested_version_launch` (version, max-tested, launch id, cause, initiator)
-in the execution audit before the session opens. A failed audit write fails
-the open.
+`untested_version_launch` (agent, version, max-tested, launch id, cause,
+initiator) in the execution audit before `session/new`. A failed audit write
+fails the open. A process started only to delete a session runs no turn and
+has no execution audit; its check refuses the same versions, but an accepted
+one above max-tested is not recorded.
 
 | Rule | Invariant |
 | --- | --- |

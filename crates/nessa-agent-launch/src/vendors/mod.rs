@@ -21,10 +21,27 @@ pub(crate) fn sandbox_kind(agent: AgentId) -> Option<&'static SandboxKind> {
     SANDBOX_KINDS.iter().find(|kind| kind.agent == agent)
 }
 
-pub const ADAPTER_VERSIONS: &[(AgentId, &str)] = &[
-    (claude::KIND.agent, claude::VERSION),
-    (codex::KIND.agent, codex::VERSION),
-];
+pub fn adapter_versions() -> [(AgentId, &'static str); 2] {
+    [
+        (claude::KIND.agent, claude::VERSION.as_str()),
+        (codex::KIND.agent, codex::VERSION.as_str()),
+    ]
+}
+
+fn harness_version(package: &str) -> String {
+    let package: serde_json::Value =
+        serde_json::from_str(package).expect("a harness package is JSON");
+    let dependencies = package["dependencies"]
+        .as_object()
+        .expect("a harness package names its adapter");
+    let [(_, version)] = dependencies.iter().collect::<Vec<_>>()[..] else {
+        panic!("a harness package pins exactly one adapter");
+    };
+    version
+        .as_str()
+        .expect("a harness package pins an exact version")
+        .to_owned()
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

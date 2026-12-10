@@ -57,8 +57,14 @@ fn each_band_names_the_adapter_this_build_ships() {
             .unwrap()
     };
     for (name, shipped) in [
-        ("claude", nessa_agent_launch::vendors::claude::VERSION),
-        ("codex", nessa_agent_launch::vendors::codex::VERSION),
+        (
+            "claude",
+            nessa_agent_launch::vendors::claude::VERSION.as_str(),
+        ),
+        (
+            "codex",
+            nessa_agent_launch::vendors::codex::VERSION.as_str(),
+        ),
     ] {
         let adapter = BandAdapter::Bundled(CliVersion::parse(shipped).unwrap());
         assert!(
@@ -337,7 +343,7 @@ fn recorded_versions(agent: &str) -> Vec<String> {
             .strip_prefix(&format!("{agent}-"))
             .and_then(|rest| rest.strip_suffix(".json"))
         {
-            versions.extend(rest.rsplit('-').next().map(str::to_owned));
+            versions.push(rest.to_owned());
         }
     }
     versions
@@ -351,15 +357,15 @@ fn spec_agent_008_every_direct_agents_newest_tested_version_was_recorded() {
         .iter()
         .filter(|agent| agent.descriptor().launch.bundled.is_none())
     {
-        let band = snapshot
-            .runtimes()
-            .agent(*agent)
-            .and_then(|rules| rules.band(&BandAdapter::Direct))
-            .unwrap();
+        let rules = snapshot.runtimes().agent(*agent).unwrap();
+        let band = rules.band(&BandAdapter::Direct).unwrap();
         let tested = band.max_tested_cli_version.to_string();
         let recorded = recorded_versions(agent.name());
         assert!(
-            recorded.contains(&tested),
+            recorded
+                .iter()
+                .any(|text| rules.detection.version(text).as_ref()
+                    == Some(&band.max_tested_cli_version)),
             "{} is tested up to {tested}, but its recordings name only {recorded:?}: record it again",
             agent.name()
         );

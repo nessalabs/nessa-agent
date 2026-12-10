@@ -202,6 +202,8 @@ pub enum VersionFit {
     /// Above the newest tested version, which the catalog lets run; the
     /// turn's execution audit records it.
     AboveTested {
+        /// The version that was checked, as the catalog reads it.
+        version: String,
         /// The newest version the catalog tested.
         max_tested: String,
     },

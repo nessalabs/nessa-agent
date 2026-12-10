@@ -191,36 +191,19 @@ pub(super) fn record_value(record: &ExecutionAuditRecord) -> Value {
             "launchId": record.launch_id(),
             "harness": record.harness(),
             "nativeHooks": if record.allowed() { "on" } else { "off" },
-            // An open for a session belongs to an attachment, whose record
-            // for the same session names the cause and caller. A direct open
-            // has no attachment, so no record names its caller. A restart is
-            // the runtime's.
-            "cause": match record.cause() {
-                NativeHooksLaunchCause::Open | NativeHooksLaunchCause::DirectOpen => "open",
-                NativeHooksLaunchCause::Restart => "restart",
-            },
-            "initiator": match record.cause() {
-                NativeHooksLaunchCause::Open => json!({"kind": "attachment", "sessionId": record.session_id()}),
-                NativeHooksLaunchCause::DirectOpen => json!({"kind": "direct"}),
-                NativeHooksLaunchCause::Restart => json!({"kind": "runtime"}),
-            },
+            "cause": launch_cause(record.cause()),
+            "initiator": launch_initiator(record.cause(), record.session_id()),
             "restoredContext": record.restored(),
         }),
         ExecutionAuditRecord::UntestedVersionLaunch(record) => json!({
             "kind": "untested_version_launch",
             "sessionId": record.session_id(),
             "launchId": record.launch_id(),
+            "agent": record.agent(),
             "version": record.version(),
             "maxTestedVersion": record.max_tested(),
-            "cause": match record.cause() {
-                NativeHooksLaunchCause::Open | NativeHooksLaunchCause::DirectOpen => "open",
-                NativeHooksLaunchCause::Restart => "restart",
-            },
-            "initiator": match record.cause() {
-                NativeHooksLaunchCause::Open => json!({"kind": "attachment", "sessionId": record.session_id()}),
-                NativeHooksLaunchCause::DirectOpen => json!({"kind": "direct"}),
-                NativeHooksLaunchCause::Restart => json!({"kind": "runtime"}),
-            },
+            "cause": launch_cause(record.cause()),
+            "initiator": launch_initiator(record.cause(), record.session_id()),
         }),
         ExecutionAuditRecord::LateProviderResult(record) => json!({
             "kind":"late_provider_result",
@@ -588,4 +571,21 @@ fn permission(value: &PermissionRequest) -> Value {
         }
     };
     json!({"permissionId":value.id().as_str(),"executionId":value.execution_id().as_str(),"toolId":value.tool_id().as_str(),"options":value.options().choices().iter().map(|option|json!({"id":option.id().as_str(),"label":option.label(),"decision":decision(option.decision())})).collect::<Vec<_>>(),"transition":state})
+}
+fn launch_cause(cause: NativeHooksLaunchCause) -> &'static str {
+    match cause {
+        NativeHooksLaunchCause::Open | NativeHooksLaunchCause::DirectOpen => "open",
+        NativeHooksLaunchCause::Restart => "restart",
+    }
+}
+
+// An open for a session belongs to an attachment, whose record for the same
+// session names the cause and caller. A direct open has no attachment, so no
+// record names its caller. A restart is the runtime's.
+fn launch_initiator(cause: NativeHooksLaunchCause, session_id: Option<&str>) -> serde_json::Value {
+    match cause {
+        NativeHooksLaunchCause::Open => json!({"kind": "attachment", "sessionId": session_id}),
+        NativeHooksLaunchCause::DirectOpen => json!({"kind": "direct"}),
+        NativeHooksLaunchCause::Restart => json!({"kind": "runtime"}),
+    }
 }

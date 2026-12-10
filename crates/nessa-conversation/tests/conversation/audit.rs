@@ -1339,6 +1339,7 @@ fn spec_hostrt_021_above_unenforced_max_audited() {
         UntestedVersionLaunchRecord::new(
             Some("conversation".into()),
             4,
+            "opencode",
             "1.19.0".into(),
             "1.18.31".into(),
             NativeHooksLaunchCause::Open,
@@ -1350,6 +1351,7 @@ fn spec_hostrt_021_above_unenforced_max_audited() {
             "kind": "untested_version_launch",
             "sessionId": "conversation",
             "launchId": 4,
+            "agent": "opencode",
             "version": "1.19.0",
             "maxTestedVersion": "1.18.31",
             "cause": "open",
@@ -1360,6 +1362,7 @@ fn spec_hostrt_021_above_unenforced_max_audited() {
         UntestedVersionLaunchRecord::new(
             None,
             5,
+            "opencode",
             "1.19.0".into(),
             "1.18.31".into(),
             NativeHooksLaunchCause::Restart,

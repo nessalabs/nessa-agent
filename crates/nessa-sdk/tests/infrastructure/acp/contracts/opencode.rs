@@ -445,6 +445,7 @@ impl ReportedVersion for AboveTested {
     ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
         assert_eq!(reported, "1.18.31");
         Ok(VersionFit::AboveTested {
+            version: reported.into(),
             max_tested: "1.18.0".into(),
         })
     }
@@ -464,6 +465,7 @@ async fn spec_hostrt_021_above_unenforced_max_audited() {
         .expect("a version the catalog lets run above its tested one opens");
     let untested = audit.untested.lock().unwrap();
     assert_eq!(untested.len(), 1);
+    assert_eq!(untested[0].agent(), "opencode");
     assert_eq!(untested[0].version(), "1.18.31");
     assert_eq!(untested[0].max_tested(), "1.18.0");
     assert_eq!(untested[0].cause(), NativeHooksLaunchCause::DirectOpen);
@@ -1203,4 +1205,20 @@ async fn the_command_list_opencode_volunteers_at_startup_does_not_stop_the_sessi
         .into_result()
         .unwrap();
     assert_gone(&root, "pid");
+}
+
+#[tokio::test]
+async fn spec_hostrt_021_unaudited_above_tested_never_opens() {
+    let _process_slot = process_test_slot().await;
+    let (_root, binding) = opened_with(
+        checked_program(PathBuf::from("/usr/bin/python3"), Arc::new(AboveTested)),
+        Arc::new(RecordingAudit {
+            reject_untested: true,
+            ..RecordingAudit::default()
+        }),
+    );
+    assert!(binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .is_err());
 }

@@ -268,25 +268,31 @@ impl ExecutableUse for DirectProgramUse {
     }
 
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
-        let band = self
-            .catalog
-            .current()
-            .runtimes()
-            .agent(self.agent)
-            .and_then(|rules| rules.band(&BandAdapter::Direct))
-            .cloned()
-            .ok_or_else(|| {
-                ExecutableUseAdmissionFailure::without_owner(ExecutableUseError::new(
-                    RuntimeRefusal::Unresolved.code(),
-                ))
-            })?;
         let program = self.program.admit()?;
         if program.reported_version().is_some() {
             return Ok(program);
         }
+        let admission = self.catalog.admission();
+        let Some(band) = admission
+            .snapshot()
+            .runtimes()
+            .agent(self.agent)
+            .and_then(|rules| {
+                Some(BandVersion {
+                    band: rules.band(&BandAdapter::Direct)?.clone(),
+                    detection: rules.detection.clone(),
+                })
+            })
+        else {
+            return Err(ExecutableUseAdmissionFailure::with_confirmed_generation(
+                ExecutableUseError::new(RuntimeRefusal::Unresolved.code()),
+                program,
+            ));
+        };
         Ok(Box::new(BandUseGuard {
             program,
-            band: Arc::new(BandVersion(band)),
+            admission: Some(admission),
+            band: Arc::new(band),
         }))
     }
 
@@ -297,15 +303,18 @@ impl ExecutableUse for DirectProgramUse {
 
 struct BandUseGuard {
     program: Box<dyn ExecutableUseGuard>,
+    admission: Option<CatalogAdmission>,
     band: Arc<BandVersion>,
 }
 
 impl ExecutableUseGuard for BandUseGuard {
     fn release(&mut self) -> Result<(), ExecutableUseError> {
+        self.admission.take();
         self.program.release()
     }
 
     fn spawned(&mut self) {
+        self.admission.take();
         self.program.spawned();
     }
 
@@ -352,11 +361,11 @@ impl HostAdapter {
 }
 
 pub(super) fn bundled_adapters() -> BTreeMap<AgentId, BandAdapter> {
-    nessa_agent_launch::vendors::ADAPTER_VERSIONS
-        .iter()
+    nessa_agent_launch::vendors::adapter_versions()
+        .into_iter()
         .map(|(agent, version)| {
             (
-                *agent,
+                agent,
                 BandAdapter::Bundled(
                     CliVersion::parse(version).expect("a shipped adapter names a semantic version"),
                 ),

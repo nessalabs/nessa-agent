@@ -2314,5 +2314,13 @@ fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersio
             enforce_max_tested: false,
             blocked_cli_versions: Vec::new(),
         },
+        detection: nessa_catalog::infrastructure::baseline()
+            .unwrap()
+            .current()
+            .runtimes()
+            .agent(AgentId::OPENCODE)
+            .unwrap()
+            .detection
+            .clone(),
     }
 }

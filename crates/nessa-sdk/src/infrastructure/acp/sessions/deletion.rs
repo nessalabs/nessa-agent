@@ -126,9 +126,7 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
                     tracing::warn!("a failed executable admission is retained for cleanup");
                 }
             }
-            return Err(AgentError::Configuration(format!(
-                "executable use admission failed: {error}"
-            )));
+            return Err(crate::infrastructure::acp::executions::worker::admission_refused(error));
         }
     };
     let admitted_version = executable_use.reported_version();

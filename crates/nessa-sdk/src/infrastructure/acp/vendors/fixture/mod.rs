@@ -166,8 +166,10 @@ impl AcpProfile for FixtureProfile {
         Ok(())
     }
 
-    fn names_started_program(&self) -> bool {
-        true
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::fixture::DESCRIPTOR,
+        )
     }
 
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {

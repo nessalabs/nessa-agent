@@ -256,7 +256,7 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                     "agent process startup failed");
                 let (error, owner) = failure.into_parts();
                 let cause =
-                    AgentError::Configuration(format!("executable use admission failed: {error}"));
+                    crate::infrastructure::acp::executions::worker::admission_refused(error);
                 return Err(match owner {
                     Some(owner) => ProviderOpenError::with_cleanup(
                         cause,

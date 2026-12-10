@@ -61,6 +61,10 @@ struct LimitProfile {
     read: Arc<Hanging>,
 }
 impl AcpProfile for LimitProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }
@@ -168,7 +172,7 @@ async fn a_close_during_the_usage_read_drops_the_wait_at_once() {
         0,
         crate::application::agent_execution::executions::NativeHooksLaunchCause::Open,
         None,
-        Some(Arc::new(Recorded)),
+        None,
         Arc::new(AtomicBool::new(false)),
         LocalTraceStore::new(),
     ));
@@ -222,19 +226,4 @@ async fn a_close_during_the_usage_read_drops_the_wait_at_once() {
     .await
     .unwrap()
     .unwrap();
-}
-
-struct Recorded;
-
-impl crate::application::agent_execution::providers::ReportedVersion for Recorded {
-    fn check(
-        &self,
-        reported: &str,
-    ) -> Result<
-        crate::application::agent_execution::providers::VersionFit,
-        nessa_types::agents::runtimes::RuntimeRefusal,
-    > {
-        assert_eq!(reported, "1.5.25");
-        Ok(crate::application::agent_execution::providers::VersionFit::Tested)
-    }
 }

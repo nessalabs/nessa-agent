@@ -88,6 +88,7 @@ pub(super) struct RecordingAudit {
     pub(super) late_results: Mutex<Vec<LateProviderResultRecord>>,
     pub(super) launches: Mutex<Vec<NativeHooksLaunchRecord>>,
     pub(super) untested: Mutex<Vec<UntestedVersionLaunchRecord>>,
+    pub(super) reject_untested: bool,
     pub(super) reject: bool,
     pub(super) stall: bool,
 }
@@ -102,6 +103,9 @@ impl ExecutionAudit for RecordingAudit {
                 return Ok(());
             }
             if let ExecutionAuditRecord::UntestedVersionLaunch(launch) = record {
+                if self.reject_untested {
+                    return Err(AgentError::Transport("fixture audit rejected".into()));
+                }
                 self.untested.lock().unwrap().push(launch);
                 return Ok(());
             }

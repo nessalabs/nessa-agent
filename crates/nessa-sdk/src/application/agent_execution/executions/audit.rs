@@ -836,6 +836,7 @@ impl NativeHooksLaunchRecord {
 pub struct UntestedVersionLaunchRecord {
     session_id: Option<String>,
     launch_id: u64,
+    agent: &'static str,
     version: String,
     max_tested: String,
     cause: NativeHooksLaunchCause,
@@ -843,11 +844,13 @@ pub struct UntestedVersionLaunchRecord {
 
 impl UntestedVersionLaunchRecord {
     /// `session_id` is the conversation this launch opened, when the open
-    /// named one; `version` is what the program reported and `max_tested`
-    /// the newest version the catalog it was admitted under tested.
+    /// named one; `agent` is the agent whose program was started, `version`
+    /// what it reported and `max_tested` the newest version the catalog it
+    /// was admitted under tested.
     pub fn new(
         session_id: Option<String>,
         launch_id: u64,
+        agent: &'static str,
         version: String,
         max_tested: String,
         cause: NativeHooksLaunchCause,
@@ -855,6 +858,7 @@ impl UntestedVersionLaunchRecord {
         Self {
             session_id,
             launch_id,
+            agent,
             version,
             max_tested,
             cause,
@@ -869,6 +873,11 @@ impl UntestedVersionLaunchRecord {
     /// The id assigned to this process start.
     pub fn launch_id(&self) -> u64 {
         self.launch_id
+    }
+
+    /// The agent whose program was started.
+    pub fn agent(&self) -> &'static str {
+        self.agent
     }
 
     /// The version the started program reported.

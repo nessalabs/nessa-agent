@@ -130,6 +130,12 @@ impl ClaudeProfile {
     }
 }
 impl AcpProfile for ClaudeProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::claude::DESCRIPTOR,
+        )
+    }
+
     fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Claude
     }

@@ -57,7 +57,7 @@ const BUILT_IN: [&str; 3] = ["kiro_default", "kiro_planner", "kiro_guide"];
 #[test]
 fn only_the_kiro_engine_is_accepted_and_its_version_is_the_admissions() {
     let profile = KiroProfile::new("kiro_default");
-    assert!(profile.names_started_program());
+    assert_eq!(profile.started_program(), Some("kiro"));
     let engine = json!({"agentInfo": {"name": HARNESS, "version": "3.7.0"}});
     assert!(profile.validate_initialize(&engine).is_ok());
     for other in [

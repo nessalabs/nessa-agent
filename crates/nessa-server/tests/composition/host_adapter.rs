@@ -289,9 +289,9 @@ fn spec_hostrt_020_adapter_version_exact() {
             panic!("a wrapped agent runs its bundled adapter");
         };
         let shipped = if agent == AgentId::CLAUDE {
-            nessa_agent_launch::vendors::claude::VERSION
+            nessa_agent_launch::vendors::claude::VERSION.as_str()
         } else {
-            nessa_agent_launch::vendors::codex::VERSION
+            nessa_agent_launch::vendors::codex::VERSION.as_str()
         };
         assert_eq!(version.to_string(), shipped);
         assert!(rules.agent(agent).unwrap().band(&adapter).is_some());
@@ -380,6 +380,14 @@ fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersio
             enforce_max_tested: false,
             blocked_cli_versions: Vec::new(),
         },
+        detection: nessa_catalog::infrastructure::baseline()
+            .unwrap()
+            .current()
+            .runtimes()
+            .agent(AgentId::OPENCODE)
+            .unwrap()
+            .detection
+            .clone(),
     }
 }
 
@@ -507,4 +515,30 @@ fn spec_runupd_004_stored_pins_reach_the_runtimes_once_and_start_a_generation_fo
     launch.read_pins_from(Arc::new(Pinned(AgentId::CODEX)));
     assert_eq!(pins.pin(AgentId::CODEX), None);
     assert_eq!(*runtimes.pin_changes.lock().unwrap(), vec![AgentId::CLAUDE]);
+}
+
+#[test]
+fn spec_hostrt_022_publish_during_direct_admit() {
+    let catalog = baseline().unwrap();
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog.clone()),
+    );
+    let mut guard = command.admit().unwrap();
+    let publisher = catalog.clone();
+    let (done, published) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || done.send(publish(&publisher)).unwrap());
+    assert!(published
+        .recv_timeout(std::time::Duration::from_millis(200))
+        .is_err());
+    guard.spawned();
+    assert_eq!(
+        published
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap(),
+        SnapshotId::FIRST.next()
+    );
+    handle.join().unwrap();
+    guard.release().unwrap();
 }

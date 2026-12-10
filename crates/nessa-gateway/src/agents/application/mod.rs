@@ -43,7 +43,7 @@ mod reported_version;
 pub use reported_version::{BandVersion, VerifiedVersion};
 mod local_host_runtimes;
 pub use local_host_runtimes::{
-    parse_version, search_path, settled_status, HostRuntimeParts, HostRuntimeSettings, Inspection,
+    search_path, settled_status, HostRuntimeParts, HostRuntimeSettings, Inspection,
     LocalHostRuntimes, NoRuntimePins, RuntimePins, RuntimeProbe, VersionAnswer,
 };
 mod launch_sources;
