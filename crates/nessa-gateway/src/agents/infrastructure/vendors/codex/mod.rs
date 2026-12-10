@@ -25,9 +25,7 @@
 //! sign-in is the same for every agent and lives in `credentials.rs`. What is
 //! true of Codex specifically is here.
 //!
-//! Nothing here reads a secret: every question is whether a credential exists.
-//! The one value passed on is a custom provider's key, which `provider.rs`
-//! hands to the launch from the gateway's environment without reading it.
+//! Nothing here reads a secret. Every question is whether a credential exists.
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -48,8 +46,14 @@ const CREDENTIALS_FILE: &str = "auth.json";
 /// `~/.codex`, its default. A host with neither leaves nowhere to look, which
 /// the caller reports as a question it could not ask.
 pub(in crate::agents) fn credentials_path() -> Option<PathBuf> {
-    credentials::config_directory("CODEX_HOME", provider::CONFIG_FOLDER)
-        .map(|home| home.join(CREDENTIALS_FILE))
+    credentials::config_directory(
+        nessa_protocol::agents::AgentId::CODEX
+            .descriptor()
+            .launch
+            .account_home?,
+        provider::CONFIG_FOLDER,
+    )
+    .map(|home| home.join(CREDENTIALS_FILE))
 }
 
 /// What the adapter's own command-line passthrough is asked.
@@ -77,7 +81,7 @@ const NOT_SIGNED_IN: i32 = 1;
 /// `command` and `entry` are the launch this server is configured to start
 /// Codex with, so the answer is about the installation Nessa would really use.
 ///
-/// Output is discarded and only the exit status read: zero is signed in,
+/// Only the exit status is read: zero is signed in,
 /// [`NOT_SIGNED_IN`] is Codex saying no, and every other ending — a tool that
 /// could not start, one that failed, one that never finished and was killed —
 /// is reported as a question this machine did not answer rather than as a
@@ -116,13 +120,12 @@ pub(in crate::agents) fn sign_in_status(
 pub(crate) fn sign_in(files: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
     let files = files.ok_or(ProbeFailure::NothingToAsk)?;
     let asked = ask_codex(files);
-    if asked == Ok(true) {
+    if !matches!(asked, Ok(false) | Err(ProbeFailure::NothingToAsk)) {
         return asked;
     }
-    match provider::selected(&files.environment) {
-        Ok(Some(custom)) if custom.usable(&files.environment) => Ok(true),
-        Ok(_) => asked,
-        Err(failure) => asked.and(Err(failure)),
+    match provider::selected(&files.environment)? {
+        Some(custom) if custom.usable(&files.environment) => Ok(true),
+        _ => asked,
     }
 }
 

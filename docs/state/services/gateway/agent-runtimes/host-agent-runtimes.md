@@ -155,9 +155,10 @@ in (HOSTRT-006).
 Codex reads the account's own `config.toml` (its `CODEX_HOME`, else
 `~/.codex`; `vendors/codex/provider.rs`). Its `login status` reports only an
 OpenAI login, whatever provider the file selects (measured on 0.175.0). It is
-still asked first and its yes stands; after its no, a selected custom
-`model_providers` entry counts when it names no `env_key` or its `env_key` is
-set in the launch environment; `openai` and an entry marked
+still asked first and its yes, or a question it did not answer, stands; after
+its no, or when there is no program to ask, a selected custom `model_providers` entry counts when it names no
+`env_key`, or its `env_key` is set in the launch environment and is not a name
+another agent or Nessa owns; `openai` and an entry marked
 `requires_openai_auth` leave the answer to `login status` (HOSTRT-013). On the
 default account the selected entry's `env_key` is taken from the gateway's own
 environment as a credential, unhashed and never logged, for both the launch

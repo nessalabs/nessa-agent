@@ -125,7 +125,6 @@ fn spec_hostrt_013_a_key_named_like_a_launch_or_another_agents_variable_is_not_t
     for key in [
         "PATH",
         "HOME",
-        "TMPDIR",
         "CODEX_HOME",
         "CODEX_PATH",
         "OPENAI_BASE_URL",
@@ -142,6 +141,8 @@ fn spec_hostrt_013_a_key_named_like_a_launch_or_another_agents_variable_is_not_t
         let process = environment(&[
             ("CODEX_HOME", root.path().to_str().unwrap()),
             ("ALREADY_SET", "launch's"),
+            ("PATH", "/bin"),
+            ("HOME", "/home/me"),
         ]);
         assert!(
             credentials(&process, |_| Some(OsString::from("gateway's"))).is_empty(),
@@ -157,8 +158,8 @@ fn spec_hostrt_013_a_key_named_like_a_launch_or_another_agents_variable_is_not_t
 
 #[test]
 fn spec_hostrt_013_a_reserved_key_is_usable_only_when_it_is_codexs_own() {
-    let present = environment(&[("PATH", "/bin"), ("OPENAI_API_KEY", "sk")]);
-    assert!(!custom(Some("PATH")).unwrap().usable(&present));
+    let present = environment(&[("CODEX_HOME", "/c"), ("OPENAI_API_KEY", "sk")]);
+    assert!(!custom(Some("CODEX_HOME")).unwrap().usable(&present));
     assert!(custom(Some("OPENAI_API_KEY")).unwrap().usable(&present));
 }
 

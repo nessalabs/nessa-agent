@@ -12,7 +12,6 @@ pub(super) const CONFIG_FOLDER: &str = ".codex";
 const CONFIG_FILE: &str = "config.toml";
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 const OPENAI: &str = "openai";
-const PROCESS_VARIABLES: [&str; 5] = ["PATH", "HOME", "USER", "LOGNAME", "TMPDIR"];
 const NESSA_PREFIX: &str = "NESSA_";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +78,6 @@ fn is_own_credential(key: &str) -> bool {
 
 fn reserved(key: &str) -> bool {
     key.starts_with(NESSA_PREFIX)
-        || PROCESS_VARIABLES.contains(&key)
         || AgentId::ALL.iter().any(|agent| {
             let descriptor = agent.descriptor();
             let launch = &descriptor.launch;

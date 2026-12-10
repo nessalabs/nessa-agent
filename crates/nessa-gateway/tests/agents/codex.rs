@@ -71,10 +71,19 @@ fn spec_hostrt_013_codex_is_asked_first_and_a_usable_custom_provider_answers_its
         (0, None, Ok(true)),
         (1, Some("secret"), Ok(true)),
         (1, None, Ok(false)),
-        (2, Some("secret"), Ok(true)),
+        (2, Some("secret"), Err(ProbeFailure::Unanswered)),
         (2, None, Err(ProbeFailure::Unanswered)),
     ] {
         std::fs::write(&script, format!("exit {code}\n")).unwrap();
         assert_eq!(sign_in(Some(&launch(key))), expected, "{code} {key:?}");
     }
+    let nothing_to_run = |key: Option<&str>| AgentLaunchFiles {
+        paths: vec![root.path().join("no-such-adapter.js")],
+        ..launch(key)
+    };
+    assert_eq!(sign_in(Some(&nothing_to_run(Some("secret")))), Ok(true));
+    assert_eq!(
+        sign_in(Some(&nothing_to_run(None))),
+        Err(ProbeFailure::NothingToAsk)
+    );
 }

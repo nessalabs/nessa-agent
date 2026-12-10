@@ -100,9 +100,8 @@ pub(in crate::agents) fn config_directory_in(
     variable: &str,
     default: &str,
 ) -> Option<PathBuf> {
-    let set = |name: &str| lookup(name).filter(|value| !value.is_empty());
-    set(variable).map(PathBuf::from).or_else(|| {
-        set(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+    lookup(variable).map(PathBuf::from).or_else(|| {
+        lookup(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(|home| PathBuf::from(home).join(default))
     })
 }
