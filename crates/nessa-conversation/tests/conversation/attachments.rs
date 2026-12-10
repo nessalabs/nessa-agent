@@ -672,9 +672,10 @@ async fn conversation_image_offer_matches_the_composed_upload_normalizer() {
                 audit: fixture.audit.clone(),
                 ownership: fixture.ownership.clone(),
                 secrets: fixture.secrets.clone(),
-                normalizer: Arc::new(
-                    ModelImageNormalizer::new(available.then_some(&limits), None).unwrap(),
-                ),
+                normalizer: Arc::new(ModelImageNormalizer::new(
+                    Arc::new(FixedImageLimits(available.then(|| limits.clone()))),
+                    None,
+                )),
                 clock: fixture.clock.clone(),
             },
             AttachmentLimits::default(),
@@ -717,6 +718,14 @@ async fn conversation_image_offer_matches_the_composed_upload_normalizer() {
         }
         assert_eq!(provider.executions.lock().unwrap().len(), 1);
         service.shutdown().await.unwrap();
+    }
+}
+
+struct FixedImageLimits(Option<ImageInputLimits>);
+
+impl nessa_attachments::infrastructure::ModelImageLimits for FixedImageLimits {
+    fn image_limits(&self, _: &nessa_attachments::domain::ImageModel) -> Option<ImageInputLimits> {
+        self.0.clone()
     }
 }
 

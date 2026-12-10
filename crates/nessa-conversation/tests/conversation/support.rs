@@ -1838,7 +1838,7 @@ impl ConversationAttachments for MemoryAttachments {
         })
     }
 
-    fn offers_images(&self) -> bool {
+    fn offers_images(&self, _: nessa_types::agents::AgentId, _: &str) -> bool {
         true
     }
     fn read_held(

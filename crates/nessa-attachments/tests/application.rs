@@ -4,6 +4,7 @@ use super::*;
 use crate::application::{
     ReleaseEvidence, ReleaseReport, RemovedBlob, RetiredHold, RetirementEvidence,
 };
+use crate::domain::ImageModel;
 use crate::domain::{
     Attachment, Caller, Hold, HoldState, MediaType, RetiredFrom, TicketLifetime, TicketLimits,
     UploadTicket, TICKET_LIFETIME_MS,
@@ -852,6 +853,39 @@ async fn a_gateway_offered_no_images_issues_no_ticket_for_one() {
     let stored = fixture.upload(CONVERSATION, BYTES, PDF).await;
     assert_eq!(stored, attachment(BYTES, PDF));
     assert!(fixture.normalizer.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_catalog_010_an_image_is_fitted_to_its_own_conversations_model() {
+    let mut normalizer = StubNormalizer::producing(BYTES, "image/png");
+    normalizer.only = Some(nessa_types::agents::AgentId::CLAUDE);
+    let fixture = Fixture::with_normalizer(AttachmentLimits::default(), normalizer);
+    fixture.ownership.models.lock().unwrap().insert(
+        nessa_protocol::conversation::domain::ConversationId::new(OTHER_CONVERSATION).unwrap(),
+        ImageModel::new(
+            nessa_types::agents::AgentId::OPENCODE,
+            "opencode/minimax-m3",
+        ),
+    );
+    assert_eq!(
+        fixture
+            .service
+            .begin(
+                caller("org", "owner"),
+                begin_request(OTHER_CONVERSATION, BYTES, "image/png")
+            )
+            .await,
+        Err(BeginError::ImagesUnsupported)
+    );
+    let stored = fixture.upload(CONVERSATION, BYTES, "image/png").await;
+    assert_eq!(stored, attachment(BYTES, "image/png"));
+    assert_eq!(
+        *fixture.normalizer.fitted_to.lock().unwrap(),
+        vec![ImageModel::new(
+            nessa_types::agents::AgentId::CLAUDE,
+            "claude-sonnet-5"
+        )]
+    );
 }
 
 #[tokio::test]
@@ -2583,10 +2617,10 @@ struct GatedNormalizer {
     gate: Semaphore,
 }
 impl ImageNormalizer for GatedNormalizer {
-    fn offers_images(&self) -> bool {
+    fn offers_images(&self, _: &ImageModel) -> bool {
         true
     }
-    fn normalize(&self, original: Vec<u8>) -> NormalizeFuture<'_> {
+    fn normalize<'a>(&'a self, _: &'a ImageModel, original: Vec<u8>) -> NormalizeFuture<'a> {
         Box::pin(async move {
             let active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
             self.peak.fetch_max(active, Ordering::SeqCst);

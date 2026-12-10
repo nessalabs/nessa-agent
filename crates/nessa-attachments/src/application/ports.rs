@@ -1,4 +1,4 @@
-use crate::domain::{Attachment, Caller, Hold, HoldState, RetiredFrom, UploadTicket};
+use crate::domain::{Attachment, Caller, Hold, HoldState, ImageModel, RetiredFrom, UploadTicket};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::{agent_execution::leases::LeaseId, common::value_objects::Sha256Digest};
@@ -359,10 +359,10 @@ pub trait ImageNormalizer: Send + Sync {
     /// with no recorded image limits: it is offered none, so an upload that
     /// says it is an image is refused before a ticket is issued rather than
     /// normalized into something no message could ever name.
-    fn offers_images(&self) -> bool;
+    fn offers_images(&self, model: &ImageModel) -> bool;
     /// Fit `original` to the selected model. What the bytes are is read from
     /// the bytes; the client's declared media type is not an input.
-    fn normalize(&self, original: Vec<u8>) -> NormalizeFuture<'_>;
+    fn normalize<'a>(&'a self, model: &'a ImageModel, original: Vec<u8>) -> NormalizeFuture<'a>;
 }
 
 /// The conversation's owner could not be looked up.
@@ -370,10 +370,10 @@ pub trait ImageNormalizer: Send + Sync {
 pub struct OwnershipUnavailable;
 
 /// What the conversation context says about one caller and one conversation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ownership {
     /// It exists, is this caller's, and was not deleted.
-    Owned,
+    Owned(Option<ImageModel>),
     /// Not this caller's, or not there at all: the same answer on purpose.
     NotFound,
     /// This caller's, and deleted. Nothing is held under it again.

@@ -8,7 +8,6 @@ use crate::agents::application::{CaptureGeneration, CaptureState, CapturedEnviro
 #[cfg(unix)]
 use crate::composition::local_auth::SystemClock;
 #[cfg(unix)]
-use nessa_sdk::domain::common::value_objects::ImageMediaType;
 #[cfg(unix)]
 use std::ffi::OsStr;
 
@@ -466,34 +465,9 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     .unwrap();
 
     let runtime = config.runtime(AgentId::OPENCODE).unwrap();
-    let validated = validate_keyed_policy(AgentId::OPENCODE, &shipped_catalog(), runtime).unwrap();
-    assert_eq!(validated.model().key().model_id(), "opencode/minimax-m3");
+    assert!(validate_keyed_policy(AgentId::OPENCODE, &shipped_catalog(), runtime).is_ok());
 }
 
-/// No Opencode model Nessa ships can be sent an image, and the whole gateway
-/// stops keeping them once one is configured.
-///
-/// Said out loud here because it is invisible everywhere else. The binding
-/// declares image input whenever composition supplies a byte source, which is
-/// the right declaration; the catalogue is what withholds it. The `opencode`
-/// entries record no `imageInput` limits — `mimo-v2.5-free`
-/// declares `input.image` and records none — and `EffectiveCapabilities`
-/// offers image input only where the limits are, so the effective modality is
-/// text.
-///
-/// The second half is the one that reaches conversations that have nothing to
-/// do with Opencode. `image_limits` fits an upload to the strictest configured
-/// model, and a model recording no limits cannot be met by any image at all,
-/// so the shared attachment store keeps nothing — for Claude conversations in
-/// the same gateway too. Not new with Opencode: the four `openai` entries are
-/// the same shape, so a Claude-plus-Codex installation is already here, and
-/// the durable repair is a domain that refuses `input.image` without limits
-/// rather than an edit to this file.
-///
-/// So this goes red the day somebody records limits for a Zen model, which is
-/// the day the comment on the declaration in `acp::vendors::opencode::sessions::binding`
-/// needs reading again. That is the point of it.
-// `image_limits` reads the catalog through `model`, which is Unix-only here.
 #[cfg(unix)]
 fn shipped_catalog() -> std::sync::Arc<nessa_catalog::application::CatalogSnapshot> {
     nessa_catalog::application::CatalogReader::current(
@@ -502,63 +476,35 @@ fn shipped_catalog() -> std::sync::Arc<nessa_catalog::application::CatalogSnapsh
 }
 
 #[cfg(unix)]
+fn images_for(agent: AgentId, model: &str) -> Option<ImageInputLimits> {
+    use nessa_attachments::infrastructure::ModelImageLimits;
+    CatalogImageLimits(std::sync::Arc::new(
+        nessa_catalog::infrastructure::baseline().unwrap(),
+    ))
+    .image_limits(&nessa_attachments::domain::ImageModel::new(agent, model))
+}
+
+#[cfg(unix)]
 #[test]
 fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
-    let shipped = shipped_catalog();
     for model in [
         "opencode/nemotron-3-ultra-free",
         "opencode/big-pickle",
         "opencode/mimo-v2.5-free",
         "opencode/minimax-m3",
     ] {
-        let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-            "workspace": "/workspace",
-            "selected": "opencode",
-            "runtimes": {"opencode": {
-                "command": "/opencode",
-                "args": ["acp"],
-                "model": model,
-                "toolsEnabled": true,
-            }},
-        }))
-        .unwrap();
-
-        assert_eq!(
-            image_limits(
-                &config,
-                &shipped,
-                &[&model_by_id(AgentId::OPENCODE, &shipped, model).unwrap()],
-            )
-            .unwrap(),
-            None,
-            "{model} records image limits; the binding's docstring says none does"
-        );
+        assert_eq!(images_for(AgentId::OPENCODE, model), None, "{model}");
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
-    let shipped = shipped_catalog();
-    let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "workspace": "/workspace",
-        "selected": "claude",
-        "runtimes": {"claude": {
-            "command": "/claude",
-            "args": [],
-            "model": "claude-sonnet-5",
-            "toolsEnabled": false,
-        }},
-    }))
-    .unwrap();
-
-    assert!(image_limits(&config, &shipped, &[]).unwrap().is_some());
-    let current = model_by_id(AgentId::OPENCODE, &shipped, "opencode/minimax-m3").unwrap();
-    assert_eq!(
-        image_limits(&config, &shipped, &[&current]).unwrap(),
-        None,
-        "a cold-resolved model still shares the same attachment store"
-    );
+fn spec_catalog_010_per_model_images() {
+    assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
+    assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
+    assert!(images_for(AgentId::CODEX, "gpt-5.6-terra").is_some());
+    assert_eq!(images_for(AgentId::CODEX, "gpt-6-astra"), None);
+    assert_eq!(images_for(AgentId::CLAUDE, "no-such-model"), None);
 }
 
 /// Fixed provider composition does not project OpenCode availability.
@@ -708,61 +654,6 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
         !inherited_environment(AgentId::CODEX, None, |key: &str| std::env::var_os(key))
             .contains_key(OsStr::new("PATH"))
     );
-}
-
-/// One store holds the uploads of conversations that each run on their own
-/// agent, so an image has to be one every configured agent would take.
-///
-/// Fitting to one model and sending to another is a refusal at the moment of
-/// sending, which is the one point where there is nothing left to do about it:
-/// the bytes are already kept, the message is already written.
-#[cfg(unix)]
-#[test]
-fn an_image_is_fitted_to_what_every_configured_agent_would_take() {
-    let limits = |types: Vec<ImageMediaType>, encoded, max_edge, many, native| {
-        ImageInputLimits::new(types, encoded, max_edge, many, native).unwrap()
-    };
-    let roomy = limits(
-        vec![
-            ImageMediaType::Png,
-            ImageMediaType::Jpeg,
-            ImageMediaType::Webp,
-        ],
-        8_000_000,
-        8000,
-        2000,
-        1600,
-    );
-    let tight = limits(
-        vec![ImageMediaType::Jpeg, ImageMediaType::Png],
-        5_000_000,
-        4000,
-        1500,
-        1400,
-    );
-    let both = narrower(&roomy, &tight).expect("both accept PNG and JPEG");
-    // Every figure is the smaller, so the image meets both.
-    assert_eq!(both.max_encoded_bytes(), 5_000_000);
-    assert_eq!(both.max_edge_px(), 4000);
-    assert_eq!(both.many_images_max_edge_px(), 1500);
-    assert_eq!(both.native_long_edge_px(), 1400);
-    // WebP goes, because one of the two would refuse it; the order is the
-    // first's, which is the order the catalog published.
-    assert_eq!(
-        both.media_types(),
-        [ImageMediaType::Png, ImageMediaType::Jpeg]
-    );
-    // Narrowing is symmetric in what it admits, whichever way round it is asked.
-    let other_way = narrower(&tight, &roomy).unwrap();
-    assert_eq!(other_way.max_encoded_bytes(), both.max_encoded_bytes());
-    assert_eq!(other_way.max_edge_px(), both.max_edge_px());
-    // Two models with no encoding in common leave nothing this gateway could
-    // store and then send, which is not an error: it is no images.
-    assert!(narrower(
-        &limits(vec![ImageMediaType::Png], 8_000_000, 8000, 2000, 1600),
-        &limits(vec![ImageMediaType::Gif], 8_000_000, 8000, 2000, 1600),
-    )
-    .is_none());
 }
 
 /// An image source none of these tests reads.

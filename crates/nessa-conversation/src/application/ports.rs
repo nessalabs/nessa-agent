@@ -1013,7 +1013,7 @@ pub trait ConversationAttachments: Send + Sync {
     }
 
     /// Whether the configured upload store prepares images for conversations.
-    fn offers_images(&self) -> bool;
+    fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;
     /// Whether the conversation holds an upload whose digest, media type, and
     /// size all agree with `image`.
     fn holds<'a>(

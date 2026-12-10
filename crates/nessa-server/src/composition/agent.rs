@@ -554,13 +554,6 @@ pub(super) struct ValidatedKeyedPolicy {
 }
 
 #[cfg(unix)]
-impl ValidatedKeyedPolicy {
-    pub(super) fn model(&self) -> &ModelMetadata {
-        &self.model
-    }
-}
-
-#[cfg(unix)]
 pub(super) fn validate_keyed_policy(
     agent: AgentId,
     catalog: &CatalogSnapshot,
@@ -583,78 +576,20 @@ pub(super) fn validate_keyed_policy(
     })
 }
 
-/// The image limits every configured agent can meet.
-///
-/// Uploads are kept once and shared: one attachment store, holding images for
-/// conversations that each run on their own agent. So an image is fitted to
-/// what the strictest configured model accepts rather than to the selected
-/// one's — fitting it to one agent's model and sending it to another's is how
-/// an image that uploaded cleanly comes back refused at the moment it is sent,
-/// which is the one place there is nothing left to do about it.
-///
-/// `None` is a gateway that keeps no images: either no configured model
-/// publishes image input, or the models between them share no encoding, and in
-/// both cases there is no image this gateway could store and then send.
 #[cfg(unix)]
-pub(super) fn image_limits(
-    config: &AgentsConfig,
-    catalog: &CatalogSnapshot,
-    current_keyed: &[&ModelMetadata],
-) -> Result<Option<ImageInputLimits>, RunError> {
-    let mut strictest: Option<ImageInputLimits> = None;
-    let configured = config
-        .agents()
-        .into_iter()
-        .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent))
-        .map(|(agent, runtime)| (agent, runtime.model.as_str()));
-    let configured = configured
-        .map(|(agent, model_id)| model_by_id(agent, catalog, model_id))
-        .chain(current_keyed.iter().map(|model| Ok((*model).clone())));
-    for model in configured {
-        let Some(limits) = model?.image_input().cloned() else {
-            // A model that takes no images cannot be met by any image at all.
-            return Ok(None);
-        };
-        strictest = Some(match strictest {
-            None => limits,
-            Some(held) => match narrower(&held, &limits) {
-                Some(both) => both,
-                // No encoding both accept, so nothing is storable for both.
-                None => return Ok(None),
-            },
-        });
-    }
-    Ok(strictest)
-}
+pub(super) struct CatalogImageLimits(pub(super) Arc<dyn CatalogReader>);
 
-/// The limits an image has to meet to satisfy both models.
-///
-/// Every figure is the smaller of the two, and the encodings are those both
-/// accept, in the first's published order. `None` when that leaves no encoding.
-/// Taking the smaller of each edge cannot break the rule that neither smaller
-/// edge exceeds the maximum: each model already satisfies it, so the smallest
-/// maximum is at least its own model's smaller edges, and so at least the
-/// smallest of them.
 #[cfg(unix)]
-fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageInputLimits> {
-    let media_types: Vec<_> = held
-        .media_types()
-        .iter()
-        .filter(|media_type| other.media_types().contains(media_type))
-        .copied()
-        .collect();
-    if media_types.is_empty() {
-        return None;
+impl nessa_attachments::infrastructure::ModelImageLimits for CatalogImageLimits {
+    fn image_limits(
+        &self,
+        model: &nessa_attachments::domain::ImageModel,
+    ) -> Option<ImageInputLimits> {
+        model_by_id(model.agent(), &self.0.current(), model.model())
+            .ok()?
+            .image_input()
+            .cloned()
     }
-    ImageInputLimits::new(
-        media_types,
-        held.max_encoded_bytes().min(other.max_encoded_bytes()),
-        held.max_edge_px().min(other.max_edge_px()),
-        held.many_images_max_edge_px()
-            .min(other.many_images_max_edge_px()),
-        held.native_long_edge_px().min(other.native_long_edge_px()),
-    )
-    .ok()
 }
 
 /// Build a provider for every configured agent that can be built.

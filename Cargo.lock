@@ -3877,6 +3877,7 @@ dependencies = [
  "nessa-sdk",
  "nessa-sync",
  "nessa-timer",
+ "nessa-types",
  "serde",
  "serde_json",
  "sha2 0.10.9",
