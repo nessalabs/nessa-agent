@@ -3223,6 +3223,8 @@ export interface AgentsListResult {
   nativeHooks: AgentsNativeHooks
   /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
   launchSources: AgentLaunchSourceChoice[]
+  /** Every agent's runtime status as agents.runtimeStatus answers it now. agents.subscribe reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here. */
+  runtimes: AgentRuntimeStatus[]
   /** The catalog snapshot current when this answer was built. Until models move into the catalog, it holds the agent runtime rules only; the models come from the gateway's model file. */
   catalog: AgentCatalogStatus
   /** The catalog snapshot this answer was built from. */

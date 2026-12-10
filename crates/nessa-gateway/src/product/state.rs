@@ -200,6 +200,7 @@ pub struct ReadRoutes {
 #[derive(Clone, Default)]
 pub struct AgentRoutes {
     pub runtimes: crate::agents::application::SharedHostRuntimes,
+    pub recheck_budget: Arc<crate::agents::application::RecheckBudget>,
     pub gateway_catalog: crate::agents::application::GatewayCatalog,
     pub catalog: Option<Arc<AgentsListResult>>,
     /// Claude and Codex native-hook choices. None when this route has no
@@ -1100,6 +1101,16 @@ impl ProductRouteState {
         catalog["catalog"] = serde_json::to_value(catalog_status(&wire))
             .expect("generated catalog status serializes");
         catalog["gatewayEpoch"] = wire.gateway_epoch.into();
+        catalog["runtimes"] = serde_json::to_value(
+            self.agents
+                .runtimes
+                .0
+                .statuses()
+                .iter()
+                .map(super::agent_runtime::wire_status)
+                .collect::<Vec<_>>(),
+        )
+        .expect("generated runtime status serializes");
         let sources = self
             .agents
             .launch_sources
@@ -1126,6 +1137,10 @@ impl ProductRouteState {
                     .map(|sources| sources.changes()),
             )
             .collect()
+    }
+
+    pub fn runtime_status_changes(&self) -> watch::Receiver<()> {
+        self.agents.runtimes.0.changes()
     }
 
     /// A wake-up after each native hooks command, seen as of now; `None`

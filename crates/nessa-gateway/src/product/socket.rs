@@ -2484,7 +2484,7 @@ async fn set_launch_source(
     let caller = LaunchSourceCaller::of(state, session);
     let change = LaunchSourceChange {
         agent,
-        choice,
+        setting: choice.into(),
         request_id: params.request_id,
         organization_id: caller.organization_id,
         principal_id: caller.principal_id,
@@ -2504,15 +2504,15 @@ async fn set_launch_source(
 }
 
 /// Who asked for a launch source change or restart, for the audit.
-struct LaunchSourceCaller {
-    organization_id: String,
-    principal_id: String,
-    surface_id: String,
-    caller_kind: String,
+pub(super) struct LaunchSourceCaller {
+    pub(super) organization_id: String,
+    pub(super) principal_id: String,
+    pub(super) surface_id: String,
+    pub(super) caller_kind: String,
 }
 
 impl LaunchSourceCaller {
-    fn of(state: &ProductRouteState, session: &AuthenticatedSession) -> Self {
+    pub(super) fn of(state: &ProductRouteState, session: &AuthenticatedSession) -> Self {
         let context = session.context();
         let caller_kind = state
             .agents
@@ -2917,7 +2917,9 @@ async fn dispatch_authorized(
         ProductMethod::AgentsRecheckRuntimes => {
             super::agent_runtime::recheck_runtimes(state, frame)
         }
-        ProductMethod::AgentsSetExecutablePath => super::agent_runtime::set_executable_path(frame),
+        ProductMethod::AgentsSetExecutablePath => {
+            super::agent_runtime::set_executable_path(state, session, frame).await
+        }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             super::webhook_reset::dispatch(state, session, frame).await
         }
@@ -4135,6 +4137,9 @@ mod tests {
 
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");
+    }
+    mod runtime_commands {
+        include!("../../tests/product/socket/runtime_commands.rs");
     }
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
@@ -6047,10 +6052,10 @@ mod tests {
             for (method, params) in &commands {
                 let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
                 assert!(!ok);
-                let expected = if reached {
-                    "temporarily_unavailable"
-                } else {
-                    "forbidden"
+                let expected = match (reached, *method) {
+                    (false, _) => "forbidden",
+                    (true, "agents.setExecutablePath") => "conversations_not_configured",
+                    (true, _) => "temporarily_unavailable",
                 };
                 assert_eq!(answer["code"], expected, "{method} for {role:?}");
             }
@@ -9718,7 +9723,7 @@ mod tests {
                 preferences
                     .set(LaunchSourceChange {
                         agent: AgentId::CODEX,
-                        choice: LaunchSourceChoice::Mock,
+                        setting: LaunchSourceChoice::Mock.into(),
                         request_id: "set-1".into(),
                         organization_id: "org".into(),
                         principal_id: "principal".into(),
@@ -9734,7 +9739,8 @@ mod tests {
                 }],
                 "defaultAgent": "codex",
                 "nativeHooks": { "claude": "off", "codex": "off" }, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-                "launchSources": [{ "agent": "codex", "source": "default" }]
+                "launchSources": [{ "agent": "codex", "source": "default" }],
+                "runtimes": []
             }))
             .unwrap();
             let (state, _) = fixture(MembershipRole::Admin);
@@ -9832,7 +9838,7 @@ mod tests {
                 .unwrap()
                 .set(LaunchSourceChange {
                     agent: AgentId::CODEX,
-                    choice: LaunchSourceChoice::Default,
+                    setting: LaunchSourceChoice::Default.into(),
                     request_id: "set-2".into(),
                     organization_id: "org".into(),
                     principal_id: "principal".into(),

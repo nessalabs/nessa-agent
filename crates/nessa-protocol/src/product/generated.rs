@@ -3382,6 +3382,7 @@ pub struct AgentsListResult {
     pub default_agent: String,
     pub native_hooks: AgentsNativeHooks,
     pub launch_sources: Vec<AgentLaunchSourceChoice>,
+    pub runtimes: Vec<AgentRuntimeStatus>,
     pub catalog: AgentCatalogStatus,
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,

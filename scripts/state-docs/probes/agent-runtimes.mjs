@@ -286,6 +286,31 @@ const controls = [
     mutate: (spec) => swap(spec, [["\nEpochReset == TRUE", "\nEpochReset == FALSE"]]),
   },
   {
+    document: "gateway-runtime-pin-command",
+    name: "Start a generation only when the pin command answers success",
+    expectedRules: ["PinSeen"],
+    mutate: (spec) => swap(spec, [["\nBumpOnError == TRUE", "\nBumpOnError == FALSE"]]),
+  },
+  {
+    document: "gateway-runtime-pin-command",
+    name: "Hand the probe the command's own path instead of the stored pin",
+    expectedRules: ["PinSeen"],
+    mutate: (spec) =>
+      swap(spec, [["\nProbeReadsStore == TRUE", "\nProbeReadsStore == FALSE"]]),
+  },
+  {
+    document: "gateway-runtime-pin-command",
+    name: "Store a path before validating it",
+    expectedRules: ["NothingInvalidStored"],
+    mutate: (spec) => swap(spec, [["\nValidateFirst == TRUE", "\nValidateFirst == FALSE"]]),
+  },
+  {
+    document: "gateway-runtime-pin-command",
+    name: "Publish a probe answer though a newer pin started a generation",
+    expectedRules: ["PinSeen"],
+    mutate: (spec) => swap(spec, [["\nGenCheck == TRUE", "\nGenCheck == FALSE"]]),
+  },
+  {
     document: "gateway-agent-runtime-update",
     name: "Open a chat while the agent's update runs",
     expectedRules: ["NoOpenWhileUpdating"],

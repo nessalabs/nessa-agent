@@ -449,6 +449,17 @@
         "source": "default"
       }
     ],
+    "runtimes": [
+      {
+        "agent": "claude",
+        "state": "ready",
+        "provisional": false,
+        "pinned": true,
+        "path": "/usr/local/bin/claude",
+        "version": "2.1.4",
+        "generation": 3
+      }
+    ],
     "catalog": {
       "revision": 1,
       "source": "baseline",

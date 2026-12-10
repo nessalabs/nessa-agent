@@ -1520,7 +1520,8 @@ mod tests {
             }],
             "defaultAgent": "claude",
             "nativeHooks": {"claude": "off", "codex": "off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-            "launchSources": []
+            "launchSources": [],
+            "runtimes": []
         }))
         .unwrap();
         let state = ProductRouteState::new(
@@ -1702,7 +1703,8 @@ mod tests {
             "agents": [],
             "defaultAgent": "claude",
             "nativeHooks": {"claude": "off", "codex": "off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-            "launchSources": []
+            "launchSources": [],
+            "runtimes": []
         }))
         .unwrap();
         let state = state.with_agents_catalog(bare);

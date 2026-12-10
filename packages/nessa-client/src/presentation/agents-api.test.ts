@@ -9,6 +9,7 @@ const offered = {
   defaultAgent: "claude",
   nativeHooks: { claude: "off", codex: "off" },
   launchSources: [],
+  runtimes: [],
   agents: [
     {
       agent: "claude",
@@ -180,6 +181,7 @@ it("enforces the schema-owned configured-agent count for unique valid rows", asy
       defaultAgent: "agent-0",
       nativeHooks: offered.nativeHooks,
       launchSources: offered.launchSources,
+      runtimes: offered.runtimes,
       catalog: offered.catalog,
       snapshotId: offered.snapshotId,
       gatewayEpoch: offered.gatewayEpoch,
@@ -272,6 +274,20 @@ it("rejects a catalog with an unknown started source or a repeated stored choice
   await expect(api.list()).resolves.toMatchObject({
     launchSources: [{ agent: "claude", source: "mock" }],
   })
+  const ready = {
+    agent: "claude",
+    state: "ready",
+    provisional: false,
+    pinned: true,
+    path: "/opt/claude",
+    generation: 4,
+  }
+  request.mockResolvedValue({ ...offered, runtimes: [ready] })
+  await expect(api.list()).resolves.toMatchObject({ runtimes: [ready] })
+  for (const runtimes of [undefined, [ready, ready], [{ ...ready, state: "shadowed" }]]) {
+    request.mockResolvedValue({ ...offered, runtimes })
+    await expect(api.list()).rejects.toThrow()
+  }
 })
 
 it("asks the gateway to restart onto its stored launch sources and reads whether it will", async () => {

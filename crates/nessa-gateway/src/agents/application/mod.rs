@@ -43,12 +43,15 @@ pub use host_runtimes::{
 };
 mod launch_sources;
 pub use launch_sources::{
-    LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
-    LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
-    LaunchSourceSelection, StartedSource,
+    ExecutablePin, LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange,
+    LaunchSourceChoice, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
+    LaunchSourceRestartPhase, LaunchSourceSelection, LaunchSourceSetting, StartedSource,
+    MAX_EXECUTABLE_PIN_BYTES,
 };
 mod native_hooks;
 mod ports;
+mod recheck_budget;
+pub use recheck_budget::{RecheckBudget, RECHECKS_PER_WINDOW, RECHECK_WINDOW};
 pub use native_hooks::{
     CallerKindSource, NativeHooksAgent, NativeHooksAudit, NativeHooksChange, NativeHooksError,
     NativeHooksEvidence, NativeHooksPhase, NativeHooksSelection,

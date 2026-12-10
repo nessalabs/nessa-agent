@@ -2470,6 +2470,7 @@ fn agent_catalog(
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
         launch_sources: Vec::new(),
+        runtimes: Vec::new(),
         catalog: nessa_gateway::product::catalog_status(&wire),
         snapshot_id: wire.snapshot_id,
         gateway_epoch: wire.gateway_epoch,

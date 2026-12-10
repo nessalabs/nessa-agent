@@ -1,0 +1,112 @@
+---
+id: gateway-runtime-pin-command
+title: Pin an agent's program (agents.setExecutablePath)
+kind: statechart
+status: implemented
+summary: "An admin pins the file an agent's own program is. The path is
+  validated by HostRuntimes, stored in launch-sources.json beside the mock
+  choice with requested and outcome records, and HostRuntimes starts a new
+  generation whose probe reads the stored pin. A failed write or outcome record
+  still starts the generation, so what is published follows what is stored."
+parent: gateway-agent-runtime-status
+sources:
+  - crates/nessa-gateway/src/product/agent_runtime.rs
+  - crates/nessa-gateway/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway/src/agents/infrastructure/launch_sources.rs
+  - crates/nessa-gateway/src/agents/application/recheck_budget.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/RuntimePinCommand.tla
+  config: tla/services/gateway/RuntimePinCommand.cfg
+  steps:
+    Init: Two setExecutablePath commands for one agent arrive; one path may be
+      invalid.
+    Validate: HostRuntimes::validate_candidate; an invalid path ends the command
+      with its reason.
+    StoreFails: The requested record or the file write fails before the file moves.
+    Store: The requested record is written and launch-sources.json is replaced.
+    StoredButFails: The file is replaced but its directory sync fails.
+    Outcome: The outcome record is written.
+    AfterPin: HostRuntimes::after_pin_change starts a new generation.
+    GiveUp: A failed command ends without starting a generation (only in a control).
+    ProbeStart: HostRuntimes probes with the pin stored now.
+    ProbeEnd: A probe answer is published only if its generation is current.
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-10T08:59:50.374Z
+  config: tla/services/gateway/RuntimePinCommand.cfg
+  modelDigest: 636fb3a2191825286bc5f83685f3b286645a862954b57eafd66af6c178a264b1
+  states: 258
+  held:
+    - TypeOK
+    - PinSeen
+    - NothingInvalidStored
+    - Witness
+  broke: []
+  unchecked: []
+---
+# Pin an agent's program (agents.setExecutablePath)
+
+The pin is one fact with one writer and one reader. `agents.setExecutablePath`
+writes it, as the `pins` member of `launch-sources.json`; `HostRuntimes` reads
+it at every probe through `LaunchSourcePreferences::selection().pin(agent)`.
+The mock choice in the same file is a separate fact: a mocked agent runs its
+mock whatever its pin, and `agents.setLaunchSource` never clears a pin.
+
+~~~mermaid card=lifecycle
+stateDiagram-v2
+    [*] --> Validating: setExecutablePath(agent, path)
+    [*] --> Storing: setExecutablePath(agent, null)
+    Validating --> Refused: invalid / agent_executable_invalid + reason
+    Validating --> Storing: valid / canonical path
+    Storing --> Refused: request id used for another setting / request_reused
+    Storing --> Announced: requested record, file replaced, outcome record / after_pin_change
+    Storing --> Announced: file replaced, sync or outcome record fails / after_pin_change, answer the failure
+    Announced --> [*]: answer the status at the new generation
+    Refused --> [*]
+    class Validating working
+    class Storing working
+    class Announced done
+    class Refused failed
+~~~
+
+## Order inside one command
+
+1. A managed gateway answers `agent_runtime_managed` before anything is read.
+2. A path is validated on the gateway's own computer; the canonical file is
+   what is stored. `null` clears the pin and validates nothing.
+3. The change goes through the launch-sources store: requested record, file
+   replaced through a private temporary file, outcome record. The same request
+   id (per agent and principal) for another setting is `request_reused`; a
+   retry of a finished command changes nothing.
+4. `after_pin_change(agent)` runs after every attempt that reached the store,
+   including one whose directory sync or outcome record failed, because the
+   file may already hold the new pin. It publishes `resolving` at the new
+   generation before it returns, so the answer's status carries it.
+5. `after_pin_change` takes no path. The probe it starts reads the pin stored
+   when it starts, so two commands that interleave settle on the stored one.
+
+## Re-check budget
+
+`agents.recheckRuntimes` is a command under `runtime.manage`. A managed gateway
+refuses it first. Each gateway then allows six Re-checks in any 60 seconds of
+the monotonic clock (`RecheckBudget`); the seventh answers `rate_limited` with
+`retryAfterMs`, spends nothing and starts no capture. Single flight of the
+capture itself is `HostEnvironment`'s.
+
+## Status on the wire
+
+`agents.runtimeStatus`, `agents.list` (`runtimes`) and every `agents.listed`
+frame read the one published status. The agents subscription wakes on
+`HostRuntimes::changes()`, so a window waiting for a Re-check or pin
+generation receives it there.
+
+## Rules (checked by RuntimePinCommand)
+
+| Rule | Invariant | Control |
+| --- | --- | --- |
+| RUNUPD-003 An invalid path is never stored | `NothingInvalidStored` | Store a path before validating it |
+| RUNUPD-004 Once every command has ended and the probes have landed, the published pin is the stored pin | `PinSeen` | Start a generation only on success; hand the probe the command's own path; publish a stale probe answer |
+
+Bounds: one agent, two commands at once (two valid paths, or one valid and
+one invalid), at most one storage or audit fault, two probes in flight.

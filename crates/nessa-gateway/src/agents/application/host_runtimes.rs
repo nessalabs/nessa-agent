@@ -8,7 +8,6 @@ use tokio::sync::watch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuntimeCommandRefusal {
-    RateLimited,
     Managed,
     Unavailable,
 }
@@ -16,7 +15,6 @@ pub enum RuntimeCommandRefusal {
 impl RuntimeCommandRefusal {
     pub fn code(self) -> &'static str {
         match self {
-            Self::RateLimited => "rate_limited",
             Self::Managed => RuntimeRefusal::Managed.code(),
             Self::Unavailable => "temporarily_unavailable",
         }
