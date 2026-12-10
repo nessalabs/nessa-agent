@@ -13,7 +13,7 @@ parent: gateway-host-agent-runtimes
 sources:
   - crates/nessa-gateway/src/agents/application/accounts/admission.rs
   - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
-  - crates/nessa-server/src/composition/managed_adapter.rs
+  - crates/nessa-server/src/composition/host_adapter.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RuntimeLaunchCross.tla
