@@ -23,3 +23,91 @@
   flex: none;
   gap: 4px;
 }
+
+.chat-outputs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+
+.chat-outputs-row {
+  display: flex;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--desktop-text-ui, 13px);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.chat-outputs-row:hover {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+}
+
+.chat-outputs-row[aria-current] {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  color: var(--foreground);
+}
+
+.chat-outputs-row:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
+}
+
+.chat-outputs-row-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.chat-outputs-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-outputs-empty {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.chat-outputs-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.chat-outputs-view [data-slot="file-browser-file-head"] {
+  display: none;
+}
+
+.chat-outputs-view [data-slot="file-browser-file"] {
+  padding-top: 12px;
+}
+
+.chat-outputs-view [data-slot="code-block"],
+.chat-outputs-view [data-slot="code-block"] pre {
+  background: transparent !important;
+}
+
+.chat-outputs-view[data-artifact-output] [data-slot="focus-view-body"] {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+}

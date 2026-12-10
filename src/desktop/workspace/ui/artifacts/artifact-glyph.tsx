@@ -2,7 +2,7 @@ export function ArtifactGlyph({
   kind,
   className,
 }: {
-  kind: "markdown" | "html"
+  kind: "markdown" | "html" | "file"
   className?: string
 }) {
   return (
@@ -27,7 +27,7 @@ export function ArtifactGlyph({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-      ) : (
+      ) : kind === "file" ? null : (
         <path
           d="M7.25 9.5h5.5M7.25 12h5.5M7.25 14.5h3.25"
           stroke="currentColor"
