@@ -3,7 +3,6 @@ import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { zstdCompressSync } from "node:zlib"
-import { repoRoot } from "../../src/capabilities.ts"
 import { systemProcesses } from "../../src/process.ts"
 
 const here = dirname(fileURLToPath(import.meta.url))
