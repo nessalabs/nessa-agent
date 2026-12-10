@@ -376,6 +376,7 @@ async fn an_opencode_this_profile_was_not_written_against_is_refused() {
     for (mode, why) in [
         ("wrong-harness", "requires Opencode"),
         ("wrong-version", "agent_runtime_changed"),
+        ("no-version", "agent_runtime_invalid"),
     ] {
         let _process_slot = process_test_slot().await;
         let (_root, binding) = test_opencode_binding(mode, 16);
@@ -386,6 +387,11 @@ async fn an_opencode_this_profile_was_not_written_against_is_refused() {
             .unwrap_or_else(|| panic!("{mode} was accepted"));
         assert!(format!("{refused:?}").contains(why), "{mode}: {refused:?}");
     }
+}
+
+fn never_opened(root: &TempDir) {
+    assert!(!root.path().join("sessions-opened").exists());
+    assert_gone(root, "pid");
 }
 
 fn opened_with(
@@ -405,7 +411,7 @@ fn opened_with(
 #[tokio::test]
 async fn spec_hostrt_020_reported_version_changed_refused() {
     let _process_slot = process_test_slot().await;
-    let (_root, binding) = opened_with(
+    let (root, binding) = opened_with(
         recorded_program(PathBuf::from("/usr/bin/python3"), "1.18.30"),
         Arc::new(RecordingAudit::default()),
     );
@@ -418,12 +424,13 @@ async fn spec_hostrt_020_reported_version_changed_refused() {
         format!("{refused:?}").contains("agent_runtime_changed"),
         "{refused:?}"
     );
+    never_opened(&root);
 }
 
 #[tokio::test]
 async fn spec_hostrt_020_unchecked_direct_never_opens() {
     let _process_slot = process_test_slot().await;
-    let (_root, binding) = opened_with(
+    let (root, binding) = opened_with(
         ExecutableUseSnapshot::unmanaged(PathBuf::from("/usr/bin/python3")),
         Arc::new(RecordingAudit::default()),
     );
@@ -436,6 +443,7 @@ async fn spec_hostrt_020_unchecked_direct_never_opens() {
         format!("{refused:?}").contains("agent_runtime_unresolved"),
         "{refused:?}"
     );
+    never_opened(&root);
 }
 
 struct AboveTested;
@@ -1213,7 +1221,7 @@ async fn the_command_list_opencode_volunteers_at_startup_does_not_stop_the_sessi
 #[tokio::test]
 async fn spec_hostrt_021_unaudited_above_tested_never_opens() {
     let _process_slot = process_test_slot().await;
-    let (_root, binding) = opened_with(
+    let (root, binding) = opened_with(
         checked_program(PathBuf::from("/usr/bin/python3"), Arc::new(AboveTested)),
         Arc::new(RecordingAudit {
             reject_untested: true,
@@ -1229,4 +1237,5 @@ async fn spec_hostrt_021_unaudited_above_tested_never_opens() {
         matches!(refused.cause(), AgentError::AuditFailure),
         "{refused:?}"
     );
+    never_opened(&root);
 }

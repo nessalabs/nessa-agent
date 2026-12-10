@@ -252,7 +252,9 @@ impl ExecutableUseSnapshot {
     }
 
     /// Creates a snapshot for a bundled or user-selected executable that has
-    /// no managed-installation reclamation policy.
+    /// no managed-installation reclamation policy. Its admission checks no
+    /// version, so an agent that reports its own program's version in
+    /// `initialize` never opens on it alone.
     pub fn unmanaged(executable: PathBuf) -> Self {
         let authority = Arc::new(UnmanagedExecutableUse {
             executable: executable.clone(),
