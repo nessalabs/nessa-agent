@@ -11,6 +11,7 @@ export type Box = {
 
 export type LabelBox = Box & {
   readonly lines: number
+  readonly blockBottom: number
 }
 
 export type RowAction = {
@@ -113,11 +114,23 @@ export function markFindings(rows: readonly MeasuredRow[]): readonly string[] {
     )
     .flatMap((row) => {
       const mark = (row.mark.top + row.mark.bottom) / 2
+      const framesBlock =
+        row.mark.top <= row.label.top + LINE_SLACK &&
+        row.mark.bottom >= row.label.blockBottom - LINE_SLACK
+      if (framesBlock) {
+        const block = (row.label.top + row.label.blockBottom) / 2
+        const off = round(Math.abs(mark - block))
+        return off > LINE_SLACK
+          ? [
+              `${quoted(row.text)} has ${row.label.lines} lines and its leading tile frames them but sits ${off} px off their middle: centre the tile on the text block`,
+            ]
+          : []
+      }
       const line = (row.label.top + row.label.bottom) / 2
       const off = round(Math.abs(mark - line))
       return off > LINE_SLACK
         ? [
-            `${quoted(row.text)} has ${row.label.lines} lines and its leading icon sits ${off} px off its first line: put the icon on the first line, as every one-line row has it`,
+            `${quoted(row.text)} has ${row.label.lines} lines and its leading icon sits ${off} px off its first line: put the icon on the first line, as every one-line row has it, or make it a tile that frames every line`,
           ]
         : []
     })
@@ -325,13 +338,34 @@ export function collectRows({
       .flatMap((text) => text.rects)
       .filter((rect) => Math.abs(rect.left - label.left) <= 2)
     const tops = new Set(column.map((rect) => Math.round(rect.top)))
-    const mark = markish?.getBoundingClientRect()
+    const framed = (element: Element): Element => {
+      for (
+        let at = element.parentElement;
+        at && at !== row && own(row, at);
+        at = at.parentElement
+      ) {
+        const rect = at.getBoundingClientRect()
+        if (rect.width > 48 || rect.height > 48) return element
+        const style = getComputedStyle(at)
+        if (
+          (at.textContent ?? "").trim() === "" &&
+          (style.borderTopWidth !== "0px" || style.backgroundColor !== "rgba(0, 0, 0, 0)")
+        )
+          return at
+      }
+      return element
+    }
+    const mark = markish ? framed(markish).getBoundingClientRect() : undefined
     return [
       {
         key: index,
         box: box(row.getBoundingClientRect()),
         text: (first.node.textContent ?? "").trim().slice(0, 40),
-        label: { ...box(label), lines: tops.size },
+        label: {
+          ...box(label),
+          lines: tops.size,
+          blockBottom: Math.max(...column.map((rect) => rect.bottom)),
+        },
         mark: mark && mark.right <= label.left + 1 ? box(mark) : null,
         actions: actions.map((control) => ({
           name: (

@@ -297,7 +297,8 @@ section, but not your view of how it looks.
    --shots <dir>` shoots every screen the branch changes, in dark and light,
    with a row hovered, and measures their rows. Each finding it prints is a
    blocker: near-miss edges (text or icons of rows in one column that start
-   1-6 px apart), an icon off the first line of a two-line row, and a row
+   1-6 px apart), an icon off the first line of a two-line row (a tile that
+   frames every line is held to the middle of the text block instead), and a row
    showing more than one action. A screen owns only the files whose view it
    actually opens (its `open` step clicks through to a sheet or dialog), never
    a whole folder. A changed file no screen shows is not run: add the screen to
@@ -316,7 +317,8 @@ section, but not your view of how it looks.
      use one; a destructive action asks the way the app already asks.
    - **One grid.** Rows in one column share their icon and text edges; icons
      share a size; nested rows indent by the step the app's trees use; a
-     two-line row keeps its icon on the first line.
+     two-line row keeps its icon on the first line, unless the icon is a
+     tile that frames every line, which is centred on the text block.
    - **Tokens.** Spacing, type, colour and corner radius come from the
      window's tokens, never fixed values; light and dark both read.
    - **Emil's eye.** The [emil-design-eng](.claude/skills/emil-design-eng/SKILL.md)
