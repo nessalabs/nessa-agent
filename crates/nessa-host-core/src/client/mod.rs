@@ -9,5 +9,5 @@ pub use gateway_id::GatewayId;
 pub use operation::{
     Confirmed, Event, Next, Operation, Phase, ProbeReading, Registered, StatusReading,
 };
-pub use platform::{newer, Platform, PlatformRefusal, BUNDLE_TARGETS};
+pub use platform::{bundle_target_of_elf, newer, Platform, PlatformRefusal, BUNDLE_TARGETS};
 pub use ssh_config::{config_hosts, ConfigLine};

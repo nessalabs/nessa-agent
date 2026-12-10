@@ -1,5 +1,13 @@
 pub const BUNDLE_TARGETS: [&str; 2] = ["linux-x86_64", "linux-aarch64"];
 
+const ELF_MACHINES: [(u16, &str); 2] = [(0x3e, BUNDLE_TARGETS[0]), (0xb7, BUNDLE_TARGETS[1])];
+
+pub fn bundle_target_of_elf(machine: u16) -> Option<&'static str> {
+    ELF_MACHINES
+        .into_iter()
+        .find_map(|(code, target)| (code == machine).then_some(target))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Platform {
     pub system: String,
@@ -77,6 +85,20 @@ mod tests {
             machine: machine.into(),
             libc: libc.into(),
         }
+    }
+
+    #[test]
+    fn every_built_machine_has_one_elf_machine() {
+        for target in BUNDLE_TARGETS {
+            let codes: Vec<u16> = ELF_MACHINES
+                .into_iter()
+                .filter(|(_, named)| *named == target)
+                .map(|(code, _)| code)
+                .collect();
+            assert_eq!(codes.len(), 1, "{target}");
+            assert_eq!(bundle_target_of_elf(codes[0]), Some(target));
+        }
+        assert_eq!(bundle_target_of_elf(0x28), None);
     }
 
     #[test]

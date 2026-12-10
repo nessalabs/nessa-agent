@@ -54,7 +54,7 @@ export function CommandTerminal({
   useEffect(
     () => () => {
       round.current += 1
-      if (live.current) void source?.close(live.current)
+      if (live.current) void source?.close(live.current).catch(() => {})
     },
     [source],
   )
@@ -70,7 +70,7 @@ export function CommandTerminal({
     try {
       const entry = await source.open({ kind: "shell" }, crypto.randomUUID(), startFit)
       if (round.current !== mine) {
-        void source.close(entry.id)
+        void source.close(entry.id).catch(() => {})
         return
       }
       live.current = entry.id
@@ -85,7 +85,7 @@ export function CommandTerminal({
     const terminalId = live.current
     live.current = undefined
     setShown({ kind: "closed" })
-    if (terminalId) void source.close(terminalId)
+    if (terminalId) void source.close(terminalId).catch(() => {})
     onClosed?.()
   }
   return (

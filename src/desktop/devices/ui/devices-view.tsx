@@ -10,6 +10,7 @@
  * Everything shown is what the gateway last answered, read again every
  * `pollMs` while the page is open; nothing is kept once it closes.
  */
+import { useFeature } from "../../app-mode"
 import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { LoadingText } from "@nessa-ui/react/loading-text"
@@ -119,6 +120,7 @@ export default function DevicesView() {
   const [page, setPage] = useState<Page>({ kind: "list" })
   const registry = useGatewayRegistry()
   const ssh = useSshHosts()
+  const addsSshHosts = useFeature("ssh-hosts")
   if (!gateway)
     return (
       <div className="devices-page" data-devices-page="none">
@@ -172,7 +174,7 @@ export default function DevicesView() {
         onBack={list}
         gateways={gateway.gatewayPairing !== undefined}
         organizations={registry !== undefined}
-        sshHosts={ssh.hosts !== undefined}
+        sshHosts={ssh.hosts !== undefined && addsSshHosts}
         onPick={(kind) =>
           setPage({
             kind:

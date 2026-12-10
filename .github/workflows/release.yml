@@ -351,9 +351,6 @@ jobs:
       # .app.tar.gz an update installs, and `dmg`, which is what a person
       # downloads. On Linux the build command makes the .deb, both what a
       # person downloads and what an update of a .deb install installs.
-      # The signed Linux host bundles ride inside the app, so `nessa host add`
-      # works with no published release. A release build refuses to start
-      # without them (scripts/desktop/build-command.mjs).
       - uses: actions/download-artifact@v4
         with:
           name: release-host
@@ -471,8 +468,9 @@ jobs:
           machine but the one that built it. Linux packages are not code-signed;
           like every update, they are checked against the updater key.
 
-          `nessa-host-*-linux-x86_64.tar.zst` is the headless gateway runtime
-          for any x86_64 Linux with glibc 2.28 or later, installed on a host by
+          `nessa-host-*-linux-x86_64.tar.zst` and `nessa-host-*-linux-aarch64.tar.zst`
+          are the headless gateway runtime for any x86_64 or aarch64 Linux with
+          glibc 2.28 or later, installed on a host by
           `nessa host add`. `host-manifest.json` lists each one's sha256 and is
           signed with the updater key (`host-manifest.json.sig`).
 

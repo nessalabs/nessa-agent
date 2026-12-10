@@ -36,7 +36,7 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
   const row = view?.rows.find((each) => each.alias === alias)
   const removed = useRef(false)
   useEffect(() => {
-    if (removed.current && row && !row.added && row.state !== "busy") onBack()
+    if (removed.current && (!row || (!row.added && row.state !== "busy"))) onBack()
   }, [row, onBack])
   if (!hosts || !row)
     return (
@@ -207,15 +207,28 @@ export function AddSshHost({
                 leading={<MachineGlyph icon="server" quiet />}
                 label={row.alias}
                 detail={
-                  row.failed && row.failedWord ? (
-                    <ErrorNote
-                      said={row.failedWord}
-                      details={row.failed}
-                      data-ssh-host-failed={row.alias}
-                    />
-                  ) : (
-                    row.resolves
-                  )
+                  <>
+                    {row.failed && row.failedWord ? (
+                      <ErrorNote
+                        said={row.failedWord}
+                        details={row.failed}
+                        data-ssh-host-failed={row.alias}
+                      />
+                    ) : (
+                      row.resolves
+                    )}
+                    {row.command ? (
+                      <CommandTerminal
+                        command={row.command}
+                        label="Sign in"
+                        onClosed={() => {
+                          setAdding(row.alias)
+                          void hosts?.press("add", row.alias)
+                        }}
+                        data-ssh-host-sign-in={row.alias}
+                      />
+                    ) : null}
+                  </>
                 }
                 control={
                   row.state === "busy" ? (

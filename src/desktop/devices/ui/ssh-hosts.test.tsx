@@ -28,7 +28,14 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia
 })
 
+const advanced = () =>
+  localStorage.setItem(
+    "nessa.desktop.app-mode",
+    JSON.stringify({ mode: "advanced", picks: {} }),
+  )
+
 afterEach(() => {
+  localStorage.removeItem("nessa.desktop.app-mode")
   document.body.replaceChildren()
 })
 
@@ -239,6 +246,7 @@ it("a host that needs sign-in runs its ssh command in a terminal peek, and retri
 })
 
 it("a failed try says it in a word and copies the whole detail", async () => {
+  advanced()
   const failed = "Could not add: the host has glibc 2.26; the bundle needs 2.28 or newer"
   const { hosts } = controller([{ ...pi, failed, failedWord: "Not supported" }])
   const copied: string[] = []
@@ -259,6 +267,7 @@ it("a failed try says it in a word and copies the whole detail", async () => {
 })
 
 it("Add device › SSH host lists hosts not added yet and opens the one just added", async () => {
+  advanced()
   const { hosts, pressed, show } = controller([box, pi])
   const { host, root } = await mount(hosts)
   await click(host, '[data-devices-action="add"]')
@@ -295,7 +304,27 @@ it("Add device › SSH host lists hosts not added yet and opens the one just add
   await act(async () => root.unmount())
 })
 
+it("adds SSH hosts only in Advanced, while added ones still show as devices", async () => {
+  const { hosts } = controller([box, pi])
+  const { host, root } = await mount(hosts)
+  expect(host.querySelector('[data-devices-ssh-host="box"]')).not.toBeNull()
+  await click(host, '[data-devices-action="add"]')
+  expect(host.querySelector('[data-devices-add="ssh"]')).toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("Remove returns to the list for a host Nessa knows only by its registration", async () => {
+  const { hosts, show } = controller([box])
+  const { host, root } = await mount(hosts)
+  await click(host, '[data-devices-ssh-host="box"]')
+  await click(host, '[data-ssh-host-action="remove"]')
+  await act(async () => show([]))
+  expect(host.querySelector('[data-devices-page="list"]')).not.toBeNull()
+  await act(async () => root.unmount())
+})
+
 it("offers no SSH host where this window cannot run ssh", async () => {
+  advanced()
   const { host, root } = await mount(undefined)
   await click(host, '[data-devices-action="add"]')
   expect(host.querySelector('[data-devices-add="ssh"]')).toBeNull()

@@ -2,7 +2,7 @@ use crate::host_client::application::{Bundles, LocalBundle, Target};
 use nessa_conversation::workspaces::infrastructure::{
     checked_host_release, host_manifest_url, release_identity, HostRelease,
 };
-use nessa_host_core::client::Platform;
+use nessa_host_core::client::{bundle_target_of_elf, Platform};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -52,11 +52,8 @@ fn elf_machine(head: &[u8]) -> Option<u16> {
 
 fn bundle_target_of(machine: Option<u16>) -> Result<&'static str, String> {
     match machine {
-        Some(0x3e) => Ok("linux-x86_64"),
-        Some(0xb7) => Ok("linux-aarch64"),
-        Some(other) => Err(format!(
-            "the bundle's nessa is built for ELF machine {other:#x}"
-        )),
+        Some(code) => bundle_target_of_elf(code)
+            .ok_or_else(|| format!("the bundle's nessa is built for ELF machine {code:#x}")),
         None => Err("the bundle's nessa is not a little-endian ELF program".into()),
     }
 }

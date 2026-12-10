@@ -212,6 +212,9 @@ function rowOf(
       state: "notAdded",
       said: stateWords.notAdded,
       detail: joined(where, failed),
+      ...(run?.kind === "failed" && run.code === "needs_interactive_auth"
+        ? { command: `ssh ${shellWord(host.name)}` }
+        : {}),
       buttons: ["add"],
     }
   }

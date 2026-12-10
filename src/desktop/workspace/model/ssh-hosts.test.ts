@@ -250,3 +250,30 @@ describe("words for what the host CLI refused", () => {
     expect(shellWord("a'b;rm")).toBe("'a'\\''b;rm'")
   })
 })
+
+describe("a host not added yet that needs sign-in", () => {
+  it("offers its ssh command", () => {
+    const rows = sshHostRows({
+      listing: [{ name: "fresh" }],
+      registrations: [],
+      forwards: new Map(),
+      statuses: new Map(),
+      runs: new Map([
+        [
+          "fresh",
+          {
+            kind: "failed",
+            action: "add",
+            code: "needs_interactive_auth",
+            detail: "auth",
+          },
+        ],
+      ]),
+    })
+    expect(rows[0]).toMatchObject({
+      state: "notAdded",
+      failedWord: "Needs sign-in",
+      command: "ssh fresh",
+    })
+  })
+})
