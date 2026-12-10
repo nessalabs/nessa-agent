@@ -1,0 +1,711 @@
+.artifact-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 4px;
+}
+
+.artifact-chip {
+  display: inline-flex;
+  max-width: 100%;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--desktop-rim, var(--border));
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--desktop-text-ui, 13px);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .artifact-chip:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  }
+}
+
+.artifact-chip:active {
+  transform: scale(0.97);
+}
+
+.artifact-chip[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+
+.artifact-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.artifact-chip-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.artifact-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-pane[data-artifact-open] {
+  position: relative;
+  padding-inline-start: calc(var(--artifact-share) * 100%);
+}
+
+.workspace-pane[data-artifact-open][data-artifact-chat-hidden] > :not(.artifact-pane, .artifact-resize-edge) {
+  visibility: hidden;
+}
+
+.workspace-pane[data-artifact-open][data-artifact-chat-hidden] {
+  --artifact-share: 1 !important;
+}
+
+.artifact-pane {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  display: flex;
+  width: calc(var(--artifact-share) * 100%);
+  flex-direction: column;
+  border-inline-end: 1px solid var(--desktop-rim, var(--border));
+  background: var(--desktop-surface-solid, var(--background));
+  animation: artifact-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes artifact-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artifact-pane {
+    animation: artifact-fade 150ms ease;
+  }
+  @keyframes artifact-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+.artifact-resize-edge {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--artifact-share) * 100% - 4px);
+  z-index: 3;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.artifact-resize-edge:hover {
+  background: linear-gradient(
+    to right,
+    transparent 3px,
+    color-mix(in oklab, var(--foreground) 25%, transparent) 3px 5px,
+    transparent 5px
+  );
+}
+
+.artifact-pane-header,
+.artifact-pane-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.artifact-pane-header {
+  height: calc(var(--desktop-control-size, 28px) + 2 * var(--desktop-control-inset, 8px));
+  margin-block-start: var(--workspace-pane-top, 0px);
+  padding: 0 var(--desktop-control-inset, 8px) 0 16px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.artifact-pane-toolbar {
+  height: 44px;
+  padding: 0 12px 0 10px;
+}
+
+.artifact-pane-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.artifact-pane-title {
+  overflow: hidden;
+  margin-inline-start: 6px;
+  font-size: var(--desktop-text-ui, 13px);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-pane-spacer {
+  flex: 1;
+}
+
+.artifact-icon-button,
+.artifact-text-button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--desktop-text-ui, 13px);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.artifact-icon-button {
+  width: 28px;
+}
+
+.artifact-text-button {
+  padding: 0 10px;
+}
+
+.artifact-icon-button svg,
+.artifact-text-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.artifact-text-button .artifact-chevron {
+  width: 13px;
+  height: 13px;
+  margin-inline-start: -2px;
+  opacity: 0.7;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .artifact-icon-button:hover,
+  .artifact-text-button:hover {
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.artifact-icon-button:active,
+.artifact-text-button:active {
+  transform: scale(0.97);
+}
+
+.artifact-icon-button[aria-pressed="true"],
+.artifact-icon-button[data-state="open"],
+.artifact-text-button[data-state="open"] {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  color: var(--foreground);
+}
+
+.artifact-pane[data-artifact-mode="editing"] [data-artifact-mode-menu] {
+  color: var(--foreground);
+}
+
+.artifact-pane-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.artifact-pane-body > :not(.artifact-comments) {
+  min-width: 0;
+  flex: 1;
+}
+
+.artifact-markdown {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.artifact-document .nessa-document-content {
+  padding-top: 24px;
+}
+
+.artifact-markdown[data-outline] {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+}
+
+.artifact-outline {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-self: start;
+  flex-direction: column;
+  gap: 1px;
+  padding: 24px 8px 24px 12px;
+  animation: artifact-fade-in 150ms ease;
+}
+
+@keyframes artifact-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.artifact-outline button {
+  overflow: hidden;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.artifact-outline button[data-level="3"] {
+  padding-inline-start: 18px;
+}
+
+.artifact-outline button:hover {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+}
+
+.artifact-frame {
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+}
+
+.artifact-html-split {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.artifact-source {
+  min-height: 0;
+  padding: 16px 20px;
+  border: 0;
+  border-block-end: 1px solid var(--desktop-rim, var(--border));
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  tab-size: 2;
+}
+
+.artifact-pane-note {
+  margin: 40px auto;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.artifact-menu {
+  min-width: 220px;
+}
+
+.artifact-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.artifact-menu-detail {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.artifact-menu-check,
+.artifact-menu-trailing {
+  margin-inline-start: auto;
+}
+
+.artifact-menu-trailing {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.workspace-pane[data-artifact-chat-hidden] .artifact-pane-header {
+  padding-inline-end: calc(var(--desktop-control-size, 28px) + var(--desktop-gutter, 12px) + var(--desktop-control-inset, 8px));
+}
+
+.artifact-count {
+  min-width: 16px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.artifact-comments {
+  display: flex;
+  width: 300px;
+  flex: none;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--desktop-rim, var(--border));
+  animation: artifact-fade-in 150ms ease;
+}
+
+.artifact-comments-header {
+  display: flex;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.artifact-comments-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  padding: 4px 8px 12px;
+  scrollbar-width: thin;
+}
+
+.artifact-comments-empty {
+  margin: 24px 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: center;
+}
+
+.artifact-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  transition: background-color 150ms ease;
+}
+
+.artifact-thread:hover,
+.artifact-thread[data-active] {
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.artifact-thread-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.artifact-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.artifact-comment + .artifact-comment {
+  padding-inline-start: 28px;
+}
+
+.artifact-comment-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.artifact-comment-by strong {
+  font-weight: 500;
+}
+
+.artifact-comment-by time {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.artifact-avatar {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.artifact-avatar[data-agent] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.artifact-avatar svg {
+  width: 11px;
+  height: 11px;
+}
+
+.artifact-comment p {
+  margin: 0;
+  padding-inline-start: 28px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.artifact-thread-reply {
+  align-self: flex-start;
+  margin-inline-start: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.artifact-thread:hover .artifact-thread-reply,
+.artifact-thread-reply:focus-visible {
+  opacity: 1;
+}
+
+.artifact-comment-composer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px;
+  padding: 10px 10px 8px 12px;
+  border: 1px solid var(--desktop-rim, var(--border));
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+  transition: border-color 150ms ease;
+}
+
+.artifact-comment-composer:focus-within {
+  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+}
+
+.artifact-comment-composer textarea {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+
+.artifact-composer-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.artifact-composer-context span {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-composer-context button {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.artifact-composer-context svg {
+  width: 12px;
+  height: 12px;
+}
+
+.artifact-composer-row {
+  display: flex;
+  align-items: center;
+}
+
+.artifact-ask-chip {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--desktop-rim, var(--border));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.artifact-ask-chip svg {
+  width: 12px;
+  height: 12px;
+}
+
+.artifact-ask-chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.artifact-send {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--foreground);
+  color: var(--background);
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.artifact-send:disabled {
+  cursor: default;
+  opacity: 0.25;
+}
+
+.artifact-send:not(:disabled):active {
+  transform: scale(0.94);
+}
+
+.artifact-send svg {
+  width: 15px;
+  height: 15px;
+}
+
+.artifact-selection-actions {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--hairline, var(--border));
+  border-radius: 10px;
+  background: var(--popover);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 8px 24px -12px rgb(0 0 0 / 45%);
+  transform: translate(-50%, calc(-100% - 8px));
+  transform-origin: bottom center;
+  animation: artifact-pop 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes artifact-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 4px)) scale(0.96);
+  }
+}
+
+.artifact-selection-actions > span {
+  width: 1px;
+  height: 14px;
+  margin-inline: 2px;
+  background: var(--hairline, var(--border));
+}
+
+.artifact-selection-actions button,
+.artifact-ask-tool {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.artifact-selection-actions button:hover,
+.artifact-ask-tool:hover {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.artifact-selection-actions svg,
+.artifact-ask-tool svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
+
+.artifact-ask-tool {
+  height: 30px;
+  border-radius: 8px;
+}
+
+.artifact-pane-body {
+  container: artifact-body / inline-size;
+}
+
+@container artifact-body (max-width: 820px) {
+  .artifact-comments {
+    position: absolute;
+    z-index: 3;
+    inset: 4px 8px 8px auto;
+    width: min(300px, calc(100% - 16px));
+    border: 1px solid var(--desktop-rim, var(--border));
+    border-radius: 14px;
+    background: var(--popover);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 16px 40px -16px rgb(0 0 0 / 55%);
+  }
+}

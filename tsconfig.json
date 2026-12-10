@@ -52,6 +52,9 @@
       "@/components/*": [
         "./node_modules/@nessa-ui/react/src/components/*"
       ],
+      "@/composites/*": [
+        "./node_modules/@nessa-ui/react/src/composites/*"
+      ],
       "@/provider/*": [
         "./node_modules/@nessa-ui/react/src/provider/*"
       ],

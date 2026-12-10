@@ -71,6 +71,7 @@ export const nessaUiPaths = [
   { specifier: "@/components/", directory: "components/" },
   { specifier: "@/lib/", directory: "lib/" },
   { specifier: "@/provider/", directory: "provider/" },
+  { specifier: "@/composites/", directory: "composites/" },
 ]
 
 /**

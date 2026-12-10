@@ -1,4 +1,6 @@
-import { memo } from "react"
+import { Fragment, memo } from "react"
+import { ArtifactChips } from "../artifacts/artifact-chip"
+import { isArtifact } from "../artifacts/open-artifact"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
@@ -253,14 +255,18 @@ export const Message = memo(function Message({
               />
             )
           }
-          if (group.kind === "files")
+          if (group.kind === "files") {
+            const shown = group.files.filter(isArtifact)
+            const rest = group.files.filter((file) => !isArtifact(file))
             return (
-              <PublishedFiles
-                key={index}
-                conversationId={sessionId}
-                files={group.files}
-              />
+              <Fragment key={index}>
+                {sessionId && shown.length > 0 ? (
+                  <ArtifactChips sessionId={sessionId} files={shown} />
+                ) : null}
+                <PublishedFiles conversationId={sessionId} files={sessionId ? rest : group.files} />
+              </Fragment>
             )
+          }
           if (group.kind === "list")
             return (
               <ul key={index} className="workspace-list-items">

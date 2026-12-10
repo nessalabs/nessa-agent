@@ -14,10 +14,11 @@ import type { Activity, Message, Transcript } from "../../model/transcript"
 import type { ChatProfile } from "../../model/team-chat-profile"
 import { labsSamples } from "./sample-labs"
 import { starredSamples } from "./sample-starred"
+import { artifactsSample } from "./sample-artifacts"
 import { sampleAsks, sampleQuestions } from "./sample-asks"
 
 const minute = 60_000
-const samples = [...starredSamples, ...labsSamples]
+const samples = [artifactsSample, ...starredSamples, ...labsSamples]
 
 const sections: Section[] = [
   { id: "starred", name: "Starred" },
