@@ -54,11 +54,9 @@ if (!container) throw new Error("missing #root")
 // else, and the panel window paints the panel and nothing else. So the setup
 // branch is given no children: the panel tree below belongs to the other window
 // and mounting it here would create a panel in a window that is closing.
-// Setup owns an authenticated session for explicit native-runtime downloads.
 const agentSetup = hasNativeHost()
   ? {
       readiness: dependencies.agents,
-      installations: dependencies.agentInstallations,
       apiKeys: nativeAgentApiKeys,
       signIn: signInToProvider,
       loginAvailable: providerLoginAvailable,
@@ -78,7 +76,6 @@ const panel = (
               canChoosePaths={dependencies.canChoosePaths}
               digest={dependencies.digest}
               followConversationChoices={dependencies.followConversationChoices}
-              agentInstallations={dependencies.agentInstallations}
             />
           </ClockProvider>
         </HeldFilesProvider>
@@ -129,11 +126,7 @@ function renderApplication() {
           {/* Onboarding does not ask for the passphrase up front: the vault is
               set up or unlocked when something first needs it. */}
           <VaultProvider source={hasNativeHost() ? nativeVault : undefined}>
-            <SetupGate
-              agents={dependencies.agents}
-              apiKeys={nativeAgentApiKeys}
-              installations={dependencies.agentInstallations}
-            />
+            <SetupGate agents={dependencies.agents} apiKeys={nativeAgentApiKeys} />
           </VaultProvider>
           <SessionLifecycle dependencies={dependencies} />
         </Provider>

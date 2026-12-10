@@ -502,6 +502,8 @@ export const unreadableOverflowId = "/unreadable-more"
 function publishedPart(artifact: ConversationView["artifacts"][number]): FilePart {
   return {
     kind: "file",
+    artifactId: artifact.artifactId,
+    version: artifact.version,
     name: artifact.name,
     digest: artifact.digest,
     mimeType: artifact.mimeType,

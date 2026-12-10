@@ -146,6 +146,32 @@ when {
     !resource.deleted
 };
 
+@id("owner.artifact_revise")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.revise",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("owner.artifact_comment")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.comment",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
 // The owner lists their own conversations. Devices ask grant.list for a
 // grant-scoped catalogue under their distinct paired subject.
 @id("owner.list")

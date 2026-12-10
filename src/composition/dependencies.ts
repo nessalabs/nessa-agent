@@ -1,4 +1,3 @@
-import { gatewayAgentInstallations } from "../onboarding/adapters/agent-installations"
 import { FOLLOW_RETRY_MS, gatewayEffects } from "../conversation/adapters/gateway/effects"
 import { followAgentChoices } from "../panel/adapters/agent-choices"
 import { createAttachmentResources } from "../panel/adapters/attachment-resources"
@@ -118,11 +117,6 @@ export function createDependencies(
     return session.subscribe(adopted)
   })
   return {
-    agentInstallations: gatewayAgentInstallations(
-      () => session.get()?.agents,
-      () => globalThis.crypto.randomUUID(),
-      session.subscribe,
-    ),
     // The pickers' catalog, followed so it changes as agents and their
     // hooks switch do; after a failure it is asked again at the pace the
     // conversation follows keep.

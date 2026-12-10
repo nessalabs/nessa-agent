@@ -8,8 +8,13 @@ use nessa_protocol::product::generated::{
 use nessa_types::agents::{self, AccountKind, AgentDescriptor, Credential};
 
 /// The answer, in descriptor order.
-pub(crate) fn describe() -> AgentsDescribeResult {
+pub(crate) fn describe(
+    catalog: &crate::agents::application::GatewayCatalog,
+) -> AgentsDescribeResult {
+    let wire = catalog.wire();
     AgentsDescribeResult {
+        snapshot_id: wire.snapshot_id,
+        gateway_epoch: wire.gateway_epoch,
         agents: agents::all()
             .iter()
             .map(|agent| description(agent))
@@ -84,7 +89,9 @@ fn account_kind(kind: AccountKind) -> AgentAccountKind {
 #[cfg(test)]
 mod tests {
     fn described_back() -> serde_json::Value {
-        let text = serde_json::to_string(&super::describe()).unwrap();
+        let mut described = super::describe(&Default::default());
+        described.gateway_epoch = "0123456789abcdef0123456789abcdef".to_owned();
+        let text = serde_json::to_string(&described).unwrap();
         serde_json::from_str(&nessa_types::agents::vendors::named_back(&text)).unwrap()
     }
 
@@ -100,7 +107,7 @@ mod tests {
 
     #[cfg(feature = "fixture-agent")]
     fn fixture() -> nessa_protocol::product::generated::AgentDescription {
-        super::describe()
+        super::describe(&Default::default())
             .agents
             .into_iter()
             .find(|agent| agent.name == nessa_types::agents::AgentId::FIXTURE.name())

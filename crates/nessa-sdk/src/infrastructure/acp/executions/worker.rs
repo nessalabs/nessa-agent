@@ -1315,6 +1315,9 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             "session/new"
         };
+        self.config.executable.check_session().map_err(|error| {
+            AgentError::Configuration(format!("executable session check failed: {error}"))
+        })?;
         let result = self
             .rpc(method, params, deadline, None)
             .await

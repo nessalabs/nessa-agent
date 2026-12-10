@@ -1,0 +1,128 @@
+# Agents run from the CLIs installed on the computer
+
+## User intent
+
+Saurav, 2026-12-10: he installed Nessa on a computer that runs Claude Code
+through Amazon Bedrock, and Nessa downloaded its own pinned Claude instead of
+using the installed `claude`. He asked for Nessa to use the agent CLIs the
+person already has (Claude, Codex, OpenCode, Kiro, Antigravity), to gate them on
+minimum versions with a way to update, and to keep models, prices and version
+rules in a catalog that can change without a new app. A Bedrock-configured
+Claude must work end to end, whether Bedrock is set by the login shell or by
+the `env` block of the CLI's user settings.
+
+The goal: a gateway finds each agent's program on its own computer, says why
+it cannot run one, starts only the file it verified, and never downloads an
+agent CLI. Decision record: [ADR 2109](../../../docs/adr/todo/2109-use-installed-agent-clis.md).
+State pages: [host agent runtimes](../../../docs/state/services/gateway/agent-runtimes/host-agent-runtimes.md),
+[launch](../../../docs/state/services/gateway/agent-runtimes/host-agent-runtime-launch.md),
+[start](../../../docs/state/services/gateway/agent-runtimes/agent-runtime-start.md).
+
+## Domain rules
+
+`HostRuntimes` (nessa-gateway) is the one owner of which program an agent runs.
+`HostEnvironment` owns the captured login-shell environment. Candidates, in
+order: the pin (`agents.setExecutablePath`), the captured login-shell `PATH`,
+the process `PATH`, the catalog's fallback paths for this platform. Each piece
+names the phase that builds it; P0 ships the types, ports and stubs.
+
+### Capture (P1-R1a)
+
+- **HOSTRT-011**: Every gateway, headless included, captures its own login shell; a profile that hangs costs at most the capture budget and never blocks startup or serving.
+  Required scenarios: hanging-profile-does-not-block, ssh-host-reads-status
+- **HOSTRT-014** [model]: At most one capture is in flight; a new one kills the old.
+  Model rules: gateway-host-agent-runtimes#SingleFlight
+  Required scenarios: recapture-kills-the-old
+- **HOSTRT-025**: The capture carries the names of provider selectors and plumbing variables, the names (never values) of credential variables present in the shell, and no captured value reaches a log, a process record, a journal or a lease frame.
+  Required scenarios: capture-names-only, capture-values-not-logged
+
+### Resolution (P1-R1b)
+
+- **HOSTRT-001** [model]: Never `missing` or `unresolved` while the capture that could find the program runs.
+  Model rules: gateway-host-agent-runtimes#NoMissingWhileCapturing
+- **HOSTRT-002** [model]: An answer from an older generation never changes what is known.
+  Model rules: gateway-host-agent-runtimes#KnownTruthful, gateway-host-agent-runtimes#CaptureTruthful, gateway-host-agent-runtime-launch#VerifiedIsCurrent
+  Required scenarios: out-of-order-probe-dropped
+- **HOSTRT-004** [model]: `shadowed` only when a later candidate is verified, newer and in band.
+  Model rules: gateway-host-agent-runtimes#ShadowedOnlyWithNewer
+- **HOSTRT-005** [model]: After the last change and a Re-check or external re-probe, the status settles; nothing watches files.
+  Model rules: gateway-host-agent-runtimes#Converges, gateway-agent-runtime-start#Converges
+- **HOSTRT-012**: A candidate in an unsafe folder, a temporary folder, an unresolvable shim, or a non-regular file is never launched and is reported `invalid` with its reason; a pinned file that disappears stops at `invalid` and never falls through to a `PATH` copy.
+  Required scenarios: unsafe-folder, temporary-folder, unsupported-shim, not-regular-file, pinned-missing
+- **HOSTRT-015** [model]: `ready` is never reported below the minimum, or on a blocked version, of the current snapshot, provisional included.
+  Model rules: gateway-host-agent-runtimes#ReadyInBand
+- **HOSTRT-016** [model]: The winning candidate is the first present one in the order above.
+  Model rules: gateway-host-agent-runtimes#OrderFollowsContract
+  Required scenarios: process-path-rank
+- **HOSTRT-024** [model]: A published status is the one the current inputs give.
+  Model rules: gateway-agent-runtime-start#StatusCurrent, gateway-agent-runtime-status#StatusCurrent
+- **HOSTRT-009**: `GET /onboarding/agents` serves the published status only; it starts no process and reads no file.
+  Required scenarios: onboarding-reads-cached-status
+
+### Launch (P1-R1b)
+
+- **HOSTRT-003** [model]: A process starts only from the file the current pin names, with the identity that was verified and a version that satisfies the snapshot current at spawn; otherwise `agent_runtime_changed` and a re-probe. A change applies to the next spawn (new session, resume, respawn); an open harness keeps its process.
+  Model rules: gateway-host-agent-runtime-launch#LaunchVerified, gateway-host-agent-runtime-launch#LaunchRunsPinnedFile, gateway-agent-runtime-start#SpawnRunsPin
+  Required scenarios: file-swapped-before-spawn
+- **HOSTRT-017** [model]: No launch and no readiness answer without the launch environment of the current capture.
+  Model rules: gateway-host-agent-runtimes#LaunchHasCapturedEnv, gateway-host-agent-runtime-launch#LaunchHasCapturedEnv, gateway-agent-runtime-start#SpawnHasCurrentEnv
+- **HOSTRT-018** [model]: A provisional `ready` never admits.
+  Model rules: gateway-host-agent-runtimes#ProvisionalNeverAdmits
+- **HOSTRT-019** [model]: A wrapped adapter's CLI is the verified file and satisfies the snapshot current at session creation.
+  Model rules: gateway-host-agent-runtime-launch#CliIsVerified, gateway-host-agent-runtime-launch#CliSatisfiesSnapshotAtExec
+  Required scenarios: adapter-cli-rechecked
+- **HOSTRT-022** [model]: One admission shape: one synchronous step under a catalog read guard checks the status and generation (`ExecutableUse::admit`), takes the `AccountGate` lease without waiting (refused while a logout or removal holds the account), spawns, and drops the guard right after the spawn returns. A catalog publish takes the write guard, so a spawn satisfies the snapshot current at spawn, a block published before it is never bypassed, a publish never waits behind a lease, and a publish completes while an agent process runs.
+  Model rules: gateway-agent-runtime-start#SpawnSatisfiesSnapshot, gateway-agent-runtime-start#BlockNeverBypassed, gateway-agent-runtime-start#GuardNeverWaits, gateway-agent-runtime-start#PublishLands, gateway-agent-registry#GuardOnlyAroundSpawn
+  Required scenarios: publish-during-admit, publish-while-agent-runs
+- **HOSTRT-020**: Bundled adapters answer exactly the shipped version; direct agents answer the version verified for the started file, inside its band.
+  Required scenarios: adapter-version-exact, direct-version-in-band
+- **HOSTRT-021**: A blocked version, or one above an enforced max-tested, never runs a turn; one above an unenforced max-tested runs and is audited.
+  Required scenarios: blocked-never-runs, above-enforced-max-refused, above-unenforced-max-audited
+- **HOSTRT-029**: No code path downloads an agent CLI, and a program the old managed store left under `<data>/agents/<agent>/` never resolves or launches.
+  Required scenarios: nothing-downloads
+
+### Provider configuration (P1-R1c)
+
+- **HOSTRT-006**: A Claude configured for Bedrock or Vertex by the login shell or by its user settings is ready without a Nessa sign-in, and its turns reach the CLI with that provider. Nessa loads the `user` settings source always (project and local only where native hooks are on) with `disableAllHooks` unless native hooks are on.
+  Required scenarios: bedrock-by-shell, bedrock-by-settings, vertex-by-settings
+- **HOSTRT-007**: Provider selectors are in the restoration fingerprint by their effective value (settings `env` over the captured shell, as the CLI applies it); credentials, plumbing, the program path and anything from the catalog are not.
+  Required scenarios: fingerprint-selectors-only
+- **HOSTRT-008**: A non-default account carries none of the gateway's provider selectors; its folder's user settings decide its provider and readiness.
+  Required scenarios: account-folder-decides-provider
+- **HOSTRT-010**: Terminal sign-in runs the resolved program, quoted safely, and is not offered for a `third_party` provider or a non-default account.
+  Required scenarios: sign-in-quotes-path, no-sign-in-for-third-party
+- **HOSTRT-013**: A Codex with a custom provider that Codex itself reports as usable is ready.
+  Required scenarios: codex-custom-provider
+- **HOSTRT-026**: The picker's model is never silently ignored. Nessa sends the canonical catalog id; the id the CLI itself reports must be in the measured accept set: the requested id, `modelOverrides[requested]` from any settings source the CLI loads, or the CLI's own mapping for the requested id. Anything else is a fault. The measured table is a golden fixture.
+  Required scenarios: model-override-accepted, unmapped-model-refused
+- **HOSTRT-027**: A user settings `env` that names `ANTHROPIC_MODEL` is a readiness note with the remedy "use modelOverrides", never a launch fault; other keys in settings `env` do not refuse a launch. Nessa's picked model goes through the adapter's model option, which outranks settings `env`.
+  Required scenarios: anthropic-model-note
+- **HOSTRT-028**: User `permissions.allow` and `additionalDirectories` cannot widen Nessa's approval preset.
+  Required scenarios: settings-cannot-widen-preset
+- **HOSTRT-030**: Credential variables found only in the login shell are reported as `provider_credentials_in_shell` with the remedy (an AWS profile or SSO, `awsCredentialExport`, or settings `env`); their values are never passed on.
+  Required scenarios: shell-only-credentials-note
+
+### Wire and identity (P0)
+
+- **HOSTRT-040**: `agents.list`, `agents.describe` and `agents.runtimeStatus` each carry the `snapshotId` they were read from and the `gatewayEpoch` of the process that answered; the epoch is random per process start, so a client orders answers by `(gatewayEpoch, snapshotId)` and `(gatewayEpoch, generation)` and drops what it held when the epoch changes.
+  Model rules: gateway-catalog-snapshot#ClientFollowsRestart, gateway-agent-runtime-status#ClientCurrent
+  Required scenarios: status-names-snapshot-and-epoch
+
+## Observations and assumptions
+
+- Team sandboxes and hosted team images keep image-pinned binaries: status `managed`, no pin, no Re-check.
+- The residual window where a wrapped adapter's CLI file is replaced between Nessa's check and the adapter's own exec is accepted for alpha (HOSTRT-019 re-checks at session creation).
+- Windows still refuses ACP agents; nothing here changes that.
+- `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway. Its scenario `missing-then-recheck` waits on mock-agents MA-1 and MA-5.
+- P1-R1d landed in two parts. Part 1 deleted the installer's entry points: `nessa install-agent`, its composition, the desktop download views and the pin script. Part 2 deleted the `nessa-agent-install` crate with the managed store, the pins and the journals. What an older build left in `<data>/agents/<agent>/` stays on disk and is never read; the folder itself now holds the team token helper and team agent homes (`agents/team`).
+- R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry.
+- A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable and its readiness is undetermined, never "not installed"; the runtime status names the reason and the update command.
+
+## Verification
+
+- HOSTRT-001, 004, 015, 016, 018, 020, 021, 024: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/runtime_resolution.rs` (the decision over probed candidates).
+- HOSTRT-002, 003, 005, 012, 017, 021: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (generations, Re-check, admission re-stat).
+- HOSTRT-029: eval story `hostrt-nothing-downloads` in `verification/eval/turns/stories/` plants the old store's layout and programs at `<namespace>/agents` and restarts; `agents.runtimeStatus` resolves the same programs as before, none inside the store. A control run that put the store's `opencode/bin` on the gateway's PATH turned it red. The download half is RUNUPD-008 `runupd-install-methods-gone` (no install method or command is left).
+- HOSTRT-012: `spec_hostrt_012_*` in `crates/nessa-gateway/tests/agents/runtime_probe.rs` (unsafe, temporary, shim, not a regular file).
+- HOSTRT-003, 018, 019, 020, 022: `spec_hostrt_*` in `crates/nessa-server/tests/composition/host_adapter.rs` (wrapped adapters, catalog guard at spawn, session re-check).
+- Eval stories `hostrt-missing-then-recheck`, `hostrt-shadowed-then-pin`, `hostrt-file-swapped-before-start` and `hostrt-override-blocks-version` wait on the scripted agent's version and install answers (mock-agents MA-1, MA-5).

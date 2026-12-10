@@ -36,8 +36,6 @@
 //! up here, which is a fact about this installation and not about the machine —
 //! rather than substituted for at startup.
 #[cfg(unix)]
-use super::managed_adapter::ManagedAdapter;
-#[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
 use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
@@ -74,7 +72,8 @@ use std::{collections::HashMap, path::PathBuf, time::Duration};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct AgentsConfig {
-    pub catalog: PathBuf,
+    #[serde(default)]
+    pub catalog: Option<PathBuf>,
     pub workspace: PathBuf,
     /// The MCP servers configured at startup, each with whether it is on and
     /// its own variables (`mcp_servers::infrastructure::stored_servers`, the
@@ -371,9 +370,16 @@ impl AgentsConfig {
     }
 
     #[cfg(unix)]
+    pub(super) fn catalog_path(&self) -> Result<&Path, RunError> {
+        self.catalog.as_deref().ok_or_else(|| {
+            RunError::Agent("set \"agents.catalog\" to the model catalog's absolute path".into())
+        })
+    }
+
+    #[cfg(unix)]
     fn validate_for(&self, configured: &HashSet<AgentId>) -> Result<(), RunError> {
         self.selected_from(configured)?;
-        if [&self.catalog, &self.workspace]
+        if [self.catalog_path()?, self.workspace.as_path()]
             .iter()
             .any(|path| !path.is_absolute())
         {
@@ -569,7 +575,7 @@ fn model_by_id(
 ) -> Result<ModelMetadata, RunError> {
     ModelMetadata::try_from(
         load_catalog(
-            File::open(&config.catalog)
+            File::open(config.catalog_path()?)
                 .map_err(|_| RunError::Agent("cannot read model catalog".into()))?,
         )
         .map_err(|e| RunError::Agent(e.to_string()))?
@@ -714,17 +720,6 @@ fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageIn
 /// *not* downgraded is the agent the installation is set to use. That one is
 /// still fatal, because a server that cannot start a conversation on the agent
 /// it is set to is not a degraded server.
-///
-/// Most of readiness is answered somewhere else and deliberately stays that
-/// way: the current-agent resolver reads the managed store on every ask, so an
-/// agent missing here because it is not installed yet still reports
-/// `not-installed` now and `ready` after a later verified install. Narrowing
-/// the probe to what was built at startup would freeze that answer to what was
-/// true once.
-///
-/// That holds for everything an install can change and for nothing else, which
-/// is why the agents left out come back in two groups rather than one. See
-/// [`ConfiguredAgents::unavailable`].
 #[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn providers(
@@ -954,21 +949,15 @@ pub(super) fn provider_for_fixed(
     })
 }
 
-/// Build a bundled adapter around one verified native dependency. The same
-/// snapshot supplies both the environment override and process-use authority.
 #[cfg(unix)]
-pub(super) fn provider_for_managed_adapter(
+pub(super) fn provider_for_host_adapter(
     agent: AgentId,
     config: &AgentsConfig,
     model: &str,
     mode: ApprovalMode,
     dependencies: &ProviderDependencies,
-    native: ExecutableUseSnapshot,
+    launch: super::host_adapter::HostAdapter,
 ) -> Result<build::ProviderComposition, RunError> {
-    let configured = config
-        .runtime(agent)
-        .ok_or_else(|| RunError::Agent("agent adapter missing".into()))?;
-    let launch = ManagedAdapter::new(agent, configured, native)?;
     let runtime = AgentRuntime {
         model: model.into(),
         ..launch.runtime
@@ -986,8 +975,6 @@ pub(super) fn provider_for_managed_adapter(
     )
 }
 
-/// A bundled-adapter agent started on its mock: the adapter as configured,
-/// with the mock in place of the real agent, never the managed install.
 #[cfg(unix)]
 pub(super) fn provider_for_mocked_adapter(
     agent: AgentId,

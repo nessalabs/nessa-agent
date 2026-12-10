@@ -26,6 +26,7 @@ pub mod accounts;
 mod agent_credentials;
 #[cfg(target_os = "macos")]
 mod agent_credentials_macos;
+mod baseline_catalog;
 mod caller_kinds;
 pub(in crate::agents) mod credentials;
 mod launch_sources;
@@ -34,6 +35,8 @@ mod launched_credentials;
 pub(crate) mod launched_provider;
 mod local;
 mod native_hooks;
+#[cfg(unix)]
+mod runtime_probe;
 pub(crate) mod vendors;
 pub use agent_credentials::LocalAgentCredentials;
 pub use launch_sources::{DurableLaunchSourceAudit, LaunchSourceError, LaunchSourcePreferences};
@@ -42,4 +45,6 @@ pub use launched_credentials::LaunchedAgentCredentials;
 pub use launched_provider::{Launch, LaunchedProvider};
 pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;
+#[cfg(unix)]
+pub use runtime_probe::LocalRuntimeProbe;
 pub use vendors::{own_sign_in, OwnSignIn};

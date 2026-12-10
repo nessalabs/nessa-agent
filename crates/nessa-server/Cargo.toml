@@ -44,7 +44,8 @@ nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-gateway = { path = "../nessa-gateway" }
 tempfile = "3"
 nessa-vault = { path = "../nessa-vault" }
-nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-https-archives = { path = "../nessa-https-archives" }
+nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
@@ -125,7 +126,6 @@ nessa-conversation = { path = "../nessa-conversation", features = ["test-support
 time = "0.3"
 # Online process tests drive the example's command entry point.
 nessa-client-core = { path = "../nessa-client-core", features = ["cli", "test-support"] }
-nessa-agent-install = { path = "../nessa-agent-install", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 # Actual native-session tests share the existing paired gateway process fixture.
 nessa-device-client = { path = "../nessa-device-client", features = ["joined-record-app"] }

@@ -5,7 +5,7 @@ use crate::application::agent_execution::executions::{
     ExecutionRequest,
 };
 use crate::application::agent_execution::sessions::{
-    ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
+    ArtifactId, ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
     HostTurnOutcome, LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
 };
 use crate::domain::agent_execution::{
@@ -70,7 +70,10 @@ pub(super) enum Shape {
     Artifacts,
     Artifact,
     ArtifactFile,
+    ArtifactRemoval,
+    ArtifactCommentsRemoval,
     Unreleased,
+    CommentsOwed,
     Notes,
     Note,
     NoteIds,
@@ -197,13 +200,21 @@ impl Shape {
             (LeaseRecord, "body") => Text(SavedLeaseRecord::MAX_UNREADABLE_BODY_BYTES),
             (Snapshot, "artifacts") => Artifacts,
             (Semantic, "Artifact") => Artifact,
+            (Artifact, "id") => Text(ArtifactId::TEXT_BYTES),
+            (Artifact, "version" | "recorded_at_ms") => Number,
+            (Artifact, "source") => Text(KEY_BYTES),
             (Artifact, "lease") => Text(LeaseId::MAX_BYTES),
             (Artifact, "turn") => Text(ExecutionId::MAX_BYTES),
             (Artifact, "name") => Text(ArtifactName::MAX_BYTES),
             (Artifact, "digest") => Text(DIGEST_BYTES),
             (Artifact, "media_type") => Text(MediaType::MAX_BYTES),
-            (Semantic, "ArtifactRemoved" | "ArtifactReleased") => ArtifactFile,
+            (Semantic, "ArtifactRemoved") => ArtifactRemoval,
+            (ArtifactRemoval, "artifact") => Text(ArtifactId::TEXT_BYTES),
+            (Semantic, "ArtifactCommentsRemoved") => ArtifactCommentsRemoval,
+            (ArtifactCommentsRemoval, "artifact") => Text(ArtifactId::TEXT_BYTES),
+            (Semantic, "ArtifactReleased") => ArtifactFile,
             (Snapshot, "unreleased") => Unreleased,
+            (Snapshot, "comments_owed") => CommentsOwed,
             (ArtifactFile, "digest") => Text(DIGEST_BYTES),
             (ArtifactFile, "media_type") => Text(MediaType::MAX_BYTES),
             (Snapshot, "notes") => Notes,
@@ -417,8 +428,19 @@ impl Shape {
             LeaseRecord => matches!(key, "kind" | "body"),
             Artifact => matches!(
                 key,
-                "lease" | "turn" | "name" | "digest" | "media_type" | "size" | "actor"
+                "id" | "version"
+                    | "source"
+                    | "lease"
+                    | "turn"
+                    | "name"
+                    | "digest"
+                    | "media_type"
+                    | "size"
+                    | "actor"
+                    | "recorded_at_ms"
             ),
+            ArtifactRemoval => matches!(key, "artifact" | "actor"),
+            ArtifactCommentsRemoval => key == "artifact",
             Note => matches!(
                 key,
                 "id" | "text"
@@ -475,6 +497,7 @@ impl Shape {
             Self::LeaseRecords => Self::LeaseRecord,
             Self::Artifacts => Self::Artifact,
             Self::Unreleased => Self::ArtifactFile,
+            Self::CommentsOwed => Self::Text(ArtifactId::TEXT_BYTES),
             Self::Notes => Self::Note,
             Self::Handoffs => Self::Handoff,
             Self::TurnOutcomes => Self::TurnOutcome,
@@ -505,7 +528,9 @@ impl Shape {
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,
             Self::LeaseRecords => CurrentLease::MAX_RECORDS,
-            Self::Artifacts | Self::Unreleased => ArtifactRecord::MAX_PER_CONVERSATION,
+            Self::Artifacts | Self::Unreleased | Self::CommentsOwed => {
+                ArtifactRecord::MAX_PER_CONVERSATION
+            }
             Self::Notes => NoteRecord::MAX_PER_CONVERSATION,
             Self::Handoffs => HandoffRecord::MAX_PER_CONVERSATION,
             Self::CarriedTurns => CarriedHistory::MAX_TURNS,

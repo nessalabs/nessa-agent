@@ -1949,8 +1949,25 @@ it("tells the follower the files its agent published, by what they are held as a
     view: {
       ...gatewayView(),
       artifacts: [
-        { executionId: "run", lease: "lease-1", name: "chart.png", ...held },
-        { lease: "lease-1", name: "loose.png", ...held },
+        {
+          executionId: "run",
+          artifactId: "c".repeat(32),
+          version: 1,
+          source: { kind: "lease", lease: "lease-1" },
+          actor: { kind: "agent", person: "owner", surface: "panel", executionId: "run" },
+          recordedAt: 0,
+          name: "chart.png",
+          ...held,
+        },
+        {
+          artifactId: "d".repeat(32),
+          version: 1,
+          source: { kind: "lease", lease: "lease-1" },
+          actor: { kind: "agent", person: "owner", surface: "panel" },
+          recordedAt: 0,
+          name: "loose.png",
+          ...held,
+        },
       ],
     },
   })

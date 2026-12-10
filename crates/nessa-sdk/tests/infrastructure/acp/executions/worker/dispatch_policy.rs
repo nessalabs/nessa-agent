@@ -84,6 +84,7 @@ async fn worker_projection_after_reload(
         plan: None,
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
+        comments_owed: Vec::new(),
         notes: Vec::new(),
     };
     let storage = InMemoryStorage::new();

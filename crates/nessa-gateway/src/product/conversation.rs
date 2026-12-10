@@ -6,12 +6,12 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, ConversationCaller,
-    ConversationError, ConversationService, FailureRetry, GrantedConversationRead,
-    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, CommentReader,
+    ConversationCaller, ConversationError, ConversationService, FailureRetry,
+    GrantedConversationRead, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
+    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
     UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
@@ -53,9 +53,11 @@ use nessa_protocol::product::generated::{
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
-    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult, WorkOwner,
+    ArtifactCommentParams, ArtifactCommentsParams, ArtifactRepliesParams, ArtifactReplyParams,
+    ArtifactResolveParams, ArtifactUnpublishParams, ConversationMessageDelivery,
+    ConversationMessageParams, ConversationMessageReceipt, ConversationMessageRetiredReason,
+    ConversationMessageState, ConversationMessageStatusParams, ConversationMessageStatusResult,
+    WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -66,7 +68,7 @@ use nessa_protocol::{
         ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
     },
 };
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
     commands::{
@@ -78,7 +80,6 @@ use nessa_sdk::application::agent_execution::{
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
 use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -618,6 +619,9 @@ async fn answer(
             }
             "conversation.send" | "conversation.steer" => {
                 let params = target_params!(ConversationSendParams);
+                if let Some(code) = unavailable_artifact_ask(&params) {
+                    return Ok(failure(&frame.id, code));
+                }
                 if let Err(code) =
                     super::owner_phone::admit_submission_input(state, session, params.files.len())
                         .await
@@ -1083,21 +1087,125 @@ async fn answer(
                     },
                 ))
             }
+            "artifact.comments" => {
+                let params = params!(ArtifactCommentsParams);
+                let conversation = conversation_id(&params.conversation_id)?;
+                if let Err(code) =
+                    super::read_access::admit_conversation(state, session, &conversation).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let reader =
+                    match super::read_access::peer_artifact_read(state, session, &conversation)
+                        .await
+                    {
+                        Ok(Some(())) => CommentReader::AdmittedByGrant,
+                        Ok(None) => CommentReader::Checked,
+                        Err(code) => return Ok(failure(&frame.id, code)),
+                    };
+                let target = super::artifact_comments::CommentTarget {
+                    conversation,
+                    caller: caller(frame.id.clone()),
+                    actor: session_caller(frame.id.clone()),
+                    artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                };
+                let after = params
+                    .cursor
+                    .as_deref()
+                    .map(super::artifact_comments::cursor)
+                    .transpose()?;
+                super::artifact_comments::read(
+                    state, session, service, &frame.id, target, reader, after,
+                )
+                .await
+            }
+            "artifact.replies" => {
+                let params = params!(ArtifactRepliesParams);
+                let conversation = conversation_id(&params.conversation_id)?;
+                if let Err(code) =
+                    super::read_access::admit_conversation(state, session, &conversation).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let reader =
+                    match super::read_access::peer_artifact_read(state, session, &conversation)
+                        .await
+                    {
+                        Ok(Some(())) => CommentReader::AdmittedByGrant,
+                        Ok(None) => CommentReader::Checked,
+                        Err(code) => return Ok(failure(&frame.id, code)),
+                    };
+                let target = super::artifact_comments::CommentTarget {
+                    conversation,
+                    caller: caller(frame.id.clone()),
+                    actor: session_caller(frame.id.clone()),
+                    artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                };
+                super::artifact_comments::replies(
+                    state,
+                    session,
+                    service,
+                    &frame.id,
+                    target,
+                    reader,
+                    (
+                        super::artifact_comments::comment_id(&params.comment_id)?,
+                        super::artifact_comments::cursor(&params.before)?,
+                    ),
+                )
+                .await
+            }
+            "artifact.comment" => {
+                let params = target_params!(ArtifactCommentParams);
+                let ask = super::artifact_comments::thread_ask(&params)?;
+                {
+                    let target = super::artifact_comments::CommentTarget {
+                        conversation: conversation_id(&params.conversation_id)?,
+                        caller: caller(params.request_id.clone()),
+                        actor: session_caller(params.request_id.clone()),
+                        artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                    };
+                    super::artifact_comments::write(state, session, service, &frame.id, target, ask)
+                        .await
+                }
+            }
+            "artifact.reply" => {
+                let params = target_params!(ArtifactReplyParams);
+                let ask = super::artifact_comments::reply_ask(&params)?;
+                {
+                    let target = super::artifact_comments::CommentTarget {
+                        conversation: conversation_id(&params.conversation_id)?,
+                        caller: caller(params.request_id.clone()),
+                        actor: session_caller(params.request_id.clone()),
+                        artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                    };
+                    super::artifact_comments::write(state, session, service, &frame.id, target, ask)
+                        .await
+                }
+            }
+            "artifact.resolve" => {
+                let params = target_params!(ArtifactResolveParams);
+                let ask = super::artifact_comments::resolve_ask(&params)?;
+                {
+                    let target = super::artifact_comments::CommentTarget {
+                        conversation: conversation_id(&params.conversation_id)?,
+                        caller: caller(params.request_id.clone()),
+                        actor: session_caller(params.request_id.clone()),
+                        artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                    };
+                    super::artifact_comments::write(state, session, service, &frame.id, target, ask)
+                        .await
+                }
+            }
             "artifact.unpublish" => {
                 let params = target_params!(ArtifactUnpublishParams);
-                let file = PublishedFile::new(
-                    Sha256Digest::parse(&params.digest)
-                        .map_err(|_| ConversationError::InvalidInput)?,
-                    MediaType::parse(&params.mime_type)
-                        .map_err(|_| ConversationError::InvalidInput)?,
-                    params.size,
-                )
-                .map_err(|_| ConversationError::InvalidInput)?;
+                let artifact = ArtifactId::parse(&params.artifact_id)
+                    .map_err(|_| ConversationError::InvalidInput)?;
                 service
                     .unpublish(
                         conversation_id(&params.conversation_id)?,
                         session_caller(params.request_id.clone()),
-                        file,
+                        artifact,
                     )
                     .await?;
                 Ok(success(
@@ -1794,6 +1902,13 @@ fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
         WireApprovalMode::Full => ConversationApprovalMode::Full,
     }
 }
+fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static str> {
+    params.artifact.as_ref().map(|_| {
+        nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
+            .as_str()
+    })
+}
+
 /// What `params` asks to send, with where it says it came from: `client`,
 /// the connection's handshake client id, and whether it was spoken.
 fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> SubmittedMessage {
@@ -2671,7 +2786,7 @@ mod wire_model_changes;
 mod wire_observe_room;
 #[cfg(test)]
 mod sent_from {
-    use super::submitted_message;
+    use super::{submitted_message, unavailable_artifact_ask};
     use nessa_protocol::product::generated::ConversationSendParams;
 
     fn params(spoken: Option<bool>) -> ConversationSendParams {
@@ -2685,6 +2800,20 @@ mod sent_from {
             "spoken": spoken,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_send_naming_an_artifact_is_refused_until_agents_can_be_given_one() {
+        assert_eq!(unavailable_artifact_ask(&params(None)), None);
+        let mut asked = params(None);
+        asked.artifact = Some(
+            serde_json::from_value(serde_json::json!({
+                "artifactId": "0123456789abcdef0123456789abcdef",
+                "version": 1,
+            }))
+            .unwrap(),
+        );
+        assert_eq!(unavailable_artifact_ask(&asked), Some("method_unavailable"));
     }
 
     /// A send keeps the client its connection named and whether it was

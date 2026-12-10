@@ -694,6 +694,44 @@ const planSteps = (() => {
       )
   return owned
 })()
+const ownedConstant = (path, name, type) => {
+  const owned = Number(
+    readFileSync(resolve(root, path), "utf8")
+      .match(new RegExp(`pub const ${name}: ${type} = ([0-9_]+);`))?.[1]
+      ?.replaceAll("_", ""),
+  )
+  if (!Number.isSafeInteger(owned)) throw new Error(`${path} ${name} is not readable`)
+  return owned
+}
+const artifactVersions = (() => {
+  const owned = ownedConstant(
+    "crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs",
+    "MAX_VERSIONS",
+    "u32",
+  )
+  if (
+    schema.$defs.ArtifactVersion.maximum !== owned ||
+    schema.$defs.ArtifactVersionsResult.properties.versions.maxItems !== owned
+  )
+    throw new Error(
+      "The product schema's artifact version bound drifted from the SDK's ArtifactRecord::MAX_VERSIONS",
+    )
+  return owned
+})()
+{
+  const comments = "crates/nessa-conversation/src/domain/artifact_comments.rs"
+  const replies = ownedConstant(comments, "MAX_REPLIES", "usize")
+  if (
+    schema.$defs.ArtifactCommentsResult.properties.comments.maxItems !==
+      ownedConstant(comments, "PAGE_THREADS", "usize") ||
+    schema.$defs.ArtifactComment.properties.replies.maxItems !== replies ||
+    schema.$defs.ArtifactComment.properties.replyCount.maximum !== replies ||
+    schema.$defs.ArtifactRepliesResult.properties.replies.maxItems !== replies
+  )
+    throw new Error(
+      "The product schema's comment bounds drifted from nessa-conversation's ArtifactCommentLimits",
+    )
+}
 // An app package past one frame travels as a transfer: the most bytes one
 // holds, and the most one part carries. The gateway's transfer store and the
 // client's sender and reader both read these.
@@ -731,6 +769,7 @@ const bounds = {
   maxAppTransferBytes: appTransfer.maxBytes,
   maxAppTransferPartBytes: appTransfer.partBytes,
   maxPlanSteps: planSteps,
+  maxArtifactVersions: artifactVersions,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the
   // socket on one rather than answering it, so a client must not send one.
@@ -746,10 +785,15 @@ const bounds = {
   maxRecordPageRecords: pageRequest.maxRecords.maximum,
   maxRecordPagePayloadBytes: pageRequest.maxPayloadBytes.maximum,
   maxRecordResponseBytes: schema.$defs.ConversationRecordsPageResult["x-maxEncodedBytes"],
-  minAgentInstallRequestIdCharacters:
-    schema.$defs.AgentInstallParams.properties.requestId.minLength,
-  maxAgentInstallRequestIdBytes:
-    schema.$defs.AgentInstallParams.properties.requestId["x-utf8MaxBytes"],
+  maxRuntimeRequestIdBytes: agreeing("runtime command request id bytes", [
+    schema.$defs.AgentsRecheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
+    schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
+  ]),
+  maxExecutablePathBytes: agreeing("agent executable path bytes", [
+    schema.$defs.AgentsSetExecutablePathParams.properties.path["x-utf8MaxBytes"],
+    schema.$defs.AgentRuntimeStatus.properties.path["x-utf8MaxBytes"],
+    schema.$defs.AgentRuntimeStatus.properties.newerPath["x-utf8MaxBytes"],
+  ]),
   minNativeHooksRequestIdCharacters:
     schema.$defs.AgentsSetNativeHooksParams.properties.requestId.minLength,
   maxNativeHooksRequestIdBytes: agreeing("native hooks request id bytes", [
@@ -783,10 +827,6 @@ const bounds = {
   maxOfferRelayBytes: schema.$defs.ShareOfferParams.properties.relay["x-utf8MaxBytes"],
   maxOrgNameCharacters: schema.$defs.OrgLinkParams.properties.organizationName.maxLength,
   maxSharePage: sharePage,
-  maxAgentInstallVersionBytes: agreeing("native installation version bytes", [
-    schema.$defs.AgentInstallOffer.properties.version["x-utf8MaxBytes"],
-    schema.$defs.AgentInstallResult.properties.version["x-utf8MaxBytes"],
-  ]),
   maxImageBytes: image.size.maximum,
   imageMimeTypes: image.mimeType.enum,
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
@@ -954,8 +994,8 @@ for (const name of [
   "maxAuthCredentialCharacters",
   "maxProductClientIdCharacters",
   "maxProductSurfaceInstanceCharacters",
-  "minAgentInstallRequestIdCharacters",
-  "maxAgentInstallRequestIdBytes",
+  "maxRuntimeRequestIdBytes",
+  "maxExecutablePathBytes",
   "minNativeHooksRequestIdCharacters",
   "maxNativeHooksRequestIdBytes",
   "minLaunchSourceRequestIdCharacters",
@@ -1334,7 +1374,7 @@ impl ProductLane {
 /// in an exhaustive match does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    ${entries.map(([method]) => `/// \`${method}\`\n    ${rustVariant(method)},`).join("\n    ")}
+    ${entries.map(([method]) => `${rustVariant(method)},`).join("\n    ")}
 }
 
 impl ProductMethod {

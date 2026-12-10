@@ -1,0 +1,22 @@
+[package]
+name = "nessa-catalog"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "One catalog snapshot per gateway: version rules for the agent CLIs on the host, published under one lock every reader shares"
+
+[dependencies]
+nessa-types = { path = "../nessa-types" }
+regex = "1"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+nessa-agent-launch = { path = "../nessa-agent-launch" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

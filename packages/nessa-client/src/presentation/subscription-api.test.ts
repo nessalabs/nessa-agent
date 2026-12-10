@@ -606,6 +606,8 @@ describe("subscription API", () => {
               maxContextWindowTokens: 200000,
               reasoning: true,
               imageInput: true,
+              effortLevels: [],
+              fastMode: false,
               approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
             },
           ],
@@ -614,6 +616,9 @@ describe("subscription API", () => {
       defaultAgent: "claude",
       nativeHooks: { claude: "off", codex: "on" },
       launchSources: [],
+      catalog: { revision: 1, source: "baseline", overrideState: "none" },
+      snapshotId: 1,
+      gatewayEpoch: "0123456789abcdef0123456789abcdef",
     }
     wire.emit(ProductEvent.AgentsListed, { subscriptionId: "1", catalog })
     expect(handlers.catalog).toHaveBeenCalledExactlyOnceWith(catalog)

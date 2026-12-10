@@ -483,7 +483,10 @@ while the area has no checks yet.
 ## Capabilities
 
 The registry in `src/capabilities.ts` names every capability with the phase
-that ships it. A capability is present when its provider says so at run time
+that ships it. An engine phase (E0 to E4, S1) ships the harness; a feature
+phase (`FEATURE_PHASES` in `src/layout.ts`, such as `artifacts-A`) ships a
+product feature, and its pull request turns its capability present, so the
+feature's stories, written before it, run from then on. A capability is present when its provider says so at run time
 (for mock-agents, its manifest). Shipping one needs no edit to any check.
 An absent capability carries why (the missing binary's path, the package's
 resolution error, "not shipped yet"); a tier floor reports that reason.
@@ -528,6 +531,10 @@ alone leaves them absent.
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
 | `metrics` | E4 | memory, file descriptors, CPU, latency, frame time |
+| `artifact.versions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise |
+| `artifact.comments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
+| `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
+| `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 

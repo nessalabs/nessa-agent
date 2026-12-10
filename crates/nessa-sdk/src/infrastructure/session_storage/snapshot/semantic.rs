@@ -4,7 +4,7 @@
 use crate::domain::model_metadata::value_objects::EffortLevel;
 
 use super::{
-    artifacts::{WireArtifact, WireArtifactFile, WireArtifactRemoval},
+    artifacts::{WireArtifact, WireArtifactComments, WireArtifactFile, WireArtifactRemoval},
     cancellation::Cancellation,
     errors::{Outcome, SavedError},
     handoffs::WireHandoff,
@@ -241,6 +241,7 @@ enum WireChange<E = Event> {
     Artifact(WireArtifact),
     ArtifactRemoved(WireArtifactRemoval),
     ArtifactReleased(WireArtifactFile),
+    ArtifactCommentsRemoved(WireArtifactComments),
     Note(WireNote),
     NoteRetired(WireNoteRetired),
     Handoff(WireHandoff),
@@ -375,10 +376,13 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
             }
             SessionChange::Lease(record) => Self::Lease(record.into()),
             SessionChange::Artifact(record) => Self::Artifact(record.into()),
-            SessionChange::ArtifactRemoved { file, actor } => {
-                Self::ArtifactRemoved(WireArtifactRemoval::new(file, actor))
+            SessionChange::ArtifactRemoved { artifact, actor } => {
+                Self::ArtifactRemoved(WireArtifactRemoval::new(artifact, actor))
             }
             SessionChange::ArtifactReleased(file) => Self::ArtifactReleased(file.into()),
+            SessionChange::ArtifactCommentsRemoved(artifact) => {
+                Self::ArtifactCommentsRemoved(WireArtifactComments::new(artifact))
+            }
             SessionChange::Note(record) => Self::Note(record.into()),
             SessionChange::NoteRetired(record) => Self::NoteRetired(record.into()),
             SessionChange::Handoff(record) => Self::Handoff(record.into()),
@@ -499,10 +503,13 @@ impl TryFrom<WireChange> for SessionChange {
             WireChange::Lease(record) => Self::Lease(record.decode()?),
             WireChange::Artifact(record) => Self::Artifact(record.decode()?),
             WireChange::ArtifactRemoved(removal) => {
-                let (file, actor) = removal.decode()?;
-                Self::ArtifactRemoved { file, actor }
+                let (artifact, actor) = removal.decode()?;
+                Self::ArtifactRemoved { artifact, actor }
             }
             WireChange::ArtifactReleased(file) => Self::ArtifactReleased(file.decode()?),
+            WireChange::ArtifactCommentsRemoved(removal) => {
+                Self::ArtifactCommentsRemoved(removal.decode()?)
+            }
             WireChange::Note(record) => Self::Note(record.decode()?),
             WireChange::NoteRetired(record) => Self::NoteRetired(record.decode()?),
             WireChange::Handoff(record) => Self::Handoff(record.decode()?),

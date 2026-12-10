@@ -1037,12 +1037,12 @@ created on and is reopened on that same agent for the rest of its life, so
 `composition/agent.rs` builds fixed providers for configured bundled agents.
 `composition/opencode_profile.rs` owns one static OpenCode decision shared by
 configured/default selection, image limits, readiness, and provider creation.
-Packaged composition either selects the exact current pin with a stage-scoped
-API key or refuses the policy; standalone composition preserves its explicit
+Packaged composition either selects the Opencode program `HostRuntimes`
+resolved, with a stage-scoped API key, or refuses the policy; standalone composition preserves its explicit
 command, arguments, model, tools and budgets and captures `OPENCODE_API_KEY`
 once when composition starts. `composition/current_agent.rs` joins that static
 decision to a fresh launch and credential observation for each readiness call
-and cold slot. Managed observations resolve the exact pinned launch and current
+and cold slot. Packaged observations resolve the program `HostRuntimes` found and the current
 stage-scoped API key; standalone observations retain the captured environment
 credential. An existing live slot keeps the generation and executable-use
 authority it already owns. `ConversationAgentSource` is the application port
@@ -2147,26 +2147,35 @@ The native capabilities grant only text writing to `main`, `setup` and `desktop`
 and excludes clipboard reading. The shared control retains the full diagnostic
 for an explicit Copy action and reports write failure without claiming success.
 
-## Installing an agent runtime
+## Agent runtimes and the catalog
 
-`crates/nessa-agent-install/src/` (crate `nessa-agent-install`) installs pinned native runtimes into the
-private stage/instance namespace. The desktop bundles Node and JavaScript ACP
-adapters; Claude, Codex and OpenCode native programs are downloaded explicitly.
-`application/gateway.rs` defines the authenticated installation port;
-`composition/install_command.rs` supplies the same audited installer to the CLI
-and packaged gateway. `product/agent_install.rs` owns wire mapping and worker
-admission. `src/onboarding/application/agent-installations.ts`, its gateway
-adapter and `ui/agent-downloads.tsx` supply setup and panel download controls.
-`ui/agent-download-progress.tsx` presents their shared indeterminate installation
-indicator and known archive size; the final-outcome API supplies no received-byte
-percentage.
+`crates/nessa-catalog/src/` (crate `nessa-catalog`) owns the agent catalog
+snapshot: `domain/` holds the runtime rules per agent, `infrastructure/` parses
+`catalog/runtimes.json` and `catalog/revision.json`, and `application/catalog.rs`
+publishes numbered snapshots and the launch admission guard. In nessa-gateway,
+`agents/application/host_runtimes.rs` is the port for which installed program
+each agent runs and `agents/application/local_host_runtimes.rs` implements it:
+`agents/domain/runtime_resolution.rs` decides over the probed candidates, and
+`agents/infrastructure/runtime_probe.rs` checks each file and asks its version.
+`crates/nessa-server/src/composition/host_adapter.rs` builds every packaged
+launch from the resolved program and admits it at spawn under the catalog
+guard. `agents/application/gateway_catalog.rs` holds the snapshot and
+the per-process gateway epoch, and `product/agent_runtime.rs` serves
+`agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
+`crates/nessa-https-archives/` (crate
+`nessa-https-archives`) holds the bounded HTTPS download into a staged file and
+`install_tls_backend`, which installs *ring* as the process TLS provider when
+none is installed; most gateway HTTPS clients call it, and a few still install
+*ring* themselves. `HttpsArchives` stays on HTTPS, follows a bounded redirect
+chain, and stops a body at the length the caller passes; a staged archive is an
+open file rather than a path, so what is hashed is what is unpacked.
 `ui/selected-agent-setup.tsx` supplies native panel/desktop first-use hints and
 refusal recovery through one provider. `ui/agent-api-key-save.tsx` keeps the
 existing API-key save audit warning visible after a successful save retires its
-form, shared with onboarding. It reuses readiness and the download hook;
-install, sign-in and Retry are explicit and never replay a message. Its steps
+form, shared with onboarding. It reuses readiness;
+sign-in and Retry are explicit and never replay a message. Its steps
 sit in the same `provider-authentication/ui/agent-action-card.tsx` card as
-sign-in recovery, so download and sign-in prompts look alike. An agent whose
+sign-in recovery, so setup and sign-in prompts look alike. An agent whose
 description says `ownSignIn` (it runs on the login its terminal command makes
 when no key is kept) offers that sign-in first, and its key form only behind a quiet "Use an API
 key instead" (directly, when the host cannot open the sign-in). The
@@ -2176,196 +2185,17 @@ the desktop dock's `RefusedAgentSetup`
 the chat's next model, so a switch to a ready agent removes it ([Kiro sign-in](../design/features/agents/kiro-sign-in.md)). Native
 readiness resolves the host-assigned gateway endpoint within its bounded read.
 
-`composition/managed_adapter.rs` joins a verified native snapshot to the bundled
-Node adapter and its environment override. `CurrentAgentResolver` refreshes the
-managed snapshot for readiness and cold provider construction. Existing
-conversations retain their provider generation. A keyed agent signs in with its
+`composition/host_adapter.rs` hands a wrapped agent's checked program to the
+bundled Node adapter in its environment override. `CurrentAgentResolver` reads
+the settled host runtime status for readiness and cold provider construction.
+Existing conversations retain their provider generation. A keyed agent signs in with its
 kept key first. When there is no key and its descriptor's `own_sign_in` is set,
 it signs in with its own login instead. The gateway vendor part
 (`agents/infrastructure/vendors/kiro.rs`) asks whether that login is there, and
 the launch hands the login folder, found with the SDK Kiro binding's
 `data_folder`, to that binding (`sign_in_folder`). Each open of a keyed agent
 records whether its binding carries the key or the login, so a share's billing
-follows the running process. See [ADR 173](adr/done/173-fetch-agent-runtimes.md)
-for download ordering, failure behavior and the chosen scope.
-
-`domain/value_objects/` owns what is true before any file exists: `AgentName`,
-which is the identity in this context and is constrained to what can also be a
-directory name; `PinnedRelease` and the values it is made of — `ReleaseVersion`,
-`ReleasePlatform`, `ArchiveUrl`, `ArchiveDigest` and `ArchivePath` — each of
-which refuses its own malformed spellings at construction, so a bad pin is a
-failing test rather than a surprising install. `PinnedRelease::accept` is the
-one comparison between what was pinned and what arrived.
-
-It also owns what a build needs of a machine and what a machine has, in
-`host_platform.rs`: `Libc`, `ReleaseRequirements` and `HostPlatform`. These
-exist because a platform does not identify a binary — one Opencode version
-ships as nine archives, differing in C library and processor baseline as well
-as in operating system and architecture, and a glibc build does not start on a
-musl-only machine. `PinnedRelease::runs_on` is the comparison, and
-`ReleaseRequirements::demand` ranks two builds a machine can both run, which is
-what makes the choice between them independent of the order the pin file lists
-them in. Six of those nine are pinned: the three `-baseline` packages hold the
-same bytes as their siblings at 1.18.31, so what they need is unsettled and an
-x86-64 machine without AVX2 is offered nothing rather than a build nobody has
-run on one.
-
-Install evidence is domain state too. `install_transition.rs` owns the validated
-request identity, target artifact, and immutable transition facts; its private
-representation prevents a rejected digest from equalling the target, a runtime
-from replacing itself, or a rollback from claiming the failed target was
-restored. Incomplete recovery retains the original publication failure, each
-cleanup stage that failed, and either the remaining state the store confirmed
-or an explicit unconfirmed state. `value_objects/publication_delivery.rs` owns
-immutable preparation, outcome, and settlement values; its private outcome
-representation requires every terminal to pass through the install-attempt
-sequence validation. `entities/install_attempt.rs` is the sequence
-owner: started may become verified or rejected, and only verified may become
-installed, replaced, rolled back, or incomplete recovery. Application and
-infrastructure cannot construct contradictory before/after evidence around that
-owner. The request's account and invocation identity plus the domain-owned
-started, verification-outcome, or completion-outcome slot identify one logical
-event. The same owner admits live and restored facts, accepts an exact replay
-even after a later event, and rejects different facts in the same slot. A
-record's random UUID, sequence, and observation time describe its physical
-publication and do not change that semantic identity.
-
-`application/` owns the order and none of the effects: `InstallAgentRuntime`
-first recovers an admitted publication for the account and then resumes its
-durable superseded-runtime work before it does
-installed-already, download, hash, accept, publish, and never unpacks
-an archive that was not accepted. Its ports are `ArchiveSource` (the network),
-`RuntimeStore` (this machine's disk), `InstallAudit` (durable transition
-evidence), `InstallationDelivery` (publication admission and recovery), and
-`ReclamationAudit` (immutable evidence for each bounded removal attempt), with
-`ReclamationOperationIds` as the injected source of fresh removal identities. The
-delivery session holds one lock from recovery through settlement. It durably
-prepares after verification and before publication, retains the exact terminal
-independently of audit acknowledgement, and settles only a matching outcome. A
-prepared publication with neither a retained terminal nor an exact journal
-terminal blocks new effects; runtime state never supplies the missing fact.
-`StagedArchive` carries an open file rather than a path, so the bytes
-that are measured are the bytes that are unpacked. Publication captures the
-prior valid artifact while holding the store's per-agent lock and returns that
-authority as a lease. The use case keeps the lease through both immediate durable delivery attempts
-and drops it when `execute` returns. A later invocation must recover and
-acknowledge the retained terminal before it admits another install effect.
-An exact replacement retains a domain-owned cleanup obligation and an
-independent receipt naming the exact delivery preparation on that same lease
-before publication settlement. Cleanup completion does not erase that receipt:
-after settlement the delivery owner returns the exact settled fact, and only
-then may the aggregate acknowledge the receipt and admit a successor
-replacement. Missing or contradictory settlement evidence blocks successor
-effects. One invocation makes at most one removal
-attempt per eligible obligation, retains the physical outcome before audit,
-and reports removal, persistence, and audit failures as separate typed facts
-without reversing the successful install. An interrupted admitted effect
-recovers as observation-only work, so restart cannot repeat a deletion whose
-result is unknown.
-Journal sequence and observation time remain observation order; domain event
-identity and before/after facts retain causal meaning.
-Audit failure stays visible and carries typed state evidence: unchanged, the
-target installed, the prior artifact restored, no runtime installed, or
-unconfirmed. It therefore does not turn an uncertain cleanup into a claim that
-nothing is installed. It also retains the exact transition whose
-acknowledgement failed. The original upstream store diagnostics are moved once
-into the returned failure and remain full-sized; only their audit projection is
-bounded. This does not cap allocations already made by a provider or store.
-`retry_audit` redelivers only that transition and never
-repeats download or publication. A normal `execute` reports a typed reused
-request when its initial started event was replayed, before any install effect;
-a genuinely new invocation uses a new request identity.
-If publication durability fails, the store removes only the target it computed
-from the accepted pin, restores only a prior record whose validated artifact
-still had every private nonempty file named by its `ReleaseContents`, and
-re-reads installed state under the same lease. The original failure, every
-cleanup failure, and the confirmed or explicitly unconfirmed remaining state
-travel as separate typed facts through the audit attempt and back to the caller
-when the sink also fails.
-
-`infrastructure/` holds the four outside things: `pinned_releases.rs` reads
-`data/agent-releases.json`, compiled in so the tested version cannot depend on
-what is beside the binary, and is also the one boundary that reads *the
-machine* — `host_platform()` builds a `HostPlatform` from the compiler's own
-target, the C library this binary was linked against and what the processor
-reports, so everything above it chooses by comparing two values rather than by
-asking the operating system; `https_archives.rs` fetches over HTTPS only,
-through a bounded redirect chain and a bounded body; `managed_runtimes.rs`
-keeps installed runtimes under one private directory, one directory per
-artifact rather than per version, serialising publication behind a per-agent
-lock and writing its record durably once the executable is really there. Every
-path inside it is relative to that root and is reached through the storage
-crate's `*_beneath` primitives, which walk down one verified component at a
-time; the root itself, which composition owns, is the single path resolved the
-ordinary way. So no symbolic link between the root and a runtime can send a
-read, a write or a removal outside the store, and the installed executable is
-private to its owner like everything else there. Managed launch resolution
-also returns an inseparable executable-use authority: each spawn durably admits
-one generation while holding a shared artifact lock. A bounded per-artifact
-inventory is initialized before publication becomes launchable; each generation
-has separate immutable expected, admitted, and released records, so a missing
-inventory, orphan phase, reused identity, or interrupted admission is
-conservative after restart. Cleanup releases only that generation after it
-confirms the process tree is gone or no spawn occurred. Dropped guards, launcher
-death, task cancellation, and failed release acknowledgement leave durable
-evidence; physical cleanup confirmation remains separate from release
-acknowledgement and never regresses when the latter fails. Reclamation holds the publication lock,
-rechecks the current artifact, takes the superseded artifact lock without
-waiting, and refuses current, busy, marked, linked, or unowned targets. It
-removes only the complete retained `ReleaseContents` through anchored storage
-operations. `runtime_reclamation/` persists the aggregate and one immutable
-audit record per operation; retained admissions, physical outcomes, and audit
-acknowledgements remain distinct restart facts. `audit/journal.rs` retains one
-opened directory authority and the original lock-file identity, then takes a
-fresh handle to that same lock for each record so CLI processes serialize one
-monotonically sequenced journal. `audit/record.rs` owns its private JSON mapping
-and reconstructs semantic facts through domain constructors. Exact replay
-reopens and re-syncs the original immutable record under the same authority;
-conflicting facts are rejected without claiming the incoming event was
-published. The adapter syncs each record and the journal directory before
-acknowledging it, and refuses corrupt, non-regular, non-canonical, or
-discontinuous entries rather than appending past them. Regular files with the
-storage primitive's exact private-reservation syntax are preserved and ignored:
-the syntax is not provenance, and the journal neither promotes nor deletes an
-abandoned reservation, so those files can consume disk until separate cleanup
-is designed. Sequence and observation time describe journal observation order,
-not domain causality. An error drops the runtime publication lease after both immediate delivery
-attempts. The account-scoped delivery lock makes a later invocation recover the
-earlier terminal before it can admit another install. Directory sync is unavailable on Windows, so its
-power-loss guarantee remains limited to the storage primitive's documented file
-behavior there.
-`delivery/journal.rs` separately retains immutable preparation, outcome and
-settlement records beneath `installation-delivery/agent-install`. Its stable
-lock spans recovery, admission, the runtime effect, both terminal delivery
-attempts and settlement. `delivery/record.rs` maps private JSON through the same
-domain constructors used by the live path. Records are bounded before
-publication and while read; settlement without its exact predecessor and
-multiple unresolved attempts are refused. Records remain until separate
-delivery-journal maintenance is designed. A replacement cannot settle until
-its exact installation reclamation obligation has been durably acknowledged;
-settlement does not erase the reclamation aggregate or its immutable audit.
-The stable lock excludes every cooperating writer. On Unix it does not protect
-the check/effect interval inside the journal leaf from a malicious process
-running as the same user and deliberately ignoring that advisory lock; detected
-directory, lock, or record replacement is still refused.
-
-`composition/install_command.rs` wires those for `nessa install-agent NAME`,
-picks the build for this machine — the most demanding of the pinned releases
-that run on it — supplies a fresh correlation identity and the effective local
-account whose private data receives the runtime, and reports one line of JSON on
-stdout. After pin and platform admission, composition creates or verifies the
-selected private data namespace before it constructs the audit and publication
-delivery journal beneath that root; an unsafe namespace stops the command
-before download or publication.
-`scripts/agents/pin-agents.mjs` regenerates the pin file by downloading
-and hashing every platform's archives. Composition reads the store through
-`composition/installed_launch.rs` for each managed readiness observation and
-cold conversation open. It answers with an owned exact-pin launch or with
-nothing, never with a free-text path written down earlier. Tests under
-`crates/nessa-agent-install/tests/` split the domain's rules, application ordering and
-failure reporting, the three adapters, concurrent publication authority, and
-the command's output; the gateway and command tests stay in
-`crates/nessa-server/tests/agent_install/`.
+follows the running process.
 
 ## Command-line surface
 
@@ -2414,12 +2244,6 @@ machine and not sent. The gateway appends first-token samples
 through `product/turn_timing.rs`.
 `scripts/measure-subscription-bytes.mjs` counts `conversation.view` bytes for
 one streamed turn over a local proxy shaped like a slow link.
-`install-agent` is parsed here too — its agent name is read into `AgentName` at
-this edge, so nothing further in holds a name it still has to doubt — and
-`composition/install_command.rs` runs it on a blocking thread, because the work
-is a download, a hash and an unpack and the HTTP client it uses declines to run
-inside the async runtime. See [installing an agent
-runtime](#installing-an-agent-runtime).
 Tests mirror those responsibilities under `tests/cli/`; `scripts/smoke-auth.mjs`
 checks actual process output and authenticated server effects.
 `scripts/smoke-conversation.mjs` drives the real gateway and `@nessa/client`

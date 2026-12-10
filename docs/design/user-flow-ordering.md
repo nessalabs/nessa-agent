@@ -2,34 +2,10 @@
 
 This correction follows the source baseline
 `0b8019cf45f99b285f10c41199875d474492c6d1`.
-The independent audit reproduced two frontend ordering defects. It did not
+The independent audit reproduced two frontend ordering defects. The installation
+offer defect went with the desktop download views (ADR 2109). It did not
 establish duplicate physical backend installation. Existing request admission,
 server authorization and provider execution remain owned by their current layers.
-
-## Installation offer publication
-
-`useAgentDownloads` owns the presentation of gateway installation offers. It
-coalesces local install clicks while awaiting a command. An uncertain outcome
-clears offers because physical work may remain. That boundary must also retire
-pending offer reads: a response begun before uncertainty cannot serve as the
-fresh evidence required for another attempt.
-
-The correction uses the existing offers revision, rather than adding a second
-retry flag or recreating gateway installation policy. A later explicit check or
-connection-triggered read remains eligible. Source replacement and unmount keep
-their existing lifetime checks; they do not cancel gateway-owned installation.
-
-| Row | Event order | Required result | Evidence |
-| --- | --- | --- | --- |
-| DI1 | Offers ready; two Download clicks while installation is pending | One frontend install dispatch | Existing `agent-downloads.test.tsx` click-coalescing case |
-| DI2 | Offers read begins; Busy or Not confirmed arrives; old offers resolve | Retire earlier reads; Download stays absent | Two added outcome cases; browser `uncertain-install-busy` and `uncertain-install-not-confirmed` |
-| DI3 | Fresh check begins after uncertain outcome | New offers may restore Download | Same outcome cases assert recovery; browser requires one restored button |
-| DI4 | View/source retired; install settles later | No publication into replacement or readiness callback | Existing view/source retirement component tests |
-
-The counterexample before correction was: start install, begin offers read,
-receive Not confirmed, hide Download, apply old offers, show Download again.
-That permits another frontend dispatch. It does not prove the backend would
-execute another installation.
 
 ## Composer draft observation
 

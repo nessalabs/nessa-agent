@@ -4,28 +4,15 @@ use crate::application::{
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
-    ArtifactRemoval, ArtifactRemoveError, PublishedFile,
+    ArtifactId, ArtifactRemoval, ArtifactRemoveError,
 };
 
 impl ConversationService {
-    /// Delete `file` from conversation `id` for its owner: every record of
-    /// it and of the names it was published under and, unless a message the
-    /// person sent or a remaining record shows the same bytes, the hold on
-    /// each removed file's bytes (`docs/state/services/gateway/output-unpublish.md`).
-    /// It waits for a message being sent to the chat, which checks the files
-    /// it names are held before it is accepted, so a message is never
-    /// accepted naming bytes this let go of.
-    ///
-    /// # Errors
-    /// `NotFound` or `Deleted` for a conversation that is not the caller's
-    /// or was deleted; `AttachmentNotFound` when nothing records or holds the
-    /// file; `AttachmentCleanup` when the records are gone and letting go of
-    /// the bytes did not complete, which asking again finishes.
     pub async fn unpublish(
         &self,
         id: ConversationId,
         caller: ConversationCaller,
-        file: PublishedFile,
+        artifact: ArtifactId,
     ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
         let _admission = self.admit().await?;
@@ -43,7 +30,7 @@ impl ConversationService {
             .inner
             .attachments
             .clone()
-            .ok_or(ConversationError::AttachmentNotFound)?;
+            .ok_or(ConversationError::ArtifactNotFound)?;
         let live = self.resolve(&id, &caller).await?;
         let release = AttachmentRelease {
             organization_id: caller.organization_id.clone(),
@@ -56,19 +43,28 @@ impl ConversationService {
         let outcome = live
             .agent
             .session_manager()
-            .remove_artifact(&file, &actor, |held| {
+            .remove_artifact(&artifact, &actor, |held| {
                 let attachments = attachments.clone();
                 let release = release.clone();
                 async move { attachments.release_file(release, &held).await }
             })
             .await;
+        self.remove_owed_artifact_comments(&id, &live).await;
         self.inner.live_changes.publish(&id);
-        match outcome {
-            Ok(ArtifactRemoval::Removed | ArtifactRemoval::Released) => Ok(()),
-            Ok(ArtifactRemoval::NotFound) => Err(ConversationError::AttachmentNotFound),
-            Err(ArtifactRemoveError::NotLoaded) => Err(ConversationError::Unavailable),
-            Err(ArtifactRemoveError::Storage(error)) => Err(ConversationError::Storage(error)),
-            Err(ArtifactRemoveError::Release(error)) => Err(error),
+        removal_answer(outcome)
+    }
+}
+
+pub(in crate::application) fn removal_answer(
+    outcome: Result<ArtifactRemoval, ArtifactRemoveError<ConversationError>>,
+) -> Result<(), ConversationError> {
+    match outcome {
+        Ok(ArtifactRemoval::Removed) => Ok(()),
+        Ok(ArtifactRemoval::Released | ArtifactRemoval::NotFound) => {
+            Err(ConversationError::ArtifactNotFound)
         }
+        Err(ArtifactRemoveError::NotLoaded) => Err(ConversationError::Unavailable),
+        Err(ArtifactRemoveError::Storage(error)) => Err(ConversationError::Storage(error)),
+        Err(ArtifactRemoveError::Release(error)) => Err(error),
     }
 }

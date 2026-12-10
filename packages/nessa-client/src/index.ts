@@ -420,10 +420,14 @@ export type {
   AgentLaunchSourceChoice,
   AgentsSetLaunchSourceResult,
   AgentsApplyLaunchSourcesResult,
-  InstallableAgent,
-  AgentInstallOffer,
-  AgentInstallOptionsResult,
-  AgentInstallResult,
+  AgentCatalogStatus,
+  AgentRuntimeState,
+  AgentRuntimeInvalidReason,
+  AgentRuntimeStatus,
+  AgentRuntimeGeneration,
+  AgentsRuntimeStatusResult,
+  AgentsRecheckRuntimesResult,
+  AgentsSetExecutablePathResult,
   AgentsListResult,
   AgentsDescribeResult,
   AgentDescription,
@@ -694,6 +698,7 @@ export {
 } from "./generated/product.js"
 export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
+export type { ArtifactsApi } from "./presentation/artifacts-api.js"
 export {
   ChangedStatus,
   ChangesErrorCode,

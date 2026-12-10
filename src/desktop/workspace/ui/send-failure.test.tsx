@@ -39,11 +39,6 @@ function setup(): AgentSetupSource {
         agents: { claude: "needs-authentication" as const, codex: "ready" as const },
       })),
     },
-    installations: {
-      subscribe: () => () => {},
-      offers: vi.fn(async () => []),
-      install: vi.fn(),
-    },
     signIn: vi.fn(async () => {}),
     loginAvailable: vi.fn(async () => true),
   }

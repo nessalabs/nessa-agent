@@ -11,6 +11,7 @@ sources:
   - src/desktop/devices/ui/devices-view.test.tsx
   - src/desktop/devices/adapters/devices-gateway.ts
   - src/desktop/devices/model/devices.ts
+  - src/desktop/devices/ui/ssh-hosts.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/devices-dashboard.tla
@@ -33,6 +34,8 @@ Devices lists the hub, worker computers, cloud connection and linked clients. Ea
 
 Workers show online, draining or offline evidence and resource usage. Offline cards omit usage and count no live agents. Add computer supplies connection instructions; cloud settings reuse Boat connection fields and linked-client setup reuses [linked devices](linked-devices.md). These displays do not allocate a worker or establish authorization. The gateway remains authoritative.
 
+Added SSH hosts show as tiles beside the other devices. They are not read by the page's poll: the page subscribes to the window's one SSH hosts controller (`workspace/application/ssh-hosts.ts`, the same owner Settings › Gateways reads), and every action on a host's page (Open, Retry, Update, Remove, Add) is a press on that controller, so the page keeps no host state of its own. A host that needs sign-in shows `CommandTerminal` (`workspace/ui/terminals/command-terminal.tsx`), the window's one way to run a command for the person: a pill that opens a shell on this machine's gateway, types the command, and shows it in a peek over the page; closing the peek ends that shell and presses what the row's `afterSignIn` names (Retry for an added host, Add for one whose add needed sign-in). A failed try shows `ErrorNote` (`ui/error-note.tsx`), one short word with a copy control for the whole reason. Settings › Gateways uses the same two. Add device › SSH host shows only where adding SSH hosts is on (Advanced), and only then does the page list `~/.ssh/config`; it lists the hosts not yet added and opens the host's page once the controller reports it added. Remove returns to the list once the controller reports the host no longer added. Checked by `src/desktop/devices/ui/ssh-hosts.test.tsx` and the `REMOTEHOST-003` eval story.
+
 ```mermaid
 stateDiagram-v2
  [*] --> Reading
@@ -53,5 +56,5 @@ Disposition: direct model. The bounded rule model section names the modeled owne
 
 Excluded: All exclusions stated in the owning Bounded rule model section remain outside verification.
 
-Source review scope: owner entry points and relevant regression declarations were inventoried against frozen source `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. Existing source checkpoints are retained where this was a partial review. A model result establishes bounded design safety only. Browser appearance and interaction were not checked.
+Source review scope: owner entry points and relevant regression declarations were inventoried against frozen source `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. Existing source checkpoints are retained where this was a partial review. A model result establishes bounded design safety only. Browser appearance and interaction were not checked. The SSH hosts paragraph was reviewed against `6245508a39a74f03f86dae1a1765c01cb307ce5f`.
 

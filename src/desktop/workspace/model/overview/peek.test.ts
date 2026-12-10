@@ -40,6 +40,8 @@ describe("peekOf", () => {
   it("drops the files the agent published, whose cards and bytes are the session's", () => {
     const file: Part = {
       kind: "file",
+      artifactId: "00000000000000000000000000000001",
+      version: 1,
       name: "chart.png",
       digest: `sha256:${"a".repeat(64)}`,
       mimeType: "image/png",

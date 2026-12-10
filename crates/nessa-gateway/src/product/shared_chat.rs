@@ -1510,7 +1510,7 @@ mod tests {
                     "displayName": "Test model",
                     "maxContextWindowTokens": 100000,
                     "reasoning": false,
-                    "imageInput": false,
+                    "imageInput": false, "effortLevels": [], "fastMode": false,
                     "approvalModes": [{
                         "id": "ask",
                         "name": "Provider asks",
@@ -1519,7 +1519,7 @@ mod tests {
                 }]
             }],
             "defaultAgent": "claude",
-            "nativeHooks": {"claude": "off", "codex": "off"},
+            "nativeHooks": {"claude": "off", "codex": "off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
             "launchSources": []
         }))
         .unwrap();
@@ -1701,7 +1701,7 @@ mod tests {
         let bare = serde_json::from_value(json!({
             "agents": [],
             "defaultAgent": "claude",
-            "nativeHooks": {"claude": "off", "codex": "off"},
+            "nativeHooks": {"claude": "off", "codex": "off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
             "launchSources": []
         }))
         .unwrap();

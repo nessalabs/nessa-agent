@@ -601,6 +601,9 @@ export function fakeGateway(
         Object.values(NativeHooksAgent).map((agent) => [agent, "off"]),
       ) as Record<NativeHooksAgent, "off">,
       launchSources: [],
+      catalog: { revision: 1, source: "baseline", overrideState: "none" },
+      snapshotId: 1,
+      gatewayEpoch: "0123456789abcdef0123456789abcdef",
     } as AgentsListResult,
   }
   const listed = (): ConversationListResult => ({
@@ -885,23 +888,14 @@ export function fakeGateway(
             truncated: false,
           }
         }) as never,
-      // As the gateway: every record of the file and of its names leaves
-      // the view; nothing recorded is not found.
       unpublish: (...args) =>
         answer("unpublish", args, () => {
-          const [id, file, options] = args
+          const [id, artifactId, options] = args
           const current = views.get(id)
-          const same = (artifact: { digest: string; mimeType: string; size: number }) =>
-            artifact.digest === file.digest &&
-            artifact.mimeType === file.mimeType &&
-            artifact.size === file.size
-          const names = new Set(
-            current?.artifacts.filter(same).map((artifact) => artifact.name),
-          )
-          if (!current || names.size === 0)
-            throw new NessaRpcError("attachment_not_found", "No such file")
+          if (!current?.artifacts.some((artifact) => artifact.artifactId === artifactId))
+            throw new NessaRpcError("artifact_not_found", "No such artifact")
           const artifacts = current.artifacts.filter(
-            (artifact) => !same(artifact) && !names.has(artifact.name),
+            (artifact) => artifact.artifactId !== artifactId,
           )
           views.set(id, {
             ...current,
