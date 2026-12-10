@@ -795,8 +795,6 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     // A server of two bytes, a tool of one, a tool call of two, text of
     // one, and structured content of two.
     let contexts = UserMessage::MAX_APP_MODEL_CONTEXTS * (2 + 1 + 2 + 1 + 2);
-    // A surface of one byte, about of one and one, and text of one, with
-    // the longer author.
     let notes = UserMessage::MAX_NOTES * (1 + 1 + 1 + 1);
     // Each carried turn said one byte and was answered with one.
     let history = CarriedHistory::MAX_TURNS * (1 + 1 + origin.payload_bytes());

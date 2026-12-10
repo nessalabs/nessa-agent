@@ -127,11 +127,14 @@ async function render(value: Conversation, emptyState = false) {
 
 /** The transcript in order, one entry per bubble or note. */
 function order() {
-  return [...container.querySelectorAll("[data-note], :not([data-note] *)[data-slot='chat-bubble']")].map(
-    (element) =>
-      element.hasAttribute("data-note")
-        ? `note:${element.getAttribute("data-note")}`
-        : (element.textContent ?? "").trim(),
+  return [
+    ...container.querySelectorAll(
+      "[data-note], :not([data-note] *)[data-slot='chat-bubble']",
+    ),
+  ].map((element) =>
+    element.hasAttribute("data-note")
+      ? `note:${element.getAttribute("data-note")}`
+      : (element.textContent ?? "").trim(),
   )
 }
 
@@ -242,8 +245,6 @@ it("labels each note with who left it, from where, and where it stands", async (
   expect(state("assigned")).toBe("Given to a turn")
   expect(state("expired")).toBe("Not delivered: expired")
   expect(state("lost")).toBe("Not delivered: sharing changed")
-  // The owner's words sit in their message bubble, in a row of its own that
-  // is not a turn; a note from anyone else is no bubble.
   expect(row("recorded")?.querySelector("[data-slot='chat-bubble']")).not.toBeNull()
   expect(row("pending")?.querySelector("[data-slot='chat-bubble']")).toBeNull()
   expect(row("recorded")?.getAttribute("role")).toBe("note")

@@ -580,8 +580,6 @@ pub struct ConversationPermissionOption {
     /// What choosing it decides, as the domain classified the offer: a surface
     /// picks an option by this, never by its label or identifier.
     pub effect: ConversationPermissionOptionEffect,
-    /// Choosing it is remembered past the request: Nessa's project rule or
-    /// the agent's own "don't ask again".
     pub remembers: bool,
 }
 /// Whether an option allows or denies the reviewed request. Only an option

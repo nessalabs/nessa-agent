@@ -15,10 +15,7 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
 
 /**
  * A note somebody left in the conversation, as its own row: who left it and
- * from where, where it stands, and what it says. It is not a turn, so a note
- * from another party is no chat bubble — a quiet card between the turns. The
- * owner's own note is their words, so it reads like their message: a bubble
- * with what they said and where it stands, and no ids.
+ * from where, where it stands, and what it says.
  * What it says is shown as it was left, as plain text and not as markdown
  * (`transcript-note.test.tsx`), and a long word wraps rather than widening the
  * transcript (`transcript-notes.mjs`). The surface it was
