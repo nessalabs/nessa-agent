@@ -159,12 +159,27 @@ export const screens = [
       "src/desktop/settings/ui/settings.css",
     ],
   },
-  ...["claude", "codex", "kiro"].map((agent) => ({
-    name: `agent-setup-${agent}`,
-    page: `/setup-preview.html?card=${agent}`,
-    ready: `[aria-label="${agent === "claude" ? "Claude" : agent === "codex" ? "Codex" : "Kiro"} setup"]`,
-    size: { width: 1000, height: 800 },
+  ...[
+    { name: "claude", label: "Claude" },
+    { name: "codex", label: "Codex" },
+    { name: "kiro", label: "Kiro" },
+    { name: "kiro", label: "Kiro", key: true },
+  ].map(({ name, label, key }) => ({
+    name: key ? `agent-setup-${name}-key` : `agent-setup-${name}`,
+    page: `/home-setup-preview.html?agent=${name}`,
+    ready: `[aria-label="${label} setup"]`,
+    size: { width: 1280, height: 860 },
+    ...(key
+      ? {
+          open: async (page) => {
+            await page.getByRole("button", { name: "Use an API key instead" }).click()
+            await page.getByLabel(`${label} setup`).locator("input").first().waitFor()
+          },
+        }
+      : {}),
     sources: [
+      "home-setup-preview.html",
+      "src/desktop/fixture/home-setup-preview.tsx",
       "src/onboarding/ui/selected-agent-setup.tsx",
       "src/onboarding/ui/agent-api-key-form.tsx",
       "src/provider-authentication/ui/agent-action-card.",
@@ -177,7 +192,11 @@ export const screens = [
     size: { width: 420, height: 760 },
     open: async (page) => {
       await page.locator("[data-composer-tray-trigger]").click()
-      await page.locator('.nessa-composer-tray[role="dialog"]').waitFor()
+      const tray = page.locator('.nessa-composer-tray[role="dialog"]')
+      await tray.waitFor()
+      await tray.evaluate(() =>
+        Promise.all(document.getAnimations().map((animation) => animation.finished)),
+      )
     },
     sources: [
       "tray-preview.html",
