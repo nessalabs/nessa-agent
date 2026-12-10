@@ -673,11 +673,11 @@ async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_befo
         .unwrap();
     let gif =
         ImageReference::new(Sha256Digest::from_bytes([7; 32]), ImageMediaType::Gif, 1024).unwrap();
-    attachments.held.lock().unwrap().push((
-        OrganizationId::new("org").unwrap(),
-        id.clone(),
-        gif,
-    ));
+    attachments
+        .held
+        .lock()
+        .unwrap()
+        .push((OrganizationId::new("org").unwrap(), id.clone(), gif));
     assert!(matches!(
         send(&service, &id, "first", "look", &[gif]).await,
         Err(ConversationError::ImagesUnsupported)
