@@ -6054,6 +6054,25 @@ mod tests {
                 };
                 assert_eq!(answer["code"], expected, "{method} for {role:?}");
             }
+            let malformed = [
+                (
+                    "agents.recheckRuntimes",
+                    json!({"agent": null, "requestId": "again"}),
+                ),
+                (
+                    "agents.setExecutablePath",
+                    json!({"agent": "codex", "path": "codex", "requestId": "pin"}),
+                ),
+                (
+                    "agents.setExecutablePath",
+                    json!({"agent": "codex", "path": "/usr/bin/a\u{0}b", "requestId": "pin"}),
+                ),
+            ];
+            for (method, params) in malformed.iter().filter(|_| reached) {
+                let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
+                assert!(!ok);
+                assert_eq!(answer["code"], "invalid_request", "{method} {params}");
+            }
             let (ok, answer) =
                 mcp_servers_call(&state, &session, "agents.runtimeStatus", json!({})).await;
             assert!(ok, "{answer}");

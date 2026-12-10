@@ -12,7 +12,7 @@ pub trait CatalogReader: Send + Sync {
 #[derive(Default)]
 struct Gate {
     readers: usize,
-    writer_waiting: bool,
+    writers_waiting: usize,
 }
 
 struct Shared {
@@ -87,7 +87,7 @@ impl Catalog {
         runtimes: RuntimeRules,
     ) -> SnapshotId {
         let mut gate = self.shared.gate();
-        gate.writer_waiting = true;
+        gate.writers_waiting += 1;
         while gate.readers > 0 {
             gate = self
                 .shared
@@ -106,10 +106,10 @@ impl Catalog {
             source,
             Arc::new(runtimes),
         ));
-        gate.writer_waiting = false;
+        self.shared.changes.send_replace(id);
+        gate.writers_waiting -= 1;
         self.shared.turn.notify_all();
         drop(gate);
-        self.shared.changes.send_replace(id);
         id
     }
 }
@@ -125,7 +125,7 @@ impl CatalogReader for Catalog {
 
     fn admission(&self) -> CatalogAdmission {
         let mut gate = self.shared.gate();
-        while gate.writer_waiting {
+        while gate.writers_waiting > 0 {
             gate = self
                 .shared
                 .turn

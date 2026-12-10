@@ -1312,6 +1312,17 @@ fn native_hooks_value(selection: crate::agents::application::NativeHooksSelectio
     )
 }
 
+pub fn catalog_status(
+    wire: &crate::agents::application::CatalogWire,
+) -> nessa_protocol::product::generated::AgentCatalogStatus {
+    nessa_protocol::product::generated::AgentCatalogStatus {
+        revision: wire.revision,
+        source: wire.source.into(),
+        override_state: wire.override_state.into(),
+        override_problem: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1378,16 +1389,5 @@ mod tests {
         assert_eq!(default.handshake_timeout(), Duration::from_secs(10));
         assert_eq!(default.write_timeout(), Duration::from_secs(5));
         assert_eq!(default.current_state_interval(), Duration::from_secs(1));
-    }
-}
-
-pub fn catalog_status(
-    wire: &crate::agents::application::CatalogWire,
-) -> nessa_protocol::product::generated::AgentCatalogStatus {
-    nessa_protocol::product::generated::AgentCatalogStatus {
-        revision: wire.revision,
-        source: wire.source.into(),
-        override_state: wire.override_state.into(),
-        override_problem: None,
     }
 }

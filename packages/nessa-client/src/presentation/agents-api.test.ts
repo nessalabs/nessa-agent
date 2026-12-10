@@ -155,7 +155,14 @@ it("rejects invalid runtime request IDs and paths before dispatch", async () => 
     await expect(api.recheckRuntimes(requestId)).rejects.toThrow(
       "Invalid runtime request ID",
     )
-  for (const path of ["", "x".repeat(bounds.maxExecutablePathBytes + 1), "\uDC00"])
+  for (const path of [
+    "",
+    "/" + "x".repeat(bounds.maxExecutablePathBytes),
+    "/\uDC00",
+    "codex",
+    "./codex",
+    "/usr/bin/a\0b",
+  ])
     await expect(api.setExecutablePath("claude", path, "pin")).rejects.toThrow(
       "Invalid executable path",
     )

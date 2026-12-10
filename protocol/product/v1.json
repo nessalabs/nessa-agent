@@ -8701,6 +8701,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^/[^\\u0000]*$",
           "description": "Absolute path of the program; null clears the pin."
         },
         "requestId": {

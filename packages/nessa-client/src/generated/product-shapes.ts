@@ -1229,7 +1229,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AgentsRuntimeStatusResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"agents":{"type":["array"],"items":{"$ref":"AgentRuntimeStatus"},"maxItems":64},"snapshotId":{"$ref":"CatalogSnapshotId"},"gatewayEpoch":{"$ref":"GatewayEpoch"}},"required":["agents","snapshotId","gatewayEpoch"]}',
   AgentsSetExecutablePathParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"path":{"type":["string","null"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["agent","path","requestId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"path":{"type":["string","null"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096,"pattern":"^/[^\\\\u0000]*$"},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["agent","path","requestId"]}',
   AgentsSetExecutablePathResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"status":{"$ref":"AgentRuntimeStatus"},"snapshotId":{"$ref":"CatalogSnapshotId"},"gatewayEpoch":{"$ref":"GatewayEpoch"}},"required":["status","snapshotId","gatewayEpoch"]}',
   AgentsSetLaunchSourceParams:

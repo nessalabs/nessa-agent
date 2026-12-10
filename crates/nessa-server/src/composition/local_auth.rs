@@ -223,6 +223,7 @@ pub(super) async fn product_state(
         .auth_directory
         .as_ref()
         .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
+    let mut settings = super::runtime_config::RuntimeConfig::load(directory)?;
     #[cfg(unix)]
     if bundle.is_some() {
         super::runtime_config::remove_catalog_key(
@@ -232,7 +233,6 @@ pub(super) async fn product_state(
         )
         .await?;
     }
-    let mut settings = super::runtime_config::RuntimeConfig::load(directory)?;
     if let Some(bundle) = bundle {
         super::desktop::configure(
             &mut settings,

@@ -33,6 +33,13 @@ pub(super) fn runtime_status(state: &ProductRouteState, frame: RequestFrame) -> 
 }
 
 pub(super) fn recheck_runtimes(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
+    if frame
+        .params
+        .get("agent")
+        .is_some_and(serde_json::Value::is_null)
+    {
+        return failure(&frame.id, "invalid_request");
+    }
     let Ok(params) = serde_json::from_value::<AgentsRecheckRuntimesParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
@@ -67,7 +74,10 @@ pub(super) fn set_executable_path(frame: RequestFrame) -> OutgoingMessage {
         return failure(&frame.id, "invalid_request");
     };
     let path_fits = params.path.as_ref().is_none_or(|path| {
-        !path.is_empty() && path.len() <= MAX_EXECUTABLE_PATH_BYTES && path.starts_with('/')
+        !path.is_empty()
+            && path.len() <= MAX_EXECUTABLE_PATH_BYTES
+            && path.starts_with('/')
+            && !path.contains('\0')
     });
     if !request_id_fits(&params.request_id) || !path_fits || AgentId::parse(&params.agent).is_none()
     {

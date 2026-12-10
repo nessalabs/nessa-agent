@@ -287,7 +287,8 @@ export function executablePath(value: string | null): string | null {
   if (
     typeof value !== "string" ||
     !wellFormedText(value) ||
-    !value.length ||
+    !value.startsWith("/") ||
+    value.includes("\0") ||
     utf8.encode(value).byteLength > bounds.maxExecutablePathBytes
   )
     throw new Error("Invalid executable path")
