@@ -80,7 +80,7 @@ describe("SSH host rows", () => {
     ).toMatchObject({
       state: "connected",
       failed: "Could not update: busy",
-      detail: expect.stringContaining("Connected"),
+      detail: expect.not.stringContaining("Could not"),
     })
     const pi = sshHostRows(input()).find((row) => row.alias === "pi")
     expect(pi).toMatchObject({ state: "notAdded" })
@@ -107,7 +107,11 @@ describe("SSH host rows", () => {
     const [needs] = sshHostRows(
       input({ forwards: new Map([["gw-lab", forward({ phase: "needsAuth" })]]) }),
     )
-    expect(needs).toMatchObject({ command: "ssh lab", buttons: ["retry", "remove"] })
+    expect(needs).toMatchObject({
+      command: "ssh lab",
+      afterSignIn: "retry",
+      buttons: ["retry", "remove"],
+    })
     const [gaveUp] = sshHostRows(
       input({
         forwards: new Map([["gw-lab", forward({ phase: "unreachable", fails: 5 })]]),

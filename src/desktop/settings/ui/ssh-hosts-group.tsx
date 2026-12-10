@@ -1,3 +1,4 @@
+import { useId } from "react"
 import {
   CommandTerminal,
   type SshHostButton,
@@ -11,6 +12,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { useFeature } from "../../app-mode"
 import { Group, ItemRow, RowAction } from "./settings-controls"
 import { useSshHosts } from "./settings-wiring"
+import "./ssh-hosts-group.css"
 
 export function MachineGlyph({
   icon,
@@ -40,15 +42,17 @@ const buttons: Record<
 
 export function SshHostNotes({
   row,
+  id,
   onSignedIn,
 }: {
   row: SshHostRow
+  id?: string
   onSignedIn: (next: SshHostButton) => void
 }) {
   const failed = row.failed && row.failedWord
   if (!failed && !row.command) return null
   return (
-    <span className="settings-row-notes">
+    <span className="settings-row-notes" id={id}>
       {failed ? (
         <ErrorNote
           said={row.failedWord ?? ""}
@@ -69,8 +73,10 @@ export function SshHostNotes({
 }
 
 function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController }) {
+  const notes = useId()
   return (
     <ItemRow
+      describedBy={row.failed || row.command ? notes : undefined}
       data-ssh-host={row.alias}
       data-ssh-host-added={row.added ? "" : undefined}
       data-ssh-host-busy={row.busy}
@@ -97,7 +103,11 @@ function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController })
         ) : undefined
       }
     >
-      <SshHostNotes row={row} onSignedIn={(next) => void hosts.press(next, row.alias)} />
+      <SshHostNotes
+        row={row}
+        id={notes}
+        onSignedIn={(next) => void hosts.press(next, row.alias)}
+      />
     </ItemRow>
   )
 }

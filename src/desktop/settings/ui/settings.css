@@ -1829,10 +1829,3 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   justify-content: flex-start;
   padding: 4px 0 16px;
 }
-
-.settings-row-notes {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
