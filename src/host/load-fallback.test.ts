@@ -118,7 +118,7 @@ describe("a page the dev server did not serve", () => {
     return vi.mocked(console.error).mock.calls.map((call) => call.map(String).join(" "))
   }
 
-  it("[LOADFALL-002|test|window-tree-throws-after-mount] reloads the page on Restart in a browser", () => {
+  it("[LOADFALL-002|test|restart-reloads-in-browser] reloads the page on Restart in a browser", () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     const reload = vi.fn()
     vi.spyOn(window, "location", "get").mockReturnValue({
