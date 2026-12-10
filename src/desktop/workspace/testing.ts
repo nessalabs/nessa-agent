@@ -4,7 +4,6 @@
  * released — a real desktop store around it, and animation frames a test
  * runs itself. Only tests import this.
  */
-import { agentChoices } from "../../onboarding/model/onboarding"
 import { conversationTitle } from "@nessa/client"
 import { makeDesktopStore } from "../store"
 import type {
@@ -403,7 +402,6 @@ export function testStore(
 }
 
 export function listCatalog(store: ReturnType<typeof makeDesktopStore>): void {
-  store.dispatch(workspaceActions.agentsDescribed(agentChoices()))
   store.dispatch(
     workspaceActions.catalogListed({
       gatewayId: LOCAL_GATEWAY_ID,
@@ -415,7 +413,6 @@ export function listCatalog(store: ReturnType<typeof makeDesktopStore>): void {
 export const listedWorkspace: WorkspaceState = {
   ...initialWorkspace,
   catalogs: { [LOCAL_GATEWAY_ID]: fixtureCatalog },
-  describedAgents: agentChoices(),
 }
 
 /** Lets every settled promise run its continuations. */

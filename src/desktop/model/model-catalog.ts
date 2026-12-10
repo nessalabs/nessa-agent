@@ -41,9 +41,9 @@ const made = new WeakMap<
 
 export function catalogModels(
   catalog: ModelCatalog | undefined,
-  described: readonly AgentChoice[] = agentChoices(),
 ): readonly ComposerModel[] {
   if (catalog === undefined) return noModels
+  const described = agentChoices()
   const kept = made.get(catalog)
   if (kept?.described === described) return kept.models
   const models = Object.freeze(

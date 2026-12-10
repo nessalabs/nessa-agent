@@ -1,4 +1,3 @@
-import type { AgentChoice } from "../../../../onboarding/model/onboarding"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
@@ -328,8 +327,7 @@ const workspaceSlice = createSlice({
         update: Extract<WorkspaceUpdate, { kind: "session" | "transcript" }>
       }>,
     ) => updates.updateReceived(state, payload),
-    agentsDescribed: (state, { payload }: Payload<readonly AgentChoice[]>) =>
-      updates.agentsDescribed(state, payload),
+    agentsDescribed: (state) => updates.agentsDescribed(state),
     catalogListed: (
       state,
       { payload }: Payload<{ gatewayId: string; catalog: ModelCatalog }>,
