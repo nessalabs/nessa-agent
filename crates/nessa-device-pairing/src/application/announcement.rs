@@ -47,3 +47,10 @@ pub trait LinkingAnnouncer: Send + Sync {
 pub trait Announced: Send + Sync {
     fn withdraw(self: Box<Self>);
 }
+
+/// The machine's own name, shown to people choosing a gateway: in the
+/// local-network announcement and in the account's device directory.
+pub trait MachineName: Send + Sync {
+    /// The name, or `None` when the system has none.
+    fn machine_name(&self) -> Option<String>;
+}

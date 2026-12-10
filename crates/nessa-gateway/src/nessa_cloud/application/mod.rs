@@ -6,6 +6,7 @@
 //!                       ──► CloudCallbackListener (ephemeral loopback listener)
 //!                       ──► CloudTokenVerifier (offline Ed25519 + claim checks)
 //!                       ──► CloudAudit (durable private audit sink)
+//!                       ──► CloudDeparture (directory removal before the vault entry is deleted)
 //! ```
 //! Arrows point from the application coordinator to the ports it owns.
 mod connections;
@@ -17,6 +18,6 @@ pub use connections::{
 pub use ports::{
     AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord,
     CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery, CloudCaller,
-    CloudConnectionStore, CloudConnectionWatcher, CloudEndCause, CloudEndpoint, CloudTokenVerifier,
-    PendingCloudCallback, StoreError,
+    CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudEndpoint,
+    CloudTokenVerifier, PendingCloudCallback, StoreError,
 };

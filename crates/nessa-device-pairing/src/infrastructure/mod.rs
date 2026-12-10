@@ -14,6 +14,7 @@
 //! runtime  --> registration (one code registration at a time)
 //! linking_audit --> application's LinkingAudit (pairing.setLinking's records)
 //! announcer --> application's LinkingAnnouncer (multicast DNS-SD while listening on the network)
+//! announcer, Nessa Cloud directory --> machine_name (application's MachineName)
 //! announcer_macos --> application's LinkingAnnouncer (the system Bonjour responder, on macOS)
 //! owner_commands --> runtime (owner side only; the product socket's handle)
 //! runtime --> FenceCapture (after pairing.cancel commits; a failure leaves it)
@@ -34,6 +35,7 @@ mod identity;
 #[cfg(unix)]
 mod linking_audit;
 mod listener;
+mod machine_name;
 mod owner_admission;
 mod owner_commands;
 mod protected;
@@ -66,6 +68,7 @@ pub use identity::{restore_gateway_identity, GatewayIdentityError};
 #[cfg(unix)]
 pub use linking_audit::DurableLinkingAudit;
 pub use listener::{Accepted, EnrollmentAccept, NativeEnrollmentListener, TcpEnrollmentAccept};
+pub use machine_name::HostMachineName;
 pub use owner_commands::{InvitationEntropy, InvitationEntropySource, PairingOwnerCommands};
 pub use protected::{ProtectedConnection, ProtectedSessions};
 pub use registration::{RegisteredInvitation, RegistrationError, RegistrationWorker};

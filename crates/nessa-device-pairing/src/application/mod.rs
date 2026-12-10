@@ -26,7 +26,9 @@ mod read_status;
 mod receivers;
 mod recurrence;
 pub use activation::{ActivationError, Approval, FreshStage};
-pub use announcement::{Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer};
+pub use announcement::{
+    Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer, MachineName,
+};
 pub use cleanup::{CleanupError, SettleCleanup};
 pub use introduction::{
     IntroducePhone, IntroductionAnswer, IntroductionAudit, IntroductionAuditOutcome,

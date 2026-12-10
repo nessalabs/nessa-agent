@@ -72,6 +72,12 @@ fn event_slug(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::HookRevokeFailed { .. } => "hook-revoke-failed",
         CloudAuditEvent::HookDeliveryAdmitted { .. } => "hook-delivery-admitted",
         CloudAuditEvent::HookDeliveryDeadLettered { .. } => "hook-delivery-dead-lettered",
+        CloudAuditEvent::PhoneIntroduced { .. } => "phone-introduced",
+        CloudAuditEvent::PhoneIntroductionRefused { .. } => "phone-introduction-refused",
+        CloudAuditEvent::DirectoryListed { .. } => "directory-listed",
+        CloudAuditEvent::DirectoryListFailed { .. } => "directory-list-failed",
+        CloudAuditEvent::DirectoryRemoved => "directory-removed",
+        CloudAuditEvent::DirectoryRemoveFailed { .. } => "directory-remove-failed",
     }
 }
 
@@ -117,6 +123,12 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookRevokeFailed { .. } => "caller_requested",
         CloudAuditEvent::HookDeliveryAdmitted { .. }
         | CloudAuditEvent::HookDeliveryDeadLettered { .. } => "webhook_delivered",
+        CloudAuditEvent::PhoneIntroduced { .. }
+        | CloudAuditEvent::PhoneIntroductionRefused { .. } => "phone_introduced_itself",
+        CloudAuditEvent::DirectoryListed { .. }
+        | CloudAuditEvent::DirectoryListFailed { .. }
+        | CloudAuditEvent::DirectoryRemoved
+        | CloudAuditEvent::DirectoryRemoveFailed { .. } => "directory_reconciled",
     }
 }
 
@@ -192,6 +204,18 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "seq": seq,
             "reason": reason.as_str(),
         }),
+        CloudAuditEvent::PhoneIntroduced {
+            invitation,
+            short_fingerprint,
+        } => json!({
+            "invitation": invitation,
+            "shortFingerprint": short_fingerprint,
+        }),
+        CloudAuditEvent::PhoneIntroductionRefused { cause }
+        | CloudAuditEvent::DirectoryListFailed { cause }
+        | CloudAuditEvent::DirectoryRemoveFailed { cause } => json!({ "failure": cause }),
+        CloudAuditEvent::DirectoryListed { seq } => json!({ "seq": seq }),
+        CloudAuditEvent::DirectoryRemoved => json!({}),
     };
 
     json!({

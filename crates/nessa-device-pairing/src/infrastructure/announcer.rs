@@ -11,8 +11,9 @@
 //! The host record is the gateway's own (`nessa-<id>.local.`), never the
 //! machine's `.local` name: the operating system's responder owns that one,
 //! and a second answer for it with other addresses reads as a name conflict.
+use super::HostMachineName;
 use crate::application::{
-    Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer,
+    Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer, MachineName,
 };
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use std::net::IpAddr;
@@ -33,7 +34,9 @@ impl LinkingAnnouncer for MulticastAnnouncer {
         announcement: &LinkingAnnouncement,
     ) -> Result<Box<dyn Announced>, AnnouncementUnavailable> {
         let unavailable = |error: mdns_sd::Error| AnnouncementUnavailable(error.to_string());
-        let name = machine_name().unwrap_or_else(|| "Nessa".to_owned());
+        let name = HostMachineName
+            .machine_name()
+            .unwrap_or_else(|| "Nessa".to_owned());
         let host = format!("{}.local.", host_label(&announcement.gateway));
         let properties = [(GATEWAY_KEY, announcement.gateway.as_str())];
         let ip = announcement.address.ip();
@@ -113,34 +116,6 @@ fn host_label(gateway: &str) -> String {
         "nessa".to_owned()
     } else {
         format!("nessa-{id}")
-    }
-}
-
-/// This machine's name as the operating system reports it, for what a phone
-/// lists. `None` when it cannot be read; callers name the gateway instead.
-fn machine_name() -> Option<String> {
-    #[cfg(unix)]
-    {
-        let mut buffer = [0u8; 256];
-        // SAFETY: the buffer is valid for its whole length, and gethostname
-        // writes at most that many bytes.
-        let read = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len()) };
-        if read != 0 {
-            return None;
-        }
-        let end = buffer
-            .iter()
-            .position(|byte| *byte == 0)
-            .unwrap_or(buffer.len());
-        let name = String::from_utf8_lossy(&buffer[..end]);
-        let name = name.trim_end_matches(".local").trim();
-        (!name.is_empty()).then(|| name.to_owned())
-    }
-    #[cfg(not(unix))]
-    {
-        std::env::var("COMPUTERNAME")
-            .ok()
-            .filter(|name| !name.is_empty())
     }
 }
 
