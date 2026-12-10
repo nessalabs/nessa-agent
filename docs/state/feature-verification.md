@@ -195,6 +195,16 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [Export a consistent backup cut](services/gateway/backup-export.md) | Direct model | 3 rules held; 10 states |
 | [Verify, quarantine and accept a backup](services/gateway/backup-restore.md) | Direct model | 3 rules held; 244 states |
 | [Call a gateway method from the CLI or MCP](services/gateway/call-a-method-from-the-cli-or-mcp.md) | Direct model | 5 rules held; 100 states |
+| [Find each agent's program on this computer](services/gateway/agent-runtimes/host-agent-runtimes.md) | Direct model | 11 rules held; 1320 states |
+| [Start only the program that was checked](services/gateway/agent-runtimes/host-agent-runtime-launch.md) | Direct model | 7 rules held; 1704 states |
+| [One conversation start across its owners](services/gateway/agent-runtimes/agent-runtime-start.md) | Direct model | 7 rules held; 1285 states |
+| [One agent's runtime status, Re-check and pin](services/gateway/agent-runtimes/agent-runtime-status.md) | Direct model | 4 rules held; 1360 states |
+| [Update an agent's CLI from Nessa (deferred)](services/gateway/agent-runtimes/agent-runtime-update.md) | Direct model | 10 rules held; 1319 states |
+| [One catalog snapshot for every reader](services/gateway/agent-runtimes/catalog-snapshot.md) | Direct model | 9 rules held; 799 states |
+| [A turn is priced with the snapshot it started on](services/gateway/agent-runtimes/catalog-turn-pricing.md) | Direct model | 5 rules held; 166 states |
+| [Which signed catalog revision a gateway runs (later phase)](services/gateway/agent-runtimes/catalog-activation.md) | Direct model | 10 rules held; 295 states |
+| [Which agents this gateway can run, snapshot by snapshot](services/gateway/agent-runtimes/agent-registry.md) | Direct model | 5 rules held; 367 states |
+| [Keeping what belongs to an agent that is not listed](services/gateway/agent-runtimes/retired-agent-data.md) | Direct model | 6 rules held; 682 states |
 | [Put a persistent cloud gateway to sleep](services/gateway/cloud-box-sleep.md) | Direct model | 5 rules held; 43 states |
 | [Conversation identity and deletion](services/gateway/conversation.md) | Direct model | 3 rules held; 22 states |
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
@@ -234,7 +244,6 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [complete setup, choose an agent, and learn the shortcut](services/host/startup/complete-setup-choose-an-agent-and-learn-the-shortcut.md) | Direct model | 2 rules held; 9 states |
 | [launch and choose the first surface](services/host/startup/launch-and-choose-the-first-surface.md) | Direct model | 2 rules held; 9 states |
 | [recover or update the managed gateway](services/host/startup/recover-or-update-the-managed-gateway.md) | Direct model | 3 rules held; 6 states |
-| [Download a tested agent runtime](services/host/startup/runtime-download.md) | Direct model | 2 rules held; 24 states |
 | [save provider credentials and download a runtime](services/host/startup/save-provider-credentials-and-download-a-runtime.md) | Direct model | 2 rules held; 13 states |
 | [Surface session supervision](services/host/startup/session-supervision.md) | Direct model | 2 rules held; 6 states |
 | [sign in, restore, renew, and sign out in the browser](services/host/startup/sign-in-restore-renew-and-sign-out-in-the-browser.md) | Direct model | 2 rules held; 5 states |
@@ -279,7 +288,6 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [an authorized receiver reads physical history without opening an agent](services/sdk/runtime/an-authorized-receiver-reads-physical-history-without-opening-an-agent.md) | Shared owner; partial scope | [Committed history and restoration](services/sdk/history.md); [History preparation and restoration](services/sdk/history-restoration.md) |
 | [an MCP tool shares its upstream session with its app](services/sdk/runtime/an-mcp-tool-shares-its-upstream-session-with-its-app.md) | Shared owner; partial scope | [Conversation grants and upstream sessions](services/mcp/sessions.md) |
 | [approve, deny, withdraw, or answer an agent's review](services/sdk/runtime/approve-deny-withdraw-or-answer-an-agent-s-review.md) | Shared owner; partial scope | [Permission choice and response delivery](services/sdk/reviews.md) |
-| [install or replace a pinned agent runtime](services/sdk/runtime/install-or-replace-a-pinned-agent-runtime.md) | Direct model | 4 rules held; 12 states |
 | [read an app resource once and release its ticket](services/sdk/runtime/read-an-app-resource-once-and-release-its-ticket.md) | Shared owner; partial scope | [One-use app resource tickets](services/mcp/resource-tickets.md) |
 | [restart and restore committed conversation history](services/sdk/runtime/restart-and-restore-committed-conversation-history.md) | Shared owner; partial scope | [Committed history and restoration](services/sdk/history.md); [History preparation and restoration](services/sdk/history-restoration.md) |
 | [select a model, approval preset, or reasoning effort](services/sdk/runtime/select-a-model-approval-preset-or-reasoning-effort.md) | Direct model | 4 rules held; 11 states |

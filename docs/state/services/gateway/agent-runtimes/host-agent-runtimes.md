@@ -1,0 +1,168 @@
+---
+id: gateway-host-agent-runtimes
+title: Find each agent's program on this computer
+kind: statechart
+status: proposed
+summary: "The gateway captures the login shell's environment, finds each agent
+  CLI in a fixed order (pin, login-shell PATH, process PATH, catalog fallback
+  paths), reads its version, and reports one status per agent. Whether the
+  program is found and whether its launch environment is ready are two facts;
+  only both together admit a launch."
+parent: gateway
+sources:
+  - src-tauri/src/gateway/infrastructure/login_shell.rs
+  - src-tauri/src/gateway/domain/value_objects/search_path.rs
+  - crates/nessa-server/src/composition/current_agent.rs
+  - crates/nessa-server/src/composition/installed_launch.rs
+  - crates/nessa-gateway/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway/src/agents/application/readiness.rs
+  - crates/nessa-gateway/src/agents/entrypoint/http.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/HostRuntimeResolution.tla
+  config: tla/services/gateway/HostRuntimeResolution.cfg
+  steps:
+    Init: The gateway starts and begins one login-shell capture.
+    Recheck: An admin pressed Re-check; the running capture is killed and a new one
+      starts.
+    ExternalReprobe: A spawn found the file changed; every candidate is asked again.
+    CaptureFinish: The current capture finished or failed; the launch environment is
+      now known.
+    Publish: The catalog published a new snapshot that raises the minimum.
+    SetPin: An admin pinned a program with agents.setExecutablePath.
+    ProbeStart: The gateway asks one candidate for its version.
+    ProbeFinish: A version answer of the current generation lands.
+    FileChange: A program was installed, replaced or removed; nothing notices yet.
+    ProfileEdit: The person changed their shell profile; nothing notices yet.
+    Launch: A conversation start is admitted.
+    Readiness: A readiness answer (auth status) runs under the launch environment.
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-10T05:17:54.099Z
+  config: tla/services/gateway/HostRuntimeResolution.cfg
+  modelDigest: d6d7d59dfc4d7d9e08c0a684d95fd09816c091a86d643c5b7b025445636bc5a6
+  states: 1320
+  held:
+    - TypeOK
+    - SingleFlight
+    - NoMissingWhileCapturing
+    - KnownTruthful
+    - CaptureTruthful
+    - ShadowedOnlyWithNewer
+    - ReadyInBand
+    - OrderFollowsContract
+    - LaunchHasCapturedEnv
+    - ProvisionalNeverAdmits
+    - Converges
+  broke: []
+  unchecked: []
+---
+# Find each agent's program on this computer
+
+Related: [Start only the program that was checked](host-agent-runtime-launch.md), [One agent's runtime status, Re-check and pin](agent-runtime-status.md).
+
+Nessa runs the agent CLIs the person installed. `HostRuntimes` is the only
+owner of which program an agent runs (contract C1); `HostEnvironment` is the
+only owner of the launch environment (C2). The contract sections C1 to C9 and
+the round 3 decisions N1 to N10 named on these pages are the shared contract
+of [#2109](https://github.com/nessalabs/nessa-agent/issues/2109), settled in
+its decision record. The sources listed are today's code this design
+replaces; the new owners do not exist on main yet. The window, setup, readiness and
+the launch path read their answers and never look for programs themselves.
+
+## Current behavior (what this replaces)
+
+A packaged gateway never looks for an installed CLI. It downloads the release
+Nessa pinned (`crates/nessa-agent-install`) into `<data>/agents` and launches
+only that. The desktop reads the login shell's PATH once per app launch and
+writes `NESSA_AGENT_PATH` into the service definition; a headless gateway reads
+no login shell.
+
+## Proposed behavior
+
+~~~mermaid card=lifecycle
+stateDiagram-v2
+    [*] --> Resolving: gateway starts / capture begins
+    state Resolving {
+        [*] --> Capturing
+        Capturing --> Probing: capture of this generation finished or failed / generation + 1
+        Probing --> Probing: answer of the current generation / record version
+    }
+    Resolving --> Ready: first present candidate in band, capture finished
+    Resolving --> Missing: capture finished, no candidate present
+    Resolving --> Unresolved: capture failed, no candidate present
+    Resolving --> Outdated: first candidate below minimum or blocked, none newer in band
+    Resolving --> Shadowed: first candidate out of band, a later one newer and in band
+    Ready --> Resolving: Re-check, publish, pin, external re-probe / generation + 1
+    Missing --> Resolving: Re-check / generation + 1
+    Unresolved --> Resolving: Re-check / generation + 1
+    Outdated --> Resolving: Re-check, publish, pin / generation + 1
+    Shadowed --> Resolving: Re-check, pin / generation + 1
+    class Resolving working
+    class Ready done
+    class Missing refused
+    class Unresolved uncertain
+    class Outdated refused
+    class Shadowed waiting
+~~~
+
+Status names and fields are C7's enum (`blocked`, `invalid`, `managed` are
+derived the same way and are unit-tested, not modelled). While the capture
+runs, a fallback-path program already verified and in band may show as Ready
+with `provisional`: display only. A provisional Ready never admits a launch,
+and nothing (launch or readiness answer) runs before the capture of the current
+generation has finished or failed (C2). After a failed capture the launch
+environment is the gateway's own plus user settings, and the status says so.
+
+## Candidates and order
+
+In order (C1): the pin from `launch-sources.json`, the captured login-shell
+PATH, the process PATH, the catalog fallback paths for this platform. The
+first candidate that is present wins; a later candidate only matters for
+Shadowed. Each candidate is canonicalized and checked (regular executable,
+safe ancestors, no version-manager shim, resolved with HOME as working
+directory) before it is probed; a refused candidate is `invalid` with its
+reason when nothing else is usable. Relative and empty PATH entries are
+dropped (`src-tauri/src/gateway/domain/value_objects/search_path.rs`, moving to
+the gateway), and `SearchPath::excluding(staged runtime)` keeps Nessa's own
+node off the list.
+
+## Owners
+
+| Fact | Owner | Readers |
+| --- | --- | --- |
+| Launch environment of the current capture (PATH, provider selectors, plumbing; never credentials) | `HostEnvironment` (C2) | `HostRuntimes`, the launch path, readiness |
+| Candidate list and order | `HostRuntimes` (C1) | none outside |
+| Version and file identity per candidate | `HostRuntimes` probe lane | admission, status |
+| Minimum, blocked and max-tested versions | the current `CatalogSnapshot` (C6) | `HostRuntimes`; status is computed against the current snapshot only |
+| Pin | `launch-sources.json`, written only by `agents.setExecutablePath` (C1) | `HostRuntimes` |
+| Per-agent status and generation | `HostRuntimes` (C7) | `agents.runtimeStatus`, `agents.list`, `GET /onboarding/agents` (cached, starts no process), readiness, admission |
+
+## Generations and what is dropped
+
+Per agent, one `generation` (C7). It goes up on every input: a capture that
+lands, a snapshot publish, a pin change, a Re-check, an external re-probe. An
+answer stamped with an older generation is dropped when it lands. Captures
+are single flight: a Re-check kills the running capture before starting the
+next, so there is never more than one.
+
+## Rules (checked by HostRuntimeResolution)
+
+| Rule | Invariant |
+| --- | --- |
+| HOSTRT-001 Never Missing or Unresolved while the capture that could find the program runs | `NoMissingWhileCapturing` |
+| HOSTRT-002 An answer or capture from an older generation never changes what is known | `KnownTruthful`, `CaptureTruthful` |
+| HOSTRT-004 Shadowed only when a later candidate is verified newer and in band | `ShadowedOnlyWithNewer` |
+| HOSTRT-005 After the last change and a Re-check, the status settles on what disk and profile say (needs a Re-check or an external re-probe: nothing watches files) | `Converges` (liveness) |
+| HOSTRT-014 At most one capture is in flight; Re-check supersedes it | `SingleFlight` |
+| HOSTRT-015 Ready is never reported below the minimum of the current snapshot, provisional included | `ReadyInBand` |
+| HOSTRT-016 The candidate that wins is the first present one in C1 order | `OrderFollowsContract` |
+| HOSTRT-017 No launch and no readiness answer without the launch environment of the current capture | `LaunchHasCapturedEnv` |
+| HOSTRT-018 A provisional Ready never admits a launch | `ProvisionalNeverAdmits` |
+
+Bounds and omissions: one agent, three candidates (pin, login PATH, fallback;
+the process PATH has the same visibility as the fallback and its rank is a
+unit test), versions absent / below minimum / in band, one input change of any
+kind (file, profile, pin, publish). Not modelled: sign-in evidence, probe time
+out and output cap (a time out is an answer: `invalid`), candidate hardening,
+several agents (they share only the probe lane's bound).
