@@ -10,7 +10,7 @@ import {
 } from "../turns.ts"
 
 const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 )
 
@@ -18,16 +18,16 @@ export default story(
   {
     rule: "TURN-012",
     scenario: "refused-messages-send-again",
-    needs: ["world.local", "agent.mock", "world.window.chromium"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: ["world.local", "agent.mock", "agent.mock.claude", "world.window.chromium"],
+    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const codex = world.agent("codex")
+    const claude = world.agent("claude")
     const { conversationId } = await seedConversation(
       client,
-      (turn) => codex.queueTurn(turn),
-      "codex",
+      (turn) => claude.queueTurn(turn),
+      "claude",
       "seed refused messages conversation",
       abort,
     )
@@ -102,7 +102,7 @@ export default story(
           (each) => each.executionId,
         ),
       )
-      await codex.queueTurn({
+      await claude.queueTurn({
         steps: [{ do: "text", chunks: ["Answered second."] }, { do: "end" }],
       })
       await unsentRows.nth(1).locator("[data-unsent-retry]").click({ timeout: STEP_MS })
@@ -132,7 +132,7 @@ export default story(
           (each) => each.executionId,
         ),
       )
-      await codex.queueTurn({
+      await claude.queueTurn({
         steps: [{ do: "text", chunks: ["Answered first."] }, { do: "end" }],
       })
       await olderRetry.click({ timeout: STEP_MS })
@@ -185,7 +185,7 @@ export default story(
           (each) => each.executionId,
         ),
       )
-      await codex.queueTurn({
+      await claude.queueTurn({
         steps: [
           { do: "text", chunks: ["Image resent: ", "${prompt.images}"] },
           { do: "end" },

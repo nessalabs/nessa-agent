@@ -67,7 +67,7 @@ export type Windows = {
   open(
     engine: WindowEngine,
     signIn: SignIn,
-    options?: { readonly bypassCSP?: boolean },
+    options?: { readonly bypassCSP?: boolean; readonly userAgent?: string },
   ): Promise<Window>
   close(): Promise<void>
 }
@@ -116,6 +116,7 @@ export function windows(controlDir: string): Windows {
       ).newContext({
         viewport: { width: 1280, height: 800 },
         ...(openOptions?.bypassCSP ? { bypassCSP: true } : {}),
+        ...(openOptions?.userAgent ? { userAgent: openOptions.userAgent } : {}),
       })
       contexts.add(context)
       const errors: string[] = []

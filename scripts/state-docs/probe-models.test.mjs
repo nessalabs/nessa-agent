@@ -44,11 +44,11 @@ test("probe command fails clearly on bare Node when its renderer is absent", () 
   }
 })
 
-test("defaultConcurrency caps parallelism at 2 and floors at 1", () => {
+test("defaultConcurrency caps parallelism at 4 and floors at 1", () => {
   assert.equal(defaultConcurrency(1), 1)
   assert.equal(defaultConcurrency(2), 2)
-  assert.equal(defaultConcurrency(4), 2)
-  assert.equal(defaultConcurrency(16), 2)
+  assert.equal(defaultConcurrency(4), 4)
+  assert.equal(defaultConcurrency(16), 4)
   assert.equal(defaultConcurrency(0), 1)
 })
 

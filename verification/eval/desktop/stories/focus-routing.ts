@@ -14,6 +14,7 @@ async function waitFocusedComposer(
   page: Page,
   abort: AbortSignal,
   label: string,
+  match?: { readonly expectedKey?: string; readonly previousKey?: string },
 ): Promise<string> {
   let focusedPaneKey = ""
   await waitFor(
@@ -29,8 +30,13 @@ async function waitFocusedComposer(
           ok: Boolean(key) && active?.tagName === "TEXTAREA" && inPane === key,
         }
       }, FOCUSED_PANE)
+      if (!state.ok) return false
+      if (match?.expectedKey !== undefined && state.key !== match.expectedKey)
+        return false
+      if (match?.previousKey !== undefined && state.key === match.previousKey)
+        return false
       focusedPaneKey = state.key
-      return state.ok
+      return true
     },
     (ok) => ok,
     abort,
@@ -53,7 +59,7 @@ export default story(
     const { page } = windowHandle
 
     await page.setViewportSize({ width: 1440, height: 900 })
-    await createChatInWindow(
+    const chatOneId = await createChatInWindow(
       page,
       client,
       agent,
@@ -61,7 +67,7 @@ export default story(
       "focus reply one",
       abort,
     )
-    await createChatInWindow(
+    const chatTwoId = await createChatInWindow(
       page,
       client,
       agent,
@@ -100,11 +106,15 @@ export default story(
     await waitFocusedComposer(page, abort, "ControlOrMeta+Shift+Backslash split down")
 
     await page.keyboard.press("ControlOrMeta+Digit1")
-    const paneOneKey = await waitFocusedComposer(page, abort, "ControlOrMeta+1")
+    const paneOneKey = await waitFocusedComposer(page, abort, "ControlOrMeta+1", {
+      previousKey: paneTwoKey,
+    })
     assert.notEqual(paneOneKey, paneTwoKey)
 
     await page.keyboard.press("ControlOrMeta+Digit2")
-    const backToTwo = await waitFocusedComposer(page, abort, "ControlOrMeta+2")
+    const backToTwo = await waitFocusedComposer(page, abort, "ControlOrMeta+2", {
+      expectedKey: paneTwoKey,
+    })
     assert.equal(backToTwo, paneTwoKey)
 
     await page.keyboard.press("ControlOrMeta+Shift+BracketRight")
@@ -149,6 +159,31 @@ export default story(
       "immediate Escape from overview to return to panes",
     )
     await waitFocusedComposer(page, abort, "ControlOrMeta+Shift+A then Escape")
+
+    for (const [chatId, label] of [
+      [chatOneId, "working one"],
+      [chatTwoId, "working two"],
+    ] as const) {
+      await agent.queueTurn({
+        steps: [
+          { do: "text", chunks: [label] },
+          { do: "pause", ms: 60_000 },
+          { do: "end" },
+        ],
+      })
+      await client.conversation.submit(client.conversation.prepare(chatId, label))
+      await waitFor(
+        async () => {
+          const view = await client.conversation.read(chatId)
+          return view.messages.some(
+            (message) => message.userText === label && message.status === "running",
+          )
+        },
+        (running) => running,
+        abort,
+        `ongoing turn ${label} to start`,
+      )
+    }
 
     await page.keyboard.press("ControlOrMeta+Shift+KeyA")
     await waitFor(

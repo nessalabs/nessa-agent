@@ -12,12 +12,12 @@ export default story(
   {
     rule: "PASTE-001",
     scenario: "pasted-screenshot-sent-and-rendered",
-    needs: ["world.local", "world.window.chromium", "agent.mock"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: ["world.local", "world.window.chromium", "agent.mock", "agent.mock.claude"],
+    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const agent = world.agent("codex")
+    const agent = world.agent("claude")
     const window = await people.owner.window("chromium")
     const page = window.page
 

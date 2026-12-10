@@ -153,9 +153,9 @@ export default story(
         steps: [
           {
             do: "permission",
-            title: RTL_TOOL,
+            title: "send",
             kind: "execute",
-            rawInput: { to: "bob@example.com" },
+            rawInput: { label: RTL_TOOL, to: "bob@example.com" },
             allow: [{ do: "text", chunks: ["allowed rtl"] }, { do: "end" }],
             deny: [{ do: "text", chunks: ["denied rtl"] }, { do: "end" }],
           },
@@ -166,11 +166,11 @@ export default story(
       await waitFor(
         async () =>
           (await command.count()) > 0
-            ? await command.innerText({ timeout: 1_000 }).catch(() => "")
+            ? (await command.innerText({ timeout: 1_000 }).catch(() => "")).trim()
             : "",
         (text) => text.includes(RTL_TOOL),
         abort,
-        "RTL tool approval card command to appear",
+        "RTL approval card command to appear",
       )
 
       const rtlOrder = await command.evaluate((root) => {
@@ -216,7 +216,7 @@ export default story(
       assert.equal(rtlOrder.measured, true, rtlOrder.reason)
       assert.equal(rtlOrder.ok, true, rtlOrder.reason)
 
-      await answerReviewCard(client, window.page, conversationId, "deny", abort, RTL_TOOL)
+      await answerReviewCard(client, window.page, conversationId, "deny", abort, "send")
       const { turn: rtlTurn } = await waitForTurn(
         client,
         conversationId,

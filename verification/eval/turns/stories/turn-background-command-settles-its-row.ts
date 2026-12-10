@@ -13,16 +13,16 @@ export default story(
   {
     rule: "TURN-009",
     scenario: "background-command-settles-its-row",
-    needs: ["world.local", "agent.mock", "world.window.chromium"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: ["world.local", "agent.mock", "agent.mock.kiro", "world.window.chromium"],
+    world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const codex = world.agent("codex")
+    const kiro = world.agent("kiro")
     const { conversationId } = await seedConversation(
       client,
-      (turn) => codex.queueTurn(turn),
-      "codex",
+      (turn) => kiro.queueTurn(turn),
+      "kiro",
       "seed background-task conversation",
       abort,
     )
@@ -31,7 +31,7 @@ export default story(
     try {
       const dock = await openChat(window.page, conversationId)
 
-      await codex.queueTurn({
+      await kiro.queueTurn({
         steps: [
           {
             do: "tool",

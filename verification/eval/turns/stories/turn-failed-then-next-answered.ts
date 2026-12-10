@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
-import { STEP_MS, sendFromDock, waitForTurn } from "../turns.ts"
+import { STEP_MS, exhaustFailedTurnRetries, sendFromDock, waitForTurn } from "../turns.ts"
 
 const BEFORE_FAILURE = "partial text before failure"
 const FAILURE_DIAGNOSTIC = "mock turn failed hard"
@@ -39,45 +39,37 @@ export default story(
     const window = await people.owner.window("chromium")
     const dock = await openChat(window.page, conversationId)
 
-    await world.agent("codex").queueTurn({
+    const failTurn = {
       steps: [
         { do: "text", chunks: [BEFORE_FAILURE] },
         { do: "fail", message: FAILURE_DIAGNOSTIC },
       ],
-    })
+    }
+    await world.agent("codex").queueTurn(failTurn)
     const failPrompt = "prompt that fails"
     const seenBeforeFail = await sendFromDock(client, conversationId, dock, failPrompt)
-    const failed = await waitForTurn(
+    const tries = await exhaustFailedTurnRetries(
       client,
+      (turn) => world.agent("codex").queueTurn(turn),
       conversationId,
       seenBeforeFail,
       failPrompt,
+      failTurn,
       abort,
-      "the failing turn to settle failed",
     )
-    assert.equal(failed.turn.status, "failed")
+    assert.ok(tries.length > 0 && tries.every((each) => each.status === "failed"))
     await window.page.getByText(BEFORE_FAILURE).first().waitFor({ timeout: STEP_MS })
 
     await waitFor(
-      async () => {
-        const view = await client.conversation.read(conversationId)
-        const tries = view.messages.filter(
-          (each) => !seenBeforeFail.has(each.executionId) && each.userText === failPrompt,
-        )
-        const retries = await window.page
+      async () =>
+        (await window.page
           .locator('[data-role="user"]', { hasText: failPrompt })
           .last()
           .locator("[data-retry]")
-          .count()
-        return (
-          tries.length > 0 &&
-          tries.every((each) => each.status === "failed" && !each.retryOwed) &&
-          retries === 0
-        )
-      },
+          .count()) === 0,
       (settled) => settled,
       abort,
-      "the failed turn to finish with no retry owed",
+      "the failed turn to finish with no retry indicator",
     )
 
     const bubble = window.page

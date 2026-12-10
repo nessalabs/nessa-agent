@@ -30,7 +30,8 @@ export async function waitForTurn(
 ): Promise<{ readonly view: ConversationView; readonly turn: TurnMessage }> {
   const result = await waitFor(
     async () => {
-      const view = await client.conversation.read(conversationId)
+      const view = await client.conversation.read(conversationId).catch(() => undefined)
+      if (view === undefined) return undefined
       const turn = view.messages.find(
         (each) =>
           !seenIds.has(each.executionId) &&
@@ -45,6 +46,42 @@ export async function waitForTurn(
   )
   if (result === undefined) throw new Error(`missing turn: ${what}`)
   return result
+}
+
+const MAX_FAILURE_TRIES = 4
+
+export async function exhaustFailedTurnRetries(
+  client: PersonClient,
+  queue: (turn: unknown) => Promise<void>,
+  conversationId: string,
+  seenIds: ReadonlySet<string>,
+  userText: string,
+  failTurn: unknown,
+  abort: AbortSignal,
+): Promise<readonly TurnMessage[]> {
+  const triesOf = async () => {
+    const view = await client.conversation.read(conversationId)
+    return view.messages.filter(
+      (each) => !seenIds.has(each.executionId) && each.userText === userText,
+    )
+  }
+  for (let attempt = 1; attempt < MAX_FAILURE_TRIES; attempt += 1) {
+    await waitFor(
+      triesOf,
+      (tries) => tries.length >= attempt && tries[attempt - 1]?.status === "failed",
+      abort,
+      `try ${attempt} of ${MAX_FAILURE_TRIES} to fail`,
+    )
+    await queue(failTurn)
+  }
+  return waitFor(
+    triesOf,
+    (tries) =>
+      tries.length >= MAX_FAILURE_TRIES &&
+      tries.every((each) => each.status === "failed" && !each.retryOwed),
+    abort,
+    `all ${MAX_FAILURE_TRIES} tries to fail with no retry owed`,
+  )
 }
 
 export async function sendFromDock(

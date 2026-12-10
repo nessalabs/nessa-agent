@@ -1,7 +1,13 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
-import { STEP_MS, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
+import {
+  STEP_MS,
+  exhaustFailedTurnRetries,
+  seedConversation,
+  sendFromDock,
+  waitForTurn,
+} from "../turns.ts"
 
 export default story(
   {
@@ -26,19 +32,23 @@ export default story(
       const dock = await openChat(window.page, conversationId)
       const pane = window.page.locator(chat.focusedPane)
 
-      await codex.queueTurn({
+      const failTurnSpec = {
         steps: [{ do: "fail", message: "Provider connection lost" }],
-      })
+      }
+      await codex.queueTurn(failTurnSpec)
       const failPrompt = "Check the deploy."
       const seenBeforeFail = await sendFromDock(client, conversationId, dock, failPrompt)
-      const { turn: failedTurn } = await waitForTurn(
+      const failTries = await exhaustFailedTurnRetries(
         client,
+        (turn) => codex.queueTurn(turn),
         conversationId,
         seenBeforeFail,
         failPrompt,
+        failTurnSpec,
         abort,
-        "failed turn to settle",
       )
+      const failedTurn = failTries[failTries.length - 1]
+      assert.ok(failedTurn)
       assert.equal(failedTurn.status, "failed")
 
       const failedRow = pane.locator("[data-message-failed]").first()
@@ -125,7 +135,7 @@ export default story(
       )
       const paneText = (await pane.textContent()) ?? ""
       assert.ok(paneText.includes("Halfway"))
-      assert.ok(paneText.includes("Stopped"))
+      assert.ok(paneText.includes("Cancelled"))
       assert.equal(paneText.includes("Not sent"), false)
 
       await codex.queueTurn({
