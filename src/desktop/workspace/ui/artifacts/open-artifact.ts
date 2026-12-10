@@ -8,7 +8,6 @@ export interface OpenArtifact {
   readonly file: FilePart
   readonly mode: ArtifactMode
   readonly chatHidden: boolean
-  readonly width: number
 }
 
 let current: OpenArtifact | undefined
@@ -40,7 +39,6 @@ export const artifacts = {
       file,
       mode: "viewing",
       chatHidden: false,
-      width: current?.width ?? 0.6,
     })
   },
   close() {
@@ -51,9 +49,6 @@ export const artifacts = {
   },
   toggleChat() {
     if (current) set({ ...current, chatHidden: !current.chatHidden })
-  },
-  resize(width: number) {
-    if (current) set({ ...current, width: Math.min(0.75, Math.max(0.35, width)) })
   },
 }
 

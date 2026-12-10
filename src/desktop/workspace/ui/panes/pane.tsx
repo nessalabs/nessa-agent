@@ -6,9 +6,8 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
 } from "react"
-import { ArtifactPane, ArtifactResizeEdge } from "../artifacts/artifact-pane"
+import { ArtifactView } from "../artifacts/artifact-pane"
 import { useOpenArtifact } from "../artifacts/open-artifact"
 import { hasNativeHost } from "../../../../host"
 import {
@@ -153,16 +152,6 @@ export const Pane = memo(function Pane({
     <article
       className="workspace-pane"
       {...frame}
-      {...(artifact && filled && listed
-        ? {
-            "data-artifact-open": "",
-            ...(artifact.chatHidden ? { "data-artifact-chat-hidden": "" } : {}),
-            style: {
-              ...frame.style,
-              "--artifact-share": artifact.width,
-            } as CSSProperties,
-          }
-        : {})}
       aria-label={sessionTitle ?? (showHome ? "New session" : "Empty pane")}
       {...focusHandlers}
     >
@@ -200,8 +189,7 @@ export const Pane = memo(function Pane({
           <ChatDetailsCard id={contextId} sessionId={id} card={card} />
         ) : null}
       </div>
-      {artifact && filled && listed ? <ArtifactPane open={artifact} /> : null}
-      {artifact && filled && listed ? <ArtifactResizeEdge open={artifact} /> : null}
+      {artifact && filled && listed ? <ArtifactView open={artifact} /> : null}
     </article>
   )
 })

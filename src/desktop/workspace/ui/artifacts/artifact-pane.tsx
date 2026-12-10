@@ -1,27 +1,26 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
-  AppWindow,
-  Check,
-  ChevronDown,
   Copy,
   Download,
   Eye,
-  FileText,
   FolderOpen,
   History,
   List,
   MessageSquare,
-  MoreHorizontal,
-  PanelRightClose,
-  PanelRightOpen,
   PenLine,
   Share,
   Sparkle,
   Trash2,
   Users,
-  X,
 } from "lucide-react"
 import { DocumentEditor } from "@nessa-ui/react/lazy/document-editor"
+import { FocusView } from "@nessa-ui/react/focus-view"
+import { Button } from "@nessa-ui/react/button"
+import { Tooltip } from "@nessa-ui/react/tooltip"
+import {
+  SegmentedControl,
+  SegmentedControlOption,
+} from "@nessa-ui/react/segmented-control"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,7 +38,9 @@ import {
   type CommentDraft,
 } from "./artifact-comments"
 import { openView } from "../../adapters/store/commands"
+import { Conversation } from "../panes/conversation"
 import { saveArtifactEdit, useArtifactBody } from "./artifact-body"
+import { ArtifactGlyph } from "./artifact-glyph"
 import {
   artifactKind,
   artifacts,
@@ -47,9 +48,12 @@ import {
   type ArtifactMode,
   type OpenArtifact,
 } from "./open-artifact"
+import "../chat-views/chat-views.css"
 import "./artifacts.css"
 
-export function ArtifactPane({ open }: { open: OpenArtifact }) {
+const ignoreHeading = () => {}
+
+export function ArtifactView({ open }: { open: OpenArtifact }) {
   const { sessionId, file, mode } = open
   const kind = artifactKind(file) ?? "markdown"
   const { text, version, failed } = useArtifactBody(sessionId, file)
@@ -57,70 +61,66 @@ export function ArtifactPane({ open }: { open: OpenArtifact }) {
   const [outline, setOutline] = useState(false)
   const [comments, setComments] = useState<CommentDraft | "open">()
   const threads = useArtifactComments(file.name)
-  const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
-  const agent = model ? spokenAgent(model) : "the agent"
+  const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
+  const agent = session?.model ? spokenAgent(session.model) : "the agent"
   const comment = (draft: CommentDraft) => setComments(draft)
-  const Icon = kind === "html" ? AppWindow : FileText
   return (
-    <section
-      className="artifact-pane"
-      aria-label={title}
+    <FocusView
+      open
+      onOpenChange={(next) => {
+        if (!next) artifacts.close()
+      }}
+      title={title}
+      className="artifact-view"
       data-artifact-pane={file.name}
       data-artifact-mode={mode}
-    >
-      <header className="artifact-pane-header">
-        <Icon aria-hidden="true" className="artifact-pane-icon" />
-        <span className="artifact-pane-title">{title}</span>
-        <TitleMenu sessionId={sessionId} version={version} />
-        <span className="artifact-pane-spacer" />
-        <button
-          type="button"
-          className="artifact-icon-button"
-          aria-label={open.chatHidden ? "Show chat" : "Hide chat"}
-          title={open.chatHidden ? "Show chat" : "Hide chat"}
-          onClick={() => artifacts.toggleChat()}
-        >
-          {open.chatHidden ? <PanelRightOpen /> : <PanelRightClose />}
-        </button>
-        <button
-          type="button"
-          className="artifact-icon-button"
-          aria-label="Close"
-          title="Close"
-          onClick={() => artifacts.close()}
-        >
-          <X />
-        </button>
-      </header>
-      <div className="artifact-pane-toolbar">
-        {kind === "markdown" ? (
-          <button
-            type="button"
-            className="artifact-icon-button"
-            aria-label="Outline"
-            title="Outline"
-            aria-pressed={outline}
-            onClick={() => setOutline(!outline)}
-          >
-            <List />
-          </button>
-        ) : null}
-        <span className="artifact-pane-spacer" />
-        <button
-          type="button"
-          className="artifact-text-button"
-          aria-label="Comments"
-          aria-pressed={comments !== undefined}
-          onClick={() => setComments(comments ? undefined : "open")}
-        >
-          <MessageSquare />
-          {threads.length > 0 ? (
-            <span className="artifact-count">{threads.length}</span>
+      menu={<TitleMenuItems sessionId={sessionId} version={version} />}
+      sideChat={{
+        label: session?.title ?? "Chat",
+        shown: !open.chatHidden,
+        onShownChange: (shown) => {
+          if (shown === open.chatHidden) artifacts.toggleChat()
+        },
+        content: open.chatHidden ? null : (
+          <div className="chat-views-side-chat" data-chat-views-side={sessionId}>
+            <Conversation sessionId={sessionId} onHeadingVisible={ignoreHeading} />
+          </div>
+        ),
+      }}
+      toolbar={
+        <div className="artifact-toolbar">
+          <span className="artifact-toolbar-name">
+            <ArtifactGlyph kind={kind} className="artifact-toolbar-icon" />
+            <span className="artifact-toolbar-title" aria-hidden="true">
+              {title}
+            </span>
+          </span>
+          <span className="artifact-toolbar-spacer" />
+          {kind === "markdown" ? (
+            <IconAction
+              label="Outline"
+              pressed={outline}
+              onClick={() => setOutline(!outline)}
+            >
+              <List />
+            </IconAction>
           ) : null}
-        </button>
-        <ModeMenu mode={mode} kind={kind} />
-        <ShareMenu kind={kind} />
-      </div>
+          <IconAction
+            label="Comments"
+            pressed={comments !== undefined}
+            onClick={() => setComments(comments ? undefined : "open")}
+          >
+            <MessageSquare />
+            {threads.length > 0 ? (
+              <span className="artifact-count-dot">{threads.length}</span>
+            ) : null}
+          </IconAction>
+          <ModeSwitch mode={mode} kind={kind} />
+          <ShareMenu kind={kind} />
+          <span className="artifact-toolbar-divider" aria-hidden="true" />
+        </div>
+      }
+    >
       <div className="artifact-pane-body" data-artifact-kind={kind}>
         {failed ? (
           <p className="artifact-pane-note">This file is not held here any more.</p>
@@ -151,7 +151,34 @@ export function ArtifactPane({ open }: { open: OpenArtifact }) {
           />
         ) : null}
       </div>
-    </section>
+    </FocusView>
+  )
+}
+
+function IconAction({
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  label: string
+  pressed: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Tooltip side="bottom">
+      <Button
+        variant="ghost"
+        size="icon"
+        label={label}
+        aria-pressed={pressed}
+        className="artifact-action"
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </Tooltip>
   )
 }
 
@@ -277,44 +304,36 @@ function HtmlArtifact({
   )
 }
 
-function ModeMenu({ mode, kind }: { mode: ArtifactMode; kind: "markdown" | "html" }) {
-  const choices: readonly [ArtifactMode, string, string, typeof Eye][] = [
-    [
-      "viewing",
-      "Viewing",
-      kind === "html" ? "See the page as it runs" : "Read without changing it",
-      Eye,
-    ],
-    [
-      "editing",
-      "Editing",
-      kind === "html" ? "Change the source beside the page" : "Change the text directly",
-      PenLine,
-    ],
-  ]
-  const [, label, , Icon] = choices.find(([value]) => value === mode) ?? choices[0]
+function ModeSwitch({ mode, kind }: { mode: ArtifactMode; kind: "markdown" | "html" }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className="artifact-text-button" data-artifact-mode-menu="">
-          <Icon />
-          {label}
-          <ChevronDown className="artifact-chevron" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="artifact-menu">
-        {choices.map(([value, name, detail, ItemIcon]) => (
-          <DropdownMenuItem key={value} onSelect={() => artifacts.mode(value)}>
-            <ItemIcon />
-            <span className="artifact-menu-text">
-              <span>{name}</span>
-              <span className="artifact-menu-detail">{detail}</span>
-            </span>
-            {value === mode ? <Check className="artifact-menu-check" /> : null}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <SegmentedControl
+      mode="radio"
+      aria-label="Mode"
+      className="artifact-mode"
+      value={mode}
+      onValueChange={(value) =>
+        artifacts.mode(value === "editing" ? "editing" : "viewing")
+      }
+    >
+      <Tooltip side="bottom" content={kind === "html" ? "View the page" : "View"}>
+        <SegmentedControlOption
+          value="viewing"
+          label="View"
+          className="artifact-mode-option"
+        >
+          <Eye />
+        </SegmentedControlOption>
+      </Tooltip>
+      <Tooltip side="bottom" content={kind === "html" ? "Edit the source" : "Edit"}>
+        <SegmentedControlOption
+          value="editing"
+          label="Edit"
+          className="artifact-mode-option"
+        >
+          <PenLine />
+        </SegmentedControlOption>
+      </Tooltip>
+    </SegmentedControl>
   )
 }
 
@@ -322,12 +341,19 @@ function ShareMenu({ kind }: { kind: "markdown" | "html" }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="artifact-text-button" data-artifact-share="">
-          <Share />
-          Share
-        </button>
+        <Tooltip side="bottom">
+          <Button
+            variant="ghost"
+            size="icon"
+            label="Share"
+            className="artifact-action"
+            data-artifact-share=""
+          >
+            <Share />
+          </Button>
+        </Tooltip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="artifact-menu">
+      <DropdownMenuContent align="end" sideOffset={6} className="artifact-menu">
         <DropdownMenuItem>
           <Users />
           Share with people…
@@ -345,73 +371,34 @@ function ShareMenu({ kind }: { kind: "markdown" | "html" }) {
   )
 }
 
-function TitleMenu({ sessionId, version }: { sessionId: string; version: number }) {
+function TitleMenuItems({ sessionId, version }: { sessionId: string; version: number }) {
   const dispatch = useWorkspaceDispatch()
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="artifact-icon-button"
-          aria-label="More"
-          data-artifact-title-menu=""
-        >
-          <MoreHorizontal />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="artifact-menu">
-        <DropdownMenuItem>
-          <PenLine />
-          Rename…
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => {
-            artifacts.close()
-            void dispatch(openView({ kind: "outputs", sessionId }))
-          }}
-        >
-          <FolderOpen />
-          Show in Outputs
-        </DropdownMenuItem>
-        <DropdownMenuItem>
-          <History />
-          Versions
-          <span className="artifact-menu-trailing">{version}</span>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive">
-          <Trash2 />
-          Delete…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-export function ArtifactResizeEdge({ open }: { open: OpenArtifact }) {
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    const pane = event.currentTarget.parentElement
-    if (!pane) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    const box = pane.getBoundingClientRect()
-    const move = (moved: globalThis.PointerEvent) =>
-      artifacts.resize((moved.clientX - box.left) / box.width)
-    const up = () => {
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", up)
-    }
-    window.addEventListener("pointermove", move)
-    window.addEventListener("pointerup", up)
-  }
-  if (open.chatHidden) return null
-  return (
-    <div
-      className="artifact-resize-edge"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize document"
-      onPointerDown={onPointerDown}
-    />
+    <>
+      <DropdownMenuItem>
+        <PenLine />
+        Rename…
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => {
+          artifacts.close()
+          void dispatch(openView({ kind: "outputs", sessionId }))
+        }}
+      >
+        <FolderOpen />
+        Show in Outputs
+      </DropdownMenuItem>
+      <DropdownMenuItem>
+        <History />
+        Versions
+        <span className="artifact-menu-trailing">{version}</span>
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive">
+        <Trash2 />
+        Delete…
+      </DropdownMenuItem>
+    </>
   )
 }
 
