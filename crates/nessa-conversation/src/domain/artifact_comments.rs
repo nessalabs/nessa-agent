@@ -69,7 +69,9 @@ pub struct CommentText(String);
 impl CommentText {
     pub fn new(value: impl Into<String>) -> Result<Self, CommentValueError> {
         let value = value.into();
-        if value.trim().is_empty()
+        if value
+            .chars()
+            .all(|character| character.is_whitespace() || character == '\u{feff}')
             || value.len() > ArtifactCommentLimits::MAX_TEXT_BYTES
             || value.contains('\0')
         {

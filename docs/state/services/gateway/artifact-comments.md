@@ -117,11 +117,12 @@ positions in creation order: threads and replies are only added until their
 artifact goes, so a cursor stays valid. Every page carries the change number:
 later pages at the same number extend the view, and a reader whose pages
 carry different numbers starts again from the first page. A write answers
-the thread head, the reply it wrote if any, and the reply count. A client
-merges it into the thread it shows, keeping its own `earlier`, only when its
-number is exactly one higher than the one shown (every change raises the
-number by one); at any other higher number another change came between, and
-it lists the threads again. Text, quotes and context never hold a NUL, which
+the thread head, the reply it wrote if any, and the reply count. That answer
+acknowledges the write, a retried one included, which answers the thread as
+it stands now; it is never merged into a view, because a retry or another
+writer's change in between would make a merge skip or repeat a change. A
+reader whose shown number is lower than an answer's or an event's lists the
+threads again. Text, quotes and context never hold a NUL, which
 Postgres cannot store.
 `ArtifactCommentStore::change_counts` gives each artifact's comment change
 count, for the `artifact.changed` index.

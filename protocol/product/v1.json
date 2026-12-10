@@ -2314,16 +2314,19 @@
           "minLength": 1,
           "maxLength": 2048,
           "x-utf8MaxBytes": 2048,
+          "pattern": "^[^\\u0000]+$",
           "description": "The exact text commented on."
         },
         "prefix": {
           "type": "string",
           "maxLength": 32,
+          "pattern": "^[^\\u0000]*$",
           "description": "Up to 32 characters right before it."
         },
         "suffix": {
           "type": "string",
           "maxLength": 32,
+          "pattern": "^[^\\u0000]*$",
           "description": "Up to 32 characters right after it."
         }
       },
@@ -2348,6 +2351,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         },
         "createdAt": {
@@ -2381,7 +2385,7 @@
         },
         "outdated": {
           "type": "boolean",
-          "description": "True when the anchor's text is not found in the newest version."
+          "description": "True for a thread anchored on an older version when the newest version no longer holds its quote, or cannot take an anchor (not Markdown, or over 4 MiB). Never true for a thread on the newest version or one with no anchor."
         },
         "author": { "$ref": "#/$defs/ArtifactActor", "description": "Who wrote it." },
         "text": {
@@ -2389,6 +2393,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         },
         "createdAt": {
@@ -2564,6 +2569,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         }
       },
@@ -2598,6 +2604,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         }
       },
@@ -2650,7 +2657,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer is merged only when its number is exactly one higher than the one shown: its head and reply count replace the thread's, the reply it wrote is added to the replies shown, and the view keeps its own earlier. At any other higher number another change came between, and the reader lists the threads again."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again."
         }
       },
       "required": ["requestId", "comment", "change"]

@@ -177,6 +177,7 @@ fn a_thread_is_outdated_only_when_its_quote_left_a_newer_version() {
 #[test]
 fn a_nul_is_refused_in_every_stored_text() {
     assert_eq!(CommentText::new("a\0b"), Err(CommentValueError::Text));
+    assert_eq!(CommentText::new(" \u{feff}\n"), Err(CommentValueError::Text));
     assert_eq!(
         CommentAnchor::new("a\0", "", "").map(|_| ()),
         Err(CommentValueError::Quote)

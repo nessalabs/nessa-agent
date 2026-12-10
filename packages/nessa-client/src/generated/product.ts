@@ -993,7 +993,7 @@ export interface ArtifactComment {
   version: ArtifactVersion
   /** What it points at; absent for a comment on the whole artifact (always, on an HTML page). */
   anchor?: ArtifactAnchor
-  /** True when the anchor's text is not found in the newest version. */
+  /** True for a thread anchored on an older version when the newest version no longer holds its quote, or cannot take an anchor (not Markdown, or over 4 MiB). Never true for a thread on the newest version or one with no anchor. */
   outdated: boolean
   /** Who wrote it. */
   author: ArtifactActor
@@ -1103,7 +1103,7 @@ export interface ArtifactCommentResult {
   requestId: string
   /** The thread after the write. */
   comment: ArtifactComment
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer is merged only when its number is exactly one higher than the one shown: its head and reply count replace the thread's, the reply it wrote is added to the replies shown, and the view keeps its own earlier. At any other higher number another change came between, and the reader lists the threads again. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
 /** version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it. */
