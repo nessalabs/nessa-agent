@@ -4,7 +4,6 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
 const SIDEBAR_PLACE = ".sidebar-place"
 const DEVICES_ADD_ACTION = '[data-devices-action="add"]'
-const DEVICES_BACK_ACTION = '[data-devices-action="back"]'
 const DEVICES_ADD_TILE = "[data-devices-add]"
 const DEVICES_GATEWAY_TILE = '[data-devices-add="gateway"]'
 const GATEWAY_PAIRING_PAGE = '[data-devices-page="add-gateway"]'
@@ -92,12 +91,11 @@ export default story(
 
     await page.getByRole("button", { name: "Back", exact: true }).click()
     await waitFor(
-      () => page.locator(DEVICES_ADD_TILE).count(),
-      (count) => count === 4,
+      () => page.locator(DEVICES_ADD_ACTION).count(),
+      (count) => count === 1,
       abort,
-      "Back button to return to Add device tiles",
+      "Back button to return to Devices list",
     )
-    await page.locator(DEVICES_BACK_ACTION).click()
 
     assert.deepEqual(windowHandle.errors(), [])
   },

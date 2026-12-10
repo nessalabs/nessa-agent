@@ -109,11 +109,17 @@ export default story(
     })
     assert.equal(focused, true, "focus left the open subagent detail")
 
-    const crumbs = await page
-      .locator('.workspace-panel-widget [data-slot="breadcrumb"]')
-      .evaluateAll((trails) => trails.map((trail) => trail.textContent?.trim() ?? ""))
-    assert.equal(crumbs.length, 1)
-    assert.ok(crumbs[0].endsWith("Mara"))
+    await waitFor(
+      async () =>
+        page
+          .locator('.workspace-panel-widget [data-slot="breadcrumb"]')
+          .evaluateAll((trails) =>
+            trails.map((trail) => trail.textContent?.trim() ?? ""),
+          ),
+      (crumbs) => crumbs.length === 1 && crumbs[0].endsWith("Mara"),
+      abort,
+      "subagent breadcrumb to end with Mara",
+    )
 
     const beforeScroll = await scrollGap(page)
     assert.ok(beforeScroll !== null && beforeScroll.height > beforeScroll.client + 40)
