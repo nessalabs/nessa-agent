@@ -1157,19 +1157,45 @@ pub struct ArtifactComment {
     pub text: String,
     pub created_at: u64,
     pub replies: Vec<ArtifactCommentReply>,
+    pub reply_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ArtifactCommentCursor>,
     pub resolved: bool,
 }
+pub type ArtifactCommentCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactCommentsParams {
     pub conversation_id: String,
     pub artifact_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ArtifactCommentCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactCommentsResult {
     pub artifact_id: ArtifactId,
     pub comments: Vec<ArtifactComment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ArtifactCommentCursor>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactRepliesParams {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    pub comment_id: ArtifactCommentId,
+    pub before: ArtifactCommentCursor,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactRepliesResult {
+    pub artifact_id: ArtifactId,
+    pub comment_id: ArtifactCommentId,
+    pub replies: Vec<ArtifactCommentReply>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<ArtifactCommentCursor>,
     pub change: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -9550,6 +9576,7 @@ pub mod product_method {
     pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
+    pub const ARTIFACT_REPLIES: &str = "artifact.replies";
     pub const ARTIFACT_COMMENT: &str = "artifact.comment";
     pub const ARTIFACT_REPLY: &str = "artifact.reply";
     pub const ARTIFACT_RESOLVE: &str = "artifact.resolve";
@@ -10001,7 +10028,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 302
+                items.len() <= 303
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10089,6 +10116,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.versions",
     "artifact.revise",
     "artifact.comments",
+    "artifact.replies",
     "artifact.comment",
     "artifact.reply",
     "artifact.resolve",
@@ -10459,6 +10487,7 @@ pub enum ProductMethod {
     ArtifactVersions,
     ArtifactRevise,
     ArtifactComments,
+    ArtifactReplies,
     ArtifactComment,
     ArtifactReply,
     ArtifactResolve,
@@ -10767,6 +10796,7 @@ impl ProductMethod {
         ProductMethod::ArtifactVersions,
         ProductMethod::ArtifactRevise,
         ProductMethod::ArtifactComments,
+        ProductMethod::ArtifactReplies,
         ProductMethod::ArtifactComment,
         ProductMethod::ArtifactReply,
         ProductMethod::ArtifactResolve,
@@ -11078,6 +11108,7 @@ impl ProductMethod {
             "artifact.versions" => Some(ProductMethod::ArtifactVersions),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
+            "artifact.replies" => Some(ProductMethod::ArtifactReplies),
             "artifact.comment" => Some(ProductMethod::ArtifactComment),
             "artifact.reply" => Some(ProductMethod::ArtifactReply),
             "artifact.resolve" => Some(ProductMethod::ArtifactResolve),
@@ -11394,6 +11425,7 @@ impl ProductMethod {
             ProductMethod::ArtifactVersions => "artifact.versions",
             ProductMethod::ArtifactRevise => "artifact.revise",
             ProductMethod::ArtifactComments => "artifact.comments",
+            ProductMethod::ArtifactReplies => "artifact.replies",
             ProductMethod::ArtifactComment => "artifact.comment",
             ProductMethod::ArtifactReply => "artifact.reply",
             ProductMethod::ArtifactResolve => "artifact.resolve",
@@ -11706,6 +11738,7 @@ impl ProductMethod {
             ProductMethod::ArtifactVersions => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
+            ProductMethod::ArtifactReplies => Some("conversation.read"),
             ProductMethod::ArtifactComment => Some("conversation.write"),
             ProductMethod::ArtifactReply => Some("conversation.write"),
             ProductMethod::ArtifactResolve => Some("conversation.write"),
@@ -12017,6 +12050,7 @@ impl ProductMethod {
             ProductMethod::ArtifactVersions => true,
             ProductMethod::ArtifactRevise => false,
             ProductMethod::ArtifactComments => true,
+            ProductMethod::ArtifactReplies => true,
             ProductMethod::ArtifactComment => true,
             ProductMethod::ArtifactReply => true,
             ProductMethod::ArtifactResolve => true,
@@ -12326,6 +12360,7 @@ impl ProductMethod {
             ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
             ProductMethod::ArtifactComment => ProductLane::Requests,
             ProductMethod::ArtifactReply => ProductLane::Requests,
             ProductMethod::ArtifactResolve => ProductLane::Requests,
@@ -12642,6 +12677,7 @@ impl ProductMethod {
             ProductMethod::ArtifactVersions => Some(&["ArtifactVersionsResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
+            ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
             ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
             ProductMethod::ArtifactReply => Some(&["ArtifactCommentResult"]),
             ProductMethod::ArtifactResolve => Some(&["ArtifactCommentResult"]),
@@ -13103,6 +13139,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactReplies => ProductParams::ArtifactReplies(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactComment => ProductParams::ArtifactComment(
@@ -13964,6 +14003,7 @@ pub enum ProductParams {
     ArtifactVersions(ArtifactVersionsParams),
     ArtifactRevise(ArtifactReviseParams),
     ArtifactComments(ArtifactCommentsParams),
+    ArtifactReplies(ArtifactRepliesParams),
     ArtifactComment(ArtifactCommentParams),
     ArtifactReply(ArtifactReplyParams),
     ArtifactResolve(ArtifactResolveParams),
@@ -14283,6 +14323,7 @@ impl ProductParams {
             ProductParams::ArtifactVersions(_) => ProductMethod::ArtifactVersions,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
+            ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
             ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,
             ProductParams::ArtifactReply(_) => ProductMethod::ArtifactReply,
             ProductParams::ArtifactResolve(_) => ProductMethod::ArtifactResolve,

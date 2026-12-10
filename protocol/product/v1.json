@@ -618,7 +618,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 302,
+          "maxItems": 303,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -2318,16 +2318,19 @@
           "minLength": 1,
           "maxLength": 2048,
           "x-utf8MaxBytes": 2048,
+          "pattern": "^[^\\u0000]+$",
           "description": "The exact text commented on."
         },
         "prefix": {
           "type": "string",
           "maxLength": 32,
+          "pattern": "^[^\\u0000]*$",
           "description": "Up to 32 characters right before it."
         },
         "suffix": {
           "type": "string",
           "maxLength": 32,
+          "pattern": "^[^\\u0000]*$",
           "description": "Up to 32 characters right after it."
         }
       },
@@ -2352,6 +2355,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         },
         "createdAt": {
@@ -2385,7 +2389,7 @@
         },
         "outdated": {
           "type": "boolean",
-          "description": "True when the anchor's text is not found in the newest version."
+          "description": "True for a thread anchored on an older version when the newest version no longer holds its quote, or cannot take an anchor (not Markdown, or over 4 MiB). Never true for a thread on the newest version or one with no anchor."
         },
         "author": { "$ref": "#/$defs/ArtifactActor", "description": "Who wrote it." },
         "text": {
@@ -2393,6 +2397,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         },
         "createdAt": {
@@ -2404,7 +2409,18 @@
           "type": "array",
           "maxItems": 50,
           "items": { "$ref": "#/$defs/ArtifactCommentReply" },
-          "description": "Its replies, oldest first, at most 50."
+          "description": "Its newest replies that fit the page, oldest first. A write's answer carries only the reply it wrote."
+        },
+        "replyCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "How many replies the thread has."
+        },
+        "earlier": {
+          "$ref": "#/$defs/ArtifactCommentCursor",
+          "x-continues": "replies",
+          "description": "Present when the thread has replies older than those carried: pass it to artifact.replies as before."
         },
         "resolved": { "type": "boolean", "description": "Whether it was resolved." }
       },
@@ -2417,13 +2433,21 @@
         "text",
         "createdAt",
         "replies",
+        "replyCount",
         "resolved"
       ]
+    },
+    "ArtifactCommentCursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[0-9]{1,20}$",
+      "description": "A position in creation order. Threads and replies are only added until their artifact goes, so a cursor stays valid; a reader whose pages carry different change numbers starts again from the first page."
     },
     "ArtifactCommentsParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List the comment threads on one artifact.",
+      "description": "List the comment threads on one artifact, a page at a time, each page filled up to 48 KiB.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -2432,30 +2456,89 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "cursor": {
+          "$ref": "#/$defs/ArtifactCommentCursor",
+          "description": "The previous page's next; absent for the first page."
+        }
       },
       "required": ["conversationId", "artifactId"]
     },
     "ArtifactCommentsResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Every comment thread on the artifact, oldest first.",
+      "description": "One page of the artifact's comment threads, oldest first.",
       "properties": {
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "comments": {
           "type": "array",
-          "maxItems": 500,
-          "x-whole": "crates/nessa-conversation/src/domain/artifact_comments.rs#MAX_THREADS",
+          "maxItems": 32,
           "items": { "$ref": "#/$defs/ArtifactComment" },
-          "description": "Its threads, oldest first, at most 500."
+          "description": "This page's threads, oldest first, at most 32."
+        },
+        "next": {
+          "$ref": "#/$defs/ArtifactCommentCursor",
+          "description": "Present when later threads remain: pass it as cursor for the next page."
         },
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page."
         }
       },
       "required": ["artifactId", "comments", "change"]
+    },
+    "ArtifactRepliesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List a comment thread's replies older than a cursor, a page at a time, each page filled up to 48 KiB.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "commentId": {
+          "$ref": "#/$defs/ArtifactCommentId",
+          "description": "The thread."
+        },
+        "before": {
+          "$ref": "#/$defs/ArtifactCommentCursor",
+          "description": "The thread's or the previous page's earlier."
+        }
+      },
+      "required": ["conversationId", "artifactId", "commentId", "before"]
+    },
+    "ArtifactRepliesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of a thread's replies, oldest first.",
+      "properties": {
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "commentId": {
+          "$ref": "#/$defs/ArtifactCommentId",
+          "description": "The thread."
+        },
+        "replies": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/ArtifactCommentReply" },
+          "description": "The newest replies before the cursor that fit the page, oldest first."
+        },
+        "earlier": {
+          "$ref": "#/$defs/ArtifactCommentCursor",
+          "description": "Present when older replies remain: pass it as before for the next page."
+        },
+        "change": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again."
+        }
+      },
+      "required": ["artifactId", "commentId", "replies", "change"]
     },
     "ArtifactCommentParams": {
       "type": "object",
@@ -2490,6 +2573,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         }
       },
@@ -2524,6 +2608,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
           "description": "What it says."
         }
       },
@@ -2576,7 +2661,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again."
         }
       },
       "required": ["requestId", "comment", "change"]

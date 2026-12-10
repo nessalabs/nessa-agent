@@ -391,6 +391,13 @@
       "lane": "artifactReads",
       "result": "ArtifactCommentsResult"
     },
+    "artifact.replies": {
+      "guest": true,
+      "params": "ArtifactRepliesParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "ArtifactRepliesResult"
+    },
     "artifact.comment": {
       "guest": true,
       "params": "ArtifactCommentParams",

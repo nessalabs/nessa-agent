@@ -62,8 +62,8 @@ stateDiagram-v2
     Refused --> EditingKey: Edit candidate
     Uncertain --> EditingKey: Person decides after checking sign-in
     note right of WritingKey
-        API key save only; download uses the
-        authenticated installation command separately.
+        API key save only; finding the agent's
+        program is the runtime status owner.
         Non-macOS secure store is unavailable.
     end note
 ```

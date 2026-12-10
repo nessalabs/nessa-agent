@@ -732,11 +732,13 @@ const artifactVersions = (() => {
 })()
 {
   const comments = "crates/nessa-conversation/src/domain/artifact_comments.rs"
+  const replies = ownedConstant(comments, "MAX_REPLIES", "usize")
   if (
     schema.$defs.ArtifactCommentsResult.properties.comments.maxItems !==
-      ownedConstant(comments, "MAX_THREADS", "usize") ||
-    schema.$defs.ArtifactComment.properties.replies.maxItems !==
-      ownedConstant(comments, "MAX_REPLIES", "usize")
+      ownedConstant(comments, "PAGE_THREADS", "usize") ||
+    schema.$defs.ArtifactComment.properties.replies.maxItems !== replies ||
+    schema.$defs.ArtifactComment.properties.replyCount.maximum !== replies ||
+    schema.$defs.ArtifactRepliesResult.properties.replies.maxItems !== replies
   )
     throw new Error(
       "The product schema's comment bounds drifted from nessa-conversation's ArtifactCommentLimits",

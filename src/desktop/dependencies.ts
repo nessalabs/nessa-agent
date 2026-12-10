@@ -92,10 +92,6 @@ import type {
  * ```
  */
 import { learnAgentsFrom } from "../onboarding/adapters/agents"
-import {
-  noAgentInstallations,
-  type AgentInstallations,
-} from "../onboarding/application/agent-installations"
 import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
 import {
   bindWaitingReviewNotices,
@@ -214,7 +210,6 @@ import {
 } from "./workspace"
 
 export interface DesktopDependencies extends WorkspaceDependencies {
-  readonly agentInstallations: AgentInstallations | undefined
   /** The widget plugins, native ones registered here (ADR 326); provided to the tree by `main.tsx`. */
   readonly widgets: DesktopWidgetRegistry
   /** The gateway's stored MCP servers, for Settings; absent without a gateway. Provided by `main.tsx`. */
@@ -522,7 +517,6 @@ export function createDesktopDependencies(
   return {
     workspace,
     gatewayRegistry,
-    agentInstallations: source ? noAgentInstallations : undefined,
     signInToProvider: options.signInToProvider,
     providerLoginAvailable: options.providerLoginAvailable,
     mcpServers: source

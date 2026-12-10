@@ -3078,17 +3078,18 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationFork
-        | ProductMethod::ArtifactUnpublish => {
+        | ProductMethod::ArtifactUnpublish
+        | ProductMethod::ArtifactComments
+        | ProductMethod::ArtifactReplies
+        | ProductMethod::ArtifactComment
+        | ProductMethod::ArtifactReply
+        | ProductMethod::ArtifactResolve => {
             super::conversation::dispatch_from(state, session, frame, initiation, places.client)
                 .await
         }
         ProductMethod::ArtifactGet
         | ProductMethod::ArtifactVersions
-        | ProductMethod::ArtifactRevise
-        | ProductMethod::ArtifactComments
-        | ProductMethod::ArtifactComment
-        | ProductMethod::ArtifactReply
-        | ProductMethod::ArtifactResolve => failure(
+        | ProductMethod::ArtifactRevise => failure(
             &frame.id,
             nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
                 .as_str(),

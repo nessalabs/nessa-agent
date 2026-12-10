@@ -49,6 +49,7 @@ impl ConversationService {
                 async move { attachments.release_file(release, &held).await }
             })
             .await;
+        self.remove_owed_artifact_comments(&id, &live).await;
         self.inner.live_changes.publish(&id);
         removal_answer(outcome)
     }

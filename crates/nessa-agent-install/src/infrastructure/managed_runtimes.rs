@@ -27,13 +27,14 @@ use crate::application::{
     ManagedExecutableUseGuard, ManagedLaunchSnapshot, Publication, PublicationChange,
     PublicationCleanupFailure, PublicationLease, PublishFailure, ReclamationPersistenceFailure,
     ReclamationPersistenceStage, RollbackChange, RuntimeReclamationEffect, RuntimeStore,
-    StagedArchive, StoreFailure,
+    StoreFailure,
 };
 use crate::domain::{
     AgentName, ArchiveDigest, ArchivePath, FileRole, ManagedInstallation, PinnedRelease,
     ReleaseContents, ReleaseFile, ReleaseVersion, RuntimeArtifact,
 };
 use crate::infrastructure::runtime_reclamation::StoredManagedInstallation;
+use nessa_https_archives::application::StagedArchive;
 
 /// How many times a staged download will try for a name of its own before
 /// giving up. The names are sixteen random bytes, so a single collision already

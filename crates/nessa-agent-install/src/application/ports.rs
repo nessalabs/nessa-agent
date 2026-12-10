@@ -5,56 +5,14 @@ use std::{
     sync::Arc,
 };
 
+use nessa_https_archives::application::StagedArchive;
+
 use super::reclamation::{ReclamationPersistenceFailure, ReclamationPersistenceStage};
 use crate::domain::{
     AgentName, ArchiveDigest, InstallAttemptError, InstallEventIdentity, InstallTransition,
     ManagedInstallation, PinnedRelease, PublicationOutcome, PublicationPreparation,
     PublicationSettlement, RuntimeArtifact,
 };
-
-/// Why an archive could not be fetched.
-///
-/// Typed rather than a message because the caller acts on the difference: a
-/// user who is offline is told something different from one whose pin points at
-/// a release that has been unpublished, and only the first is worth a retry.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SourceFailure {
-    /// Nothing answered, or the transfer came apart part-way.
-    Unreachable(String),
-    /// Something answered and said no. Carries the status so a 404 — the pin
-    /// naming a release that no longer exists — is distinguishable from a 503.
-    Refused(u16),
-    /// The response kept coming past the length the pin says the archive is.
-    /// Not a rejection of the archive's *contents* — nothing has been hashed
-    /// yet — but a refusal to keep writing bytes that already cannot be the
-    /// pinned archive, rather than filling a disk first and finding out from
-    /// the digest afterwards. Carries the length that was pinned.
-    TooLarge(u64),
-    /// The bytes arrived and this machine could not keep them: a full disk, or
-    /// a file that stopped being writable part-way. Its own variant because
-    /// telling somebody the download could not be reached when their disk is
-    /// full sends them to look at the wrong thing.
-    NotStored(String),
-}
-
-impl fmt::Display for SourceFailure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unreachable(detail) => write!(f, "could not reach the release archive: {detail}"),
-            Self::Refused(status) => {
-                write!(f, "the release archive was refused with status {status}")
-            }
-            Self::TooLarge(limit) => {
-                write!(f, "the release archive is larger than {limit} bytes")
-            }
-            Self::NotStored(detail) => {
-                write!(f, "could not store the release archive: {detail}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for SourceFailure {}
 
 /// Why the machine could not hold, read, or unpack an installed runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -774,100 +732,6 @@ pub trait InstallationDelivery: Send + Sync {
         &self,
         account_id: &str,
     ) -> Result<Box<dyn InstallationDeliverySession + '_>, InstallDeliveryFailure>;
-}
-
-/// The private file one install downloads its archive into.
-///
-/// An open handle rather than a path, and that is the whole point of the type.
-/// The order this context exists to guarantee is download, measure, accept,
-/// unpack: a *path* can name a different file at each of those steps, so a
-/// digest taken from one open and an unpack from another prove nothing about
-/// each other. One handle, opened once, cannot come apart that way.
-///
-/// The store creates it exclusively, and where the platform allows it lets go
-/// of the name at once. Where it does, what that buys is precise and worth
-/// stating precisely: nothing holding only the *name* can reach the file — not
-/// to truncate it between the hash and the unpack, not to replace it — and two
-/// installs running at the same time stage into two files rather than over one
-/// another. It is not unreachable in general: a process running as the same
-/// user can still find the open descriptor, and a user who can do that can
-/// equally write over the installed runtime afterwards. That is the limit of
-/// what this can defend.
-///
-/// Where the platform does not allow it — today that is Windows, where a file
-/// cannot be unlinked while it is open — the name survives, and with it the
-/// substitution this type exists to prevent: a same-user process could rewrite
-/// the staged file between the digest and the unpack, and the install would
-/// then measure one thing and unpack another. Nothing reaches that path at
-/// present, because no release is pinned for Windows and the use case refuses a
-/// platform the pin does not cover before it stages anything. Pinning one is
-/// what would make this real, so it is written down here rather than discovered
-/// then.
-///
-/// The use case never reads or writes it — it only passes it along in order,
-/// and hands it back to be discarded.
-#[derive(Debug)]
-pub struct StagedArchive {
-    file: File,
-    path: PathBuf,
-}
-
-impl StagedArchive {
-    /// Take ownership of a file the store has just created for this install.
-    ///
-    /// For store adapters. The file is expected to be private, empty, and
-    /// reachable by no name anything else knows.
-    pub fn new(file: File, path: PathBuf) -> Self {
-        Self { file, path }
-    }
-
-    /// The handle every step reads and writes through.
-    pub fn file_mut(&mut self) -> &mut File {
-        &mut self.file
-    }
-
-    /// The name the file was created under.
-    ///
-    /// Not a name that necessarily still refers to it: a store is expected to
-    /// release it as soon as the file exists. It is kept so that a store which
-    /// cannot do that has something to remove, and so a diagnostic can say
-    /// where the download was.
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-/// Where release archives come from.
-///
-/// A port with one method so the install use case can be tested without a
-/// network: every test in this context substitutes an archive that is already
-/// on disk, or a failure, and none of them reaches the internet.
-///
-/// The archive is written into a file rather than returned as bytes because
-/// these archives are large — a runtime is on the order of a hundred megabytes —
-/// and holding one in memory to hash it and then again to unpack it is a cost
-/// with nothing to show for it.
-pub trait ArchiveSource: Send + Sync {
-    /// Fetch `url` into `staged`, which is empty when this is called, keeping
-    /// at most `at_most` bytes of it.
-    ///
-    /// `at_most` is the length the pin says the archive is, and an
-    /// implementation stops with [`SourceFailure::TooLarge`] the moment more
-    /// than that has arrived. It is a bound rather than an expectation: a body
-    /// that is *shorter* is not this port's business, because a truncated
-    /// download is exactly what the digest check afterwards is for. Passed in
-    /// rather than chosen here so that the number a fetch is held to is the one
-    /// that was measured when the release was pinned, not a constant somebody
-    /// guessed.
-    ///
-    /// A failure may leave bytes in `staged`; the caller discards it either way
-    /// and never asks for its digest.
-    fn download(
-        &self,
-        url: &str,
-        at_most: u64,
-        staged: &mut StagedArchive,
-    ) -> Result<(), SourceFailure>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

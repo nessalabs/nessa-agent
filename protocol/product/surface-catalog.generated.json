@@ -575,6 +575,13 @@
       "destructive": false
     },
     {
+      "name": "artifact.replies",
+      "params": "ArtifactRepliesParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "artifact.comment",
       "params": "ArtifactCommentParams",
       "grant": "conversation.write",
