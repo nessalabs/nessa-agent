@@ -742,24 +742,65 @@
 
 .artifact-markdown-frame {
   position: relative;
-  display: flex;
+  display: grid;
   min-width: 0;
   min-height: 0;
   flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: 0 minmax(0, 1fr);
+  transition: grid-template-columns 220ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .artifact-markdown-frame[data-outline] {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 200px minmax(0, 1fr);
 }
 
 .artifact-outline-panel {
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
-  padding: 16px 8px 16px 12px;
-  border-inline-end: 1px solid var(--desktop-rim, var(--border));
-  animation: artifact-fade-in 150ms ease;
-  scrollbar-width: thin;
+  overflow: hidden auto;
+  padding: 30px 4px 16px 14px;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity 160ms ease-out,
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  scrollbar-width: none;
+}
+
+.artifact-markdown-frame[data-outline] .artifact-outline-panel {
+  opacity: 1;
+  transform: none;
+}
+
+.artifact-outline-panel .artifact-outline-list button {
+  position: relative;
+  padding-block: 4px;
+  border-radius: 6px;
+}
+
+.artifact-outline-panel .artifact-outline-list button[data-current]::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--nessa-attention);
+  content: "";
+}
+
+.artifact-outline-anchor .artifact-action[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artifact-markdown-frame,
+  .artifact-outline-panel {
+    transform: none;
+    transition: opacity 120ms ease-out;
+  }
 }
 
 .artifact-outline-list {

@@ -378,15 +378,15 @@ function MarkdownArtifact({
   }, [nodes, onCurrent, goTo])
   return (
     <div className="artifact-markdown-frame" data-outline={outline || undefined}>
-      {outline ? (
-        <nav className="artifact-outline-panel" aria-label="Outline">
+      <nav className="artifact-outline-panel" aria-label="Outline" inert={!outline}>
+        {headings.length >= 2 ? (
           <OutlineList
             headings={headings}
             current={current}
             onGo={(index) => goTo.current?.(index)}
           />
-        </nav>
-      ) : null}
+        ) : null}
+      </nav>
       <div className="artifact-markdown" ref={scroller}>
         <DocumentEditor
           className="artifact-document"
