@@ -242,7 +242,8 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
     config.launch_timeout = Duration::from_secs(30);
     config.startup_timeout = Duration::from_secs(15);
     let catalog = load_catalog(
-        File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json")).unwrap(),
+        File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json"))
+            .unwrap(),
     )
     .unwrap();
     let model = ModelMetadata::try_from(catalog.select("opencode", "opencode/big-pickle").unwrap())

@@ -20,7 +20,8 @@ impl CatalogDocument {
     }
 
     pub fn catalog(self) -> Result<ModelCatalog, LoadCatalogError> {
-        ModelCatalog::from_metadata(self.verified_on, self.models).map_err(LoadCatalogError::Invalid)
+        ModelCatalog::from_metadata(self.verified_on, self.models)
+            .map_err(LoadCatalogError::Invalid)
     }
 }
 
