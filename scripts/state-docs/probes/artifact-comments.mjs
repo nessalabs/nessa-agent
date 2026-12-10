@@ -1,5 +1,6 @@
 const comments = "gateway-artifact-comments"
 const chatDelete = "gateway-artifact-comments-chat-delete"
+const numbers = "gateway-artifact-change-numbers"
 
 export const probes = [
   {
@@ -19,15 +20,14 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "IF req[r].ver = 0 THEN 1..newest ELSE {req[r].ver}",
-        "IF req[r].ver = 0 THEN 1..(newest + 1) ELSE {req[r].ver}",
+        "IF req[r].ver = 0 THEN {newest + 1} ELSE {req[r].ver}",
       ),
   },
   {
     document: comments,
-    name: "Check the artifact in the session read only, with no tombstone in the store",
+    name: "Write without reading the session again under its lock",
     expectedRules: ["NothingAfterGone"],
-    mutate: (spec) =>
-      spec.replace("  /\\ r \\notin receipt /\\ ~tomb\n", "  /\\ r \\notin receipt\n"),
+    mutate: (spec) => spec.replace("Writes(r) ==\n  /\\ listed\n", "Writes(r) ==\n"),
   },
   {
     document: comments,
@@ -75,8 +75,8 @@ export const probes = [
     expectedRules: ["RetryNoDuplicate"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ r \\notin receipt /\\ ~tomb\n",
-        "  /\\ (r \\in Adds \\/ r \\notin receipt) /\\ ~tomb\n",
+        "  /\\ r \\notin receipt\n",
+        "  /\\ (r \\in Adds \\/ r \\notin receipt)\n",
       ),
   },
   {
@@ -85,8 +85,8 @@ export const probes = [
     expectedRules: ["RetryNoDuplicate"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ r \\notin receipt /\\ ~tomb\n",
-        "  /\\ (r \\in Ress \\/ r \\notin receipt) /\\ ~tomb\n",
+        "  /\\ r \\notin receipt\n",
+        "  /\\ (r \\in Ress \\/ r \\notin receipt)\n",
       ),
   },
   {
@@ -107,6 +107,43 @@ export const probes = [
       spec.replace(
         '  /\\ IF ~tomb /\\ (r = "r1" => threads # {})',
         '  /\\ IF (r = "r1" => threads # {})',
+      ),
+  },
+  {
+    document: numbers,
+    name: "Write a comment without reading the session again under its lock",
+    expectedRules: ["ChangeNumberIncreases"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ IF listed\n     THEN /\\ changes' = changes + 1",
+        "  /\\ IF TRUE\n     THEN /\\ changes' = changes + 1",
+      ),
+  },
+  {
+    document: numbers,
+    name: "Number a comment write from the version it picked before the lock",
+    expectedRules: ["ChangeNumberIncreases"],
+    mutate: (spec) =>
+      spec.replace(
+        "          /\\ Numbered(newest + changes + 1)",
+        "          /\\ Numbered(req[w].ver + changes + 1)",
+      ),
+  },
+  {
+    document: numbers,
+    name: "Number a comment write from the comment count alone",
+    expectedRules: ["ChangeNumberIncreases"],
+    mutate: (spec) =>
+      spec.replace("          /\\ Numbered(newest + changes + 1)", "          /\\ Numbered(changes + 1)"),
+  },
+  {
+    document: numbers,
+    name: "Number the removal like the last change",
+    expectedRules: ["ChangeNumberIncreases"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ listed /\\ listed' = FALSE\n  /\\ Numbered(newest + changes + 1)",
+        "  /\\ listed /\\ listed' = FALSE\n  /\\ Numbered(newest + changes)",
       ),
   },
 ]

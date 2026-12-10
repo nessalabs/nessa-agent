@@ -18,10 +18,10 @@ model:
   config: tla/services/gateway/ArtifactComments.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T06:17:58.347Z
+  date: 2026-12-10T07:22:37.910Z
   config: tla/services/gateway/ArtifactComments.cfg
-  modelDigest: 0d3d25b0940304dccfaacdde436912a9c30b8431268a4f09e0bfcf7412a033c0
-  states: 982
+  modelDigest: 50b58929f4ad0749b91038715c45a8f22f9d9ca696021fbbcc19f2853591bfdb
+  states: 1166
   held:
     - CommentsNameListedArtifact
     - RepliesOnExistingThread
