@@ -14,6 +14,7 @@ struct FakeRuntimes {
     program: Mutex<PathBuf>,
     status: Mutex<AgentRuntimeStatus>,
     changes: watch::Sender<()>,
+    pin_changes: Mutex<Vec<AgentId>>,
 }
 
 impl FakeRuntimes {
@@ -26,6 +27,7 @@ impl FakeRuntimes {
                 ..AgentRuntimeStatus::resolving(agent, 1)
             }),
             changes: watch::channel(()).0,
+            pin_changes: Mutex::new(Vec::new()),
         })
     }
 }
@@ -51,7 +53,8 @@ impl HostRuntimes for FakeRuntimes {
         Err(CandidateRefusal::Unavailable)
     }
 
-    fn after_pin_change(&self, _: AgentId) -> u64 {
+    fn after_pin_change(&self, agent: AgentId) -> u64 {
+        self.pin_changes.lock().unwrap().push(agent);
         0
     }
 
@@ -336,6 +339,14 @@ impl crate::agents::application::HostEnvironment for Recapturing {
     }
 }
 
+struct Pinned(AgentId);
+
+impl RuntimePins for Pinned {
+    fn pin(&self, agent: AgentId) -> Option<PathBuf> {
+        (agent == self.0).then(|| PathBuf::from("/opt/claude/bin/claude"))
+    }
+}
+
 #[test]
 fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
     let environment = Recapturing::new();
@@ -355,4 +366,44 @@ fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
     crate::agents::application::HostEnvironment::recapture(&*environment);
     assert!(command.admit().is_err());
     assert!(command.check_session().is_ok());
+}
+
+#[test]
+fn spec_runupd_004_stored_pins_reach_the_runtimes_once_and_start_a_generation_for_each_pin() {
+    let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/usr/bin/claude");
+    let pins = Arc::new(StoredPins::default());
+    let environment = Recapturing::new();
+    let launch = HostLaunch::with_pins(
+        runtimes.clone(),
+        Arc::new(baseline().unwrap()),
+        environment.clone(),
+        pins.clone(),
+    );
+    assert_eq!(pins.pin(AgentId::CLAUDE), None);
+    assert_eq!(
+        launch.program(AgentId::CLAUDE),
+        HostProgram::NotRunnable(RuntimeRefusal::Resolving)
+    );
+    let command = launch.use_of(
+        AgentId::CLAUDE,
+        PathBuf::from("/bundle/node"),
+        PathBuf::from("/usr/bin/claude"),
+        &crate::agents::application::HostEnvironment::current(&*environment),
+    );
+    assert!(command.admit().is_err());
+    launch.read_pins_from(Arc::new(Pinned(AgentId::CLAUDE)));
+    assert_eq!(
+        launch.program(AgentId::CLAUDE),
+        HostProgram::Ready(PathBuf::from("/usr/bin/claude"))
+    );
+    command.admit().unwrap().release().unwrap();
+    assert_eq!(
+        pins.pin(AgentId::CLAUDE),
+        Some(PathBuf::from("/opt/claude/bin/claude"))
+    );
+    assert_eq!(pins.pin(AgentId::CODEX), None);
+    assert_eq!(*runtimes.pin_changes.lock().unwrap(), vec![AgentId::CLAUDE]);
+    launch.read_pins_from(Arc::new(Pinned(AgentId::CODEX)));
+    assert_eq!(pins.pin(AgentId::CODEX), None);
+    assert_eq!(*runtimes.pin_changes.lock().unwrap(), vec![AgentId::CLAUDE]);
 }

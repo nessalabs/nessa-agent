@@ -41,6 +41,7 @@ const catalog: AgentsListResult = {
   snapshotId: 1,
   gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [],
+  runtimes: [],
   agents: [
     {
       agent: "claude",

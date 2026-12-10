@@ -3629,6 +3629,7 @@ pub struct AgentsListResult {
     pub default_agent: String,
     pub native_hooks: AgentsNativeHooks,
     pub launch_sources: Vec<AgentLaunchSourceChoice>,
+    pub runtimes: Vec<AgentRuntimeStatus>,
     pub catalog: AgentCatalogStatus,
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
@@ -3696,6 +3697,8 @@ pub enum AgentRuntimeInvalidReason {
     UnsupportedShim,
     #[serde(rename = "version_unreadable")]
     VersionUnreadable,
+    #[serde(rename = "path_unstorable")]
+    PathUnstorable,
 }
 impl AgentRuntimeInvalidReason {
     pub fn as_str(self) -> &'static str {
@@ -3707,6 +3710,7 @@ impl AgentRuntimeInvalidReason {
             Self::TemporaryFolder => "temporary_folder",
             Self::UnsupportedShim => "unsupported_shim",
             Self::VersionUnreadable => "version_unreadable",
+            Self::PathUnstorable => "path_unstorable",
         }
     }
 }
@@ -3773,6 +3777,49 @@ pub struct AgentsSetExecutablePathResult {
     pub status: AgentRuntimeStatus,
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeCommandErrorCode {
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "agent_executable_invalid")]
+    AgentExecutableInvalid,
+    #[serde(rename = "rate_limited")]
+    RateLimited,
+    #[serde(rename = "agent_runtime_managed")]
+    AgentRuntimeManaged,
+    #[serde(rename = "agent_runtime_storage_failed")]
+    AgentRuntimeStorageFailed,
+    #[serde(rename = "agent_runtime_audit_failed")]
+    AgentRuntimeAuditFailed,
+    #[serde(rename = "conversations_not_configured")]
+    ConversationsNotConfigured,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
+}
+impl AgentRuntimeCommandErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RequestReused => "request_reused",
+            Self::AgentExecutableInvalid => "agent_executable_invalid",
+            Self::RateLimited => "rate_limited",
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentExecutableInvalidDetails {
+    pub reason: AgentRuntimeInvalidReason,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeRateLimitedDetails {
+    pub retry_after_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -9444,6 +9491,9 @@ pub const MAX_QUESTION_ENTRY_MESSAGE_BYTES: usize = 48;
 pub const MAX_MCP_CONTEXT_BYTES: usize = 8192;
 /// Published bound from the product schema.
 pub const MIN_MCP_MESSAGE_CHARACTERS: usize = 1;
+pub const RECHECKS_PER_WINDOW: usize = 6;
+pub const REMEMBERED_RECHECKS: usize = 64;
+pub const RECHECK_WINDOW_MS: u64 = 60000;
 /// Published request-frame maximum from the product schema, in bytes.
 pub const MAX_PAYLOAD_BYTES: i64 = 65536;
 /// Published decimal shape from the product schema, including a view cursor position.

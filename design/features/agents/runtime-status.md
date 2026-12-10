@@ -11,6 +11,7 @@ at another copy. In alpha Nessa never runs an updater itself: it shows the
 vendor's command, Re-check and "Use newer path".
 
 State pages: [runtime status](../../../docs/state/services/gateway/agent-runtimes/agent-runtime-status.md),
+[pin command](../../../docs/state/services/gateway/agent-runtimes/runtime-pin-command.md),
 [runtime update (deferred design)](../../../docs/state/services/gateway/agent-runtimes/agent-runtime-update.md).
 
 ## Domain rules
@@ -26,20 +27,21 @@ A launch the status does not admit is refused with
 
 - **RUNUPD-001**: Only an active admin may call `agents.recheckRuntimes` or `agents.setExecutablePath`: Cedar action `runtime.manage`, permitted to an active admin holding the `credential.manage` grant, like every other admin action; a member, paired phone, app, peer gateway and guest are refused `forbidden` before the handler. `agents.runtimeStatus` is a read under `server.read`.
   Required scenarios: only-an-admin-reaches-the-runtime-commands
-- **RUNUPD-002**: `agents.runtimeStatus` returns HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; it starts no process.
+- **RUNUPD-002**: `agents.runtimeStatus`, the `runtimes` of `agents.list` and every `agents.listed` frame return HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; they start no process, and the agents subscription sends again each time HostRuntimes publishes.
   Model rules: gateway-agent-runtime-status#StatusCurrent
-  Required scenarios: status-starts-no-process
-- **RUNUPD-003**: `agents.setExecutablePath` refuses an invalid candidate with its reason and stores nothing; a valid one is stored in `launch-sources.json` with requested and outcome records before it answers; the same request id for another path is `request_reused`; `null` clears the pin.
-  Required scenarios: invalid-pin-stores-nothing, pin-recorded-before-answer, request-reused
-- **RUNUPD-004** [model]: Every input (pin, capture, snapshot, Re-check, external re-probe) starts a new generation; a probe started before it never publishes.
-  Model rules: gateway-agent-runtime-status#StatusCurrent
+  Required scenarios: status-starts-no-process, catalog-carries-published-status
+- **RUNUPD-003**: `agents.setExecutablePath` refuses an invalid candidate with `agent_executable_invalid` and its reason and stores nothing; a valid one is stored as its canonical file in `launch-sources.json`, beside the mock choice and without changing it, with requested and outcome records, and HostRuntimes starts a new generation before it answers; the same request id for another path or setting is `request_reused`, judged by that agent's setting alone; a canonical path that cannot be kept is `agent_executable_invalid` with `path_unstorable`; `null` clears the pin.
+  Model rules: gateway-runtime-pin-command#NothingInvalidStored
+  Required scenarios: invalid-pin-stores-nothing, pin-recorded-before-answer, request-reused, path-unstorable, retry-after-other-agent
+- **RUNUPD-004** [model]: Every input (pin, capture, snapshot, Re-check, external re-probe) starts a new generation; a probe started before it never publishes. A pin command that reached the store starts one even when it answers a storage or audit failure, and the probe reads the pin stored when it starts.
+  Model rules: gateway-agent-runtime-status#StatusCurrent, gateway-runtime-pin-command#PinSeen
 - **RUNUPD-005**: A pin applies to the next spawn; a live chat keeps its process; a parked chat resumes its native session on the new path.
   Required scenarios: pin-applies-to-next-spawn
 - **RUNUPD-007**: On a managed gateway both commands answer `agent_runtime_managed` and change nothing.
   Required scenarios: managed-refuses-commands
 - **RUNUPD-008**: `agents.install` and `agents.installOptions` exist nowhere in the protocol, client, CLI or desktop.
   Required scenarios: install-methods-gone
-- **RUNUPD-009**: Re-check is a rate-limited command and never a flag on a read; a burst beyond the limit is `rate_limited` and starts no capture.
+- **RUNUPD-009**: Re-check is a rate-limited command and never a flag on a read: `x-recheckBudget.perWindow` per gateway in any `x-recheckBudget.windowMs`; a burst beyond the limit is `rate_limited` with `retryAfterMs`, spends nothing and starts no capture.
   Required scenarios: recheck-rate-limited
 - **RUNUPD-010** [model]: A client holds the newest status it was sent: an answer of an older generation in the same epoch never replaces a newer one, and a new epoch replaces everything.
   Model rules: gateway-agent-runtime-status#ClientCurrent
@@ -55,9 +57,15 @@ A launch the status does not admit is refused with
 
 ## Observations and assumptions
 
-- P0 ships the methods with a stub `HostRuntimes`: every agent is `resolving`
-  at generation 0, and both commands answer `temporarily_unavailable` once
-  Cedar admits them. P1-U replaces the stub.
+- P1-U builds the commands against the `HostRuntimes` port; R1b's
+  `LocalHostRuntimes` reads the stored pin at each probe through
+  `RuntimePins`. RUNUPD-005's spawn scenario needs a real second program on
+  the gateway's computer, which the mock-agent eval world does not have yet.
+- The Re-check limit (`x-recheckBudget`) is the brief's recommended
+  answer; each Re-check runs the person's shell profile.
+- A `launch-sources.json` that cannot be read loses its pins as it loses its
+  mock choices; the file is only replaced atomically, so this needs outside
+  damage.
 - The admin rule uses the existing `credential.manage` grant rather than a new
   grant: every admin action is shaped that way, and a new grant would leave
   every existing admin credential without it (no migration in alpha).
