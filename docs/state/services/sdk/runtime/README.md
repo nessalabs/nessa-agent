@@ -74,7 +74,7 @@ flowchart TB
     AppCall[App tool policy and review]
     Resource[One-use app resource]
     AppMessage[App message and model context]
-    Install[Install pinned runtime]
+    Install[Find the installed program]
     Stop[Attachment close and confirmed cleanup]
     Restore[Restore committed history]
     Read[Authorized physical history read]

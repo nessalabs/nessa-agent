@@ -177,21 +177,6 @@
     "note": "Already in P2-2 text; survey did not list it. Contract 15 negative fixture targets this file."
   },
   {
-    "id": "N5",
-    "item": "Managed agent runtimes `agents/` (`installed.json`, `install.lock`, `reclamation.json`, delivery journal)",
-    "sites": [
-      "crates/nessa-agent-install/src/infrastructure/managed_runtimes.rs",
-      "crates/nessa-agent-install/src/infrastructure/delivery/journal.rs"
-    ],
-    "parts": [
-      {
-        "outcome": "disabled"
-      }
-    ],
-    "text": "Disabled hosted",
-    "note": "Agents are baked into the sandbox image (P2-6)."
-  },
-  {
     "id": "N6",
     "item": "Desktop surface credentials `auth/surfaces/`",
     "sites": [
@@ -535,7 +520,7 @@
       }
     ],
     "text": "Per replica",
-    "note": "They bound one process's memory and CPU. `installs=1` is moot hosted (N5)."
+    "note": "They bound one process's memory and CPU."
   },
   {
     "id": "A24",
@@ -935,7 +920,7 @@
   },
   {
     "id": "A41",
-    "item": "Installed agent program status",
+    "item": "Resolved agent runtimes and their probe generations",
     "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
     "parts": [
       {
@@ -943,8 +928,7 @@
       }
     ],
     "text": "Per replica",
-    "note": "Each gateway process finds the agent programs on its own computer; pins come from launch-sources.json.",
-    "added": "P2-0"
+    "note": "Each process probes the programs installed on its own host; nothing to share. Hosted team turns launch from the sandbox image (P2-6), never from this."
   },
   {
     "id": "B21",

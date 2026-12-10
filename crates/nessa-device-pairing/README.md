@@ -10,7 +10,7 @@ connection to the same listener.
 ```text
 nessa-server ──▶ nessa-device-pairing ──▶ nessa-auth, nessa-protocol, nessa-client-core
                                      └──▶ nessa-local-storage, nessa-timer,
-                                          nessa-agent-install (TLS backend), shepherd
+                                          nessa-https-archives (TLS backend), shepherd
 ```
 
 Arrows are compile-time dependencies. nessa-server imports it as

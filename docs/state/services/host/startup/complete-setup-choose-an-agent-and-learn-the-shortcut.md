@@ -20,7 +20,7 @@ sources:
   - "src/onboarding/adapters/agents.test.ts"
   - "crates/nessa-gateway/src/agents/entrypoint/http.rs"
   - "crates/nessa-gateway/tests/agents/http.rs"
-  - "crates/nessa-gateway/tests/agents/shared_readiness.rs"
+  - "crates/nessa-gateway/tests/agents/readiness_cache.rs"
   - "src/onboarding/application/setup-handoff.ts"
   - "src/onboarding/application/setup-recovery.ts"
   - "src-tauri/src/panel.rs"
