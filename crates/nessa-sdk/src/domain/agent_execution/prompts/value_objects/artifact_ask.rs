@@ -26,19 +26,9 @@ impl ArtifactId {
         if raw.len() != Self::TEXT_BYTES {
             return None;
         }
-        let digit = |byte: u8| match byte {
-            b'0'..=b'9' => byte - b'0',
-            _ => byte - b'a' + 10,
-        };
-        let text = value.as_bytes();
         let mut bytes = [0; 16];
-<<<<<<< HEAD
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = digit(text[index * 2]) << 4 | digit(text[index * 2 + 1]);
-=======
         for (byte, [high, low]) in bytes.iter_mut().zip(raw.as_chunks::<2>().0) {
             *byte = (nibble(*high)? << 4) | nibble(*low)?;
->>>>>>> origin/main
         }
         Some(Self(bytes))
     }
