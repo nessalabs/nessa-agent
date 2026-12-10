@@ -151,6 +151,9 @@ fn the_turn_token_frames_match_their_schema() {
         },
         provider: EgressProvider::Anthropic,
         workload: "spiffe://cell/d/acme/s/sbx-1".into(),
+        prices: nessa_agent_launch::protocol::TurnPrices {
+            digest: "ab".repeat(32),
+        },
         exp: 1_700_000_000_000,
     };
     let mint = MintRequest {

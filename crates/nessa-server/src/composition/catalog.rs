@@ -1,8 +1,10 @@
 use crate::core::RunError;
+use nessa_agent_launch::protocol::TurnPrices;
 use nessa_catalog::application::{CatalogPorts, CatalogService};
 use nessa_catalog::infrastructure::{
     CompiledBaseline, DurableCatalogAudit, FileAcceptedOverride, FileOverride,
 };
+use nessa_gateway::conversation::application::{PricesUnwritten, TurnPriceStamp};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -27,4 +29,32 @@ pub(super) fn start(auth_directory: &Path) -> Result<Arc<CatalogService>, RunErr
         tracing::warn!(%problem, "the catalog override is not applied");
     }
     Ok(Arc::new(service))
+}
+
+pub(super) struct CatalogTurnPrices(Arc<nessa_catalog::infrastructure::TurnPriceStamps>);
+
+impl CatalogTurnPrices {
+    pub(super) fn new(namespace: &Path, service: &CatalogService) -> Self {
+        Self(Arc::new(
+            nessa_catalog::infrastructure::TurnPriceStamps::new(
+                Arc::new(service.catalog().clone()),
+                nessa_catalog::infrastructure::PriceFiles::in_namespace(namespace),
+            ),
+        ))
+    }
+}
+
+#[async_trait::async_trait]
+impl TurnPriceStamp for CatalogTurnPrices {
+    async fn stamp(&self) -> Result<TurnPrices, PricesUnwritten> {
+        let stamps = Arc::clone(&self.0);
+        match tokio::task::spawn_blocking(move || stamps.stamp()).await {
+            Ok(Ok(prices)) => Ok(prices),
+            Ok(Err(problem)) => {
+                tracing::warn!(%problem, "the catalog's price table could not be written for a turn");
+                Err(PricesUnwritten)
+            }
+            Err(_) => Err(PricesUnwritten),
+        }
+    }
 }

@@ -64,6 +64,12 @@ pub const TURN_FACTS_VERSION: u8 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TurnPrices {
+    pub digest: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TurnFactsRecord {
     pub v: u8,
     pub owning_team: String,
@@ -75,6 +81,7 @@ pub struct TurnFactsRecord {
     pub profile_revision: u64,
     pub agent: String,
     pub model: String,
+    pub prices: TurnPrices,
 }
 
 impl TurnFactsRecord {
@@ -156,6 +163,7 @@ pub struct TurnTokenClaims {
     pub accounts: TurnAccounts,
     pub provider: EgressProvider,
     pub workload: String,
+    pub prices: TurnPrices,
     pub exp: u64,
 }
 

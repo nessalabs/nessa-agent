@@ -1,6 +1,6 @@
 use super::{FactsError, TeamTurnFacts};
 use crate::domain::ProfileId;
-use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts};
+use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts, TurnPrices};
 use nessa_auth::domain::{GroupId, PrincipalId};
 use nessa_deployment::application::Revision;
 use nessa_protocol::agents::AgentId;
@@ -34,6 +34,13 @@ fn facts(payer: Payer, origin_kind: OriginKind) -> TeamTurnFacts {
         profile_revision: Revision::new(7),
         agent: AgentId::CLAUDE,
         model: ConversationModelId::new("claude-sonnet-4-5").unwrap(),
+        prices: prices(),
+    }
+}
+
+fn prices() -> TurnPrices {
+    TurnPrices {
+        digest: "ab".repeat(32),
     }
 }
 
@@ -123,6 +130,9 @@ fn facts_that_name_no_person_or_do_not_fit_are_never_written() {
     let mut nobody = facts(red(), OriginKind::Person);
     nobody.accounts.person = String::new();
     assert_eq!(nobody.encode(), Err(FactsError::Invalid("person account")));
+    let mut unpriced = facts(red(), OriginKind::Person);
+    unpriced.prices.digest = "AB".repeat(32);
+    assert_eq!(unpriced.encode(), Err(FactsError::Invalid("price digest")));
     let mut huge = facts(red(), OriginKind::Person);
     huge.accounts.person = "\u{1}".repeat(200);
     huge.accounts.organization = "\u{1}".repeat(200);
@@ -191,9 +201,12 @@ fn decided(
         start.profile.agent,
         &start.profile.model,
         accounts,
-        &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
-        &PrincipalId::new("p_ada").unwrap(),
-        OriginKind::Person,
+        super::TurnBy {
+            organization: &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
+            initiator: &PrincipalId::new("p_ada").unwrap(),
+            origin_kind: OriginKind::Person,
+        },
+        prices(),
     )
 }
 
@@ -240,15 +253,19 @@ fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
     assert_eq!(team.profile_revision, Revision::new(4));
     assert_eq!(team.agent, AgentId::CLAUDE);
     assert_eq!(team.model.as_str(), "the-model");
+    assert_eq!(team.prices, prices());
     let session = ConversationModelId::new("the-session-model").unwrap();
     let earlier = start("g_red", AgentId::CLAUDE)
         .facts(
             AgentId::CODEX,
             &session,
             &keyed(&[("g_root", nessa_agent_launch::spec::EgressProvider::Openai)]),
-            &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
-            &PrincipalId::new("p_ada").unwrap(),
-            OriginKind::Continued,
+            super::TurnBy {
+                organization: &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
+                initiator: &PrincipalId::new("p_ada").unwrap(),
+                origin_kind: OriginKind::Continued,
+            },
+            prices(),
         )
         .unwrap();
     assert_eq!((earlier.agent, earlier.model), (AgentId::CODEX, session));

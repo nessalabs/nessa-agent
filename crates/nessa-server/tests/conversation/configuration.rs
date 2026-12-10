@@ -568,6 +568,46 @@ fn spec_catalog_010_limits_no_image_can_be_prepared_in_are_no_images() {
     assert!(image_limits_for(&snapshot, AgentId::CLAUDE, "claude-png").is_some());
 }
 
+#[cfg(unix)]
+#[test]
+fn spec_catalog_009_fingerprint_inputs() {
+    use nessa_catalog::application::CatalogInputs;
+    let root = tempfile::tempdir().unwrap();
+    let config: AgentsConfig = serde_json::from_value(serde_json::json!({
+        "workspace": root.path().join("workspace"),
+        "selected": "opencode",
+        "runtimes": {"opencode": {
+            "command": root.path().join("opencode"),
+            "args": ["acp"],
+            "model": "opencode/minimax-m3",
+            "toolsEnabled": true,
+            "contextTokens": 100000,
+            "outputTokens": 8000,
+        }},
+    }))
+    .unwrap();
+    let runtime = config.runtime(AgentId::OPENCODE).unwrap();
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let document = serde_json::json!({
+        "runtimes": { "codex": { "minCliVersion": "2.0.0", "blockedCliVersions": ["0.154.0"] } }
+    });
+    let overridden = nessa_catalog::application::CatalogReader::current(
+        &nessa_catalog::application::Catalog::start(
+            inputs.revision(),
+            inputs.source(),
+            inputs
+                .members(Some(&serde_json::to_vec(&document).unwrap()))
+                .unwrap(),
+            nessa_catalog::domain::OverrideState::None,
+        ),
+    );
+    let configured = TokenLimits::new(100000, 8000).unwrap();
+    for snapshot in [shipped_catalog(), overridden] {
+        let policy = validate_keyed_policy(AgentId::OPENCODE, &snapshot, runtime).unwrap();
+        assert_eq!(policy.limits, configured);
+    }
+}
+
 /// Fixed provider composition does not project OpenCode availability.
 ///
 /// Readiness distinguishes missing runtime evidence from invalid static policy

@@ -2155,7 +2155,12 @@ for an explicit Copy action and reports write failure without claiming success.
 `crates/nessa-catalog/src/` (crate `nessa-catalog`) owns the agent catalog
 snapshot: `domain/` holds the runtime rules per agent, `infrastructure/` parses
 `catalog/runtimes.json` and `catalog/revision.json`, and `application/catalog.rs`
-publishes numbered snapshots and the launch admission guard. In nessa-gateway,
+publishes numbered snapshots and the launch admission guard.
+`infrastructure/prices.rs` writes each snapshot's price table to
+`<namespace>/catalog/prices/<digest>.json` before a team turn is stamped with
+that digest, and is the egress's `PriceSource`: the in-process egress and
+`nessa egress serve` both price a turn's requests with the table its digest
+names. In nessa-gateway,
 `agents/application/host_runtimes.rs` is the port for which installed program
 each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `agents/domain/runtime_resolution.rs` decides over the probed candidates, and

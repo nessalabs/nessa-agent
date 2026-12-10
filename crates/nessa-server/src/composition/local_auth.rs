@@ -639,6 +639,12 @@ pub(super) async fn product_state(
         Arc::downgrade(
             &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
+        Arc::new(super::catalog::CatalogTurnPrices::new(
+            directory
+                .parent()
+                .ok_or_else(|| setup_error("invalid data root"))?,
+            &catalog_service,
+        )),
     )?;
     let mut creation_counts: Option<
         Arc<dyn nessa_gateway::conversation::application::ConversationCreations>,
