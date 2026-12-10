@@ -9,7 +9,6 @@ import type { DraftImage } from "../model/draft-images"
 import type { ChatProfiles } from "../model/team-chat-profile"
 import type {
   ArtifactAnchor,
-  ArtifactChange,
   ArtifactComment,
   ArtifactCommitCause,
   ArtifactCommitOutcome,
@@ -842,7 +841,6 @@ export interface ArtifactSource {
     commentId: string,
     resolved: boolean,
   ): Promise<{ readonly applied: boolean } | { readonly refused: ArtifactRefusal }>
-  follow(sessionId: string, listener: (change: ArtifactChange) => void): () => void
 }
 
 export interface ArtifactDrafts {

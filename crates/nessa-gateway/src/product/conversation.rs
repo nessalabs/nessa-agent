@@ -1790,8 +1790,6 @@ fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
         WireApprovalMode::Full => ConversationApprovalMode::Full,
     }
 }
-/// What `params` asks to send, with where it says it came from: `client`,
-/// the connection's handshake client id, and whether it was spoken.
 fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static str> {
     params.artifact.as_ref().map(|_| {
         nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
@@ -1799,6 +1797,8 @@ fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static 
     })
 }
 
+/// What `params` asks to send, with where it says it came from: `client`,
+/// the connection's handshake client id, and whether it was spoken.
 fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> SubmittedMessage {
     SubmittedMessage {
         sent_from: client.map(|client| SentFrom {
@@ -2690,8 +2690,6 @@ mod sent_from {
         .unwrap()
     }
 
-    /// A send keeps the client its connection named and whether it was
-    /// spoken; a send with no connection's client keeps neither.
     #[test]
     fn a_send_naming_an_artifact_is_refused_until_agents_can_be_given_one() {
         assert_eq!(unavailable_artifact_ask(&params(None)), None);
@@ -2706,6 +2704,8 @@ mod sent_from {
         assert_eq!(unavailable_artifact_ask(&asked), Some("method_unavailable"));
     }
 
+    /// A send keeps the client its connection named and whether it was
+    /// spoken; a send with no connection's client keeps neither.
     #[test]
     fn a_send_keeps_its_client_and_whether_it_was_spoken() {
         let spoken = submitted_message(&params(Some(true)), Some("nessa-browser"))

@@ -1165,7 +1165,6 @@ function lease(value: unknown) {
 const PEER_ENVIRONMENT = /^peer:[0-9a-f]{64}$/
 
 const ARTIFACT_ID = /^[0-9a-f]{32}$/
-export const maxArtifactVersions = 200
 
 /** One artifact the view lists: the published shape, closed. The conversation
  * keeps an artifact as one of its uploads, so it is bounded as an upload is. */
@@ -1176,7 +1175,7 @@ function conversationArtifact(item: Record<string, unknown>) {
     typeof item.version !== "number" ||
     !Number.isSafeInteger(item.version) ||
     item.version < 1 ||
-    item.version > maxArtifactVersions
+    item.version > bounds.maxArtifactVersions
   )
     throw new Error("Invalid conversation artifact version")
   const source = record(item.source)
@@ -1192,9 +1191,14 @@ function conversationArtifact(item: Record<string, unknown>) {
     throw new Error("Invalid conversation artifact actor")
   identity(actor, "person")
   identity(actor, "surface")
-  if (actor.personName !== undefined) text(actor, "personName", 256, false)
+  if (
+    actor.personName !== undefined &&
+    [...text(actor, "personName", 256, false)].length > 64
+  )
+    throw new Error("Invalid conversation artifact actor personName")
   if (actor.executionId !== undefined) {
-    if (acting !== "agent") throw new Error("Invalid conversation artifact actor")
+    if (acting !== "agent" || actor.executionId !== item.executionId)
+      throw new Error("Invalid conversation artifact actor")
     identity(actor, "executionId")
   }
   if (

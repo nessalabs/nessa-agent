@@ -70,11 +70,12 @@ stateDiagram-v2
   artifact was removed mints a new id at version 1. An id is never reused,
   so a client, a comment or a later publication that names the old id can
   never reach the new artifact.
-- **Comments follow their artifact.** The same saved change that removes the
-  versions adds the artifact's id to the chat's owed comment removals
-  (`comments_owed`). The comment store drains that list, so a comment never
-  outlives its artifact and is never lost to a crash in between. Until the
-  comment store exists the list stays empty.
+- **Comments follow their artifact (phase B, not built yet).** Once the
+  comment store exists, the same saved change that removes the versions adds
+  the artifact's id to the chat's owed comment removals (`comments_owed`),
+  and the store drains that list, so a comment never outlives its artifact
+  and is never lost to a crash in between. Today no comment can exist, the
+  removal writes nothing to the list, and it stays empty.
 - **One owner for "this chat holds this file".** The session's records list
   what the chat shows; the attachment store holds the bytes. Unpublish
   removes the records first, then lets go of the hold, both under the
@@ -90,8 +91,10 @@ stateDiagram-v2
   (`unreleased`), and each one let go of is saved as released. If letting go
   fails, the answer is `attachment_cleanup_unavailable` and nothing is lost:
   the next unpublish in the chat lets go of them first. An id that names no
-  version is `artifact_not_found`, unless owed releases were finished by
-  that call.
+  version is `artifact_not_found`, also when that call finished releases
+  owed by an earlier removal: a removal is final, so a retry of one that was
+  saved learns that the artifact is gone, and the desktop treats that answer
+  as deleted.
 - **The client.** The desktop sends the artifact id its view listed, then
   reads the view again; pins and open tabs are pruned by the view, never by
   the answer.
@@ -106,6 +109,6 @@ recorded file is held, that bytes a prompt names are never let go, that no
 hold is forgotten, that an unpublish takes only its own artifact
 (`OnlyItsArtifact`), that a removed artifact is never listed again
 (`GoneNeverListed`), that its comments are owed a removal in the same change
-(`CommentsFollowArtifact`), and that a finished unpublish leaves nothing of
+(`CommentsFollowArtifact`, which the code meets only from phase B), and that a finished unpublish leaves nothing of
 it. The negative controls are in
 [output-unpublish.mjs](../../../../scripts/state-docs/probes/output-unpublish.mjs).

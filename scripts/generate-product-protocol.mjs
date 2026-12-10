@@ -694,6 +694,42 @@ const planSteps = (() => {
       )
   return owned
 })()
+const ownedConstant = (path, name, type) => {
+  const owned = Number(
+    readFileSync(resolve(root, path), "utf8")
+      .match(new RegExp(`pub const ${name}: ${type} = ([0-9_]+);`))?.[1]
+      ?.replaceAll("_", ""),
+  )
+  if (!Number.isSafeInteger(owned)) throw new Error(`${path} ${name} is not readable`)
+  return owned
+}
+const artifactVersions = (() => {
+  const owned = ownedConstant(
+    "crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs",
+    "MAX_VERSIONS",
+    "u32",
+  )
+  if (
+    schema.$defs.ArtifactVersion.maximum !== owned ||
+    schema.$defs.ArtifactVersionsResult.properties.versions.maxItems !== owned
+  )
+    throw new Error(
+      "The product schema's artifact version bound drifted from the SDK's ArtifactRecord::MAX_VERSIONS",
+    )
+  return owned
+})()
+{
+  const comments = "crates/nessa-conversation/src/domain/artifact_comments.rs"
+  if (
+    schema.$defs.ArtifactCommentsResult.properties.comments.maxItems !==
+      ownedConstant(comments, "MAX_THREADS", "usize") ||
+    schema.$defs.ArtifactComment.properties.replies.maxItems !==
+      ownedConstant(comments, "MAX_REPLIES", "usize")
+  )
+    throw new Error(
+      "The product schema's comment bounds drifted from nessa-conversation's ArtifactCommentLimits",
+    )
+}
 // An app package past one frame travels as a transfer: the most bytes one
 // holds, and the most one part carries. The gateway's transfer store and the
 // client's sender and reader both read these.
@@ -731,6 +767,7 @@ const bounds = {
   maxAppTransferBytes: appTransfer.maxBytes,
   maxAppTransferPartBytes: appTransfer.partBytes,
   maxPlanSteps: planSteps,
+  maxArtifactVersions: artifactVersions,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the
   // socket on one rather than answering it, so a client must not send one.

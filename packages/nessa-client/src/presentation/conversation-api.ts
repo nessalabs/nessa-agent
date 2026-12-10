@@ -1329,6 +1329,8 @@ export function createConversationApi(
     },
     unpublish: (id, artifactId, options = {}) => {
       validConversationId(id)
+      if (!/^[0-9a-f]{32}$/.test(artifactId))
+        throw new TypeError("Artifact ID must be 32 lowercase hexadecimal digits")
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
       return mutate(
         ProductMethod.ArtifactUnpublish,

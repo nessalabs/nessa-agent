@@ -1,4 +1,8 @@
-import type { ConversationApi } from "@nessa/client"
+import {
+  ConversationErrorCode,
+  NessaConversationMutationError,
+  type ConversationApi,
+} from "@nessa/client"
 import type { PublishedOutputs } from "../../application/ports"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 
@@ -37,7 +41,16 @@ export function outputsGateway({
             ? asOutputsClient(await remote(gatewayId))
             : undefined
       if (!client) throw new OutputsNotOffered()
-      await client.conversation.unpublish(rawId, artifactId)
+      try {
+        await client.conversation.unpublish(rawId, artifactId)
+      } catch (error) {
+        if (
+          error instanceof NessaConversationMutationError &&
+          error.code === ConversationErrorCode.ArtifactNotFound
+        )
+          return
+        throw error
+      }
     },
   }
 }

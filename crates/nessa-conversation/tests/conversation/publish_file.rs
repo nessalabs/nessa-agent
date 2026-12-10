@@ -309,10 +309,31 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
         .call("publish_file", json!({"path": "page.html"}))
         .await;
     assert_eq!(again["structuredContent"]["kept"], "held", "{again}");
+    assert_ne!(
+        again["structuredContent"]["artifactId"], first["structuredContent"]["artifactId"],
+        "a deleted artifact's id is never reused"
+    );
+    assert_eq!(again["structuredContent"]["version"], 1);
     assert_eq!(
         outputs(&fixture).await,
         [("page.html".to_owned(), digest(b"<p>one</p>"))]
     );
     assert!(held(&fixture));
+    fs::write(fixture.folder.path().join("page.html"), b"<p>two</p>").unwrap();
+    let next = tools
+        .call("publish_file", json!({"path": "page.html"}))
+        .await;
+    assert_eq!(
+        next["structuredContent"]["artifactId"],
+        again["structuredContent"]["artifactId"]
+    );
+    assert_eq!(next["structuredContent"]["version"], 2);
+    assert!(matches!(
+        fixture
+            .service
+            .unpublish(fixture.source.clone(), caller("write"), artifact)
+            .await,
+        Err(crate::application::ConversationError::ArtifactNotFound)
+    ));
     let _ = release.send(());
 }

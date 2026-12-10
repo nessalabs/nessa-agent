@@ -1953,6 +1953,52 @@ mod artifact_records {
     }
 
     #[tokio::test]
+    async fn an_artifact_holding_its_most_versions_refuses_another_but_answers_its_newest_again() {
+        let (manager, lease) = leased().await;
+        let bytes = |index: u32| {
+            let mut asked = artifact("lease-1", Some("active"));
+            let mut digest = [0u8; 32];
+            digest[..4].copy_from_slice(&index.to_be_bytes());
+            asked.file = PublishedFile::new(
+                Sha256Digest::from_bytes(digest),
+                MediaType::parse("application/pdf").unwrap(),
+                12,
+            )
+            .unwrap();
+            asked
+        };
+        let mut newest = None;
+        for index in 1..=ArtifactRecord::MAX_VERSIONS {
+            newest = Some(
+                manager
+                    .record_artifact(bytes(index), async { true })
+                    .await
+                    .unwrap(),
+            );
+        }
+        let newest = newest.unwrap();
+        assert_eq!(newest.version, ArtifactRecord::MAX_VERSIONS);
+        let saves = lease.changes.lock().unwrap().len();
+        assert_eq!(
+            manager
+                .record_artifact(bytes(ArtifactRecord::MAX_VERSIONS + 1), async { true })
+                .await,
+            Err(ArtifactRecordError::VersionCap)
+        );
+        assert_eq!(
+            manager
+                .record_artifact(bytes(ArtifactRecord::MAX_VERSIONS), async { true })
+                .await,
+            Ok(newest)
+        );
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+        assert_eq!(
+            observed_artifacts(&manager).await.len(),
+            usize::try_from(ArtifactRecord::MAX_VERSIONS).unwrap()
+        );
+    }
+
+    #[tokio::test]
     async fn an_artifact_is_not_recorded_once_its_hold_is_gone() {
         let (manager, lease) = leased().await;
         let saves = lease.changes.lock().unwrap().len();

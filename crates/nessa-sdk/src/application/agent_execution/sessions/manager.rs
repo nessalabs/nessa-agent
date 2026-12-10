@@ -1710,7 +1710,7 @@ impl SessionManager {
     }
     /// Whether the conversation has room to record `record`: room for one
     /// more, or the same record already recorded
-    /// ([`ArtifactRecord::is_recorded_in`]), which [`Self::record_artifact`]
+    /// ([`NewArtifact::recorded_in`]), which [`Self::record_artifact`]
     /// answers without a new one. `None` as for [`Self::artifact_room`], and
     /// like it, only what was seen.
     pub async fn has_artifact_room(&self, artifact: &NewArtifact) -> Option<bool> {

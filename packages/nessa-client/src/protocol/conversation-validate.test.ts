@@ -8,7 +8,6 @@ import {
   conversationReorder as readConversationReorder,
   conversationView as readConversationView,
   maxPolicyRevision,
-  maxArtifactVersions,
   minExpectedPolicyRevision,
   minPolicyRevision,
   conversationPermission as readConversationPermission,
@@ -1913,7 +1912,11 @@ describe("the view's artifacts", () => {
   it("accepts the published shape, the newest 64 at most", () => {
     const listed = [
       artifact,
-      { ...artifact, executionId: undefined },
+      {
+        ...artifact,
+        executionId: undefined,
+        actor: { kind: "agent", person: "owner", surface: "panel" },
+      },
       { ...artifact, name: "😀".repeat(63) + "abc", size: 64 * 1024 * 1024 },
     ]
     expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
@@ -1941,7 +1944,12 @@ describe("the view's artifacts", () => {
       [{ ...artifact, artifactId: "0F".repeat(16) }, /artifactId/],
       [{ ...artifact, artifactId: undefined }, /artifactId/],
       [{ ...artifact, version: 0 }, /version/],
-      [{ ...artifact, version: maxArtifactVersions + 1 }, /version/],
+      [{ ...artifact, version: bounds.maxArtifactVersions + 1 }, /version/],
+      [{ ...artifact, executionId: "other" }, /actor/],
+      [
+        { ...artifact, actor: { ...artifact.actor, personName: "é".repeat(65) } },
+        /personName/,
+      ],
       [{ ...artifact, source: { kind: "lease" } }, /lease/],
       [{ ...artifact, source: { kind: "lease", lease: "l".repeat(129) } }, /lease/],
       [{ ...artifact, source: { kind: "person", lease: "lease-1" } }, /source/],
@@ -1966,7 +1974,6 @@ describe("the view's artifacts", () => {
     const defs = protocolFile("v1.json").$defs
     const keys = Object.keys(defs.ConversationArtifact.properties).sort()
     expect(keys).toEqual(Object.keys(artifact).sort())
-    expect(defs.ArtifactVersion.maximum).toBe(maxArtifactVersions)
   })
 })
 

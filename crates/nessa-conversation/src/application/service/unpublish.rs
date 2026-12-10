@@ -51,8 +51,10 @@ impl ConversationService {
             .await;
         self.inner.live_changes.publish(&id);
         match outcome {
-            Ok(ArtifactRemoval::Removed | ArtifactRemoval::Released) => Ok(()),
-            Ok(ArtifactRemoval::NotFound) => Err(ConversationError::ArtifactNotFound),
+            Ok(ArtifactRemoval::Removed) => Ok(()),
+            Ok(ArtifactRemoval::Released | ArtifactRemoval::NotFound) => {
+                Err(ConversationError::ArtifactNotFound)
+            }
             Err(ArtifactRemoveError::NotLoaded) => Err(ConversationError::Unavailable),
             Err(ArtifactRemoveError::Storage(error)) => Err(ConversationError::Storage(error)),
             Err(ArtifactRemoveError::Release(error)) => Err(error),

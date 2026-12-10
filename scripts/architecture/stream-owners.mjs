@@ -17,6 +17,7 @@ export const streamOwners = [
       /\b(?:client|nessa)\s*\.\s*subscribe\s*\(/,
       /["'`]conversation\.(?:readEarlier|subscribe|subscribeList|subscribeEvents|observe)["'`]/,
       /\bmethod\s*:\s*["'`]conversation\.read["'`]/,
+      /["'`]artifact\.changed["'`]/,
     ],
   },
   {
@@ -34,14 +35,14 @@ export const streamOwners = [
     ],
   },
   {
-    stream: "a session's artifacts, their versions and comments",
+    stream: "a session's artifact reads and writes, their versions and comments",
     owners: {
       "src/desktop/": "src/desktop/workspace/adapters/gateway/artifacts-gateway.ts",
       "src/": null,
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /["'`]artifact\.(?:get|versions|revise|comments|comment|reply|resolve|changed)["'`]/,
+      /["'`]artifact\.(?:get|versions|revise|comments|comment|reply|resolve)["'`]/,
       /\bProductMethod\s*\.\s*Artifact(?:Get|Versions|Revise|Comments|Comment|Reply|Resolve)\b/,
       /\bartifacts\s*\.\s*(?:get|versions|revise|comments|comment|reply|resolve)\s*\(/,
     ],

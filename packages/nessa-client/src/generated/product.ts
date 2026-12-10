@@ -8290,6 +8290,7 @@ export const bounds = {
   maxAppTransferBytes: 3145728,
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
+  maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
   maxReadyMethods: 301,
   maxAuthCredentialCharacters: 16384,
