@@ -78,6 +78,7 @@ const watchers = new Set<() => void>()
  * needs; the panel keeps only the newest answer it was given.
  */
 export function learnAgents(answer: AgentsDescribeResult): void {
+  if (sameDescriptions(answer)) return
   described = Object.freeze(
     answer.agents.map((description) =>
       Object.freeze({
@@ -90,6 +91,14 @@ export function learnAgents(answer: AgentsDescribeResult): void {
     ),
   )
   for (const watcher of watchers) watcher()
+}
+
+function sameDescriptions(answer: AgentsDescribeResult): boolean {
+  return (
+    described.length === answer.agents.length &&
+    JSON.stringify(described.map((choice) => choice.description)) ===
+      JSON.stringify(answer.agents)
+  )
 }
 
 /** Be told each time the description changes. Returns the way to stop. */

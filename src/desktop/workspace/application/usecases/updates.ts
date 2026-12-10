@@ -5,6 +5,7 @@
  * that overtook a read, a read answered late, an index read while
  * updates were already flowing (`model/revision.ts`).
  */
+import type { AgentChoice } from "../../../../onboarding/model/onboarding"
 import type { ModelCatalog } from "../../../model/model-catalog"
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import {
@@ -350,8 +351,11 @@ export function updateReceived(
   }
 }
 
-export function agentsDescribed(state: WorkspaceState): WorkspaceState {
-  return { ...state, describedAgents: state.describedAgents + 1 }
+export function agentsDescribed(
+  state: WorkspaceState,
+  described: readonly AgentChoice[],
+): WorkspaceState {
+  return { ...state, describedAgents: described }
 }
 
 export function catalogListed(

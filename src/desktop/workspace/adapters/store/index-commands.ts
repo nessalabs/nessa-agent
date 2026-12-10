@@ -9,7 +9,7 @@ import {
 } from "../../application/ports"
 import { consistentIndex, contradicts } from "../../model/workspace-index"
 import { fromSource } from "../../model/revision"
-import { subscribeAgents } from "../../../../onboarding/model/onboarding"
+import { agentChoices, subscribeAgents } from "../../../../onboarding/model/onboarding"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -91,9 +91,9 @@ function revisionOf(update: SessionUpdate): number {
  */
 export function followWorkspace(): WorkspaceCommand<() => void> {
   return (dispatch, _getState, { workspace, newId }) => {
-    const stopDescriptions = subscribeAgents(() =>
-      dispatch(workspaceActions.agentsDescribed()),
-    )
+    const described = () => dispatch(workspaceActions.agentsDescribed(agentChoices()))
+    described()
+    const stopDescriptions = subscribeAgents(described)
     const stopUpdates = workspace.subscribe((update) => {
       if (update.kind === "resync") {
         void dispatch(loadWorkspace())

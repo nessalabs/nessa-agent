@@ -1,3 +1,4 @@
+import type { AgentChoice } from "../../../onboarding/model/onboarding"
 import type { PlaceSwitch } from "../model/project-place"
 import { agentForProvider, type ComposerModel } from "../../model/composer-options"
 import { catalogModels, type ModelCatalog } from "../../model/model-catalog"
@@ -175,7 +176,7 @@ export interface WorkspaceState {
   /** The person's terminals, by id, as the gateway last listed them (`model/terminal.ts`). */
   readonly terminals: Readonly<Record<string, TerminalEntry>>
   readonly catalogs: Readonly<Record<string, ModelCatalog>>
-  readonly describedAgents: number
+  readonly describedAgents: readonly AgentChoice[]
   /**
    * The conversations as the source last gave them, by session: every one a
    * pane shows, and a few others (`model/retention.ts`).
@@ -539,7 +540,7 @@ export const initialWorkspace: WorkspaceState = {
   drafts: {},
   terminals: {},
   catalogs: {},
-  describedAgents: 0,
+  describedAgents: [],
   transcripts: {},
   heldSession: null,
   conversationRevisions: {},
@@ -626,7 +627,7 @@ export function gatewayModels(
   state: WorkspaceState,
   gatewayId: string,
 ): readonly ComposerModel[] {
-  return catalogModels(entry(state.catalogs, gatewayId))
+  return catalogModels(entry(state.catalogs, gatewayId), state.describedAgents)
 }
 
 export function modelsWhere(state: WorkspaceState, id: string): readonly ComposerModel[] {

@@ -2776,18 +2776,21 @@ describe("CATALOG-020: the models the gateway lists, followed", () => {
     expect((await index).channels[0].defaults?.model.provider).toBe("openai")
   })
 
-  it("says the index again when the agents' descriptions change", async () => {
+  it("says the index again when the agents' descriptions change, and not for the same ones", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.agentsCatalog = listing(1)
     follow()
     await source.index()
     await flush()
+    const all = described as AgentsDescribeResult
     updates.length = 0
-    learnAgents(described as AgentsDescribeResult)
+    learnAgents(all)
+    expect(updates).toEqual([])
+    learnAgents({ ...all, agents: all.agents.slice(1) })
     expect(updates.map((update) => update.kind)).toContain("resync")
     source.dispose()
     updates.length = 0
-    learnAgents(described as AgentsDescribeResult)
+    learnAgents(all)
     expect(updates).toEqual([])
   })
 

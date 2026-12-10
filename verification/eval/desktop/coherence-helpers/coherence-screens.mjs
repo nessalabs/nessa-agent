@@ -565,7 +565,33 @@ export const screens = [
       "src/desktop/issues/ui/issue-page.tsx",
       "src/desktop/issues/ui/issues-view.tsx",
       "src/desktop/issues/ui/issue-detail.tsx",
+      "src/desktop/issues/ui/thread-picker.tsx",
     ],
+  },
+  {
+    name: "new-channel",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      const head = page.locator(`${css.sidebar} .workspace-section-head`).first()
+      await head.hover()
+      await head.locator(".workspace-section-add").click()
+      await page.locator(css.newChannel).waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/channel-creation/"],
+  },
+  {
+    name: "agents-peek",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(`${css.sidebar} .agents-overview-entry`).first().click()
+      await page.locator("[data-overview-item]").first().click()
+      await page.locator(css.peekConversation).waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/overview/"],
   },
   teams("list", ["teams-list.tsx"]),
   teams(

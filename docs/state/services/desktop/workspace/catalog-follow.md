@@ -56,12 +56,14 @@ reads the listing of the gateway the chat is on.
 | The order of two listings | the gateway, as `(gatewayEpoch, snapshotId)` | carried on every listing |
 | The listing a gateway source holds | `gateway-source.ts` (`holdAgents`) | its current subscription's frames, and a one-time read only if nothing was written since it was asked (`agentsWrites`) |
 | The listing the window holds per gateway | the workspace store, `catalogs[gatewayId]`, written only by `catalogListed` | a `catalog` workspace update; the multi-gateway source names the gateway |
-| Which maker a model is grouped under | the gateway's `agents.describe` (`catalogProvider`, `modelMaker`) | the described agents the window already holds |
+| Which maker a model is grouped under | the gateway's `agents.describe` (`catalogProvider`, `modelMaker`) | `learnAgents` holds them and tells watchers only when they change; the store copies them into `describedAgents` (`agentsDescribed`), and each gateway source republishes its rows and reads the index again |
+| The model a chat runs on | the chat's view: its model as the gateway lists it, else its model under its open agent's maker | `runsOn` in `gateway-source.ts`, one rule for its summary and for a model change |
 | Which gateway a chat is on | the chat's qualified id | `parseQualifiedId` |
 
 The sample and seeded windows list `protocol/defaults/agents-listed-fixture.json`
 through the in-memory source, the same way: one `catalog` update when a
-listener joins. A test checks that fixture against the compiled catalog.
+listener joins. They learn `protocol/defaults/agents-described.json` before
+the workspace is built (`learnFixtureAgents`). A test checks that fixture against the compiled catalog.
 
 ## Following one gateway
 
@@ -97,7 +99,8 @@ after the first read still has it.
 ## In the window
 
 The store keeps one listing per gateway and replaces it whole on each
-`catalog` update. Readers take the models where they are needed:
+`catalog` update. It does not order listings itself: the gateway source is the
+one owner of that order, and sends only listings it has taken. Readers take the models where they are needed:
 
 - a chat's composer and its picker: `sessionModels` (the gateway of the
   chat's channel, or of the draft's),

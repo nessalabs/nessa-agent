@@ -1,4 +1,4 @@
-import { agentChoice, agentChoices } from "../../onboarding/model/onboarding"
+import { agentChoices, type AgentChoice } from "../../onboarding/model/onboarding"
 import type { ComposerModel } from "./composer-options"
 
 export interface CatalogModel {
@@ -33,19 +33,23 @@ export function supersedes(held: Stamp | undefined, next: Stamp): boolean {
 const noModels: readonly ComposerModel[] = Object.freeze([])
 const made = new WeakMap<
   ModelCatalog,
-  { readonly described: unknown; readonly models: readonly ComposerModel[] }
+  {
+    readonly described: readonly AgentChoice[]
+    readonly models: readonly ComposerModel[]
+  }
 >()
 
 export function catalogModels(
   catalog: ModelCatalog | undefined,
+  described: readonly AgentChoice[] = agentChoices(),
 ): readonly ComposerModel[] {
   if (catalog === undefined) return noModels
-  const described = agentChoices()
   const kept = made.get(catalog)
   if (kept?.described === described) return kept.models
   const models = Object.freeze(
     catalog.agents.flatMap((entry) => {
-      const provider = agentChoice(entry.agent)?.description.catalogProvider
+      const provider = described.find((choice) => choice.id === entry.agent)?.description
+        .catalogProvider
       return provider === undefined
         ? []
         : entry.models.map((model) => Object.freeze({ provider, ...model }))

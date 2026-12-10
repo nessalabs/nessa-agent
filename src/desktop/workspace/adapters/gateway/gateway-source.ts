@@ -145,7 +145,7 @@ import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"
 import { agentForProvider } from "../../../model/composer-options"
-import { supersedes } from "../../../model/model-catalog"
+import { supersedes, type ModelCatalog } from "../../../model/model-catalog"
 import { subscribeAgents } from "../../../../onboarding/model/onboarding"
 import { modelCatalog } from "../listed-catalog"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
@@ -924,8 +924,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   }
 
   /** The model a session is known to run on: the gateway's own word for it, from its last frame. */
-  const knownModel = (sessionId: string) =>
-    runningModel(reads.get(sessionId)?.view, gatewayAgents)
+  const runsOn = (view: ConversationView | undefined) =>
+    runningModel(view, gatewayAgents) ?? heldModel(view)
+  const knownModel = (sessionId: string) => runsOn(reads.get(sessionId)?.view)
   /**
    * Whether a message into `sessionId` may first have to wake or make the
    * workspace it runs in. Where its agent last ran decides; before it has run
@@ -1354,23 +1355,26 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     scheduleRetry()
   }
 
-  const catalogUpdate = (listing: AgentsListResult): WorkspaceUpdate => ({
+  let heldCatalog: ModelCatalog | undefined
+  const catalogUpdate = (catalog: ModelCatalog): WorkspaceUpdate => ({
     kind: "catalog",
     gatewayId: LOCAL_GATEWAY_ID,
-    catalog: modelCatalog(listing),
+    catalog,
   })
-
-  const sameCatalog = (a: AgentsListResult, b: AgentsListResult) =>
-    sameStarts(a, b) &&
-    JSON.stringify(modelCatalog(a)) === JSON.stringify(modelCatalog(b))
 
   const holdAgents = (listing: AgentsListResult) => {
     const before = gatewayAgents
     if (!supersedes(before, listing)) return
     gatewayAgents = listing
     agentsWrites += 1
-    if (before && sameCatalog(before, listing)) return
-    emit(catalogUpdate(listing))
+    const catalog = modelCatalog(listing)
+    const same =
+      before !== undefined &&
+      sameStarts(before, listing) &&
+      JSON.stringify(heldCatalog) === JSON.stringify(catalog)
+    if (same) return
+    heldCatalog = catalog
+    emit(catalogUpdate(catalog))
     for (const sessionId of [...rows.keys(), ...guestChats.keys()]) publish(sessionId)
     if (before && indexAnswered && !sameStarts(before, listing)) resync()
   }
@@ -1958,7 +1962,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     subscribe(listener) {
       if (disposed) return noop
       listeners.add(listener)
-      if (gatewayAgents) listener(catalogUpdate(gatewayAgents))
+      if (heldCatalog) listener(catalogUpdate(heldCatalog))
       restore()
       return () => {
         listeners.delete(listener)
@@ -2321,7 +2325,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       within(async (live) => {
         await transcriptOf(sessionId, "person")
         const shown = reads.get(sessionId)?.view
-        const current = knownModel(sessionId) ?? heldModel(shown)
+        const current = knownModel(sessionId)
         if (!current) {
           if (!shown?.model)
             throw new WorkspaceModelError("not-supported", false, {
@@ -2350,7 +2354,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           const applied = reads.get(sessionId)?.view
           if (
             !applied ||
-            !(runningModel(applied, gatewayAgents) ?? heldModel(applied)) ||
+            !runsOn(applied) ||
             applied.modelChange ||
             applied.approvalModeChange
           )

@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest"
 import type { Channel } from "../model/workspace-index"
 import { defaultModel } from "../model/workspace-index"
-import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../model/gateway-id"
-import { fixtureCatalog } from "../adapters/in-memory/fixture-catalog"
+import { qualifyEntityId } from "../model/gateway-id"
+import { listedWorkspace } from "../testing"
 import { listedModels } from "../../../test/listed-models"
-import {
-  channelStartsOn,
-  gatewayStartsOn,
-  initialWorkspace,
-  type WorkspaceState,
-} from "./workspace-state"
+import { channelStartsOn, gatewayStartsOn, type WorkspaceState } from "./workspace-state"
 
 const terra = { provider: "openai", modelId: "gpt-5.6-terra" }
 const codexRuns = [{ agent: "codex", model: terra }]
@@ -22,8 +17,7 @@ const channel = (id: string, more: Partial<Channel> = {}): Channel => ({
   ...more,
 })
 const holding = (...channels: Channel[]): WorkspaceState => ({
-  ...initialWorkspace,
-  catalogs: { [LOCAL_GATEWAY_ID]: fixtureCatalog },
+  ...listedWorkspace,
   channels,
 })
 
