@@ -55,8 +55,7 @@ export const settingsCategories = [
       {
         id: "agents",
         label: "Agents",
-        keywords:
-          "claude codex opencode kiro cli program path version update install check",
+        keywords: "cli program path version update install check runtime",
       },
       {
         id: "integrations",
