@@ -46,11 +46,17 @@ export default story(
       assert.equal(status.pinned, false)
     }
     const owner = await people.owner.app()
-    assert.equal(
-      await refusal(owner.agents.recheckRuntimes(randomUUID())),
-      "temporarily_unavailable",
-      "Re-check has no HostRuntimes to run on until P1",
+    const recheck = await owner.agents.recheckRuntimes(randomUUID())
+    assert.equal(recheck.gatewayEpoch, before.gatewayEpoch)
+    assert.deepEqual(
+      recheck.generations.map((each) => each.agent).sort(),
+      before.agents.map((each) => each.agent).sort(),
+      "Re-check answers a generation for every agent",
     )
+    for (const each of recheck.generations) {
+      const held = before.agents.find((status) => status.agent === each.agent)
+      assert.ok(each.generation > held!.generation, `${each.agent} generation moves on`)
+    }
     assert.equal(
       await refusal(owner.agents.setExecutablePath("codex", null, randomUUID())),
       "temporarily_unavailable",
