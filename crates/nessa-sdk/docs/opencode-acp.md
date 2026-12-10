@@ -107,7 +107,8 @@ deletion is whatever its `initialize` advertises; without it the answer is
 ## Install and run
 
 Opencode is not bundled. In packaged Nessa, composition launches the Opencode
-`HostRuntimes` found on the computer, inside the catalog's version band, and
+program `HostRuntimes` resolved on the computer, as its catalog band admits it
+(HOSTRT-020, HOSTRT-021), and
 retains its executable-use authority through provider lifetime. A missing or
 unsupported program is refused rather than replaced by a command path from
 config.

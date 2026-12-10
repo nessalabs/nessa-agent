@@ -1,29 +1,60 @@
 import assert from "node:assert/strict"
-import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs"
-import { join, sep } from "node:path"
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, mock, story, type PersonClient } from "../../src/index.ts"
 
-const OLD_STORE_AGENTS = ["claude", "codex", "opencode", "kiro", "antigravity"]
+const DIGEST = "a".repeat(64)
 
-function storeRoots(directory: string): string[] {
-  return readdirSync(directory, { recursive: true, encoding: "utf8" })
-    .filter((path) => path === "agents" || path.endsWith(`${sep}agents`))
-    .map((path) => join(directory, path))
-    .filter((path) => statSync(path).isDirectory())
+function programNames(): Record<string, string[]> {
+  const catalog = JSON.parse(
+    readFileSync(join(repoRoot, "catalog/runtimes.json"), "utf8"),
+  )
+  return Object.fromEntries(
+    Object.entries(
+      catalog.agents as Record<string, { detection: { names: string[] } }>,
+    ).map(([agent, rules]) => [agent, rules.detection.names]),
+  )
 }
 
-function seedOldStore(root: string): void {
-  for (const agent of OLD_STORE_AGENTS) {
-    const artifact = join(root, agent, "versions", "9.9.9", "old-build")
-    mkdirSync(artifact, { recursive: true })
-    const program = join(artifact, agent === "antigravity" ? "agy" : agent)
-    writeFileSync(program, "#!/bin/sh\necho 9.9.9\n")
-    chmodSync(program, 0o755)
+function plant(file: string, version: string): void {
+  writeFileSync(file, `#!/bin/sh\necho ${version}\n`)
+  chmodSync(file, 0o755)
+}
+
+function seedOldStore(root: string): string[] {
+  const planted: string[] = []
+  for (const [agent, names] of Object.entries(programNames())) {
+    const home = join(root, agent)
+    const version = "9.9.9"
+    const artifact = join(home, "versions", version, DIGEST)
+    for (const folder of [artifact, join(home, "bin")])
+      mkdirSync(folder, { recursive: true })
+    const files = []
+    for (const name of names) {
+      for (const file of [
+        join(artifact, name),
+        join(home, name),
+        join(home, "bin", name),
+      ]) {
+        plant(file, version)
+        planted.push(file)
+      }
+      files.push({ path: name, role: "launch" })
+    }
     writeFileSync(
-      join(root, agent, "installed.json"),
-      JSON.stringify({ agent, version: "9.9.9", executable: program }),
+      join(home, "installed.json"),
+      JSON.stringify({
+        version,
+        platform: process.platform === "darwin" ? "darwin-arm64" : "linux-x64",
+        libc: process.platform === "darwin" ? null : "glibc",
+        requires_avx2: false,
+        digest: DIGEST,
+        files,
+      }),
     )
   }
+  return planted
 }
 
 async function resolved(client: PersonClient) {
@@ -45,22 +76,20 @@ export default story(
   },
   async ({ world, people }) => {
     const before = await resolved(await people.owner.app())
-    const roots = storeRoots(world.server.directory)
-    assert.ok(
-      roots.length > 0,
-      "the gateway made no agents folder to plant the old store in",
-    )
-    for (const root of roots) seedOldStore(root)
+    const namespace = world.gateway?.namespace
+    assert.ok(namespace, "the world has no local gateway")
+    const root = join(namespace, "agents")
+    const planted = seedOldStore(root)
+    assert.ok(planted.length > 0, "no old-store program was planted")
 
     await world.server.restart()
     const after = await resolved(await people.owner.connect({ app: true }))
 
     assert.deepEqual(after, before, "an old managed store changed which programs resolve")
     for (const { agent, path } of after)
-      for (const root of roots)
-        assert.ok(
-          path === undefined || !path.startsWith(root),
-          `${agent} resolved to ${path}, inside the old store`,
-        )
+      assert.ok(
+        path === undefined || !path.startsWith(root),
+        `${agent} resolved to ${path}, inside the old store`,
+      )
   },
 )
