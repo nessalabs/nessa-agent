@@ -13,6 +13,9 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+#[path = "override/prices.rs"]
+mod prices;
+
 struct Recorded {
     records: Mutex<Vec<CatalogAuditRecord>>,
     failing: Mutex<bool>,
