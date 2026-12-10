@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import catalog from "../../../../catalog/models.json" with { type: "json" }
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
@@ -65,25 +64,25 @@ export default story(
     )
 
     const before = await client.conversation.read(chatId)
-    const current = catalog.models.find(
-      (model) => model.modelId === before.runtime?.model,
+    const { agents } = await client.agents.list()
+    const runs = agents.find(
+      (entry) =>
+        entry.agent === before.runtime?.agent &&
+        entry.models.some((model) => model.modelId === before.runtime?.model),
     )
-    const barsOf = (model: (typeof catalog.models)[number]) =>
-      (model.reasoning?.effortLevels ?? []).filter((level) => level !== "none")
+    const current = runs?.models.find((model) => model.modelId === before.runtime?.model)
+    const barsOf = (model: { readonly effortLevels: readonly string[] }) =>
+      model.effortLevels.filter((level) => level !== "none")
     const target =
       current &&
-      catalog.models.find(
-        (model) =>
-          model.provider === current.provider &&
-          model.modelId !== current.modelId &&
-          barsOf(model).length >= 2,
+      runs?.models.find(
+        (model) => model.modelId !== current.modelId && barsOf(model).length >= 2,
       )
     assert.ok(
       current && target,
-      "catalog has a second model with thinking levels for this provider",
+      "the gateway lists a second model with thinking levels for this agent",
     )
 
-    const { agents } = await client.agents.list()
     const offered = (modelId: string) =>
       agents
         .flatMap((entry) => entry.models)

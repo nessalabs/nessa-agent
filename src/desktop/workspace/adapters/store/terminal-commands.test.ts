@@ -3,7 +3,14 @@ import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { TerminalSource, TerminalView } from "../../application/ports"
 import type { TerminalEntry } from "../../model/terminal"
-import { fakeSource, keptFilter, roomyGrid, settle, shownIn } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  shownIn,
+  listCatalog,
+} from "../../testing"
 import {
   closeTerminal,
   interruptTerminal,
@@ -80,6 +87,7 @@ async function store(terminals?: TerminalSource) {
     questionFlights: createQuestionFlights(),
     terminals,
   })
+  listCatalog(made)
   await made.dispatch(loadWorkspace())
   await settle()
   return made

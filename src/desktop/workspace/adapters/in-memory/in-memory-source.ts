@@ -13,6 +13,8 @@
  * a new value, and a value it has handed out stays as it was.
  */
 import { conversationTitle } from "@nessa/client"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { fixtureCatalog } from "./fixture-catalog"
 import type { Channel, SessionSummary } from "../../model/workspace-index"
 import type { Decision } from "../../model/decisions"
 import {
@@ -250,17 +252,18 @@ export function inMemorySource(
     )
   }
 
+  const tell = (listener: (update: WorkspaceUpdate) => void, update: WorkspaceUpdate) => {
+    try {
+      listener(update)
+    } catch (error) {
+      console.error("A workspace listener failed", error)
+    }
+  }
   const emit = (update: WorkspaceUpdate) => {
     if (disposed) return
     // A listener's fault is its own: it neither stops the others nor turns a
     // call the source carried out into one it refused.
-    for (const listener of listeners) {
-      try {
-        listener(update)
-      } catch (error) {
-        console.error("A workspace listener failed", error)
-      }
-    }
+    for (const listener of listeners) tell(listener, update)
   }
 
   const known = (sessionId: string): SessionSummary => {
@@ -605,6 +608,11 @@ export function inMemorySource(
       }),
     subscribe(listener) {
       listeners.add(listener)
+      tell(listener, {
+        kind: "catalog",
+        gatewayId: LOCAL_GATEWAY_ID,
+        catalog: fixtureCatalog,
+      })
       return () => listeners.delete(listener)
     },
     send: (message) =>

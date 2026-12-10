@@ -1,5 +1,5 @@
 import { SelectedAgentSetup } from "../../onboarding/ui/selected-agent-setup"
-import { agentForProvider } from "../model/composer-options"
+import { agentForProvider, type ComposerModel } from "../model/composer-options"
 import { useState, type ReactNode } from "react"
 import { useGreetingPreference } from "../adapters/window-preferences"
 import {
@@ -31,6 +31,7 @@ import { useNow } from "../../clock"
 export function Home({
   onSend,
   model,
+  models,
   onModelChange,
   text,
   onTextChange,
@@ -45,6 +46,7 @@ export function Home({
   onSend?: (text: string) => void
   /** The model the first message is sent with, held by the caller, as the text is. */
   model: { provider: string; modelId: string } | undefined
+  models: readonly ComposerModel[]
   /** Told when the person picks another model. */
   onModelChange?: (model: { provider: string; modelId: string }) => void
   /** What is typed in the composer and not sent, held by the caller. */
@@ -92,6 +94,7 @@ export function Home({
               onPageChange={setPage}
               onSend={onSend}
               model={model}
+              models={models}
               onModelChange={onModelChange}
               text={text}
               onTextChange={onTextChange}

@@ -9,15 +9,15 @@ import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { ModelFastMode } from "@nessa-ui/react/model-capability-controls"
 import { useFeature } from "../app-mode"
 import { pastedFiles } from "../adapters/pasted-files"
-import { shortModelName } from "../model/composer-options"
+import {
+  listedModel,
+  shortModelName,
+  type ComposerModel,
+} from "../model/composer-options"
 import type { DraftImage } from "../workspace/model/draft-images"
 import { defaultThinkingLevel } from "../model/composer-options"
 import { nextPageMode } from "../model/page-mode"
-import {
-  ComposerModelPicker,
-  findComposerModel,
-  ModelMark,
-} from "./catalogue-model-picker"
+import { ComposerModelPicker, ModelMark } from "./catalogue-model-picker"
 import { ComposerSpoken } from "./composer-spoken"
 import { ComposerProfilePicker, type ComposerProfile } from "./composer-profile-picker"
 import { DesktopIcon } from "./icons"
@@ -113,6 +113,7 @@ export function Composer({
   page,
   onPageChange,
   model: shown,
+  models,
   onModelChange,
   modelDisabled = false,
   modelNote,
@@ -136,6 +137,7 @@ export function Composer({
    * not in the catalogue shows as none chosen rather than as another one.
    */
   model: { provider: string; modelId: string } | undefined
+  models: readonly ComposerModel[]
   /** Told when the person picks another model; the owner decides what is shown. */
   onModelChange?: (model: { provider: string; modelId: string }) => void
   modelDisabled?: boolean
@@ -212,7 +214,7 @@ export function Composer({
     }
     onSend(draft.trim())
   }
-  const model = shown && findComposerModel(shown.provider, shown.modelId)
+  const model = shown && listedModel(models, shown.provider, shown.modelId)
   const [thinking, setThinking] = useState(defaultThinkingLevel)
 
   const [fast, setFast] = useState(false)
@@ -227,6 +229,7 @@ export function Composer({
 
   const picker = (
     <ComposerModelPicker
+      models={models}
       disabled={modelDisabled}
       value={shown}
       onModelChange={onModelChange}
@@ -371,7 +374,7 @@ export function Composer({
                   <MoreMenu
                     profiled={profile !== undefined}
                     attach={attached}
-                    model={model ? shortModelName(model) : undefined}
+                    model={model ? shortModelName(model, models) : undefined}
                     modelDisabled={modelDisabled}
                     modelNote={
                       modelNote ??
@@ -464,7 +467,7 @@ export function Composer({
           onClick={(event) => event.currentTarget.focus()}
         >
           {shown && model ? (
-            <ModelMark provider={shown.provider} />
+            <ModelMark provider={shown.provider} models={models} />
           ) : (
             <DesktopIcon name="edit" />
           )}

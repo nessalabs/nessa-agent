@@ -250,6 +250,14 @@ test("only a real missing_docs deny keeps a doc comment, including one on a pare
     ),
     true,
   )
+  assert.equal(
+    keepsDocumentation(
+      "crates/not-a-real-crate/src/child/mod.rs",
+      "/// child\n",
+      (file) => (file.endsWith("/lib.rs") ? "#![deny(missing_docs)]\n" : ""),
+    ),
+    true,
+  )
   const child = "crates/not-a-real-crate/src/child.rs"
   const declared = () => "#[deny(missing_docs)]\n// note\npub(crate) mod child;\n"
   assert.equal(

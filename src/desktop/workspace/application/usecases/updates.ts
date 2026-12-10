@@ -5,6 +5,7 @@
  * that overtook a read, a read answered late, an index read while
  * updates were already flowing (`model/revision.ts`).
  */
+import type { ModelCatalog } from "../../../model/model-catalog"
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import {
   byRecency,
@@ -347,6 +348,19 @@ export function updateReceived(
         ? withTranscript(state, update.transcript)
         : state
   }
+}
+
+export function agentsDescribed(state: WorkspaceState): WorkspaceState {
+  return { ...state, describedRevision: state.describedRevision + 1 }
+}
+
+export function catalogListed(
+  state: WorkspaceState,
+  { gatewayId, catalog }: { gatewayId: string; catalog: ModelCatalog },
+): WorkspaceState {
+  if (Object.hasOwn(state.catalogs, gatewayId) && state.catalogs[gatewayId] === catalog)
+    return state
+  return { ...state, catalogs: { ...state.catalogs, [gatewayId]: catalog } }
 }
 
 /**

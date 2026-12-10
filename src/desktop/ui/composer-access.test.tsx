@@ -3,6 +3,7 @@
  * The composer's shield shows the access its owner gives it, says a refused
  * change as its own tooltip, and is disabled where no owner keeps a choice.
  */
+import { listedModels } from "../../test/listed-models"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -35,6 +36,7 @@ async function shown(access: ComposerAccess | undefined) {
         text=""
         onTextChange={() => {}}
         model={undefined}
+        models={listedModels()}
         access={access}
       />,
     ),

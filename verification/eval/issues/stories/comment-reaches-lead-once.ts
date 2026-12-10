@@ -57,8 +57,8 @@ export default story(
       }
       const longNote = notes.find((n) => n.text.includes(`${longMarker} `))
       assert.ok(
-        longNote?.text.includes("read_text"),
-        "16 KiB comment note must point at read_text",
+        longNote?.text.endsWith("[Cut here. The whole comment is on the issue.]"),
+        "16 KiB comment note must carry the cut notice",
       )
     })
   },

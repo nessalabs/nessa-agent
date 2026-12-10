@@ -33,22 +33,33 @@ describe("what the New tab's field reads as", () => {
       summary("c", "p", 1, "idle", { title: "Lunch" }),
     ]
     expect(
-      newTabRows(sessions, { project: "p", lead: undefined, query: "release" }),
+      newTabRows(sessions, {
+        project: "p",
+        lead: undefined,
+        query: "release",
+        models: [],
+      }),
     ).toEqual([
       { kind: "chat", sessionId: "a" },
       { kind: "search", query: "release", url: searchUrl("release") },
     ])
     expect(
-      newTabRows(sessions, { project: "p", lead: undefined, query: "example.com" }),
+      newTabRows(sessions, {
+        project: "p",
+        lead: undefined,
+        query: "example.com",
+        models: [],
+      }),
     ).toEqual([{ kind: "site", url: "https://example.com/" }])
-    expect(newTabRows(sessions, { project: "p", lead: undefined, query: " " })).toEqual(
-      [],
-    )
+    expect(
+      newTabRows(sessions, { project: "p", lead: undefined, query: " ", models: [] }),
+    ).toEqual([])
     expect(
       newTabRows(sessions, {
         project: "p",
         lead: undefined,
         query: "https://user:pass@example.com",
+        models: [],
       }),
     ).toEqual([])
     expect(
@@ -56,6 +67,7 @@ describe("what the New tab's field reads as", () => {
         project: "p",
         lead: undefined,
         query: "file:///etc/hosts",
+        models: [],
       }),
     ).toEqual([])
   })

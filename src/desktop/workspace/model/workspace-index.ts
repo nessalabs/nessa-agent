@@ -14,8 +14,9 @@ import type { AccessMode } from "./access"
 import type { TranscriptQuestion } from "./transcript"
 import {
   agentForProvider,
-  composerModels,
   defaultComposerModel,
+  listedModel,
+  type ComposerModel,
 } from "../../model/composer-options"
 
 export interface Section {
@@ -319,12 +320,8 @@ export function agentName(agent: AgentId): string {
 }
 
 /** The model's name in the catalogue, or its id when the catalogue has no such model. */
-export function modelName(model: ModelRef): string {
-  return (
-    composerModels.find(
-      (entry) => entry.provider === model.provider && entry.modelId === model.modelId,
-    )?.displayName ?? model.modelId
-  )
+export function modelName(model: ModelRef, models: readonly ComposerModel[]): string {
+  return listedModel(models, model.provider, model.modelId)?.displayName ?? model.modelId
 }
 
 /**
@@ -346,8 +343,8 @@ export function byRecency(a: SessionSummary, b: SessionSummary): number {
  * (`defaultComposerModel`, the one owner of that choice), or nothing when
  * the catalogue has no model at all — then no new session starts.
  */
-export function defaultModel(): ModelRef | undefined {
-  const model = defaultComposerModel(composerModels)
+export function defaultModel(models: readonly ComposerModel[]): ModelRef | undefined {
+  const model = defaultComposerModel(models)
   if (!model) return undefined
   if (defaultRef?.provider !== model.provider || defaultRef.modelId !== model.modelId)
     defaultRef = Object.freeze({ provider: model.provider, modelId: model.modelId })

@@ -6,9 +6,16 @@ import {
   panesOf,
   paneLimits,
 } from "../../../split-panes/model/pane-layout"
-import { astra, roomyGrid, shownBy, summary, testIndex } from "../../testing"
+import {
+  astra,
+  roomyGrid,
+  shownBy,
+  summary,
+  testIndex,
+  listedWorkspace,
+} from "../../testing"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
-import { initialWorkspace, type WorkspaceState } from "../workspace-state"
+import { type WorkspaceState } from "../workspace-state"
 import {
   canClosePane,
   canOpenBeside,
@@ -27,7 +34,7 @@ import { composerTextChanged } from "./sessions"
 import { indexLoaded } from "./updates"
 
 const loaded = () =>
-  indexLoaded(initialWorkspace, {
+  indexLoaded(listedWorkspace, {
     index: testIndex(),
     draftId: "unused",
     read: "r",
@@ -70,9 +77,9 @@ describe("opening a session", () => {
   })
 
   it("does nothing before the index arrives", () => {
-    expect(openSession(initialWorkspace, { sessionId: "a" })).toBe(initialWorkspace)
-    expect(openBeside(initialWorkspace, { sessionId: "a", room: roomy })).toBe(
-      initialWorkspace,
+    expect(openSession(listedWorkspace, { sessionId: "a" })).toBe(listedWorkspace)
+    expect(openBeside(listedWorkspace, { sessionId: "a", room: roomy })).toBe(
+      listedWorkspace,
     )
   })
 })
@@ -112,7 +119,7 @@ describe("opening beside", () => {
 
   it("replaces the target in a full workspace, and starts no draft beside one", () => {
     const index = testIndex()
-    let state = indexLoaded(initialWorkspace, {
+    let state = indexLoaded(listedWorkspace, {
       index: {
         ...index,
         sessions: [...index.sessions, summary("e", "gateway", 50)],

@@ -7,6 +7,7 @@ import type { WindowChange, WindowChangeOutcome } from "../model/window-change"
 import type { FailureDiagnostic } from "../model/failure"
 import type { DraftImage } from "../model/draft-images"
 import type { ChatProfiles } from "../model/team-chat-profile"
+import type { ModelCatalog } from "../../model/model-catalog"
 import type {
   ArtifactAnchor,
   ArtifactComment,
@@ -150,6 +151,11 @@ export type WorkspaceUpdate =
    * index again, and every conversation on screen, to catch up.
    */
   | { readonly kind: "resync" }
+  | {
+      readonly kind: "catalog"
+      readonly gatewayId: string
+      readonly catalog: ModelCatalog
+    }
 
 /** How the person answered an approval. */
 export type ApprovalScope = "once" | "always"

@@ -362,7 +362,7 @@ export const labsSamples: readonly SampleSession[] = [
     started: 20,
     preview: "Adding GPT-6 Astra with its context window and reasoning levels.",
     now: "Reading the catalog to add GPT-6 Astra with its reasoning levels",
-    activity: ["Reading models.json", 212],
+    activity: ["Reading the model list", 212],
     messages: exchange(
       "Add GPT-6 to the model catalog.",
       "Adding GPT-6 Astra with its context window and reasoning levels; checking the composer reads it without a change.",

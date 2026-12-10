@@ -26,6 +26,7 @@ diagramLinks:
   Sharing: desktop-conversation-sharing
 
   SettingsActions: desktop-settings-action-owners
+  CatalogFollow: desktop-workspace-catalog-follow
   F0: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window"
   F1: "desktop-workspace-load-browse-and-resynchronize-the-workspace"
   F2: "desktop-workspace-start-a-workspace-session-send-and-retry"
@@ -97,11 +98,14 @@ flowchart TB
     Feature --> F6
     F7["Step back from a widget and return to its conversation"]
     Feature --> F7
+    CatalogFollow["Follow each gateway's model list in the composer"]
+    Feature --> CatalogFollow
 ```
 
 ## Browse flows
 
 - [Show the chat list from its first frame](show-the-chat-list-from-its-first-frame.md)
+- [Follow each gateway's model list in the composer](catalog-follow.md)
 - [Manage MCP integrations](manage-mcp-integrations.md)
 - [Configure native harness hooks](configure-native-hooks.md)
 - [Enable waiting-review notifications](enable-review-notices.md)

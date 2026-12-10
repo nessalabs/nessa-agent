@@ -60,6 +60,8 @@ import {
   drawnColumns,
   entry,
   modelForNextTurn,
+  sessionModels,
+  modelsWhere,
   focusedChannel,
   paneIds,
   sessionIn,
@@ -206,6 +208,9 @@ export const selectComposerImages = (
 /** The model a session's next message is sent with: chosen in its composer, else its own. */
 export const selectNextModel = (state: Root, sessionId: string): ModelRef | undefined =>
   modelForNextTurn(state.workspace, sessionId)
+
+export const selectSessionModels = (state: Root, sessionId: string) =>
+  sessionModels(state.workspace, sessionId)
 
 /** Whether a session's agent is at work on a turn its composer can stop (`atWork`). */
 export const selectAtWork = (state: Root, sessionId: string): boolean =>
@@ -553,7 +558,9 @@ export function selectListGroups(
     channel?.coordinatorOn === false ? undefined : channel?.coordinatorConversationId
   const groups: ListGroup[] = groupByStatus(
     listed(state).filter(
-      (session) => inView(session, view) && matchesSearch(session, query),
+      (session) =>
+        inView(session, view) &&
+        matchesSearch(session, query, modelsWhere(state.workspace, session.channelId)),
     ),
     { runningFirst, coordinatorId },
   ).map((group) => ({

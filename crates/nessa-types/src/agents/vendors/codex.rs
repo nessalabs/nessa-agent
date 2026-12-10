@@ -18,6 +18,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     asks_before_every_command: false,
     terminal_sign_in: named("codex login"),
     catalog_provider: named("openai"),
+    model_maker: named("OpenAI"),
     reports_usage_limits: true,
     offered_at_setup: true,
     launch: LaunchFacts {

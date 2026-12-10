@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import type { Page } from "playwright"
 import {
   advancedMode,
   closeSettings,
@@ -9,56 +8,13 @@ import {
   story,
   waitFor,
 } from "../../src/index.ts"
-import { deleteSelectedTeam, openTeams, selectTeam, teamsUi } from "../teams-window.ts"
-
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-
-async function createTeamProjectInWindow(
-  page: Page,
-  projectName: string,
-  teamName: string,
-): Promise<void> {
-  const head = page.locator(".workspace-sidebar .workspace-section-head").first()
-  await head.hover({ timeout: 10_000 })
-  await head.locator(".workspace-section-add").click({ timeout: 10_000 })
-  const flow = page.locator(".new-channel")
-  await page.locator('.new-channel-field[data-step="name"]').waitFor({ timeout: 10_000 })
-  await page.locator('.new-channel-field[data-step="name"]').fill(projectName)
-  await page.keyboard.press("Enter")
-
-  await flow.locator('.new-channel-asked[data-step="owner"]').waitFor({ timeout: 10_000 })
-  await flow
-    .getByRole("radio", { name: new RegExp(`^${escapeRegex(teamName)}`) })
-    .click({ timeout: 10_000 })
-
-  const nextAfterOwner = flow.locator(
-    '.new-channel-asked[data-step="folder"], .new-channel-asked[data-step="coordinator"]',
-  )
-  await nextAfterOwner.waitFor({ timeout: 10_000 })
-  if ((await nextAfterOwner.getAttribute("data-step")) === "folder") {
-    await flow.getByRole("button", { name: "Make one for me" }).click({ timeout: 10_000 })
-    await flow
-      .locator('.new-channel-asked[data-step="coordinator"]')
-      .waitFor({ timeout: 10_000 })
-  }
-  await flow.locator(".new-channel-placement").focus()
-  await page.keyboard.press("Enter")
-
-  await flow
-    .locator('.new-channel-asked[data-step="issues"]')
-    .waitFor({ timeout: 10_000 })
-  await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
-  await page.keyboard.press("Enter")
-
-  await flow.locator('.new-channel-asked[data-step="model"]').waitFor({ timeout: 10_000 })
-  await page.keyboard.press("Enter")
-
-  await flow.locator('.new-channel-asked[data-step="notes"]').waitFor({ timeout: 10_000 })
-  await page.keyboard.press("Enter")
-
-  await flow.getByRole("button", { name: /^Create channel/ }).click({ timeout: 10_000 })
-  await flow.waitFor({ state: "detached", timeout: 15_000 })
-}
+import {
+  createTeamProjectInWindow,
+  deleteSelectedTeam,
+  openTeams,
+  selectTeam,
+  teamsUi,
+} from "../teams-window.ts"
 
 export default story(
   {

@@ -24,6 +24,7 @@ describe("the Chats tab's groups", () => {
           lead: "lead",
           query: "",
           sort: "activity",
+          models: [],
         }),
       ),
     ).toEqual([
@@ -36,7 +37,15 @@ describe("the Chats tab's groups", () => {
 
   it("sorts every group but Working by the chosen order", () => {
     const by = (sort: "name" | "created") =>
-      ids(chatsGroups(sessions, { project: "p", lead: "lead", query: "", sort }))
+      ids(
+        chatsGroups(sessions, {
+          project: "p",
+          lead: "lead",
+          query: "",
+          sort,
+          models: [],
+        }),
+      )
     expect(by("name")).toContainEqual(["earlier", ["a", "b"]])
     expect(by("created")).toContainEqual(["earlier", ["a", "b"]])
     expect(by("name")).toContainEqual(["working", ["run-new", "run-old"]])
@@ -50,6 +59,7 @@ describe("the Chats tab's groups", () => {
           lead: "lead",
           query: "alp",
           sort: "activity",
+          models: [],
         }),
       ),
     ).toEqual([["earlier", ["a"]]])
@@ -59,6 +69,7 @@ describe("the Chats tab's groups", () => {
         lead: undefined,
         query: "",
         sort: "activity",
+        models: [],
       })
         .flatMap((group) => group.sessions)
         .some((session) => session.channelId !== "p"),
@@ -73,6 +84,7 @@ describe("the Chats tab's groups", () => {
           lead: undefined,
           query: "",
           sort: "activity",
+          models: [],
         }),
       )[0],
     ).toEqual(["needs-you", ["ask"]])

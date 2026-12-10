@@ -48,6 +48,7 @@ fn description(agent: &AgentDescriptor) -> AgentDescription {
         usage_limits: agent.reports_usage_limits,
         offered_at_setup: agent.offered_at_setup,
         catalog_provider: agent.catalog_provider.into(),
+        model_maker: agent.model_maker.into(),
         asks_before_every_tool: agent.asks_before_every_tool,
         mark: agent.mark.into(),
         figure: agent.figure.map(Into::into),

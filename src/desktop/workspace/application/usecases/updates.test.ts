@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../model/gateway-id"
 import { retention } from "../../model/retention"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
-import { astra, roomyGrid as roomy, shownIn, summary, testIndex } from "../../testing"
 import {
-  initialWorkspace,
+  astra,
+  roomyGrid as roomy,
+  shownIn,
+  summary,
+  testIndex,
+  listedWorkspace,
+} from "../../testing"
+import {
   modelForNextTurn,
   paneShowingSession,
   type WorkspaceState,
@@ -26,7 +32,7 @@ import {
 } from "./updates"
 
 const loaded = () =>
-  indexLoaded(initialWorkspace, {
+  indexLoaded(listedWorkspace, {
     index: testIndex(),
     draftId: "unused",
     read: "r",
@@ -56,7 +62,7 @@ describe("the index arriving", () => {
   })
 
   it("opens on a new session's home when there are no sessions", () => {
-    const state = indexLoaded(initialWorkspace, {
+    const state = indexLoaded(listedWorkspace, {
       index: { ...testIndex(), sessions: [] },
       draftId: "first",
       read: "r",
@@ -68,7 +74,7 @@ describe("the index arriving", () => {
   it("AGENTSEL-011: starts the first new session on its channel's model, not the window's", () => {
     const index = testIndex()
     const terra = { provider: "openai", modelId: "gpt-5.6-terra" }
-    const state = indexLoaded(initialWorkspace, {
+    const state = indexLoaded(listedWorkspace, {
       index: {
         ...index,
         channels: index.channels.map((channel) =>
@@ -98,7 +104,7 @@ describe("the index arriving", () => {
     })
     const terra = { provider: "openai", modelId: "gpt-5.6-terra" }
     const sol = { provider: "openai", modelId: "gpt-5.6-sol" }
-    const first = indexLoaded(initialWorkspace, {
+    const first = indexLoaded(listedWorkspace, {
       index: startingOn(terra),
       draftId: "first",
       read: "r1",
@@ -122,7 +128,7 @@ describe("the index arriving", () => {
   })
 
   it("shows nothing at all with no channels to start in", () => {
-    const state = indexLoaded(initialWorkspace, {
+    const state = indexLoaded(listedWorkspace, {
       index: { sections: [], channels: [], sessions: [] },
       draftId: "first",
       read: "r",
@@ -142,14 +148,14 @@ describe("the index arriving", () => {
   })
 
   it("says why it could not be read", () => {
-    const state = indexFailed(initialWorkspace, { reason: "unavailable", read: "r" })
+    const state = indexFailed(listedWorkspace, { reason: "unavailable", read: "r" })
     expect(state.status).toBe("failed")
     expect(state.failure).toBe("unavailable")
     expect(state.failureStages).toBeNull()
   })
 
   it("keeps both stages when the window and the server disagree, and a new read drops them", () => {
-    const state = indexFailed(initialWorkspace, {
+    const state = indexFailed(listedWorkspace, {
       reason: "wrong-stage",
       stages: { bundle: "dev", requested: "prod" },
       read: "r",
@@ -157,7 +163,7 @@ describe("the index arriving", () => {
     expect(state.failureStages).toEqual({ bundle: "dev", requested: "prod" })
     expect(indexRequested(state, { read: "again" }).failureStages).toBeNull()
     expect(
-      indexFailed(initialWorkspace, {
+      indexFailed(listedWorkspace, {
         reason: "not-ready",
         stages: { bundle: "dev", requested: "prod" },
         read: "r",
@@ -342,14 +348,14 @@ describe("updates from the source", () => {
       room: roomy,
     })
     expect(shownSessionIds(drafted)).toEqual(["a"])
-    expect(shownSessionIds(initialWorkspace)).toEqual([])
+    expect(shownSessionIds(listedWorkspace)).toEqual([])
   })
 })
 
 describe("what goes with a session", () => {
   it("names the shown sessions still marked unread, the one the workspace opens on included", () => {
     const index = testIndex()
-    const state = indexLoaded(initialWorkspace, {
+    const state = indexLoaded(listedWorkspace, {
       index: {
         ...index,
         sessions: index.sessions.map((session) =>
@@ -361,7 +367,7 @@ describe("what goes with a session", () => {
     })
     expect(unreadShown(state)).toEqual(["a"])
     expect(unreadShown(loaded())).toEqual([])
-    expect(unreadShown(initialWorkspace)).toEqual([])
+    expect(unreadShown(listedWorkspace)).toEqual([])
   })
 
   it("holds no conversation, update or failure for a session it does not list", () => {
@@ -512,7 +518,7 @@ describe("what goes with a session", () => {
   })
 
   it("says nothing while the index is read again after a failure", () => {
-    const failed = indexFailed(initialWorkspace, { reason: "unavailable", read: "r" })
+    const failed = indexFailed(listedWorkspace, { reason: "unavailable", read: "r" })
     expect(indexRequested(failed, { read: "r" })).toMatchObject({
       status: "loading",
       failure: null,
@@ -566,7 +572,7 @@ describe("replacements out of order", () => {
   })
 
   it("keeps summaries the stream brought before an older index read", () => {
-    const early = updateReceived(initialWorkspace, {
+    const early = updateReceived(listedWorkspace, {
       update: {
         kind: "session",
         session: summary("a", "desktop", 999, "idle", { revision: 7 }),
@@ -582,7 +588,7 @@ describe("replacements out of order", () => {
   })
 
   it("does not bring back a session removed before an older index read", () => {
-    const removed = sessionRemoved(initialWorkspace, {
+    const removed = sessionRemoved(listedWorkspace, {
       sessionId: "b",
       revision: 2,
       draftId: "fresh",
@@ -729,7 +735,7 @@ describe("the index read again: the resync", () => {
     // A channel under a section the index does not list is reachable from
     // nowhere in the sidebar: it and its session are left out, not opened.
     const index = testIndex()
-    const taken = indexLoaded(initialWorkspace, {
+    const taken = indexLoaded(listedWorkspace, {
       index: {
         ...index,
         sections: [...index.sections, index.sections[0]],
@@ -948,7 +954,7 @@ describe("what is kept of sessions no pane shows", () => {
     const sessions = Array.from({ length: retention.unshownConversations + 2 }, (_, i) =>
       summary(`s${i}`, "gateway", 1000 + i),
     )
-    const state = indexLoaded(initialWorkspace, {
+    const state = indexLoaded(listedWorkspace, {
       index: {
         ...testIndex(),
         sessions: [...testIndex().sessions, ...sessions],
@@ -978,7 +984,7 @@ describe("what is kept of sessions no pane shows", () => {
     const sessions = Array.from({ length: retention.unshownConversations + 2 }, (_, i) =>
       summary(`s${i}`, "gateway", 1000 + i),
     )
-    const listed = indexLoaded(initialWorkspace, {
+    const listed = indexLoaded(listedWorkspace, {
       index: { ...testIndex(), sessions: [...testIndex().sessions, ...sessions] },
       draftId: "x",
       read: "r",
@@ -1002,7 +1008,7 @@ describe("what is kept of sessions no pane shows", () => {
     const sessions = Array.from({ length: retention.unshownConversations + 2 }, (_, i) =>
       summary(`s${i}`, "gateway", 1000 + i),
     )
-    const listed = indexLoaded(initialWorkspace, {
+    const listed = indexLoaded(listedWorkspace, {
       index: {
         ...testIndex(),
         sessions: [...testIndex().sessions, ...sessions],
@@ -1036,7 +1042,7 @@ describe("what is kept of sessions no pane shows", () => {
     const sessions = Array.from({ length: retention.unshownConversations + 1 }, (_, i) =>
       summary(`s${i}`, "gateway", 1000 + i),
     )
-    const state = indexLoaded(initialWorkspace, {
+    const state = indexLoaded(listedWorkspace, {
       index: { ...testIndex(), sessions: [...testIndex().sessions, ...sessions] },
       draftId: "x",
       read: "r",

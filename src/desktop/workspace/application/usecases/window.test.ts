@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import { percents } from "../../model/shown-window"
-import { roomyGrid, shownBy, testIndex } from "../../testing"
-import { initialWorkspace, type WorkspaceState } from "../workspace-state"
+import { roomyGrid, shownBy, testIndex, listedWorkspace } from "../../testing"
+import { type WorkspaceState } from "../workspace-state"
 import { closePanelTab, openWidgetInPanel, showPanelTab } from "./chat-panel"
 import { showContent, toggleSessionList, toggleSidebar } from "./navigation"
 import { createDraft, focusPane, openBeside } from "./panes"
@@ -10,7 +10,7 @@ import { indexLoaded } from "./updates"
 import { arrangementShown, panelShown, shownWindow } from "./window"
 
 const loaded = () =>
-  indexLoaded(initialWorkspace, { index: testIndex(), draftId: "unused", read: "r" })
+  indexLoaded(listedWorkspace, { index: testIndex(), draftId: "unused", read: "r" })
 
 const inColumns = () => arrangementShown(loaded(), { arrangement: "columns" })
 
@@ -18,7 +18,7 @@ describe("what the window shows", () => {
   it("is nothing until a layout of panes is on screen", () => {
     expect(shownWindow(loaded())).toBeNull()
     expect(
-      shownWindow(arrangementShown(initialWorkspace, { arrangement: "columns" })),
+      shownWindow(arrangementShown(listedWorkspace, { arrangement: "columns" })),
     ).toBeNull()
   })
 
