@@ -17,6 +17,11 @@ pub(crate) struct SandboxKind {
 
 pub(crate) const SANDBOX_KINDS: &[SandboxKind] = &[claude::KIND, codex::KIND];
 
+pub const BUNDLED_ADAPTER_VERSIONS: &[(AgentId, &str)] = &[
+    (AgentId::CLAUDE, claude::VERSION),
+    (AgentId::CODEX, codex::VERSION),
+];
+
 pub(crate) fn sandbox_kind(agent: AgentId) -> Option<&'static SandboxKind> {
     SANDBOX_KINDS.iter().find(|kind| kind.agent == agent)
 }
