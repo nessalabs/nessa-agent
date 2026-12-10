@@ -1,17 +1,24 @@
 use crate::core::RunError;
 use nessa_agent_launch::protocol::TurnPrices;
+use nessa_agent_launch::spec::EgressProvider;
 use nessa_catalog::application::{CatalogPorts, CatalogService};
+use nessa_catalog::infrastructure::StampRefused;
 use nessa_catalog::infrastructure::{
     CompiledBaseline, DurableCatalogAudit, FileAcceptedOverride, FileOverride,
 };
-use nessa_gateway::conversation::application::{PricesUnwritten, TurnPriceStamp};
+use nessa_gateway::conversation::application::{StampRefusal, TurnPriceStamp};
+use nessa_protocol::conversation::domain::ConversationModelId;
 use std::path::Path;
 use std::sync::Arc;
 
-pub(super) fn start(auth_directory: &Path) -> Result<Arc<CatalogService>, RunError> {
-    let namespace = auth_directory
+pub(super) fn namespace(auth_directory: &Path) -> Result<&Path, RunError> {
+    auth_directory
         .parent()
-        .ok_or_else(|| RunError::Agent("invalid data directory".into()))?;
+        .ok_or_else(|| RunError::Agent("invalid data directory".into()))
+}
+
+pub(super) fn start(auth_directory: &Path) -> Result<Arc<CatalogService>, RunError> {
+    let namespace = namespace(auth_directory)?;
     nessa_local_storage::create_private_directory_tree_beneath(namespace, Path::new("catalog"))
         .map_err(|error| RunError::Agent(format!("catalog directory: {error}")))?;
     let inputs = CompiledBaseline::load().map_err(|error| RunError::Agent(error.to_string()))?;
@@ -46,15 +53,24 @@ impl CatalogTurnPrices {
 
 #[async_trait::async_trait]
 impl TurnPriceStamp for CatalogTurnPrices {
-    async fn stamp(&self) -> Result<TurnPrices, PricesUnwritten> {
+    async fn stamp(
+        &self,
+        provider: EgressProvider,
+        model: &ConversationModelId,
+    ) -> Result<TurnPrices, StampRefusal> {
         let stamps = Arc::clone(&self.0);
-        match tokio::task::spawn_blocking(move || stamps.stamp()).await {
+        let model = model.as_str().to_owned();
+        match tokio::task::spawn_blocking(move || stamps.stamp(provider, &model)).await {
             Ok(Ok(prices)) => Ok(prices),
-            Ok(Err(problem)) => {
+            Ok(Err(StampRefused::ModelUnpriced)) => Err(StampRefusal::ModelUnpriced),
+            Ok(Err(StampRefused::Unwritten(problem))) => {
                 tracing::warn!(%problem, "the catalog's price table could not be written for a turn");
-                Err(PricesUnwritten)
+                Err(StampRefusal::Unwritten)
             }
-            Err(_) => Err(PricesUnwritten),
+            Err(error) => {
+                tracing::warn!(%error, "writing a turn's price table stopped");
+                Err(StampRefusal::Unwritten)
+            }
         }
     }
 }

@@ -27,11 +27,18 @@ pub struct TeamTurnFacts {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PricesUnwritten;
+pub enum StampRefusal {
+    ModelUnpriced,
+    Unwritten,
+}
 
 #[async_trait::async_trait]
 pub trait TurnPriceStamp: Send + Sync {
-    async fn stamp(&self) -> Result<TurnPrices, PricesUnwritten>;
+    async fn stamp(
+        &self,
+        provider: nessa_agent_launch::spec::EgressProvider,
+        model: &ConversationModelId,
+    ) -> Result<TurnPrices, StampRefusal>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -160,16 +167,10 @@ impl TeamTurnFacts {
 }
 
 fn check_prices(prices: &TurnPrices) -> Result<(), FactsError> {
-    let digest = prices.digest.as_bytes();
-    if digest.len() == 64
-        && digest
-            .iter()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte))
-    {
-        Ok(())
-    } else {
-        Err(FactsError::Invalid("price digest"))
-    }
+    prices
+        .well_formed()
+        .then_some(())
+        .ok_or(FactsError::Invalid("price digest"))
 }
 
 fn check_accounts(payer: &Payer, accounts: &TurnAccounts) -> Result<(), FactsError> {

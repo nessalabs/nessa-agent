@@ -33,7 +33,9 @@ struct Priced;
 impl crate::application::TurnPriceStamp for Priced {
     async fn stamp(
         &self,
-    ) -> Result<nessa_agent_launch::protocol::TurnPrices, crate::application::PricesUnwritten> {
+        _: nessa_agent_launch::spec::EgressProvider,
+        _: &ConversationModelId,
+    ) -> Result<nessa_agent_launch::protocol::TurnPrices, crate::application::StampRefusal> {
         Ok(nessa_agent_launch::protocol::TurnPrices {
             digest: "ab".repeat(32),
         })

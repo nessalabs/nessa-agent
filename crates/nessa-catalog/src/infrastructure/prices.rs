@@ -2,6 +2,7 @@ use crate::application::CatalogReader;
 use crate::domain::{PriceBook, PriceDigest};
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::TurnPrices;
+use nessa_agent_launch::spec::EgressProvider;
 use nessa_local_storage::{create_private_directory_tree_beneath, sync_directory, PrivateTempFile};
 use nessa_model_egress::application::{PriceSource, PricesPending};
 use nessa_model_egress::domain::PriceTable;
@@ -124,7 +125,10 @@ impl PriceSource for PriceFiles {
         let files = self.clone();
         let read = tokio::task::spawn_blocking(move || files.read(digest))
             .await
-            .map_err(|_| PricesPending)?;
+            .map_err(|error| {
+                tracing::warn!(%digest, %error, "reading a turn's price table stopped");
+                PricesPending
+            })?;
         match read {
             Ok(table) => {
                 let table = Arc::new(table);
@@ -149,12 +153,21 @@ impl TurnPriceStamps {
         Self { catalog, files }
     }
 
-    pub fn stamp(&self) -> Result<TurnPrices, String> {
+    pub fn stamp(&self, provider: EgressProvider, model: &str) -> Result<TurnPrices, StampRefused> {
         let snapshot = self.catalog.current();
         let book = snapshot.prices();
-        self.files.write(book)?;
+        if book.table().model(provider, model).is_none() {
+            return Err(StampRefused::ModelUnpriced);
+        }
+        self.files.write(book).map_err(StampRefused::Unwritten)?;
         Ok(TurnPrices {
             digest: book.digest().hex(),
         })
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StampRefused {
+    ModelUnpriced,
+    Unwritten(String),
 }

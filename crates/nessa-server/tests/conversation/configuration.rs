@@ -572,6 +572,15 @@ fn spec_catalog_010_limits_no_image_can_be_prepared_in_are_no_images() {
 #[test]
 fn spec_catalog_009_fingerprint_inputs() {
     use nessa_catalog::application::CatalogInputs;
+    let sdk = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../nessa-sdk/Cargo.toml"
+    ))
+    .unwrap();
+    assert!(
+        !sdk.contains("nessa-catalog"),
+        "the restoration fingerprint lives in nessa-sdk, which cannot name a catalog type"
+    );
     let root = tempfile::tempdir().unwrap();
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
         "workspace": root.path().join("workspace"),
@@ -588,7 +597,23 @@ fn spec_catalog_009_fingerprint_inputs() {
     .unwrap();
     let runtime = config.runtime(AgentId::OPENCODE).unwrap();
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let price = |id: &str| {
+        serde_json::json!({
+            "provider": "openai", "model": id, "input": 1000000, "cacheRead": 100000,
+            "cacheWrite": {}, "output": 8000000, "serverToolUse": 0,
+            "maxOutputTokens": 64000, "maxServerToolUses": 0, "maxInputTokens": 400000
+        })
+    };
     let document = serde_json::json!({
+        "models": [{
+            "provider": "openai", "modelId": "gpt-eval-added", "displayName": "Added",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true, "reasoning": { "effortLevels": ["low", "high"] },
+            "fastMode": false, "maxContextWindowTokens": 400000, "maxOutputTokens": 64000,
+            "knowledgeCutoff": "2026-06", "documentationUrl": "https://example.com/model"
+        }],
+        "prices": [price("gpt-eval-added")],
         "runtimes": { "codex": { "minCliVersion": "2.0.0", "blockedCliVersions": ["0.154.0"] } }
     });
     let overridden = nessa_catalog::application::CatalogReader::current(
@@ -601,8 +626,10 @@ fn spec_catalog_009_fingerprint_inputs() {
             nessa_catalog::domain::OverrideState::None,
         ),
     );
+    let baseline = shipped_catalog();
+    assert_ne!(baseline.prices().digest(), overridden.prices().digest());
     let configured = TokenLimits::new(100000, 8000).unwrap();
-    for snapshot in [shipped_catalog(), overridden] {
+    for snapshot in [baseline, overridden] {
         let policy = validate_keyed_policy(AgentId::OPENCODE, &snapshot, runtime).unwrap();
         assert_eq!(policy.limits, configured);
     }

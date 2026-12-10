@@ -78,9 +78,11 @@ handed over as a file (contract N8). Both egress modes read it the same way,
 through `PriceFiles`, the one `PriceSource`:
 
 1. Before it stamps a turn, the gateway (`TurnPriceStamps`, called from the
-   team turn's facts) takes the current snapshot and writes its table to
-   `<namespace>/catalog/prices/<digest>.json` (private temp file, then
-   persist beneath the namespace, then sync the directory). A turn is
+   team turn's facts) takes the current snapshot once, checks that its
+   table prices the turn's model (the model's `TurnStart` guard; a turn on a
+   model it does not price is refused `model_unavailable`), and writes that
+   table to `<namespace>/catalog/prices/<digest>.json` (private temp file,
+   then persist beneath the namespace, then sync the directory). A turn is
    stamped only with a digest whose file is written; a write that fails
    refuses the turn.
 2. The gateway never removes a digest file, so every file a live turn names
@@ -102,7 +104,7 @@ provider build, never a fingerprint change.
 
 | Rule | Kind | Meaning | Evidence |
 |---|---|---|---|
-| EgressCoversTurn | invariant | Whenever the egress has priced a running turn, the turn's model is in the table it used. | `spec_catalog_008_egress_prices_follow_the_catalog`, eval `egress-prices-follow-the-catalog` |
+| EgressCoversTurn | invariant | Whenever the egress has priced a running turn, the turn's model is in the table it used. | `spec_catalog_008_a_turn_on_a_model_the_current_table_does_not_price_is_never_stamped`, `spec_catalog_008_egress_prices_follow_the_catalog`, eval `egress-prices-follow-the-catalog` |
 | EgressHoldsForTurn | step | The table a turn is priced with does not change until the turn ends. | `spec_catalog_008_a_turn_keeps_the_table_it_was_first_priced_with`, eval `egress-prices-follow-the-catalog` (model removed mid-turn) |
 | FingerprintIgnoresCatalog | invariant | Restoring a conversation never fails because a snapshot changed. | `spec_catalog_009_fingerprint_inputs` |
 | StampedDigestReadable | invariant | While a turn runs, the price file its digest names exists. | `spec_catalog_015_stamped_digest_kept` |

@@ -57,7 +57,7 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 
 ### Pricing (P1-C)
 
-- **CATALOG-008** [model]: Every request of a turn is priced with the price table of the snapshot the turn started on; never unpriced. A team turn's facts and its turn token name the table by content digest (sha256 of the merged price book). Before it stamps a turn the gateway writes the table to `<namespace>/catalog/prices/<digest>.json`; the egress, in-process or `nessa egress serve`, reads that file by digest, holds the table for the turn, and refuses a request whose table it cannot read with `nessa_prices_pending` (503, retryable) without forwarding it.
+- **CATALOG-008** [model]: Every request of a turn is priced with the price table of the snapshot the turn started on; never unpriced. A team turn's facts and its turn token name the table by content digest (sha256 of the merged price book). A turn starts only on a model the current table prices; before it stamps a turn the gateway writes the table to `<namespace>/catalog/prices/<digest>.json`; the egress, in-process or `nessa egress serve`, reads that file by digest, holds the table for the turn, and refuses a request whose table it cannot read with `nessa_prices_pending` (503, retryable) without forwarding it.
   Model rules: gateway-catalog-turn-pricing#EgressCoversTurn, gateway-catalog-turn-pricing#EgressHoldsForTurn
   Required scenarios: egress-prices-follow-the-catalog
 - **CATALOG-009** [model]: Nothing from the catalog enters the restoration fingerprint: the token limits it hashes are the configured values whatever the snapshot holds.

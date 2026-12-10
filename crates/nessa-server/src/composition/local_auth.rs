@@ -640,9 +640,7 @@ pub(super) async fn product_state(
             &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
         Arc::new(super::catalog::CatalogTurnPrices::new(
-            directory
-                .parent()
-                .ok_or_else(|| setup_error("invalid data root"))?,
+            super::catalog::namespace(directory)?,
             &catalog_service,
         )),
     )?;
