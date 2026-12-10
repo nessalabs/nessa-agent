@@ -67,6 +67,7 @@ export default story(
       "Settings to open",
     )
     await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
+    await page.locator(SETTINGS_TAB, { hasText: "MCP servers" }).click()
     await waitFor(
       () => page.locator('[data-mcp-servers="listed"]').count(),
       (count) => count > 0,

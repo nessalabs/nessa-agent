@@ -15,6 +15,7 @@ import { workspaceActions } from "./slice"
 
 const {
   catalogListed,
+  runtimesListed,
   indexFailed,
   indexLoaded,
   indexRequested,
@@ -58,7 +59,7 @@ export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
 }
 
 /** The session an update is of, whichever it is. */
-type SessionUpdate = Exclude<WorkspaceUpdate, { kind: "resync" | "catalog" }>
+type SessionUpdate = Exclude<WorkspaceUpdate, { kind: "resync" | "catalog" | "runtimes" }>
 
 function sessionOfUpdate(update: SessionUpdate): string {
   switch (update.kind) {
@@ -101,6 +102,12 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
       }
       if (update.kind === "catalog") {
         dispatch(catalogListed({ gatewayId: update.gatewayId, catalog: update.catalog }))
+        return
+      }
+      if (update.kind === "runtimes") {
+        dispatch(
+          runtimesListed({ gatewayId: update.gatewayId, runtimes: update.runtimes }),
+        )
         return
       }
       if (!fromSource({ revision: revisionOf(update) })) {

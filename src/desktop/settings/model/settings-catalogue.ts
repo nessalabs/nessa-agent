@@ -53,6 +53,11 @@ export const settingsCategories = [
     label: "Connections",
     tabs: [
       {
+        id: "agents",
+        label: "Agents",
+        keywords: "cli program path version update install check runtime",
+      },
+      {
         id: "integrations",
         label: "MCP servers",
         keywords: "mcp servers tools integrations",

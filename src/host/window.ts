@@ -637,6 +637,12 @@ export async function chooseChannelResources(
   return invoke<string[]>("choose_channel_resources", { folders: kind === "folders" })
 }
 
+export async function chooseAgentProgram(): Promise<string | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<string | null>("choose_agent_program")
+}
+
 /** A file or folder dragged onto the desktop window, as the host names it. */
 export interface DroppedPath {
   path: string

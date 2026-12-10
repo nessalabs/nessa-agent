@@ -57,6 +57,7 @@ export {
   type NoticeReview,
   type ReviewNoticeText,
   chooseAttachmentFiles,
+  chooseAgentProgram,
   chooseChannelFolder,
   chooseChannelResources,
   homeFolder,

@@ -1,3 +1,5 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
+import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { PlaceSwitch } from "../model/project-place"
 import { agentForProvider, type ComposerModel } from "../../model/composer-options"
 import { catalogModels, type ModelCatalog } from "../../model/model-catalog"
@@ -175,6 +177,7 @@ export interface WorkspaceState {
   /** The person's terminals, by id, as the gateway last listed them (`model/terminal.ts`). */
   readonly terminals: Readonly<Record<string, TerminalEntry>>
   readonly catalogs: Readonly<Record<string, ModelCatalog>>
+  readonly runtimes: Readonly<Record<string, HeldRuntimes<AgentRuntimeStatus>>>
   readonly describedRevision: number
   /**
    * The conversations as the source last gave them, by session: every one a
@@ -539,6 +542,7 @@ export const initialWorkspace: WorkspaceState = {
   drafts: {},
   terminals: {},
   catalogs: {},
+  runtimes: {},
   describedRevision: 0,
   transcripts: {},
   heldSession: null,
@@ -620,6 +624,13 @@ export function draftOf(state: WorkspaceState, sessionId: string): Draft | undef
 
 export function channelOf(state: WorkspaceState, channelId: string): Channel | undefined {
   return state.channels.find((channel) => channel.id === channelId)
+}
+
+export function gatewayRuntimes(
+  state: WorkspaceState,
+  gatewayId: string,
+): HeldRuntimes<AgentRuntimeStatus> | undefined {
+  return entry(state.runtimes, gatewayId)
 }
 
 export function gatewayModels(

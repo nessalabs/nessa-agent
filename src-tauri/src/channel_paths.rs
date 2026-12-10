@@ -95,6 +95,21 @@ pub async fn choose_channel_resources(
     texts(chosen.unwrap_or_default())
 }
 
+#[tauri::command]
+pub async fn choose_agent_program(app: AppHandle) -> Result<Option<String>, String> {
+    let chosen = answered(|done| {
+        app.dialog()
+            .file()
+            .set_title("Choose the agent's program")
+            .pick_file(done)
+    })
+    .await?;
+    Ok(match chosen {
+        Some(file) => texts(vec![file])?.pop(),
+        None => None,
+    })
+}
+
 /// The person's home folder, so the page can write paths under it from `~`.
 #[tauri::command]
 pub fn home_folder(app: AppHandle) -> Option<String> {

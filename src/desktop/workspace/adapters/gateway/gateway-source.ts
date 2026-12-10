@@ -1368,11 +1368,22 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     catalog,
   })
 
+  const runtimesUpdate = (listing: AgentsListResult): WorkspaceUpdate => ({
+    kind: "runtimes",
+    gatewayId: LOCAL_GATEWAY_ID,
+    runtimes: { gatewayEpoch: listing.gatewayEpoch, statuses: listing.runtimes },
+  })
+
   const holdAgents = (listing: AgentsListResult) => {
     const before = gatewayAgents
     if (!supersedes(before, listing)) return
     gatewayAgents = listing
     agentsWrites += 1
+    if (
+      before?.gatewayEpoch !== listing.gatewayEpoch ||
+      JSON.stringify(before.runtimes) !== JSON.stringify(listing.runtimes)
+    )
+      emit(runtimesUpdate(listing))
     const catalog = modelCatalog(listing)
     const same =
       before !== undefined &&
@@ -1974,6 +1985,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (disposed) return noop
       listeners.add(listener)
       if (heldCatalog) listener(catalogUpdate(heldCatalog))
+      if (gatewayAgents) listener(runtimesUpdate(gatewayAgents))
       restore()
       return () => {
         listeners.delete(listener)

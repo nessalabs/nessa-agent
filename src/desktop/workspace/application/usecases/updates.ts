@@ -1,3 +1,5 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
+import { holdRuntimes, type HeldRuntimes } from "../../model/agent-runtimes"
 /**
  * What the source says: the index, its updates, and the conversations
  * read for the panes that show them. Every one is a replacement with a
@@ -25,6 +27,7 @@ import {
   channelOf,
   entry,
   forgetSession,
+  gatewayRuntimes,
   listedSessions,
   modelForNextTurn,
   paneIds,
@@ -352,6 +355,19 @@ export function updateReceived(
 
 export function agentsDescribed(state: WorkspaceState): WorkspaceState {
   return { ...state, describedRevision: state.describedRevision + 1 }
+}
+
+export function runtimesListed(
+  state: WorkspaceState,
+  {
+    gatewayId,
+    runtimes,
+  }: { gatewayId: string; runtimes: HeldRuntimes<AgentRuntimeStatus> },
+): WorkspaceState {
+  const held = gatewayRuntimes(state, gatewayId)
+  const next = holdRuntimes(held, runtimes)
+  if (next === held) return state
+  return { ...state, runtimes: { ...state.runtimes, [gatewayId]: next } }
 }
 
 export function catalogListed(

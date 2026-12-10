@@ -132,6 +132,7 @@ import {
   githubGateway,
   linkedDevicesGateway,
   mcpServersGateway,
+  agentRuntimesGateway,
   launchSourcesGateway,
   nativeHooksGateway,
   nessaCloudGateway,
@@ -148,6 +149,7 @@ import {
   type McpServersClient,
   type McpServersGateway,
   type LaunchSourcesClient,
+  type AgentRuntimesGateway,
   type LaunchSourcesGateway,
   type NativeHooksClient,
   type NativeHooksGateway,
@@ -237,6 +239,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nativeHooks: NativeHooksGateway | undefined
   /** Each agent's stored launch source beside the one this run started from, for Settings › Advanced › Mock agents; absent without a gateway. Provided by `main.tsx`. */
   readonly launchSources: LaunchSourcesGateway | undefined
+  readonly agentRuntimes: AgentRuntimesGateway | undefined
   /** Auto-pick, for Settings › Chat settings › Decisions; absent without a gateway. Provided by `main.tsx`. */
   readonly decisionSettings: DecisionSettingsGateway | undefined
   /** Terminal resume settings and kept programs, for Settings › Terminal; absent without a gateway. Provided by `main.tsx`. */
@@ -616,6 +619,9 @@ export function createDesktopDependencies(
       : undefined,
     launchSources: source
       ? launchSourcesGateway({ connected: () => source.connected() })
+      : undefined,
+    agentRuntimes: source
+      ? agentRuntimesGateway({ connected: () => source.connected() })
       : undefined,
     decisionSettings: source
       ? decisionSettingsGateway({ connected: () => source.connected() })

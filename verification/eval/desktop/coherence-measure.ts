@@ -16,6 +16,7 @@ export type LabelBox = Box & {
 
 export type RowAction = {
   readonly name: string
+  readonly icon: boolean
 }
 
 export type MeasuredRow = {
@@ -26,6 +27,7 @@ export type MeasuredRow = {
   readonly mark: Box | null
   readonly markIsTile?: boolean
   readonly actions: readonly RowAction[]
+  readonly inDialog: boolean
 }
 
 export type NearMiss = {
@@ -117,8 +119,8 @@ export function markFindings(rows: readonly MeasuredRow[]): readonly string[] {
       const mark = (row.mark.top + row.mark.bottom) / 2
       const framesBlock =
         row.markIsTile === true &&
-        row.mark.top <= row.label.top + LINE_SLACK &&
-        row.mark.bottom >= row.label.blockBottom - LINE_SLACK
+        row.mark.top <= (row.label.top + row.label.bottom) / 2 &&
+        row.mark.bottom >= row.label.blockBottom - (row.label.bottom - row.label.top) / 2
       if (framesBlock) {
         const block = (row.label.top + row.label.blockBottom) / 2
         const off = round(Math.abs(mark - block))
@@ -145,6 +147,8 @@ export function actionFindings(
   const groups = new Map<string, string[]>()
   for (const row of rows) {
     if (row.actions.length < 2) continue
+    if (row.inDialog && row.actions.length <= 2 && row.actions.every((each) => each.icon))
+      continue
     const names = row.actions.map((action) => action.name).join(", ")
     const group = groups.get(names) ?? []
     group.push(row.text)
@@ -371,7 +375,9 @@ export function collectRows({
         },
         mark: mark && mark.right <= label.left + 1 ? box(mark) : null,
         markIsTile: tile !== undefined && tile !== markish,
+        inDialog: row.closest("[role=dialog]") !== null,
         actions: actions.map((control) => ({
+          icon: (control.textContent ?? "").trim() === "",
           name: (
             (control.textContent ?? "").trim() ||
             control.getAttribute("aria-label") ||
