@@ -159,6 +159,12 @@
   height: 100%;
   gap: 16px;
   border: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.issues-tabs.issues-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .issues-tabs > .issues-tab.issues-tab {

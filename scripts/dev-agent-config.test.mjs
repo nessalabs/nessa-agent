@@ -149,6 +149,10 @@ test("the agent to run on is stated whenever there is a choice to make", unixOnl
   assert.equal(both.selected, "claude")
   assert.equal(both.runtimes.codex.model, "gpt-5.6-terra")
   assert.equal(both.runtimes.claude.model, "claude-sonnet-5")
+  assert.equal(both.runtimes.codex.contextTokens, 200000)
+  assert.equal(both.runtimes.codex.outputTokens, 64000)
+  assert.equal(both.runtimes.claude.contextTokens, 200000)
+  assert.equal(both.runtimes.claude.outputTokens, 64000)
 
   // Claude absent, Codex installed: the one that is there is the one chosen.
   const codexOnly = agentsBlock({
