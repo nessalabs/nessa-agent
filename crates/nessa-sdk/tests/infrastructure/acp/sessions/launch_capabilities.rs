@@ -236,6 +236,7 @@ fn with_provider_settings() -> AcpConfig {
             ("NODE_OPTIONS".into(), "--require /tmp/x.js".into()),
             ("AWS_REGION".into(), "us-west-2".into()),
             ("LD_PRELOAD".into(), "/tmp/x.so".into()),
+            ("DYLD_INSERT_LIBRARIES".into(), "/tmp/x.dylib".into()),
             ("CLAUDE_CONFIG_DIR".into(), "/elsewhere".into()),
             ("ANTHROPIC_API_KEY".into(), "settings-key".into()),
         ]),

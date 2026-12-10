@@ -961,3 +961,31 @@ fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() 
     );
     assert!(work_settings.session.is_empty());
 }
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_codex_takes_its_own_endpoint_from_the_login_shell_as_the_terminal_does() {
+    let capture = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                (
+                    "OPENAI_BASE_URL".to_owned(),
+                    "https://proxy.example/v1".to_owned(),
+                ),
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+            ]),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    };
+    let launched = shell_environment(AgentId::CODEX, &capture, |_| None);
+    assert_eq!(
+        launched,
+        BTreeMap::from([(
+            OsString::from("OPENAI_BASE_URL"),
+            OsString::from("https://proxy.example/v1")
+        )])
+    );
+}

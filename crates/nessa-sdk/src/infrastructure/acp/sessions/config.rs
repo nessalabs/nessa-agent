@@ -421,8 +421,9 @@ pub const PROVIDER_SESSION_KEYS: [&str; 5] = [
 /// can widen the host's approval preset. Only the Claude binding reads it; every
 /// other binding ignores it.
 ///
-/// Excluded from restoration identity: the host puts each provider selector
-/// it names into [`AcpConfig::environment`] as well, and that copy is hashed.
+/// Excluded from restoration identity: the host moves each provider selector
+/// it names out of this map into [`AcpConfig::environment`], which is hashed,
+/// so nothing here may be one.
 /// Never persisted by the SDK and never placed on a command line, because
 /// `environment` may hold the provider's credentials.
 #[derive(Clone, Default, PartialEq)]
@@ -914,6 +915,9 @@ fn without_provider_variables(
     let provider: std::collections::BTreeSet<&str> = nessa_types::agents::AgentId::ALL
         .iter()
         .flat_map(|agent| agent.descriptor().launch.shell_environment.iter())
+        .filter(|variable| {
+            variable.role != nessa_types::agents::launch::ShellVariableRole::Plumbing
+        })
         .map(|variable| variable.name)
         .collect();
     environment

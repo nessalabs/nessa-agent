@@ -129,10 +129,13 @@ environment (`shell_environment` in `composition/agent.rs`): the captured value
 wins and the gateway's own value fills a name the capture lacks, so a service
 definition that sets one keeps it. No credential value from the shell or the
 gateway is passed (C2). Selectors stay in the identity environment, which the
-restoration fingerprint hashes; plumbing moves to the runtime environment,
-which it does not. An account other than the default drops every selector and
-credential name and keeps only plumbing, so its own folder decides its provider
-(HOSTRT-008).
+restoration fingerprint hashes; provider files (the AWS config and
+credentials files) and network plumbing (proxy, CA) move to the runtime
+environment, which it does not. An account other than the default drops every
+selector, provider file and credential name and keeps only network plumbing, so
+its own folder decides its provider (HOSTRT-008). A team chat run on this
+machine (`AcpConfig::for_host`) keeps the same network plumbing and nothing
+else of the person's provider.
 
 Claude then reads the account's own `settings.json` (its `CLAUDE_CONFIG_DIR`,
 else `~/.claude`; `vendors/claude/settings.rs`). A selector or plumbing name in

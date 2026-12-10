@@ -454,7 +454,7 @@ pub(super) fn shell_environment(
                 ShellVariableRole::Selector => {
                     ready.and_then(|ready| ready.selectors().get(variable.name))
                 }
-                ShellVariableRole::Plumbing => {
+                ShellVariableRole::Plumbing | ShellVariableRole::ProviderFile => {
                     ready.and_then(|ready| ready.plumbing().get(variable.name))
                 }
                 ShellVariableRole::Credential => return None,
@@ -1414,7 +1414,7 @@ pub(super) mod build {
                 .launch
                 .shell_environment
                 .iter()
-                .filter(|variable| variable.role == ShellVariableRole::Plumbing)
+                .filter(|variable| variable.role != ShellVariableRole::Selector)
                 .map(|variable| variable.name)
         });
         for key in RUNTIME_ENVIRONMENT
@@ -1600,7 +1600,11 @@ pub(super) mod build {
                 .find(|variable| variable.name == name)
                 .map(|variable| variable.role);
             match named {
-                Some(ShellVariableRole::Selector | ShellVariableRole::Plumbing) => {
+                Some(
+                    ShellVariableRole::Selector
+                    | ShellVariableRole::Plumbing
+                    | ShellVariableRole::ProviderFile,
+                ) => {
                     credentials.remove(std::ffi::OsStr::new(&name));
                     process.insert(name.into(), value.into());
                 }

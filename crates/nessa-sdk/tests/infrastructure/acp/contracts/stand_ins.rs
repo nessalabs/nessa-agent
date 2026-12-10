@@ -242,7 +242,10 @@ async fn spec_hostrt_006_a_host_here_runs_on_its_own_provider_not_the_persons() 
     }
     config
         .runtime_environment
-        .insert("HTTPS_PROXY".into(), "http://person:8080".into());
+        .insert("HTTPS_PROXY".into(), "http://machine:8080".into());
+    config
+        .runtime_environment
+        .insert("AWS_CONFIG_FILE".into(), "/home/me/.aws/config".into());
     config
         .runtime_environment
         .insert("PATH".into(), "/usr/bin".into());
@@ -257,6 +260,9 @@ async fn spec_hostrt_006_a_host_here_runs_on_its_own_provider_not_the_persons() 
         );
     }
     assert!(!here
+        .runtime_environment
+        .contains_key(&OsString::from("AWS_CONFIG_FILE")));
+    assert!(here
         .runtime_environment
         .contains_key(&OsString::from("HTTPS_PROXY")));
     assert!(here

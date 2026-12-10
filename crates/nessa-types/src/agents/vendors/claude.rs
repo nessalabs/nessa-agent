@@ -96,11 +96,11 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             },
             ShellVariable {
                 name: named("AWS_CONFIG_FILE"),
-                role: ShellVariableRole::Plumbing,
+                role: ShellVariableRole::ProviderFile,
             },
             ShellVariable {
                 name: named("AWS_SHARED_CREDENTIALS_FILE"),
-                role: ShellVariableRole::Plumbing,
+                role: ShellVariableRole::ProviderFile,
             },
             ShellVariable {
                 name: named("HTTPS_PROXY"),
