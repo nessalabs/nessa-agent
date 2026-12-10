@@ -138,8 +138,10 @@ crash between the two leaves an applied record with no snapshot; the next
 start reads override.json again and audits what it finds. A half-written
 file is refused until the finished file is read.
 Returning to the accepted file after a refusal is a change and is audited.
-At start an accepted copy that no longer applies is audited as cleared and
-rewritten. A configured default model must be a compiled catalog model, so
+At start, with override.json absent, an accepted copy that no longer
+applies is audited as cleared and removed. Only the refresh, under the
+service's lock, publishes. A withdrawn change leaves an applied record and
+a later refused record under one `snapshotAfter`; the later one is final. A configured default model must be a compiled catalog model, so
 clearing an override never takes away an agent's default. The file is at most 256 KiB, and adds at most 64
 models and 64 price rows. A price row repeats its model's limits and must
 equal them; only models of an egress-priced provider (Anthropic, OpenAI)

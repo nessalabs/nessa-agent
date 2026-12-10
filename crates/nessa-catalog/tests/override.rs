@@ -495,7 +495,7 @@ impl AcceptedOverrideStore for FailingStore {
 }
 
 #[test]
-fn spec_catalog_012_a_failed_accepted_copy_publishes_nothing_and_says_so() {
+fn spec_catalog_012_a_failed_accepted_copy_is_withdrawn_and_published_as_invalid() {
     let namespace = private_namespace();
     let audit = recorded();
     let store = Arc::new(FailingStore {

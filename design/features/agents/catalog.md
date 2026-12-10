@@ -48,7 +48,7 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
   Required scenarios: override-adds-a-model
 - **CATALOG-011**: `agents.list` carries each model's effort levels and fast mode and the catalog status (revision, source, override state and problem); `agents.listed` is sent on every new snapshot.
   Required scenarios: list-carries-catalog-status
-- **CATALOG-012**: Every change to the published override state or members, refusals and returns to the accepted file included, is audited before the accepted copy is saved and before it is published; a failed audit or accepted-copy write publishes nothing and the next poll retries.
+- **CATALOG-012**: Every change to the published override state or members, refusals and returns to the accepted file included, is audited before the accepted copy is saved and before it is published; a failed audit publishes nothing and the next poll retries; a failed accepted-copy write is audited as withdrawn and published as invalid with the accepted members kept, until `override.json` changes or the gateway restarts.
   Required scenarios: audit-before-publish
 - **CATALOG-013**: A `config.json` naming `agents.catalog` is refused with an error naming the key to delete; a desktop gateway loads and validates `config.json` first (a bad file is refused and left untouched), then removes the key from it, and the MCP settings writer never writes it.
   Required scenarios: desktop-removes-catalog-key, catalog-key-refused
