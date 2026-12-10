@@ -2,7 +2,7 @@
 id: gateway-artifact-versions
 title: Artifact ids and versions
 kind: statechart
-status: mixed
+status: implemented
 parent: gateway
 summary: The first record of a published name mints a random artifact id; each
   later record of that name is its next version. Write receipts answer a retry
@@ -11,7 +11,9 @@ sources:
   - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
   - crates/nessa-conversation/src/application/service/publish_file.rs
+  - crates/nessa-conversation/src/application/service/artifacts.rs
   - design/features/desktop/chat-artifacts.md
+sourceRevision: "83015c4f2023d46d95db44435a0ec70b66c3cced"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactVersions.tla
@@ -44,7 +46,7 @@ stateDiagram-v2
     [*] --> Receipt: write asked, session lock taken
     Receipt --> Answered: a receipt for this request / its first answer
     Receipt --> Decide: no receipt
-    Decide --> Refused: artifact_not_found, stale_version, version_cap, outputs_full
+    Decide --> Refused: artifact_not_found, stale_version, replace_required, not_a_document, version_cap, quota, outputs_full
     Decide --> Minted: first record of the name / new id, version 1
     Decide --> Appended: the name's newest is listed / same id, next version
     Minted --> [*]: record and receipt saved together
@@ -53,21 +55,42 @@ stateDiagram-v2
     Answered --> [*]
 ```
 
-## What is built and what is not
+## What is built
 
-Built: ids, versions, the identity rule on every record and on read-back (a
-record whose id and version do not follow the records before it is refused,
-and a saved one is corrupt), the 200-version cap (`version_cap`), and the
-chat's 1,024-record cap (`outputs_full`). A publish of the same bytes as the
-name's newest record, under the same lease, turn and person, is answered
-with that record and adds nothing, as before
+Ids, versions, the identity rule on every record and on read-back (a record
+whose id and version do not follow the records before it is refused, and a
+saved one is corrupt), the 200-version cap (`version_cap`), and the chat's
+1,024-record cap (`outputs_full`). A publish of the same bytes as the name's
+newest record, under the same lease, turn and person, is answered with that
+record and adds nothing, as before
 ([Publish the same file again](attachments/publish-the-same-file-again.md)).
-A record a person wrote (`source: person`) is refused on write and on
-read-back until `artifact.revise` is served.
 
-Not built yet: write receipts keyed by (chat, request or tool call id) that
-outlive the artifact, base and `replace` on `publish_file`, `edit_artifact`
-and `artifact.revise`. Until then those methods answer `method_unavailable`.
+**Receipts.** An accepted write that names its request (a person's
+`requestId`, an agent's tool call id) saves a receipt `(principal, request) →
+(id, version)` in the same session record as the version, so the two are
+saved together or not at all. A write is looked up in the receipts before
+anything else is decided, under the session lock, and a match is answered with
+the first answer. Receipts outlive the artifact: a retry after an unpublish is
+still answered first. A chat keeps its newest 4,096 receipts
+(`artifact.write_receipts`); the oldest is let go of past that. A retry of a
+request whose receipt is gone is decided again as a new write, and it cannot
+make a duplicate: a person's revise names its base, which is no longer the
+newest, so it is refused `stale_version`; an agent's call ended with its
+lease, so its retry is refused before it reaches the receipts.
+
+**Person source.** A record `artifact.revise` writes has `source: person`. It
+is never the first record of a name (refused on write and on read-back).
+
+**Quota.** The distinct files a chat's artifacts hold together are at most
+512 MiB (`artifact.held_bytes`); a write that adds a new file past that is
+refused `quota` and recorded nowhere. A file already held counts once.
+
+**The change number** of an artifact is its newest version plus its comment
+changes (0 until comments land); its removal is announced with that number
+plus one. The chat's view subscription compares each artifact's (version,
+change) with what it last sent and sends `artifact.changed` with kind
+`version`, `comments` or `unpublished`; the first read of a subscription only
+sets what it compares against.
 
 ## Rules the model checks
 

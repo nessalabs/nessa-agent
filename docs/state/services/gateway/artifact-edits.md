@@ -2,14 +2,19 @@
 id: gateway-artifact-edits
 title: Writes to a document or page
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: The gateway decides a write to a markdown or HTML artifact only from
   facts it owns, its newest version, its receipts and what the request asks;
   content is lost only through an explicit, audited replacement.
 sources:
+  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
+  - crates/nessa-conversation/src/application/service/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publish_file.rs
+  - crates/nessa-conversation/src/domain/artifact_edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
+sourceRevision: "83015c4f2023d46d95db44435a0ec70b66c3cced"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactEdits.tla
@@ -60,8 +65,18 @@ stateDiagram-v2
   `replace` is sent only when the person kept their blocks over someone
   else's in a merge, and those blocks are audited.
 
-Status: proposed. Every method and refusal here exists in the schema and is
-answered `method_unavailable` until the gateway serves it.
+Status: built. The edits are applied outside the session lock, to the
+newest version's bytes as read from the held file; the result is written as a
+patch `from` that version, and the session lock refuses it if the newest moved
+meanwhile, so the gateway reads the newest again and applies the edits anew
+(at most four times, then `publish_unavailable`). A document larger than
+8 MiB (`artifact.document_bytes`) is not read: the edit or replacement is
+refused `too_large`. At most 64 edits go in one call (`artifact.edits`).
+A replacement's audit is the list of the base's blank-line-separated blocks
+that the new bytes do not keep at the same place, saved on the record as
+`replaced`. Whether a write is to a document is read from the name's newest
+version, never from the new bytes. A revise that is refused lets go of the
+bytes its upload held, unless an artifact of the chat names that file.
 
 ## Rules the model checks
 

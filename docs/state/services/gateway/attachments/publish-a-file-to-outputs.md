@@ -80,6 +80,12 @@ The same bytes published again are recorded once only while they are
 already the newest record of their name:
 [Publish the same file again](publish-the-same-file-again.md).
 
+A name whose newest version is markdown or HTML is a document: another
+publish of it must name the artifact, its newest version as the base, and
+`replace`, or it is refused `replace_required` (`stale_version` for an older
+base). Those rules are
+[Writes to a document or page](../artifact-edits.md).
+
 What happens to the bytes (shared holds, refusals, deletes, cancelled calls)
 is [What publishing a file keeps](publish-a-file-keeps-its-bytes.md).
 
