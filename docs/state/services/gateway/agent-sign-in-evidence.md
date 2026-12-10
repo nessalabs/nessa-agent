@@ -57,7 +57,9 @@ stores. An OAuth login that expired and cannot be refreshed still exists, so
 the machine says yes. Only a turn finds out it no longer works, and since the
 sign-in card change that turn is marked as needing sign-in and is not retried.
 
-This page is how setup learns what that turn learned.
+This page is how setup learns what that turn learned. Setup reads it through
+the [agent readiness cache](agent-readiness-cache.md): the store tells its
+followers whenever it keeps a newer turn, and the cache probes again.
 
 ## Who owns what
 

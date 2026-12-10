@@ -5,9 +5,9 @@ CONSTANTS MaxChanges, MaxRefreshes, MaxRoutes
 
 NoProbe == [on |-> FALSE, read |-> FALSE, saw |-> 0]
 
-VARIABLES machine, cached, probe, owed, refreshAt, route, routeStarts, refreshes, routes
+VARIABLES machine, cached, probe, owed, refreshAt, ownerAt, route, routeStarts, refreshes, routes
 
-vars == <<machine, cached, probe, owed, refreshAt, route, routeStarts, refreshes, routes>>
+vars == <<machine, cached, probe, owed, refreshAt, ownerAt, route, routeStarts, refreshes, routes>>
 
 Probe == [on : BOOLEAN, read : BOOLEAN, saw : 0..MaxChanges]
 Cached == [has : BOOLEAN, saw : 0..MaxChanges]
@@ -20,6 +20,7 @@ TypeOK ==
     /\ probe \in Probe
     /\ owed \in BOOLEAN
     /\ refreshAt \in 0..MaxChanges
+    /\ ownerAt \in 0..MaxChanges
     /\ route \in Route
     /\ routeStarts \in Nat
     /\ refreshes \in 0..MaxRefreshes
@@ -33,6 +34,7 @@ Init ==
     /\ probe = Started
     /\ owed = FALSE
     /\ refreshAt = 0
+    /\ ownerAt = 0
     /\ route = [state |-> "idle", want |-> 0, ans |-> 0]
     /\ routeStarts = 0
     /\ refreshes = 0
@@ -41,7 +43,21 @@ Init ==
 Change ==
     /\ machine < MaxChanges
     /\ machine' = machine + 1
-    /\ UNCHANGED <<cached, probe, owed, refreshAt, route, routeStarts, refreshes, routes>>
+    /\ UNCHANGED <<cached, probe, owed, refreshAt, ownerAt, route, routeStarts, refreshes, routes>>
+
+StartOrOwe ==
+    IF probe.on
+      THEN /\ owed' = TRUE
+           /\ UNCHANGED probe
+      ELSE /\ probe' = Started
+           /\ UNCHANGED owed
+
+OwnerChange ==
+    /\ machine < MaxChanges
+    /\ machine' = machine + 1
+    /\ ownerAt' = machine + 1
+    /\ StartOrOwe
+    /\ UNCHANGED <<cached, refreshAt, route, routeStarts, refreshes, routes>>
 
 Refresh ==
     /\ refreshes < MaxRefreshes
@@ -52,12 +68,12 @@ Refresh ==
               /\ UNCHANGED probe
          ELSE /\ probe' = Started
               /\ UNCHANGED owed
-    /\ UNCHANGED <<machine, cached, route, routeStarts, routes>>
+    /\ UNCHANGED <<machine, cached, ownerAt, route, routeStarts, routes>>
 
 Read ==
     /\ probe.on /\ ~probe.read
     /\ probe' = [on |-> TRUE, read |-> TRUE, saw |-> machine]
-    /\ UNCHANGED <<machine, cached, owed, refreshAt, route, routeStarts, refreshes, routes>>
+    /\ UNCHANGED <<machine, cached, owed, refreshAt, ownerAt, route, routeStarts, refreshes, routes>>
 
 Finish ==
     /\ probe.on /\ probe.read
@@ -67,7 +83,7 @@ Finish ==
               /\ owed' = FALSE
          ELSE /\ probe' = NoProbe
               /\ UNCHANGED owed
-    /\ UNCHANGED <<machine, refreshAt, route, routeStarts, refreshes, routes>>
+    /\ UNCHANGED <<machine, refreshAt, ownerAt, route, routeStarts, refreshes, routes>>
 
 FinishLost ==
     /\ probe.on
@@ -77,14 +93,14 @@ FinishLost ==
               /\ owed' = FALSE
          ELSE /\ probe' = NoProbe
               /\ UNCHANGED owed
-    /\ UNCHANGED <<machine, refreshAt, route, routeStarts, refreshes, routes>>
+    /\ UNCHANGED <<machine, refreshAt, ownerAt, route, routeStarts, refreshes, routes>>
 
 RouteAsk ==
     /\ route.state = "idle"
     /\ routes < MaxRoutes
     /\ routes' = routes + 1
     /\ route' = [state |-> "waiting", want |-> refreshAt, ans |-> 0]
-    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, routeStarts, refreshes>>
+    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, ownerAt, routeStarts, refreshes>>
 
 Settled == ~probe.on /\ ~owed
 
@@ -94,20 +110,21 @@ RouteAnswer ==
     /\ route' = IF cached.has
                   THEN [route EXCEPT !.state = "answered", !.ans = cached.saw]
                   ELSE [route EXCEPT !.state = "declined"]
-    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, routeStarts, refreshes, routes>>
+    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, ownerAt, routeStarts, refreshes, routes>>
 
 RouteDeadline ==
     /\ route.state = "waiting"
     /\ route' = [route EXCEPT !.state = "declined"]
-    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, routeStarts, refreshes, routes>>
+    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, ownerAt, routeStarts, refreshes, routes>>
 
 RouteDone ==
     /\ route.state \in {"answered", "declined"}
     /\ route' = [route EXCEPT !.state = "idle"]
-    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, routeStarts, refreshes, routes>>
+    /\ UNCHANGED <<machine, cached, probe, owed, refreshAt, ownerAt, routeStarts, refreshes, routes>>
 
 Next ==
     \/ Change
+    \/ OwnerChange
     \/ Refresh
     \/ Read
     \/ Finish
@@ -124,6 +141,8 @@ RouteNeverProbes == routeStarts = 0
 RouteAnswersFresh == route.state = "answered" => route.ans >= route.want
 
 RefreshSettlesFresh == (Settled /\ cached.has) => cached.saw >= refreshAt
+
+OwnerChangesFollowed == (Settled /\ cached.has) => cached.saw >= ownerAt
 
 AtMostOneProbe == owed => probe.on
 

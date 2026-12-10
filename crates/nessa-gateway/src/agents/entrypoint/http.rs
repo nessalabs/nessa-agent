@@ -64,6 +64,7 @@ pub async fn handle_http_agents(
         })
         .into_response(),
         Err(ReadingFailure::Undetermined) => declined(),
+        Err(ReadingFailure::Lost) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     // Attached to whatever came out, including a refusal to answer: a browser
     // that is not allowed to read the status cannot tell "no answer" from "no

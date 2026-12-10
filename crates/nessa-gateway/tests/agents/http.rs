@@ -171,12 +171,30 @@ async fn spec_hostrt_009_a_route_caller_waits_for_a_probe_already_running_withou
             })
         })
         .collect();
+    tokio::task::yield_now().await;
+    assert!(callers.iter().all(|caller| !caller.is_finished()));
     probe.release();
     for caller in callers {
         assert_eq!(caller.await.unwrap().status(), 200);
     }
     assert_eq!(probe.most_at_once(), 1);
     assert_eq!(probe.runs(), AgentId::ALL.len());
+}
+
+struct PanickingProbe;
+
+impl AgentProbe for PanickingProbe {
+    fn evidence(&self, _agent: AgentId) -> Option<AgentProbeEvidence> {
+        panic!("this machine came apart while being asked");
+    }
+}
+
+#[tokio::test]
+async fn a_probe_that_came_apart_is_reported_as_this_server_failing() {
+    let machine = reading(Arc::new(PanickingProbe), TEST_DEADLINE);
+    machine.0.refresh();
+    let response = handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await;
+    assert_eq!(response.status(), 500);
 }
 
 #[tokio::test]

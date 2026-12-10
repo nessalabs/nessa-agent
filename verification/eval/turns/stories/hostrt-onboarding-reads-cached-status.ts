@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { seedConversation, waitForTurn } from "../turns.ts"
 
@@ -12,20 +14,44 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const route = new URL("/onboarding/agents", world.gateway.url).href
+    const served = world.gateway
+    assert.ok(served !== undefined, "local gateway must be running")
+    const route = new URL("/onboarding/agents", served.url).href
     const codexOnRoute = async () => {
       const response = await fetch(route, { headers: { accept: "application/json" } })
       if (response.status !== 200) return undefined
       const body = (await response.json()) as { agents: readonly Readiness[] }
       return body.agents.find((each) => each.id === "codex")?.readiness
     }
-    const kept = await waitFor(
+    const home = join(served.directory, "home")
+    assert.ok(existsSync(home), `the gateway's home ${home} exists`)
+    const signIn = (token: string) => {
+      mkdirSync(join(home, ".codex"), { recursive: true })
+      writeFileSync(
+        join(home, ".codex", "auth.json"),
+        JSON.stringify({ tokens: { token } }),
+      )
+    }
+
+    await waitFor(
+      codexOnRoute,
+      (readiness) => readiness === "needs-authentication",
+      abort,
+      "the gateway's own first reading to say codex needs signing in",
+    )
+    const together = await Promise.all(Array.from({ length: 8 }, () => codexOnRoute()))
+    assert.deepEqual(
+      together,
+      Array.from({ length: 8 }, () => "needs-authentication"),
+    )
+
+    signIn("first")
+    await waitFor(
       codexOnRoute,
       (readiness) => readiness === "ready",
       abort,
-      "the gateway's own first reading to say codex is ready",
+      "the gateway's own recheck to notice a sign-in made outside it",
     )
-    assert.equal(kept, "ready")
 
     const client = await people.owner.app()
     const codex = world.agent("codex")
@@ -39,7 +65,7 @@ export default story(
     await codex.queueTurn({ steps: [{ do: "sign-in-expired" }] })
     const before = await client.conversation.read(conversationId)
     const seen = new Set(before.messages.map((each) => each.executionId))
-    const refused = "turn refused so the machine's answer changes"
+    const refused = "turn refused for an expired sign-in"
     await client.conversation.submit(client.conversation.prepare(conversationId, refused))
     const { turn } = await waitForTurn(
       client,
@@ -50,21 +76,22 @@ export default story(
       "the sign-in refusal to settle",
     )
     assert.equal(turn.authenticationRequired, true)
-
-    const asked = await Promise.all(Array.from({ length: 8 }, () => codexOnRoute()))
-    assert.deepEqual(
-      asked,
-      Array.from({ length: 8 }, () => "ready"),
-      "unauthenticated reads serve the kept answer and never ask the machine again",
-    )
-
-    await client.agents.runtimeStatus()
-    const refreshed = await waitFor(
+    await waitFor(
       codexOnRoute,
       (readiness) => readiness === "needs-authentication",
       abort,
-      "an authenticated read to refresh what the route serves",
+      "the kept answer to follow the refusal the gateway kept",
     )
-    assert.equal(refreshed, "needs-authentication")
+
+    signIn("second sign-in")
+    await waitFor(
+      async () => {
+        await client.agents.runtimeStatus()
+        return codexOnRoute()
+      },
+      (readiness) => readiness === "ready",
+      abort,
+      "an authenticated read to refresh the kept answer after signing in again",
+    )
   },
 )

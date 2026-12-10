@@ -6,11 +6,11 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         `    /\\ route' = [state |-> "waiting", want |-> refreshAt, ans |-> 0]
-    /\\ UNCHANGED <<machine, cached, probe, owed, refreshAt, routeStarts, refreshes>>`,
+    /\\ UNCHANGED <<machine, cached, probe, owed, refreshAt, ownerAt, routeStarts, refreshes>>`,
         `    /\\ route' = [state |-> "waiting", want |-> refreshAt, ans |-> 0]
     /\\ probe' = IF probe.on THEN probe ELSE Started
     /\\ routeStarts' = IF probe.on THEN routeStarts ELSE 1
-    /\\ UNCHANGED <<machine, cached, owed, refreshAt, refreshes>>`,
+    /\\ UNCHANGED <<machine, cached, owed, refreshAt, ownerAt, refreshes>>`,
       ),
   },
   {
@@ -40,8 +40,21 @@ export const probes = [
       spec
         .replace("    /\\ cached' = [has |-> FALSE, saw |-> 0]\n", "")
         .replace(
-          "    /\\ UNCHANGED <<machine, refreshAt, route, routeStarts, refreshes, routes>>\n\nRouteAsk",
-          "    /\\ UNCHANGED <<machine, cached, refreshAt, route, routeStarts, refreshes, routes>>\n\nRouteAsk",
+          "    /\\ UNCHANGED <<machine, refreshAt, ownerAt, route, routeStarts, refreshes, routes>>\n\nRouteAsk",
+          "    /\\ UNCHANGED <<machine, cached, refreshAt, ownerAt, route, routeStarts, refreshes, routes>>\n\nRouteAsk",
         ),
+  },
+  {
+    document: "gateway-agent-readiness-cache",
+    name: "Let sign-in evidence change without refreshing what is kept",
+    expectedRules: ["OwnerChangesFollowed"],
+    mutate: (spec) =>
+      spec.replace(
+        `    /\\ ownerAt' = machine + 1
+    /\\ StartOrOwe
+    /\\ UNCHANGED <<cached, refreshAt, route, routeStarts, refreshes, routes>>`,
+        `    /\\ ownerAt' = machine + 1
+    /\\ UNCHANGED <<cached, probe, owed, refreshAt, route, routeStarts, refreshes, routes>>`,
+      ),
   },
 ]

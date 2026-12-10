@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use tokio::sync::watch;
@@ -9,17 +9,26 @@ use crate::agents::domain::Readiness;
 use nessa_protocol::agents::AgentId;
 
 pub const READINESS_DEADLINE: Duration = Duration::from_secs(5);
+pub const UNSETTLED_RECHECK_FIRST: Duration = Duration::from_secs(10);
+pub const UNSETTLED_RECHECK_MOST: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadingFailure {
     Undetermined,
+    Lost,
 }
 
 type Answers = Arc<Vec<(AgentId, Readiness)>>;
 
+#[derive(Clone)]
+enum Reading {
+    Answered(Answers),
+    Lost,
+}
+
 #[derive(Default)]
 struct Kept {
-    latest: Option<Answers>,
+    latest: Option<Reading>,
     running: bool,
     owed: bool,
 }
@@ -52,6 +61,10 @@ impl AgentReadinessCache {
     }
 
     pub fn refresh(&self) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            tracing::warn!("agent readiness refresh asked for outside a runtime");
+            return;
+        };
         let mut kept = lock(&self.kept);
         if kept.running {
             kept.owed = true;
@@ -59,44 +72,19 @@ impl AgentReadinessCache {
         }
         kept.running = true;
         drop(kept);
-        let probe = self.probe.clone();
-        let slot = self.kept.clone();
-        let landed = self.landed.clone();
-        tokio::spawn(async move {
-            loop {
-                let reading = probe.clone();
-                let answers = tokio::task::spawn_blocking(move || {
-                    ReadAgentReadiness {
-                        probe: reading.as_ref(),
-                    }
-                    .all()
-                })
-                .await;
-                let again = {
-                    let mut kept = lock(&slot);
-                    kept.latest = answers.ok().map(Arc::new);
-                    let again = kept.owed;
-                    kept.owed = false;
-                    kept.running = again;
-                    again
-                };
-                landed.send_modify(|count| *count = count.wrapping_add(1));
-                if !again {
-                    break;
-                }
-            }
-        });
+        runtime.spawn(probe_until_settled(
+            self.probe.clone(),
+            self.kept.clone(),
+            self.landed.clone(),
+        ));
     }
 
-    pub fn follow(self: &Arc<Self>, mut changes: watch::Receiver<()>) {
+    pub fn follow(self: &Arc<Self>, runtimes: Option<watch::Receiver<()>>) {
         self.refresh();
-        let cache = Arc::downgrade(self);
-        tokio::spawn(async move {
-            while changes.changed().await.is_ok() {
-                let Some(cache) = cache.upgrade() else { break };
-                cache.refresh();
-            }
-        });
+        for changes in runtimes.into_iter().chain(self.probe.changes()) {
+            tokio::spawn(refresh_on_change(Arc::downgrade(self), changes));
+        }
+        tokio::spawn(recheck_while_unsettled(Arc::downgrade(self)));
     }
 
     pub async fn kept(&self) -> Result<Vec<(AgentId, Readiness)>, ReadingFailure> {
@@ -116,8 +104,75 @@ impl AgentReadinessCache {
         })
         .await;
         match settled {
-            Ok(Some(answers)) => Ok(answers.as_ref().clone()),
+            Ok(Some(Reading::Answered(answers))) => Ok(answers.as_ref().clone()),
+            Ok(Some(Reading::Lost)) => Err(ReadingFailure::Lost),
             Ok(None) | Err(_) => Err(ReadingFailure::Undetermined),
+        }
+    }
+
+    fn unsettled(&self) -> bool {
+        match &lock(&self.kept).latest {
+            Some(Reading::Answered(answers)) => answers.iter().any(|(_, readiness)| {
+                !matches!(readiness, Readiness::Ready | Readiness::NotConfigured)
+            }),
+            Some(Reading::Lost) | None => true,
+        }
+    }
+}
+
+async fn probe_until_settled(
+    probe: Arc<dyn AgentProbe>,
+    slot: Arc<Mutex<Kept>>,
+    landed: watch::Sender<u64>,
+) {
+    loop {
+        let reading = probe.clone();
+        let answers = tokio::task::spawn_blocking(move || {
+            ReadAgentReadiness {
+                probe: reading.as_ref(),
+            }
+            .all()
+        })
+        .await;
+        let reading = match answers {
+            Ok(answers) => Reading::Answered(Arc::new(answers)),
+            Err(failure) => {
+                tracing::warn!(%failure, "agent readiness probe came apart");
+                Reading::Lost
+            }
+        };
+        let again = {
+            let mut kept = lock(&slot);
+            kept.latest = Some(reading);
+            let again = kept.owed;
+            kept.owed = false;
+            kept.running = again;
+            again
+        };
+        landed.send_modify(|count| *count = count.wrapping_add(1));
+        if !again {
+            break;
+        }
+    }
+}
+
+async fn refresh_on_change(cache: Weak<AgentReadinessCache>, mut changes: watch::Receiver<()>) {
+    while changes.changed().await.is_ok() {
+        let Some(cache) = cache.upgrade() else { break };
+        cache.refresh();
+    }
+}
+
+async fn recheck_while_unsettled(cache: Weak<AgentReadinessCache>) {
+    let mut wait = UNSETTLED_RECHECK_FIRST;
+    loop {
+        nessa_timer::clock::sleep(wait).await;
+        let Some(cache) = cache.upgrade() else { break };
+        if cache.unsettled() {
+            cache.refresh();
+            wait = (wait * 2).min(UNSETTLED_RECHECK_MOST);
+        } else {
+            wait = UNSETTLED_RECHECK_FIRST;
         }
     }
 }

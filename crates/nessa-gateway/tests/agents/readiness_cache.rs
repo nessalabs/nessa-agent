@@ -90,6 +90,88 @@ async fn a_reader_stops_waiting_at_its_deadline() {
     probe.release();
 }
 
+#[derive(Default)]
+struct PanicsAfterFirst {
+    asked: AtomicUsize,
+}
+
+impl AgentProbe for PanicsAfterFirst {
+    fn evidence(&self, _agent: AgentId) -> Option<AgentProbeEvidence> {
+        if self.asked.fetch_add(1, Ordering::SeqCst) >= AgentId::ALL.len() {
+            panic!("this machine came apart while being asked");
+        }
+        Some(AgentProbeEvidence {
+            installed: Ok(true),
+            authenticated: Some(Ok(true)),
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_hostrt_009_a_probe_that_comes_apart_empties_what_was_kept() {
+    let readiness = cache(
+        Arc::new(PanicsAfterFirst::default()),
+        Duration::from_secs(2),
+    );
+    readiness.refresh();
+    assert_eq!(readiness.kept().await, Ok(every_agent(Readiness::Ready)));
+    readiness.refresh();
+    assert_eq!(readiness.kept().await, Err(ReadingFailure::Lost));
+}
+
+struct Evidenced {
+    inner: Switchable,
+    changes: watch::Sender<()>,
+}
+
+impl AgentProbe for Evidenced {
+    fn evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence> {
+        self.inner.evidence(agent)
+    }
+
+    fn changes(&self) -> Option<watch::Receiver<()>> {
+        Some(self.changes.subscribe())
+    }
+}
+
+async fn eventually(readiness: &AgentReadinessCache, wanted: Readiness) {
+    for _ in 0..500 {
+        if readiness.kept().await == Ok(every_agent(wanted)) {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("the kept answer never became {wanted:?}");
+}
+
+#[tokio::test]
+async fn spec_hostrt_009_a_change_from_the_probes_own_owner_refreshes_it() {
+    let probe = Arc::new(Evidenced {
+        inner: Switchable::default(),
+        changes: watch::channel(()).0,
+    });
+    let readiness = cache(probe.clone(), Duration::from_secs(2));
+    readiness.follow(None);
+    eventually(&readiness, Readiness::NotInstalled).await;
+    probe.inner.installed.store(true, Ordering::SeqCst);
+    probe.changes.send_replace(());
+    eventually(&readiness, Readiness::Ready).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_hostrt_009_an_unsettled_answer_is_asked_again_by_the_gateway() {
+    let probe = Arc::new(Switchable::default());
+    let readiness = cache(probe.clone(), Duration::from_secs(2));
+    readiness.follow(None);
+    eventually(&readiness, Readiness::NotInstalled).await;
+    probe.installed.store(true, Ordering::SeqCst);
+    tokio::time::sleep(UNSETTLED_RECHECK_FIRST + Duration::from_millis(1)).await;
+    eventually(&readiness, Readiness::Ready).await;
+    let asked = probe.asked.load(Ordering::SeqCst);
+    tokio::time::sleep(UNSETTLED_RECHECK_MOST * 3).await;
+    assert_eq!(probe.asked.load(Ordering::SeqCst), asked);
+}
+
 struct PanickingProbe;
 
 impl AgentProbe for PanickingProbe {
@@ -99,29 +181,20 @@ impl AgentProbe for PanickingProbe {
 }
 
 #[tokio::test]
-async fn spec_hostrt_009_a_probe_that_comes_apart_leaves_no_answer_kept() {
+async fn a_probe_that_comes_apart_is_not_reported_as_a_slow_machine() {
     let readiness = cache(Arc::new(PanickingProbe), Duration::from_secs(2));
     readiness.refresh();
-    assert_eq!(readiness.kept().await, Err(ReadingFailure::Undetermined));
+    assert_eq!(readiness.kept().await, Err(ReadingFailure::Lost));
 }
 
 #[tokio::test]
-async fn following_changes_refreshes_on_each_one() {
+async fn following_runtime_changes_refreshes_on_each_one() {
     let probe = Arc::new(Switchable::default());
     let readiness = cache(probe.clone(), Duration::from_secs(2));
     let (changes, receiver) = watch::channel(());
-    readiness.follow(receiver);
-    assert_eq!(
-        readiness.kept().await,
-        Ok(every_agent(Readiness::NotInstalled))
-    );
+    readiness.follow(Some(receiver));
+    eventually(&readiness, Readiness::NotInstalled).await;
     probe.installed.store(true, Ordering::SeqCst);
     changes.send(()).unwrap();
-    for _ in 0..200 {
-        if readiness.kept().await == Ok(every_agent(Readiness::Ready)) {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("a change was not followed by a refresh");
+    eventually(&readiness, Readiness::Ready).await;
 }

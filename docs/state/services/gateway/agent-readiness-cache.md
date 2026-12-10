@@ -12,6 +12,7 @@ summary: GET /onboarding/agents is unauthenticated, so it never asks the
 sources:
   - docs/state/tla/services/gateway/AgentReadinessCache.tla
   - crates/nessa-gateway/src/agents/application/readiness_cache.rs
+  - crates/nessa-gateway/src/agents/application/sign_in_evidence.rs
   - crates/nessa-gateway/src/agents/entrypoint/http.rs
   - crates/nessa-gateway/src/product/agent_runtime.rs
   - crates/nessa-server/src/composition/local_auth.rs
@@ -37,16 +38,17 @@ model:
 diagramLinks: {}
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T10:48:04.135Z
+  date: 2026-12-10T10:59:48.809Z
   config: tla/services/gateway/AgentReadinessCache.cfg
-  modelDigest: 22e2d53fc658a352b4742fea06db77349d059975935f00e44f061a2df55b3097
-  states: 514
+  modelDigest: 80317af892745fc8ab0730dcfef88a6670c8e1f12880f81373f4856f4a325625
+  states: 979
   held:
     - TypeOK
     - RouteNeverProbes
     - RouteAnswersFresh
     - RefreshSettlesFresh
     - AtMostOneProbe
+    - OwnerChangesFollowed
   broke: []
   unchecked: []
 ---
@@ -62,17 +64,30 @@ route serves a kept answer and never starts a process.
 
 ## Who owns what
 
-- **The readiness answer**: `AgentReadinessCache`, one per gateway. It keeps the
-  last answer a probe produced, whether a probe is running, and whether another
-  is owed after it. All three change under one lock, so a probe's answer and
-  the end of its run are seen together.
-- **When a probe starts**: only `refresh`. Its callers are the gateway at start
-  and whenever `HostRuntimes` reports a change (a capture landing, a Re-check,
-  a pin), and the authenticated `agents.runtimeStatus` read. The route has no
-  way to call it.
-- **What setup shows**: the route's answer. The desktop and web setup ask
-  `agents.runtimeStatus` over their session first, when they have one, so the
-  route's answer is one read after they asked.
+- **The readiness answer**: `AgentReadinessCache`, one per gateway. It is a
+  second kept per-agent answer beside the `HostRuntimes` status, because the
+  route's words include sign-in state, which the runtime status does not
+  carry. It keeps the last probe's answer (or that the probe came apart),
+  whether a probe is running, and whether another is owed after it. All three
+  change under one lock, so an answer and the end of its run are seen together.
+- **When a probe starts**: only `refresh`, called by
+  - the gateway at start;
+  - each change of an owner the answer is made of: `HostRuntimes`
+    (a capture, a Re-check, a pin, a catalog publish) and the
+    [sign-in evidence](agent-sign-in-evidence.md) store, which tells its
+    followers only when it keeps a newer turn;
+  - the gateway's own recheck while some agent is not `ready` or
+    `not-configured`, every 10 seconds doubling to once a minute, back to 10
+    seconds once everything is ready. This is what notices a sign-in or install
+    done in a terminal, which nothing in the gateway can see, for a setup page
+    with no session (a browser on an SSH host). Its rate is the gateway's,
+    never the callers';
+  - the authenticated `agents.runtimeStatus` read (Cedar `server.read`), which
+    the desktop's setup sends before reading the route so "Check again" right
+    after signing in is current. However often it is called, at most one probe
+    runs and one waits behind it, and a person who can read the gateway can
+    already start agent processes by running turns.
+- **The route**: reads what is kept. It has no way to call `refresh`.
 
 ## States
 
@@ -88,12 +103,13 @@ stateDiagram-v2
 
 | State | Cache | Route |
 | --- | --- | --- |
-| Idle | the last answer, or empty | answers from the cache, or 503 when empty |
-| Probing | the last answer, or empty | waits, up to its deadline |
-| Owed | the last answer, or empty | waits, up to its deadline |
+| Idle | the last answer, a lost probe, or empty | answers from the cache: 200, 500 after a lost probe, 503 when empty |
+| Probing | the last answer, a lost probe, or empty | waits, up to its deadline, then 503 |
+| Owed | the last answer, a lost probe, or empty | waits, up to its deadline, then 503 |
 
-A probe that comes apart empties the cache. The route then says 503 ("no
-answer") rather than an answer older than the refresh that was asked for.
+A probe that comes apart replaces what was kept, so the route never serves an
+answer older than the refresh that was asked for; it says 500, the server
+failing, rather than 503, a machine that would not answer in time.
 
 ## Rules
 
@@ -104,12 +120,19 @@ answer") rather than an answer older than the refresh that was asked for.
   reflects the machine at the newest refresh, or later. A refresh that arrives
   while a probe runs is not answered by that probe, which may have read the
   machine before the person signed in.
+- **OwnerChangesFollowed**: once nothing runs or is owed, a kept answer
+  reflects every change of an owner the gateway follows.
 - **AtMostOneProbe**: a probe is owed only while one runs, so at most one runs
   and at most one waits behind it, however many callers ask.
 
-The route waits at most five seconds. A refresh arriving every few seconds can
-keep it waiting that long, and it then declines with 503, which setup shows as
-no answer with a retry.
+A change nothing in the gateway sees (the `Change` step) is caught up by the
+recheck within a minute while an agent is not ready, or by the next
+authenticated read. The model does not follow time, so this is stated here
+and checked by `spec_hostrt_009_an_unsettled_answer_is_asked_again_by_the_gateway`.
+
+The route waits at most five seconds. Refreshes arriving back to back can keep
+it waiting that long, and it then declines with 503, which setup shows as no
+answer with a retry.
 
 ## Not modeled
 

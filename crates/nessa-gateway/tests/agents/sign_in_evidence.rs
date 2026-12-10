@@ -207,3 +207,17 @@ fn a_turn_that_worked_outranks_a_refusal_settled_in_the_same_millisecond() {
         );
     }
 }
+
+#[test]
+fn spec_hostrt_009_only_kept_evidence_tells_its_followers() {
+    let store = SignInEvidenceStore::default();
+    let mut changes = store.changes();
+    store.observe(AGENT, SignInEvidence::worked(5));
+    assert!(changes.has_changed().unwrap());
+    changes.mark_unchanged();
+    store.observe(
+        AGENT,
+        SignInEvidence::refused(4, Some(SignInVersion::new("0".into()))),
+    );
+    assert!(!changes.has_changed().unwrap());
+}

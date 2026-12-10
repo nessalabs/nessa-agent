@@ -170,7 +170,7 @@ node off the list.
 | Version and file identity per candidate | `HostRuntimes` probe lane | admission, status |
 | Minimum, blocked and max-tested versions | the current `CatalogSnapshot` (C6) | `HostRuntimes`; status is computed against the current snapshot only |
 | Pin | `launch-sources.json`, written only by `agents.setExecutablePath` (C1) | `HostRuntimes` |
-| Per-agent status and generation | `HostRuntimes` (C7) | `agents.runtimeStatus`, `agents.list`, `GET /onboarding/agents` (cached, starts no process), readiness, admission |
+| Per-agent status and generation | `HostRuntimes` (C7) | `agents.runtimeStatus`, `agents.list`, readiness, admission; each change refreshes the [agent readiness cache](../agent-readiness-cache.md) that `GET /onboarding/agents` serves (starts no process) |
 
 ## Generations and what is dropped
 

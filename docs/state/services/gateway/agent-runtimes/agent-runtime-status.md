@@ -49,8 +49,10 @@ modelCheck:
 
 The status, its fields and the generation rule are C7's. `HostRuntimes` is the
 only writer; every reader (`agents.runtimeStatus`, `agents.list`,
-`agents.subscribe`, `GET /onboarding/agents`, readiness, admission) reads the
-one published value.
+`agents.subscribe`, readiness, admission) reads the one published value.
+`GET /onboarding/agents` reads the
+[agent readiness cache](../agent-readiness-cache.md), which a published change
+refreshes.
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
