@@ -1815,6 +1815,15 @@ async fn artifact_answer(
         writes: bool,
     ) -> Result<Result<ConversationId, &'static str>, ConversationError> {
         let id = conversation_id(conversation)?;
+        if !writes {
+            return Ok(
+                match super::read_access::admit_conversation(state, session, &id).await {
+                    Ok(None) => Ok(id),
+                    Ok(Some(_)) => Err(ConversationErrorCode::MethodUnavailable.as_str()),
+                    Err(code) => Err(code),
+                },
+            );
+        }
         if let Err(code) = super::read_access::admit_command_target(
             state,
             session,
@@ -1826,11 +1835,6 @@ async fn artifact_answer(
             return Ok(Err(code));
         }
         super::shared_chat::refuse_write(state, session, &id).await?;
-        if !writes {
-            if let Err(code) = super::read_access::admit_conversation(state, session, &id).await {
-                return Ok(Err(code));
-            }
-        }
         Ok(Ok(id))
     }
     match frame.method.as_str() {
@@ -1883,7 +1887,9 @@ async fn artifact_answer(
             };
             let artifact =
                 ArtifactId::parse(&artifact_id).map_err(|_| ConversationError::InvalidInput)?;
-            let listing = service.artifact_versions(&id, &artifact).await?;
+            let listing = service
+                .artifact_versions(&id, &caller(session, frame.id.clone()), &artifact)
+                .await?;
             let versions = listing
                 .versions
                 .iter()

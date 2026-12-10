@@ -13,7 +13,7 @@ use nessa_sdk::application::agent_execution::sessions::{
     ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactWrite, NewArtifact,
     PublishedFile, WholeWriter,
 };
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::Digest;
 
 pub fn artifact_change(version: u32, comment_changes: u64) -> u64 {
@@ -96,8 +96,13 @@ impl ConversationService {
     pub async fn artifact_versions(
         &self,
         id: &ConversationId,
+        caller: &ConversationCaller,
         artifact: &ArtifactId,
     ) -> Result<ArtifactListing, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit_reader(&record, caller)?;
         let records = self.listed_artifacts(id).await?;
         let versions: Vec<ArtifactRecord> = records
             .into_iter()
@@ -178,18 +183,28 @@ impl ConversationService {
             .artifact_versions(&ask.artifact)
             .await
             .ok_or(ConversationError::Unavailable)?;
-        let listed = newest(&versions);
-        let media = listed.map_or_else(
-            || MediaType::parse("text/markdown").map_err(|_| ConversationError::InvalidInput),
-            |newest| Ok(newest.file.media_type().clone()),
-        )?;
+        let receipt = manager
+            .artifact_receipt(caller.principal_id.as_str(), &caller.action_id)
+            .await;
+        let Some(listed) = newest(&versions) else {
+            return match receipt {
+                Some(recorded) => Ok(ArtifactWritten {
+                    recorded,
+                    change: artifact_change(recorded.version, 0),
+                }),
+                None => Err(ConversationError::ArtifactNotFound),
+            };
+        };
         let file = PublishedFile::new(
             Sha256Digest::parse(&ask.digest).map_err(|_| ConversationError::InvalidInput)?,
-            media,
+            listed.file.media_type().clone(),
             ask.size,
         )
         .map_err(|_| ConversationError::InvalidInput)?;
         let outcome = async {
+            if let Some(recorded) = receipt {
+                return Ok(recorded);
+            }
             let read = |file: PublishedFile| HeldRange {
                 organization_id: caller.organization_id.clone(),
                 principal_id: owner.as_str().to_owned(),
@@ -201,6 +216,11 @@ impl ConversationService {
             let base = versions.iter().find(|v| v.version == ask.base_version);
             let replace = match base {
                 Some(base) if ask.replace && is_document(base.file.media_type()) => {
+                    if base.file.size() > MAX_DOCUMENT_BYTES as u64
+                        || file.size() > MAX_DOCUMENT_BYTES as u64
+                    {
+                        return Err(ConversationError::InvalidInput);
+                    }
                     let before = attachments
                         .read_held_whole(read(base.file.clone()))
                         .await
@@ -213,10 +233,7 @@ impl ConversationService {
                 }
                 _ => None,
             };
-            let name = match listed {
-                Some(newest) => newest.name.clone(),
-                None => return Err(ConversationError::ArtifactNotFound),
-            };
+            let name = listed.name.clone();
             let held = {
                 let attachments = attachments.clone();
                 let organization = caller.organization_id.clone();

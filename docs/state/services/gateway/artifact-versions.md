@@ -85,6 +85,12 @@ is never the first record of a name (refused on write and on read-back).
 512 MiB (`artifact.held_bytes`); a write that adds a new file past that is
 refused `quota` and recorded nowhere. A file already held counts once.
 
+**Who reads.** `artifact.get` and `artifact.versions` follow
+`conversation.read`: the gateway's read admission, then the policy's
+`conversation.read` on the chat. A chat read through a peer grant answers
+them `method_unavailable` for now. Writes (`artifact.revise`) stay with the
+owner.
+
 **The change number** of an artifact is its newest version plus its comment
 changes (0 until comments land); its removal is announced with that number
 plus one. The chat's view subscription compares each artifact's (version,

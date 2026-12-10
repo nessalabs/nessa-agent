@@ -70,8 +70,9 @@ holds the chat's publish slot from reading the newest version to answering.
 An edit applies its edits to the newest version's bytes as read from the held
 file and writes the result as a patch `from` that version; the session lock
 refuses it if the newest is no longer that version (`publish_unavailable`).
-A document larger than 8 MiB (`artifact.document_bytes`) is not read: the
-edit or replacement is refused `too_large`. At most 64 edits go in one call
+A document larger than 8 MiB (`artifact.document_bytes`) is not read: an
+agent's edit or replacement is refused `too_large`, a person's replacing
+revise `invalid_request`. At most 64 edits go in one call
 (`artifact.edits`). A replacement's audit is the list of the base's
 blank-line-separated blocks that the new bytes do not keep at the same place,
 saved on the record as `replaced`; past 4,096 entries the list ends with
@@ -79,9 +80,11 @@ saved on the record as `replaced`; past 4,096 entries the list ends with
 no audit. Whether a write is to a document is read from the newest version of
 the artifact it names, never from the new bytes or the file's name. The same
 unchanged document published again, by the same lease, turn and person, is
-answered with its newest version and is not refused. After a revise is
-decided, its upload's hold is let go of when nothing of the chat names that
-file, decided and let go under the session lock.
+answered with its newest version and is not refused. A revise is answered from its receipt first, even after
+the artifact was removed. After a revise is decided, its upload's hold is let
+go of when nothing of the chat names that file, decided and let go under the
+session lock; an upload for an artifact the chat no longer lists, or for a
+chat that cannot be loaded, stays held until the chat lets go of its files.
 
 ## Rules the model checks
 

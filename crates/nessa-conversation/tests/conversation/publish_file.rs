@@ -578,5 +578,35 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
     );
     assert!(!held(&late));
     assert!(held(&mine));
+
+    let listing = fixture
+        .service
+        .artifact_versions(&fixture.source, &caller("read"), &id)
+        .await
+        .unwrap();
+    assert_eq!(listing.versions.len(), 2);
+    let stranger = crate::application::ConversationCaller {
+        principal_id: PrincipalId::new("stranger").unwrap(),
+        ..caller("read")
+    };
+    assert!(matches!(
+        fixture
+            .service
+            .artifact_versions(&fixture.source, &stranger, &id)
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+
+    fixture
+        .service
+        .unpublish(fixture.source.clone(), caller("write"), id)
+        .await
+        .unwrap();
+    let after = fixture
+        .service
+        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .await
+        .unwrap();
+    assert_eq!(after.recorded, written.recorded);
     let _ = release.send(());
 }
