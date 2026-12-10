@@ -6,7 +6,7 @@ owner performs one effect at a time; a token is never written to a log or to
 `config.json`.
 
 ```text
-nessa-server ──▶ nessa-mcp-authorization ──▶ nessa-sdk, nessa-agent-install (TLS backend)
+nessa-server ──▶ nessa-mcp-authorization ──▶ nessa-sdk, nessa-https-archives (TLS backend)
                                         └──▶ nessa-local-storage, nessa-timer
 ```
 

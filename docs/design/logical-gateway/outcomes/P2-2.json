@@ -115,18 +115,6 @@
     "note": "Which accounts this replica is removing now, so one removal runs per account; the account's removing state is durable in S18n."
   },
   {
-    "id": "S18q",
-    "item": "Installed agent programs resolved on this host (in memory)",
-    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
-    "parts": [
-      {
-        "outcome": "replica"
-      }
-    ],
-    "text": "Per replica",
-    "note": "Each replica resolves the agent programs on its own host from its own login-shell capture; the operator's pin is durable in launch-sources.json."
-  },
-  {
     "id": "S18f",
     "item": "`conversations/warm-up/`",
     "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
@@ -187,21 +175,6 @@
     ],
     "text": "Port `EventStore` (no private-table reads), P2-2",
     "note": "Already in P2-2 text; survey did not list it. Contract 15 negative fixture targets this file."
-  },
-  {
-    "id": "N5",
-    "item": "Managed agent runtimes `agents/` (`installed.json`, `install.lock`, `reclamation.json`, delivery journal)",
-    "sites": [
-      "crates/nessa-agent-install/src/infrastructure/managed_runtimes.rs",
-      "crates/nessa-agent-install/src/infrastructure/delivery/journal.rs"
-    ],
-    "parts": [
-      {
-        "outcome": "disabled"
-      }
-    ],
-    "text": "Disabled hosted",
-    "note": "Agents are baked into the sandbox image (P2-6)."
   },
   {
     "id": "N6",
@@ -547,7 +520,7 @@
       }
     ],
     "text": "Per replica",
-    "note": "They bound one process's memory and CPU. `installs=1` is moot hosted (N5)."
+    "note": "They bound one process's memory and CPU."
   },
   {
     "id": "A24",
@@ -944,6 +917,18 @@
     "text": "Per replica",
     "note": "A compiled-schema cache in the CLI client; no gateway state.",
     "added": "P2-0"
+  },
+  {
+    "id": "A41",
+    "item": "Resolved agent runtimes and their probe generations",
+    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each process probes the programs installed on its own host; nothing to share. Hosted team turns launch from the sandbox image (P2-6), never from this."
   },
   {
     "id": "B21",

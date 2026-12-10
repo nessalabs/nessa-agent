@@ -45,7 +45,8 @@ mod tools;
 mod usage;
 
 /// The harness name and version this profile was written against, checked
-/// at `initialize`; the pinned release is the same version.
+/// at `initialize`; it equals the `antigravity` band's `maxTestedCliVersion`
+/// in `catalog/runtimes.json`.
 pub const HARNESS: (&str, &str) = ("Antigravity ACP Server", "1.5.25");
 
 /// The id of Antigravity's `thought_level` option.

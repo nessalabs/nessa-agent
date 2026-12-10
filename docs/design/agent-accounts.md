@@ -541,9 +541,8 @@ Phase 1, fifth part (signing a folder account in), as built:
   set to the account's folder, spelled by `AccountFolders::path`, the same
   call a launch on the account uses.
 - The program comes from `AgentPrograms`, which composition answers with
-  the executable the runtime store verified for the agent's current pin, the
-  one a chat's agent runs. A gateway with no installed program answers
-  `agent_not_installed`; a program found on `PATH` is never offered. An
+  the program `HostRuntimes` resolved for the agent, the one a chat's agent
+  runs. A gateway with no installed program answers `agent_not_installed`. An
   `apiKey` account or an agent with no home variable is refused
   `invalid_request`, one being removed `account_not_active`.
 - Only the local gateway builds the registry, so only it answers; the
