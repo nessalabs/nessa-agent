@@ -206,6 +206,22 @@ pub(super) fn record_value(record: &ExecutionAuditRecord) -> Value {
             },
             "restoredContext": record.restored(),
         }),
+        ExecutionAuditRecord::UntestedVersionLaunch(record) => json!({
+            "kind": "untested_version_launch",
+            "sessionId": record.session_id(),
+            "launchId": record.launch_id(),
+            "version": record.version(),
+            "maxTestedVersion": record.max_tested(),
+            "cause": match record.cause() {
+                NativeHooksLaunchCause::Open | NativeHooksLaunchCause::DirectOpen => "open",
+                NativeHooksLaunchCause::Restart => "restart",
+            },
+            "initiator": match record.cause() {
+                NativeHooksLaunchCause::Open => json!({"kind": "attachment", "sessionId": record.session_id()}),
+                NativeHooksLaunchCause::DirectOpen => json!({"kind": "direct"}),
+                NativeHooksLaunchCause::Restart => json!({"kind": "runtime"}),
+            },
+        }),
         ExecutionAuditRecord::LateProviderResult(record) => json!({
             "kind":"late_provider_result",
             "sessionId":record.session_id().as_str(),

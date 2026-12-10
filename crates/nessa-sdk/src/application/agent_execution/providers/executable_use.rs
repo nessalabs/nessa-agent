@@ -1,6 +1,7 @@
 //! Keeps executable-use ownership attached to each ACP process generation.
 #![deny(missing_docs)]
 
+use nessa_types::agents::runtimes::RuntimeRefusal;
 use std::{
     fmt,
     path::{Path, PathBuf},
@@ -173,6 +174,37 @@ pub trait ExecutableUseGuard: Send {
     /// Called once the spawn this generation was admitted for has returned,
     /// whether it started a process or not.
     fn spawned(&mut self) {}
+
+    /// The check this admission holds the started program's own version to,
+    /// as the program reports it in `initialize`. Taken before the spawn and
+    /// kept for that process's life, so a later catalog publish applies to
+    /// the next spawn only. An admission that checked no version answers
+    /// nothing, and an agent whose `initialize` names its own program then
+    /// never starts.
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        None
+    }
+}
+
+/// Decides whether the version a started program reports is the one its
+/// admission let start.
+pub trait ReportedVersion: Send + Sync {
+    /// `reported` is the program's own version from its `initialize` answer.
+    /// A refusal names why it may not run a turn.
+    fn check(&self, reported: &str) -> Result<VersionFit, RuntimeRefusal>;
+}
+
+/// How an accepted version stands against the newest one the catalog tested.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VersionFit {
+    /// At or below the newest tested version.
+    Tested,
+    /// Above the newest tested version, which the catalog lets run; the
+    /// turn's execution audit records it.
+    AboveTested {
+        /// The newest version the catalog tested.
+        max_tested: String,
+    },
 }
 
 /// Immutable executable path paired with its process-use authority.

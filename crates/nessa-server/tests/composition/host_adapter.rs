@@ -1,6 +1,7 @@
 use super::*;
 use nessa_catalog::application::{Catalog, CatalogReader};
 use nessa_catalog::domain::CatalogSource;
+use nessa_sdk::application::agent_execution::providers::VersionFit;
 use nessa_catalog::infrastructure::baseline;
 use nessa_gateway::agents::application::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
@@ -71,7 +72,7 @@ impl HostRuntimes for FakeRuntimes {
                 length: 1,
                 modified_nanoseconds: 1,
             },
-            version: "2.1.257".into(),
+            version: verified("2.1.257"),
             environment: Arc::new(CapturedEnvironment::new(
                 Vec::new(),
                 BTreeMap::new(),
@@ -355,4 +356,97 @@ fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
     crate::agents::application::HostEnvironment::recapture(&*environment);
     assert!(command.admit().is_err());
     assert!(command.check_session().is_ok());
+}
+
+fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
+    let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
+    nessa_gateway::agents::application::VerifiedVersion {
+        version: version.clone(),
+        band: nessa_catalog::domain::Band {
+            adapter: nessa_catalog::domain::BandAdapter::Direct,
+            min_cli_version: version.clone(),
+            max_tested_cli_version: version,
+            enforce_max_tested: false,
+            blocked_cli_versions: Vec::new(),
+        },
+    }
+}
+
+#[test]
+fn spec_hostrt_020_direct_version_is_the_verified_one() {
+    let catalog = baseline().unwrap();
+    let launch = HostLaunch::new(
+        FakeRuntimes::ready(AgentId::OPENCODE, "/home/person/.opencode/bin/opencode"),
+        Arc::new(catalog.clone()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
+    let program = PathBuf::from("/home/person/.opencode/bin/opencode");
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        launch.use_of(
+            AgentId::OPENCODE,
+            program.clone(),
+            program,
+            &crate::agents::application::HostEnvironment::current(
+                &crate::agents::application::UncapturedEnvironment::default(),
+            ),
+        ),
+        Arc::new(catalog),
+    );
+    let mut guard = command.admit().unwrap();
+    let reported = guard.reported_version().expect("a direct agent's version is checked");
+    guard.spawned();
+    assert_eq!(reported.check("2.1.257"), Ok(VersionFit::Tested));
+    assert_eq!(reported.check("1.18.31"), Err(RuntimeRefusal::Changed));
+    guard.release().unwrap();
+}
+
+#[test]
+fn spec_hostrt_020_wrapped_names_no_program_version() {
+    let catalog = baseline().unwrap();
+    let launch = HostLaunch::new(
+        FakeRuntimes::ready(AgentId::CODEX, "/cli"),
+        Arc::new(catalog),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
+    let command = launch.use_of(
+        AgentId::CODEX,
+        PathBuf::from("/bundle/node"),
+        PathBuf::from("/cli"),
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
+    );
+    let mut guard = command.admit().unwrap();
+    assert!(guard.reported_version().is_none());
+    guard.spawned();
+    guard.release().unwrap();
+}
+
+#[test]
+fn spec_hostrt_020_direct_version_in_band() {
+    let catalog = baseline().unwrap();
+    let band = catalog
+        .current()
+        .runtimes()
+        .agent(AgentId::OPENCODE)
+        .unwrap()
+        .band(&BandAdapter::Direct)
+        .unwrap()
+        .clone();
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog),
+    );
+    assert_eq!(command.executable(), Path::new("/mock/mock-opencode"));
+    let mut guard = command.admit().unwrap();
+    let reported = guard.reported_version().expect("an unverified program is held to its band");
+    guard.spawned();
+    let tested = band.max_tested_cli_version.to_string();
+    assert_eq!(reported.check(&tested), Ok(VersionFit::Tested));
+    assert_eq!(reported.check("0.0.1"), Err(RuntimeRefusal::Outdated));
+    assert_eq!(reported.check("99.0.0"), Err(RuntimeRefusal::Blocked));
+    assert_eq!(reported.check("not a version"), Err(RuntimeRefusal::Invalid));
+    guard.release().unwrap();
 }

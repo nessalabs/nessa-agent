@@ -612,6 +612,38 @@ const controls = [
     expectedRules: ["FinalMeansErased"],
     mutate: (spec) => swap(spec, [["\nOweErasure == TRUE", "\nOweErasure == FALSE"]]),
   },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Accept whatever version a host launch reports",
+    expectedRules: ["ReadyRunsVerifiedFile"],
+    mutate: (spec) =>
+      swap(spec, [["CheckReportedIsVerified == TRUE", "CheckReportedIsVerified == FALSE"]]),
+  },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Hold a host launch to the band instead of the verified version",
+    expectedRules: ["ReadyRunsVerifiedFile"],
+    mutate: (spec) =>
+      swap(spec, [
+        [
+          "THEN (CheckReportedIsVerified => reported = admittedV)",
+          "THEN (CheckReportedIsVerified => Runs(reported, admittedAt, enforce))",
+        ],
+      ]),
+  },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Accept an unverified program at any version",
+    expectedRules: ["ReadyFitsAdmittedBand"],
+    mutate: (spec) =>
+      swap(spec, [["CheckUnverifiedBand == TRUE", "CheckUnverifiedBand == FALSE"]]),
+  },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Run above the tested version without an audit record",
+    expectedRules: ["AboveTestedIsAudited"],
+    mutate: (spec) => swap(spec, [["AuditAboveTested == TRUE", "AuditAboveTested == FALSE"]]),
+  },
 ]
 
 export const probes = controls.map(checked)

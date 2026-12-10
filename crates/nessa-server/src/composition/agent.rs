@@ -1559,6 +1559,17 @@ pub(super) mod build {
             );
             environment.sign_in_folder = None;
         }
+        let mocked = match agent.descriptor().launch.bundled {
+            Some(_) => mocked,
+            None => AgentRuntime {
+                command: crate::composition::host_adapter::direct_program_use(
+                    agent,
+                    mocked.command.clone(),
+                    dependencies.catalog.clone(),
+                ),
+                ..mocked
+            },
+        };
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {

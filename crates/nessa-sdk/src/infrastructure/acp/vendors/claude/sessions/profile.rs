@@ -179,8 +179,11 @@ impl AcpProfile for ClaudeProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        if result.pointer("/agentInfo/version").and_then(Value::as_str) != Some("0.76.0") {
-            return Err(protocol("requires Claude ACP 0.76.0"));
+        let shipped = &crate::infrastructure::acp::vendors::bundled_harness::CLAUDE;
+        if result.pointer("/agentInfo/version").and_then(Value::as_str)
+            != Some(shipped.version.as_str())
+        {
+            return Err(protocol("requires the Claude ACP adapter Nessa ships"));
         }
         Ok(())
     }

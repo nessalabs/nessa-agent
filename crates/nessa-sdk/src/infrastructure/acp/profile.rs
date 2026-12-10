@@ -100,6 +100,13 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
         self
     }
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError>;
+    /// Whether `agentInfo.version` in this agent's `initialize` is the version
+    /// of the program Nessa started, which that program's admission then
+    /// checks. A bundled adapter names its own version instead, which its
+    /// profile checks in [`Self::validate_initialize`].
+    fn names_started_program(&self) -> bool {
+        false
+    }
     fn new_session_params(&self, config: &AcpConfig, capabilities: &EffectiveCapabilities)
         -> Value;
     /// Ordered `session/set_config_option` requests this profile applies once the

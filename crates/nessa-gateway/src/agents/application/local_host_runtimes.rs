@@ -1,9 +1,10 @@
 use super::host_environment::{Capture, CaptureState, CapturedEnvironment, HostEnvironment};
+use super::reported_version::VerifiedVersion;
 use super::host_runtimes::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, HostRuntimes, RuntimeCommandRefusal,
 };
 use crate::agents::domain::runtime_resolution::{
-    decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Fit, Probed,
+    decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Probed,
     ProbedCandidate, StatusInputs,
 };
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
@@ -680,20 +681,18 @@ impl HostRuntimes for LocalHostRuntimes {
             return Err(RuntimeRefusal::Changed);
         }
         let adapter = self.shared.adapter(agent);
-        if let Some(band) = rules.as_ref().and_then(|rules| rules.band(&adapter)) {
-            if Fit::of(band, version) == Fit::AboveTested {
-                tracing::warn!(
-                    agent = agent.name(),
-                    version = %version,
-                    max_tested = %band.max_tested_cli_version,
-                    "agent program runs above the newest version this catalog has tested"
-                );
-            }
-        }
+        let band = rules
+            .as_ref()
+            .and_then(|rules| rules.band(&adapter))
+            .cloned()
+            .ok_or(RuntimeRefusal::Unresolved)?;
         Ok(AdmittedRuntime {
             executable: executable.clone(),
             identity: *identity,
-            version: version.to_string(),
+            version: VerifiedVersion {
+                version: version.clone(),
+                band,
+            },
             environment,
             generation,
         })

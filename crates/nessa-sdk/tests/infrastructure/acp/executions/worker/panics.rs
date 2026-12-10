@@ -123,6 +123,7 @@ fn spawn_worker<P: AcpProfile>(
         0,
         crate::application::agent_execution::executions::NativeHooksLaunchCause::Open,
         None,
+        None,
         Arc::new(std::sync::atomic::AtomicBool::new(false)),
         LocalTraceStore::new(),
     ));
@@ -295,7 +296,8 @@ async fn audit_panics_attempt_all_cleanup_records_and_retain_process_for_retry()
                         ExecutionAuditRecord::ConfigurationControlled(_) => {
                             panic!("explicit close did not issue a configuration control")
                         }
-                        ExecutionAuditRecord::NativeHooksLaunch(_) => {
+                        ExecutionAuditRecord::NativeHooksLaunch(_)
+                        | ExecutionAuditRecord::UntestedVersionLaunch(_) => {
                             panic!("explicit close did not record a hooks launch")
                         }
                         ExecutionAuditRecord::TurnResumed(_) => {

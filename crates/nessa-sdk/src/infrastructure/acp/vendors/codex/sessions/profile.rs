@@ -21,15 +21,6 @@ use std::sync::{
     Arc,
 };
 
-/// The npm package this profile is written against. Codex's adapter is not the
-/// only one publishing an ACP server for Codex, and a fork's wire behavior is
-/// not this one's; the name is checked for the same reason the version is.
-pub(super) const HARNESS: &str = "@agentclientprotocol/codex-acp";
-
-/// The pinned adapter version. Every wire shape this profile reads was read out
-/// of this release.
-pub(super) const VERSION: &str = "1.12.0";
-
 /// The approval preset this binding runs Codex in.
 ///
 /// Codex's least permissive: it asks before anything leaves the workspace
@@ -183,10 +174,12 @@ impl AcpProfile for CodexProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)
-            || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(VERSION)
+        let shipped = &crate::infrastructure::acp::vendors::bundled_harness::CODEX;
+        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(shipped.name.as_str())
+            || result.pointer("/agentInfo/version").and_then(Value::as_str)
+                != Some(shipped.version.as_str())
         {
-            return Err(protocol("requires Codex ACP 1.12.0"));
+            return Err(protocol("requires the Codex ACP adapter Nessa ships"));
         }
         Ok(())
     }

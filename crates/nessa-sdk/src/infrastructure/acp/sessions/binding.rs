@@ -269,6 +269,7 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                 });
             }
         };
+        let admitted_version = executable_use.reported_version();
         let spawned = (self.process)();
         executable_use.spawned();
         let mut scope = match spawned {
@@ -340,6 +341,7 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                 launch_id,
                 cause,
                 self.session_key.clone(),
+                admitted_version,
                 self.hold_remembered_allows.clone(),
                 self.traces.clone(),
             )

@@ -311,8 +311,8 @@ async fn an_approval_with_no_arguments_still_reaches_the_host_with_what_codex_sa
 async fn a_session_is_refused_rather_than_run_half_configured() {
     let _process_slot = process_test_slot().await;
     for (mode, expected) in [
-        ("wrong-harness", "requires Codex ACP 1.12.0"),
-        ("wrong-version", "requires Codex ACP 1.12.0"),
+        ("wrong-harness", "requires the Codex ACP adapter Nessa ships"),
+        ("wrong-version", "requires the Codex ACP adapter Nessa ships"),
         (
             "model-not-offered",
             "provider does not offer the configured model",

@@ -39,6 +39,8 @@ pub use host_runtimes::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
     RuntimeCommandRefusal, SharedHostRuntimes, UnresolvedHostRuntimes,
 };
+mod reported_version;
+pub use reported_version::{BandVersion, VerifiedVersion};
 mod local_host_runtimes;
 pub use local_host_runtimes::{
     parse_version, search_path, settled_status, HostRuntimeParts, HostRuntimeSettings, Inspection,

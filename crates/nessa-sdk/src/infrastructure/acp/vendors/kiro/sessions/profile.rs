@@ -16,8 +16,6 @@ use std::collections::HashMap;
 
 pub(super) const HARNESS: &str = "Kiro CLI Agent";
 
-pub(super) const VERSION: &str = "3.8.0";
-
 const SET_MODE: &str = "session/set_mode";
 
 #[derive(Clone)]
@@ -76,12 +74,14 @@ impl AcpProfile for KiroProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)
-            || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(VERSION)
-        {
-            return Err(protocol("requires Kiro CLI 3.8.0 on its v2 agent engine"));
+        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS) {
+            return Err(protocol("requires Kiro CLI on its v2 agent engine"));
         }
         Ok(())
+    }
+
+    fn names_started_program(&self) -> bool {
+        true
     }
 
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {

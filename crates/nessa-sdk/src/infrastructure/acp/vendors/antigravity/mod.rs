@@ -44,10 +44,10 @@ mod limits;
 mod tools;
 mod usage;
 
-/// The harness name and version this profile was written against, checked
-/// at `initialize`; it equals the `antigravity` band's `maxTestedCliVersion`
-/// in `catalog/runtimes.json`.
-pub const HARNESS: (&str, &str) = ("Antigravity ACP Server", "1.5.25");
+/// The harness name this profile was written against, checked at
+/// `initialize`; the version is held to the `antigravity` band of
+/// `catalog/runtimes.json` by the program's admission.
+pub const HARNESS: &str = "Antigravity ACP Server";
 
 /// The id of Antigravity's `thought_level` option.
 const EFFORT: &str = "thought_level";
@@ -147,13 +147,14 @@ impl AcpProfile for AntigravityProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        let (name, version) = HARNESS;
-        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(name)
-            || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(version)
-        {
-            return Err(protocol("requires Antigravity ACP 1.5.25"));
+        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS) {
+            return Err(protocol("requires Antigravity ACP"));
         }
         Ok(())
+    }
+
+    fn names_started_program(&self) -> bool {
+        true
     }
 
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {

@@ -319,3 +319,49 @@ fn two_waiting_publishes_round() {
     assert_eq!(*changes.borrow(), last);
     assert_eq!(catalog.current().id(), last);
 }
+
+fn recorded_versions(agent: &str) -> Vec<String> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let clients: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("scripts/agents/mcp-clients.json")).unwrap(),
+    )
+    .unwrap();
+    let mut versions: Vec<String> = clients["agents"][agent]["version"]
+        .as_str()
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    for entry in std::fs::read_dir(root.join("verification/agents/recordings")).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if let Some(rest) = name
+            .strip_prefix(&format!("{agent}-"))
+            .and_then(|rest| rest.strip_suffix(".json"))
+        {
+            versions.extend(rest.rsplit('-').next().map(str::to_owned));
+        }
+    }
+    versions
+}
+
+#[test]
+fn spec_agent_008_every_direct_agents_newest_tested_version_was_recorded() {
+    let catalog = baseline().unwrap();
+    let snapshot = catalog.current();
+    for agent in AgentId::ALL
+        .iter()
+        .filter(|agent| agent.descriptor().launch.bundled.is_none())
+    {
+        let band = snapshot
+            .runtimes()
+            .agent(*agent)
+            .and_then(|rules| rules.band(&BandAdapter::Direct))
+            .unwrap();
+        let tested = band.max_tested_cli_version.to_string();
+        let recorded = recorded_versions(agent.name());
+        assert!(
+            recorded.contains(&tested),
+            "{} is tested up to {tested}, but its recordings name only {recorded:?}: record it again",
+            agent.name()
+        );
+    }
+}

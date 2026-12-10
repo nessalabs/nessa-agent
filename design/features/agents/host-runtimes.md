@@ -16,6 +16,7 @@ it cannot run one, starts only the file it verified, and never downloads an
 agent CLI. Decision record: [ADR 2109](../../../docs/adr/todo/2109-use-installed-agent-clis.md).
 State pages: [host agent runtimes](../../../docs/state/services/gateway/agent-runtimes/host-agent-runtimes.md),
 [launch](../../../docs/state/services/gateway/agent-runtimes/host-agent-runtime-launch.md),
+[handshake](../../../docs/state/services/gateway/agent-runtimes/host-agent-runtime-handshake.md),
 [start](../../../docs/state/services/gateway/agent-runtimes/agent-runtime-start.md).
 
 ## Domain rules
@@ -75,10 +76,12 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - **HOSTRT-022** [model]: One admission shape: one synchronous step under a catalog read guard checks the status and generation (`ExecutableUse::admit`), takes the `AccountGate` lease without waiting (refused while a logout or removal holds the account), spawns, and drops the guard right after the spawn returns. A catalog publish takes the write guard, so a spawn satisfies the snapshot current at spawn, a block published before it is never bypassed, a publish never waits behind a lease, and a publish completes while an agent process runs.
   Model rules: gateway-agent-runtime-start#SpawnSatisfiesSnapshot, gateway-agent-runtime-start#BlockNeverBypassed, gateway-agent-runtime-start#GuardNeverWaits, gateway-agent-runtime-start#PublishLands, gateway-agent-registry#GuardOnlyAroundSpawn
   Required scenarios: publish-during-admit, publish-while-agent-runs
-- **HOSTRT-020**: Bundled adapters answer exactly the shipped version; direct agents answer the version verified for the started file, inside its band.
-  Required scenarios: adapter-version-exact, direct-version-in-band
-- **HOSTRT-021**: A blocked version, or one above an enforced max-tested, never runs a turn; one above an unenforced max-tested runs and is audited.
-  Required scenarios: blocked-never-runs, above-enforced-max-refused, above-unenforced-max-audited
+- **HOSTRT-020**: Bundled adapters answer exactly the shipped version, read from the harness package Nessa installs them from. A direct agent (OpenCode, Kiro, Antigravity) answers, in `initialize`, exactly the version verified for the started file, inside its band; one nothing verified (its mock, or a command named in the gateway's configuration) answers a version inside the band of the snapshot current at its admission. Anything else is refused with the runtime code on the open's error, and a direct agent whose admission checked no version never opens.
+  Model rules: gateway-host-agent-runtime-handshake#ReadyRunsVerifiedFile, gateway-host-agent-runtime-handshake#ReadyFitsAdmittedBand
+  Required scenarios: adapter-version-exact, wrapped-names-no-program-version, direct-version-is-the-verified-one, direct-version-in-band, reported-version-changed-refused, unchecked-direct-never-opens
+- **HOSTRT-021**: A blocked version, or one above an enforced max-tested, never runs a turn; one above an unenforced max-tested runs, and the process's execution audit records it (`untested_version_launch`) before its first turn.
+  Model rules: gateway-host-agent-runtime-handshake#ReadyFitsAdmittedBand, gateway-host-agent-runtime-handshake#AboveTestedIsAudited, gateway-host-agent-runtime-handshake#AuditedOnlyAboveTested
+  Required scenarios: blocked-never-runs, above-enforced-max-refused, above-unenforced-max-runs, above-unenforced-max-audited, direct-agent-version-band
 - **HOSTRT-029**: No code path downloads an agent CLI, and a program the old managed store left under `<data>/agents/<agent>/` never resolves or launches.
   Required scenarios: nothing-downloads
 
@@ -126,5 +129,6 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - HOSTRT-009: `spec_hostrt_009_*` in `crates/nessa-gateway/tests/agents/http.rs` and `readiness_cache.rs`; eval story `hostrt-onboarding-reads-cached-status`.
 - HOSTRT-029: eval story `hostrt-nothing-downloads` in `verification/eval/turns/stories/` plants the old store's layout and programs at `<namespace>/agents` and restarts; `agents.runtimeStatus` resolves the same programs as before, none inside the store. A control run that put the store's `opencode/bin` on the gateway's PATH turned it red. The download half is RUNUPD-008 `runupd-install-methods-gone` (no install method or command is left).
 - HOSTRT-012: `spec_hostrt_012_*` in `crates/nessa-gateway/tests/agents/runtime_probe.rs` (unsafe, temporary, shim, not a regular file).
-- HOSTRT-003, 018, 019, 020, 022: `spec_hostrt_*` in `crates/nessa-server/tests/composition/host_adapter.rs` (wrapped adapters, catalog guard at spawn, session re-check).
+- HOSTRT-003, 018, 019, 020, 022: `spec_hostrt_*` in `crates/nessa-server/tests/composition/host_adapter.rs` (wrapped adapters, catalog guard at spawn, session re-check, the check each direct launch carries).
+- HOSTRT-020, 021 at the handshake: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/reported_version.rs` (verified and band checks), `crates/nessa-sdk/tests/infrastructure/acp/contracts/opencode.rs` (a changed version refused, no check never opens, above-tested audited first) and `crates/nessa-conversation/tests/conversation/audit.rs` (the audit record); model [check the version the started agent reports](../../../docs/state/services/gateway/agent-runtimes/host-agent-runtime-handshake.md); eval story `hostrt-direct-agent-version-band`.
 - Eval stories `hostrt-missing-then-recheck`, `hostrt-shadowed-then-pin`, `hostrt-file-swapped-before-start` and `hostrt-override-blocks-version` wait on the scripted agent's version and install answers (mock-agents MA-1, MA-5).

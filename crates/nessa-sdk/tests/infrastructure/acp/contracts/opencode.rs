@@ -237,7 +237,7 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
             .expect("set NESSA_PINNED_OPENCODE_BINARY to an audited 1.18.31 executable"),
     );
     let (_root, mut config, _) = opencode_configuration("unused-by-live-binary", 16);
-    config.executable = ExecutableUseSnapshot::unmanaged(binary);
+    config.executable = recorded_program(binary, "1.18.31");
     config.arguments = vec!["acp".into()];
     config.launch_timeout = Duration::from_secs(30);
     config.startup_timeout = Duration::from_secs(15);
@@ -371,11 +371,9 @@ async fn a_session_that_leaves_its_mode_afterwards_fails_the_execution() {
     assert!(outcome.is_err(), "{outcome:?}");
 }
 
-/// The version is the one this profile was written against, and the name is the
-/// agent's own. An Opencode of another version is one whose wire behaviour
-/// nobody here has read, and it is refused rather than driven on the hope that
-/// nothing moved. Nothing yet ties that version to one anybody installs — see
-/// the note on `VERSION`.
+/// The name is the agent's own, and the version is the one the program's
+/// admission verified. An Opencode reporting another version is not the
+/// program that was checked, and it is refused rather than driven.
 #[tokio::test]
 async fn an_opencode_this_profile_was_not_written_against_is_refused() {
     for mode in ["wrong-harness", "wrong-version"] {
@@ -386,6 +384,89 @@ async fn an_opencode_this_profile_was_not_written_against_is_refused() {
             .await;
         assert!(opened.is_err(), "{mode} was accepted");
     }
+}
+
+fn opened_with(
+    executable: ExecutableUseSnapshot,
+    audit: Arc<RecordingAudit>,
+) -> (TempDir, AcpBinding<Opencode>) {
+    let (root, mut config, model) = opencode_configuration("default", 16);
+    config.executable = executable;
+    let sessions = root.path().join("opencode-state");
+    let binding =
+        AcpBinding::<Opencode>::new(config, &model, TokenLimits::new(900, 100).unwrap(), audit)
+            .unwrap()
+            .with_state_directory(sessions);
+    (root, binding)
+}
+
+#[tokio::test]
+async fn spec_hostrt_020_reported_version_changed_refused() {
+    let _process_slot = process_test_slot().await;
+    let (_root, binding) = opened_with(
+        recorded_program(PathBuf::from("/usr/bin/python3"), "1.18.30"),
+        Arc::new(RecordingAudit::default()),
+    );
+    let refused = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .err()
+        .expect("a program that is not the verified one never opens a session");
+    assert!(
+        format!("{refused:?}").contains("agent_runtime_changed"),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn spec_hostrt_020_unchecked_direct_never_opens() {
+    let _process_slot = process_test_slot().await;
+    let (_root, binding) = opened_with(
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/usr/bin/python3")),
+        Arc::new(RecordingAudit::default()),
+    );
+    let refused = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .err()
+        .expect("a direct agent nothing checked never opens a session");
+    assert!(
+        format!("{refused:?}").contains("agent_runtime_unresolved"),
+        "{refused:?}"
+    );
+}
+
+struct AboveTested;
+
+impl ReportedVersion for AboveTested {
+    fn check(
+        &self,
+        reported: &str,
+    ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
+        assert_eq!(reported, "1.18.31");
+        Ok(VersionFit::AboveTested {
+            max_tested: "1.18.0".into(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_hostrt_021_above_unenforced_max_audited() {
+    let _process_slot = process_test_slot().await;
+    let audit = Arc::new(RecordingAudit::default());
+    let (_root, binding) = opened_with(
+        checked_program(PathBuf::from("/usr/bin/python3"), Arc::new(AboveTested)),
+        audit.clone(),
+    );
+    binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .expect("a version the catalog lets run above its tested one opens");
+    let untested = audit.untested.lock().unwrap();
+    assert_eq!(untested.len(), 1);
+    assert_eq!(untested[0].version(), "1.18.31");
+    assert_eq!(untested[0].max_tested(), "1.18.0");
+    assert_eq!(untested[0].cause(), NativeHooksLaunchCause::DirectOpen);
 }
 
 #[tokio::test]

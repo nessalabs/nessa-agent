@@ -1330,6 +1330,45 @@ fn audit_maps_why_a_hooks_launch_happened() {
     assert_eq!(direct["initiator"], serde_json::json!({"kind": "direct"}));
 }
 
+#[test]
+fn spec_hostrt_021_above_unenforced_max_audited() {
+    use nessa_sdk::application::agent_execution::executions::{
+        NativeHooksLaunchCause, UntestedVersionLaunchRecord,
+    };
+    let open = record_value(&ExecutionAuditRecord::UntestedVersionLaunch(
+        UntestedVersionLaunchRecord::new(
+            Some("conversation".into()),
+            4,
+            "1.19.0".into(),
+            "1.18.31".into(),
+            NativeHooksLaunchCause::Open,
+        ),
+    ));
+    assert_eq!(
+        open,
+        serde_json::json!({
+            "kind": "untested_version_launch",
+            "sessionId": "conversation",
+            "launchId": 4,
+            "version": "1.19.0",
+            "maxTestedVersion": "1.18.31",
+            "cause": "open",
+            "initiator": {"kind": "attachment", "sessionId": "conversation"},
+        })
+    );
+    let restart = record_value(&ExecutionAuditRecord::UntestedVersionLaunch(
+        UntestedVersionLaunchRecord::new(
+            None,
+            5,
+            "1.19.0".into(),
+            "1.18.31".into(),
+            NativeHooksLaunchCause::Restart,
+        ),
+    ));
+    assert_eq!(restart["cause"], "restart");
+    assert_eq!(restart["initiator"], serde_json::json!({"kind": "runtime"}));
+}
+
 #[path = "audit/physical.rs"]
 mod physical;
 
