@@ -11,9 +11,10 @@ const ADAPTER = new URL(
 )
 
 function captureBudgetMs(): number {
-  const seconds = /pub const BUDGET: std::time::Duration = std::time::Duration::from_secs\((\d+)\);/.exec(
-    readFileSync(ADAPTER, "utf8"),
-  )?.[1]
+  const seconds =
+    /pub const BUDGET: std::time::Duration = std::time::Duration::from_secs\((\d+)\);/.exec(
+      readFileSync(ADAPTER, "utf8"),
+    )?.[1]
   assert.ok(seconds !== undefined, "the login-shell adapter names its capture budget")
   return Number(seconds) * 1000
 }
@@ -68,7 +69,10 @@ async function mcpPath(
   return recorded
 }
 
-async function timedRestart(server: GatewayServer, whileStopped: () => void): Promise<number> {
+async function timedRestart(
+  server: GatewayServer,
+  whileStopped: () => void,
+): Promise<number> {
   const timer = realTimer()
   const started = timer.now()
   await server.restart({ whileStopped })
@@ -93,18 +97,31 @@ export default story(
     const { revision } = await owner.mcpServers.list()
     await owner.mcpServers.save({
       revision,
-      server: { kind: "stdio", name: "envprobe", command: server, args: [], env: [], enabled: false },
+      server: {
+        kind: "stdio",
+        name: "envprobe",
+        command: server,
+        args: [],
+        env: [],
+        enabled: false,
+      },
     })
 
     const answered = await timedRestart(world.server, () => place(shell, answeringShell))
-    const captured = await mcpPath(await people.owner.connect({ app: true }), pathFile, abort)
+    const captured = await mcpPath(
+      await people.owner.connect({ app: true }),
+      pathFile,
+      abort,
+    )
     assert.equal(
       captured.split(":")[0],
       CAPTURED_ENTRY,
       "an MCP server starts with the PATH the startup capture found",
     )
 
-    const hung = await timedRestart(world.server, () => place(shell, hangingShell(pidFile)))
+    const hung = await timedRestart(world.server, () =>
+      place(shell, hangingShell(pidFile)),
+    )
     assert.ok(
       hung - answered < captureBudgetMs() + SLACK_MS,
       `a hanging profile held startup ${Math.round(hung - answered)} ms past an answering one`,
