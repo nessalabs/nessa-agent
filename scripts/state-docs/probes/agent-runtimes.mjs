@@ -644,7 +644,9 @@ const controls = [
     name: "Accept whatever version a host launch reports",
     expectedRules: ["ReadyRunsVerifiedFile"],
     mutate: (spec) =>
-      swap(spec, [["CheckReportedIsVerified == TRUE", "CheckReportedIsVerified == FALSE"]]),
+      swap(spec, [
+        ["CheckReportedIsVerified == TRUE", "CheckReportedIsVerified == FALSE"],
+      ]),
   },
   {
     document: "gateway-host-agent-runtime-handshake",
@@ -669,7 +671,8 @@ const controls = [
     document: "gateway-host-agent-runtime-handshake",
     name: "Run above the tested version without an audit record",
     expectedRules: ["AboveTestedIsAudited"],
-    mutate: (spec) => swap(spec, [["AuditAboveTested == TRUE", "AuditAboveTested == FALSE"]]),
+    mutate: (spec) =>
+      swap(spec, [["AuditAboveTested == TRUE", "AuditAboveTested == FALSE"]]),
   },
 ]
 
