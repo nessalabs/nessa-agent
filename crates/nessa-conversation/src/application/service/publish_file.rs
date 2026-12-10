@@ -302,9 +302,19 @@ impl ConversationService {
             .open(&folder, path)
             .await
             .map_err(PublishFileError::Folder)?;
-        let name = match requested_name {
-            Some(name) => name,
-            None => {
+        let named = match &over {
+            Some(over) => live
+                .agent
+                .session_manager()
+                .artifact_versions(&over.artifact)
+                .await
+                .and_then(|versions| newest(&versions).map(|record| record.name.clone())),
+            None => None,
+        };
+        let name = match (named, requested_name) {
+            (Some(named), _) => named,
+            (None, Some(name)) => name,
+            (None, None) => {
                 ArtifactName::new(file.name.clone()).map_err(|_| PublishFileError::InvalidName)?
             }
         };

@@ -362,6 +362,9 @@ impl ConversationService {
             .await
             .map_err(publish)?;
         let changed = ArtifactEdits::apply(&text, &edits).map_err(EditArtifactError::Edit)?;
+        if changed.len() > MAX_DOCUMENT_BYTES {
+            return Err(EditArtifactError::TooLarge);
+        }
         let file = PublishedFile::new(
             Sha256Digest::from_bytes(sha2::Sha256::digest(&changed).into()),
             newest.file.media_type().clone(),

@@ -424,6 +424,26 @@ async fn a_document_is_replaced_only_from_its_newest_version_and_by_saying_so() 
     let snapshot = live.agent.session_manager().snapshot().await.unwrap();
     let newest = snapshot.artifacts.last().unwrap();
     assert_eq!(newest.replaced.as_ref().unwrap().overridden(), &[1]);
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"# Plan\n\nTwo.\n",
+        "text/markdown",
+    );
+
+    fs::write(
+        fixture.folder.path().join("draft.md"),
+        b"# Plan\n\nThree.\n",
+    )
+    .unwrap();
+    let renamed = tools
+        .call(
+            "publish_file",
+            json!({"path": "draft.md", "artifactId": id, "baseVersion": 2, "replace": true}),
+        )
+        .await;
+    assert_eq!(structured(&renamed)["version"], 3);
+    assert_eq!(structured(&renamed)["name"], "plan.md");
     let _ = release.send(());
 }
 
@@ -507,6 +527,42 @@ async fn an_edit_patches_the_newest_version_of_a_document() {
         )
         .await;
     assert_eq!(refused(&plain), "not_a_document");
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_edit_that_grows_a_document_past_its_limit_is_refused() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let mut body = b"One.\n".to_vec();
+    body.resize(8 * 1024 * 1024 - 2, b'x');
+    fs::write(fixture.folder.path().join("big.md"), &body).unwrap();
+    let first = tools.call("publish_file", json!({"path": "big.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fixture
+        .attachments
+        .held
+        .hold("org", &fixture.source.to_string(), &body, "text/markdown");
+
+    let grown = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "One.", "new": "One, and more."}]}),
+        )
+        .await;
+    assert_eq!(refused(&grown), "too_large");
+    let fits = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "One.", "new": "Two."}]}),
+        )
+        .await;
+    assert_eq!(structured(&fits)["version"], 2);
     let _ = release.send(());
 }
 
