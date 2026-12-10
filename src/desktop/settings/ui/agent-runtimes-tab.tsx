@@ -301,7 +301,7 @@ function PathEntry({
           autoFocus
           spellCheck={false}
           value={value}
-          placeholder="/usr/local/bin/claude"
+          placeholder="/usr/local/bin/…"
           aria-invalid={problem ? true : undefined}
           onChange={(event) => {
             setValue(event.target.value)
