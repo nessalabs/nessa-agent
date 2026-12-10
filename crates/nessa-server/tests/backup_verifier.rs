@@ -34,7 +34,6 @@ fn run(args: &[OsString], canary: &Path) -> Output {
         .env("XDG_CONFIG_HOME", canary)
         .env("XDG_DATA_HOME", canary)
         .env("XDG_STATE_HOME", canary)
-        .env("NESSA_AGENT_PATH", canary.join("historical-execution"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

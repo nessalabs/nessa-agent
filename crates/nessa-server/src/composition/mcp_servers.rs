@@ -191,6 +191,7 @@ pub(super) fn relay_socket(namespace: &Path, slot: &SlotId, uid: u32) -> PathBuf
 /// (`agent_search_path`) — the one the Nessa MCP shell tool had when an agent
 /// started it.
 pub(super) fn server_environment(
+    captured: &crate::agents::application::Capture,
     lookup: impl Fn(&str) -> Option<OsString>,
 ) -> BTreeMap<OsString, OsString> {
     let mut environment: BTreeMap<OsString, OsString> = [
@@ -199,7 +200,7 @@ pub(super) fn server_environment(
     .into_iter()
     .filter_map(|key| lookup(key).map(|value| (key.into(), value)))
     .collect();
-    if let Some(path) = agent_search_path(lookup("NESSA_AGENT_PATH"), lookup("PATH")) {
+    if let Some(path) = agent_search_path(captured, lookup("PATH")) {
         environment.insert("PATH".into(), path);
     }
     environment

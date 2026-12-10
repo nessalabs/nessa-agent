@@ -10,11 +10,6 @@ use crate::spec::{
 
 pub const VERSION: &str = "1.12.0";
 
-pub const BUNDLED: super::BundledVersion = super::BundledVersion {
-    agent: AgentId::CODEX,
-    version: VERSION,
-};
-
 pub(crate) fn spec() -> AgentLaunchSpec {
     let native_home = NativeHome {
         variable: "CODEX_HOME".to_owned(),

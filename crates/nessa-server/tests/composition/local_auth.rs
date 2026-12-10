@@ -63,7 +63,7 @@ fn both_agents() -> AgentsConfig {
 fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
     let config = both_agents();
 
-    let all = launch_files(Some(&config), &HashSet::new());
+    let all = launch_files(Some(&config), &HashSet::new(), &uncaptured());
     assert_eq!(all.len(), 2);
     assert_eq!(
         all[&AgentId::OPENCODE].command,
@@ -71,7 +71,11 @@ fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
         "an agent nobody has installed is still the probe's to answer for"
     );
 
-    let narrowed = launch_files(Some(&config), &HashSet::from([AgentId::OPENCODE]));
+    let narrowed = launch_files(
+        Some(&config),
+        &HashSet::from([AgentId::OPENCODE]),
+        &uncaptured(),
+    );
     assert!(!narrowed.contains_key(&AgentId::OPENCODE));
     assert!(
         narrowed.contains_key(&AgentId::CLAUDE),
@@ -84,7 +88,7 @@ fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
 /// nothing to list.
 #[test]
 fn a_gateway_configured_with_no_agents_answers_for_none() {
-    assert!(launch_files(None, &HashSet::new()).is_empty());
+    assert!(launch_files(None, &HashSet::new(), &uncaptured()).is_empty());
 }
 
 #[test]
@@ -1025,4 +1029,9 @@ fn spec_agent_002_fixture_agent_listed() {
     assert_eq!(offered.agents[0].agent, agent.name());
     assert_eq!(offered.agents[0].default_model, model);
     assert_eq!(offered.agents[0].models.len(), 1);
+}
+
+fn uncaptured() -> nessa_gateway::agents::application::Capture {
+    use nessa_gateway::agents::application::HostEnvironment;
+    nessa_gateway::agents::application::UncapturedEnvironment::default().current()
 }

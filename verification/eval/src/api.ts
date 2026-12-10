@@ -35,6 +35,7 @@ export type Capability =
   | "fault.proxy"
   | "fault.slowStore"
   | "fault.flags"
+  | "fault.loginShell"
   | "fault.partition"
   | "fault.agent"
   | "effects.canary"

@@ -45,6 +45,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         account_home: None,
         login_variables: &[named("KIRO_API_KEY")],
         terminal_sign_out: None,
+        shell_environment: &[],
     },
     mark: named("kiro"),
     figure: None,

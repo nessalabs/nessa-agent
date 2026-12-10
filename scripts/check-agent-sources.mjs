@@ -22,6 +22,7 @@ const SKIPPED_FOLDERS = new Set([
 const TEST_FILES =
   /(^|\/)(tests\.rs|generated\.(rs|ts)|testing\.ts|preview\.tsx|[^/]+\.test\.(ts|tsx|mjs|js))$/
 const MODEL_PROVIDERS = new Set(["anthropic", "openai"])
+const PROVIDER_NAMESPACES = new Set(["aws"])
 
 export function tokens(text) {
   return text
@@ -66,6 +67,7 @@ export function forbiddenRuns(list) {
       if (counts.get(value) !== 1 || run.length === 0) continue
       if (run.length === 1 && /^v?\d+$/.test(run[0])) continue
       if (run.length === 1 && MODEL_PROVIDERS.has(run[0])) continue
+      if (PROVIDER_NAMESPACES.has(run[0])) continue
       runs.push({ agent: descriptor.name, run, value })
     }
   }

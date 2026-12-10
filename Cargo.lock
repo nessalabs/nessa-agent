@@ -3803,6 +3803,7 @@ dependencies = [
  "nessa-desktop-notices",
  "nessa-gateway-endpoint",
  "nessa-local-storage",
+ "nessa-login-shell",
  "nessa-ssh-forward",
  "nessa-timer",
  "nessa-types",
@@ -4242,6 +4243,7 @@ dependencies = [
  "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-login-shell",
  "nessa-mcp-authorization",
  "nessa-model-egress",
  "nessa-peer-gateways",
@@ -4389,6 +4391,16 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "nessa-login-shell"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nessa-timer",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

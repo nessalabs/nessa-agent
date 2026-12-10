@@ -907,29 +907,22 @@ marker on both copy paths; runtime identity and policy do not derive from that
 platform-managed attribute.
 
 The service runs with the system `PATH` and nothing more. What the *agent* gets
-is a separate variable, `NESSA_AGENT_PATH`: the desktop host asks the account's
-login shell for its path once, while registering, and writes the answer into the
-launchd definition. That makes it part of the service's identity — changing it is
-a deliberate re-registration, not something that shifts under a running gateway —
-and it is resolved from a clean login shell, so launching Nessa from a terminal
-with an unusual path does not rewrite the service. It is asked once per run of the app, not once per
-reconciliation: the panel reconciles on every webview load, and a profile edited
-while Nessa is open would otherwise produce a different definition and retire a
-healthy gateway mid-session. A changed profile therefore takes effect the next
-time the app is launched, and that launch re-registers the service. The shell is asked
-the ways that reach the files a user's tools are actually in: zsh once, as an
+is decided by the gateway itself, on every gateway: `HostEnvironment` asks the
+account's login shell (`crates/nessa-login-shell`) when the gateway starts and
+again on a Re-check, never more than one at a time. The shell is asked the ways
+that reach the files a user's tools are actually in: zsh once, as an
 interactive login shell, which reads everything it has; bash twice, because no
 single bash reads both `.bash_profile` and `.bashrc`, with the two answers
-combined. And the
-answer comes back between unguessable markers, so a profile that prints a banner
-or tries to answer for the shell does neither. Each attempt is bounded by one
-deadline covering output and exit together, and a shell that overruns it is
-killed with its process group. The order when something goes wrong is
-interactive login shell, then login shell, then the path already registered for
-the service, then the system path; each step says so on stderr, and none of them
-costs the registration anything. Nothing is asked again until the app is
-launched again. The staged runtime is never on it, so the
-agent's `node` is the user's or none at all.
+combined. The answer comes back between unguessable markers, so a profile that
+prints a banner or tries to answer for the shell does neither. Each attempt is
+bounded by one deadline covering output and exit together, every attempt shares
+one budget, and a shell that overruns is killed with its process group. The
+agent's `PATH` is the captured one followed by what the gateway's own `PATH`
+adds; until the capture has an answer, or when it has none, it is the gateway's
+own. The staged runtime is never on it, so the agent's `node` is the user's or
+none at all. Configured MCP servers and the background-task runner keep the
+startup capture for the life of the process; a changed profile reaches them on
+the next gateway start.
 
 The desktop bootstrap registers `so.nessa.gateway.prod` in the user's launchd
 GUI domain. launchd starts the gateway on login and restarts unexpected exits.
