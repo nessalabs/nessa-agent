@@ -169,14 +169,12 @@ export const screens = [
     page: `/home-setup-preview.html?agent=${name}`,
     ready: `[aria-label="${label} setup"]`,
     size: { width: 1280, height: 860 },
-    ...(key
-      ? {
-          open: async (page) => {
-            await page.getByRole("button", { name: "Use an API key instead" }).click()
-            await page.getByLabel(`${label} setup`).locator("input").first().waitFor()
-          },
-        }
-      : {}),
+    open: async (page) => {
+      await page.locator(".desktop-night-scene[data-scene-ready]").waitFor()
+      if (!key) return
+      await page.getByRole("button", { name: "Use an API key instead" }).click()
+      await page.getByLabel(`${label} setup`).locator("input").first().waitFor()
+    },
     sources: [
       "home-setup-preview.html",
       "src/desktop/fixture/home-setup-preview.tsx",
