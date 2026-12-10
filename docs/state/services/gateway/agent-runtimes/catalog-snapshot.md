@@ -1,0 +1,156 @@
+---
+id: gateway-catalog-snapshot
+title: One catalog snapshot for every reader
+kind: statechart
+status: proposed
+summary: "The gateway builds one snapshot from the compiled baseline and the
+  person's override.json, numbers every publish with a new SnapshotId, and swaps
+  it whole. An override can add priced, Ask-only models and tighten version
+  rules, nothing else. A launch is admitted only on a runtime status evaluated
+  under the current SnapshotId."
+parent: gateway
+sources:
+  - crates/nessa-server/src/composition/agent.rs
+  - crates/nessa-server/src/composition/local_auth.rs
+  - crates/nessa-gateway/src/product/state.rs
+  - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/CatalogSnapshot.tla
+  config: tla/services/gateway/CatalogSnapshot.cfg
+  steps:
+    Init: The gateway publishes snapshot 1 of its compiled baseline with no override.
+    EditOverride: A person writes override.json, possibly one that fails validation.
+    PollOverride: The gateway reads a valid override.json and keeps it as accepted.
+    Publish: The catalog service publishes the merged snapshot under a new SnapshotId.
+    Evaluate: HostRuntimes evaluates the agent's status under the current snapshot.
+    Admit: HostRuntimes admits a launch at spawn.
+    Crash: The gateway stops; in-memory status is gone.
+    Start: The gateway starts on baseline plus the last valid override, snapshot 1
+      of a new gatewayEpoch; the window receives it.
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-10T05:17:50.843Z
+  config: tla/services/gateway/CatalogSnapshot.cfg
+  modelDigest: 4bd63cb915be3b3dd0cb5772cd7491090c2f2c019e1fdb2650ad81fa76c161b4
+  states: 799
+  held:
+    - TypeOK
+    - OverrideOnlyTightens
+    - OverrideNeverGrantsModes
+    - PublishedModelsPriced
+    - AdmitMatchesCurrentRules
+    - ClientFollowsRestart
+    - InvalidOverrideChangesNothing
+    - SnapshotIdGrows
+    - SnapshotConverges
+  broke: []
+  unchecked: []
+---
+# One catalog snapshot for every reader
+
+Related: [A turn is priced with the snapshot it started on](catalog-turn-pricing.md), [Which signed catalog revision a gateway runs (later phase)](catalog-activation.md).
+
+A snapshot (`CatalogSnapshot`) is one immutable value: the models, prices,
+runtime rules and (Phase 2) agent registry of one baseline (later: one
+fetched revision), with the person's override already merged, validated
+together. The catalog service owns it and swaps it whole under the write
+guard of its `RwLock`; a spawn reads it under the read guard (contract N4). What a snapshot holds and the two numbers on it
+(`CatalogRevision`, `SnapshotId`) are owned by
+[contract C6](https://github.com/nessalabs/nessa-agent/issues/2109).
+
+```mermaid card=lifecycle title="Snapshot"
+stateDiagram-v2
+    [*] --> Published: start [baseline + override.json if valid, else last accepted]
+    Published --> Merging: valid override.json read
+    Published --> Published: override.json invalid / keep accepted, report invalid, audit once
+    Merging --> Published: merged snapshot valid / audit, SnapshotId+1, send agents.listed
+    Merging --> Published: merged snapshot invalid / keep current, report invalid, audit
+    Published --> Down: process stops
+    Merging --> Down: process stops
+    Down --> Published: start / SnapshotId restarts at 1
+    class Published working
+    class Merging waiting
+    class Down ended
+```
+
+## Readers
+
+| Reader | Takes one `Arc<CatalogSnapshot>` | Keeps it for |
+|---|---|---|
+| Provider build (`provider_for_fixed`, managed adapter, keyed policy) | each build | that binding's `EffectiveCapabilities` |
+| `agents.list` / `agents.listed` | each answer, each change | one answer |
+| Team profile model check, conversation view | each call | one call |
+| Image limits | each upload, for the conversation's agent and model | one upload |
+| `HostRuntimes` (resolution, admission) | each evaluation; a new `SnapshotId` bumps every agent's generation | one status |
+| Egress | the turn's snapshot ([turn pricing](catalog-turn-pricing.md)) | one turn |
+
+No reader opens a catalog file. No conversation stores a snapshot. Nothing
+from a snapshot enters the restoration fingerprint.
+
+## Override
+
+`<namespace>/catalog/override.json` is written only by a person. What it may
+contain is owned by [contract C6](https://github.com/nessalabs/nessa-agent/issues/2109).
+The merge: an added model must carry a price row and limits, is Ask only, and
+takes images only when it gives image limits; a minimum version is the higher
+of the two; blocked versions are the union. No field grants an approval mode,
+lowers a minimum, removes a model, names a path or maps a model id.
+
+The gateway reads the file at start and when its identity (inode, size,
+modified time) changes, checked every 10 s on `nessa_timer::clock`. A file
+that does not parse, or whose merge with the baseline fails validation, is
+reported in `agents.list` (`catalog.override = "invalid"` and the reason) and
+changes nothing: the last accepted override (kept in
+`<namespace>/catalog/accepted-override.json`, written with
+`PrivateTempFile::persist_beneath` + `sync_directory` before the publish)
+stays in force, across a restart too. A missing file is a valid empty
+override.
+
+## Runtime status follows the snapshot, not the revision
+
+An override that raises a minimum or blocks a version changes the snapshot
+but not `CatalogRevision`. `HostRuntimes` keys staleness on `SnapshotId`: a
+new id bumps every agent's generation, the old status is dropped, and
+admission at spawn needs a status evaluated under the current id. Keying on
+the revision admits a now-outdated CLI (control S5).
+
+## Restarts: SnapshotId is per process
+
+`SnapshotId` starts at 1 in every process, so it orders answers only within
+one process. Every answer that carries it (`agents.list`, `agents.describe`,
+`agents.runtimeStatus`) also carries `gatewayEpoch`, a random value chosen at
+start (contract N5). A window orders listings by `(gatewayEpoch, snapshotId)`
+and replaces what it holds when the epoch differs. A window that compared
+`snapshotId` alone would refuse the new process's listings until their id
+passed the one it last saw, and keep showing models the restarted gateway no
+longer lists (rule `ClientFollowsRestart`).
+
+## Owners and what is dropped as stale
+
+| Fact | Owner | Stale input dropped by |
+|---|---|---|
+| Baseline members | the program (compiled in) | — |
+| Accepted override | catalog service (`accepted-override.json`) | file identity re-check; invalid file ignored |
+| Current snapshot and `SnapshotId` | catalog service, write guard on publish | readers re-take on their next unit of work |
+| `gatewayEpoch` | the gateway process, chosen at random at start | a window resets what it holds on a new epoch |
+| Agent runtime status | `HostRuntimes` ([contract C7](https://github.com/nessalabs/nessa-agent/issues/2109)) | per-agent generation; a status of an older `SnapshotId` |
+| CLI path | `HostRuntimes` ([contract C1](https://github.com/nessalabs/nessa-agent/issues/2109)) | — |
+
+## Rules
+
+| Rule | Kind | Meaning |
+|---|---|---|
+| OverrideOnlyTightens | invariant | Every published snapshot keeps the baseline's models and at least its minimum version. |
+| OverrideNeverGrantsModes | invariant | The models that allow Auto/Full are exactly the code's (later: the signed catalog's); an override adds none. |
+| PublishedModelsPriced | invariant | Every model in a published snapshot has a price row. |
+| AdmitMatchesCurrentRules | invariant | No launch is admitted for a CLI version the current snapshot refuses. |
+| InvalidOverrideChangesNothing | step | While override.json is invalid, the accepted override does not change, across restarts too. |
+| SnapshotIdGrows | step | Within one process, every publish that changes the snapshot has a larger `SnapshotId`. |
+| ClientFollowsRestart | invariant | While the gateway runs, the listing a window holds is the published snapshot's, across restarts. |
+| SnapshotConverges | liveness | After the last edit, the published snapshot is baseline + the last valid override. |
+
+A step rule compares each step with the one before it. The model checks it as
+an invariant: every action adds the rule's name to `slips` when its step
+breaks the rule, so the checker reports the break by name.
+

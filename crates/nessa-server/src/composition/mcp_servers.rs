@@ -522,25 +522,6 @@ pub(super) struct ManagedMcp {
     pub(super) authorization: Arc<AuthorizationOwner>,
 }
 
-/// What manages the stored servers of the namespace whose `config.json` is
-/// at `config` (`mcpServers.list`, `.save`, `.remove`, `.inspect`): the file
-/// and its lock, checked by the runtime configuration's own parse and bound;
-/// the audit in `audit` (`<namespace>/conversations/audit/mcp-servers`);
-/// `mcp`'s live set, replaced after each publish; and an inspector on the
-/// same SDK client — [`stop`] stops and drains the inspections before it
-/// stops that client, and a stop past the drain's bound still ends one under
-/// way. A
-/// file with no `agents` block gains one from `agents`' catalog and
-/// workspace on its first write. Every write re-serialises the whole file
-/// (`ConfigJsonStore`). `None`, logged, when the catalog or workspace path
-/// is not UTF-8: that block could not be written as it is, so the gateway
-/// manages no stored servers this run and the methods answer
-/// `mcp_servers_not_configured`
-/// (`a_fallback_path_that_is_not_utf8_composes_no_settings`).
-///
-/// # Errors
-///
-/// [`RunError::Agent`] when the audit's directory cannot be created.
 // Unix composition tests are the callers. A non-test build has none.
 #[cfg_attr(not(all(test, unix)), allow(dead_code))]
 pub(super) fn settings(
@@ -582,7 +563,7 @@ fn manage_over(
 ) -> Result<Option<ManagedMcp>, RunError> {
     let Some(fallback) = fallback_agents(agents) else {
         tracing::error!(
-            "MCP server settings are off this run: the catalog or workspace path is not UTF-8, \
+            "MCP server settings are off this run: the workspace path is not UTF-8, \
              so a first write could not store it as it is"
         );
         return Ok(None);
@@ -706,15 +687,11 @@ impl nessa_mcp_authorization::application::OAuthHttp for RefusingOAuth {
     }
 }
 
-/// The `agents` block a first write starts from: the running catalog and
-/// workspace, or `None` when either is not UTF-8 — written lossily, the file
-/// would name another path, which the next start would use
-/// (`a_fallback_path_that_is_not_utf8_composes_no_settings`).
 fn fallback_agents(agents: &AgentsConfig) -> Option<serde_json::Map<String, serde_json::Value>> {
-    Some(serde_json::Map::from_iter([
-        ("catalog".to_owned(), agents.catalog.to_str()?.into()),
-        ("workspace".to_owned(), agents.workspace.to_str()?.into()),
-    ]))
+    Some(serde_json::Map::from_iter([(
+        "workspace".to_owned(),
+        agents.workspace.to_str()?.into(),
+    )]))
 }
 
 /// The gateway's MCP stop, in its one order: `settings` — when this gateway

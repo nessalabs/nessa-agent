@@ -334,6 +334,9 @@ describe("the index and the list subscription", () => {
     agents: [{ agent: "codex", defaultModel, models: [], launchSource: "default" }],
     defaultAgent: "codex",
     nativeHooks: { claude: "off", codex: "off" },
+    catalog: { revision: 1, source: "baseline", overrideState: "none" },
+    snapshotId: 1,
+    gatewayEpoch: "0123456789abcdef0123456789abcdef",
     launchSources: [],
   })
 
@@ -343,6 +346,8 @@ describe("the index and the list subscription", () => {
     maxContextWindowTokens: 1,
     reasoning: false,
     imageInput: false,
+    effortLevels: [],
+    fastMode: false,
     approvalModes: [],
   })
 
@@ -4423,6 +4428,9 @@ describe("MCP Apps (#384)", () => {
     details: "",
     input: "",
     nativeHooks: "off" as const,
+    catalog: { revision: 1, source: "baseline", overrideState: "none" },
+    snapshotId: 1,
+    gatewayEpoch: "0123456789abcdef0123456789abcdef",
     mcp: { server: "mcptest", tool: "show_chart", resourceUri: "ui://t/chart.html" },
   }
 

@@ -299,7 +299,7 @@ pub fn entry(name: &str) -> Value {
 pub fn config(servers: Vec<Value>) -> Value {
     json!({
         "session": {"writeTimeoutMs": 75},
-        "agents": {"catalog": "/models.json", "workspace": "/w", "mcpServers": servers},
+        "agents": {"workspace": "/w", "mcpServers": servers},
     })
 }
 
@@ -468,10 +468,7 @@ fn live_through_fitting(
                     && !String::from_utf8_lossy(bytes).contains(UNPARSEABLE)
             }),
         },
-        Map::from_iter([
-            ("catalog".to_owned(), json!("/models.json")),
-            ("workspace".to_owned(), json!("/w")),
-        ]),
+        Map::from_iter([("workspace".to_owned(), json!("/w"))]),
         clock,
         key(),
     );

@@ -371,16 +371,6 @@ export const probes = [
       ),
   },
   {
-    document: "runtime-download",
-    name: "Keep stale runtime offers after an uncertain installation",
-    expectedRules: ["FreshOffers"],
-    mutate: (spec) =>
-      spec.replaceAll(
-        "offers' = FALSE /\\ floor' = read",
-        "offers' = TRUE /\\ floor' = read",
-      ),
-  },
-  {
     document: "github-webhooks",
     name: "Read an inbox after a denied policy decision",
     expectedRules: ["PrivateRead"],

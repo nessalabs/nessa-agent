@@ -1,0 +1,155 @@
+{
+  "agents": {
+    "claude": {
+      "detection": {
+        "names": ["claude"],
+        "fallbackPaths": {
+          "macos": [
+            "~/.claude/local/claude",
+            "~/.local/bin/claude",
+            "/opt/homebrew/bin/claude",
+            "/usr/local/bin/claude"
+          ],
+          "linux": [
+            "~/.claude/local/claude",
+            "~/.local/bin/claude",
+            "/usr/local/bin/claude"
+          ]
+        },
+        "versionArguments": ["--version"],
+        "versionPattern": "^([0-9]+\\.[0-9]+\\.[0-9]+)"
+      },
+      "bands": [
+        {
+          "adapter": "0.76.0",
+          "minCliVersion": "2.1.257",
+          "maxTestedCliVersion": "2.1.257",
+          "enforceMaxTested": false,
+          "blockedCliVersions": []
+        }
+      ],
+      "display": {
+        "installCommand": {
+          "macos": "curl -fsSL https://claude.ai/install.sh | bash",
+          "linux": "curl -fsSL https://claude.ai/install.sh | bash"
+        },
+        "updateCommand": { "macos": "claude update", "linux": "claude update" }
+      }
+    },
+    "codex": {
+      "detection": {
+        "names": ["codex"],
+        "fallbackPaths": {
+          "macos": ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"],
+          "linux": ["/usr/local/bin/codex"]
+        },
+        "versionArguments": ["--version"],
+        "versionPattern": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+      },
+      "bands": [
+        {
+          "adapter": "1.12.0",
+          "minCliVersion": "0.154.0",
+          "maxTestedCliVersion": "0.154.0",
+          "enforceMaxTested": false,
+          "blockedCliVersions": []
+        }
+      ],
+      "display": {
+        "installCommand": {
+          "macos": "npm install -g @openai/codex",
+          "linux": "npm install -g @openai/codex"
+        },
+        "updateCommand": {
+          "macos": "npm install -g @openai/codex@latest",
+          "linux": "npm install -g @openai/codex@latest"
+        }
+      }
+    },
+    "opencode": {
+      "detection": {
+        "names": ["opencode"],
+        "fallbackPaths": {
+          "macos": [
+            "~/.opencode/bin/opencode",
+            "/opt/homebrew/bin/opencode",
+            "/usr/local/bin/opencode"
+          ],
+          "linux": ["~/.opencode/bin/opencode", "/usr/local/bin/opencode"]
+        },
+        "versionArguments": ["--version"],
+        "versionPattern": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+      },
+      "bands": [
+        {
+          "adapter": "direct",
+          "minCliVersion": "1.18.31",
+          "maxTestedCliVersion": "1.18.31",
+          "enforceMaxTested": true,
+          "blockedCliVersions": []
+        }
+      ],
+      "display": {
+        "installCommand": {
+          "macos": "curl -fsSL https://opencode.ai/install | bash",
+          "linux": "curl -fsSL https://opencode.ai/install | bash"
+        },
+        "updateCommand": { "macos": "opencode upgrade", "linux": "opencode upgrade" }
+      }
+    },
+    "kiro": {
+      "detection": {
+        "names": ["kiro-cli"],
+        "fallbackPaths": {
+          "macos": ["~/.local/bin/kiro-cli", "/usr/local/bin/kiro-cli"],
+          "linux": ["~/.local/bin/kiro-cli", "/usr/local/bin/kiro-cli"]
+        },
+        "versionArguments": ["--version"],
+        "versionPattern": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+      },
+      "bands": [
+        {
+          "adapter": "direct",
+          "minCliVersion": "3.8.0",
+          "maxTestedCliVersion": "3.8.0",
+          "enforceMaxTested": true,
+          "blockedCliVersions": []
+        }
+      ],
+      "display": {
+        "installCommand": {
+          "macos": "curl -fsSL https://cli.kiro.dev/install | bash",
+          "linux": "curl -fsSL https://cli.kiro.dev/install | bash"
+        },
+        "updateCommand": { "macos": "kiro-cli update", "linux": "kiro-cli update" }
+      }
+    },
+    "antigravity": {
+      "detection": {
+        "names": ["agy"],
+        "fallbackPaths": {
+          "macos": ["~/.local/bin/agy", "/usr/local/bin/agy"],
+          "linux": ["~/.local/bin/agy", "/usr/local/bin/agy"]
+        },
+        "versionArguments": ["--version"],
+        "versionPattern": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+      },
+      "bands": [
+        {
+          "adapter": "direct",
+          "minCliVersion": "1.5.25",
+          "maxTestedCliVersion": "1.5.25",
+          "enforceMaxTested": true,
+          "blockedCliVersions": []
+        }
+      ],
+      "display": {
+        "installCommand": {
+          "macos": "Install the Antigravity CLI from the Antigravity download page",
+          "linux": "Install the Antigravity CLI from the Antigravity download page"
+        },
+        "updateCommand": { "macos": "agy update", "linux": "agy update" }
+      }
+    }
+  }
+}

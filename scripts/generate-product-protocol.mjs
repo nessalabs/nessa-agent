@@ -746,10 +746,15 @@ const bounds = {
   maxRecordPageRecords: pageRequest.maxRecords.maximum,
   maxRecordPagePayloadBytes: pageRequest.maxPayloadBytes.maximum,
   maxRecordResponseBytes: schema.$defs.ConversationRecordsPageResult["x-maxEncodedBytes"],
-  minAgentInstallRequestIdCharacters:
-    schema.$defs.AgentInstallParams.properties.requestId.minLength,
-  maxAgentInstallRequestIdBytes:
-    schema.$defs.AgentInstallParams.properties.requestId["x-utf8MaxBytes"],
+  maxRuntimeRequestIdBytes: agreeing("runtime command request id bytes", [
+    schema.$defs.AgentsRecheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
+    schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
+  ]),
+  maxExecutablePathBytes: agreeing("agent executable path bytes", [
+    schema.$defs.AgentsSetExecutablePathParams.properties.path["x-utf8MaxBytes"],
+    schema.$defs.AgentRuntimeStatus.properties.path["x-utf8MaxBytes"],
+    schema.$defs.AgentRuntimeStatus.properties.newerPath["x-utf8MaxBytes"],
+  ]),
   minNativeHooksRequestIdCharacters:
     schema.$defs.AgentsSetNativeHooksParams.properties.requestId.minLength,
   maxNativeHooksRequestIdBytes: agreeing("native hooks request id bytes", [
@@ -783,10 +788,6 @@ const bounds = {
   maxOfferRelayBytes: schema.$defs.ShareOfferParams.properties.relay["x-utf8MaxBytes"],
   maxOrgNameCharacters: schema.$defs.OrgLinkParams.properties.organizationName.maxLength,
   maxSharePage: sharePage,
-  maxAgentInstallVersionBytes: agreeing("native installation version bytes", [
-    schema.$defs.AgentInstallOffer.properties.version["x-utf8MaxBytes"],
-    schema.$defs.AgentInstallResult.properties.version["x-utf8MaxBytes"],
-  ]),
   maxImageBytes: image.size.maximum,
   imageMimeTypes: image.mimeType.enum,
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
@@ -954,8 +955,8 @@ for (const name of [
   "maxAuthCredentialCharacters",
   "maxProductClientIdCharacters",
   "maxProductSurfaceInstanceCharacters",
-  "minAgentInstallRequestIdCharacters",
-  "maxAgentInstallRequestIdBytes",
+  "maxRuntimeRequestIdBytes",
+  "maxExecutablePathBytes",
   "minNativeHooksRequestIdCharacters",
   "maxNativeHooksRequestIdBytes",
   "minLaunchSourceRequestIdCharacters",
@@ -1334,7 +1335,7 @@ impl ProductLane {
 /// in an exhaustive match does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    ${entries.map(([method]) => `/// \`${method}\`\n    ${rustVariant(method)},`).join("\n    ")}
+    ${entries.map(([method]) => `${rustVariant(method)},`).join("\n    ")}
 }
 
 impl ProductMethod {

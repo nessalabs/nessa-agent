@@ -12,8 +12,7 @@ nessa-server ──▶ nessa-agent-install ──▶ nessa-local-storage
 
 Arrows are compile-time dependencies. nessa-server uses it as
 `nessa_agent_install`, composes it (`composition/install_command.rs`,
-`composition/installed_launch.rs`) and serves `agents.install` over the
-product socket.
+`composition/installed_launch.rs`).
 
 | Path | Responsibility |
 | --- | --- |

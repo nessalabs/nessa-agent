@@ -583,6 +583,11 @@ fn only_an_active_admin_who_manages_credentials_reads_usage_and_sets_limits() {
     }
 }
 
+#[test]
+fn only_an_active_admin_who_manages_credentials_manages_agent_runtimes() {
+    only_an_active_credential_admin("runtime.manage");
+}
+
 fn only_an_active_credential_admin(action: &str) {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();

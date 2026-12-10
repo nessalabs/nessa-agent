@@ -2147,19 +2147,20 @@ The native capabilities grant only text writing to `main`, `setup` and `desktop`
 and excludes clipboard reading. The shared control retains the full diagnostic
 for an explicit Copy action and reports write failure without claiming success.
 
-## Installing an agent runtime
+## Agent runtimes and the catalog
 
-`crates/nessa-agent-install/src/` (crate `nessa-agent-install`) installs pinned native runtimes into the
-private stage/instance namespace. The desktop bundles Node and JavaScript ACP
-adapters; Claude, Codex and OpenCode native programs are downloaded explicitly.
-`application/gateway.rs` defines the authenticated installation port;
-`composition/install_command.rs` supplies the same audited installer to the CLI
-and packaged gateway. `product/agent_install.rs` owns wire mapping and worker
-admission. `src/onboarding/application/agent-installations.ts`, its gateway
-adapter and `ui/agent-downloads.tsx` supply setup and panel download controls.
-`ui/agent-download-progress.tsx` presents their shared indeterminate installation
-indicator and known archive size; the final-outcome API supplies no received-byte
-percentage.
+`crates/nessa-catalog/src/` (crate `nessa-catalog`) owns the agent catalog
+snapshot: `domain/` holds the runtime rules per agent, `infrastructure/` parses
+`catalog/runtimes.json` and `catalog/revision.json`, and `application/catalog.rs`
+publishes numbered snapshots and the launch admission guard. In nessa-gateway,
+`agents/application/host_runtimes.rs` is the port for which installed program
+each agent runs, `agents/application/gateway_catalog.rs` holds the snapshot and
+the per-process gateway epoch, and `product/agent_runtime.rs` serves
+`agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
+`crates/nessa-agent-install/src/` (crate `nessa-agent-install`) still installs
+the bundled Node and JavaScript ACP adapters into the private stage/instance
+namespace; `src/onboarding/application/agent-installations.ts` offers no
+downloads (`noAgentInstallations`).
 `ui/selected-agent-setup.tsx` supplies native panel/desktop first-use hints and
 refusal recovery through one provider. `ui/agent-api-key-save.tsx` keeps the
 existing API-key save audit warning visible after a successful save retires its

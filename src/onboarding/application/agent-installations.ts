@@ -27,3 +27,9 @@ export interface AgentInstallations {
   offers(): Promise<readonly InstallationOffer[]>
   install(agent: InstallableAgent): Promise<InstallationOutcome>
 }
+
+export const noAgentInstallations: AgentInstallations = {
+  subscribe: () => () => {},
+  offers: async () => [],
+  install: async () => ({ status: "failed", reason: "unavailable" }),
+}

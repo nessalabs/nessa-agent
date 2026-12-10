@@ -11,9 +11,8 @@ use serde_json::{json, Value};
 use crate::core::RunError;
 use crate::env::Environment;
 use nessa_agent_install::application::{
-    AgentInstallations, GatewayInstallFailure, InstallAgentRuntime, InstallFailure,
-    InstallationOffer, InstalledRuntime, ReclamationWarning, RuntimeStateEvidence, RuntimeStore,
-    SourceFailure, StoreFailure,
+    GatewayInstallFailure, InstallAgentRuntime, InstallFailure, InstalledRuntime,
+    ReclamationWarning, RuntimeStateEvidence, SourceFailure, StoreFailure,
 };
 use nessa_agent_install::domain::{
     preferred_release, AgentName, HostPlatform, InstallRequest, PinnedRelease, ReclamationEvent,
@@ -22,7 +21,6 @@ use nessa_agent_install::infrastructure::{
     host_platform, releases_for, DurableInstallAudit, DurableInstallationDelivery,
     DurableReclamationAudit, HttpsArchives, ManagedRuntimes, UuidReclamationOperationIds,
 };
-use nessa_protocol::agents::AgentId;
 
 /// Where installed agent runtimes live, beside the data this stage already owns.
 ///
@@ -338,46 +336,6 @@ fn write_report(out: &mut impl Write, report: &Value) -> Result<(), RunError> {
 #[cfg(test)]
 #[path = "../../tests/agent_install/install_command.rs"]
 mod tests;
-
-/// Gateway composition shares the CLI's installer and exact-pin policy.
-pub(super) struct GatewayInstaller {
-    pub root: PathBuf,
-    pub account_id: String,
-}
-impl AgentInstallations for GatewayInstaller {
-    fn account_id(&self) -> &str {
-        &self.account_id
-    }
-    fn offers(&self) -> Result<Vec<InstallationOffer>, GatewayInstallFailure> {
-        let host = host_platform();
-        let store = ManagedRuntimes::new(&self.root);
-        let mut offers = Vec::new();
-        for id in AgentId::ALL {
-            let agent = AgentName::parse(id.name()).map_err(installer_unavailable)?;
-            let releases = releases_for(&agent).map_err(installer_unavailable)?;
-            if let Some(release) = preferred_release(releases, &host) {
-                let installed = store
-                    .installed(&agent, &release)
-                    .map_err(installer_unavailable)?
-                    .is_some();
-                offers.push(InstallationOffer {
-                    agent,
-                    version: release.version().as_str().into(),
-                    archive_bytes: release.archive_size().bytes(),
-                    installed,
-                });
-            }
-        }
-        Ok(offers)
-    }
-    fn install(
-        &self,
-        agent: &AgentName,
-        request: &InstallRequest,
-    ) -> Result<InstalledRuntime, GatewayInstallFailure> {
-        install_runtime(agent, &self.root, request)
-    }
-}
 
 fn installer_unavailable(error: impl std::fmt::Display) -> GatewayInstallFailure {
     tracing::warn!(%error, "agent installer could not access a required dependency");

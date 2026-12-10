@@ -91,9 +91,11 @@ import type {
  * const store = makeDesktopStore(dependencies)
  * ```
  */
-import { gatewayAgentInstallations } from "../onboarding/adapters/agent-installations"
 import { learnAgentsFrom } from "../onboarding/adapters/agents"
-import type { AgentInstallations } from "../onboarding/application/agent-installations"
+import {
+  noAgentInstallations,
+  type AgentInstallations,
+} from "../onboarding/application/agent-installations"
 import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
 import {
   bindWaitingReviewNotices,
@@ -520,14 +522,7 @@ export function createDesktopDependencies(
   return {
     workspace,
     gatewayRegistry,
-    agentInstallations: source
-      ? gatewayAgentInstallations(
-          () => source.connected().then((client) => client.agents),
-          newId,
-          // Setup has an explicit refresh; transcript updates are not connection events.
-          () => () => {},
-        )
-      : undefined,
+    agentInstallations: source ? noAgentInstallations : undefined,
     signInToProvider: options.signInToProvider,
     providerLoginAvailable: options.providerLoginAvailable,
     mcpServers: source
