@@ -191,7 +191,11 @@ const runtimeHost = remoteHost
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
-    <AgentRuntimesFixture claude={params.get("claude") ?? "outdated"} host={runtimeHost}>
+    <AgentRuntimesFixture
+      claude={params.get("claude") ?? "outdated"}
+      host={runtimeHost}
+      listed={params.get("listed") !== "no"}
+    >
       <McpServersProvider gateway={gateway}>
         <LinkedDevicesProvider
           gateway={view === "linked-devices" ? linkedGateway : undefined}

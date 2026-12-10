@@ -282,10 +282,12 @@ describe("Settings › Connections › Agents", () => {
 
   it("says it is looking until the gateway's first listing is held", async () => {
     await render(idle)
-    expect(host.textContent).toContain("Looking for agents on this Mac")
+    expect(
+      host.querySelector('[aria-label="Looking for agents on this Mac"]'),
+    ).not.toBeNull()
     expect(button("Check all again", host)?.disabled).toBe(true)
     await listed("a", status("claude", 1))
-    expect(host.textContent).not.toContain("Looking for agents")
+    expect(host.querySelector("[data-agent-runtimes-skeleton]")).toBeNull()
   })
 
   it("RUNUPD-021: keeps one command per agent in flight", async () => {

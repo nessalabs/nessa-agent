@@ -99,9 +99,11 @@ export function agentRuntimesFixtureStatuses(claude: string): AgentRuntimeStatus
 export function AgentRuntimesFixture({
   claude,
   host,
+  listed = true,
   children,
 }: {
   claude: string
+  listed?: boolean
   host: AgentRuntimesHost
   children: ReactNode
 }) {
@@ -123,8 +125,8 @@ export function AgentRuntimesFixture({
     return {
       host,
       names,
-      listed: true,
-      agents,
+      listed,
+      agents: listed ? agents : [],
       isChecking: (agent) => checking.has(agent),
       recheck: async (agent) => {
         settle(agent ? [agent] : agents.map((each) => each.agent))
@@ -153,7 +155,7 @@ export function AgentRuntimesFixture({
         pickFile: async () => "/opt/tools/claude/bin/claude",
       }),
     }
-  }, [agents, checking, host])
+  }, [agents, checking, host, listed])
   return (
     <AgentRuntimesContext.Provider value={source}>
       {children}

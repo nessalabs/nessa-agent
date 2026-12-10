@@ -14,6 +14,7 @@ import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import { MARKS } from "../../../agents/vendors/marks"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
+import { SkeletonBar } from "../../ui/skeleton"
 import "./agent-runtimes.css"
 
 export interface AgentRuntimesHost {
@@ -219,9 +220,14 @@ export function AgentRuntimesTab() {
       </header>
       {refused ? <Problem text={problemText(refused, where)} /> : null}
       {source.listed ? null : (
-        <p className="agent-runtimes-waiting" role="status">
-          Looking for agents {where}…
-        </p>
+        <div aria-label={`Looking for agents ${where}`} role="status">
+          <div className="settings-skeleton" data-agent-runtimes-skeleton>
+            <SkeletonBar />
+          </div>
+          <div className="settings-skeleton" data-agent-runtimes-skeleton>
+            <SkeletonBar />
+          </div>
+        </div>
       )}
       <ul className="agent-runtimes-list">
         {source.agents.map((status) => {
