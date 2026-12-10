@@ -8,3 +8,5 @@ verification/eval/fixtures/mcp-server/capture-http.mjs text eol=lf
 crates/nessa-conversation/tests/conversation/golden/*.txt text eol=lf
 verification/agents/golden/* text eol=lf
 protocol/product/samples/*.json text eol=lf
+# The catalog revision check compares checkout bytes with the base commit; keep the catalog LF on every host.
+catalog/** text eol=lf
