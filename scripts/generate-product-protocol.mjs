@@ -1332,6 +1332,7 @@ impl ProductLane {
 /// Generated: the manifest is the only list of methods, and this enum is
 /// how the gateway names one once a frame is read. A method with no route
 /// in an exhaustive match does not compile.
+#[deny(missing_docs)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
     ${entries.map(([method]) => `/// \`${method}\`\n    ${rustVariant(method)},`).join("\n    ")}
