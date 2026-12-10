@@ -44,6 +44,7 @@ const catalog = (claude: "on" | "off"): AgentsListResult => ({
   snapshotId: 1,
   gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [],
+  runtimes: [],
 })
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))

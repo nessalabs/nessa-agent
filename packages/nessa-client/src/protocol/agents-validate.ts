@@ -98,6 +98,7 @@ export function agentsList(value: unknown): AgentsListResult {
   if (!agents.has(text(result, "defaultAgent", 32)))
     throw new Error("Default agent is not configured")
   launchSourceChoices(result.launchSources)
+  runtimeStatuses(result.runtimes)
   return result as unknown as AgentsListResult
 }
 
@@ -241,15 +242,19 @@ function runtimeStatus(value: unknown): AgentRuntimeStatus {
   return status
 }
 
-export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
-  const result = object(value)
-  if (!Array.isArray(result.agents)) throw new Error("Invalid runtime statuses")
+function runtimeStatuses(value: unknown): void {
+  if (!Array.isArray(value)) throw new Error("Invalid runtime statuses")
   const seen = new Set<string>()
-  for (const entry of result.agents) {
+  for (const entry of value) {
     const agent = runtimeStatus(entry).agent
     if (seen.has(agent)) throw new Error("Repeated runtime status")
     seen.add(agent)
   }
+}
+
+export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
+  const result = object(value)
+  runtimeStatuses(result.agents)
   return result as unknown as AgentsRuntimeStatusResult
 }
 

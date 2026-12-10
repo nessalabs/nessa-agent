@@ -254,7 +254,7 @@ function appReview(argumentsJson: string) {
     argumentsJson,
     origin: { kind: "app", server: "charts", tool: "delete_rows" },
     ask: "tool",
-    options: [{ id: "allow", label: "Allow", effect: "allow" }],
+    options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
   }
 }
 

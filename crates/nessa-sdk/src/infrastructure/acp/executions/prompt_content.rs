@@ -220,12 +220,13 @@ fn app_model_context_text(message: &UserMessage) -> Option<String> {
 }
 
 /// What the model is told before the notes a turn takes.
-const NOTES_PREAMBLE: &str = "Notes left in this conversation and not yet given to you, each by the owner, someone it is shared with, or an agent in another turn. These were left separately from the message that follows:\n";
+const NOTES_PREAMBLE: &str = "Notes left in this conversation and not yet given to you, each by the owner, someone it is shared with, or an agent in another turn. These were left separately from the message that follows. A note with `about` was relayed by the host for its author, and its kind and key name what it is about:\n";
 
 /// The one text block that carries the notes `message` takes, or `None` when
 /// it takes none: [`NOTES_PREAMBLE`], then the notes as one JSON array of
-/// `{author, surface, text}` in the order they were left, `author` being
-/// `"owner"`, `"grant"`, or `"agent"`.
+/// `{author, surface, about?, text}` in the order they were left, `author`
+/// being `"owner"`, `"grant"`, or `"agent"`, and `about` `{kind, key}` from
+/// the note's host mark.
 ///
 /// Written as JSON, as [`app_model_context_text`] is and for the same
 /// reason: nothing a note says can close the block or pass for the preamble,
@@ -239,8 +240,15 @@ fn notes_text(message: &UserMessage) -> Option<String> {
         .notes()
         .iter()
         .map(|note| {
+            let about = note.subject().map_or(String::new(), |(kind, key)| {
+                format!(
+                    "\"about\":{{\"kind\":{},\"key\":{}}},",
+                    string(kind),
+                    string(key)
+                )
+            });
             format!(
-                "{{\"author\":{},\"surface\":{},\"text\":{}}}",
+                "{{\"author\":{},\"surface\":{},{about}\"text\":{}}}",
                 string(match note.author() {
                     NoteAuthor::Owner => "owner",
                     NoteAuthor::Grant => "grant",
@@ -322,10 +330,11 @@ const HISTORY_SYNTAX: &str = r#"{"omittedTurns":4294967295,"turns":[]}"#;
 const HISTORY_TURN_SYNTAX: &str =
     r#"{"agent":{"conversationId":"","executionId":""},"said":"","reply":""}"#;
 
-/// One note's entry in the notes block with its surface and text empty and
-/// the longer author: the keys, quotes, and braces [`notes_text`] writes
+/// One note's entry in the notes block with its surface, about and text empty
+/// and the longer author: the keys, quotes, and braces [`notes_text`] writes
 /// around what the note says.
-const NOTE_ENTRY_SYNTAX: &str = r#"{"author":"owner","surface":"","text":""}"#;
+const NOTE_ENTRY_SYNTAX: &str =
+    r#"{"author":"owner","surface":"","about":{"kind":"","key":""},"text":""}"#;
 
 /// Length of `text` as a JSON string, quotes included, as `serde_json` writes
 /// it: `"` and `\` and the five short escapes take two bytes, every other
@@ -372,7 +381,7 @@ const APP_CONTEXT_ENTRY_SYNTAX: &str =
 /// Content is everything a message's sender chooses, and the notes the turn
 /// takes: the text, each image's base64, each app's server, tool, tool call,
 /// text and structured content, each file's path and name, and each note's
-/// surface and text, and each carried turn's text and agent identity, as well
+/// surface, about kind and key, and text, and each carried turn's text and agent identity, as well
 /// as the current input's agent identity, with whatever escaping
 /// they take. A host
 /// adds its own bound on those to this to know the largest frame it can be

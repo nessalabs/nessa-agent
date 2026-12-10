@@ -728,6 +728,14 @@ fn a_saved_note_is_given_to_the_model_with_its_author_and_surface() {
         ..record("b", "two", 0)
     };
     assert_eq!(from_grant.context().unwrap().author(), NoteAuthor::Grant);
+    assert_eq!(owner.subject(), None);
+    let left_by_a_host = NoteRecord {
+        mark: Some(HostMark::new("issue", "iss_1/ent_2/3").unwrap()),
+        ..record("c", "three", 0)
+    };
+    let context = left_by_a_host.context().unwrap();
+    assert_eq!(context.subject(), Some(("issue", "iss_1/ent_2/3")));
+    assert_eq!(context.text(), "a note");
     // Every saved note fits what the model is given: the same bounds.
     assert_eq!(NoteContext::MAX_TEXT_BYTES, NoteText::MAX_BYTES);
     assert_eq!(
