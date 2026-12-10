@@ -58,7 +58,8 @@ stateDiagram-v2
 A write is checked twice. Before anything is read, an artifact the chat does
 not list answers `artifact_not_found`. The anchor is then checked against the
 commented version's bytes, outside any lock and off the async runtime; only
-Markdown versions up to 4 MiB take an anchor. Last, the write runs inside
+Markdown versions up to 4 MiB take an anchor (`anchorable`, `anchor_admitted`
+and `outdated` in the domain). Last, the write runs inside
 `SessionManager::with_listed_artifact`, which holds the conversation's session
 lock for exactly one comment store transaction: if the artifact is no longer
 listed, or no longer has the commented version, the answer is
@@ -116,8 +117,12 @@ positions in creation order: threads and replies are only added until their
 artifact goes, so a cursor stays valid. Every page carries the change number:
 later pages at the same number extend the view, and a reader whose pages
 carry different numbers starts again from the first page. A write answers
-the thread head, the reply it wrote if any, and the reply count; a client
-merges it into the thread it shows rather than replacing the thread.
+the thread head, the reply it wrote if any, and the reply count. A client
+merges it into the thread it shows, keeping its own `earlier`, only when its
+number is exactly one higher than the one shown (every change raises the
+number by one); at any other higher number another change came between, and
+it lists the threads again. Text, quotes and context never hold a NUL, which
+Postgres cannot store.
 `ArtifactCommentStore::change_counts` gives each artifact's comment change
 count, for the `artifact.changed` index.
 

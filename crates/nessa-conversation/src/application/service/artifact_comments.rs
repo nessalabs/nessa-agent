@@ -4,9 +4,9 @@ use crate::application::{
     ConversationError, HeldRange, HeldRangeError,
 };
 use crate::domain::{
-    artifact_change, fill_reply_page, fill_thread_page, CommentAnchor, CommentAuthor,
-    CommentAuthorKind, CommentChange, CommentId, CommentRefusal, CommentText, CommentThread,
-    ReplyPage,
+    anchor_admitted, anchorable, artifact_change, fill_reply_page, fill_thread_page, outdated,
+    CommentAnchor, CommentAuthor, CommentAuthorKind, CommentChange, CommentId, CommentRefusal,
+    CommentText, CommentThread, ReplyPage, VersionText,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::StorageError;
@@ -18,8 +18,6 @@ use std::future::Future;
 use std::sync::Arc;
 
 const READ_CHUNK_BYTES: usize = 256 * 1024;
-const ANCHOR_READ_BYTES: u64 = 4 * 1024 * 1024;
-const DOCUMENT: &str = "text/markdown";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownThread {
@@ -258,15 +256,9 @@ impl ConversationService {
                     .version(version)
                     .ok_or(ConversationError::InvalidInput)?;
                 if let Some(anchor) = &anchor {
-                    if named.file.media_type().as_str() != DOCUMENT {
-                        return Err(ConversationError::InvalidInput);
-                    }
-                    let text = self
-                        .whole_text(&owner, &id, &named.file)
-                        .await?
-                        .ok_or(ConversationError::InvalidInput)?;
+                    let text = self.version_text(&owner, &id, &named.file).await?;
                     let anchor = anchor.clone();
-                    if !off_the_runtime(move || anchor.taken_from(&text)).await? {
+                    if !off_the_runtime(move || anchor_admitted(&anchor, &text)).await? {
                         return Err(ConversationError::InvalidInput);
                     }
                 }
@@ -341,11 +333,14 @@ impl ConversationService {
                 })
                 .collect());
         }
-        let newest = self.newest_text(owner, id, listed).await?;
+        let newest = self.version_text(owner, id, &listed.newest().file).await?;
         off_the_runtime(move || {
             threads
                 .into_iter()
-                .map(|thread| shown(thread, newest_version, newest.as_deref()))
+                .map(|thread| ShownThread {
+                    outdated: outdated(&thread, newest_version, &newest),
+                    thread,
+                })
                 .collect()
         })
         .await
@@ -415,27 +410,14 @@ impl ConversationService {
             .ok_or(ConversationError::ArtifactNotFound)
     }
 
-    async fn newest_text(
-        &self,
-        owner: &ConversationCaller,
-        id: &ConversationId,
-        listed: &ListedArtifact,
-    ) -> Result<Option<Vec<u8>>, ConversationError> {
-        let newest = listed.newest();
-        if newest.file.media_type().as_str() != DOCUMENT {
-            return Ok(None);
-        }
-        self.whole_text(owner, id, &newest.file).await
-    }
-
-    async fn whole_text(
+    async fn version_text(
         &self,
         owner: &ConversationCaller,
         id: &ConversationId,
         file: &PublishedFile,
-    ) -> Result<Option<Vec<u8>>, ConversationError> {
-        if file.size() > ANCHOR_READ_BYTES {
-            return Ok(None);
+    ) -> Result<VersionText, ConversationError> {
+        if !anchorable(file.media_type().as_str(), file.size()) {
+            return Ok(VersionText::Unanchorable);
         }
         let attachments = self
             .inner
@@ -465,7 +447,7 @@ impl ConversationService {
             }
             bytes.extend_from_slice(&chunk);
         }
-        Ok(Some(bytes))
+        Ok(VersionText::Text(bytes))
     }
 }
 
@@ -482,14 +464,4 @@ async fn off_the_runtime<T: Send + 'static>(
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|_| ConversationError::Unavailable)
-}
-
-fn shown(thread: CommentThread, newest_version: u32, newest: Option<&[u8]>) -> ShownThread {
-    let outdated = match (&thread.anchor, newest) {
-        (None, _) => false,
-        (Some(_), _) if thread.version == newest_version => false,
-        (Some(anchor), Some(text)) => !anchor.found_in(text),
-        (Some(_), None) => true,
-    };
-    ShownThread { thread, outdated }
 }

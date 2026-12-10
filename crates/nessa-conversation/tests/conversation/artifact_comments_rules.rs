@@ -117,3 +117,76 @@ fn a_reply_page_is_oldest_first_and_names_older_replies_left() {
     assert_eq!(all.earlier, None);
     assert_eq!(all.replies[0].position, 1);
 }
+
+fn anchored(version: u32, quote: &str) -> CommentThread {
+    let mut thread = thread(1, 10, Vec::new(), 0);
+    thread.version = version;
+    thread.anchor = Some(CommentAnchor::new(quote, "before ", " after").unwrap());
+    thread
+}
+
+fn text(value: &str) -> VersionText {
+    VersionText::Text(value.as_bytes().to_vec())
+}
+
+#[test]
+fn an_anchor_is_taken_only_from_a_markdown_version_that_holds_it_with_its_context() {
+    let anchor = CommentAnchor::new("quote", "before ", " after").unwrap();
+    assert!(anchor_admitted(&anchor, &text("x before quote after y")));
+    assert!(!anchor_admitted(&anchor, &text("x quote y")));
+    assert!(!anchor_admitted(&anchor, &text("before quote")));
+    assert!(!anchor_admitted(&anchor, &VersionText::Unanchorable));
+    assert!(anchorable(ANCHORABLE_MEDIA_TYPE, 10));
+    assert!(!anchorable("text/html", 10));
+    assert!(!anchorable(
+        ANCHORABLE_MEDIA_TYPE,
+        ArtifactCommentLimits::MAX_ANCHORED_VERSION_BYTES + 1
+    ));
+    assert!(anchorable(
+        ANCHORABLE_MEDIA_TYPE,
+        ArtifactCommentLimits::MAX_ANCHORED_VERSION_BYTES
+    ));
+}
+
+#[test]
+fn a_thread_is_outdated_only_when_its_quote_left_a_newer_version() {
+    let newest = 3;
+    assert!(!outdated(
+        &anchored(3, "gone"),
+        newest,
+        &text("nothing here")
+    ));
+    assert!(!outdated(
+        &anchored(1, "kept"),
+        newest,
+        &text("still kept here")
+    ));
+    assert!(outdated(
+        &anchored(1, "gone"),
+        newest,
+        &text("nothing here")
+    ));
+    assert!(outdated(
+        &anchored(1, "kept"),
+        newest,
+        &VersionText::Unanchorable
+    ));
+    assert!(!outdated(&thread(1, 10, Vec::new(), 0), newest, &text("")));
+}
+
+#[test]
+fn a_nul_is_refused_in_every_stored_text() {
+    assert_eq!(CommentText::new("a\0b"), Err(CommentValueError::Text));
+    assert_eq!(
+        CommentAnchor::new("a\0", "", "").map(|_| ()),
+        Err(CommentValueError::Quote)
+    );
+    assert_eq!(
+        CommentAnchor::new("a", "\0", "").map(|_| ()),
+        Err(CommentValueError::Context)
+    );
+    assert_eq!(
+        CommentAnchor::new("a", "", "\0").map(|_| ()),
+        Err(CommentValueError::Context)
+    );
+}

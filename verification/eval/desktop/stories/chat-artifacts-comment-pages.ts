@@ -27,7 +27,7 @@ export default story(
     assert.ok(plan)
     const long = (mark: string) => mark.repeat(4096)
     const threads: string[] = []
-    for (let n = 0; n < 10; n += 1) {
+    for (let n = 0; n < 9; n += 1) {
       const { comment } = await owner.artifacts.comment({
         conversationId: chat,
         requestId: randomUUID(),

@@ -1103,7 +1103,7 @@ export interface ArtifactCommentResult {
   requestId: string
   /** The thread after the write. */
   comment: ArtifactComment
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer is merged, not shown as the whole thread: its head and reply count replace the thread's, and the reply it wrote is added to the replies shown. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer is merged only when its number is exactly one higher than the one shown: its head and reply count replace the thread's, the reply it wrote is added to the replies shown, and the view keeps its own earlier. At any other higher number another change came between, and the reader lists the threads again. */
   change: number
 }
 /** version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it. */

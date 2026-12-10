@@ -2,6 +2,8 @@ use std::fmt;
 
 pub struct ArtifactCommentLimits;
 
+pub const ANCHORABLE_MEDIA_TYPE: &str = "text/markdown";
+
 impl ArtifactCommentLimits {
     pub const MAX_THREADS: usize = 500;
     pub const MAX_REPLIES: usize = 50;
@@ -16,7 +18,8 @@ impl ArtifactCommentLimits {
     pub const PAGE_REPLIES: usize = 16;
     pub const THREAD_FRAME_BYTES: usize = 640;
     pub const REPLY_FRAME_BYTES: usize = 384;
-    pub const AUTHOR_NAME_BYTES: usize = 64 * 6;
+    pub const AUTHOR_NAME_BYTES: usize = nessa_auth::domain::MAX_PERSON_NAME_CHARS * 6;
+    pub const MAX_ANCHORED_VERSION_BYTES: u64 = 4 * 1024 * 1024;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +69,10 @@ pub struct CommentText(String);
 impl CommentText {
     pub fn new(value: impl Into<String>) -> Result<Self, CommentValueError> {
         let value = value.into();
-        if value.trim().is_empty() || value.len() > ArtifactCommentLimits::MAX_TEXT_BYTES {
+        if value.trim().is_empty()
+            || value.len() > ArtifactCommentLimits::MAX_TEXT_BYTES
+            || value.contains('\0')
+        {
             return Err(CommentValueError::Text);
         }
         Ok(Self(value))
@@ -91,10 +97,15 @@ impl CommentAnchor {
         suffix: impl Into<String>,
     ) -> Result<Self, CommentValueError> {
         let (quote, prefix, suffix) = (quote.into(), prefix.into(), suffix.into());
-        if quote.is_empty() || quote.len() > ArtifactCommentLimits::MAX_QUOTE_BYTES {
+        if quote.is_empty()
+            || quote.len() > ArtifactCommentLimits::MAX_QUOTE_BYTES
+            || quote.contains('\0')
+        {
             return Err(CommentValueError::Quote);
         }
-        let context = |text: &str| text.chars().count() <= ArtifactCommentLimits::MAX_CONTEXT_CHARS;
+        let context = |text: &str| {
+            text.chars().count() <= ArtifactCommentLimits::MAX_CONTEXT_CHARS && !text.contains('\0')
+        };
         if !context(&prefix) || !context(&suffix) {
             return Err(CommentValueError::Context);
         }
@@ -220,6 +231,32 @@ fn json_text_bytes(text: &str) -> usize {
             character => character.len_utf8(),
         })
         .sum()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VersionText {
+    Unanchorable,
+    Text(Vec<u8>),
+}
+
+pub fn anchorable(media_type: &str, size: u64) -> bool {
+    media_type == ANCHORABLE_MEDIA_TYPE && size <= ArtifactCommentLimits::MAX_ANCHORED_VERSION_BYTES
+}
+
+pub fn anchor_admitted(anchor: &CommentAnchor, version: &VersionText) -> bool {
+    match version {
+        VersionText::Unanchorable => false,
+        VersionText::Text(text) => anchor.taken_from(text),
+    }
+}
+
+pub fn outdated(thread: &CommentThread, newest_version: u32, newest: &VersionText) -> bool {
+    match (&thread.anchor, newest) {
+        (None, _) => false,
+        (Some(_), _) if thread.version == newest_version => false,
+        (Some(anchor), VersionText::Text(text)) => !anchor.found_in(text),
+        (Some(_), VersionText::Unanchorable) => true,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -356,5 +393,5 @@ pub fn artifact_change(newest_version: u32, comment_changes: u64) -> u64 {
 }
 
 #[cfg(test)]
-#[path = "../../tests/conversation/artifact_comments_pages.rs"]
+#[path = "../../tests/conversation/artifact_comments_rules.rs"]
 mod tests;

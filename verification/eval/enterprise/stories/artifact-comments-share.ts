@@ -62,9 +62,9 @@ export default story(
       written.comment.commentId,
       "one request id from two people makes two threads",
     )
-    assert.notEqual(
+    assert.equal(
       await refusalCode(reader.artifacts.comment({ ...ask, requestId: randomUUID() })),
-      "allowed",
+      "forbidden",
       "a read share does not comment",
     )
     const { comments } = await reader.artifacts.comments({
