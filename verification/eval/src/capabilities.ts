@@ -753,7 +753,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "artifact.agent": {
     phase: "artifacts-C",
     means: "Ask agent on send and steer, and the agent's artifact tools",
-    absence: notShipped,
+    absence: localWorld,
   },
   "artifact.window": {
     phase: "artifacts-D",

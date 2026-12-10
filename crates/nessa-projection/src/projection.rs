@@ -13,9 +13,9 @@ use nessa_protocol::conversation::plan::{
 };
 use nessa_protocol::conversation::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
-    ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
-    ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
-    ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
+    ConversationArtifactAsk, ConversationAsked, ConversationBound, ConversationBudgetExhausted,
+    ConversationBudgetPeriod, ConversationBudgetScope, ConversationCapabilities,
+    ConversationEarlier, ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
     ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
     ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
     ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
@@ -1556,6 +1556,7 @@ impl Projection {
             attachments: Vec::new(),
             files: Vec::new(),
             uploads: Vec::new(),
+            artifact: None,
             app: None,
             agent: None,
             steering_target: None,
@@ -2299,6 +2300,17 @@ impl Projection {
             .filter(|_| !internal)
             .map(IntoView::into_view)
             .collect();
+        self.view.messages[index].artifact = record
+            .request
+            .user_message
+            .artifact()
+            .filter(|_| !internal)
+            .map(|ask| ConversationArtifactAsk {
+                artifact_id: ask.artifact().to_owned(),
+                version: ask.version(),
+                quote: ask.quote().map(str::to_owned),
+                comment_id: ask.comment().map(str::to_owned),
+            });
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);

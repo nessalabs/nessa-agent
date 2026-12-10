@@ -36,7 +36,7 @@ use crate::domain::agent_execution::{
         QueueOrderChange, SchedulingCause,
     },
     permissions::PermissionRequest,
-    prompts::{CarriedHistory, NoteContext},
+    prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
     sessions::SessionId,
 };
 use std::{
@@ -1784,6 +1784,23 @@ impl SessionManager {
                 .filter(|record| &record.id == artifact)
                 .cloned()
                 .collect()
+        })
+    }
+    /// What the conversation lists now for the artifact `ask` names: its
+    /// name, newest media type and version, or that it is not listed.
+    /// `None` before the conversation is loaded.
+    pub async fn artifact_shown(&self, ask: &ArtifactAsk) -> Option<ArtifactShown> {
+        let Ok(artifact) = ArtifactId::parse(ask.artifact()) else {
+            return Some(ArtifactShown::Removed);
+        };
+        let versions = self.artifact_versions(&artifact).await?;
+        Some(match versions.last() {
+            Some(newest) => ArtifactShown::Listed {
+                name: newest.name.as_str().into(),
+                media_type: newest.file.media_type().as_str().into(),
+                newest: newest.version,
+            },
+            None => ArtifactShown::Removed,
         })
     }
     /// Every artifact record the conversation lists, oldest first, as

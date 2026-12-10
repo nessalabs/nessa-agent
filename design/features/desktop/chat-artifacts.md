@@ -20,7 +20,8 @@ Sources, each quoted where a rule below rests on it:
   [Writes to a document or page](../../../docs/state/services/gateway/artifact-edits.md),
   [Delete an artifact a chat published](../../../docs/state/services/gateway/output-unpublish.md),
   [Comments on an artifact](../../../docs/state/services/gateway/artifact-comments.md),
-  [Comments when their chat is deleted](../../../docs/state/services/gateway/artifact-comments-chat-delete.md).
+  [Comments when their chat is deleted](../../../docs/state/services/gateway/artifact-comments-chat-delete.md),
+  [Ask agent about an artifact](../../../docs/state/services/gateway/artifact-ask.md).
 - [Publishing files and deleting outputs](publish-file.md): PUBLISH-001 is
   unchanged; a plain output's republish behaves as before.
 
@@ -75,8 +76,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: ask-agent-with-quote
 - **ARTIFACT-013**: An HTML page renders sandboxed: no network, no app IPC, links only through the host opener, view-only, never its source.
   Required scenarios: html-page-sandboxed
-- **ARTIFACT-014**: Until its phase lands, each artifact method that phase owns, and a send or steer naming an artifact, answers `method_unavailable` and changes nothing; each phase removes its methods from this rule as it builds them.
-  Required scenarios: unbuilt-methods-answer-unavailable
+- **ARTIFACT-015**: The agent reads a document or page in pages of one version, lists its comment threads in pages that fit one answer, and replies to a thread as the agent for the person who started its turn, in owner and report-started turns alike; an asked artifact reaches the agent as the chat lists it when each turn starts, or as removed.
+  Required scenarios: agent-reads-and-replies
 
 ## Plan
 
@@ -88,8 +89,8 @@ Sources, each quoted where a rule below rests on it:
   `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`.
 - [x] `policy-table` ARTIFACT-010 rows and a `share.comment` mutant in
   `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
-- [x] `eval` ARTIFACT-001, ARTIFACT-008 (unpublish-takes-only-its-artifact)
-  and ARTIFACT-014 run now; the other stories in `verification/eval/desktop/stories/` report
+- [x] `eval` ARTIFACT-001 and ARTIFACT-008 (unpublish-takes-only-its-artifact)
+  run now; the other stories in `verification/eval/desktop/stories/` report
   "not reached" until their phase.
 - [x] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
   `artifact.get`/`versions`, version events.
@@ -97,19 +98,22 @@ Sources, each quoted where a rule below rests on it:
   `model` ArtifactChangeNumbers (the change number, read under the session
   lock); `eval` ARTIFACT-008 (unpublish-racing-comment), ARTIFACT-009 and
   ARTIFACT-011 run.
-- [ ] C: Ask agent on send and steer, agent tools.
+- [x] C: Ask agent on send and steer, agent tools; `model` ArtifactAsk (the
+  asked artifact is resolved when each turn starts, pages read one version,
+  replies come from a running turn as the agent); `eval` ARTIFACT-015 runs.
 - [ ] D: the desktop artifact view, drafts, merge, comments, HTML sandbox.
 
 ## Verification
 
 - Models: `docs/state/tla/services/gateway/ArtifactVersions.tla`,
   `ArtifactEdits.tla`, `OutputUnpublish.tla`, `ArtifactComments.tla`,
-  `CommentsChatDelete.tla`; controls in
+  `CommentsChatDelete.tla`, `ArtifactAsk.tla`; controls in
   `scripts/state-docs/probes/artifact-versions.mjs`, `artifact-edits.mjs`,
-  `output-unpublish.mjs`, `artifact-comments.mjs`.
+  `output-unpublish.mjs`, `artifact-comments.mjs`, `artifact-ask.mjs`.
 - Tests: `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`,
   `crates/nessa-sdk/tests/application/agent_execution/sessions/manager.rs`,
   `crates/nessa-conversation/tests/conversation/publish_file.rs`,
+  `crates/nessa-sdk/tests/infrastructure/acp/executions/prompt_content.rs`,
   `crates/nessa-conversation/tests/conversation/shares_policy.rs`,
   `crates/nessa-conversation/tests/conversation/owner_phone_policy.rs`,
   `packages/nessa-client/src/protocol/conversation-validate.test.ts`,

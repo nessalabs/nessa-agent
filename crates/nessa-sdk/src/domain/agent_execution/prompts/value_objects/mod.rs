@@ -33,6 +33,14 @@
 //! ahead of the message and not part of what it says.
 //!
 //! ```text
+//! ArtifactAsk(id, version, quote?, comment?) --> UserMessage (what it asks about)
+//! ArtifactShown (listed or removed, at delivery) --> UserMessage (what goes with it)
+//! ```
+//!
+//! A person's message can ask about one artifact of the conversation; what
+//! the conversation lists for it is read each time the turn is given.
+//!
+//! ```text
 //! CarriedTurn(said, reply, agent origin)* --> CarriedHistory --> UserMessage (what goes with it)
 //! ```
 //!
@@ -49,6 +57,9 @@ pub use app_message::{AppModelContext, McpAppSource, MessageSender};
 
 mod carried_history;
 pub use carried_history::{CarriedHistory, CarriedTurn};
+
+mod artifact_ask;
+pub use artifact_ask::{ArtifactAsk, ArtifactShown};
 
 mod note_context;
 pub use note_context::{NoteAuthor, NoteContext};

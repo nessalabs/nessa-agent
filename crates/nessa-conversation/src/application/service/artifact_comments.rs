@@ -1,7 +1,7 @@
 use super::{load_conversation, ConversationService, LiveConversation};
 use crate::application::{
-    AccessAction, ArtifactCommentStore, CommentStoreError, CommentWrite, ConversationCaller,
-    ConversationError, HeldRange, HeldRangeError,
+    AccessAction, AgentToolSource, ArtifactCommentStore, CommentStoreError, CommentWrite,
+    ConversationCaller, ConversationError, HeldRange, HeldRangeError,
 };
 use crate::domain::{
     anchor_admitted, anchorable, artifact_change, fill_reply_page, fill_thread_page, outdated,
@@ -229,6 +229,50 @@ impl ConversationService {
         artifact: ArtifactId,
         ask: CommentAsk,
     ) -> Result<CommentAnswer, ConversationError> {
+        let author = CommentAuthor {
+            kind: CommentAuthorKind::Person,
+            person: actor.principal_id.as_str().to_owned(),
+            surface: actor.surface_id.clone(),
+            execution: None,
+        };
+        self.write_comment(id, access, actor, author, artifact, ask)
+            .await
+    }
+
+    pub async fn agent_reply_to_artifact_comment(
+        &self,
+        source: &AgentToolSource,
+        artifact: ArtifactId,
+        thread: CommentId,
+        text: CommentText,
+    ) -> Result<CommentAnswer, ConversationError> {
+        let caller = source.caller();
+        let author = CommentAuthor {
+            kind: CommentAuthorKind::Agent,
+            person: source.asked_of().as_str().to_owned(),
+            surface: caller.surface_id.clone(),
+            execution: Some(source.execution().to_owned()),
+        };
+        self.write_comment(
+            source.conversation().clone(),
+            caller.clone(),
+            caller,
+            author,
+            artifact,
+            CommentAsk::Reply { thread, text },
+        )
+        .await
+    }
+
+    async fn write_comment(
+        &self,
+        id: ConversationId,
+        access: ConversationCaller,
+        actor: ConversationCaller,
+        author: CommentAuthor,
+        artifact: ArtifactId,
+        ask: CommentAsk,
+    ) -> Result<CommentAnswer, ConversationError> {
         let action = actor.actor()?;
         let store = self.comment_store()?;
         let _admission = self.admit().await?;
@@ -281,12 +325,7 @@ impl ConversationService {
             artifact,
             principal: actor.principal_id.as_str().to_owned(),
             request: action.request_id().to_owned(),
-            author: CommentAuthor {
-                kind: CommentAuthorKind::Person,
-                person: actor.principal_id.as_str().to_owned(),
-                surface: actor.surface_id.clone(),
-                execution: None,
-            },
+            author,
             at_ms: self.inner.clock.unix_milliseconds(),
             change,
         };

@@ -544,6 +544,7 @@ impl Harness {
                     text: "hello".into(),
                     images: Vec::new(),
                     files: Vec::new(),
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
             )
@@ -1022,6 +1023,7 @@ async fn l5_l11_a_lease_whose_record_failed_to_save_ends_with_the_opening_it_fai
                 text: "hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -1065,6 +1067,7 @@ async fn l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_ac
                 text: "hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -1165,6 +1168,7 @@ async fn a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles: Sa
                 text: "hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -1539,6 +1543,7 @@ async fn l5_l11_an_opening_whose_lease_cannot_be_saved_holds_nothing_and_opens_a
                 text: "hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -2075,6 +2080,7 @@ impl Harness {
                     text: "hello".into(),
                     images: Vec::new(),
                     files: Vec::new(),
+                    artifact: None,
                 },
                 SubmissionMode::Queue,
                 super::service::Writer::Person(
@@ -2277,6 +2283,7 @@ fn drive_message() -> SubmittedMessage {
         text: "hello".into(),
         images: Vec::new(),
         files: Vec::new(),
+        artifact: None,
     }
 }
 
@@ -3181,6 +3188,7 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
                         text: "hello".into(),
                         images: Vec::new(),
                         files: Vec::new(),
+                        artifact: None,
                     },
                     SubmissionMode::Queue,
                 )
@@ -3282,6 +3290,7 @@ async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_com
                         text: "hello".into(),
                         images: Vec::new(),
                         files: Vec::new(),
+                        artifact: None,
                     },
                     SubmissionMode::Queue,
                 )

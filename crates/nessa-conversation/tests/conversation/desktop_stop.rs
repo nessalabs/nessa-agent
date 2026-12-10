@@ -216,6 +216,7 @@ impl Fixture {
                         } else {
                             Vec::new()
                         },
+                        artifact: None,
                     },
                     SubmissionMode::Queue,
                 )
@@ -780,6 +781,7 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
             files: vec![SubmittedFile {
                 path: "/tmp/reopens.md".into(),
             }],
+            artifact: None,
         },
         SubmissionMode::Queue,
         Writer::Person(

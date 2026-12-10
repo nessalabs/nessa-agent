@@ -676,3 +676,297 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
     assert_eq!(after.recorded, written.recorded);
     let _ = release.send(());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agent_reads_one_version_of_a_document_in_pages() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let mut body = b"# Plan\n\n".to_vec();
+    body.resize(40 * 1024, b'a');
+    body.extend_from_slice("é tail\n".as_bytes());
+    fs::write(fixture.folder.path().join("plan.md"), &body).unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fixture
+        .attachments
+        .held
+        .hold("org", &fixture.source.to_string(), &body, "text/markdown");
+
+    let page = tools
+        .call("read_artifact", json!({"artifactId": id}))
+        .await;
+    let page = structured(&page);
+    assert_eq!(page["version"], 1);
+    assert_eq!(page["newestVersion"], 1);
+    assert_eq!(page["name"], "plan.md");
+    assert_eq!(page["mediaType"], "text/markdown");
+    assert_eq!(page["bytes"], body.len());
+    let next = page["next"].as_u64().unwrap();
+    let mut read = page["content"].as_str().unwrap().to_owned();
+
+    let patched = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "# Plan", "new": "# Plan, changed"}]}),
+        )
+        .await;
+    assert_eq!(structured(&patched)["version"], 2);
+    let rest = tools
+        .call(
+            "read_artifact",
+            json!({"artifactId": id, "version": 1, "offset": next}),
+        )
+        .await;
+    let rest = structured(&rest);
+    assert_eq!(rest["version"], 1);
+    assert_eq!(rest["newestVersion"], 2);
+    assert!(rest["next"].is_null());
+    read.push_str(rest["content"].as_str().unwrap());
+    assert_eq!(read.as_bytes(), body.as_slice());
+
+    let inside = body.len() - "é tail\n".len() + 1;
+    let split = tools
+        .call(
+            "read_artifact",
+            json!({"artifactId": id, "version": 1, "offset": inside}),
+        )
+        .await;
+    assert_eq!(refused(&split), "bad_offset");
+    let missing = tools
+        .call("read_artifact", json!({"artifactId": id, "version": 3}))
+        .await;
+    assert_eq!(refused(&missing), "artifact_not_found");
+    fs::write(fixture.folder.path().join("shot.png"), b"png").unwrap();
+    let image = tools
+        .call("publish_file", json!({"path": "shot.png"}))
+        .await;
+    let image = structured(&image)["artifactId"].as_str().unwrap().to_owned();
+    let plain = tools
+        .call("read_artifact", json!({"artifactId": image}))
+        .await;
+    assert_eq!(refused(&plain), "not_a_document");
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
+    use crate::application::{CommentAsk, CommentReader};
+    use crate::domain::{CommentAuthorKind, CommentText};
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    let fixture = published().await;
+    let comments = tempfile::tempdir().unwrap();
+    nessa_local_storage::create_directory(&comments.path().join("private")).unwrap();
+    fixture.service.bind_artifact_comments(Arc::new(
+        crate::infrastructure::artifact_comments::SqlArtifactComments::new(
+            nessa_sql::SqlStore::sqlite(
+                &comments.path().join("private/comments.sqlite3"),
+                crate::infrastructure::artifact_comments::SCHEMA,
+                nessa_sql::Epoch::new(1).unwrap(),
+            )
+            .unwrap(),
+        ),
+    ));
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n\nOne.\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let artifact = ArtifactId::parse(&id).unwrap();
+    let asked = fixture
+        .service
+        .write_artifact_comment(
+            fixture.source.clone(),
+            caller("comment"),
+            caller("comment"),
+            artifact,
+            CommentAsk::Thread {
+                version: 1,
+                anchor: None,
+                text: CommentText::new("Say more about One.").unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    let thread = asked.thread.thread.id.to_string();
+
+    let listed = tools
+        .call("list_artifact_comments", json!({"artifactId": id}))
+        .await;
+    let listed = structured(&listed);
+    assert_eq!(listed["threads"][0]["commentId"], thread.as_str());
+    assert_eq!(listed["threads"][0]["by"], "person");
+    assert_eq!(listed["threads"][0]["text"], "Say more about One.");
+    assert!(listed.get("next").is_none());
+
+    let reply = json!({"artifactId": id, "commentId": thread, "text": "Added two lines."});
+    let replied = tools
+        .call("reply_to_artifact_comment", reply.clone())
+        .await;
+    assert_eq!(structured(&replied)["replyCount"], 1);
+    let again = fixture
+        .service
+        .artifact_comments(
+            fixture.source.clone(),
+            caller("read"),
+            CommentReader::Checked,
+            artifact,
+            None,
+        )
+        .await
+        .unwrap();
+    let written = &again.threads[0].thread.replies[0];
+    assert_eq!(written.author.kind, CommentAuthorKind::Agent);
+    assert_eq!(written.author.person, "person");
+    assert_eq!(written.author.execution.as_deref(), Some("turn"));
+    assert_eq!(written.text.as_str(), "Added two lines.");
+
+    let replies = tools
+        .call(
+            "list_artifact_comments",
+            json!({"artifactId": id, "threadId": thread}),
+        )
+        .await;
+    assert_eq!(structured(&replies)["replies"][0]["by"], "agent");
+    let gone = tools
+        .call(
+            "reply_to_artifact_comment",
+            json!({"artifactId": id, "commentId": "0".repeat(32), "text": "?"}),
+        )
+        .await;
+    assert_eq!(refused(&gone), "comment_target_gone");
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts() {
+    use crate::application::SubmittedArtifact;
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    use nessa_sdk::domain::agent_execution::prompts::ArtifactShown;
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n\nOne.\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"# Plan\n\nOne.\n",
+        "text/markdown",
+    );
+    let patched = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "One.", "new": "Two."}]}),
+        )
+        .await;
+    assert_eq!(structured(&patched)["version"], 2);
+    let _ = release.send(());
+    let ask = || SubmittedMessage {
+        text: "make it clearer".into(),
+        artifact: Some(SubmittedArtifact {
+            artifact: id.clone(),
+            version: 1,
+            quote: Some("One.".into()),
+            comment: None,
+        }),
+        ..SubmittedMessage::default()
+    };
+    let given = |execution: &'static str| {
+        let provider = fixture.provider.clone();
+        async move {
+            nessa_timer::clock::timeout(std::time::Duration::from_secs(10), async {
+                loop {
+                    let found = {
+                        let executions = provider.executions.lock().unwrap().clone();
+                        executions
+                            .iter()
+                            .position(|id| id == execution)
+                            .map(|at| provider.messages.lock().unwrap()[at].clone())
+                    };
+                    if let Some(message) = found {
+                        break message;
+                    }
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap()
+        }
+    };
+    fixture
+        .service
+        .submit(
+            fixture.source.clone(),
+            caller("asked"),
+            "asked".into(),
+            ask(),
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let asked = given("asked").await;
+    assert_eq!(asked.text_str(), "make it clearer");
+    assert_eq!(asked.artifact().unwrap().artifact(), id);
+    assert_eq!(asked.artifact().unwrap().version(), 1);
+    assert_eq!(asked.artifact().unwrap().quote(), Some("One."));
+    assert_eq!(
+        asked.artifact_shown(),
+        Some(&ArtifactShown::Listed {
+            name: "plan.md".into(),
+            media_type: "text/markdown".into(),
+            newest: 2,
+        })
+    );
+
+    fixture
+        .service
+        .unpublish(
+            fixture.source.clone(),
+            caller("delete"),
+            ArtifactId::parse(&id).unwrap(),
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .submit(
+            fixture.source.clone(),
+            caller("again"),
+            "again".into(),
+            ask(),
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let again = given("again").await;
+    assert_eq!(again.artifact_shown(), Some(&ArtifactShown::Removed));
+
+    let live = fixture
+        .service
+        .resolve(&fixture.source, &caller("read"))
+        .await
+        .unwrap();
+    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+    let saved = snapshot
+        .invocations
+        .iter()
+        .find(|record| record.request.execution_id.as_str() == "asked")
+        .unwrap();
+    assert_eq!(saved.request.user_message.artifact(), asked.artifact());
+    assert_eq!(saved.request.user_message.artifact_shown(), None);
+    assert_eq!(saved.request.user_message.text_str(), "make it clearer");
+}

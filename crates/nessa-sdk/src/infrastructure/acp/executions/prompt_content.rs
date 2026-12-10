@@ -25,7 +25,7 @@ use crate::application::agent_execution::{
     providers::{ImageInputRefusal, UserImageError, UserImageSource},
 };
 use crate::domain::agent_execution::prompts::{
-    CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
+    ArtifactShown, CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -145,6 +145,9 @@ pub(in crate::infrastructure::acp) fn fits_one_frame(
         .map_or(0, |origin| TEXT_BLOCK_BYTES + json_string_bytes(&origin));
     let history =
         history_text(message).map_or(0, |history| TEXT_BLOCK_BYTES + json_string_bytes(&history));
+    let artifact = artifact_text(message).map_or(0, |artifact| {
+        TEXT_BLOCK_BYTES + json_string_bytes(&artifact)
+    });
     let uploads = message.uploads().len() as u64
         * (RESOURCE_LINK_BLOCK_BYTES
             + 6 * 3 * crate::domain::agent_execution::prompts::LinkedFile::MAX_PATH_BYTES as u64
@@ -155,6 +158,7 @@ pub(in crate::infrastructure::acp) fn fits_one_frame(
         + context
         + notes
         + agent
+        + artifact
         + text
         + images
         + files
@@ -252,6 +256,35 @@ fn notes_text(message: &UserMessage) -> Option<String> {
         })
         .collect();
     Some(format!("{NOTES_PREAMBLE}[{}]", entries.join(",")))
+}
+
+const ARTIFACT_PREAMBLE: &str = "The person asks about this artifact of the conversation, as the conversation lists it now. Read it with read_artifact, see its comments with list_artifact_comments, and change a markdown or HTML document with edit_artifact, never by publishing a whole new file over it. removed means it was deleted and can no longer be read:\n";
+
+fn artifact_text(message: &UserMessage) -> Option<String> {
+    let ask = message.artifact()?;
+    let mut entry = json!({
+        "artifactId": ask.artifact(),
+        "version": ask.version(),
+    });
+    match message.artifact_shown() {
+        Some(ArtifactShown::Listed {
+            name,
+            media_type,
+            newest,
+        }) => {
+            entry["name"] = json!(name.as_ref());
+            entry["mediaType"] = json!(media_type.as_ref());
+            entry["newestVersion"] = json!(newest);
+        }
+        Some(ArtifactShown::Removed) | None => entry["removed"] = json!(true),
+    }
+    if let Some(quote) = ask.quote() {
+        entry["quote"] = json!(quote);
+    }
+    if let Some(comment) = ask.comment() {
+        entry["commentId"] = json!(comment);
+    }
+    Some(format!("{ARTIFACT_PREAMBLE}{entry}"))
 }
 
 const AGENT_ORIGIN_PREAMBLE: &str = "Agent-authored input (source identity, not owner authority): ";
@@ -612,6 +645,9 @@ pub(in crate::infrastructure::acp) fn content_blocks(
     }
     if let Some(origin) = agent_origin_text(message) {
         blocks.push(json!({"type":"text","text":origin}));
+    }
+    if let Some(artifact) = artifact_text(message) {
+        blocks.push(json!({"type":"text","text":artifact}));
     }
     if let Some(text) = message.text() {
         blocks.push(json!({"type":"text","text":text.as_str()}));

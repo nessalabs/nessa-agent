@@ -1834,8 +1834,9 @@ impl Agent {
             .carried_history(index)
             .await
             .map_err(AgentError::Storage)?;
+        let input = self.with_artifact_shown(input.clone()).await?;
         if notes.is_empty() && history.is_none() {
-            return Ok(input.clone());
+            return Ok(input);
         }
         let mut user_message = input
             .user_message
@@ -1847,7 +1848,30 @@ impl Agent {
         }
         Ok(ExecutionRequest {
             user_message,
-            ..input.clone()
+            ..input
+        })
+    }
+
+    pub(super) async fn with_artifact_shown(
+        &self,
+        input: ExecutionRequest,
+    ) -> Result<ExecutionRequest, AgentError> {
+        let Some(ask) = input.user_message.artifact() else {
+            return Ok(input);
+        };
+        let shown = self
+            .inner
+            .manager
+            .artifact_shown(ask)
+            .await
+            .ok_or_else(|| {
+                AgentError::Storage(StorageError::Corrupt(
+                    "an asked artifact has no session".into(),
+                ))
+            })?;
+        Ok(ExecutionRequest {
+            user_message: input.user_message.with_artifact_shown(shown),
+            ..input
         })
     }
 

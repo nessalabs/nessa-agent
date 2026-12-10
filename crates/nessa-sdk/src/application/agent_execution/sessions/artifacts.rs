@@ -458,7 +458,7 @@ impl ArtifactRecord {
 
     /// Most versions of one artifact. Another is refused rather than an
     /// earlier one dropped; the schema's `ArtifactVersion` maximum.
-    pub const MAX_VERSIONS: u32 = 200;
+    pub const MAX_VERSIONS: u32 = crate::domain::agent_execution::prompts::ArtifactAsk::MAX_VERSION;
 
     /// Whether `self` and `other` are one record: the same file from the
     /// same source, asked for by the same person (principal and surface),

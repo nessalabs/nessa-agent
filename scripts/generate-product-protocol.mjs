@@ -705,8 +705,8 @@ const ownedConstant = (path, name, type) => {
 }
 const artifactVersions = (() => {
   const owned = ownedConstant(
-    "crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs",
-    "MAX_VERSIONS",
+    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "MAX_VERSION",
     "u32",
   )
   if (
@@ -714,7 +714,7 @@ const artifactVersions = (() => {
     schema.$defs.ArtifactVersionsResult.properties.versions.maxItems !== owned
   )
     throw new Error(
-      "The product schema's artifact version bound drifted from the SDK's ArtifactRecord::MAX_VERSIONS",
+      "The product schema's artifact version bound drifted from the SDK's ArtifactAsk::MAX_VERSION",
     )
   return owned
 })()
