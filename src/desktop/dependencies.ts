@@ -91,7 +91,10 @@ import type {
  * const store = makeDesktopStore(dependencies)
  * ```
  */
-import { learnAgentsFrom } from "../onboarding/adapters/agents"
+import {
+  learnAgentsFrom,
+  type ReadinessRefreshClient,
+} from "../onboarding/adapters/agents"
 import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
 import {
   bindWaitingReviewNotices,
@@ -210,6 +213,7 @@ import {
 } from "./workspace"
 
 export interface DesktopDependencies extends WorkspaceDependencies {
+  readonly readinessClient: () => ReadinessRefreshClient | undefined
   /** The widget plugins, native ones registered here (ADR 326); provided to the tree by `main.tsx`. */
   readonly widgets: DesktopWidgetRegistry
   /** The gateway's stored MCP servers, for Settings; absent without a gateway. Provided by `main.tsx`. */
@@ -378,6 +382,11 @@ export function createDesktopDependencies(
       ? gatewayWorkspace(gateway, { now, after }, widgets, apps, options.reviewNotices)
       : undefined
   if (source) learnAgentsFrom((listener) => source.followClient(listener))
+  let readinessClient: ReadinessRefreshClient | undefined
+  if (source)
+    source.followClient((client) => {
+      readinessClient = client
+    })
   const localChannels = source
     ? channelGateway({
         connected: () => source.connected(),
@@ -517,6 +526,7 @@ export function createDesktopDependencies(
   return {
     workspace,
     gatewayRegistry,
+    readinessClient: () => readinessClient,
     signInToProvider: options.signInToProvider,
     providerLoginAvailable: options.providerLoginAvailable,
     mcpServers: source

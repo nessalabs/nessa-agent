@@ -129,6 +129,7 @@ models link back to the source that owns those decisions.
 - [Keep several accounts for an agent](agent-accounts.md) (proposed)
 - [Know which account needs signing in](agent-account-sign-in.md) (proposed)
 - [Run a chat on the account the person chose](conversation-account.md) (proposed)
+- [Answer setup's agent question without starting anything](agent-readiness-cache.md)
 
 
 [Busy record discovery](record-read-discovery.md) owns the distinction between

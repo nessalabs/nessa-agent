@@ -109,4 +109,8 @@ pub trait AgentProbe: Send + Sync {
     fn sign_in_version(&self, _agent: AgentId) -> Option<SignInVersion> {
         None
     }
+
+    fn changes(&self) -> Option<tokio::sync::watch::Receiver<()>> {
+        None
+    }
 }

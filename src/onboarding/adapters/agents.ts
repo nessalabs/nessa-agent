@@ -158,6 +158,33 @@ export function httpAgentReadiness({
   }
 }
 
+export interface ReadinessRefreshClient {
+  readonly agents: { runtimeStatus(): Promise<unknown> }
+}
+
+export function refreshedAgentReadiness(
+  source: AgentReadinessSource,
+  client: () => ReadinessRefreshClient | undefined,
+  scheduleDeadline: (elapsed: () => void) => () => void = scheduleReadinessDeadline,
+): AgentReadinessSource {
+  return {
+    async read(): Promise<AgentReadinessAnswer> {
+      const held = client()
+      if (held) {
+        let cancel: () => void = () => undefined
+        await Promise.race([
+          held.agents.runtimeStatus().catch(() => undefined),
+          new Promise<void>((resolve) => {
+            cancel = scheduleDeadline(resolve)
+          }),
+        ])
+        cancel()
+      }
+      return source.read()
+    },
+  }
+}
+
 /** Read the verified host-assigned endpoint; an absent publication is not a stage port. */
 export function assignedAgentReadiness({
   endpoint,
