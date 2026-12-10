@@ -107,7 +107,7 @@ export function sampleWorkspace(now: number): {
                   .map((part) => (part.kind === "text" ? part.text : ""))
                   .join(""),
                 author: { kind: "owner", surface: "desktop" },
-                deliveryState: "pending",
+                deliveryState: "recorded",
               },
             }
           : { id: `${sample.id}-${index + 1}`, role, at: ago(minutes), parts },
