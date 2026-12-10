@@ -1,0 +1,41 @@
+{
+  "models": [
+    {
+      "provider": "quokka-models",
+      "modelId": "quokka-one",
+      "displayName": "Quokka One",
+      "input": { "text": true, "image": true, "audio": false },
+      "output": { "text": true, "image": false, "audio": false },
+      "toolUse": true,
+      "reasoning": { "effortLevels": ["low", "medium", "high"] },
+      "fastMode": false,
+      "maxContextWindowTokens": 400000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-01-31",
+      "documentationUrl": "https://example.invalid/quokka-one"
+    }
+  ],
+  "runtimes": {
+    "quokka": {
+      "detection": {
+        "names": ["quokka"],
+        "fallbackPaths": { "macos": [], "linux": [] },
+        "versionArguments": ["--version"],
+        "versionPattern": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+      },
+      "bands": [
+        {
+          "adapter": "direct",
+          "minCliVersion": "1.0.0",
+          "maxTestedCliVersion": "1.0.0",
+          "enforceMaxTested": false,
+          "blockedCliVersions": []
+        }
+      ],
+      "display": {
+        "installCommand": { "macos": "quokka install", "linux": "quokka install" },
+        "updateCommand": { "macos": "quokka update", "linux": "quokka update" }
+      }
+    }
+  }
+}

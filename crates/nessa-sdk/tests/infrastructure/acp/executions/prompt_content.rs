@@ -552,6 +552,10 @@ fn notes_go_before_the_persons_words_as_one_labelled_block_of_json() {
         .with_notes(vec![
             NoteContext::new(NoteAuthor::Grant, "phone", "use May").unwrap(),
             NoteContext::new(NoteAuthor::Owner, "desktop", "and June").unwrap(),
+            NoteContext::new(NoteAuthor::Owner, "desktop", "done thanks")
+                .unwrap()
+                .about("issue", "iss_1/ent_2/3")
+                .unwrap(),
         ])
         .unwrap();
     let blocks = content_blocks(&sent, ImageBlocks::none()).unwrap();
@@ -562,6 +566,12 @@ fn notes_go_before_the_persons_words_as_one_labelled_block_of_json() {
         json!([
             {"author": "grant", "surface": "phone", "text": "use May"},
             {"author": "owner", "surface": "desktop", "text": "and June"},
+            {
+                "author": "owner",
+                "surface": "desktop",
+                "about": {"kind": "issue", "key": "iss_1/ent_2/3"},
+                "text": "done thanks",
+            },
         ])
     );
     assert_eq!(blocks[2], json!({"type": "text", "text": "hi"}));
@@ -825,7 +835,10 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     .with_app_model_context(contexts)
     .unwrap()
     .with_notes(vec![
-        NoteContext::new(NoteAuthor::Owner, "s", "x").unwrap();
+        NoteContext::new(NoteAuthor::Owner, "s", "x")
+            .unwrap()
+            .about("k", "y")
+            .unwrap();
         UserMessage::MAX_NOTES
     ])
     .unwrap()
@@ -861,8 +874,7 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     // A server of two bytes, a tool of one, a tool call of two, text of
     // one, and structured content of two.
     let contexts = UserMessage::MAX_APP_MODEL_CONTEXTS * (2 + 1 + 2 + 1 + 2);
-    // A surface of one byte and text of one, with the longer author.
-    let notes = UserMessage::MAX_NOTES * (1 + 1);
+    let notes = UserMessage::MAX_NOTES * (1 + 1 + 1 + 1);
     // Each carried turn said one byte and was answered with one.
     let history = CarriedHistory::MAX_TURNS * (1 + 1 + origin.payload_bytes());
     let content =

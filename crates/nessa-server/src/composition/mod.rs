@@ -116,6 +116,7 @@ mod team_relay;
 pub(crate) mod telemetry;
 
 mod agent;
+mod catalog;
 
 // Where its consumers are: the provider's agent budgets and the conversation
 // service's deletion budgets are both built only with Unix process supervision.

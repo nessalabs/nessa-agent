@@ -585,12 +585,14 @@ pub enum ConversationPermissionOrigin {
     App { server: String, tool: String },
 }
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConversationPermissionOption {
     pub id: String,
     pub label: String,
     /// What choosing it decides, as the domain classified the offer: a surface
     /// picks an option by this, never by its label or identifier.
     pub effect: ConversationPermissionOptionEffect,
+    pub remembers: bool,
 }
 /// Whether an option allows or denies the reviewed request. Only an option
 /// deciding that one request is published: the projection offers no review

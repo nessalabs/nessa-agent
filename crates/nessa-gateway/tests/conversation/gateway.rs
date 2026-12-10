@@ -155,7 +155,8 @@ mod gateway {
                 }],
                 "defaultAgent": "claude",
                 "nativeHooks": {"claude": "off", "codex": "off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-                "launchSources": []
+                "launchSources": [],
+            "runtimes": []
             }))
             .unwrap(),
         )

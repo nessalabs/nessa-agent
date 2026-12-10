@@ -17,6 +17,7 @@ use super::{
     host_adapter::host_arguments,
 };
 use crate::agents::application::{AgentCredential, AgentCredentialKind, ProbeFailure};
+use nessa_catalog::application::CatalogSnapshot;
 use nessa_protocol::agents::AgentId;
 use nessa_types::agents::launch::ApiKeyLaunch;
 
@@ -95,7 +96,11 @@ pub(super) enum CapturedKeyedCredential {
 
 impl EffectiveKeyedProfile {
     /// Every keyed agent's profile, decided once at composition.
-    pub(super) fn decide_all(config: &AgentsConfig, packaged: bool) -> Vec<(AgentId, Self)> {
+    pub(super) fn decide_all(
+        config: &AgentsConfig,
+        catalog: &CatalogSnapshot,
+        packaged: bool,
+    ) -> Vec<(AgentId, Self)> {
         AgentId::ALL
             .iter()
             .filter_map(|agent| keyed(*agent))
@@ -105,7 +110,7 @@ impl EffectiveKeyedProfile {
                     .flatten();
                 (
                     spec.agent,
-                    Self::decide(spec.agent, config, packaged, captured),
+                    Self::decide(spec.agent, config, catalog, packaged, captured),
                 )
             })
             .collect()
@@ -114,6 +119,7 @@ impl EffectiveKeyedProfile {
     pub(super) fn decide(
         agent: AgentId,
         config: &AgentsConfig,
+        catalog: &CatalogSnapshot,
         packaged: bool,
         captured_environment: Option<OsString>,
     ) -> Self {
@@ -121,12 +127,12 @@ impl EffectiveKeyedProfile {
             return Self::Absent;
         };
         if packaged {
-            return Self::packaged(spec, config);
+            return Self::packaged(spec, config, catalog);
         }
-        Self::standalone(spec, config, captured_environment)
+        Self::standalone(spec, config, catalog, captured_environment)
     }
 
-    fn packaged(spec: KeyedAgent, config: &AgentsConfig) -> Self {
+    fn packaged(spec: KeyedAgent, config: &AgentsConfig, catalog: &CatalogSnapshot) -> Self {
         let arguments = host_arguments(spec.agent);
         let runtime = match config.runtime(spec.agent) {
             Some(explicit) if explicit.args != arguments => {
@@ -146,7 +152,7 @@ impl EffectiveKeyedProfile {
         };
         Self::validated(
             spec,
-            config,
+            catalog,
             KeyedLaunchPolicy::Host { arguments },
             runtime,
             KeyedCredentialMode::ScopedStore,
@@ -156,6 +162,7 @@ impl EffectiveKeyedProfile {
     fn standalone(
         spec: KeyedAgent,
         config: &AgentsConfig,
+        catalog: &CatalogSnapshot,
         captured_environment: Option<OsString>,
     ) -> Self {
         let Some(explicit) = config.runtime(spec.agent) else {
@@ -170,7 +177,7 @@ impl EffectiveKeyedProfile {
         };
         Self::validated(
             spec,
-            config,
+            catalog,
             KeyedLaunchPolicy::Explicit {
                 command: explicit.command.clone(),
                 arguments: explicit.args.clone(),
@@ -182,7 +189,7 @@ impl EffectiveKeyedProfile {
 
     fn validated(
         spec: KeyedAgent,
-        config: &AgentsConfig,
+        catalog: &CatalogSnapshot,
         launch: KeyedLaunchPolicy,
         runtime: KeyedRuntimePolicy,
         credential: KeyedCredentialMode,
@@ -191,7 +198,7 @@ impl EffectiveKeyedProfile {
             ExecutableUseSnapshot::unmanaged(PathBuf::from("/nessa-keyed-agent-policy")),
             launch.arguments().to_vec(),
         );
-        match agent::validate_keyed_policy(spec.agent, config, &validation) {
+        match agent::validate_keyed_policy(spec.agent, catalog, &validation) {
             Ok(validated) => Self::Configured(Box::new(KeyedProfile {
                 spec,
                 launch,

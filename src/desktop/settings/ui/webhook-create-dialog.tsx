@@ -20,6 +20,7 @@ import {
   sampleCurlCommand,
   WEBHOOK_PROVIDER_PRESETS,
 } from "../adapters/nessa-cloud-webhooks-gateway"
+import "./settings.css"
 import "./webhooks-tab.css"
 
 const MAX_HOOK_LABEL_UTF8_BYTES = 80
@@ -222,7 +223,7 @@ export function WebhookCreateDialog({
                 {copiedField === "url" ? "Copied" : "Copy URL"}
               </Button>
             </div>
-            <pre className="webhooks-code" data-webhooks="created-url">
+            <pre className="settings-code" data-webhooks="created-url">
               {created.hook.url}
             </pre>
           </div>
@@ -242,7 +243,7 @@ export function WebhookCreateDialog({
                 {copiedField === "secret" ? "Copied" : "Copy secret"}
               </Button>
             </div>
-            <pre className="webhooks-code" data-webhooks="created-secret">
+            <pre className="settings-code" data-webhooks="created-secret">
               {created.signingSecret}
             </pre>
           </div>
@@ -253,7 +254,7 @@ export function WebhookCreateDialog({
             )?.instructions ?? preset.instructions}
           </p>
 
-          <pre className="webhooks-code" data-webhooks="created-sample">
+          <pre className="settings-code" data-webhooks="created-sample">
             {sampleCurlCommand(
               created.hook.url,
               created.signingSecret,

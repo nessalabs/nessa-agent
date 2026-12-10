@@ -20,7 +20,7 @@ pub use aggregates::{BookFull, Issued, Redemption, TicketBook, TicketLimits};
 pub use entities::{Hold, HoldState, RetiredFrom};
 pub use error::AttachmentError;
 pub use value_objects::{
-    ArtifactId, Attachment, Caller, InvalidArtifactId, MediaType, TicketFingerprint,
+    ArtifactId, Attachment, Caller, ImageModel, InvalidArtifactId, MediaType, TicketFingerprint,
     TicketLifetime, UploadMismatch, UploadTicket, TICKET_LIFETIME_MS,
 };
 

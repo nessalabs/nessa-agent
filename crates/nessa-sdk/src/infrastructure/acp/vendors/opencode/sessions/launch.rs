@@ -184,18 +184,6 @@ impl super::super::Opencode {
             // binary answers offline from the snapshot built into it, so the
             // request buys a read-and-plan session nothing and is one more
             // thing a launch does that nobody asked for.
-            //
-            // What this pins along with the binary is the list `session/new`
-            // offers: the catalogue is read from the machine's cache first,
-            // then from the snapshot, and suppressing the hourly refresh means
-            // neither is ever renewed. `configuration::offers` requires an
-            // exact match, so a model id retired or renamed upstream after the
-            // pinned build stops being offered and every session is refused
-            // rather than healing itself on the next refresh. That is
-            // fail-closed and the refusal names the cause, and `data/models.json`
-            // would need the same edit regardless. The opt-in pinned-binary
-            // contract asks a live Opencode for selected IDs in each auth tier;
-            // the synthetic handler remains the deterministic protocol fixture.
             .env("OPENCODE_DISABLE_MODELS_FETCH", "1")
             // The pinned release is the tested one, so a copy that moves on
             // its own is a version this profile's `initialize` check would
@@ -373,16 +361,6 @@ fn capabilities(
     // image is the one that should withhold it, and a binding that lied about
     // the transport would hide the catalogue's gap instead of leaving it
     // visible.
-    //
-    // That gap has a cost beyond Opencode, which is composition's to enforce:
-    // `composition::agent::image_limits` keeps no images at all once any
-    // configured model records none, and that value is the one attachment store
-    // every conversation shares. So configuring Opencode turns image
-    // attachments off gateway-wide, Claude conversations included, exactly as
-    // configuring Codex already does — the `openai` entries record no limits
-    // either. `no_opencode_model_nessa_ships_can_be_sent_an_image` is where that
-    // is said out loud; it goes red the day somebody records limits, which is
-    // the day this comment needs reading again.
     let input = Modalities::new(true, image_input, false).expect("text modality is nonempty");
     let restrictions = BindingRestrictions::new(
         // No effort level or fast mode is sent to the agent, so neither is offered.

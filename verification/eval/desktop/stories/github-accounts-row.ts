@@ -47,7 +47,7 @@ export default story(
       }
       return {
         state: "connected",
-        account: { id: 424242, login: "nessa-eval-user", name: "Nessa Eval" },
+        account: { id: 424242, login: "nessa-eval-user" },
         installUrl,
       }
     }
@@ -74,6 +74,7 @@ export default story(
         "github.status",
         "github.connect",
         "github.disconnect",
+        "vault.status",
       ],
       handle: (method) => {
         if (method === "github.status") {

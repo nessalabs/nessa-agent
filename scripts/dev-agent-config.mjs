@@ -81,11 +81,6 @@ export const AGENTS = Object.fromEntries(
     ]),
 )
 
-/** The checked-in model catalog, named once: the block points at it and the
- * check below looks for it, and a move that updated only one of those would
- * write a config naming a file that is not there. */
-const CATALOG = "crates/nessa-sdk/data/models.json"
-
 /** The command that installs one agent's harness. */
 export const installHarness = (name) =>
   `(cd ${AGENTS[name].harness} && npm ci --omit=dev)`
@@ -215,7 +210,6 @@ export function agentsBlock({ checkout, namespace, node, mcpBinary, agents }) {
     }
   }
   return {
-    catalog: join(checkout, CATALOG),
     workspace,
     selected: agents[0],
     runtimes,
@@ -347,6 +341,14 @@ function checkExisting(existing, path, { held = false } = {}) {
     }
     retireAgentKey(existing, path)
   }
+  if (existing.agents?.catalog !== undefined) {
+    if (!held) {
+      say(`→ ${path} still names "catalog" in "agents"`)
+      say("  taking the lock to remove it")
+      return false
+    }
+    retireCatalogKey(existing, path)
+  }
   const agents = existing.agents
   if (agents === null) {
     say(`→ ${path} sets "agents": null, which is a gateway with no agents`)
@@ -357,13 +359,11 @@ function checkExisting(existing, path, { held = false } = {}) {
   // argument is the agent's own vocabulary — a subcommand or a flag — and is
   // nothing for this script to go looking for, the same rule the gateway uses.
   const runtimes = agents.runtimes ?? {}
-  const missing = [agents.catalog]
-    .concat(
-      Object.values(runtimes).flatMap((runtime) => [
-        runtime?.command,
-        ...(Array.isArray(runtime?.args) ? runtime.args : []),
-      ]),
-    )
+  const missing = Object.values(runtimes)
+    .flatMap((runtime) => [
+      runtime?.command,
+      ...(Array.isArray(runtime?.args) ? runtime.args : []),
+    ])
     .filter(
       (value) => typeof value === "string" && value.startsWith("/") && !existsSync(value),
     )
@@ -431,13 +431,6 @@ function main() {
       ...Object.keys(AGENTS).map((name) => `run: ${installHarness(name)}`),
       "then start the dev loop again",
     ])
-  const catalog = join(checkout, CATALOG)
-  if (!existsSync(catalog))
-    skip(
-      `the model catalog is missing: ${catalog}`,
-      "this file is checked in; restore it",
-    )
-
   const node = chooseNode()
   const mcpBinary = findMcpBinary()
 
@@ -614,6 +607,24 @@ function retireAgentKey(existing, path) {
   }
   say(`→ ${path} carried the retired "agent" block beside "agents"`)
   say("    retired    the block an earlier version of this script wrote")
+  say("               the gateway refuses to start while it is there")
+}
+
+function retireCatalogKey(existing, path) {
+  const { catalog: _retired, ...agents } = existing.agents
+  const { agent: _agent, ...rest } = existing
+  try {
+    writeConfig(path, `${JSON.stringify({ ...rest, agents }, null, 2)}\n`)
+  } catch (error) {
+    stop(`${path} still names "catalog" in "agents" and could not be repaired`, [
+      error.message,
+      "the gateway refuses to start on it: its catalog is compiled in now",
+      'delete the "catalog" key from "agents" by hand and run the dev loop again',
+    ])
+  }
+  existing.agents = agents
+  say(`→ ${path} named "catalog" in "agents"`)
+  say("    retired    the model catalog path an earlier version of this script wrote")
   say("               the gateway refuses to start while it is there")
 }
 

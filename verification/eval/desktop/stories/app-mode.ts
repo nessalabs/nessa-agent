@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
+import catalog from "../../../../catalog/models.json" with { type: "json" }
 import {
   advancedMode,
   gateway,

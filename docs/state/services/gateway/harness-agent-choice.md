@@ -15,7 +15,7 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
   - crates/nessa-server/src/composition/keyed_profile.rs
   - crates/nessa-server/src/composition/current_agent.rs
-  - crates/nessa-sdk/data/models.json
+  - catalog/models.json
   - src/desktop/model/composer-options.ts
 model:
   spec: tla/services/gateway/HarnessAgentChoice.tla

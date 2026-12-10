@@ -31,7 +31,8 @@ use nessa_protocol::conversation::view::{
     MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES,
 };
 use nessa_sdk::application::agent_execution::permissions::{
-    ApprovalRuleReference, CancellationOrigin, DeclinedReview, PermissionCancellation,
+    is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
+    PermissionCancellation,
 };
 use nessa_sdk::application::agent_execution::{
     agents::{owed_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
@@ -2563,13 +2564,30 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
                     .iter()
                     .filter(|option| option.kept_by_harness()),
             )
-            .map(|option| ConversationPermissionOption {
-                id: option.id().as_str().into(),
-                label: option.label().into(),
-                effect: ConversationPermissionOptionEffect::view_of(option.decision().effect()),
+            .map(|option| {
+                permission_option(
+                    option.id().as_str(),
+                    option.label(),
+                    ConversationPermissionOptionEffect::view_of(option.decision().effect()),
+                    option.kept_by_harness(),
+                )
             })
             .collect(),
     })
+}
+
+pub fn permission_option(
+    id: &str,
+    label: &str,
+    effect: ConversationPermissionOptionEffect,
+    kept_by_harness: bool,
+) -> ConversationPermissionOption {
+    ConversationPermissionOption {
+        id: id.into(),
+        label: label.into(),
+        effect,
+        remembers: kept_by_harness || is_remember_option(id),
+    }
 }
 
 /// Bound the complete service result after its metadata and authority additions.

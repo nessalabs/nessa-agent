@@ -4,18 +4,25 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.89"
 publish = false
-description = "One catalog snapshot per gateway: version rules for the agent CLIs on the host, published under one lock every reader shares"
+description = "One catalog snapshot per gateway: models, prices and version rules for the agent CLIs, from the compiled baseline and the person's override.json, published under one lock every reader shares"
 
 [dependencies]
+nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-model-egress = { path = "../nessa-model-egress" }
+nessa-sdk = { path = "../nessa-sdk" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 regex = "1"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["sync"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "sync"] }
+tracing = "0.1"
 
 [dev-dependencies]
-nessa-agent-launch = { path = "../nessa-agent-launch" }
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]

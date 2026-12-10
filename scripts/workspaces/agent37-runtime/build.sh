@@ -28,7 +28,6 @@ done
   && npm install --omit=dev --no-audit --no-fund \
     "@agentclientprotocol/codex-acp@$(node -p 'require("./codex-acp.json").dependencies["@agentclientprotocol/codex-acp"]')" \
     "@agentclientprotocol/claude-agent-acp@$(node -p 'require("./claude-acp.json").dependencies["@agentclientprotocol/claude-agent-acp"]')")
-cp crates/nessa-sdk/data/models.json "$out/opt/nessa/models.json"
 cat > "$out/opt/nessa/BUILD.json" <<JSON
 {"source":"$(git rev-parse HEAD 2>/dev/null || echo unknown)","leaseProtocol":"$("$out/opt/nessa/bin/nessa" env protocol 2>/dev/null || echo unknown)","built":"$(date -u +%FT%TZ)"}
 JSON

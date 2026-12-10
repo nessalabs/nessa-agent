@@ -37,21 +37,6 @@
   color: var(--foreground);
 }
 
-.webhooks-code {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--desktop-radius-sm);
-  border: 1px solid var(--settings-hairline);
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
-  color: var(--foreground);
-  font-family: var(--font-mono);
-  font-size: var(--desktop-text-caption);
-  line-height: 1.45;
-  overflow-x: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .webhooks-error {
   margin: 0;
   padding: 8px 12px;

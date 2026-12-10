@@ -31,6 +31,7 @@ export default story(
         codex: codexHooks ? "on" : "off",
       },
       launchSources: [],
+      runtimes: [],
       agents: [
         {
           agent: "claude",

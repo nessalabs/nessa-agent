@@ -1,10 +1,16 @@
 //! Fits an uploaded image to the selected model, through `nessa-images`.
 use crate::application::{ImageNormalizer, NormalizeError, NormalizeFuture, NormalizedImage};
+use crate::domain::ImageModel;
 use nessa_images::{normalize_with, Encoding, Error, Limits, LimitsError, PlatformDecoder};
 use nessa_sdk::domain::{
     agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType,
     model_metadata::value_objects::ImageInputLimits,
 };
+use std::sync::Arc;
+
+pub trait ModelImageLimits: Send + Sync {
+    fn image_limits(&self, model: &ImageModel) -> Option<ImageInputLimits>;
+}
 
 /// The selected model's image limits, applied to every upload that says it is
 /// an image.
@@ -20,53 +26,48 @@ use nessa_sdk::domain::{
 /// arrives from composition rather than being reached for, and a test can put
 /// a decoder that refuses, stalls, or answers nonsense in its place.
 pub struct ModelImageNormalizer {
-    limits: Option<Limits>,
+    models: Arc<dyn ModelImageLimits>,
     platform: Option<&'static dyn PlatformDecoder>,
 }
+
 impl ModelImageNormalizer {
-    /// Fit uploads to `model`, reading what this process cannot read itself
-    /// through `platform`.
-    ///
-    /// A `model` of `None` records no image limits, so it is offered no images
-    /// and none is prepared for it. A `platform` of `None` reads only the
-    /// encodings the image library reads itself.
     pub fn new(
-        model: Option<&ImageInputLimits>,
+        models: Arc<dyn ModelImageLimits>,
         platform: Option<&'static dyn PlatformDecoder>,
-    ) -> Result<Self, LimitsError> {
-        let limits = model
-            .map(|model| {
-                Limits::new(
-                    model
-                        .media_types()
-                        .iter()
-                        .map(|media_type| match media_type {
-                            ImageMediaType::Png => Encoding::Png,
-                            ImageMediaType::Jpeg => Encoding::Jpeg,
-                            ImageMediaType::Gif => Encoding::Gif,
-                            ImageMediaType::Webp => Encoding::Webp,
-                        })
-                        .collect(),
-                    model.max_raw_bytes().min(ImageReference::MAX_BYTES),
-                    model.target_long_edge_px(),
-                )
-            })
-            .transpose()?;
-        Ok(Self { limits, platform })
+    ) -> Self {
+        Self { models, platform }
+    }
+
+    fn limits(&self, model: &ImageModel) -> Option<Limits> {
+        fitted_limits(&self.models.image_limits(model)?).ok()
     }
 }
+
+pub fn fitted_limits(model: &ImageInputLimits) -> Result<Limits, LimitsError> {
+    Limits::new(
+        model
+            .media_types()
+            .iter()
+            .map(|media_type| match media_type {
+                ImageMediaType::Png => Encoding::Png,
+                ImageMediaType::Jpeg => Encoding::Jpeg,
+                ImageMediaType::Gif => Encoding::Gif,
+                ImageMediaType::Webp => Encoding::Webp,
+            })
+            .collect(),
+        model.max_raw_bytes().min(ImageReference::MAX_BYTES),
+        model.target_long_edge_px(),
+    )
+}
+
 impl ImageNormalizer for ModelImageNormalizer {
-    fn offers_images(&self) -> bool {
-        self.limits.is_some()
+    fn offers_images(&self, model: &ImageModel) -> bool {
+        self.limits(model).is_some()
     }
-    fn normalize(&self, original: Vec<u8>) -> NormalizeFuture<'_> {
+    fn normalize<'a>(&'a self, model: &'a ImageModel, original: Vec<u8>) -> NormalizeFuture<'a> {
         Box::pin(async move {
-            // Nothing is wrong with the upload: this model is offered no
-            // images, and saying the image could not be read would be false.
-            let limits = self.limits.clone().ok_or(NormalizeError::NotOffered)?;
+            let limits = self.limits(model).ok_or(NormalizeError::NotOffered)?;
             let platform = self.platform;
-            // Decoding and encoding are CPU work measured in hundreds of
-            // milliseconds. A panic in a decoder is this upload's failure only.
             let fitted =
                 tokio::task::spawn_blocking(move || normalize_with(&original, &limits, platform))
                     .await
