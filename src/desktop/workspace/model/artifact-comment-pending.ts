@@ -2,6 +2,7 @@ export interface PendingComment {
   readonly requestId: string
   readonly text: string
   readonly replyTo?: string
+  readonly quote?: string
   readonly settlesAt?: number
 }
 

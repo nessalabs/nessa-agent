@@ -241,6 +241,9 @@ export function CommentsRail({
                   className="artifact-thread"
                   data-pending="true"
                 >
+                  {row.quote ? (
+                    <blockquote className="artifact-thread-quote">{row.quote}</blockquote>
+                  ) : null}
                   <PendingBody text={row.text} agent={agent} />
                 </article>
               ))}
@@ -271,11 +274,6 @@ export function CommentsRail({
                   <X />
                 </button>
               </div>
-            ) : null}
-            {(refused ?? resolveRefusal) ? (
-              <p className="artifact-composer-refused" role="status">
-                {refusalWords(refused ?? resolveRefusal ?? "unavailable")}
-              </p>
             ) : null}
             <textarea
               ref={field}
@@ -314,11 +312,17 @@ export function CommentsRail({
                 className="artifact-send"
                 aria-label="Send"
                 disabled={sending}
+                data-empty={text.trim() === "" || undefined}
               >
                 <ArrowUp />
               </button>
             </div>
           </form>
+        ) : null}
+        {(refused ?? resolveRefusal) ? (
+          <p className="artifact-composer-refused" role="status">
+            {refusalWords(refused ?? resolveRefusal ?? "unavailable")}
+          </p>
         ) : null}
       </aside>
     </>

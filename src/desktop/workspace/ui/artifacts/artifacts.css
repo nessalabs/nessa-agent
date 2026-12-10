@@ -588,6 +588,18 @@
   opacity: 0.25;
 }
 
+.artifact-send[data-empty] {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+
+.artifact-composer-refused {
+  margin: -2px 0 0;
+  padding: 0 20px 10px;
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-footnote);
+}
+
 .artifact-send:not(:disabled):active {
   transform: scale(0.94);
 }

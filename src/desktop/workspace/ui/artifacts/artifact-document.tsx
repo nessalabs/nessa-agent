@@ -232,6 +232,7 @@ export function ArtifactDocument({
           requestId: id,
           text: post.text,
           ...(post.replyTo ? { replyTo: post.replyTo } : {}),
+          ...(post.anchor && !post.replyTo ? { quote: post.anchor.quote } : {}),
         }
         setPendingRows((rows) => pendingSent(rows, sent))
         const answer = post.replyTo
