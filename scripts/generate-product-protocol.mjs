@@ -155,6 +155,22 @@ if (mcpAppCallTiming.readTimeoutMs > mcpAppCallTiming.callTimeoutMs)
 // owner: the gateway reads the bounds as generated constants, and the client
 // waits the deadline plus its allowance (the server's stop and the audit
 // records come after the deadline).
+const recheckBudget = schema["x-recheckBudget"]
+if (
+  !recheckBudget ||
+  Object.keys(recheckBudget).sort().join() !== "perWindow,remembered,windowMs" ||
+  !Number.isSafeInteger(recheckBudget.remembered) ||
+  recheckBudget.remembered < recheckBudget.perWindow ||
+  !Number.isSafeInteger(recheckBudget.perWindow) ||
+  recheckBudget.perWindow <= 0 ||
+  !Number.isSafeInteger(recheckBudget.windowMs) ||
+  recheckBudget.windowMs <= 0 ||
+  schema.$defs.AgentRuntimeRateLimitedDetails.properties.retryAfterMs.maximum !==
+    recheckBudget.windowMs
+)
+  throw new Error(
+    "x-recheckBudget must be positive, remember at least a window, and bound retryAfterMs",
+  )
 const inspectPolicy = schema["x-mcpServerInspect"]
 const mcpServerInspect = {}
 for (const name of [
@@ -1025,6 +1041,9 @@ for (const name of [
 ]) {
   rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }
+rs += `pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`
+rs += `pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`
+rs += `pub const RECHECK_WINDOW_MS: u64 = ${recheckBudget.windowMs};\n`
 rs += `/// Published request-frame maximum from the product schema, in bytes.\npub const MAX_PAYLOAD_BYTES: i64 = ${maxOrdinaryResponseBytes};\n`
 rs += `/// Published decimal shape from the product schema, including a view cursor position.\npub const DECIMAL_U64_PATTERN: &str = ${JSON.stringify(bounds.decimalU64Pattern)};\n`
 rs += `/// Published decimal width from the product schema, in characters.\npub const MAX_DECIMAL_U64_CHARACTERS: usize = ${bounds.maxDecimalU64Characters};\n`

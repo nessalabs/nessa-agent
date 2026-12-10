@@ -101,6 +101,9 @@ it("makes a key, shows its secret once, and lists it", async () => {
     must(answers[0]).resolve({ credentialId: "c1", secret: "s3cret" }),
   )
   expect(q("[data-outside-key-secret]")?.textContent).toBe("s3cret")
+  expect(
+    q("[data-outside-key-secret]")?.closest('[data-slot="settings-row-label"]'),
+  ).toBeNull()
   expect(q('[data-outside-key="c1"]')).not.toBeNull()
   await click("[data-outside-key-done]")
   expect(container.textContent).not.toContain("s3cret")

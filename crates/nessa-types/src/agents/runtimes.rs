@@ -126,6 +126,8 @@ pub enum InvalidReason {
     UnsupportedShim,
     /// Its version answer could not be read.
     VersionUnreadable,
+    /// Its real path cannot be kept as a pin.
+    PathUnstorable,
 }
 
 /// Why a spawn was refused: the state it found, or a program that changed

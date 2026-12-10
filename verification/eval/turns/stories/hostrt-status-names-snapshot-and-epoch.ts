@@ -59,7 +59,8 @@ export default story(
     }
     assert.equal(
       await refusal(owner.agents.setExecutablePath("codex", null, randomUUID())),
-      "temporarily_unavailable",
+      "allowed",
+      "clearing a pin validates nothing",
     )
     await world.server.restart()
     const after = await stamped(await people.owner.connect({ app: true }))
