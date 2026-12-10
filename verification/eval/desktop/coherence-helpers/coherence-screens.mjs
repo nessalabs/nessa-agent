@@ -92,6 +92,24 @@ export const screens = [
     sources: artifactSources,
   },
   {
+    name: "artifact-comments",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page
+        .locator("[data-artifact-view]")
+        .getByRole("button", { name: "Comments", exact: true })
+        .click()
+      await page.locator(".artifact-comments").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
     name: "artifact-page",
     page: "/desktop.html",
     ready: css.workspace,
