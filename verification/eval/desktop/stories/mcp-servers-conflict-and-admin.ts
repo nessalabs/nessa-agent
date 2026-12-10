@@ -163,7 +163,10 @@ export default story(
         .locator(SETTINGS_CATEGORY, { hasText: "Connections" })
         .first()
         .click()
-      await nonAdmin.page.locator(SETTINGS_TAB, { hasText: "MCP servers" }).first().click()
+      await nonAdmin.page
+        .locator(SETTINGS_TAB, { hasText: "MCP servers" })
+        .first()
+        .click()
       await waitFor(
         () => nonAdmin.page.locator("[data-mcp-notice], [data-mcp-unreachable]").count(),
         (count) => count > 0,
