@@ -22,18 +22,23 @@ impl ArtifactId {
     /// Read the text form: `None` for anything but 32 lowercase hexadecimal
     /// digits.
     pub fn read(value: &str) -> Option<Self> {
-        if value.len() != Self::TEXT_BYTES
-            || !value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
+        let raw = value.as_bytes();
+        if raw.len() != Self::TEXT_BYTES {
             return None;
         }
         let mut bytes = [0; 16];
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16).ok()?;
+        for (byte, [high, low]) in bytes.iter_mut().zip(raw.as_chunks::<2>().0) {
+            *byte = (nibble(*high)? << 4) | nibble(*low)?;
         }
         Some(Self(bytes))
+    }
+}
+
+fn nibble(digit: u8) -> Option<u8> {
+    match digit {
+        b'0'..=b'9' => Some(digit - b'0'),
+        b'a'..=b'f' => Some(digit - b'a' + 10),
+        _ => None,
     }
 }
 impl fmt::Display for ArtifactId {

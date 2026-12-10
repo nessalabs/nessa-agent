@@ -547,6 +547,7 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
     agent.descriptor().catalog_provider
 }
 
+#[cfg(unix)]
 pub(super) fn offered_modes(
     agent: AgentId,
     catalog: &CatalogSnapshot,
