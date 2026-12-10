@@ -32,7 +32,9 @@ mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
-pub use artifact_comments::{ArtifactCommentsView, CommentAnswer, CommentAsk, ShownThread};
+pub use artifact_comments::{
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, ShownThread,
+};
 mod shared_chats;
 mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};

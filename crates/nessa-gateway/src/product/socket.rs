@@ -3077,6 +3077,7 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationFork
         | ProductMethod::ArtifactUnpublish
         | ProductMethod::ArtifactComments
+        | ProductMethod::ArtifactReplies
         | ProductMethod::ArtifactComment
         | ProductMethod::ArtifactReply
         | ProductMethod::ArtifactResolve => {

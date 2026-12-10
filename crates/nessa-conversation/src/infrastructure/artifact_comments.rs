@@ -1,5 +1,6 @@
 use crate::application::{
     ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
+    RepliesRead,
 };
 use crate::domain::{
     admit_change, ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind,
@@ -63,6 +64,7 @@ CREATE TABLE receipts(
     request TEXT NOT NULL,
     artifact TEXT NOT NULL,
     thread TEXT NOT NULL,
+    reply TEXT,
     ask TEXT NOT NULL,
     PRIMARY KEY(conversation, principal, request));
 CREATE INDEX receipts_by_artifact ON receipts(conversation, artifact);
@@ -117,6 +119,7 @@ CREATE TABLE receipts(
     request text NOT NULL,
     artifact text NOT NULL,
     thread text NOT NULL,
+    reply text,
     ask text NOT NULL,
     PRIMARY KEY(conversation, principal, request));
 CREATE INDEX receipts_by_artifact ON receipts(conversation, artifact);
@@ -302,33 +305,79 @@ fn changes(tx: &mut dyn Tx, conversation: &str, artifact: &str) -> Result<u64, F
         .unwrap_or(0))
 }
 
-fn replies_of(
+fn reply_from(row: &Row) -> Result<CommentReply, Failure> {
+    Ok(CommentReply {
+        id: comment_id(&row.get::<String>(0)?)?,
+        position: row.get(1)?,
+        author: read_author(row, 2)?,
+        text: comment_text(row.get(6)?)?,
+        created_at_ms: row.get(7)?,
+    })
+}
+
+const REPLY_COLUMNS: &str =
+    "id, position, author_kind, author_person, author_surface, author_execution, body, created_at";
+
+fn newest_replies(
     tx: &mut dyn Tx,
     conversation: &str,
     artifact: &str,
     thread: &str,
+    before: u64,
+    limit: usize,
 ) -> Result<Vec<CommentReply>, Failure> {
     tx.query(
-        "SELECT id, author_kind, author_person, author_surface, author_execution, body, created_at
-         FROM replies WHERE conversation = ? AND artifact = ? AND thread = ? ORDER BY position",
-        params![conversation, artifact, thread],
+        &format!(
+            "SELECT {REPLY_COLUMNS} FROM replies
+             WHERE conversation = ? AND artifact = ? AND thread = ? AND position < ?
+             ORDER BY position DESC LIMIT ?"
+        ),
+        params![conversation, artifact, thread, before, limit as u64],
     )?
-    .into_iter()
-    .map(|row| {
-        Ok(CommentReply {
-            id: comment_id(&row.get::<String>(0)?)?,
-            author: read_author(&row, 1)?,
-            text: comment_text(row.get(5)?)?,
-            created_at_ms: row.get(6)?,
-        })
-    })
+    .iter()
+    .map(reply_from)
     .collect()
 }
 
-const THREAD_COLUMNS: &str = "id, version, quote, prefix, suffix, author_kind, author_person,
-    author_surface, author_execution, body, created_at, resolved";
+fn reply(
+    tx: &mut dyn Tx,
+    conversation: &str,
+    artifact: &str,
+    id: &str,
+) -> Result<CommentReply, Failure> {
+    let row = tx
+        .query_opt(
+            &format!(
+                "SELECT {REPLY_COLUMNS} FROM replies
+                 WHERE conversation = ? AND artifact = ? AND id = ?"
+            ),
+            params![conversation, artifact, id],
+        )?
+        .ok_or_else(|| corrupt("a written reply is not there"))?;
+    reply_from(&row)
+}
 
-fn thread_from(
+fn reply_count(
+    tx: &mut dyn Tx,
+    conversation: &str,
+    artifact: &str,
+    thread: &str,
+) -> Result<usize, Failure> {
+    let replies = count(
+        tx,
+        "SELECT COUNT(*) FROM replies WHERE conversation = ? AND artifact = ? AND thread = ?",
+        params![conversation, artifact, thread],
+    )?;
+    if replies > ArtifactCommentLimits::MAX_REPLIES {
+        return Err(corrupt("a thread past its reply cap"));
+    }
+    Ok(replies)
+}
+
+const THREAD_COLUMNS: &str = "id, version, quote, prefix, suffix, author_kind, author_person,
+    author_surface, author_execution, body, created_at, resolved, position";
+
+fn thread_head(
     tx: &mut dyn Tx,
     conversation: &str,
     artifact: &str,
@@ -349,18 +398,16 @@ fn thread_from(
         }
         _ => return Err(corrupt("a partial anchor")),
     };
-    let replies = replies_of(tx, conversation, artifact, &id)?;
-    if replies.len() > ArtifactCommentLimits::MAX_REPLIES {
-        return Err(corrupt("a thread past its reply cap"));
-    }
     Ok(CommentThread {
+        reply_count: reply_count(tx, conversation, artifact, &id)?,
         id: comment_id(&id)?,
+        position: row.get(12)?,
         version,
         anchor,
         author: read_author(row, 5)?,
         text: comment_text(row.get(9)?)?,
         created_at_ms: row.get(10)?,
-        replies,
+        replies: Vec::new(),
         resolved: row.get(11)?,
     })
 }
@@ -380,27 +427,54 @@ fn thread(
     else {
         return Ok(None);
     };
-    thread_from(tx, conversation, artifact, &row).map(Some)
+    thread_head(tx, conversation, artifact, &row).map(Some)
 }
 
-fn threads(
+fn thread_page(
     tx: &mut dyn Tx,
     conversation: &str,
     artifact: &str,
-) -> Result<Vec<CommentThread>, Failure> {
-    let rows = tx.query(
-        &format!(
-            "SELECT {THREAD_COLUMNS} FROM threads WHERE conversation = ? AND artifact = ?
-             ORDER BY position"
-        ),
+    after: u64,
+) -> Result<(Vec<CommentThread>, bool), Failure> {
+    let total = count(
+        tx,
+        "SELECT COUNT(*) FROM threads WHERE conversation = ? AND artifact = ?",
         params![conversation, artifact],
     )?;
-    if rows.len() > ArtifactCommentLimits::MAX_THREADS {
+    if total > ArtifactCommentLimits::MAX_THREADS {
         return Err(corrupt("an artifact past its thread cap"));
     }
-    rows.iter()
-        .map(|row| thread_from(tx, conversation, artifact, row))
-        .collect()
+    let mut rows = tx.query(
+        &format!(
+            "SELECT {THREAD_COLUMNS} FROM threads
+             WHERE conversation = ? AND artifact = ? AND position > ?
+             ORDER BY position LIMIT ?"
+        ),
+        params![
+            conversation,
+            artifact,
+            after,
+            (ArtifactCommentLimits::PAGE_THREADS + 1) as u64
+        ],
+    )?;
+    let more = rows.len() > ArtifactCommentLimits::PAGE_THREADS;
+    rows.truncate(ArtifactCommentLimits::PAGE_THREADS);
+    let mut threads = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let mut head = thread_head(tx, conversation, artifact, row)?;
+        let mut replies = newest_replies(
+            tx,
+            conversation,
+            artifact,
+            &head.id.to_string(),
+            ArtifactCommentLimits::PAST_NEWEST,
+            ArtifactCommentLimits::PAGE_REPLIES,
+        )?;
+        replies.reverse();
+        head.replies = replies;
+        threads.push(head);
+    }
+    Ok((threads, more))
 }
 
 fn count(tx: &mut dyn Tx, sql: &str, args: &[&dyn nessa_sql::ToSql]) -> Result<usize, Failure> {
@@ -416,22 +490,24 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
     }
     let ask = ask_digest(&write.change);
     if let Some(row) = tx.query_opt(
-        "SELECT artifact, thread, ask FROM receipts
+        "SELECT artifact, thread, reply, ask FROM receipts
          WHERE conversation = ? AND principal = ? AND request = ?",
         params![conversation, write.principal, write.request],
     )? {
         let answered_artifact: String = row.get(0)?;
         let answered: String = row.get(1)?;
-        let answered_ask: String = row.get(2)?;
+        let answered_reply: Option<String> = row.get(2)?;
+        let answered_ask: String = row.get(3)?;
         if answered_artifact != artifact || answered_ask != ask {
             return Err(Failure::Conflict);
         }
-        let found = thread(tx, &conversation, &artifact, &answered)?
-            .ok_or(Failure::Refused(CommentRefusal::ThreadGone))?;
-        return Ok(CommentWritten {
-            thread: found,
-            changes: changes(tx, &conversation, &artifact)?,
-        });
+        return answer(
+            tx,
+            &conversation,
+            &artifact,
+            &answered,
+            answered_reply.as_deref(),
+        );
     }
     hold_author(tx, &write.author.person)?;
     let window_start = write.at_ms.saturating_sub(ArtifactCommentLimits::WINDOW_MS);
@@ -450,6 +526,10 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
         params![conversation, artifact],
     )?;
     let target = write.change.thread().to_string();
+    let written_reply = match &write.change {
+        CommentChange::Reply { id, .. } => Some(id.to_string()),
+        _ => None,
+    };
     let replies_now = match &write.change {
         CommentChange::Thread { .. } => None,
         _ => match tx.query_opt(
@@ -538,14 +618,15 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
         }
     }
     tx.execute(
-        "INSERT INTO receipts(conversation, principal, request, artifact, thread, ask)
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO receipts(conversation, principal, request, artifact, thread, reply, ask)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
         params![
             conversation,
             write.principal,
             write.request,
             artifact,
             target,
+            written_reply.clone(),
             ask
         ],
     )?;
@@ -558,11 +639,30 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
          ON CONFLICT(conversation, artifact) DO UPDATE SET changes = artifacts.changes + 1",
         params![conversation, artifact],
     )?;
-    let written = thread(tx, &conversation, &artifact, &target)?
-        .ok_or_else(|| corrupt("a written thread is not there"))?;
+    answer(
+        tx,
+        &conversation,
+        &artifact,
+        &target,
+        written_reply.as_deref(),
+    )
+}
+
+fn answer(
+    tx: &mut dyn Tx,
+    conversation: &str,
+    artifact: &str,
+    thread_id: &str,
+    reply_id: Option<&str>,
+) -> Result<CommentWritten, Failure> {
+    let mut head = thread(tx, conversation, artifact, thread_id)?
+        .ok_or(Failure::Refused(CommentRefusal::ThreadGone))?;
+    if let Some(reply_id) = reply_id {
+        head.replies = vec![reply(tx, conversation, artifact, reply_id)?];
+    }
     Ok(CommentWritten {
-        thread: written,
-        changes: changes(tx, &conversation, &artifact)?,
+        thread: head,
+        changes: changes(tx, conversation, artifact)?,
     })
 }
 
@@ -572,12 +672,49 @@ impl ArtifactCommentStore for SqlArtifactComments {
         &self,
         conversation: &ConversationId,
         artifact: &ArtifactId,
+        after: Option<u64>,
     ) -> Result<CommentsRead, CommentStoreError> {
         let (conversation, artifact) = (conversation.to_string(), artifact.to_string());
         self.run(move |store| {
             store.read(|tx| {
+                let (threads, more) =
+                    thread_page(tx, &conversation, &artifact, after.unwrap_or(0))?;
                 Ok(CommentsRead {
-                    threads: threads(tx, &conversation, &artifact)?,
+                    threads,
+                    more,
+                    changes: changes(tx, &conversation, &artifact)?,
+                })
+            })
+        })
+        .await
+    }
+
+    async fn replies(
+        &self,
+        conversation: &ConversationId,
+        artifact: &ArtifactId,
+        thread_id: CommentId,
+        before: u64,
+    ) -> Result<RepliesRead, CommentStoreError> {
+        let (conversation, artifact) = (conversation.to_string(), artifact.to_string());
+        let thread_id = thread_id.to_string();
+        self.run(move |store| {
+            store.read(|tx| {
+                thread(tx, &conversation, &artifact, &thread_id)?
+                    .ok_or(Failure::Refused(CommentRefusal::ThreadGone))?;
+                let mut newest_first = newest_replies(
+                    tx,
+                    &conversation,
+                    &artifact,
+                    &thread_id,
+                    before,
+                    ArtifactCommentLimits::MAX_REPLIES + 1,
+                )?;
+                let more = newest_first.len() > ArtifactCommentLimits::MAX_REPLIES;
+                newest_first.truncate(ArtifactCommentLimits::MAX_REPLIES);
+                Ok(RepliesRead {
+                    newest_first,
+                    more,
                     changes: changes(tx, &conversation, &artifact)?,
                 })
             })

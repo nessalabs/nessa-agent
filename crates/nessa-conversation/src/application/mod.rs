@@ -163,6 +163,7 @@ mod access_policy;
 mod artifact_comments;
 pub use artifact_comments::{
     ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
+    RepliesRead,
 };
 mod agent_tools;
 pub use agent_tools::{
@@ -353,7 +354,9 @@ pub use service::{
     ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
-pub use service::{ArtifactCommentsView, CommentAnswer, CommentAsk, ShownThread};
+pub use service::{
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, ShownThread,
+};
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};

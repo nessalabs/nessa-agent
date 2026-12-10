@@ -10,6 +10,12 @@ impl ArtifactCommentLimits {
     pub const MAX_CONTEXT_CHARS: usize = 32;
     pub const WRITES_PER_WINDOW: usize = 20;
     pub const WINDOW_MS: u64 = 60_000;
+    pub const PAGE_BYTES: usize = 48 * 1024;
+    pub const PAST_NEWEST: u64 = i64::MAX as u64;
+    pub const PAGE_THREADS: usize = 32;
+    pub const PAGE_REPLIES: usize = 16;
+    pub const THREAD_FRAME_BYTES: usize = 1024;
+    pub const REPLY_FRAME_BYTES: usize = 768;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +152,7 @@ pub struct CommentAuthor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommentReply {
     pub id: CommentId,
+    pub position: u64,
     pub author: CommentAuthor,
     pub text: CommentText,
     pub created_at_ms: u64,
@@ -154,13 +161,118 @@ pub struct CommentReply {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommentThread {
     pub id: CommentId,
+    pub position: u64,
     pub version: u32,
     pub anchor: Option<CommentAnchor>,
     pub author: CommentAuthor,
     pub text: CommentText,
     pub created_at_ms: u64,
     pub replies: Vec<CommentReply>,
+    pub reply_count: usize,
     pub resolved: bool,
+}
+
+impl CommentThread {
+    pub fn earlier(&self) -> Option<u64> {
+        (self.replies.len() < self.reply_count).then(|| {
+            self.replies
+                .first()
+                .map_or(ArtifactCommentLimits::PAST_NEWEST, |reply| reply.position)
+        })
+    }
+
+    fn head_bytes(&self) -> usize {
+        let anchor = self.anchor.as_ref().map_or(0, |anchor| {
+            json_text_bytes(anchor.quote())
+                + json_text_bytes(anchor.prefix())
+                + json_text_bytes(anchor.suffix())
+        });
+        ArtifactCommentLimits::THREAD_FRAME_BYTES + json_text_bytes(self.text.as_str()) + anchor
+    }
+}
+
+impl CommentReply {
+    fn bytes(&self) -> usize {
+        ArtifactCommentLimits::REPLY_FRAME_BYTES + json_text_bytes(self.text.as_str())
+    }
+}
+
+fn json_text_bytes(text: &str) -> usize {
+    text.chars()
+        .map(|character| match character {
+            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+            character if u32::from(character) < 0x20 => 6,
+            character => character.len_utf8(),
+        })
+        .sum()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadPage {
+    pub threads: Vec<CommentThread>,
+    pub next: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplyPage {
+    pub replies: Vec<CommentReply>,
+    pub earlier: Option<u64>,
+}
+
+pub fn fill_thread_page(threads: Vec<CommentThread>, more: bool) -> ThreadPage {
+    let mut used = 0;
+    let mut page: Vec<CommentThread> = Vec::new();
+    let mut cut = false;
+    for mut thread in threads {
+        let head = thread.head_bytes();
+        if !page.is_empty() && used + head > ArtifactCommentLimits::PAGE_BYTES {
+            cut = true;
+            break;
+        }
+        used += head;
+        let mut kept = Vec::new();
+        for reply in thread.replies.drain(..).rev() {
+            let bytes = reply.bytes();
+            if used + bytes > ArtifactCommentLimits::PAGE_BYTES {
+                break;
+            }
+            used += bytes;
+            kept.push(reply);
+        }
+        kept.reverse();
+        thread.replies = kept;
+        page.push(thread);
+    }
+    let next = (cut || more)
+        .then(|| page.last().map(|thread| thread.position))
+        .flatten();
+    ThreadPage {
+        threads: page,
+        next,
+    }
+}
+
+pub fn fill_reply_page(newest_first: Vec<CommentReply>, more: bool) -> ReplyPage {
+    let mut used = 0;
+    let mut page = Vec::new();
+    let mut cut = false;
+    for reply in newest_first {
+        let bytes = reply.bytes();
+        if !page.is_empty() && used + bytes > ArtifactCommentLimits::PAGE_BYTES {
+            cut = true;
+            break;
+        }
+        used += bytes;
+        page.push(reply);
+    }
+    page.reverse();
+    let earlier = (cut || more)
+        .then(|| page.first().map(|reply| reply.position))
+        .flatten();
+    ReplyPage {
+        replies: page,
+        earlier,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -227,3 +339,7 @@ pub fn admit_change(
 pub fn artifact_change(newest_version: u32, comment_changes: u64) -> u64 {
     u64::from(newest_version).saturating_add(comment_changes)
 }
+
+#[cfg(test)]
+#[path = "../../tests/conversation/artifact_comments_pages.rs"]
+mod tests;

@@ -94,10 +94,13 @@ async fn writes_count_changes_and_read_back_in_order(store: &SqlArtifactComments
         .await
         .unwrap();
     assert_eq!(first.changes, 1);
-    store
+    let replied = store
         .write(writer.ask("r2", reply_change(1, 2)))
         .await
         .unwrap();
+    assert_eq!(replied.thread.reply_count, 1);
+    assert_eq!(replied.thread.replies.len(), 1);
+    assert_eq!(replied.thread.replies[0].id, id(2));
     let resolved = store
         .write(writer.ask(
             "r3",
@@ -110,11 +113,107 @@ async fn writes_count_changes_and_read_back_in_order(store: &SqlArtifactComments
         .unwrap();
     assert_eq!(resolved.changes, 3);
     assert!(resolved.thread.resolved);
-    assert_eq!(resolved.thread.replies.len(), 1);
-    assert_eq!(resolved.thread.replies[0].id, id(2));
-    let read = store.read(&writer.chat, &writer.artifact).await.unwrap();
+    assert!(resolved.thread.replies.is_empty());
+    assert_eq!(resolved.thread.reply_count, 1);
+    assert_eq!(
+        resolved.thread.earlier(),
+        Some(ArtifactCommentLimits::PAST_NEWEST)
+    );
+    let read = store
+        .read(&writer.chat, &writer.artifact, None)
+        .await
+        .unwrap();
     assert_eq!(read.changes, 3);
-    assert_eq!(read.threads, vec![resolved.thread]);
+    assert!(!read.more);
+    let mut whole = resolved.thread;
+    whole.replies = replied.thread.replies;
+    assert_eq!(read.threads, vec![whole]);
+    let replies = store
+        .replies(
+            &writer.chat,
+            &writer.artifact,
+            id(1),
+            ArtifactCommentLimits::PAST_NEWEST,
+        )
+        .await
+        .unwrap();
+    assert_eq!(replies.newest_first.len(), 1);
+    assert!(!replies.more);
+    assert_eq!(
+        store
+            .replies(
+                &writer.chat,
+                &writer.artifact,
+                id(9),
+                ArtifactCommentLimits::PAST_NEWEST
+            )
+            .await,
+        Err(CommentStoreError::Refused(CommentRefusal::ThreadGone))
+    );
+}
+
+async fn pages_follow_creation_order(store: &SqlArtifactComments) {
+    let mut writer = Writer::new("ann");
+    let threads = ArtifactCommentLimits::PAGE_THREADS as u16 + 3;
+    for n in 0..threads {
+        writer.at_ms += ArtifactCommentLimits::WINDOW_MS;
+        store
+            .write(writer.ask(&format!("t{n}"), thread_change(n)))
+            .await
+            .unwrap();
+    }
+    for n in 0..ArtifactCommentLimits::PAGE_REPLIES as u16 + 4 {
+        writer.at_ms += ArtifactCommentLimits::WINDOW_MS;
+        store
+            .write(writer.ask(&format!("p{n}"), reply_change(0, 1000 + n)))
+            .await
+            .unwrap();
+    }
+    let first = store
+        .read(&writer.chat, &writer.artifact, None)
+        .await
+        .unwrap();
+    assert!(first.more);
+    assert_eq!(first.threads.len(), ArtifactCommentLimits::PAGE_THREADS);
+    let busy = &first.threads[0];
+    assert_eq!(busy.reply_count, ArtifactCommentLimits::PAGE_REPLIES + 4);
+    assert_eq!(busy.replies.len(), ArtifactCommentLimits::PAGE_REPLIES);
+    assert_eq!(
+        busy.replies.last().unwrap().id,
+        id(1000 + ArtifactCommentLimits::PAGE_REPLIES as u16 + 3)
+    );
+    let older = store
+        .replies(
+            &writer.chat,
+            &writer.artifact,
+            id(0),
+            busy.earlier().unwrap(),
+        )
+        .await
+        .unwrap();
+    let older: Vec<CommentId> = older
+        .newest_first
+        .iter()
+        .rev()
+        .map(|reply| reply.id)
+        .collect();
+    assert_eq!(older, (1000..1004).map(id).collect::<Vec<_>>());
+    let rest = store
+        .read(
+            &writer.chat,
+            &writer.artifact,
+            first.threads.last().map(|thread| thread.position),
+        )
+        .await
+        .unwrap();
+    assert!(!rest.more);
+    let ids: Vec<CommentId> = first
+        .threads
+        .iter()
+        .chain(&rest.threads)
+        .map(|thread| thread.id)
+        .collect();
+    assert_eq!(ids, (0..threads).map(id).collect::<Vec<_>>());
 }
 
 async fn a_retried_request_writes_nothing_more(store: &SqlArtifactComments) {
@@ -128,7 +227,10 @@ async fn a_retried_request_writes_nothing_more(store: &SqlArtifactComments) {
         .await
         .unwrap();
     assert_eq!(first, again);
-    let read = store.read(&writer.chat, &writer.artifact).await.unwrap();
+    let read = store
+        .read(&writer.chat, &writer.artifact, None)
+        .await
+        .unwrap();
     assert_eq!(read.threads.len(), 1);
     assert_eq!(read.changes, 1);
     let mut other_text = writer.ask("r1", thread_change(1));
@@ -249,7 +351,10 @@ async fn removing_an_artifact_keeps_its_change_count(store: &SqlArtifactComments
         .remove_artifact(&writer.chat, &writer.artifact)
         .await
         .unwrap();
-    let read = store.read(&writer.chat, &writer.artifact).await.unwrap();
+    let read = store
+        .read(&writer.chat, &writer.artifact, None)
+        .await
+        .unwrap();
     assert!(read.threads.is_empty());
     assert_eq!(read.changes, 2);
 }
@@ -276,10 +381,16 @@ async fn an_erased_chat_refuses_every_later_write(store: &SqlArtifactComments) {
         store.write(writer.ask("r2", thread_change(2))).await,
         Err(CommentStoreError::ChatGone)
     );
-    let read = store.read(&writer.chat, &writer.artifact).await.unwrap();
+    let read = store
+        .read(&writer.chat, &writer.artifact, None)
+        .await
+        .unwrap();
     assert!(read.threads.is_empty());
     assert_eq!(read.changes, 0);
-    let kept = store.read(&other.chat, &other.artifact).await.unwrap();
+    let kept = store
+        .read(&other.chat, &other.artifact, None)
+        .await
+        .unwrap();
     assert_eq!(kept.threads.len(), 1);
 }
 
@@ -293,7 +404,10 @@ async fn a_delete_racing_a_write_leaves_no_comment(store: &SqlArtifactComments) 
         );
         erased.unwrap();
         assert!(matches!(written, Ok(_) | Err(CommentStoreError::ChatGone)));
-        let read = store.read(&writer.chat, &writer.artifact).await.unwrap();
+        let read = store
+            .read(&writer.chat, &writer.artifact, None)
+            .await
+            .unwrap();
         assert!(read.threads.is_empty(), "chat {n} kept a comment");
         assert_eq!(read.changes, 0);
     }
@@ -317,6 +431,7 @@ async fn one_author_racing_across_chats_stays_in_the_window(store: &SqlArtifactC
 macro_rules! suite {
     ($open:expr) => {
         writes_count_changes_and_read_back_in_order(&$open()).await;
+        pages_follow_creation_order(&$open()).await;
         a_retried_request_writes_nothing_more(&$open()).await;
         a_reply_to_a_missing_thread_is_refused(&$open()).await;
         an_author_is_held_to_the_rate_window(&$open()).await;
@@ -379,7 +494,7 @@ async fn a_stored_row_outside_the_caps_reads_as_corrupt() {
     drop(raw);
     let store = open(&path);
     assert!(matches!(
-        store.read(&writer.chat, &writer.artifact).await,
+        store.read(&writer.chat, &writer.artifact, None).await,
         Err(CommentStoreError::Corrupt(_))
     ));
 }

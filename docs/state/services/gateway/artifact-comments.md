@@ -99,11 +99,23 @@ A chat delete erases every comment of the chat and marks the chat's row
 erased in the store, which refuses later writes in the store's own
 transaction ([chat delete](artifact-comments-chat-delete.md)).
 
+Answers are paged so every one fits the 64 KiB frame. `artifact.comments`
+answers threads in creation order, filled up to 48 KiB
+(`ArtifactCommentLimits::PAGE_BYTES`, text counted at its JSON-escaped size),
+with each thread's newest replies that fit; `next` names where the next page
+starts. A thread with replies left out names them with `earlier`, and
+`artifact.replies` pages them, newest that fit, oldest first. Cursors are
+positions in creation order: threads and replies are only added until their
+artifact goes, so a cursor stays valid. Every page carries the change number;
+a reader whose pages carry different numbers starts again from the first
+page. A write answers the thread head, the reply it wrote if any, and the
+reply count.
+
 Status: implemented. The store is a fenced SQL store opened by the leader
 (`artifact-comments.sqlite3` locally, schema `artifactcomments` on Postgres).
 Read-back refuses stored rows outside the caps as corrupt, and a corrupt
-store answers `storage` rather than `unavailable`. An answer over the 64 KiB
-frame answers `response_too_large`.
+store answers `storage` rather than `unavailable`. An answer that still went
+over the frame would answer `response_too_large`.
 
 ## Rules the model checks
 

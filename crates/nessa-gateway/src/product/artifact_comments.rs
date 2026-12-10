@@ -1,18 +1,19 @@
 use super::{socket::bounded_success, state::ProductRouteState};
 use crate::conversation::application::{
-    ArtifactCommentsView, CommentAnswer, CommentAsk, ConversationCaller, ConversationError,
-    ConversationService, ShownThread,
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, ConversationCaller,
+    ConversationError, ConversationService, ShownThread,
 };
 use crate::conversation::domain::{
-    CommentAnchor, CommentAuthor, CommentAuthorKind, CommentId, CommentText,
+    ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind, CommentId,
+    CommentReply, CommentText,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{PersonName, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ArtifactActor, ArtifactActorKind, ArtifactAnchor, ArtifactComment, ArtifactCommentParams,
-    ArtifactCommentReply, ArtifactCommentResult, ArtifactCommentsResult, ArtifactReplyParams,
-    ArtifactResolveParams,
+    ArtifactCommentReply, ArtifactCommentResult, ArtifactCommentsResult, ArtifactRepliesResult,
+    ArtifactReplyParams, ArtifactResolveParams,
 };
 use nessa_protocol::protocol::OutgoingMessage;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
@@ -73,6 +74,7 @@ pub(super) async fn read(
     service: &ConversationService,
     frame_id: &str,
     target: CommentTarget,
+    after: Option<u64>,
 ) -> Result<OutgoingMessage, ConversationError> {
     let CommentTarget {
         conversation,
@@ -80,8 +82,12 @@ pub(super) async fn read(
         artifact,
         ..
     } = target;
-    let ArtifactCommentsView { threads, change } = service
-        .artifact_comments(conversation, caller, artifact)
+    let ArtifactCommentsView {
+        threads,
+        next,
+        change,
+    } = service
+        .artifact_comments(conversation, caller, artifact, after)
         .await?;
     let names = names(state, session, threads.iter().map(|shown| &shown.thread)).await;
     Ok(bounded_success(
@@ -92,6 +98,7 @@ pub(super) async fn read(
                 .into_iter()
                 .map(|shown| wire(shown, &artifact, &names))
                 .collect(),
+            next: next.map(|position| position.to_string()),
             change,
         },
     ))
@@ -139,6 +146,14 @@ async fn names<'a>(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
+    registry_names(state, session, people).await
+}
+
+async fn registry_names(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    people: Vec<PrincipalId>,
+) -> BTreeMap<PrincipalId, PersonName> {
     match (people.is_empty(), state.accounts.people.as_ref()) {
         (false, Some(registry)) => registry
             .names(session.context().organization_id(), &people)
@@ -186,13 +201,76 @@ fn wire(
         replies: thread
             .replies
             .iter()
-            .map(|reply| ArtifactCommentReply {
-                reply_id: reply.id.to_string(),
-                author: actor(&reply.author, names),
-                text: reply.text.as_str().to_owned(),
-                created_at: reply.created_at_ms,
-            })
+            .map(|reply| wire_reply(reply, names))
             .collect(),
+        reply_count: thread.reply_count as u64,
+        earlier: thread.earlier().map(|position| position.to_string()),
         resolved: thread.resolved,
     }
+}
+
+fn wire_reply(
+    reply: &CommentReply,
+    names: &BTreeMap<PrincipalId, PersonName>,
+) -> ArtifactCommentReply {
+    ArtifactCommentReply {
+        reply_id: reply.id.to_string(),
+        author: actor(&reply.author, names),
+        text: reply.text.as_str().to_owned(),
+        created_at: reply.created_at_ms,
+    }
+}
+
+pub(super) fn cursor(value: &str) -> Result<u64, ConversationError> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|position| *position <= ArtifactCommentLimits::PAST_NEWEST)
+        .ok_or(ConversationError::InvalidInput)
+}
+
+pub(super) fn comment_id(id: &str) -> Result<CommentId, ConversationError> {
+    comment(id)
+}
+
+pub(super) async fn replies(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    service: &ConversationService,
+    frame_id: &str,
+    target: CommentTarget,
+    thread: CommentId,
+    before: u64,
+) -> Result<OutgoingMessage, ConversationError> {
+    let CommentTarget {
+        conversation,
+        caller,
+        artifact,
+        ..
+    } = target;
+    let ArtifactRepliesView { page, change } = service
+        .artifact_replies(conversation, caller, artifact, thread, before)
+        .await?;
+    let people: Vec<PrincipalId> = page
+        .replies
+        .iter()
+        .filter_map(|reply| PrincipalId::new(&reply.author.person).ok())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let names = registry_names(state, session, people).await;
+    Ok(bounded_success(
+        frame_id,
+        &ArtifactRepliesResult {
+            artifact_id: artifact.to_string(),
+            comment_id: thread.to_string(),
+            replies: page
+                .replies
+                .iter()
+                .map(|reply| wire_reply(reply, &names))
+                .collect(),
+            earlier: page.earlier.map(|position| position.to_string()),
+            change,
+        },
+    ))
 }

@@ -1,17 +1,19 @@
 use super::{load_conversation, ConversationService, LiveConversation};
 use crate::application::{
-    AccessAction, ArtifactCommentStore, CommentStoreError, CommentWrite, CommentsRead,
-    ConversationCaller, ConversationError, HeldRange, HeldRangeError,
+    AccessAction, ArtifactCommentStore, CommentStoreError, CommentWrite, ConversationCaller,
+    ConversationError, HeldRange, HeldRangeError,
 };
 use crate::domain::{
-    artifact_change, CommentAnchor, CommentAuthor, CommentAuthorKind, CommentChange, CommentId,
-    CommentRefusal, CommentText, CommentThread,
+    artifact_change, fill_reply_page, fill_thread_page, CommentAnchor, CommentAuthor,
+    CommentAuthorKind, CommentChange, CommentId, CommentRefusal, CommentText, CommentThread,
+    ReplyPage,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::StorageError;
 use nessa_sdk::application::agent_execution::sessions::{
     ArtifactId, ArtifactRemoveError, ListedArtifact, PublishedFile, SessionManager,
 };
+use std::future::Future;
 use std::sync::Arc;
 
 const READ_CHUNK_BYTES: usize = 256 * 1024;
@@ -27,6 +29,13 @@ pub struct ShownThread {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactCommentsView {
     pub threads: Vec<ShownThread>,
+    pub next: Option<u64>,
+    pub change: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtifactRepliesView {
+    pub page: ReplyPage,
     pub change: u64,
 }
 
@@ -102,6 +111,7 @@ impl ConversationService {
         id: ConversationId,
         access: ConversationCaller,
         artifact: ArtifactId,
+        after: Option<u64>,
     ) -> Result<ArtifactCommentsView, ConversationError> {
         access.actor()?;
         let store = self.comment_store()?;
@@ -116,28 +126,87 @@ impl ConversationService {
             access.answerer(),
         )?;
         let owner = caller_owner(&record, &access)?;
-        let (listed, read) = match self.live(&id).await {
-            Some(live) => {
-                Self::read_held(live.agent.session_manager(), &id, artifact, &store).await?
-            }
-            None => {
-                let listed =
-                    ListedArtifact::among(&self.committed_artifacts(&id).await?, &artifact)
-                        .ok_or(ConversationError::ArtifactNotFound)?;
-                let read = store.read(&id, &artifact).await.map_err(store_error)?;
-                match self.live(&id).await {
-                    None => (listed, read),
-                    Some(live) => {
-                        Self::read_held(live.agent.session_manager(), &id, artifact, &store).await?
-                    }
-                }
-            }
-        };
+        let (listed, read) = self
+            .read_listed(&id, &owner, artifact, &store, move |store, id| async move {
+                store.read(&id, &artifact, after).await
+            })
+            .await?;
         let change = artifact_change(listed.newest().version, read.changes);
+        let page = fill_thread_page(read.threads, read.more);
         Ok(ArtifactCommentsView {
-            threads: self.shown(&owner, &id, &listed, read.threads).await?,
+            threads: self.shown(&owner, &id, &listed, page.threads).await?,
+            next: page.next,
             change,
         })
+    }
+
+    pub async fn artifact_replies(
+        &self,
+        id: ConversationId,
+        access: ConversationCaller,
+        artifact: ArtifactId,
+        thread: CommentId,
+        before: u64,
+    ) -> Result<ArtifactRepliesView, ConversationError> {
+        access.actor()?;
+        let store = self.comment_store()?;
+        let _admission = self.admit().await?;
+        let record = load_conversation(self.inner.metadata.as_ref(), &id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit_to(
+            AccessAction::ArtifactRead,
+            &record,
+            &access.organization_id,
+            access.answerer(),
+        )?;
+        let owner = caller_owner(&record, &access)?;
+        let (listed, read) = self
+            .read_listed(&id, &owner, artifact, &store, move |store, id| async move {
+                store.replies(&id, &artifact, thread, before).await
+            })
+            .await?;
+        Ok(ArtifactRepliesView {
+            page: fill_reply_page(read.newest_first, read.more),
+            change: artifact_change(listed.newest().version, read.changes),
+        })
+    }
+
+    async fn read_listed<T, F, Fut>(
+        &self,
+        id: &ConversationId,
+        owner: &ConversationCaller,
+        artifact: ArtifactId,
+        store: &Arc<dyn ArtifactCommentStore>,
+        read: F,
+    ) -> Result<(ListedArtifact, T), ConversationError>
+    where
+        F: Fn(Arc<dyn ArtifactCommentStore>, ConversationId) -> Fut,
+        Fut: Future<Output = Result<T, CommentStoreError>>,
+    {
+        if self.live(id).await.is_none() {
+            let listed = ListedArtifact::among(&self.committed_artifacts(id).await?, &artifact)
+                .ok_or(ConversationError::ArtifactNotFound)?;
+            let answer = read(store.clone(), id.clone()).await.map_err(store_error)?;
+            if self.live(id).await.is_none() {
+                return Ok((listed, answer));
+            }
+        }
+        let live = match self.live(id).await {
+            Some(live) => live,
+            None => self.resolve(id, owner).await?,
+        };
+        let store = store.clone();
+        let reading = id.clone();
+        live.agent
+            .session_manager()
+            .with_listed_artifact(&artifact, |listed| async move {
+                let listed = listed.ok_or(ConversationError::ArtifactNotFound)?;
+                let answer = read(store, reading).await.map_err(store_error)?;
+                Ok::<_, ConversationError>((listed, answer))
+            })
+            .await
+            .map_err(not_loaded)?
     }
 
     pub async fn write_artifact_comment(
@@ -236,24 +305,6 @@ impl ConversationService {
             .pop()
             .ok_or(ConversationError::Unavailable)?;
         Ok(CommentAnswer { thread, change })
-    }
-
-    async fn read_held(
-        manager: &SessionManager,
-        id: &ConversationId,
-        artifact: ArtifactId,
-        store: &Arc<dyn ArtifactCommentStore>,
-    ) -> Result<(ListedArtifact, CommentsRead), ConversationError> {
-        let store = store.clone();
-        let reading = id.clone();
-        manager
-            .with_listed_artifact(&artifact, |listed| async move {
-                let listed = listed.ok_or(ConversationError::ArtifactNotFound)?;
-                let read = store.read(&reading, &artifact).await.map_err(store_error)?;
-                Ok::<_, ConversationError>((listed, read))
-            })
-            .await
-            .map_err(not_loaded)?
     }
 
     async fn shown(

@@ -53,10 +53,11 @@ use nessa_protocol::product::generated::{
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ArtifactCommentParams, ArtifactCommentsParams, ArtifactReplyParams, ArtifactResolveParams,
-    ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
-    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult, WorkOwner,
+    ArtifactCommentParams, ArtifactCommentsParams, ArtifactRepliesParams, ArtifactReplyParams,
+    ArtifactResolveParams, ArtifactUnpublishParams, ConversationMessageDelivery,
+    ConversationMessageParams, ConversationMessageReceipt, ConversationMessageRetiredReason,
+    ConversationMessageState, ConversationMessageStatusParams, ConversationMessageStatusResult,
+    WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -1105,7 +1106,43 @@ async fn answer(
                     actor: session_caller(frame.id.clone()),
                     artifact: super::artifact_comments::artifact(&params.artifact_id)?,
                 };
-                super::artifact_comments::read(state, session, service, &frame.id, target).await
+                let after = params
+                    .cursor
+                    .as_deref()
+                    .map(super::artifact_comments::cursor)
+                    .transpose()?;
+                super::artifact_comments::read(state, session, service, &frame.id, target, after)
+                    .await
+            }
+            "artifact.replies" => {
+                let params = params!(ArtifactRepliesParams);
+                let conversation = conversation_id(&params.conversation_id)?;
+                if let Err(code) =
+                    super::read_access::admit_conversation(state, session, &conversation).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                if let Err(code) =
+                    super::read_access::peer_artifact_read(state, session, &conversation).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let target = super::artifact_comments::CommentTarget {
+                    conversation,
+                    caller: caller(frame.id.clone()),
+                    actor: session_caller(frame.id.clone()),
+                    artifact: super::artifact_comments::artifact(&params.artifact_id)?,
+                };
+                super::artifact_comments::replies(
+                    state,
+                    session,
+                    service,
+                    &frame.id,
+                    target,
+                    super::artifact_comments::comment_id(&params.comment_id)?,
+                    super::artifact_comments::cursor(&params.before)?,
+                )
+                .await
             }
             "artifact.comment" => {
                 let params = target_params!(ArtifactCommentParams);

@@ -1,4 +1,6 @@
-use crate::domain::{CommentAuthor, CommentChange, CommentRefusal, CommentThread};
+use crate::domain::{
+    CommentAuthor, CommentChange, CommentId, CommentRefusal, CommentReply, CommentThread,
+};
 use async_trait::async_trait;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
@@ -17,6 +19,14 @@ pub struct CommentWrite {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommentsRead {
     pub threads: Vec<CommentThread>,
+    pub more: bool,
+    pub changes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepliesRead {
+    pub newest_first: Vec<CommentReply>,
+    pub more: bool,
     pub changes: u64,
 }
 
@@ -42,7 +52,16 @@ pub trait ArtifactCommentStore: Send + Sync {
         &self,
         conversation: &ConversationId,
         artifact: &ArtifactId,
+        after: Option<u64>,
     ) -> Result<CommentsRead, CommentStoreError>;
+
+    async fn replies(
+        &self,
+        conversation: &ConversationId,
+        artifact: &ArtifactId,
+        thread: CommentId,
+        before: u64,
+    ) -> Result<RepliesRead, CommentStoreError>;
 
     async fn write(&self, write: CommentWrite) -> Result<CommentWritten, CommentStoreError>;
 
