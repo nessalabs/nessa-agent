@@ -98,6 +98,7 @@ export function ChatOutputs({
         {({ preview }) => {
           const view = (heading: ReactNode, end: ReactNode, body: ReactNode) => (
             <FocusView
+              container={frame.container}
               open
               onOpenChange={(next) => {
                 if (!next) frame.onClose()

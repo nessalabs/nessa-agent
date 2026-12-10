@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { openChat, runTurn } from "../artifacts.ts"
+import { openChat, runTurn, openArtifactInWindow } from "../artifacts.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
 const PAGE = [
@@ -37,7 +37,7 @@ export default story(
     )
     const window = await people.owner.window("chromium")
     const page = window.page
-    await page.locator('[data-published-file="report.html"]').click()
+    await openArtifactInWindow(page, chat, "report.html", abort)
     const artifact = page.locator("[data-artifact-view]")
     await waitFor(
       () =>

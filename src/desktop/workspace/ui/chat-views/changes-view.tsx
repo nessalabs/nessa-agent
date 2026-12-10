@@ -52,6 +52,7 @@ export function ChangesView({
     )
   return (
     <FocusView
+      container={frame.container}
       open
       onOpenChange={close}
       title="Changes"
@@ -131,6 +132,7 @@ function Review({
     >
       {({ toolbar, sidebar, main }) => (
         <FocusView
+          container={frame.container}
           open
           onOpenChange={(open) => {
             if (!open) frame.onClose()

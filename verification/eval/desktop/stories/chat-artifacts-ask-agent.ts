@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import { artifactsNamed, openChat, runTurn, openArtifactInWindow } from "../artifacts.ts"
 import {
   editArtifact,
   publish,
@@ -53,7 +53,7 @@ export default story(
     })
     const window = await people.owner.window("chromium")
     const page = window.page
-    await page.locator('[data-published-file="plan.md"]').click()
+    await openArtifactInWindow(page, chat, "plan.md", abort)
     const artifact = page.locator("[data-artifact-view]")
     await artifact.getByText("The quoted line.").selectText()
     await artifact.getByRole("button", { name: "Ask agent" }).click()

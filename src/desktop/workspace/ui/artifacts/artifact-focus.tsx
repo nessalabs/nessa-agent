@@ -53,6 +53,7 @@ export function ArtifactFocus({
       >
         {({ title, kind, actions, body, leading, note }) => (
           <FocusView
+            container={frame.container}
             open
             onOpenChange={(next) => {
               if (!next) frame.onClose()
