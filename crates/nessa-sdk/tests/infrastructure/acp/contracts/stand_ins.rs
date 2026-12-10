@@ -230,6 +230,43 @@ async fn spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_folder_
     );
 }
 
+#[tokio::test]
+async fn spec_hostrt_006_a_host_here_runs_on_its_own_provider_not_the_persons() {
+    let (root, mut config, _) = test_acp_configuration("provider-host", 16);
+    for (name, value) in [
+        ("CLAUDE_CODE_USE_BEDROCK", "1"),
+        ("AWS_PROFILE", "person"),
+        ("KEPT_IDENTITY", "yes"),
+    ] {
+        config.environment.insert(name.into(), value.into());
+    }
+    config
+        .runtime_environment
+        .insert("HTTPS_PROXY".into(), "http://person:8080".into());
+    config
+        .runtime_environment
+        .insert("PATH".into(), "/usr/bin".into());
+    let here = config.for_host(&here_host(
+        root.path().join("gateway-default"),
+        "/homes/team/claude",
+    ));
+    for name in ["CLAUDE_CODE_USE_BEDROCK", "AWS_PROFILE"] {
+        assert!(
+            !here.environment.contains_key(&OsString::from(name)),
+            "{name}"
+        );
+    }
+    assert!(!here
+        .runtime_environment
+        .contains_key(&OsString::from("HTTPS_PROXY")));
+    assert!(here
+        .environment
+        .contains_key(&OsString::from("KEPT_IDENTITY")));
+    assert!(here
+        .runtime_environment
+        .contains_key(&OsString::from("PATH")));
+}
+
 /// The entries the fixture recorded for `method` (`new` or `resume`).
 fn recorded(root: &tempfile::TempDir, method: &str) -> Value {
     let path = root.path().join(format!("mcp-servers-{method}"));

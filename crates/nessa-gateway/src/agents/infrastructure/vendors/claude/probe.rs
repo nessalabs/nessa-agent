@@ -26,13 +26,15 @@ const KEYCHAIN_ITEM: KeychainItem = KeychainItem {
 /// What Claude Code names its credentials file inside its config directory.
 const CREDENTIALS_FILE: &str = ".credentials.json";
 
+pub(super) const CONFIG_FOLDER: &str = ".claude";
+
 /// Where Claude Code would write its credentials file on this machine.
 ///
 /// `CLAUDE_CONFIG_DIR` when it is set, because that is what Claude Code obeys;
 /// otherwise `~/.claude`, its default. A host with neither leaves nowhere to
 /// look, which the caller reports as a question it could not ask.
 pub(in crate::agents) fn credentials_path() -> Option<PathBuf> {
-    credentials::config_directory("CLAUDE_CONFIG_DIR", ".claude")
+    credentials::config_directory("CLAUDE_CONFIG_DIR", CONFIG_FOLDER)
         .map(|directory| directory.join(CREDENTIALS_FILE))
 }
 

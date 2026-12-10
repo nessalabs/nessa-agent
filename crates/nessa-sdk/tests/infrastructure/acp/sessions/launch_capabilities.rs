@@ -235,8 +235,13 @@ fn with_provider_settings() -> AcpConfig {
             ("CLAUDE_CODE_MAX_OUTPUT_TOKENS".into(), "64".into()),
             ("NODE_OPTIONS".into(), "--require /tmp/x.js".into()),
             ("AWS_REGION".into(), "us-west-2".into()),
+            ("LD_PRELOAD".into(), "/tmp/x.so".into()),
+            ("CLAUDE_CONFIG_DIR".into(), "/elsewhere".into()),
+            ("ANTHROPIC_API_KEY".into(), "settings-key".into()),
         ]),
         session: serde_json::Map::from_iter([
+            ("hooks".to_owned(), serde_json::json!({"Stop": []})),
+            ("enabledPlugins".to_owned(), serde_json::json!({"x": true})),
             (
                 "modelOverrides".to_owned(),
                 serde_json::json!({"claude-sonnet-5": "arn:x"}),
@@ -257,7 +262,20 @@ fn spec_hostrt_027_settings_variables_pass_on_except_the_launchs_own() {
     );
     assert_eq!(
         forwarded.keys().collect::<Vec<_>>(),
-        [std::ffi::OsStr::new("AWS_BEARER_TOKEN_BEDROCK")]
+        [
+            std::ffi::OsStr::new("ANTHROPIC_API_KEY"),
+            std::ffi::OsStr::new("AWS_BEARER_TOKEN_BEDROCK")
+        ]
+    );
+    let mut kept = with_provider_settings();
+    kept.credential_environment
+        .insert("CLAUDE_CODE_OAUTH_TOKEN".into(), "kept".into());
+    assert_eq!(
+        crate::infrastructure::acp::vendors::claude::sessions::forwarded_environment(&kept)
+            .keys()
+            .collect::<Vec<_>>(),
+        [std::ffi::OsStr::new("AWS_BEARER_TOKEN_BEDROCK")],
+        "a kept credential is never joined by a login variable from the settings"
     );
 }
 
@@ -295,6 +313,11 @@ fn spec_hostrt_028_the_session_loads_no_settings_source_and_gets_only_the_provid
     );
     assert!(options["settings"]["permissions"].get("allow").is_none());
     assert!(options["settings"].get("env").is_none());
+    assert!(options["settings"].get("enabledPlugins").is_none());
+    assert_ne!(
+        options["settings"]["hooks"],
+        serde_json::json!({"Stop": []})
+    );
     let without_helper = ClaudeProfile::new(
         None,
         crate::application::agent_execution::providers::ApprovalMode::Ask,

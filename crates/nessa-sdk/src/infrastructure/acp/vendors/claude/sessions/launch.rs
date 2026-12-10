@@ -164,7 +164,7 @@ impl VendorWire for super::super::Claude {
 }
 
 const OUTPUT_BUDGET: &str = "CLAUDE_CODE_MAX_OUTPUT_TOKENS";
-const NOT_FORWARDED: &[&str] = &["NODE_OPTIONS"];
+const LOADER_PREFIXES: &[&str] = &["LD_", "DYLD_", "NODE_"];
 
 /// The smaller of `ceiling` and the output budget the account's own settings
 /// set, when that is a whole number of tokens.
@@ -186,9 +186,12 @@ fn settings_output_budget(config: &AcpConfig) -> Option<u32> {
 
 /// The account's own settings variables this launch passes on: every one
 /// except the launch's own variables, a name the host's environment maps
-/// already set, and the few that would change how the adapter runtime itself
-/// starts.
+/// already set, the names that choose the agent's folder, the dynamic loader's
+/// and the adapter runtime's own variables, and, when the host keeps a
+/// credential for this launch, every login variable.
 pub(crate) fn forwarded_environment(config: &AcpConfig) -> BTreeMap<OsString, OsString> {
+    let launch = &nessa_types::agents::vendors::claude::DESCRIPTOR.launch;
+    let kept_credential = !config.credential_environment.is_empty();
     config
         .provider_settings
         .environment
@@ -196,7 +199,14 @@ pub(crate) fn forwarded_environment(config: &AcpConfig) -> BTreeMap<OsString, Os
         .filter(|(name, _)| {
             let owned = name.to_str().is_none_or(|name| {
                 <super::super::Claude as VendorWire>::LAUNCH_VARIABLES.contains(&name)
-                    || NOT_FORWARDED.contains(&name)
+                    || LOADER_PREFIXES
+                        .iter()
+                        .any(|prefix| name.starts_with(prefix))
+                    || launch.inherited_environment.contains(&name)
+                    || launch.account_home == Some(name)
+                    || (kept_credential
+                        && (launch.login_variables.contains(&name)
+                            || launch.lease_login_variables.contains(&name)))
             });
             !owned
                 && !config.environment.contains_key(*name)

@@ -1550,7 +1550,27 @@ pub(super) mod build {
             .find(|candidate| candidate.is_file())
     }
 
-    pub(super) fn provider_settings(
+    pub(super) fn on_account(
+        agent: AgentId,
+        account: Option<&crate::agents::application::AccountLaunch>,
+        mut environment: LaunchEnvironment,
+    ) -> (
+        LaunchEnvironment,
+        nessa_sdk::infrastructure::acp::sessions::ProviderSettings,
+    ) {
+        if let Some(account) = account {
+            crate::agents::application::account_environment(
+                account,
+                &mut environment.process,
+                &mut environment.credentials,
+            );
+            environment.sign_in_folder = None;
+        }
+        let provider_settings = provider_settings(agent, &mut environment);
+        (environment, provider_settings)
+    }
+
+    fn provider_settings(
         agent: AgentId,
         environment: &mut LaunchEnvironment,
     ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
@@ -1636,20 +1656,11 @@ pub(super) mod build {
             StartedSource::Default => (runtime.clone(), environment),
             StartedSource::Mock | StartedSource::MockMissing => mock(agent, runtime, environment)?,
         };
-        let mut environment = environment;
         let account = config
             .account
             .as_ref()
             .filter(|account| account.home.is_some());
-        if let Some(account) = account {
-            crate::agents::application::account_environment(
-                account,
-                &mut environment.process,
-                &mut environment.credentials,
-            );
-            environment.sign_in_folder = None;
-        }
-        let provider_settings = provider_settings(agent, &mut environment);
+        let (environment, provider_settings) = on_account(agent, account, environment);
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {

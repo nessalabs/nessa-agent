@@ -898,3 +898,66 @@ fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
         None
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let work = root.path().join("work");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        home.join(".claude/settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_BEDROCK":"1","FROM":"default"},"modelOverrides":{"a":"b"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        work.join("settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_VERTEX":"1","FROM":"work"}}"#,
+    )
+    .unwrap();
+    let launch = |account: Option<&crate::agents::application::AccountLaunch>| {
+        let mut environment = build::environment(AgentId::CLAUDE, &uncaptured(), BTreeMap::new());
+        environment.process.remove(OsStr::new("CLAUDE_CONFIG_DIR"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_BEDROCK"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_VERTEX"));
+        environment
+            .process
+            .insert("HOME".into(), home.clone().into_os_string());
+        build::on_account(AgentId::CLAUDE, account, environment)
+    };
+    let (default, default_settings) = launch(None);
+    assert_eq!(
+        default.process.get(OsStr::new("CLAUDE_CODE_USE_BEDROCK")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        default_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("default"))
+    );
+    let account = crate::agents::application::AccountLaunch {
+        agent: AgentId::CLAUDE,
+        id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+        kind: nessa_types::agents::AccountKind::Folder,
+        home: Some(work.clone()),
+        key: None,
+    };
+    let (on_work, work_settings) = launch(Some(&account));
+    assert!(!on_work
+        .process
+        .contains_key(OsStr::new("CLAUDE_CODE_USE_BEDROCK")));
+    assert_eq!(
+        on_work.process.get(OsStr::new("CLAUDE_CODE_USE_VERTEX")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        work_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("work"))
+    );
+    assert!(work_settings.session.is_empty());
+}

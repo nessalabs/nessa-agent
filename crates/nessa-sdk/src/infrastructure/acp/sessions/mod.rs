@@ -35,6 +35,7 @@ pub use config::{
     server_name_unacceptable, AcpConfig, McpServerList, McpServerProblem, McpServerSource,
     OpenCredentialSource, OpenCredentials, ProviderSettings, StdioMcpServer, MAX_MCP_SERVERS,
     MAX_MCP_SERVER_ARGS, MAX_MCP_SERVER_ARG_BYTES, MAX_MCP_SERVER_NAME_BYTES,
+    PROVIDER_SESSION_KEYS,
 };
 pub use forwarded::{ForwardedResults, MAX_FORWARDED_RESULTS};
 pub use stand_ins::{StandInGrant, StandInGrants, StandInSessions};

@@ -231,7 +231,9 @@ impl AcpProfile for ClaudeProfile {
             .pointer_mut("/_meta/claudeCode/options/settings")
             .and_then(Value::as_object_mut)
             .expect("claude settings are an object");
-        for (key, value) in &config.provider_settings.session {
+        for (key, value) in config.provider_settings.session.iter().filter(|(key, _)| {
+            crate::infrastructure::acp::sessions::PROVIDER_SESSION_KEYS.contains(&key.as_str())
+        }) {
             settings.entry(key.clone()).or_insert_with(|| value.clone());
         }
         if let Some(prompt) = &self.system_prompt {

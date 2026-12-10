@@ -8,15 +8,7 @@ use nessa_protocol::agents::AgentId;
 use serde_json::{Map, Value};
 
 const SETTINGS_FILE: &str = "settings.json";
-const HOME_FOLDER: &str = ".claude";
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
-const SESSION_KEYS: [&str; 5] = [
-    "modelOverrides",
-    "awsAuthRefresh",
-    "awsCredentialExport",
-    "gcpAuthRefresh",
-    "apiKeyHelper",
-];
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct UserSettings {
@@ -36,15 +28,11 @@ impl std::fmt::Debug for UserSettings {
 
 pub(crate) fn account_folder(process: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     let variable = AgentId::CLAUDE.descriptor().launch.account_home?;
-    process
-        .get(OsStr::new(variable))
-        .map(PathBuf::from)
-        .or_else(|| {
-            process
-                .get(OsStr::new("HOME"))
-                .map(|home| PathBuf::from(home).join(HOME_FOLDER))
-        })
-        .filter(|folder| folder.is_absolute())
+    crate::agents::infrastructure::credentials::config_directory_in(
+        |name| process.get(OsStr::new(name)).cloned(),
+        variable,
+        super::probe::CONFIG_FOLDER,
+    )
 }
 
 pub fn user_settings(config_directory: &Path) -> UserSettings {
@@ -79,7 +67,7 @@ pub(crate) fn from_value(value: &Value) -> UserSettings {
         .flatten()
         .filter_map(|(name, value)| Some((name.clone(), text(value)?)))
         .collect();
-    let session = SESSION_KEYS
+    let session = nessa_sdk::infrastructure::acp::sessions::PROVIDER_SESSION_KEYS
         .iter()
         .filter_map(|key| {
             let value = settings.get(*key)?;

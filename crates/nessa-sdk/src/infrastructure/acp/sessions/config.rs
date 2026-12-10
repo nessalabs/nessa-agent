@@ -404,6 +404,17 @@ impl std::fmt::Debug for OpenCredentials {
     }
 }
 
+/// The session settings keys of [`ProviderSettings::session`] a binding
+/// passes on: the provider's model mapping and credential helpers. Any other
+/// key is dropped, whatever the host put there.
+pub const PROVIDER_SESSION_KEYS: [&str; 5] = [
+    "modelOverrides",
+    "awsAuthRefresh",
+    "awsCredentialExport",
+    "gcpAuthRefresh",
+    "apiKeyHelper",
+];
+
 /// What the agent's own user settings ask for, read by the host for one
 /// account and forwarded without the settings file itself being loaded, so
 /// nothing else in it (permission rules, plugins, hooks, extra directories)
@@ -693,10 +704,11 @@ impl AcpConfig {
                 crate::application::agent_execution::providers::relay_of(host),
             );
         }
-        let mut environment = self.environment.clone();
+        let mut environment = without_provider_variables(&self.environment);
         environment.extend(host.context_environment());
         Self {
             environment,
+            runtime_environment: without_provider_variables(&self.runtime_environment),
             credential_environment: BTreeMap::new(),
             open_credentials: OpenCredentials::none(),
             provider_settings: ProviderSettings::default(),
@@ -894,4 +906,19 @@ impl AcpConfig {
         }
         Ok(())
     }
+}
+
+fn without_provider_variables(
+    environment: &BTreeMap<OsString, OsString>,
+) -> BTreeMap<OsString, OsString> {
+    let provider: std::collections::BTreeSet<&str> = nessa_types::agents::AgentId::ALL
+        .iter()
+        .flat_map(|agent| agent.descriptor().launch.shell_environment.iter())
+        .map(|variable| variable.name)
+        .collect();
+    environment
+        .iter()
+        .filter(|(name, _)| name.to_str().is_none_or(|name| !provider.contains(name)))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
 }
