@@ -38,12 +38,13 @@ export function useAgentRuntimesSource(options: {
   )
   const [checks, setChecks] = useState<RuntimeChecks>(noChecks)
   const latest = useRef(held)
+  const sending = useRef(new Set<string>())
   useEffect(() => {
     latest.current = held
     if (held) setChecks((now) => settled(now, held))
   }, [held])
   return useMemo(() => {
-    if (!gateway || !held) return undefined
+    if (!gateway) return undefined
     const names = Object.fromEntries(
       agentChoices().map((choice) => [choice.id, choice.name]),
     )
@@ -57,8 +58,12 @@ export function useAgentRuntimesSource(options: {
     ): Promise<RuntimeCommandProblem | undefined> => {
       const asking = latest.current
       if (!asking) return { kind: "unanswered" }
+      if (agents.some((agent) => sending.current.has(agent))) return { kind: "busy" }
+      for (const agent of agents) sending.current.add(agent)
       setChecks((now) => asked(now, agents, asking))
-      const answer = await send()
+      const answer = await send().finally(() => {
+        for (const agent of agents) sending.current.delete(agent)
+      })
       if (!answer.ok) {
         setChecks((now) => unasked(now, agents))
         return answer.problem
@@ -73,10 +78,13 @@ export function useAgentRuntimesSource(options: {
     return {
       host,
       names,
-      agents: held.statuses,
+      listed: held !== undefined,
+      agents: held?.statuses ?? [],
       isChecking: (agent) => isChecking(checks, agent),
       recheck: async (agent) => {
-        const agents = agent ? [agent] : held.statuses.map((status) => status.agent)
+        const agents = agent
+          ? [agent]
+          : (held?.statuses ?? []).map((status) => status.agent)
         return command(
           agents,
           () => gateway.recheck(agent, newId()),
@@ -93,9 +101,7 @@ export function useAgentRuntimesSource(options: {
           }),
         )
       },
-      ...(pickFile && {
-        pickFile: async () => (await pickFile()) ?? undefined,
-      }),
+      ...(pickFile && { pickFile }),
     }
   }, [gateway, held, checks, host, pickFile, newId])
 }

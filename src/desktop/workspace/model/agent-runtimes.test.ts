@@ -64,7 +64,11 @@ describe("holding agent runtime statuses", () => {
 
   it("names the stamp of an agent it holds", () => {
     const now = held("a", status("claude", 3))
-    expect(heldStamp(now, "claude")).toEqual({ gatewayEpoch: "a", generation: 3, settled: true })
+    expect(heldStamp(now, "claude")).toEqual({
+      gatewayEpoch: "a",
+      generation: 3,
+      settled: true,
+    })
     expect(heldStamp(now, "codex")).toBeUndefined()
     expect(heldStamp(undefined, "claude")).toBeUndefined()
   })

@@ -14,4 +14,5 @@ export const browser: HostFeatures = {
   streamText: true,
   emptyState: true,
   flushOnTurn: false,
+  filePicker: false,
 }

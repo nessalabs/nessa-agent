@@ -54,7 +54,10 @@ export function answered(
 export function settled(checks: RuntimeChecks, held: HeldRuntimes): RuntimeChecks {
   let waiting: Map<string, RuntimeStamp> | undefined
   for (const [agent, target] of checks.waiting) {
-    if (target.gatewayEpoch === held.gatewayEpoch && !reaches(heldStamp(held, agent), target))
+    if (
+      target.gatewayEpoch === held.gatewayEpoch &&
+      !reaches(heldStamp(held, agent), target)
+    )
       continue
     waiting ??= new Map(checks.waiting)
     waiting.delete(agent)

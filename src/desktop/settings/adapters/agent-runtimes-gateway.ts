@@ -1,6 +1,7 @@
 import {
+  AgentRuntimeCommandErrorCode,
+  AgentRuntimeInvalidReason,
   NessaRpcError,
-  type AgentRuntimeInvalidReason,
   type AgentRuntimeStatus,
   type AgentsApi,
 } from "@nessa/client"
@@ -15,6 +16,10 @@ export type RuntimeCommandProblem =
   | { readonly kind: "managed" }
   | { readonly kind: "forbidden" }
   | { readonly kind: "not-saved" }
+  | { readonly kind: "busy" }
+  | { readonly kind: "not-a-path" }
+  | { readonly kind: "no-agents" }
+  | { readonly kind: "refused" }
   | { readonly kind: "unanswered" }
 
 export type RecheckAnswer =
@@ -41,16 +46,21 @@ export interface AgentRuntimesGateway {
   setPath(agent: string, path: string | null, requestId: string): Promise<PinAnswer>
 }
 
-const invalidReasons: ReadonlySet<string> = new Set<AgentRuntimeInvalidReason>([
-  "pinned_missing",
-  "not_regular_file",
-  "not_executable",
-  "unsafe_folder",
-  "temporary_folder",
-  "unsupported_shim",
-  "version_unreadable",
-  "path_unstorable",
-])
+const invalidReasons: ReadonlySet<string> = new Set(
+  Object.values(AgentRuntimeInvalidReason),
+)
+
+const commandCodes: ReadonlySet<string> = new Set(
+  Object.values(AgentRuntimeCommandErrorCode),
+)
+
+type Refusal = AgentRuntimeCommandErrorCode | "forbidden" | "invalid_request"
+
+function refusalOf(code: string): Refusal | undefined {
+  return commandCodes.has(code) || code === "forbidden" || code === "invalid_request"
+    ? (code as Refusal)
+    : undefined
+}
 
 function detail(details: unknown, key: string): unknown {
   return typeof details === "object" && details !== null && Object.hasOwn(details, key)
@@ -58,21 +68,19 @@ function detail(details: unknown, key: string): unknown {
     : undefined
 }
 
-export function runtimeProblemOf(error: unknown): RuntimeCommandProblem {
-  if (!(error instanceof NessaRpcError)) return { kind: "unanswered" }
-  switch (error.code) {
+function problemFor(refusal: Refusal, details: unknown): RuntimeCommandProblem {
+  switch (refusal) {
     case "rate_limited": {
-      const wait = detail(error.details, "retryAfterMs")
-      return {
-        kind: "rate-limited",
-        retryAfterMs: typeof wait === "number" && wait > 0 ? wait : 10_000,
-      }
+      const wait = detail(details, "retryAfterMs")
+      return typeof wait === "number" && wait > 0
+        ? { kind: "rate-limited", retryAfterMs: wait }
+        : { kind: "refused" }
     }
     case "agent_executable_invalid": {
-      const reason = detail(error.details, "reason")
+      const reason = detail(details, "reason")
       return typeof reason === "string" && invalidReasons.has(reason)
         ? { kind: "invalid", reason: reason as AgentRuntimeInvalidReason }
-        : { kind: "unanswered" }
+        : { kind: "refused" }
     }
     case "agent_runtime_managed":
       return { kind: "managed" }
@@ -81,9 +89,20 @@ export function runtimeProblemOf(error: unknown): RuntimeCommandProblem {
     case "agent_runtime_storage_failed":
     case "agent_runtime_audit_failed":
       return { kind: "not-saved" }
-    default:
-      return { kind: "unanswered" }
+    case "temporarily_unavailable":
+    case "request_reused":
+      return { kind: "busy" }
+    case "invalid_request":
+      return { kind: "not-a-path" }
+    case "conversations_not_configured":
+      return { kind: "no-agents" }
   }
+}
+
+export function runtimeProblemOf(error: unknown): RuntimeCommandProblem {
+  if (!(error instanceof NessaRpcError)) return { kind: "unanswered" }
+  const refusal = refusalOf(error.code)
+  return refusal ? problemFor(refusal, error.details) : { kind: "refused" }
 }
 
 export function agentRuntimesGateway(options: {

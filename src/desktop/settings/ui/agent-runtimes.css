@@ -11,11 +11,16 @@
   gap: 16px;
 }
 
-.agent-runtimes-head p {
+.agent-runtimes-head p,
+.agent-runtimes-waiting {
   margin: 0;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
   line-height: 1.45;
+}
+
+.agent-runtimes-waiting {
+  padding: 8px 0;
 }
 
 .agent-runtimes-list {

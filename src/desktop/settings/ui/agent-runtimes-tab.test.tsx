@@ -98,7 +98,7 @@ const click = (target: HTMLElement | null | undefined) =>
 describe("Settings › Connections › Agents", () => {
   it("rests without a gateway", async () => {
     await render(undefined)
-    expect(host.textContent).toContain("Agents are checked in the Nessa app.")
+    expect(host.textContent).toContain("No gateway is connected")
   })
 
   it("RUNUPD-020: gives every status one presentation", async () => {
@@ -274,5 +274,54 @@ describe("Settings › Connections › Agents", () => {
     await click(row("claude"))
     await click(button("Installed somewhere else? Type its path", dialog() ?? document))
     expect(dialog()?.querySelector("input")).not.toBeNull()
+  })
+
+  it("says it is looking until the gateway's first listing is held", async () => {
+    await render(idle)
+    expect(host.textContent).toContain("Looking for agents on this Mac")
+    expect(button("Check all again", host)?.disabled).toBe(true)
+    await listed("a", status("claude", 1))
+    expect(host.textContent).not.toContain("Looking for agents")
+  })
+
+  it("RUNUPD-021: keeps one command per agent in flight", async () => {
+    const recheck = vi.fn(() => new Promise<RecheckAnswer>(() => undefined))
+    const setPath = vi.fn(() => new Promise<PinAnswer>(() => undefined))
+    await render({ recheck, setPath })
+    await listed("a", status("claude", 1, { state: "ready", pinned: true, path: "/a" }))
+    await click(row("claude"))
+    await click(button("Check again", dialog() ?? document))
+    expect(button("Find it automatically instead", dialog() ?? document)?.disabled).toBe(
+      true,
+    )
+    expect(button("Type another path", dialog() ?? document)?.disabled).toBe(true)
+    await click(button("Check all again", host))
+    expect(recheck).toHaveBeenCalledTimes(1)
+    expect(setPath).not.toHaveBeenCalled()
+  })
+
+  it("opens the typed path when the system's picker fails", async () => {
+    await render(idle, () => Promise.reject(new Error("no picker")))
+    await listed("a", status("claude", 1, { state: "missing" }))
+    await click(row("claude"))
+    await click(button("Installed somewhere else? Choose the file", dialog() ?? document))
+    expect(dialog()?.querySelector("input")).not.toBeNull()
+  })
+
+  it("shows copied only once the clipboard took the command", async () => {
+    const writeText = vi.fn(() => Promise.reject(new Error("denied")))
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    await render(idle)
+    await listed(
+      "a",
+      status("claude", 1, { state: "missing", installCommand: "install" }),
+    )
+    await click(row("claude"))
+    await click(button("Copy command", dialog() ?? document))
+    expect(writeText).toHaveBeenCalledWith("install")
+    expect(button("Copied", dialog() ?? document)).toBeUndefined()
   })
 })

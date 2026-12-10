@@ -265,35 +265,31 @@ function startWindow(
     backend === "host"
       ? { kind: "local", name: host.kind === "macos" ? "this Mac" : "this computer" }
       : { kind: "remote", name: "the server" }
-  const agentProgramPicker =
-    backend === "host" && (host.kind === "macos" || host.kind === "other")
-      ? chooseAgentProgram
-      : undefined
-  // The system's pickers for a new channel's paths, in the app on macOS and
-  // Windows. Linux has no picker of its own yet, and a browser none at all, so
-  // there a channel's folder is made for it and it takes no resources.
-  const channelPaths: PathPicker | undefined =
-    backend === "host" && (host.kind === "macos" || host.kind === "other")
-      ? {
-          home: homeFolder,
-          folder: chooseChannelFolder,
-          resources: chooseChannelResources,
-          drops: (watch) => {
-            // Listening is asked for, and answers later: a watch stopped before
-            // then stops the listener as soon as it is there.
-            let stop: (() => void) | null = null
-            let stopped = false
-            void onPathsDragged(watch).then(
-              (unlisten) => (stopped ? unlisten() : (stop = unlisten)),
-              (error: unknown) => console.warn("Dropped files will not be heard", error),
-            )
-            return () => {
-              stopped = true
-              stop?.()
-            }
-          },
-        }
-      : undefined
+  const pickers = backend === "host" && host.filePicker
+  const agentProgramPicker = pickers ? chooseAgentProgram : undefined
+  // The system's pickers for a new channel's paths. Without them a channel's
+  // folder is made for it and it takes no resources.
+  const channelPaths: PathPicker | undefined = pickers
+    ? {
+        home: homeFolder,
+        folder: chooseChannelFolder,
+        resources: chooseChannelResources,
+        drops: (watch) => {
+          // Listening is asked for, and answers later: a watch stopped before
+          // then stops the listener as soon as it is there.
+          let stop: (() => void) | null = null
+          let stopped = false
+          void onPathsDragged(watch).then(
+            (unlisten) => (stopped ? unlisten() : (stop = unlisten)),
+            (error: unknown) => console.warn("Dropped files will not be heard", error),
+          )
+          return () => {
+            stopped = true
+            stop?.()
+          }
+        },
+      }
+    : undefined
   function bridgedConnect(host: boolean) {
     const credentialSource = host ? nativeCredentialSource() : undefined
     return credentialSource && { credentialSource, stage: environment.stage }

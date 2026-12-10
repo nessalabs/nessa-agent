@@ -59,6 +59,7 @@ import {
   canChooseModel,
   drawnColumns,
   entry,
+  gatewayRuntimes,
   modelForNextTurn,
   sessionModels,
   modelsWhere,
@@ -88,9 +89,7 @@ export const selectFailure = (state: Root) => state.workspace.failure
 export const selectFailureStages = (state: Root) => state.workspace.failureStages
 export const selectGatewaysById = (state: Root) => state.workspace.gateways
 export const selectGatewayRuntimes = (state: Root, gatewayId: string) =>
-  Object.hasOwn(state.workspace.runtimes, gatewayId)
-    ? state.workspace.runtimes[gatewayId]
-    : undefined
+  gatewayRuntimes(state.workspace, gatewayId)
 export const selectGateways = createSelector([selectGatewaysById], (gateways) =>
   Object.values(gateways),
 )

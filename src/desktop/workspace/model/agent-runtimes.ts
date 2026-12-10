@@ -15,7 +15,10 @@ export interface RuntimeStamp {
   readonly settled: boolean
 }
 
-function order(stamp: { readonly generation: number; readonly settled: boolean }): number {
+function order(stamp: {
+  readonly generation: number
+  readonly settled: boolean
+}): number {
   return stamp.generation * 2 + (stamp.settled ? 1 : 0)
 }
 
@@ -52,5 +55,7 @@ export function heldStamp(
   agent: string,
 ): RuntimeStamp | undefined {
   const status = held?.statuses.find((each) => each.agent === agent)
-  return held && status ? { gatewayEpoch: held.gatewayEpoch, ...stampOf(status) } : undefined
+  return held && status
+    ? { gatewayEpoch: held.gatewayEpoch, ...stampOf(status) }
+    : undefined
 }

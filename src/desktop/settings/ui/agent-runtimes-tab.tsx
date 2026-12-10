@@ -24,6 +24,7 @@ export interface AgentRuntimesHost {
 export interface AgentRuntimesSource {
   readonly host: AgentRuntimesHost
   readonly names: Readonly<Record<string, string>>
+  readonly listed: boolean
   readonly agents: readonly AgentRuntimeStatus[]
   isChecking(agent: string): boolean
   recheck(agent?: string): Promise<RuntimeCommandProblem | undefined>
@@ -31,7 +32,7 @@ export interface AgentRuntimesSource {
     agent: string,
     path: string | null,
   ): Promise<RuntimeCommandProblem | undefined>
-  readonly pickFile?: () => Promise<string | undefined>
+  readonly pickFile?: () => Promise<string | null>
 }
 
 export const AgentRuntimesContext = createContext<AgentRuntimesSource | undefined>(
@@ -42,6 +43,10 @@ const home = /^\/(?:Users|home)\/[^/]+/
 
 function shortPath(path: string | undefined): string {
   return path ? path.replace(home, "~") : ""
+}
+
+function nameOf(source: AgentRuntimesSource, agent: string): string {
+  return Object.hasOwn(source.names, agent) ? (source.names[agent] ?? agent) : agent
 }
 
 function joined(...parts: (string | undefined)[]): string {
@@ -83,6 +88,14 @@ export function problemText(problem: RuntimeCommandProblem, where: string): stri
       return "Only an admin of this gateway can change its agents."
     case "not-saved":
       return "Nessa couldn't save that choice. Check the status, then try again."
+    case "busy":
+      return `Nessa couldn't look ${where} just now. Try again.`
+    case "not-a-path":
+      return "Type the full path to the program, starting with / or ~."
+    case "no-agents":
+      return "This gateway doesn't run agents."
+    case "refused":
+      return "The gateway refused that. Check the status, then try again."
     case "unanswered":
       return "Nessa couldn't reach the gateway. Try again."
   }
@@ -168,16 +181,20 @@ export function AgentRuntimesTab() {
   const source = useContext(AgentRuntimesContext)
   const [open, setOpen] = useState<string | undefined>(undefined)
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
+  useFadingProblem(refused, setRefused)
+  const current = source?.agents.find((each) => each.agent === open)
+  useEffect(() => {
+    if (open !== undefined && source?.listed && !current) setOpen(undefined)
+  }, [open, source, current])
   if (!source)
     return (
       <div className="settings-empty">
         <DesktopIcon name="terminal" />
-        <p>Agents are checked in the Nessa app.</p>
+        <p>No gateway is connected, so there are no agents to check.</p>
       </div>
     )
   const where = whereOf(source.host)
   const all = source.agents.some((each) => source.isChecking(each.agent))
-  const current = source.agents.find((each) => each.agent === open)
   return (
     <div className="agent-runtimes">
       <header className="agent-runtimes-head">
@@ -191,7 +208,7 @@ export function AgentRuntimesTab() {
           size="sm"
           tone="faint"
           data-spinning={all || undefined}
-          disabled={all}
+          disabled={all || !source.listed}
           onClick={() => {
             setRefused(undefined)
             void source.recheck().then(setRefused)
@@ -199,9 +216,14 @@ export function AgentRuntimesTab() {
         />
       </header>
       {refused ? <Problem text={problemText(refused, where)} /> : null}
+      {source.listed ? null : (
+        <p className="agent-runtimes-waiting" role="status">
+          Looking for agents {where}…
+        </p>
+      )}
       <ul className="agent-runtimes-list">
         {source.agents.map((status) => {
-          const name = source.names[status.agent] ?? status.agent
+          const name = nameOf(source, status.agent)
           const checking = source.isChecking(status.agent)
           const label = statusOf(status, checking)
           return (
@@ -243,6 +265,17 @@ export function AgentRuntimesTab() {
   )
 }
 
+function useFadingProblem(
+  problem: RuntimeCommandProblem | undefined,
+  clear: (problem: undefined) => void,
+) {
+  useEffect(() => {
+    if (problem?.kind !== "rate-limited") return
+    const timer = setTimeout(() => clear(undefined), problem.retryAfterMs)
+    return () => clearTimeout(timer)
+  }, [problem, clear])
+}
+
 function Copyable({
   text,
   label,
@@ -263,10 +296,15 @@ function Copyable({
       tone="faint"
       data-mono={mono || undefined}
       onClick={() => {
-        void navigator.clipboard?.writeText(text).catch(() => undefined)
-        setCopied(true)
-        clearTimeout(timer.current)
-        timer.current = setTimeout(() => setCopied(false), 1400)
+        void Promise.resolve(navigator.clipboard?.writeText(text)).then(
+          () => {
+            if (!navigator.clipboard) return
+            setCopied(true)
+            clearTimeout(timer.current)
+            timer.current = setTimeout(() => setCopied(false), 1400)
+          },
+          () => undefined,
+        )
       }}
     />
   )
@@ -304,10 +342,12 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function PathEntry({
   host,
+  checking,
   onSave,
   onCancel,
 }: {
   host: AgentRuntimesHost
+  checking: boolean
   onSave: (path: string) => Promise<RuntimeCommandProblem | undefined>
   onCancel: () => void
 }) {
@@ -348,7 +388,7 @@ function PathEntry({
           type="submit"
           variant="tinted"
           size="28"
-          disabled={busy || value.trim() === ""}
+          disabled={busy || checking || value.trim() === ""}
         >
           {busy ? "Checking…" : "Use"}
         </Button>
@@ -367,20 +407,29 @@ function AgentRuntimeDialog({
   source: AgentRuntimesSource
   onOpenChange: (open: boolean) => void
 }) {
-  const name = source.names[status.agent] ?? status.agent
+  const name = nameOf(source, status.agent)
   const where = whereOf(source.host)
   const checking = source.isChecking(status.agent)
   const [typing, setTyping] = useState(false)
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
-  const remote = source.pickFile === undefined
+  useFadingProblem(refused, setRefused)
+  const typed = source.pickFile === undefined
   const managed = status.state === "managed"
   const resolving = status.state === "resolving"
   const choose = async () => {
-    if (remote) {
+    setRefused(undefined)
+    if (!source.pickFile) {
       setTyping(true)
       return
     }
-    const path = await source.pickFile?.()
+    const path = await source.pickFile().then(
+      (chosen) => chosen ?? undefined,
+      () => null,
+    )
+    if (path === null) {
+      setTyping(true)
+      return
+    }
     if (path === undefined) return
     setRefused(await source.choosePath(status.agent, path))
   }
@@ -477,9 +526,10 @@ function AgentRuntimeDialog({
                       {managed ? null : (
                         <IconButton
                           icon="folder"
-                          label={remote ? "Type another path" : "Choose another copy…"}
+                          label={typed ? "Type another path" : "Choose another copy…"}
                           size="sm"
                           tone="faint"
+                          disabled={checking}
                           onClick={() => void choose()}
                         />
                       )}
@@ -538,9 +588,10 @@ function AgentRuntimeDialog({
               <button
                 type="button"
                 className="agent-runtime-link"
+                disabled={checking}
                 onClick={() => void choose()}
               >
-                {remote
+                {typed
                   ? "Installed somewhere else? Type its path"
                   : "Installed somewhere else? Choose the file"}
               </button>
@@ -561,6 +612,7 @@ function AgentRuntimeDialog({
             {typing ? (
               <PathEntry
                 host={source.host}
+                checking={checking}
                 onCancel={() => setTyping(false)}
                 onSave={async (path) => {
                   const answer = await source.choosePath(status.agent, path)

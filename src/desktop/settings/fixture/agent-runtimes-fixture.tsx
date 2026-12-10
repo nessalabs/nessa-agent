@@ -123,6 +123,7 @@ export function AgentRuntimesFixture({
     return {
       host,
       names,
+      listed: true,
       agents,
       isChecking: (agent) => checking.has(agent),
       recheck: async (agent) => {

@@ -27,6 +27,7 @@ import {
   channelOf,
   entry,
   forgetSession,
+  gatewayRuntimes,
   listedSessions,
   modelForNextTurn,
   paneIds,
@@ -363,9 +364,7 @@ export function runtimesListed(
     runtimes,
   }: { gatewayId: string; runtimes: HeldRuntimes<AgentRuntimeStatus> },
 ): WorkspaceState {
-  const held = Object.hasOwn(state.runtimes, gatewayId)
-    ? state.runtimes[gatewayId]
-    : undefined
+  const held = gatewayRuntimes(state, gatewayId)
   const next = holdRuntimes(held, runtimes)
   if (next === held) return state
   return { ...state, runtimes: { ...state.runtimes, [gatewayId]: next } }
