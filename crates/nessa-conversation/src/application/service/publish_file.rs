@@ -316,6 +316,9 @@ impl ConversationService {
             None => ArtifactWrite::Publish,
             Some(over) => {
                 let replace = if over.replace {
+                    if file.size > MAX_DOCUMENT_BYTES as u64 {
+                        return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
+                    }
                     let mut bytes = Vec::new();
                     while let Some(chunk) = chunks.next().await.map_err(PublishFileError::Folder)? {
                         bytes.extend_from_slice(&chunk);
@@ -378,6 +381,9 @@ impl ConversationService {
         };
         if !is_document(base.file.media_type()) {
             return Ok(Vec::new());
+        }
+        if base.file.size() > MAX_DOCUMENT_BYTES as u64 {
+            return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
         }
         self.held_text(source, &base.file, MAX_DOCUMENT_BYTES).await
     }
