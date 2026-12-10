@@ -9,14 +9,17 @@ import type { DraftImage } from "../model/draft-images"
 import type { ChatProfiles } from "../model/team-chat-profile"
 import type {
   ArtifactAnchor,
+  ArtifactBase,
+  ArtifactChange,
   ArtifactComment,
+  ArtifactCommentAnswer,
   ArtifactCommitCause,
   ArtifactCommitOutcome,
-  ArtifactDraft,
   ArtifactKey,
-  ArtifactRefusal,
+  ArtifactRevision,
   ArtifactVersion,
 } from "../model/artifacts"
+import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draft"
 /**
  * What the workspace needs from whoever holds the sessions: the one port a
  * backend implements to attach. `adapters/gateway/` implements it over the
@@ -811,12 +814,8 @@ export interface PublishedOutputs {
 }
 
 export interface ArtifactSource {
-  newest(
-    key: ArtifactKey,
-  ): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
-  versions(
-    key: ArtifactKey,
-  ): Promise<{ readonly versions: readonly ArtifactVersion[]; readonly change: number }>
+  newest(key: ArtifactKey): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
+  text(key: ArtifactKey, version: ArtifactVersion, signal?: AbortSignal): Promise<string>
   comments(
     key: ArtifactKey,
   ): Promise<{ readonly comments: readonly ArtifactComment[]; readonly change: number }>
@@ -828,34 +827,35 @@ export interface ArtifactSource {
       readonly anchor?: ArtifactAnchor
       readonly text: string
     },
-  ): Promise<
-    | { readonly comment: ArtifactComment; readonly change: number }
-    | { readonly refused: ArtifactRefusal }
-  >
+  ): Promise<ArtifactCommentAnswer>
   reply(
     key: ArtifactKey,
     requestId: string,
     commentId: string,
     text: string,
-  ): Promise<
-    | { readonly comment: ArtifactComment; readonly change: number }
-    | { readonly refused: ArtifactRefusal }
-  >
+  ): Promise<ArtifactCommentAnswer>
   resolve(
     key: ArtifactKey,
     requestId: string,
     commentId: string,
     resolved: boolean,
-  ): Promise<
-    | { readonly comment: ArtifactComment; readonly change: number }
-    | { readonly refused: ArtifactRefusal }
-  >
+  ): Promise<ArtifactCommentAnswer>
+  revise(key: ArtifactKey, commit: SentCommit): Promise<ArtifactRevision>
+  follow(sessionId: string, listener: (change: ArtifactChange) => void): () => void
+}
+
+export interface ArtifactDraftStore {
+  read(key: ArtifactKey): Promise<StoredDraft | undefined>
+  write(draft: StoredDraft): Promise<void>
+  remove(key: ArtifactKey): Promise<void>
 }
 
 export interface ArtifactDrafts {
-  read(key: ArtifactKey): Promise<ArtifactDraft | undefined>
-  write(key: ArtifactKey, baseVersion: number, text: string): Promise<ArtifactDraft>
-  keep(key: ArtifactKey, blocks: readonly string[]): Promise<ArtifactDraft>
+  current(key: ArtifactKey): DraftState | undefined
+  loaded(key: ArtifactKey): boolean
+  follow(key: ArtifactKey, listener: () => void): () => void
+  edit(key: ArtifactKey, base: ArtifactBase, text: string): void
+  settle(key: ArtifactKey, index: number, choice: "mine" | "theirs"): void
   commit(key: ArtifactKey, cause: ArtifactCommitCause): Promise<ArtifactCommitOutcome>
   discard(key: ArtifactKey): Promise<void>
 }

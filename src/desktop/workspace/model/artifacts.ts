@@ -60,19 +60,48 @@ export type ArtifactRefusal =
   | "rate-limited"
   | "unavailable"
 
-export interface ArtifactDraft {
-  readonly key: ArtifactKey
-  readonly baseVersion: number
+export interface ArtifactBase {
+  readonly version: number
   readonly text: string
-  readonly kept: readonly string[]
-  readonly savedHere: boolean
 }
+
+export type ArtifactCommentAnswer =
+  | { readonly comment: ArtifactComment; readonly change: number }
+  | { readonly refused: ArtifactRefusal }
+
+export type ArtifactRevision =
+  | { readonly kind: "committed"; readonly version: number; readonly change: number }
+  | { readonly kind: "stale" }
+  | { readonly kind: "lost" }
+  | { readonly kind: "refused"; readonly refusal: ArtifactRefusal }
 
 export type ArtifactCommitCause = "done" | "close" | "switch" | "interval"
 
 export type ArtifactCommitOutcome =
   | { readonly kind: "committed"; readonly version: number }
   | { readonly kind: "unchanged" }
-  | { readonly kind: "stale"; readonly newest: number }
+  | { readonly kind: "merged" }
+  | { readonly kind: "conflict" }
   | { readonly kind: "refused"; readonly refusal: ArtifactRefusal }
   | { readonly kind: "unknown" }
+
+export class ArtifactRefused extends Error {
+  constructor(readonly refusal: ArtifactRefusal) {
+    super(`Artifact refused: ${refusal}`)
+    this.name = "ArtifactRefused"
+  }
+}
+
+export function artifactKindOf(file: {
+  readonly mimeType: string
+  readonly name: string
+}): ArtifactKind {
+  const type = file.mimeType.split(";")[0]?.trim().toLowerCase()
+  if (type === "text/markdown") return "document"
+  if (type === "text/html") return "page"
+  return "file"
+}
+
+export function sameArtifact(a: ArtifactKey, b: ArtifactKey): boolean {
+  return a.sessionId === b.sessionId && a.artifactId === b.artifactId
+}

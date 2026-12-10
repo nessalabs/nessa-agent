@@ -7,10 +7,15 @@
 \* own = {}, paused and no `before`.
 \* The focus view's own keys (sidebar, chat beside it, Escape) are bound on
 \* the view's element, not in the workspace handler.
+\* A third kind of view, "artifact", shows an artifact; it opens and closes
+\* like the others. What it shows is ArtifactView.tla (it only reads); the
+\* draft and its commits belong to the ArtifactDrafts owner
+\* (ArtifactDraft.tla, ArtifactDraftSave.tla), so closing the view drops
+\* nothing: closing is one of the owner's commit triggers.
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Panes, NoPane
-Kinds == {"decisions", "changes"}
+Kinds == {"decisions", "changes", "artifact"}
 Shown == {"opening", "open"}
 
 VARIABLES alive, focus, card, views, sideChat, mode, hidden, chosen, ranInView
