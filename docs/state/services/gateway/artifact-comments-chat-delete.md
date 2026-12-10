@@ -2,13 +2,15 @@
 id: gateway-artifact-comments-chat-delete
 title: Comments when their chat is deleted
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A chat's delete removes its artifact comments through the existing
   conversation-delete release owner, with a per-chat tombstone that refuses any
   later comment write for the chat.
 sources:
   - design/features/desktop/chat-artifacts.md
+  - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/infrastructure/artifact_comments.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CommentsChatDelete.tla
@@ -40,7 +42,13 @@ stateDiagram-v2
     Gone --> Gone: a late comment write / comment_target_gone
 ```
 
-Status: proposed, built with the comment store.
+The release is one of the deletion's steps (`finish_deletion_steps`); a
+failed erase is reported in `DeletionFailures::comments` and the delete is
+carried on, like any other step, until it succeeds. A chat delete does not
+take the session lock, so the chat tombstone, not the session's artifact
+list, is what refuses a write racing the delete.
+
+Status: implemented.
 
 ## Rules the model checks
 

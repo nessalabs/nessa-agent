@@ -2,7 +2,7 @@
 id: gateway-artifact-change-numbers
 title: An artifact's change number
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: Every change of an artifact, a version, a comment write or its removal,
   gets a number higher than every change before it, its newest version plus its

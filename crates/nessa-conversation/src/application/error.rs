@@ -272,8 +272,6 @@ pub struct DeletionFailures {
     /// A scheduled continuation still held this conversation's prompt, or
     /// the scrub of that payload did not finish.
     pub schedule: Option<ConversationError>,
-    /// The comment store did not remove the conversation's artifact
-    /// comments.
     pub comments: Option<ConversationError>,
     /// How far the deletion got could not be written to its tombstone, or
     /// the tombstone could not be read back, so the next attempt repeats
