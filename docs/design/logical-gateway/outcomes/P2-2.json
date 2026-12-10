@@ -115,6 +115,18 @@
     "note": "Which accounts this replica is removing now, so one removal runs per account; the account's removing state is durable in S18n."
   },
   {
+    "id": "S18q",
+    "item": "Installed agent programs resolved on this host (in memory)",
+    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each replica resolves the agent programs on its own host from its own login-shell capture; the operator's pin is durable in launch-sources.json."
+  },
+  {
     "id": "S18f",
     "item": "`conversations/warm-up/`",
     "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
