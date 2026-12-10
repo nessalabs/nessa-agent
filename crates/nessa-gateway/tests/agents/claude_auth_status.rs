@@ -85,3 +85,27 @@ fn a_signed_out_program_is_a_no() {
         status_program(r#"printf '{"loggedIn":false,"authMethod":"none"}'; exit 1"#);
     assert_eq!(signed_in(&files), Ok(false));
 }
+
+#[test]
+fn spec_hostrt_010_the_agent_names_a_third_party_provider_itself() {
+    let bedrock = br#"{"loggedIn":true,"authMethod":"third_party","apiProvider":"bedrock"}"#;
+    let vertex = br#"{"loggedIn":true,"authMethod":"third_party","apiProvider":"vertex"}"#;
+    let key = br#"{"loggedIn":true,"authMethod":"api_key","apiProvider":"firstParty"}"#;
+    let none = br#"{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}"#;
+    assert_eq!(provider_answer(Some(0), bedrock), Ok(true));
+    assert_eq!(provider_answer(Some(0), vertex), Ok(true));
+    assert_eq!(provider_answer(Some(0), key), Ok(false));
+    assert_eq!(provider_answer(Some(1), none), Ok(false));
+    for (code, output) in [
+        (Some(0), &br#"{"loggedIn":true}"#[..]),
+        (None, bedrock),
+        (Some(2), bedrock),
+        (Some(0), b"third_party"),
+    ] {
+        assert_eq!(
+            provider_answer(code, output),
+            Err(ProbeFailure::Unanswered),
+            "{code:?}"
+        );
+    }
+}

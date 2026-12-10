@@ -639,7 +639,9 @@ pub use removal::{
     AccountSignOut, IdleHarnesses, LogoutOutcome, NoAccountSignOut, NoIdleHarnesses,
     SignOutCommand, SignOutFailed, REMOVAL_RECHECK,
 };
-pub use sign_in::{AgentPrograms, NoAgentPrograms, ProgramUnknown, SignInCommand};
+pub use sign_in::{
+    AccountSignIn, AgentPrograms, NoAgentPrograms, ProgramUnknown, SignInCommand, SignInProvider,
+};
 
 #[cfg(test)]
 mod tests;

@@ -313,12 +313,13 @@ refused at delivery and shows the same card a send would.
   for the agent (HOSTRT-010), its `terminal_sign_in` words, and for a folder
   account the canonical folder path, byte for byte the spelling the probe and
   the vendor keyring use. It refuses `agent_signs_in_with_its_provider` when
-  the account runs on a third-party provider (Claude on Bedrock or Vertex by
-  its launch environment or settings, Codex on a custom `model_providers`
-  entry), because the agent's own login would not reach that provider. The
-  desktop's sign-in card asks for the person's default account for the agent
-  and offers Terminal sign-in only for the built-in `default` kind. The desktop runs it in Terminal, escaping twice (a shell word
-  inside an AppleScript string), with a test for a path with spaces and
+  the account runs on a third-party provider, as the agent itself reports it
+  for the account's launch (Claude on Bedrock or Vertex, Codex on a custom
+  `model_providers` entry), because the agent's own login would not reach
+  that provider. The desktop's sign-in card asks for the person's default
+  account for the agent and offers Terminal sign-in only for the built-in
+  `default` kind. The desktop runs it in Terminal, escaping twice (a shell
+  word inside an AppleScript string), with a test for a path with spaces and
   quotes. That Terminal login is the person's own process and takes no lease.
 - **Remove.** Not allowed for `default`. The registry marks the row
   `removing` (its label stays taken), so admission refuses new openings. It
@@ -500,7 +501,8 @@ Phase 1, fourth part (an API key account's key), as built
 (state page `gateway-agent-account-keys`, model `AgentAccountKeys.tla`):
 
 - `agentAccount.setKey` (grant `conversation.write`, Cedar account action
-  `signIn`: the owner's own accounts only, never `default`) keeps the key of
+  `signIn`: the owner's own accounts, and the shared `default` for an admin,
+  which is then refused as not an `apiKey` account) keeps the key of
   an active `apiKey` account in a Nessa keychain item named for the account:
   the agent's own stored key item with the account id after it
   (`<stage>:claude-api-key-<id>`), in the same service. The gateway writes
@@ -541,11 +543,26 @@ Phase 1, fifth part (signing a folder account in), as built:
 
 - `agentAccount.signInCommand {agent, id}` (grant `conversation.write`,
   Cedar action `signIn`: the owner's own accounts, and the shared `default`
-  for an admin) answers for an active `folder` account the agent's own program, the words
-  after the program in its descriptor's `terminal_sign_in` (`codex login`,
-  `claude auth login`), and one variable: the descriptor's `account_home`
-  set to the account's folder, spelled by `AccountFolders::path`, the same
-  call a launch on the account uses.
+  for an admin) answers for an active `default` or `folder` account the
+  agent's own program, the words after the program in its descriptor's
+  `terminal_sign_in` (`codex login`, `claude auth login`), and at most one
+  variable: the descriptor's `account_home` as the account's launch sets it.
+  For a folder account that is its folder, spelled by `AccountFolders::path`,
+  the same call a launch on the account uses; for `default` it is the value
+  the gateway's own launch inherits, if any (HOSTRT-010).
+- Composition builds the account's launch environment with the launch's own
+  steps and asks the agent which provider that launch reaches: Claude's
+  `auth status --json` (`authMethod` `third_party` for Bedrock or Vertex) run
+  with the resolved program, and for Codex the custom provider selected in the
+  account's `config.toml` (HOSTRT-013's reader). A third-party provider is
+  refused `agent_signs_in_with_its_provider`; an agent that cannot answer is
+  refused `temporarily_unavailable`.
+- The desktop host runs only an absolute program named as the agent's own
+  sign-in, with exactly its sign-in words and at most its home variable, and
+  refuses control characters, `\` and `!`, so the POSIX-quoted line means
+  the same in any login shell Terminal opens. The host cannot resolve the
+  program itself: it trusts the local gateway it is signed in to for the
+  path, as it does for every launch.
 - The program comes from `AgentPrograms`, which composition answers with
   the program `HostRuntimes` resolved for the agent, the one a chat's agent
   runs. A gateway with no installed program answers `agent_not_installed`. An

@@ -73,7 +73,8 @@ table test over the policy string, with every `@id` policy mutated, is
 
 | Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
 |---|---|---|---|---|---|---|---|---|
-| D1 | an admin | rename | the shared `default` account | active | the design says `default` "can be renamed" and names no one | only an admin renames it; a member is refused (`agent-account.shared-default-rename`) | design, "Agent account" | |
+| D1 | an admin | rename | the shared `default` account | active | the design says `default` "can be renamed" and names no one | only an admin renames it; a member is refused (`agent-account.shared-default-admin`) | design, "Agent account" | |
+| D2 | an admin | signIn | the shared `default` account | active | HOSTRT-010 offers Terminal sign-in for the default account and names no one | only an admin signs it in; a member is refused (`agent-account.shared-default-admin`); `setKey` shares the action and still refuses `default` as not an API key account | HOSTRT-010 | |
 
 ## Plan
 

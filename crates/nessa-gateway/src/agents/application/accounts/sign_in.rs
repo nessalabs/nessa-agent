@@ -1,6 +1,6 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use super::{AccountCommandError, AgentAccounts};
+use super::{AccountCommandError, AccountLaunch, AgentAccounts};
 use crate::agents::application::account_policy::{AccountCaller, AccountManagement};
 use nessa_types::agents::accounts::{AccountPresence, AgentAccountId};
 use nessa_types::agents::{AccountKind, AgentId};
@@ -21,9 +21,25 @@ pub trait AgentPrograms: Send + Sync {
     /// `ProgramUnknown` when the install record cannot be read.
     fn program(&self, agent: AgentId) -> Result<Option<PathBuf>, ProgramUnknown>;
 
-    fn third_party(&self, _agent: AgentId, _folder: Option<&Path>) -> bool {
-        false
+    fn account_sign_in(&self, account: &AccountLaunch) -> AccountSignIn {
+        AccountSignIn {
+            provider: SignInProvider::Own,
+            home: account.home.clone(),
+        }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInProvider {
+    Own,
+    ThirdParty,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountSignIn {
+    pub provider: SignInProvider,
+    pub home: Option<PathBuf>,
 }
 
 /// The install record could not be read.
@@ -60,16 +76,13 @@ impl AgentAccounts {
             return Err(AccountCommandError::NotActive);
         }
         let descriptor = agent.descriptor();
-        let folder = match row.kind() {
+        let home_variable = descriptor.launch.account_home;
+        let home = match row.kind() {
             AccountKind::Default => None,
-            AccountKind::Folder => {
-                let variable = descriptor
-                    .launch
-                    .account_home
-                    .ok_or(AccountCommandError::KindNotOffered)?;
-                Some((variable.to_owned(), self.folders.path(agent, id)))
+            AccountKind::Folder if home_variable.is_some() => Some(self.folders.path(agent, id)),
+            AccountKind::Folder | AccountKind::ApiKey => {
+                return Err(AccountCommandError::KindNotOffered)
             }
-            AccountKind::ApiKey => return Err(AccountCommandError::KindNotOffered),
         };
         let mut words = descriptor.terminal_sign_in.split_whitespace();
         words.next();
@@ -77,10 +90,14 @@ impl AgentAccounts {
         if args.len() > MAX_SIGN_IN_ARGS {
             return Err(AccountCommandError::KindNotOffered);
         }
-        if self
-            .programs
-            .third_party(agent, folder.as_ref().map(|(_, path)| path.as_path()))
-        {
+        let seen = self.programs.account_sign_in(&AccountLaunch {
+            agent,
+            id: id.clone(),
+            kind: row.kind(),
+            home,
+            key: None,
+        });
+        if seen.provider == SignInProvider::ThirdParty {
             return Err(AccountCommandError::SignsInWithItsProvider);
         }
         let program = self
@@ -88,7 +105,15 @@ impl AgentAccounts {
             .program(agent)
             .map_err(|ProgramUnknown| AccountCommandError::Unavailable)?
             .ok_or(AccountCommandError::NotInstalled)?;
-        let environment = folder.into_iter().take(SIGN_IN_VARIABLES).collect();
+        if seen.provider == SignInProvider::Unknown {
+            return Err(AccountCommandError::Unavailable);
+        }
+        let environment = home_variable
+            .zip(seen.home)
+            .map(|(variable, home)| (variable.to_owned(), home))
+            .into_iter()
+            .take(SIGN_IN_VARIABLES)
+            .collect();
         Ok(SignInCommand {
             program,
             args,

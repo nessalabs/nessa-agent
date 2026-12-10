@@ -3,9 +3,9 @@ use crate::core::RunError;
 use nessa_catalog::application::{CatalogAdmission, CatalogReader};
 use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{
-    search_path, settled_status, AdmittedRuntime, BandVersion, Capture, GatewayCatalog,
-    HostEnvironment, HostRuntimeParts, HostRuntimeSettings, HostRuntimes, LocalHostRuntimes,
-    ProgramUnknown, RuntimePins,
+    search_path, settled_status, AccountLaunch, AccountSignIn, AdmittedRuntime, BandVersion,
+    Capture, GatewayCatalog, HostEnvironment, HostRuntimeParts, HostRuntimeSettings, HostRuntimes,
+    LocalHostRuntimes, ProgramUnknown, RuntimePins,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
 use nessa_protocol::agents::AgentId;
@@ -180,18 +180,27 @@ impl nessa_gateway::agents::application::AgentPrograms for HostLaunch {
         }
     }
 
-    fn third_party(&self, agent: AgentId, folder: Option<&Path>) -> bool {
-        let process = match folder {
-            None => super::agent::process_environment(agent, &self.environment.current()),
-            Some(folder) => agent
+    fn account_sign_in(&self, account: &AccountLaunch) -> AccountSignIn {
+        let agent = account.agent;
+        let launch =
+            super::agent::account_launch_environment(agent, &self.environment.current(), account);
+        let program = match HostLaunch::program(self, agent) {
+            HostProgram::Ready(path) => Some(path),
+            HostProgram::Absent | HostProgram::NotRunnable(_) => None,
+        };
+        AccountSignIn {
+            provider: nessa_gateway::agents::infrastructure::sign_in_provider(
+                agent,
+                program.as_deref(),
+                &launch,
+            ),
+            home: agent
                 .descriptor()
                 .launch
                 .account_home
-                .map(|variable| (variable.into(), folder.as_os_str().to_owned()))
-                .into_iter()
-                .collect(),
-        };
-        nessa_gateway::agents::infrastructure::third_party(agent, &process)
+                .and_then(|variable| launch.get(std::ffi::OsStr::new(variable)))
+                .map(PathBuf::from),
+        }
     }
 }
 

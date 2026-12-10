@@ -422,7 +422,7 @@ fn output_tokens() -> u32 {
 }
 
 #[cfg(unix)]
-pub(super) fn process_environment(agent: AgentId, captured: &Capture) -> BTreeMap<OsString, OsString> {
+fn process_environment(agent: AgentId, captured: &Capture) -> BTreeMap<OsString, OsString> {
     let mut environment = inherited_environment(
         agent,
         agent_search_path(captured, std::env::var_os("PATH")),
@@ -907,6 +907,22 @@ pub(super) fn provider_for_fixed(
         readiness: None,
         sandbox,
     })
+}
+
+#[cfg(unix)]
+pub(super) fn account_launch_environment(
+    agent: AgentId,
+    captured: &Capture,
+    account: &crate::agents::application::AccountLaunch,
+) -> BTreeMap<OsString, OsString> {
+    let environment = build::environment(agent, captured, credential_environment(agent));
+    let account = Some(account).filter(|account| account.home.is_some());
+    let (environment, _) = build::on_account(agent, account, environment, |name: &str| {
+        std::env::var_os(name)
+    });
+    let mut launch = environment.process;
+    launch.extend(environment.credentials);
+    launch
 }
 
 #[cfg(unix)]

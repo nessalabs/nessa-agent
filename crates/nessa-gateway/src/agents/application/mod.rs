@@ -16,14 +16,15 @@ pub use account_policy::{
 pub use accounts::{
     account_environment, gateway_run, purpose_name, AccountChange, AccountCommandError,
     AccountEvidence, AccountFolders, AccountGate, AccountIds, AccountKey, AccountKeys,
-    AccountLaunch, AccountLaunches, AccountLease, AccountProcessRecords, AccountSignOut,
-    AccountStoreFailed, AccountView, AddAccount, AddedRequest, AdmissionParts, AgentAccountStore,
-    AgentAccounts, AgentPrograms, ChangedBy, DefaultSet, FolderEntry, FolderFailed, GroupEnd,
-    IdleHarnesses, Inserted, KeyFailed, KeyRequest, KeySet, LogoutOutcome, MarkedRemoving,
-    NewProcessRecord, NoAccountKeys, NoAccountLaunches, NoAccountSignOut, NoAgentPrograms,
-    NoIdleHarnesses, ProcessGroups, ProcessRecord, ProgramUnknown, Renamed, SetKey, SignInCommand,
-    SignOutCommand, SignOutFailed, ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL,
-    MAX_KEY_BYTES, MAX_OWN_ACCOUNTS, REMOVAL_RECHECK,
+    AccountLaunch, AccountLaunches, AccountLease, AccountProcessRecords, AccountSignIn,
+    AccountSignOut, AccountStoreFailed, AccountView, AddAccount, AddedRequest, AdmissionParts,
+    AgentAccountStore, AgentAccounts, AgentPrograms, ChangedBy, DefaultSet, FolderEntry,
+    FolderFailed, GroupEnd, IdleHarnesses, Inserted, KeyFailed, KeyRequest, KeySet, LogoutOutcome,
+    MarkedRemoving, NewProcessRecord, NoAccountKeys, NoAccountLaunches, NoAccountSignOut,
+    NoAgentPrograms, NoIdleHarnesses, ProcessGroups, ProcessRecord, ProgramUnknown, Renamed,
+    SetKey, SignInCommand, SignInProvider, SignOutCommand, SignOutFailed,
+    ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_KEY_BYTES, MAX_OWN_ACCOUNTS,
+    REMOVAL_RECHECK,
 };
 mod gateway_catalog;
 pub use gateway_catalog::{CatalogWire, GatewayCatalog};

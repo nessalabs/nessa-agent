@@ -69,6 +69,18 @@ fn spec_hostrt_010_anything_but_the_agents_own_sign_in_is_refused() {
             AgentId::CLAUDE,
             command("/x\"\n/claude", &["auth", "login"], &[]),
         ),
+        (
+            AgentId::CLAUDE,
+            command(r"/a\b/claude", &["auth", "login"], &[]),
+        ),
+        (
+            AgentId::CLAUDE,
+            command("/bang!/claude", &["auth", "login"], &[]),
+        ),
+        (
+            AgentId::CODEX,
+            command("/bin/codex", &["login"], &[("CODEX_HOME", "/a!b")]),
+        ),
     ] {
         assert_eq!(
             checked(Provider(provider), &refused),

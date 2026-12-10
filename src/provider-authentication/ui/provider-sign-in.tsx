@@ -27,6 +27,7 @@ export function ProviderSignInCard({
   const [capability, setCapability] = useState<{
     check: typeof canSignIn
     action: typeof onSignIn
+    provider: SignInAgent
     supported: boolean
   }>()
   const available =
@@ -34,17 +35,24 @@ export function ProviderSignInCard({
     (!canSignIn ||
       (capability?.check === canSignIn &&
         capability.action === onSignIn &&
+        capability.provider === provider &&
         capability.supported))
   useEffect(() => {
     let current = true
     if (canSignIn)
       void canSignIn(provider).then(
         (supported) => {
-          if (current) setCapability({ check: canSignIn, action: onSignIn, supported })
+          if (current)
+            setCapability({ check: canSignIn, action: onSignIn, provider, supported })
         },
         () => {
           if (current)
-            setCapability({ check: canSignIn, action: onSignIn, supported: false })
+            setCapability({
+              check: canSignIn,
+              action: onSignIn,
+              provider,
+              supported: false,
+            })
         },
       )
     return () => {

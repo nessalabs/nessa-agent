@@ -9866,7 +9866,7 @@
     "AgentAccountSignInCommandParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The command that signs a folder account in, for the desktop to run in a terminal. Answered only for an active folder account on the local gateway.",
+      "description": "The command that signs an account in, for the desktop to run in a terminal: the program this gateway resolved for the agent, its own sign-in words, and for a folder account the variable naming its folder. Answered for an active default or folder account on the local gateway, and refused for an account whose agent runs on a third-party provider.",
       "properties": {
         "id": { "$ref": "#/$defs/AgentAccountId" },
         "agent": {

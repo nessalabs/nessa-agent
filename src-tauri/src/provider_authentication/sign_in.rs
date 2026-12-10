@@ -29,6 +29,8 @@ impl CheckedSignIn {
     }
 }
 
+const SHELL_SPECIFIC: [char; 2] = ['\\', '!'];
+
 pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSignIn, LoginFailure> {
     let descriptor = provider.0.descriptor();
     let mut words = descriptor.terminal_sign_in.split_whitespace();
@@ -46,7 +48,11 @@ pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSig
     let printable = std::iter::once(&command.program)
         .chain(&command.args)
         .chain(command.environment.iter().map(|variable| &variable.value))
-        .all(|word| !word.chars().any(char::is_control));
+        .all(|word| {
+            !word
+                .chars()
+                .any(|character| character.is_control() || SHELL_SPECIFIC.contains(&character))
+        });
     if !(fits && printable) {
         return Err(LoginFailure::InvalidCommand);
     }

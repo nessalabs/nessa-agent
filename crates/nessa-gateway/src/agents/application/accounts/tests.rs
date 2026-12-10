@@ -1899,7 +1899,7 @@ fn a_key_change_whose_record_is_not_written_puts_back_the_key_it_found() {
 
 struct Programs(
     Result<Option<std::path::PathBuf>, ProgramUnknown>,
-    Option<(AgentId, Option<std::path::PathBuf>)>,
+    Option<(AgentId, Option<std::path::PathBuf>, SignInProvider)>,
 );
 
 impl AgentPrograms for Programs {
@@ -1907,10 +1907,15 @@ impl AgentPrograms for Programs {
         self.0.clone()
     }
 
-    fn third_party(&self, agent: AgentId, folder: Option<&std::path::Path>) -> bool {
-        self.1
-            .as_ref()
-            .is_some_and(|(on, at)| *on == agent && at.as_deref() == folder)
+    fn account_sign_in(&self, account: &AccountLaunch) -> AccountSignIn {
+        let provider = match &self.1 {
+            Some((on, at, provider)) if *on == account.agent && *at == account.home => *provider,
+            _ => SignInProvider::Own,
+        };
+        AccountSignIn {
+            provider,
+            home: account.home.clone(),
+        }
     }
 }
 
@@ -2054,7 +2059,7 @@ fn spec_hostrt_010_an_account_on_a_third_party_provider_is_not_offered_a_sign_in
     let default = AgentAccountId::default_account();
     let on_default = registry(&shared).with_programs(Arc::new(Programs(
         Ok(Some("/bin/claude".into())),
-        Some((AgentId::CLAUDE, None)),
+        Some((AgentId::CLAUDE, None, SignInProvider::ThirdParty)),
     )));
     assert_eq!(
         on_default
@@ -2067,7 +2072,7 @@ fn spec_hostrt_010_an_account_on_a_third_party_provider_is_not_offered_a_sign_in
         .is_ok());
     let on_folder = registry(&shared).with_programs(Arc::new(Programs(
         Ok(Some("/bin/claude".into())),
-        Some((AgentId::CLAUDE, home)),
+        Some((AgentId::CLAUDE, home.clone(), SignInProvider::ThirdParty)),
     )));
     assert_eq!(
         on_folder
@@ -2078,6 +2083,27 @@ fn spec_hostrt_010_an_account_on_a_third_party_provider_is_not_offered_a_sign_in
     assert!(on_folder
         .sign_in_command(&admin("p1"), AgentId::CLAUDE, &default)
         .is_ok());
+    let unknown = registry(&shared).with_programs(Arc::new(Programs(
+        Ok(Some("/bin/claude".into())),
+        Some((AgentId::CLAUDE, None, SignInProvider::Unknown)),
+    )));
+    assert_eq!(
+        unknown
+            .sign_in_command(&admin("p1"), AgentId::CLAUDE, &default)
+            .err(),
+        Some(AccountCommandError::Unavailable),
+        "an agent that cannot say which provider it runs on is not signed in"
+    );
+    let missing = registry(&shared).with_programs(Arc::new(Programs(
+        Ok(None),
+        Some((AgentId::CLAUDE, None, SignInProvider::Unknown)),
+    )));
+    assert_eq!(
+        missing
+            .sign_in_command(&admin("p1"), AgentId::CLAUDE, &default)
+            .err(),
+        Some(AccountCommandError::NotInstalled)
+    );
 }
 
 /// `ReadLocked`: a launch's read of the key waits for a key change in
