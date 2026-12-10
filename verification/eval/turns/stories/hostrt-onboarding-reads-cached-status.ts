@@ -84,14 +84,11 @@ export default story(
     )
 
     signIn("second sign-in")
-    await waitFor(
-      async () => {
-        await client.agents.runtimeStatus()
-        return codexOnRoute()
-      },
-      (readiness) => readiness === "ready",
-      abort,
-      "an authenticated read to refresh the kept answer after signing in again",
+    await client.agents.runtimeStatus()
+    assert.equal(
+      await codexOnRoute(),
+      "ready",
+      "an authenticated read refreshes the kept answer after signing in again",
     )
   },
 )

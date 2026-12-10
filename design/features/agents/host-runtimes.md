@@ -56,8 +56,8 @@ names the phase that builds it; P0 ships the types, ports and stubs.
   Required scenarios: process-path-rank
 - **HOSTRT-024** [model]: A published status is the one the current inputs give.
   Model rules: gateway-agent-runtime-start#StatusCurrent, gateway-agent-runtime-status#StatusCurrent
-- **HOSTRT-009** [model]: `GET /onboarding/agents` serves only the readiness answer the gateway kept, or waits for a probe already running; it starts no process and reads no file. Only the gateway itself (at start and on each `HostRuntimes` change) and the authenticated `agents.runtimeStatus` read start a probe, one at a time; a refresh asked for while one runs is answered by a probe after it.
-  Model rules: gateway-agent-readiness-cache#RouteNeverProbes, gateway-agent-readiness-cache#RouteAnswersFresh, gateway-agent-readiness-cache#RefreshSettlesFresh, gateway-agent-readiness-cache#AtMostOneProbe
+- **HOSTRT-009** [model]: `GET /onboarding/agents` serves only the readiness answer the gateway kept, or waits for a probe already running; it starts no process and reads no file. Only the gateway itself (at start, on each `HostRuntimes` or sign-in evidence change, and on its own slow recheck while an agent is not ready and setup has read the route in the last two minutes) and the authenticated `agents.runtimeStatus` read start a probe, one at a time; a refresh asked for while one runs is answered by a probe after it.
+  Model rules: gateway-agent-readiness-cache#RouteNeverProbes, gateway-agent-readiness-cache#RouteAnswersFresh, gateway-agent-readiness-cache#RefreshSettlesFresh, gateway-agent-readiness-cache#OwnerChangesFollowed, gateway-agent-readiness-cache#AtMostOneProbe
   Required scenarios: onboarding-reads-cached-status
 
 ### Launch (P1-R1b)

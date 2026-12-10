@@ -198,3 +198,31 @@ async fn following_runtime_changes_refreshes_on_each_one() {
     changes.send(()).unwrap();
     eventually(&readiness, Readiness::Ready).await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn spec_hostrt_009_with_setup_closed_the_gateway_does_not_ask_again() {
+    let probe = Arc::new(Switchable::default());
+    let readiness = cache(probe.clone(), Duration::from_secs(2));
+    readiness.follow(None);
+    for _ in 0..500 {
+        if probe.asked.load(Ordering::SeqCst) >= AgentId::ALL.len() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    let asked = probe.asked.load(Ordering::SeqCst);
+    assert_eq!(asked, AgentId::ALL.len());
+    tokio::time::sleep(SETUP_OPEN_FOR * 5).await;
+    assert_eq!(probe.asked.load(Ordering::SeqCst), asked);
+    assert_eq!(
+        readiness.kept().await,
+        Ok(every_agent(Readiness::NotInstalled))
+    );
+    tokio::time::sleep(UNSETTLED_RECHECK_FIRST * 2).await;
+    assert!(probe.asked.load(Ordering::SeqCst) > asked);
+    tokio::time::sleep(SETUP_OPEN_FOR * 5).await;
+    let after_setup = probe.asked.load(Ordering::SeqCst);
+    tokio::time::sleep(SETUP_OPEN_FOR * 5).await;
+    assert_eq!(probe.asked.load(Ordering::SeqCst), after_setup);
+}

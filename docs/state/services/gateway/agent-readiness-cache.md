@@ -6,9 +6,10 @@ status: implemented
 parent: gateway
 summary: GET /onboarding/agents is unauthenticated, so it never asks the
   machine. It serves the last readiness answer the gateway kept, or waits for a
-  probe already running. Only the gateway itself (at start and when its agent
-  programs change) and authenticated callers start a probe, one at a time, and a
-  request that arrives while one runs gets a fresh one after it.
+  probe already running. Probes start only when an owner of what the answer is
+  made of changes (agent programs, sign-in evidence), on the gateway's own slow
+  recheck while an agent is not ready and setup is open, and on the
+  authenticated agents.runtimeStatus read, one at a time.
 sources:
   - docs/state/tla/services/gateway/AgentReadinessCache.tla
   - crates/nessa-gateway/src/agents/application/readiness_cache.rs
@@ -77,11 +78,14 @@ route serves a kept answer and never starts a process.
     [sign-in evidence](agent-sign-in-evidence.md) store, which tells its
     followers only when it keeps a newer turn;
   - the gateway's own recheck while some agent is not `ready` or
-    `not-configured`, every 10 seconds doubling to once a minute, back to 10
-    seconds once everything is ready. This is what notices a sign-in or install
-    done in a terminal, which nothing in the gateway can see, for a setup page
-    with no session (a browser on an SSH host). Its rate is the gateway's,
-    never the callers';
+    `not-configured` and the route was read in the last two minutes (setup is
+    open), every 10 seconds doubling to once a minute, back to 10 seconds once
+    everything is ready or setup closes. This is what notices a sign-in or
+    install done in a terminal, which nothing in the gateway can see, for a
+    setup page with no session (a browser on an SSH host). A read only marks
+    setup open; whether and when to probe is the gateway's timer, so however
+    many reads arrive the rate does not change, and with setup closed an agent
+    that stays signed out or missing is never asked about again;
   - the authenticated `agents.runtimeStatus` read (Cedar `server.read`), which
     the desktop's setup sends before reading the route so "Check again" right
     after signing in is current. However often it is called, at most one probe
@@ -126,15 +130,26 @@ failing, rather than 503, a machine that would not answer in time.
   and at most one waits behind it, however many callers ask.
 
 A change nothing in the gateway sees (the `Change` step) is caught up by the
-recheck within a minute while an agent is not ready, or by the next
-authenticated read. The model does not follow time, so this is stated here
-and checked by `spec_hostrt_009_an_unsettled_answer_is_asked_again_by_the_gateway`.
+recheck within a minute while an agent is not ready and setup is open, or by
+the next authenticated read.
 
 The route waits at most five seconds. Refreshes arriving back to back can keep
 it waiting that long, and it then declines with 503, which setup shows as no
 answer with a retry.
 
 ## Not modeled
+
+An owner's change reaches the cache through a watch channel and a task that
+calls `refresh`, so for a moment after the change the cache is settled and
+still holds the older answer. `OwnerChange` makes the two one step; a route
+read in that moment is answered as if it came just before the change.
+
+A probe that comes apart is modeled as an empty cache (`declined`); the code
+answers 500 for it, not 503.
+
+The recheck timer and the two-minute setup window are not modeled; they are
+checked by `spec_hostrt_009_an_unsettled_answer_is_asked_again_by_the_gateway`
+and `spec_hostrt_009_with_setup_closed_the_gateway_does_not_ask_again`.
 
 The per-agent mapping of a probe to a readiness word is
 [agent sign-in evidence](agent-sign-in-evidence.md) and the agent runtimes

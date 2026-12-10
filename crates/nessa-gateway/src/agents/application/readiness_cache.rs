@@ -11,6 +11,7 @@ use nessa_protocol::agents::AgentId;
 pub const READINESS_DEADLINE: Duration = Duration::from_secs(5);
 pub const UNSETTLED_RECHECK_FIRST: Duration = Duration::from_secs(10);
 pub const UNSETTLED_RECHECK_MOST: Duration = Duration::from_secs(60);
+pub const SETUP_OPEN_FOR: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadingFailure {
@@ -31,6 +32,7 @@ struct Kept {
     latest: Option<Reading>,
     running: bool,
     owed: bool,
+    asked_at: Option<nessa_timer::clock::Instant>,
 }
 
 impl Kept {
@@ -80,14 +82,19 @@ impl AgentReadinessCache {
     }
 
     pub fn follow(self: &Arc<Self>, runtimes: Option<watch::Receiver<()>>) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            tracing::warn!("agent readiness followed outside a runtime");
+            return;
+        };
         self.refresh();
         for changes in runtimes.into_iter().chain(self.probe.changes()) {
-            tokio::spawn(refresh_on_change(Arc::downgrade(self), changes));
+            runtime.spawn(refresh_on_change(Arc::downgrade(self), changes));
         }
-        tokio::spawn(recheck_while_unsettled(Arc::downgrade(self)));
+        runtime.spawn(recheck_while_unsettled(Arc::downgrade(self)));
     }
 
     pub async fn kept(&self) -> Result<Vec<(AgentId, Readiness)>, ReadingFailure> {
+        lock(&self.kept).asked_at = Some(nessa_timer::clock::now());
         let mut landed = self.landed.subscribe();
         let settled = nessa_timer::clock::timeout(self.deadline, async {
             loop {
@@ -108,6 +115,12 @@ impl AgentReadinessCache {
             Ok(Some(Reading::Lost)) => Err(ReadingFailure::Lost),
             Ok(None) | Err(_) => Err(ReadingFailure::Undetermined),
         }
+    }
+
+    fn setup_open(&self) -> bool {
+        lock(&self.kept)
+            .asked_at
+            .is_some_and(|asked| nessa_timer::clock::now().duration_since(asked) < SETUP_OPEN_FOR)
     }
 
     fn unsettled(&self) -> bool {
@@ -168,7 +181,7 @@ async fn recheck_while_unsettled(cache: Weak<AgentReadinessCache>) {
     loop {
         nessa_timer::clock::sleep(wait).await;
         let Some(cache) = cache.upgrade() else { break };
-        if cache.unsettled() {
+        if cache.setup_open() && cache.unsettled() {
             cache.refresh();
             wait = (wait * 2).min(UNSETTLED_RECHECK_MOST);
         } else {
