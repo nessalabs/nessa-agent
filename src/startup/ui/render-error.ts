@@ -1,5 +1,5 @@
-export function reportWithComponents(error: unknown, info: { componentStack?: string }) {
-  const where = (info.componentStack ?? "")
+export function componentsOf(info: { componentStack?: string | null }): string {
+  return (info.componentStack ?? "")
     .split("\n")
     .map(
       (line) =>
@@ -11,6 +11,22 @@ export function reportWithComponents(error: unknown, info: { componentStack?: st
     .filter((name) => name && !name.includes("://"))
     .slice(0, 10)
     .join(" < ")
+}
+
+export function describeRenderError(
+  error: unknown,
+  info: { componentStack?: string | null },
+): string {
+  const message =
+    error instanceof Error
+      ? `${error.name}: ${error.message.split("\n")[0]}`
+      : String(error)
+  const where = componentsOf(info)
+  return where ? `${message} (in ${where})` : message
+}
+
+export function reportWithComponents(error: unknown, info: { componentStack?: string }) {
+  const where = componentsOf(info)
   if (!where || !(error instanceof Error)) return reportError(error)
   const message = error.message.split("\n")[0]
   const named = new Error(`${message} (in ${where})`, { cause: error })

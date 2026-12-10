@@ -131,9 +131,11 @@ export async function observeNessaInstall(
   return invoke<InstallSnapshot | null>("observe_nessa_install", { after })
 }
 
-/** Starts Nessa again from the beginning: the only retry a refused launch has. */
 export async function restartNessa(): Promise<void> {
-  if (!inTauri) return
+  if (!inTauri) {
+    window.location.reload()
+    return
+  }
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("restart_nessa")
 }
