@@ -740,8 +740,8 @@
       "path": "scripts/smoke-install-agent.mjs",
       "cases": [
         {
-          "rule": "AGENTSEL-010",
-          "scenario": "install-agent-cli-contract",
+          "rule": "RUNUPD-008",
+          "scenario": "install-methods-gone",
           "tier": "merge"
         }
       ]

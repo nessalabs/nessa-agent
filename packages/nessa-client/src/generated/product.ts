@@ -993,7 +993,7 @@ export interface ArtifactComment {
   version: ArtifactVersion
   /** What it points at; absent for a comment on the whole artifact (always, on an HTML page). */
   anchor?: ArtifactAnchor
-  /** True when the anchor's text is not found in the newest version. */
+  /** True for a thread anchored on an older version when the newest version no longer holds its quote, or cannot take an anchor (not Markdown, or over 4 MiB). Never true for a thread on the newest version or one with no anchor. */
   outdated: boolean
   /** Who wrote it. */
   author: ArtifactActor
@@ -1001,25 +1001,59 @@ export interface ArtifactComment {
   text: string
   /** When it was written, in milliseconds since the Unix epoch. */
   createdAt: number
-  /** Its replies, oldest first, at most 50. */
+  /** Its newest replies that fit the page, oldest first. A write's answer carries only the reply it wrote. */
   replies: ArtifactCommentReply[]
+  /** How many replies the thread has. */
+  replyCount: number
+  /** Present when the thread has replies older than those carried: pass it to artifact.replies as before. */
+  earlier?: ArtifactCommentCursor
   /** Whether it was resolved. */
   resolved: boolean
 }
-/** List the comment threads on one artifact. */
+/** A position in creation order. Threads and replies are only added until their artifact goes, so a cursor stays valid; a reader whose pages carry different change numbers starts again from the first page. */
+export type ArtifactCommentCursor = string
+/** List the comment threads on one artifact, a page at a time, each page filled up to 48 KiB. */
 export interface ArtifactCommentsParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
   /** The artifact. */
   artifactId: ArtifactId
+  /** The previous page's next; absent for the first page. */
+  cursor?: ArtifactCommentCursor
 }
-/** Every comment thread on the artifact, oldest first. */
+/** One page of the artifact's comment threads, oldest first. */
 export interface ArtifactCommentsResult {
   /** The artifact. */
   artifactId: ArtifactId
-  /** Its threads, oldest first, at most 500. */
+  /** This page's threads, oldest first, at most 32. */
   comments: ArtifactComment[]
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** Present when later threads remain: pass it as cursor for the next page. */
+  next?: ArtifactCommentCursor
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page. */
+  change: number
+}
+/** List a comment thread's replies older than a cursor, a page at a time, each page filled up to 48 KiB. */
+export interface ArtifactRepliesParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The thread. */
+  commentId: ArtifactCommentId
+  /** The thread's or the previous page's earlier. */
+  before: ArtifactCommentCursor
+}
+/** One page of a thread's replies, oldest first. */
+export interface ArtifactRepliesResult {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The thread. */
+  commentId: ArtifactCommentId
+  /** The newest replies before the cursor that fit the page, oldest first. */
+  replies: ArtifactCommentReply[]
+  /** Present when older replies remain: pass it as before for the next page. */
+  earlier?: ArtifactCommentCursor
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again. */
   change: number
 }
 /** Start a comment thread on one version of an artifact. At most 20 comment writes per author per 60 seconds (rate_limited) and 500 threads per artifact (quota). */
@@ -1069,7 +1103,7 @@ export interface ArtifactCommentResult {
   requestId: string
   /** The thread after the write. */
   comment: ArtifactComment
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
 /** version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it. */
@@ -8378,7 +8412,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 302,
+  maxReadyMethods: 303,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8669,6 +8703,7 @@ export const ProductMethod = {
   ArtifactVersions: "artifact.versions",
   ArtifactRevise: "artifact.revise",
   ArtifactComments: "artifact.comments",
+  ArtifactReplies: "artifact.replies",
   ArtifactComment: "artifact.comment",
   ArtifactReply: "artifact.reply",
   ArtifactResolve: "artifact.resolve",
@@ -8995,6 +9030,7 @@ export const productReadyMethods = [
   "artifact.versions",
   "artifact.revise",
   "artifact.comments",
+  "artifact.replies",
   "artifact.comment",
   "artifact.reply",
   "artifact.resolve",
@@ -9301,6 +9337,7 @@ export const productMethodGrants = {
   "artifact.versions": "conversation.read",
   "artifact.revise": "conversation.write",
   "artifact.comments": "conversation.read",
+  "artifact.replies": "conversation.read",
   "artifact.comment": "conversation.write",
   "artifact.reply": "conversation.write",
   "artifact.resolve": "conversation.write",

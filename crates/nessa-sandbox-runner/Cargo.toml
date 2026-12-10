@@ -29,7 +29,7 @@ getrandom = "0.3"
 glob = "0.3"
 hex = "0.4"
 libc = "0.2"
-nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-protocol = { path = "../nessa-protocol" }

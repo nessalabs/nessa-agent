@@ -62,15 +62,15 @@ stateDiagram-v2
     Refused --> EditingKey: Edit candidate
     Uncertain --> EditingKey: Person decides after checking sign-in
     note right of WritingKey
-        API key save only; download uses the
-        authenticated installation command separately.
+        API key save only; finding the agent's
+        program is the runtime status owner.
         Non-macOS secure store is unavailable.
     end note
 ```
 
 ## Runtime ownership
 
-Nessa is moving from downloading a pinned runtime to using the agent program installed on the gateway's computer ([#2109](https://github.com/nessalabs/nessa-agent/issues/2109)). Open the runtime status page for how each agent's program is found, checked and re-checked. Saving a key does not find or sign in the program.
+Nessa uses the agent program installed on the gateway's computer and no longer downloads one ([#2109](https://github.com/nessalabs/nessa-agent/issues/2109)). Open the runtime status page for how each agent's program is found, checked and re-checked. Saving a key does not find or sign in the program.
 
 ```mermaid
 flowchart LR

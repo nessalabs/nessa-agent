@@ -160,6 +160,11 @@ mod catalogue;
 pub mod catalogue_watch;
 pub use catalogue_watch::{CatalogueChangeWatch, CatalogueWatchState, WatchCatalogue};
 mod access_policy;
+mod artifact_comments;
+pub use artifact_comments::{
+    ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
+    RepliesRead,
+};
 mod agent_tools;
 pub use agent_tools::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
@@ -348,6 +353,10 @@ pub use service::{
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SubmissionMode,
     ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
+};
+pub use service::{
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ShownThread,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};

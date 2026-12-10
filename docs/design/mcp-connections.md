@@ -132,8 +132,8 @@ end of input (Nessa's own shell server) still does.
   `answered_protocol_version`: the revision asked when Nessa speaks it, else
   the newest revision that still opens with `initialize` (`2025-11-25`),
   never `2026-07-28`, which a client using that handshake cannot accept. What
-  each pinned agent asks and accepts is recorded from its real binary in
-  `scripts/agents/mcp-clients.json` (`record-mcp-clients.mjs`); Rust tests
+  each agent asks and accepts is recorded from its real program, given by
+  path, in `scripts/agents/mcp-clients.json` (`record-mcp-clients.mjs`); Rust tests
   check every server against it, and the stress suite's scripted agent opens
   its servers the same way.
 - **What the harness is given.** In `session/new`, each configured server is

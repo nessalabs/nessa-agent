@@ -31,7 +31,7 @@ impl From<std::io::Error> for TransferError {
 }
 
 fn client() -> Result<reqwest::Client, TransferError> {
-    nessa_agent_install::infrastructure::https_archives::install_tls_backend();
+    nessa_https_archives::infrastructure::https_archives::install_tls_backend();
     reqwest::Client::builder()
         .https_only(true)
         .no_proxy()

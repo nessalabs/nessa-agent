@@ -29,7 +29,6 @@ sources:
   - "src-tauri/src/gateway/infrastructure/commands.rs"
   - "src-tauri/src/gateway_endpoint/entrypoint/command.rs"
   - "src-tauri/src/surface_credential.rs"
-  - "src/onboarding/adapters/agent-installations.ts"
   - "src/onboarding/adapters/agents.ts"
   - "src/onboarding/adapters/agents.test.ts"
   - "src/onboarding/ui/onboarding-readiness-timeout.test.tsx"

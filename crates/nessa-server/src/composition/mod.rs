@@ -67,7 +67,6 @@ mod github_tools;
 mod host_adapter;
 mod host_command;
 mod host_service;
-mod install_command;
 mod installed_apps;
 #[cfg(unix)]
 mod issue_briefs;

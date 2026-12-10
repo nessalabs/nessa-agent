@@ -470,8 +470,9 @@ pub struct SessionSnapshot {
     pub unreleased: Vec<PublishedFile>,
     /// Artifacts removed from the conversation whose comments are still to
     /// be removed from the comment store, oldest first, at most
-    /// [`ArtifactRecord::MAX_PER_CONVERSATION`], none of them listed. This
-    /// build owes none: comments are not stored yet.
+    /// [`ArtifactRecord::MAX_PER_CONVERSATION`], none of them listed.
+    /// [`SessionChange::ArtifactRemoved`] adds the artifact it removes;
+    /// [`SessionChange::ArtifactCommentsRemoved`] takes one away.
     pub comments_owed: Vec<super::ArtifactId>,
 }
 
@@ -608,6 +609,10 @@ pub enum SessionChange {
     /// against that list before it is committed and again when it is read
     /// back.
     ArtifactReleased(PublishedFile),
+    /// The comment store removed the comments of one removed artifact: it
+    /// leaves [`SessionSnapshot::comments_owed`]. Checked against that list
+    /// before it is committed and again when it is read back.
+    ArtifactCommentsRemoved(super::ArtifactId),
     /// A note left in the conversation, which starts and steers no turn.
     /// Checked against the notes before it is committed and again when it is
     /// read back.

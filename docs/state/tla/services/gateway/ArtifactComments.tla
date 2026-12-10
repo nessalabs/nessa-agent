@@ -11,6 +11,9 @@
 \* owes the removal of its comments; the store removes them later and keeps
 \* a tombstone for the artifact (a crash in between leaves the removal
 \* owed). Ids are never reused, so the tombstone is safe to keep.
+\* The write itself runs while holding the conversation's session lock, so
+\* whether the artifact is still listed is read in the same step as the
+\* store transaction (ArtifactChangeNumbers.tla needs this too).
 \* Deleting the chat is its own path, CommentsChatDelete.tla. Owner transfer
 \* and the per-author rate limit are left out: neither adds or removes a
 \* comment.
@@ -86,11 +89,15 @@ Check(r) ==
 
 RepliesOf(t) == {x \in replies : x.thread = t}
 
-\* The comment store's transaction: a known request id answers its
-\* receipt; the tombstone refuses; caps refuse; a reply or resolve needs
-\* its thread.
+\* The write, under the session lock: an artifact no longer listed is
+\* refused (comment_target_gone); in the comment store's transaction a
+\* known request id answers its receipt; caps refuse; a reply or resolve
+\* needs its thread. The artifact's row in the store (tomb) records the
+\* drain and keeps its change count; the session, read under its lock, is
+\* the one that refuses writes for a removed artifact.
 Writes(r) ==
-  /\ r \notin receipt /\ ~tomb
+  /\ listed
+  /\ r \notin receipt
   /\ IF r \in Adds THEN Cardinality(threads) < MaxThreads
      ELSE IF r \in Reps
      THEN req[r].thread \in Ids /\ Cardinality(RepliesOf(req[r].thread)) < MaxReplies

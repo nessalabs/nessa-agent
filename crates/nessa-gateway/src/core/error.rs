@@ -280,6 +280,7 @@ pub enum Dataset {
     TeamProfiles,
     ConnectorCredentials,
     Secrets,
+    ArtifactComments,
 }
 
 impl fmt::Display for Dataset {
@@ -297,6 +298,7 @@ impl fmt::Display for Dataset {
             Self::TeamProfiles => "team profiles",
             Self::ConnectorCredentials => "connector credentials",
             Self::Secrets => "secrets",
+            Self::ArtifactComments => "artifact comments",
         })
     }
 }

@@ -48,12 +48,12 @@ when the agent cannot work (not signed in, out of usage). The sources:
   reach chats started after it; a chat started before keeps its style and its
   agent is not restarted (nessa-agent#1627).
 
-- An agent's native runtime is downloaded on demand, pinned to the version
-  Nessa ships, for this host, and `nessa install-agent` reports what it
-  installed as JSON on stdout and nothing else there
-  ([ADR 173](../../../docs/adr/done/173-fetch-agent-runtimes.md),
-  [machine-readable command output](../../../CODING_STANDARDS.md#machine-readable-command-output),
-  [codebase structure](../../../docs/codebase-structure.md), `install-agent`).
+- An agent's program is the one installed on this computer: Nessa finds it,
+  checks its version against the catalog, and never downloads one. A missing
+  agent shows the command that installs it, and Re-check makes it ready
+  without restarting the gateway
+  ([ADR 2109](../../../docs/adr/todo/2109-use-installed-agent-clis.md),
+  [host runtimes](host-runtimes.md)).
 
 ## Observations and assumptions
 
@@ -96,8 +96,8 @@ when the agent cannot work (not signed in, out of usage). The sources:
 - **AGENTSEL-009**: The person's own words for how Threads talk reach chats started after Save, and a chat started before keeps its style without its agent restarting.
   Required scenarios: own-words-reach-new-chats
   Tier: merge
-- **AGENTSEL-010**: An agent missing from this computer is downloaded on demand at the pinned version and then answers a turn; `nessa install-agent` puts its report, and only its report, on stdout.
-  Required scenarios: download-then-answer, install-report-on-stdout
+- **AGENTSEL-010**: An agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway.
+  Required scenarios: missing-then-recheck
   Tier: full
 - **AGENTSEL-011**: A chat typed into the default channel with no model picked runs on the gateway's default agent (`agents.list` `defaultAgent`) and that agent's default model.
   Required scenarios: home-composer-runs-on-gateway-default

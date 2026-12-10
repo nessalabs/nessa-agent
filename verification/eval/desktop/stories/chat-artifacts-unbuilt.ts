@@ -30,7 +30,6 @@ export default story(
     const asks: readonly [string, () => Promise<unknown>][] = [
       ["artifact.get", () => owner.artifacts.get(named)],
       ["artifact.versions", () => owner.artifacts.versions(named)],
-      ["artifact.comments", () => owner.artifacts.comments(named)],
       [
         "artifact.revise",
         () =>
@@ -40,36 +39,6 @@ export default story(
             baseVersion: 1,
             upload: { digest: plan.digest, size: plan.size },
             replace: false,
-          }),
-      ],
-      [
-        "artifact.comment",
-        () =>
-          owner.artifacts.comment({
-            ...named,
-            requestId: randomUUID(),
-            version: 1,
-            text: "hi",
-          }),
-      ],
-      [
-        "artifact.reply",
-        () =>
-          owner.artifacts.reply({
-            ...named,
-            requestId: randomUUID(),
-            commentId: "0".repeat(32),
-            text: "hi",
-          }),
-      ],
-      [
-        "artifact.resolve",
-        () =>
-          owner.artifacts.resolve({
-            ...named,
-            requestId: randomUUID(),
-            commentId: "0".repeat(32),
-            resolved: true,
           }),
       ],
     ]
