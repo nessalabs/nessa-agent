@@ -934,6 +934,19 @@
     "added": "P2-0"
   },
   {
+    "id": "A41",
+    "item": "Installed agent program status",
+    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each gateway process finds the agent programs on its own computer; pins come from launch-sources.json.",
+    "added": "P2-0"
+  },
+  {
     "id": "B21",
     "item": "Native linking tasks",
     "sites": ["crates/nessa-server/src/composition/native_linking.rs"],
