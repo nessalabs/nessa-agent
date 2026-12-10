@@ -70,7 +70,7 @@ stateDiagram-v2
 
 ## Runtime ownership
 
-Nessa is moving from downloading a pinned runtime to using the agent program installed on the gateway's computer ([#2109](https://github.com/nessalabs/nessa-agent/issues/2109)). Open the runtime status page for how each agent's program is found, checked and re-checked. Saving a key does not find or sign in the program.
+Nessa uses the agent program installed on the gateway's computer and no longer downloads one ([#2109](https://github.com/nessalabs/nessa-agent/issues/2109)). Open the runtime status page for how each agent's program is found, checked and re-checked. Saving a key does not find or sign in the program.
 
 ```mermaid
 flowchart LR
