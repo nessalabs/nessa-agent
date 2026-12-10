@@ -408,3 +408,70 @@ describe("NessaCloudRow and native sign-in modal", () => {
     expect(rowText()).toContain("Connected as octo · Pro")
   })
 })
+
+describe("NessaCloudRow device list line", () => {
+  it("[NINTRO-006|test|nessa-cloud-directory-line] says one line for each directory state, and nothing while pending or unsaid", async () => {
+    const account = {
+      userId: "user_99",
+      username: "octo",
+      email: "octo@example.com",
+      tier: "max" as const,
+      expiresAt: 1_900_000_000,
+    }
+    const cases: [NessaCloudStatus, string | null][] = [
+      [
+        { state: "connected", account, directory: { state: "listed", listedAtMs: 1 } },
+        "Your signed-in iPhone can find this Mac.",
+      ],
+      [
+        {
+          state: "connected",
+          account,
+          directory: { state: "notListed", reason: "linkingOff" },
+        },
+        "Turn on Native linking so your iPhone can find this Mac.",
+      ],
+      [
+        {
+          state: "connected",
+          account,
+          directory: { state: "notListed", reason: "noRelay" },
+        },
+        "Turn on Native linking so your iPhone can find this Mac.",
+      ],
+      [
+        {
+          state: "connected",
+          account,
+          directory: { state: "notListed", reason: "failed" },
+        },
+        "Couldn’t list this Mac. Nessa will try again.",
+      ],
+      [
+        {
+          state: "connected",
+          account,
+          directory: { state: "notListed", reason: "pending" },
+        },
+        null,
+      ],
+      [{ state: "connected", account }, null],
+      [{ state: "disconnected" }, null],
+    ]
+    for (const [index, [status, line]] of cases.entries()) {
+      const { gateway } = makeFixture([status])
+      await act(async () =>
+        root.render(
+          <NessaCloudProvider key={index} gateway={gateway}>
+            <NessaCloudRow />
+          </NessaCloudProvider>,
+        ),
+      )
+      await act(async () => {})
+      expect(
+        host.querySelector("[data-nessa-cloud-directory]")?.textContent ?? null,
+        JSON.stringify(status),
+      ).toBe(line)
+    }
+  })
+})

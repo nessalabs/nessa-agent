@@ -7,6 +7,7 @@ import {
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import {
   nessaCloudDetail,
+  nessaCloudDirectoryText,
   nessaCloudErrorText,
   nessaCloudSignInFailureText,
   type NessaCloudGateway,
@@ -273,6 +274,7 @@ export function NessaCloudRow({
     !cloud.dialogOpen && error
       ? error
       : nessaCloudDetail(status, unread, entry.detail ?? "")
+  const directory = nessaCloudDirectoryText(status)
 
   return (
     <>
@@ -327,7 +329,13 @@ export function NessaCloudRow({
             </RowAction>
           )
         }
-      />
+      >
+        {directory !== null ? (
+          <p className="nessa-cloud-note" data-nessa-cloud-directory>
+            {directory}
+          </p>
+        ) : null}
+      </ItemRow>
 
       <NessaCloudSignInDialog
         open={cloud.dialogOpen}

@@ -5,6 +5,7 @@ import {
   NessaCloudTier,
   type NessaCloudAccount,
   type NessaCloudApi,
+  type NessaCloudDirectoryState,
   type NessaCloudStatus,
 } from "@nessa/client"
 
@@ -134,6 +135,36 @@ export function nessaCloudDetail(
     return `Connected as ${accountLabel(status.account)} · ${tierLabel(status.account.tier)}`
   }
   return defaultDetail
+}
+
+const turnOnLinking = "Turn on Native linking so your iPhone can find this Mac."
+
+/** Why the Mac is not on the account's device list, in one line; `null` says nothing yet. */
+const notListedText: Record<
+  NonNullable<NessaCloudDirectoryState["reason"]>,
+  string | null
+> = {
+  linkingOff: turnOnLinking,
+  noRelay: turnOnLinking,
+  failed: "Couldn’t list this Mac. Nessa will try again.",
+  pending: null,
+}
+
+/**
+ * Whether a phone signed in to the same account can find this Mac, in one
+ * line (ADR 2111), or `null` when there is nothing to say: not connected,
+ * not listed yet, or a gateway that does not say.
+ */
+export function nessaCloudDirectoryText(
+  status: NessaCloudStatus | undefined,
+): string | null {
+  const directory = status?.state === "connected" ? status.directory : undefined
+  if (directory === undefined) return null
+  if (directory.state === "listed") return "Your signed-in iPhone can find this Mac."
+  const reason = directory.reason
+  return reason !== undefined && Object.hasOwn(notListedText, reason)
+    ? notListedText[reason]
+    : null
 }
 
 export interface NessaCloudGateway {

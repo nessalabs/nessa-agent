@@ -45,3 +45,20 @@ export async function deviceKeyFingerprint(key: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", spki)
   return bytesToHex([...new Uint8Array(digest)])
 }
+
+/** How many hex characters of the full fingerprint the short one keeps: 64 bits. */
+const SHORT_FINGERPRINT_CHARS = 16
+
+/**
+ * The short fingerprint both the Mac and the phone show: the first 16 hex
+ * characters of {@link deviceKeyFingerprint}, upper case, in groups of 4.
+ */
+export function shortFingerprint(full: string): string {
+  return (
+    full
+      .slice(0, SHORT_FINGERPRINT_CHARS)
+      .toUpperCase()
+      .match(/.{1,4}/g)
+      ?.join(" ") ?? ""
+  )
+}
