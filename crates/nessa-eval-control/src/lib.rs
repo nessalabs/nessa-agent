@@ -74,6 +74,17 @@ pub fn agent_environment() -> Vec<(OsString, OsString)> {
     Vec::new()
 }
 
+/// The world's stand-in login shell (`login-shell` in the control folder),
+/// when it placed one. Always `None` outside an eval build.
+pub fn login_shell() -> Option<std::path::PathBuf> {
+    #[cfg(feature = "active")]
+    {
+        control::login_shell()
+    }
+    #[cfg(not(feature = "active"))]
+    None
+}
+
 /// Whether this build carries the eval hooks.
 pub const ACTIVE: bool = cfg!(feature = "active");
 

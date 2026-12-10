@@ -1,6 +1,5 @@
 use super::super::application::{
-    GatewayHost, GatewayReconciliationAudit, GatewayReconciliationIds, LoginShellPath,
-    MonotonicClock,
+    GatewayHost, GatewayReconciliationAudit, GatewayReconciliationIds, MonotonicClock,
 };
 #[cfg(target_os = "linux")]
 use super::linux::SystemdGateway;
@@ -8,9 +7,9 @@ use super::linux::SystemdGateway;
 use super::macos::{LaunchctlDisabledServiceStatus, Launchd, NativeLaunchctl};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::reconciliation_audit::FileReconciliationAudit;
+use super::reconciliation_ids::RandomReconciliationIds;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 use super::unsupported::{Unsupported, UnsupportedAudit};
-use super::{login_shell::LoginShell, reconciliation_ids::RandomReconciliationIds};
 use crate::gateway::domain::value_objects::ServiceConfiguration;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::gateway::domain::value_objects::ServiceManager;
@@ -109,16 +108,6 @@ pub fn current(
         let _ = (configuration, platform, clock);
         Arc::new(Unsupported)
     }
-}
-
-/// Selects how the agent's search path is read on the current build target.
-///
-/// Separate from [`current`] because it answers a different question: the
-/// gateway host is how a service is registered, and this is what the account
-/// running it has on its `PATH`. A target with no service to register can still
-/// have a login shell, and one with no login shell still registers a service.
-pub fn login_shell_path() -> Arc<dyn LoginShellPath> {
-    Arc::new(LoginShell::for_current_user())
 }
 
 pub fn reconciliation_ids() -> Arc<dyn GatewayReconciliationIds> {

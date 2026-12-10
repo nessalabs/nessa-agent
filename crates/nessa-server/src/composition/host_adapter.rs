@@ -3,8 +3,8 @@ use crate::core::RunError;
 use nessa_catalog::application::{CatalogAdmission, CatalogReader};
 use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{
-    search_path, settled_status, GatewayCatalog, HostRuntimeParts, HostRuntimeSettings,
-    HostRuntimes, LocalHostRuntimes, ProgramUnknown, RuntimePins, UncapturedEnvironment,
+    search_path, settled_status, Capture, GatewayCatalog, HostEnvironment, HostRuntimeParts,
+    HostRuntimeSettings, HostRuntimes, LocalHostRuntimes, ProgramUnknown, RuntimePins,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
 use nessa_protocol::agents::AgentId;
@@ -25,6 +25,7 @@ use std::{
 pub(super) struct HostLaunch {
     runtimes: Arc<dyn HostRuntimes>,
     catalog: Arc<dyn CatalogReader>,
+    environment: Arc<dyn HostEnvironment>,
     pins: Arc<StoredPins>,
 }
 
@@ -46,8 +47,12 @@ pub(super) enum HostProgram {
 
 impl HostLaunch {
     #[cfg(test)]
-    pub(super) fn new(runtimes: Arc<dyn HostRuntimes>, catalog: Arc<dyn CatalogReader>) -> Self {
-        let launch = Self::with_pins(runtimes, catalog, Arc::default());
+    pub(super) fn new(
+        runtimes: Arc<dyn HostRuntimes>,
+        catalog: Arc<dyn CatalogReader>,
+        environment: Arc<dyn HostEnvironment>,
+    ) -> Self {
+        let launch = Self::with_pins(runtimes, catalog, environment, Arc::default());
         launch.read_pins_from(Arc::new(nessa_gateway::agents::application::NoRuntimePins));
         launch
     }
@@ -55,11 +60,13 @@ impl HostLaunch {
     fn with_pins(
         runtimes: Arc<dyn HostRuntimes>,
         catalog: Arc<dyn CatalogReader>,
+        environment: Arc<dyn HostEnvironment>,
         pins: Arc<StoredPins>,
     ) -> Self {
         Self {
             runtimes,
             catalog,
+            environment,
             pins,
         }
     }
@@ -74,27 +81,24 @@ impl HostLaunch {
         }
     }
 
-    pub(super) fn start(catalog: &GatewayCatalog) -> Self {
+    pub(super) fn start(catalog: &GatewayCatalog, environment: Arc<dyn HostEnvironment>) -> Self {
         let reader = catalog.reader().clone();
         let settings = HostRuntimeSettings {
-            process_path: super::agent::agent_search_path(
-                std::env::var_os("NESSA_AGENT_PATH"),
-                std::env::var_os("PATH"),
-            )
-            .map(|path| search_path(&path))
-            .unwrap_or_default(),
+            process_path: std::env::var_os("PATH")
+                .map(|path| search_path(&path))
+                .unwrap_or_default(),
             ..HostRuntimeSettings::of_this_process(bundled_adapters())
         };
         let probe = LocalRuntimeProbe::of_this_process(settings.home.clone());
         let pins = Arc::new(StoredPins::default());
         let runtimes = LocalHostRuntimes::start(HostRuntimeParts {
-            environment: Arc::new(UncapturedEnvironment::default()),
+            environment: environment.clone(),
             catalog: reader.clone(),
             probe: Arc::new(probe),
             pins: pins.clone(),
             settings,
         });
-        Self::with_pins(Arc::new(runtimes), reader, pins)
+        Self::with_pins(Arc::new(runtimes), reader, environment, pins)
     }
 
     pub(super) fn runtimes(&self) -> &Arc<dyn HostRuntimes> {
@@ -125,6 +129,7 @@ impl HostLaunch {
         agent: AgentId,
         spawned: PathBuf,
         cli: PathBuf,
+        built_with: &Capture,
     ) -> ExecutableUseSnapshot {
         ExecutableUseSnapshot::new(
             spawned.clone(),
@@ -132,6 +137,7 @@ impl HostLaunch {
                 agent,
                 spawned,
                 cli,
+                built_with: built_with.clone(),
                 launch: self.clone(),
             }),
         )
@@ -142,6 +148,7 @@ impl HostLaunch {
         &self,
         agent: AgentId,
         cli: &Path,
+        spawning_with: Option<&Capture>,
         admission: &CatalogAdmission,
     ) -> Result<(), RuntimeRefusal> {
         if self.pins.0.get().is_none() {
@@ -149,6 +156,9 @@ impl HostLaunch {
         }
         let admitted = self.runtimes.admit(agent, admission)?;
         if admitted.executable != cli {
+            return Err(RuntimeRefusal::Changed);
+        }
+        if spawning_with.is_some_and(|built_with| self.environment.current() != *built_with) {
             return Err(RuntimeRefusal::Changed);
         }
         Ok(())
@@ -169,6 +179,7 @@ struct HostExecutableUse {
     agent: AgentId,
     spawned: PathBuf,
     cli: PathBuf,
+    built_with: Capture,
     launch: HostLaunch,
 }
 
@@ -179,7 +190,10 @@ impl ExecutableUse for HostExecutableUse {
 
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
         let admission = self.launch.catalog.admission();
-        match self.launch.check(self.agent, &self.cli, &admission) {
+        match self
+            .launch
+            .check(self.agent, &self.cli, Some(&self.built_with), &admission)
+        {
             Ok(()) => Ok(Box::new(HostUseGuard(Some(admission)))),
             Err(refusal) => Err(ExecutableUseAdmissionFailure::without_owner(
                 ExecutableUseError::new(refusal.code()),
@@ -190,7 +204,7 @@ impl ExecutableUse for HostExecutableUse {
     fn check_session(&self) -> Result<(), ExecutableUseError> {
         let admission = self.launch.catalog.admission();
         self.launch
-            .check(self.agent, &self.cli, &admission)
+            .check(self.agent, &self.cli, None, &admission)
             .map_err(|refusal| ExecutableUseError::new(refusal.code()))
     }
 }
@@ -219,6 +233,7 @@ impl HostAdapter {
         adapter: &AgentRuntime,
         cli: PathBuf,
         launch: &HostLaunch,
+        built_with: &Capture,
     ) -> Result<Self, RunError> {
         let variable = agent
             .descriptor()
@@ -228,7 +243,12 @@ impl HostAdapter {
             .ok_or_else(|| RunError::Agent(format!("{} has no bundled adapter", agent.name())))?
             .executable_variable;
         let environment = BTreeMap::from([(OsString::from(variable), cli.as_os_str().to_owned())]);
-        let command = launch.use_of(agent, adapter.command.executable().to_owned(), cli);
+        let command = launch.use_of(
+            agent,
+            adapter.command.executable().to_owned(),
+            cli,
+            built_with,
+        );
         Ok(Self {
             runtime: AgentRuntime {
                 command,
@@ -240,23 +260,17 @@ impl HostAdapter {
 }
 
 pub(super) fn bundled_adapters() -> BTreeMap<AgentId, BandAdapter> {
-    [
-        (
-            AgentId::CLAUDE,
-            nessa_agent_launch::vendors::claude::VERSION,
-        ),
-        (AgentId::CODEX, nessa_agent_launch::vendors::codex::VERSION),
-    ]
-    .into_iter()
-    .map(|(agent, version)| {
-        (
-            agent,
-            BandAdapter::Bundled(
-                CliVersion::parse(version).expect("a shipped adapter names a semantic version"),
-            ),
-        )
-    })
-    .collect()
+    nessa_agent_launch::vendors::ADAPTER_VERSIONS
+        .iter()
+        .map(|(agent, version)| {
+            (
+                *agent,
+                BandAdapter::Bundled(
+                    CliVersion::parse(version).expect("a shipped adapter names a semantic version"),
+                ),
+            )
+        })
+        .collect()
 }
 
 pub(super) fn host_arguments(agent: AgentId) -> Vec<String> {

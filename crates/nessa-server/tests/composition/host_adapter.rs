@@ -112,11 +112,24 @@ fn spec_hostrt_019_wrapped_adapter_runs_checked_cli() {
     ] {
         let catalog = baseline().unwrap();
         let runtimes = FakeRuntimes::ready(agent, "/home/person/.local/bin/cli");
-        let launch = HostLaunch::new(runtimes, Arc::new(catalog));
+        let launch = HostLaunch::new(
+            runtimes,
+            Arc::new(catalog),
+            Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+        );
         let HostProgram::Ready(program) = launch.program(agent) else {
             panic!("not ready");
         };
-        let hosted = HostAdapter::new(agent, &adapter(), program, &launch).unwrap();
+        let hosted = HostAdapter::new(
+            agent,
+            &adapter(),
+            program,
+            &launch,
+            &crate::agents::application::HostEnvironment::current(
+                &crate::agents::application::UncapturedEnvironment::default(),
+            ),
+        )
+        .unwrap();
         assert_eq!(
             hosted.runtime.command.executable(),
             Path::new("/bundle/node")
@@ -135,11 +148,18 @@ fn spec_hostrt_019_wrapped_adapter_runs_checked_cli() {
 fn spec_hostrt_022_publish_during_admit() {
     let catalog = baseline().unwrap();
     let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/cli");
-    let launch = HostLaunch::new(runtimes, Arc::new(catalog.clone()));
+    let launch = HostLaunch::new(
+        runtimes,
+        Arc::new(catalog.clone()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
     let command = launch.use_of(
         AgentId::CLAUDE,
         PathBuf::from("/bundle/node"),
         PathBuf::from("/cli"),
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
     );
     let mut guard = command.admit().unwrap();
     let publisher = catalog.clone();
@@ -163,11 +183,18 @@ fn spec_hostrt_022_publish_during_admit() {
 fn spec_hostrt_019_adapter_cli_rechecked() {
     let catalog = baseline().unwrap();
     let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/cli");
-    let launch = HostLaunch::new(runtimes, Arc::new(catalog.clone()));
+    let launch = HostLaunch::new(
+        runtimes,
+        Arc::new(catalog.clone()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
     let command = launch.use_of(
         AgentId::CLAUDE,
         PathBuf::from("/bundle/node"),
         PathBuf::from("/cli"),
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
     );
     let mut guard = command.admit().unwrap();
     guard.spawned();
@@ -187,11 +214,18 @@ fn spec_hostrt_019_adapter_cli_rechecked() {
 fn spec_hostrt_003_moved_program_changed() {
     let catalog = baseline().unwrap();
     let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/cli");
-    let launch = HostLaunch::new(runtimes.clone(), Arc::new(catalog));
+    let launch = HostLaunch::new(
+        runtimes.clone(),
+        Arc::new(catalog),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
     let command = launch.use_of(
         AgentId::CLAUDE,
         PathBuf::from("/bundle/node"),
         PathBuf::from("/cli"),
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
     );
     *runtimes.program.lock().unwrap() = PathBuf::from("/other/cli");
     assert_eq!(
@@ -208,7 +242,11 @@ fn spec_hostrt_003_moved_program_changed() {
 fn spec_hostrt_018_only_settled_ready() {
     let catalog = baseline().unwrap();
     let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/cli");
-    let launch = HostLaunch::new(runtimes.clone(), Arc::new(catalog));
+    let launch = HostLaunch::new(
+        runtimes.clone(),
+        Arc::new(catalog),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
     for (state, provisional, expected) in [
         (
             RuntimeState::Ready,
@@ -255,6 +293,48 @@ fn spec_hostrt_020_adapter_version_exact() {
     }
 }
 
+struct Recapturing {
+    current: Mutex<crate::agents::application::Capture>,
+    changes: watch::Sender<crate::agents::application::CaptureGeneration>,
+}
+
+impl Recapturing {
+    fn new() -> Arc<Self> {
+        let first = crate::agents::application::CaptureGeneration::FIRST;
+        Arc::new(Self {
+            current: Mutex::new(crate::agents::application::Capture {
+                generation: first,
+                state: crate::agents::application::CaptureState::Ready(Arc::new(
+                    CapturedEnvironment::new(
+                        vec![PathBuf::from("/login/bin")],
+                        Default::default(),
+                        Default::default(),
+                        Vec::new(),
+                    ),
+                )),
+            }),
+            changes: watch::channel(first).0,
+        })
+    }
+}
+
+impl crate::agents::application::HostEnvironment for Recapturing {
+    fn current(&self) -> crate::agents::application::Capture {
+        self.current.lock().unwrap().clone()
+    }
+
+    fn recapture(&self) -> crate::agents::application::CaptureGeneration {
+        let mut current = self.current.lock().unwrap();
+        current.generation = current.generation.next();
+        self.changes.send_replace(current.generation);
+        current.generation
+    }
+
+    fn changes(&self) -> watch::Receiver<crate::agents::application::CaptureGeneration> {
+        self.changes.subscribe()
+    }
+}
+
 struct Pinned(AgentId);
 
 impl RuntimePins for Pinned {
@@ -264,12 +344,34 @@ impl RuntimePins for Pinned {
 }
 
 #[test]
+fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
+    let environment = Recapturing::new();
+    let launch = HostLaunch::new(
+        FakeRuntimes::ready(AgentId::CLAUDE, "/cli"),
+        Arc::new(baseline().unwrap()),
+        environment.clone(),
+    );
+    let built_with = crate::agents::application::HostEnvironment::current(&*environment);
+    let command = launch.use_of(
+        AgentId::CLAUDE,
+        PathBuf::from("/bundle/node"),
+        PathBuf::from("/cli"),
+        &built_with,
+    );
+    command.admit().unwrap().release().unwrap();
+    crate::agents::application::HostEnvironment::recapture(&*environment);
+    assert!(command.admit().is_err());
+    assert!(command.check_session().is_ok());
+}
+
+#[test]
 fn spec_runupd_004_stored_pins_reach_the_runtimes_once_and_start_a_generation_for_each_pin() {
     let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/usr/bin/claude");
     let pins = Arc::new(StoredPins::default());
     let launch = HostLaunch::with_pins(
         runtimes.clone(),
         Arc::new(baseline().unwrap()),
+        Recapturing::new(),
         pins.clone(),
     );
     assert_eq!(pins.pin(AgentId::CLAUDE), None);

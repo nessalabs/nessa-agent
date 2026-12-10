@@ -628,7 +628,7 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
                     runtime,
                     ApprovalMode::Ask,
                     &dependencies,
-                    super::build::environment(*agent, BTreeMap::new()),
+                    super::build::environment(*agent, &uncaptured(), BTreeMap::new()),
                     None,
                 )
                 .unwrap_or_else(|error| panic!("{agent:?} provider: {error}"))
@@ -675,6 +675,9 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
         team_homes: None,
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         started_sources: Arc::default(),
+        capture: crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
     }
 }
 
@@ -716,7 +719,7 @@ fn composed_provider(
         &runtime,
         nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask,
         dependencies,
-        super::build::environment(agent, BTreeMap::new()),
+        super::build::environment(agent, &uncaptured(), BTreeMap::new()),
         None,
     )
     .unwrap_or_else(|error| panic!("{agent:?} provider: {error}"))
@@ -1111,4 +1114,9 @@ async fn fixture_turn(
     drop(session);
     storage.shutdown().await.unwrap();
     events
+}
+
+fn uncaptured() -> crate::agents::application::Capture {
+    use crate::agents::application::HostEnvironment;
+    crate::agents::application::UncapturedEnvironment::default().current()
 }

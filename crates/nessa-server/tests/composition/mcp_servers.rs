@@ -211,27 +211,37 @@ fn a_server_is_started_with_the_users_variables_and_the_agents_search_path() {
         ("USER", "me"),
         ("LANG", "en_US.UTF-8"),
         ("PATH", "/usr/bin"),
-        ("NESSA_AGENT_PATH", "/login/shell/path"),
         ("ANTHROPIC_API_KEY", "secret"),
         ("CODEX_HOME", "/codex"),
     ]);
     let lookup = |key: &str| variables.get(key).map(OsString::from);
-    let environment = server_environment(lookup);
+    use crate::agents::application::{
+        Capture, CaptureGeneration, CaptureState, CapturedEnvironment, HostEnvironment,
+        UncapturedEnvironment,
+    };
+    let captured = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(std::sync::Arc::new(CapturedEnvironment::new(
+            vec!["/login/shell/path".into()],
+            BTreeMap::new(),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    };
+    let environment = server_environment(&captured, lookup);
     let expected: BTreeMap<OsString, OsString> = [
         ("HOME", "/home/me"),
         ("USER", "me"),
         ("LANG", "en_US.UTF-8"),
-        // The agents' search path, as the Nessa shell tool had it under an agent.
-        ("PATH", "/login/shell/path"),
+        ("PATH", "/login/shell/path:/usr/bin"),
     ]
     .into_iter()
     .map(|(key, value)| (key.into(), value.into()))
     .collect();
     assert_eq!(environment, expected);
-    // Without the host's search path, the process's own.
     let without = |key: &str| (key == "PATH").then(|| OsString::from("/usr/bin"));
     assert_eq!(
-        server_environment(without),
+        server_environment(&UncapturedEnvironment::default().current(), without),
         BTreeMap::from([(OsString::from("PATH"), OsString::from("/usr/bin"))])
     );
 }

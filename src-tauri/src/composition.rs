@@ -324,7 +324,6 @@ impl HostDependencies {
                         &platform,
                         clock.clone(),
                     ),
-                    gateway::infrastructure::login_shell_path(),
                     gateway::infrastructure::startup_events(
                         app,
                         service_namespace
@@ -378,7 +377,6 @@ impl HostDependencies {
         let ssh_hosts = Arc::new(crate::ssh_hosts::SshHosts::unsupported());
         #[cfg(unix)]
         let ssh_hosts = {
-            let login = gateway::infrastructure::login_shell_path();
             Arc::new(crate::ssh_hosts::SshHosts::new(
                 crate::ssh_hosts::SshPlace {
                     cli: Some(crate::ssh_hosts::CliPlace {
@@ -389,11 +387,14 @@ impl HostDependencies {
                     }),
                     ssh: std::env::var_os("NESSA_SSH_PROGRAM").unwrap_or_else(|| "ssh".into()),
                     home: std::env::var_os("HOME").map(std::path::PathBuf::from),
-                    login_path: Arc::new(move || {
-                        login
-                            .resolve()
+                    login_path: Arc::new(|| {
+                        nessa_login_shell::AccountLoginShell::for_current_user()
+                            .capture(
+                                &nessa_login_shell::ShellQuestion::default(),
+                                &nessa_login_shell::CaptureCancel::default(),
+                            )
                             .ok()
-                            .map(|path| std::ffi::OsString::from(path.as_str()))
+                            .map(|report| std::ffi::OsString::from(report.path.as_str()))
                     }),
                 },
             ))

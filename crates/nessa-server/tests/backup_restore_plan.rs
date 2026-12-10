@@ -50,7 +50,6 @@ fn run(arguments: &[OsString], profile: &Path) -> Output {
         .env("XDG_STATE_HOME", profile)
         .env("NESSA_STAGE", "synthetic")
         .env("NESSA_PORT", trap.local_addr().unwrap().port().to_string())
-        .env("NESSA_AGENT_PATH", profile.join("historical-command"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
