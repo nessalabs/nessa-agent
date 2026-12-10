@@ -579,9 +579,6 @@ fn launch_cause(cause: NativeHooksLaunchCause) -> &'static str {
     }
 }
 
-// An open for a session belongs to an attachment, whose record for the same
-// session names the cause and caller. A direct open has no attachment, so no
-// record names its caller. A restart is the runtime's.
 fn launch_initiator(cause: NativeHooksLaunchCause, session_id: Option<&str>) -> serde_json::Value {
     match cause {
         NativeHooksLaunchCause::Open => json!({"kind": "attachment", "sessionId": session_id}),

@@ -112,6 +112,13 @@ async function runs(
   assert.equal(turn?.status, "completed", `${handle.kind} "${prompt}": ${turn?.error}`)
 }
 
+function untestedIn(value: unknown): Record<string, unknown>[] {
+  if (typeof value !== "object" || value === null) return []
+  const record = value as Record<string, unknown>
+  if (record.kind === "untested_version_launch") return [record]
+  return Object.values(record).flatMap(untestedIn)
+}
+
 function auditedUntested(directory: string): Record<string, unknown>[] {
   return readdirSync(directory, { recursive: true, encoding: "utf8" })
     .filter((path) => path.split("/").includes("audit"))
@@ -123,7 +130,7 @@ function auditedUntested(directory: string): Record<string, unknown>[] {
       }
     })
     .filter((line) => line.includes("untested_version_launch"))
-    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .flatMap((line) => untestedIn(JSON.parse(line)))
 }
 
 export default story(
