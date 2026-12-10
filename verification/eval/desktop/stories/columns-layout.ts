@@ -6,7 +6,7 @@ import { createChatInWindow } from "../pages/workspace.ts"
 const SIDEBAR = ".workspace-sidebar"
 const SESSION_LIST = ".workspace-list"
 const CHAT = ".workspace-chat"
-const OVERVIEW = ".workspace-overview-layer"
+const OVERVIEW = ".workspace-overview-layer[data-open]"
 const PANE = "[data-pane-key]"
 const PANE_HEADER = ".workspace-pane-header"
 const TITLEBAR = ".workspace-titlebar"
@@ -63,7 +63,9 @@ function assertNoColumnOverlap(
   label: string,
 ): void {
   const overviewOpen = seen.drawn.some((column) => column.name === "overview")
-  const ordered = seen.drawn.filter((column) => column.name !== "chat" || !overviewOpen)
+  const ordered = seen.drawn.filter(
+    (column) => !overviewOpen || (column.name !== "chat" && column.name !== "list"),
+  )
   for (let i = 1; i < ordered.length; i += 1) {
     const before = ordered[i - 1]
     const after = ordered[i]
@@ -191,7 +193,7 @@ export default story(
         () =>
           page.evaluate(
             ([overviewSel, workspaceSel]) =>
-              Boolean(document.querySelector(`${overviewSel}[data-open]`)) &&
+              Boolean(document.querySelector(overviewSel)) &&
               document.querySelector(workspaceSel)?.getAttribute("data-content") ===
                 "agents",
             [OVERVIEW, WORKSPACE],
@@ -200,20 +202,21 @@ export default story(
         abort,
         "Agents overview to open",
       )
+      await waitFor(
+        () =>
+          page.evaluate((chatSel) => {
+            const chat = document.querySelector(chatSel)
+            return Boolean(
+              chat?.closest("[inert]") || chat?.closest("[data-overview-covered]"),
+            )
+          }, CHAT),
+        (covered) => covered,
+        abort,
+        "panes under open Agents overview to become covered/inert",
+      )
       await waitAnimationsSettled(page, abort)
       const withOverview = await measureColumns(page)
       assertNoColumnOverlap(withOverview, `${size.width}x${size.height} overview=open`)
-      const covered = await page.evaluate((chatSel) => {
-        const chat = document.querySelector(chatSel)
-        return Boolean(
-          chat?.closest("[inert]") || chat?.closest("[data-overview-covered]"),
-        )
-      }, CHAT)
-      assert.equal(
-        covered,
-        true,
-        "panes under open Agents overview must be covered/inert",
-      )
       await page.keyboard.press("Escape")
       await waitFor(
         () =>

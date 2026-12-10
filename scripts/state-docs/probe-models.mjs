@@ -233,7 +233,7 @@ const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"
 
 export function defaultConcurrency(parallelism = availableParallelism()) {
-  return Math.max(1, Math.min(2, parallelism))
+  return Math.max(1, Math.min(4, parallelism))
 }
 
 export function isTransientTlcFailure(run) {

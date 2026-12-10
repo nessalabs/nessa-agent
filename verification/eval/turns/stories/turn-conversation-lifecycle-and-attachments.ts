@@ -4,7 +4,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { replyText, waitForTurn } from "../turns.ts"
 
 const TINY_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 )
 
@@ -12,15 +12,15 @@ export default story(
   {
     rule: "TURN-001",
     scenario: "conversation-lifecycle-and-attachments",
-    needs: ["world.local", "agent.mock", "agent.mock.claude"],
-    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
+    needs: ["world.local", "agent.mock", "agent.mock.kiro"],
+    world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
     const { asImageAttachment, permissionTargets } = await import("@nessa/client")
     const client = await people.owner.app()
-    const claude = world.agent("claude")
+    const kiro = world.agent("kiro")
     const { conversationId } = await client.conversation.create({
-      agent: "claude",
+      agent: "kiro",
       approvalMode: "ask",
     })
 
@@ -38,8 +38,8 @@ export default story(
     const imageReference = asImageAttachment(uploaded)
     assert.ok(imageReference, "uploaded PNG must produce an image attachment reference")
 
-    const reviewTitle = "Inspect attached image"
-    await claude.queueTurn({
+    const reviewTitle = "inspect_attached_image"
+    await kiro.queueTurn({
       steps: [
         {
           do: "permission",
@@ -101,9 +101,12 @@ export default story(
     assert.equal(turn.attachments.length, 1)
 
     await world.server.restart()
+    const restarted = await people.owner.app()
     const reread = await waitFor(
       async () => {
-        const snapshot = await client.conversation.read(conversationId).catch(() => null)
+        const snapshot = await restarted.conversation
+          .read(conversationId)
+          .catch(() => null)
         return snapshot?.messages.find((each) => each.executionId === turn.executionId)
       },
       (found) => found !== undefined,

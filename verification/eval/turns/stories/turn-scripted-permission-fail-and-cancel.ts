@@ -3,6 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, chat, openChat } from "../pages/chat.ts"
 import {
   STEP_MS,
+  exhaustFailedTurnRetries,
   replyText,
   seedConversation,
   sendFromDock,
@@ -69,22 +70,26 @@ export default story(
         "allowed permission reply to render",
       )
 
-      await codex.queueTurn({
+      const failTurnSpec = {
         steps: [
           { do: "text", chunks: ["Spoke before failure. "] },
           { do: "fail", message: "Mid-turn harness error" },
         ],
-      })
+      }
+      await codex.queueTurn(failTurnSpec)
       const failPrompt = "speak then fail mid-turn"
       const seenFail = await sendFromDock(client, firstId, dock, failPrompt)
-      const { turn: failTurn } = await waitForTurn(
+      const failTries = await exhaustFailedTurnRetries(
         client,
+        (turn) => codex.queueTurn(turn),
         firstId,
         seenFail,
         failPrompt,
+        failTurnSpec,
         abort,
-        "mid-turn failure to settle",
       )
+      const failTurn = failTries[failTries.length - 1]
+      assert.ok(failTurn)
       assert.equal(failTurn.status, "failed")
       assert.ok(replyText(failTurn).includes("Spoke before failure."))
       const failedRow = pane.locator("[data-message-failed]").first()

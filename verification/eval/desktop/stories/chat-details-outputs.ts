@@ -162,10 +162,11 @@ export default story(
       abort,
       "Outputs focus view to open",
     )
-    assert.equal(
-      await page.locator("[data-chat-details-card]").count(),
-      0,
-      "chat details card leaves the page when Outputs opens",
+    await waitFor(
+      () => page.locator("[data-chat-details-card]").count(),
+      (count) => count === 0,
+      abort,
+      "chat details card to leave the page when Outputs opens",
     )
 
     const htmlRow = view.getByRole("treeitem", { name: HTML_NAME })

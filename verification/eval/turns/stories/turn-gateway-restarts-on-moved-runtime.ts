@@ -95,7 +95,7 @@ export default story(
       whileStopped: () => moveStagedRuntime(configPath, stagedRuntime),
     })
 
-    const afterClient = await people.owner.connect()
+    const afterClient = await people.owner.connect({ app: true })
     const afterWindow = await people.owner.window("chromium")
     try {
       const dock = await openChat(afterWindow.page, conversationId)

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const FILE_INPUT = '.workspace-dock input[type="file"]'
@@ -57,7 +58,7 @@ export default story(
       "owner-b.txt attachment tile to appear in chat B draft",
     )
 
-    const rowA = page.locator(`[data-session-id="${chatA}"]`).first()
+    const rowA = chatRow(page, chatA).first()
     await waitFor(
       () => rowA.count(),
       (count) => count === 1,
@@ -99,11 +100,12 @@ export default story(
     const sentA = afterView.messages.find((message) => !seen.has(message.executionId))
     assert.ok(sentA, "chat A sent message recorded")
     assert.ok(
-      sentA.files.some((each) => each.path.endsWith("owner-a.txt")),
-      `chat A turn must carry owner-a.txt: ${JSON.stringify(sentA.files)}`,
+      (sentA.uploads ?? []).some((each) => each.name === "owner-a.txt") ||
+        sentA.files.some((each) => each.path.endsWith("owner-a.txt")),
+      `chat A turn must carry owner-a.txt: uploads=${JSON.stringify(sentA.uploads)} files=${JSON.stringify(sentA.files)}`,
     )
 
-    const rowB = page.locator(`[data-session-id="${chatB}"]`).first()
+    const rowB = chatRow(page, chatB).first()
     await rowB.click()
     await waitFor(
       () => page.locator(COMPOSER_TILE).count(),

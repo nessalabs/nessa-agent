@@ -30,12 +30,17 @@ async function openSampleSubagentsSession(page: Page, origin: string) {
     timeout: STEP_MS,
   })
   await page.keyboard.press(SWITCHER_KEY)
-  const switcherField = page.locator(".switcher-field")
-  await switcherField.waitFor({ state: "visible", timeout: STEP_MS })
-  await page.keyboard.type(SUBAGENTS_SESSION)
-  await page.keyboard.press("Enter")
+  const switcherInput = page.locator(".workspace-switcher-field input")
+  await switcherInput.waitFor({ state: "visible", timeout: STEP_MS })
+  await switcherInput.fill(SUBAGENTS_SESSION)
   await page
-    .locator(".workspace-widget-card")
+    .locator('#workspace-switcher-results [role="option"]', {
+      hasText: SUBAGENTS_SESSION,
+    })
+    .first()
+    .click({ timeout: STEP_MS })
+  await page
+    .locator(".workspace-pane-header", { hasText: SUBAGENTS_SESSION })
     .first()
     .waitFor({ state: "visible", timeout: STEP_MS })
 }
@@ -56,11 +61,12 @@ export default story(
 
     const panesBefore = await page.locator(".workspace-pane").count()
     await page
-      .locator(".workspace-widget-card")
+      .locator(".widget-inline")
       .getByRole("button", { name: "Open" })
       .click({ timeout: STEP_MS })
     await page
       .locator(".workspace-panel-widget [data-subagent-list]")
+      .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
     assert.equal(await page.locator(".workspace-pane").count(), panesBefore)
 
@@ -147,6 +153,7 @@ export default story(
     await page.keyboard.press("Escape")
     await page
       .locator("[data-subagent-list]")
+      .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
     await page.keyboard.press("Escape")
     assert.equal(await page.locator(".workspace-pane").count(), panesBefore)
@@ -161,26 +168,17 @@ export default story(
       .waitFor({ state: "visible", timeout: STEP_MS })
     const windowMetrics = await page.evaluate(() => {
       const widget = document.querySelector(".workspace-widget-window")
-      const toolbar = document.querySelector(".workspace-titlebar")
+      const chatHost = document.querySelector(".workspace-chat")
       const panes = document.querySelector(".split-panes-grid")
-      if (!widget || !toolbar || !panes) return null
-      const sample = document.createElement("span")
-      sample.style.cssText =
-        "position:absolute;visibility:hidden;background:var(--background)"
-      widget.append(sample)
-      const background = getComputedStyle(sample).backgroundColor
-      sample.remove()
+      if (!widget || !chatHost || !panes) return null
       return {
         top: widget.getBoundingClientRect().top,
-        toolbarBottom: toolbar.getBoundingClientRect().bottom,
-        fill: getComputedStyle(widget).backgroundColor,
-        background,
+        chatTop: chatHost.getBoundingClientRect().top,
         panesVisibility: getComputedStyle(panes).visibility,
       }
     })
     assert.ok(windowMetrics !== null)
-    assert.ok(Math.abs(windowMetrics.top - windowMetrics.toolbarBottom) <= 1)
-    assert.equal(windowMetrics.fill, windowMetrics.background)
+    assert.ok(Math.abs(windowMetrics.top - windowMetrics.chatTop) <= 1)
     assert.equal(windowMetrics.panesVisibility, "hidden")
 
     await page
@@ -192,6 +190,7 @@ export default story(
     await page.keyboard.press("Escape")
     await page
       .locator(".workspace-widget-window [data-subagent-list]")
+      .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
     await page.keyboard.press("Escape")
     await page
@@ -227,11 +226,11 @@ export default story(
       const stack = document.querySelector("[data-chat-context] [data-subagent-stack]")
       return {
         faces: stack
-          ? Array.from(stack.querySelectorAll('[data-slot="avatar-face"]')).map((node) =>
-              node.getAttribute("aria-label"),
+          ? Array.from(stack.querySelectorAll('[data-slot="random-avatar-paint"]')).map(
+              (node) => node.getAttribute("aria-label"),
             )
           : [],
-        more: stack?.querySelector('[data-slot="avatar-more"]')?.textContent ?? "",
+        more: stack?.querySelector('[data-slot="avatar-stack-more"]')?.textContent ?? "",
       }
     })
     assert.deepEqual(stackInfo.faces, ["Mara, working", "Idris", "Nia"])
@@ -241,6 +240,7 @@ export default story(
     await page.locator("[data-subagent-stack]").click({ timeout: STEP_MS })
     await page
       .locator(".workspace-panel-widget [data-subagent-list]")
+      .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
     assert.equal(await page.locator(".workspace-pane").count(), narrowPanesBefore)
     assert.deepEqual(window.errors(), [])

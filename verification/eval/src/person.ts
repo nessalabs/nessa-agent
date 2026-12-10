@@ -317,15 +317,20 @@ export function createPeople(options: PeopleOptions): People {
             if (name !== owner && !options.peopleWindow)
               throw new UndeclaredError("people.window")
             if (windowOptions.host !== "desktop")
-              return options.windows.open(chosen, async (page) =>
-                name === owner
-                  ? signInPage(page, await options.loginLink(), options.timer)
-                  : signInWithToken(
-                      page,
-                      new URL(gateway.url).origin,
-                      secretOf(name),
-                      options.timer,
-                    ),
+              return options.windows.open(
+                chosen,
+                async (page) =>
+                  name === owner
+                    ? signInPage(page, await options.loginLink(), options.timer)
+                    : signInWithToken(
+                        page,
+                        new URL(gateway.url).origin,
+                        secretOf(name),
+                        options.timer,
+                      ),
+                windowOptions.userAgent
+                  ? { userAgent: windowOptions.userAgent }
+                  : undefined,
               )
             const credential =
               name === owner
@@ -338,7 +343,12 @@ export function createPeople(options: PeopleOptions): People {
                   url: gateway.url,
                   credential,
                 }),
-              { bypassCSP: true },
+              {
+                bypassCSP: true,
+                ...(windowOptions.userAgent
+                  ? { userAgent: windowOptions.userAgent }
+                  : {}),
+              },
             )
             return { ...opened, host: desktopHost(opened.page) }
           },
