@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 #[path = "../device_pairing/product_client.rs"]
+#[expect(dead_code, reason = "composition tests read no pushed events")]
 pub(super) mod client;
 use client::ProductClient;
 
