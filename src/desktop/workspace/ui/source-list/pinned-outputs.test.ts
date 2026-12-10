@@ -3,7 +3,8 @@ import { publishedKeys } from "../chrome/chat-context"
 import { pinOutput } from "../../model/output-pins"
 import { pinKey } from "./pinned-outputs"
 
-const file = (name: string, digest: string) => ({
+const file = (artifactId: string, name: string, digest: string) => ({
+  artifactId,
   name,
   digest,
   mimeType: "text/html",
@@ -11,29 +12,23 @@ const file = (name: string, digest: string) => ({
 })
 
 describe("a pinned output", () => {
-  it("opens the key the Outputs view lists its file under", () => {
+  it("opens the key the Outputs view lists its artifact under, whichever version is newest", () => {
     const listings = [
-      [file("a.html", "1")],
-      [file("a.html", "1"), file("b.html", "2")],
-      [file("a.html", "1"), file("a.html", "3"), file("b.html", "2")],
-      [file("a.html", "3"), file("b.html", "2"), file("a.html", "1")],
+      [file("a1", "a.html", "1")],
+      [file("a1", "a.html", "1"), file("a2", "b.html", "2")],
+      [file("a1", "a.html", "3"), file("a1", "a.html", "1"), file("a2", "b.html", "2")],
+      [file("a9", "a.html", "4"), file("a2", "b.html", "2")],
     ]
     for (const published of listings)
       for (const { file: listed, key } of publishedKeys(published)) {
         const [pin] = pinOutput([], "s", listed)
-        expect(pinKey(pin, published)).toBe(key)
+        expect(pinKey(pin)).toBe(key)
       }
   })
 
-  it("opens nothing when a newer version of its name is what the view shows", () => {
-    const [pin] = pinOutput([], "s", file("a.html", "1"))
-    expect(pinKey(pin, [file("a.html", "3"), file("a.html", "1")])).toBeNull()
-    expect(pinKey(pin, [file("a.html", "3")])).toBeNull()
-    expect(pinKey(pin, [file("b.html", "2")])).toBe(publishedKeys([pin])[0].key)
-  })
-
-  it("falls back to the newest file of its name before the listing is read", () => {
-    const [pin] = pinOutput([], "s", file("a.html", "1"))
-    expect(pinKey(pin, undefined)).toBe(publishedKeys([pin])[0].key)
+  it("never opens another artifact published later under the same name", () => {
+    const [pin] = pinOutput([], "s", file("a1", "a.html", "1"))
+    const keys = publishedKeys([file("a9", "a.html", "4")]).map(({ key }) => key)
+    expect(keys).not.toContain(pinKey(pin))
   })
 })

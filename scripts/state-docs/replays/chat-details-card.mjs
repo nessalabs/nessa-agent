@@ -59,6 +59,12 @@ function isExpectedNoop(prev, next) {
   )
 }
 
+function viewRequest(view) {
+  return view.kind === "artifact"
+    ? { kind: "artifact", sessionId: view.session, artifactId: "a1" }
+    : { kind: view.kind, sessionId: view.session }
+}
+
 function stepWith(reducer) {
   return (prev, next, impl) => {
     if (next.alive.length < prev.alive.length) {
@@ -72,10 +78,7 @@ function stepWith(reducer) {
       const view = next.views[0]
       return {
         action: `openView:${view.kind}:${view.session}`,
-        state: reducer(impl, {
-          kind: "openView",
-          view: { kind: view.kind, sessionId: view.session },
-        }),
+        state: reducer(impl, { kind: "openView", view: viewRequest(view) }),
       }
     }
     if (prev.views.length > 0 && next.views.length === 0) {
@@ -102,10 +105,7 @@ function stepWith(reducer) {
       ) {
         return {
           action: `openFromSideChat:${nextView.session}`,
-          state: reducer(impl, {
-            kind: "openView",
-            view: { kind: nextView.kind, sessionId: nextView.session },
-          }),
+          state: reducer(impl, { kind: "openView", view: viewRequest(nextView) }),
         }
       }
       if (prev.sideChat !== next.sideChat) {
