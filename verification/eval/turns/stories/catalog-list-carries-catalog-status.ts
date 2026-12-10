@@ -49,10 +49,18 @@ export default story(
       assert.ok(pushed.snapshotId > first.snapshotId)
       assert.equal(pushed.catalog.overrideState, "applied")
       const model = addedModel(pushed)?.model
-      assert.deepEqual(model?.effortLevels, ["low", "high"], `${ADDED_MODEL} effort levels`)
+      assert.deepEqual(
+        model?.effortLevels,
+        ["low", "high"],
+        `${ADDED_MODEL} effort levels`,
+      )
       assert.equal(model?.fastMode, true)
       const listed = await client.agents.list()
-      assert.equal(listed.snapshotId, pushed.snapshotId, "agents.list answers the same snapshot")
+      assert.equal(
+        listed.snapshotId,
+        pushed.snapshotId,
+        "agents.list answers the same snapshot",
+      )
     } finally {
       await subscription.close()
     }
