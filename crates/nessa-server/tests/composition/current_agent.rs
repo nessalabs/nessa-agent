@@ -455,15 +455,6 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
         .unwrap();
     assert_eq!(launch.command.executable(), managed_path);
     assert_eq!(launch.args, ["acp"]);
-    assert_eq!(
-        agent::image_limits(
-            &config,
-            &baseline_catalog().current(),
-            &[profile.validated().model()]
-        )
-        .unwrap(),
-        None
-    );
     let resolved = resolver.resolve(AgentId::OPENCODE).await.unwrap().unwrap();
     assert_eq!(
         resolved.provider.identity().model_id(),

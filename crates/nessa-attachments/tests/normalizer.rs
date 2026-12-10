@@ -46,8 +46,26 @@ impl PlatformDecoder for Panicking {
 }
 static PANICKING: Panicking = Panicking;
 
+struct Fixed(Option<ImageInputLimits>);
+impl ModelImageLimits for Fixed {
+    fn image_limits(&self, _: &ImageModel) -> Option<ImageInputLimits> {
+        self.0.clone()
+    }
+}
+
+fn limited(
+    model: Option<&ImageInputLimits>,
+    platform: Option<&'static dyn PlatformDecoder>,
+) -> ModelImageNormalizer {
+    ModelImageNormalizer::new(Arc::new(Fixed(model.cloned())), platform)
+}
+
+fn image_model() -> ImageModel {
+    ImageModel::new(nessa_types::agents::AgentId::CLAUDE, "claude-sonnet-5")
+}
+
 fn fitting(model: &ImageInputLimits) -> ModelImageNormalizer {
-    ModelImageNormalizer::new(Some(model), None).unwrap()
+    limited(Some(model), None)
 }
 
 fn model(
@@ -101,7 +119,7 @@ async fn an_encoding_the_model_does_not_take_is_kept_as_one_it_does() {
     // What an upload is comes from its bytes: these say bitmap, and the model
     // takes no bitmaps.
     let kept = fitting(&claude())
-        .normalize(bitmap(40, 20, || [10, 20, 30]))
+        .normalize(&image_model(), bitmap(40, 20, || [10, 20, 30]))
         .await
         .unwrap();
     assert_eq!(kept.media_type, "image/png");
@@ -109,7 +127,7 @@ async fn an_encoding_the_model_does_not_take_is_kept_as_one_it_does() {
 
     // An image already inside every limit is kept byte for byte.
     let again = fitting(&claude())
-        .normalize(kept.bytes.clone())
+        .normalize(&image_model(), kept.bytes.clone())
         .await
         .unwrap();
     assert_eq!(again, kept);
@@ -119,7 +137,7 @@ async fn an_encoding_the_model_does_not_take_is_kept_as_one_it_does() {
 async fn the_long_edge_kept_is_the_smaller_of_what_the_model_sees_and_the_many_image_ceiling() {
     // Sees 2576 px, but a long conversation's images are held to 2000.
     let kept = fitting(&claude())
-        .normalize(bitmap(2400, 10, || [1, 2, 3]))
+        .normalize(&image_model(), bitmap(2400, 10, || [1, 2, 3]))
         .await
         .unwrap();
     assert_eq!(
@@ -130,7 +148,7 @@ async fn the_long_edge_kept_is_the_smaller_of_what_the_model_sees_and_the_many_i
     // A model that sees less is sent less.
     let standard = model(vec![ImageMediaType::Png], 5_000_000, 1568);
     let kept = fitting(&standard)
-        .normalize(bitmap(2400, 10, || [1, 2, 3]))
+        .normalize(&image_model(), bitmap(2400, 10, || [1, 2, 3]))
         .await
         .unwrap();
     assert_eq!(kept.bytes[16..20], 1568_u32.to_be_bytes());
@@ -146,7 +164,7 @@ async fn the_byte_limit_is_the_models_base64_limit_counted_in_stored_bytes() {
         2576,
     );
     let kept = fitting(&tight)
-        .normalize(bitmap(400, 400, noise()))
+        .normalize(&image_model(), bitmap(400, 400, noise()))
         .await
         .unwrap();
     assert_eq!(kept.media_type, "image/jpeg");
@@ -159,58 +177,67 @@ async fn refusals_are_typed_by_whether_the_image_or_its_size_is_the_problem() {
     let normalizer = fitting(&claude());
     for unreadable in [&b"not an image"[..], b"", b"%PDF-1.7"] {
         assert_eq!(
-            normalizer.normalize(unreadable.to_vec()).await,
+            normalizer
+                .normalize(&image_model(), unreadable.to_vec())
+                .await,
             Err(NormalizeError::Unsupported),
             "{unreadable:?}"
         );
     }
     let truncated = bitmap(400, 400, noise())[..1000].to_vec();
     assert_eq!(
-        normalizer.normalize(truncated).await,
+        normalizer.normalize(&image_model(), truncated).await,
         Err(NormalizeError::Unsupported)
     );
 
     // Nothing legible fits 1 500 bytes.
     let tiny = model(vec![ImageMediaType::Png, ImageMediaType::Jpeg], 2_000, 2576);
     assert_eq!(
-        fitting(&tiny).normalize(bitmap(400, 400, noise())).await,
+        fitting(&tiny)
+            .normalize(&image_model(), bitmap(400, 400, noise()))
+            .await,
         Err(NormalizeError::TooLarge)
     );
 }
 
 #[tokio::test]
 async fn a_model_with_no_recorded_image_limits_is_offered_none_and_prepares_none() {
-    let normalizer = ModelImageNormalizer::new(None, None).unwrap();
-    assert!(!normalizer.offers_images());
+    let normalizer = limited(None, None);
+    assert!(!normalizer.offers_images(&image_model()));
     assert_eq!(
-        normalizer.normalize(bitmap(4, 4, || [0, 0, 0])).await,
+        normalizer
+            .normalize(&image_model(), bitmap(4, 4, || [0, 0, 0]))
+            .await,
         // Not a bad image: a perfectly good one, for a model offered none.
         Err(NormalizeError::NotOffered)
     );
-    assert!(fitting(&claude()).offers_images());
+    assert!(fitting(&claude()).offers_images(&image_model()));
 }
 
 #[test]
 fn a_model_that_takes_neither_png_nor_jpeg_cannot_be_prepared_for() {
     let only_gif = model(vec![ImageMediaType::Gif], 5_000_000, 2576);
-    assert!(ModelImageNormalizer::new(Some(&only_gif), None).is_err());
+    assert!(fitted_limits(&only_gif).is_err());
+    assert!(!fitting(&only_gif).offers_images(&image_model()));
 }
 
 #[tokio::test]
 async fn an_encoding_only_the_system_reads_goes_to_the_decoder_composition_supplied() {
     // Without one, a photograph nothing here can read is simply unreadable.
     assert_eq!(
-        ModelImageNormalizer::new(Some(&claude()), None)
-            .unwrap()
-            .normalize(HEIC.to_vec())
+        limited(Some(&claude()), None)
+            .normalize(&image_model(), HEIC.to_vec())
             .await,
         Err(NormalizeError::Unsupported)
     );
 
     // What the system hands back is fitted here, to this model's own edge,
     // however many pixels it chose to return.
-    let normalizer = ModelImageNormalizer::new(Some(&claude()), Some(&OVERSIZED)).unwrap();
-    let kept = normalizer.normalize(HEIC.to_vec()).await.unwrap();
+    let normalizer = limited(Some(&claude()), Some(&OVERSIZED));
+    let kept = normalizer
+        .normalize(&image_model(), HEIC.to_vec())
+        .await
+        .unwrap();
     assert_eq!(kept.media_type, "image/jpeg");
     let decoded = image::load_from_memory(&kept.bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (900, 600));
@@ -221,8 +248,11 @@ async fn an_encoding_only_the_system_reads_goes_to_the_decoder_composition_suppl
         5_000_000,
         300,
     );
-    let normalizer = ModelImageNormalizer::new(Some(&narrow), Some(&OVERSIZED)).unwrap();
-    let kept = normalizer.normalize(HEIC.to_vec()).await.unwrap();
+    let normalizer = limited(Some(&narrow), Some(&OVERSIZED));
+    let kept = normalizer
+        .normalize(&image_model(), HEIC.to_vec())
+        .await
+        .unwrap();
     let decoded = image::load_from_memory(&kept.bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (300, 200));
 }
@@ -230,15 +260,15 @@ async fn an_encoding_only_the_system_reads_goes_to_the_decoder_composition_suppl
 #[tokio::test]
 async fn a_system_decoder_that_refuses_or_stops_is_this_uploads_failure_only() {
     // The system cannot read it either: not a readable image.
-    let refusing = ModelImageNormalizer::new(Some(&claude()), Some(&REFUSING)).unwrap();
+    let refusing = limited(Some(&claude()), Some(&REFUSING));
     assert_eq!(
-        refusing.normalize(HEIC.to_vec()).await,
+        refusing.normalize(&image_model(), HEIC.to_vec()).await,
         Err(NormalizeError::Unsupported)
     );
     // And the next upload is answered as ever; nothing was left broken.
     assert_eq!(
         refusing
-            .normalize(bitmap(40, 20, || [10, 20, 30]))
+            .normalize(&image_model(), bitmap(40, 20, || [10, 20, 30]))
             .await
             .unwrap()
             .media_type,
@@ -247,14 +277,14 @@ async fn a_system_decoder_that_refuses_or_stops_is_this_uploads_failure_only() {
 
     // A decoder that stops dead is a failure the same upload may survive next
     // time, and it takes nothing else with it.
-    let panicking = ModelImageNormalizer::new(Some(&claude()), Some(&PANICKING)).unwrap();
+    let panicking = limited(Some(&claude()), Some(&PANICKING));
     assert_eq!(
-        panicking.normalize(HEIC.to_vec()).await,
+        panicking.normalize(&image_model(), HEIC.to_vec()).await,
         Err(NormalizeError::Failed)
     );
     assert_eq!(
         panicking
-            .normalize(bitmap(40, 20, || [10, 20, 30]))
+            .normalize(&image_model(), bitmap(40, 20, || [10, 20, 30]))
             .await
             .unwrap()
             .media_type,
