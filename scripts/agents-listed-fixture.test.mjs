@@ -40,6 +40,7 @@ function listedFixture(
     defaultAgent: agents.some((entry) => entry.agent === first) ? first : agents[0].agent,
     nativeHooks: { claude: "off", codex: "off" },
     launchSources: [],
+    runtimes: [],
     catalog: { revision: 1, source: "baseline", overrideState: "none" },
     snapshotId: 1,
     gatewayEpoch: "00000000000000000000000000000000",
