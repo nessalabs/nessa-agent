@@ -8,6 +8,10 @@ import { assembleDesktopRuntime } from "./prepare-runtime.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
 
 export const LINUX_RUNTIME_TARGET = "x86_64-unknown-linux-gnu"
+export const LINUX_RUNTIME_TARGETS = Object.freeze({
+  x64: LINUX_RUNTIME_TARGET,
+  arm64: "aarch64-unknown-linux-gnu",
+})
 const PROBE_TIMEOUT_MS = 5_000
 
 function completedProbe(result, name) {
@@ -49,7 +53,6 @@ export function verifyLinuxRuntimeExecutables({ executables, out, probe = spawnS
     throw new Error(`runtime/${mcpName} did not answer its argument probe`)
 }
 
-/** Assemble the Linux x86_64 runtime resource. */
 export function prepareLinuxRuntime({
   arch = process.arch,
   platform = process.platform,
@@ -62,9 +65,11 @@ export function prepareLinuxRuntime({
 } = {}) {
   if (platform !== "linux")
     throw new Error("Bundled Linux runtime preparation requires Linux")
-  if (arch !== "x64") throw new Error("Bundled Linux runtime preparation requires x64")
-  if (requestedTarget && requestedTarget !== LINUX_RUNTIME_TARGET)
-    throw new Error(`Bundled Linux runtime preparation requires ${LINUX_RUNTIME_TARGET}`)
+  if (!Object.hasOwn(LINUX_RUNTIME_TARGETS, arch))
+    throw new Error("Bundled Linux runtime preparation requires x64 or arm64")
+  const target = LINUX_RUNTIME_TARGETS[arch]
+  if (requestedTarget && requestedTarget !== target)
+    throw new Error(`Bundled Linux runtime preparation requires ${target}`)
 
   const out = join(root, "src-tauri/runtime")
   const executables = runtimeExecutables(platform)
@@ -72,7 +77,7 @@ export function prepareLinuxRuntime({
     root,
     out,
     executables,
-    expectedHostTarget: LINUX_RUNTIME_TARGET,
+    expectedHostTarget: target,
     requestedTarget,
     run,
     environment,

@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs"
+
 import { includesBundle } from "./bundle-architecture.mjs"
 import { LINUX_RUNTIME_TARGET } from "./prepare-linux.mjs"
-import { releaseBundles } from "./release-assets.mjs"
+import { HOST_MANIFEST, releaseBundles } from "./release-assets.mjs"
 import { desktopStageEnvironment, resolveDesktopStage } from "./stage.mjs"
 
 function optionValue(args, longName, shortName) {
@@ -90,8 +92,29 @@ export function parseBuildArguments(args) {
   }
 }
 
+export const HOST_BUNDLES = "src-tauri/host-bundles"
+
+export function bundleResources({ environment, present }) {
+  const manifest = `${HOST_BUNDLES}/${HOST_MANIFEST}`
+  const carried = present(manifest) && present(`${manifest}.sig`)
+  if (!carried && environment.NESSA_REQUIRE_HOST_BUNDLES === "1")
+    throw new Error(
+      `This build must carry the Linux host bundles: ${manifest} and its .sig are not there`,
+    )
+  return carried
+    ? { "runtime/": "runtime/", "host-bundles/": "host-bundles/" }
+    : { "runtime/": "runtime/" }
+}
+
 /** Run the public desktop build and verify the artifact selected by its arguments. */
-export function runDesktopBuild({ args, environment, platform, spawn, now = Date.now }) {
+export function runDesktopBuild({
+  args,
+  environment,
+  platform,
+  spawn,
+  now = Date.now,
+  present = existsSync,
+}) {
   const { own, runner: runnerArgs } = splitRunnerArguments(args)
   const parsed = parseBuildArguments(own)
   const { stage: requestedStage, target } = parsed
@@ -126,7 +149,7 @@ export function runDesktopBuild({ args, environment, platform, spawn, now = Date
   const tauriArgs = withoutOption(own, "--stage")
   if (bundles && !parsed.bundles) tauriArgs.push("--bundles", bundles)
   if (platform === "darwin" || platform === "linux") {
-    const bundle = { resources: { "runtime/": "runtime/" } }
+    const bundle = { resources: bundleResources({ environment, present }) }
     if (platform === "darwin") {
       const identity = environment.APPLE_SIGNING_IDENTITY?.trim() || "-"
       bundle.macOS = { signingIdentity: identity }

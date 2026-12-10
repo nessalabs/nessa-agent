@@ -2,6 +2,7 @@ use crate::host_client::application::{Bundles, LocalBundle, Target};
 use nessa_conversation::workspaces::infrastructure::{
     checked_host_release, host_manifest_url, release_identity, HostRelease,
 };
+use nessa_host_core::client::Platform;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -39,13 +40,35 @@ fn at_root(path: &Path, name: &str) -> bool {
     matches!(parts.as_slice(), [Component::Normal(only)] if *only == name)
 }
 
-fn read_bundle(archive: &Path, into: Option<&Path>) -> Result<Option<String>, String> {
+struct BundleFacts {
+    version: Option<String>,
+    machine: Option<u16>,
+}
+
+fn elf_machine(head: &[u8]) -> Option<u16> {
+    (head.len() >= 20 && head.starts_with(b"\x7fELF") && head[5] == 1)
+        .then(|| u16::from_le_bytes([head[18], head[19]]))
+}
+
+fn bundle_target_of(machine: Option<u16>) -> Result<&'static str, String> {
+    match machine {
+        Some(0x3e) => Ok("linux-x86_64"),
+        Some(0xb7) => Ok("linux-aarch64"),
+        Some(other) => Err(format!(
+            "the bundle's nessa is built for ELF machine {other:#x}"
+        )),
+        None => Err("the bundle's nessa is not a little-endian ELF program".into()),
+    }
+}
+
+fn read_bundle(archive: &Path, into: Option<&Path>) -> Result<BundleFacts, String> {
     let file = std::fs::File::open(archive)
         .map_err(|error| format!("{} could not be read: {error}", archive.display()))?;
     let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
         .map_err(|error| format!("{} is not a zstd archive: {error}", archive.display()))?;
     let mut tar = tar::Archive::new(decoder);
     let mut version = None;
+    let mut machine = None;
     let mut program = false;
     for entry in tar
         .entries()
@@ -67,6 +90,15 @@ fn read_bundle(archive: &Path, into: Option<&Path>) -> Result<Option<String>, St
                 .read_to_string(&mut text)
                 .map_err(|_| "the bundle's version.txt is not text".to_owned())?;
             version = Some(text.trim().to_owned());
+        } else if let (true, None) = (at_root(&path, "nessa"), into) {
+            let mut head = Vec::with_capacity(20);
+            entry
+                .by_ref()
+                .take(20)
+                .read_to_end(&mut head)
+                .map_err(|error| format!("unreadable bundle entry: {error}"))?;
+            machine = elf_machine(&head);
+            program = true;
         } else if let (true, Some(into)) = (at_root(&path, "nessa"), into) {
             use std::os::unix::fs::OpenOptionsExt;
             let target = into.join("nessa");
@@ -82,14 +114,14 @@ fn read_bundle(archive: &Path, into: Option<&Path>) -> Result<Option<String>, St
                 .map_err(|error| format!("{} could not be written: {error}", target.display()))?;
             program = true;
         }
-        if version.is_some() && (program || into.is_none()) {
+        if version.is_some() && program {
             break;
         }
     }
-    if into.is_some() && !program {
+    if !program {
         return Err("the bundle has no nessa at its root".into());
     }
-    Ok(version)
+    Ok(BundleFacts { version, machine })
 }
 
 fn unpacked(archive: PathBuf, work: &Path) -> Result<LocalBundle, String> {
@@ -107,11 +139,14 @@ pub struct FileBundle {
 }
 
 impl Bundles for FileBundle {
-    fn target(&self) -> Result<Target, String> {
-        let version = read_bundle(&self.archive, None)?
+    fn target(&self, _: &Platform) -> Result<Target, String> {
+        let facts = read_bundle(&self.archive, None)?;
+        let version = facts
+            .version
             .filter(|version| !version.is_empty())
             .ok_or_else(|| "the bundle has no version.txt at its root".to_owned())?;
         Ok(Target {
+            bundle: bundle_target_of(facts.machine)?.to_owned(),
             version,
             sha256: sha256_file(&self.archive)?,
             glibc: None,
@@ -126,11 +161,121 @@ impl Bundles for FileBundle {
     }
 }
 
+#[derive(Clone)]
+struct SignedManifest {
+    version: Option<String>,
+    manifest: Vec<u8>,
+    signature: String,
+}
+
+impl SignedManifest {
+    fn bundle(&self, key: &str, target: &str) -> Result<HostRelease, String> {
+        checked_host_release(
+            self.version.as_deref(),
+            key,
+            &self.manifest,
+            &self.signature,
+            target,
+        )
+    }
+}
+
+fn target_of(release: HostRelease, bundle: &str) -> Target {
+    Target {
+        bundle: bundle.to_owned(),
+        version: release.version,
+        sha256: release.sha256,
+        glibc: Some(release.glibc).filter(|glibc| !glibc.is_empty()),
+    }
+}
+
+pub struct ShippedBundles {
+    pub directory: PathBuf,
+    pub work: PathBuf,
+    pub version: String,
+    pub public_key: String,
+}
+
+impl ShippedBundles {
+    pub fn beside(program: &Path, work: PathBuf) -> Option<Self> {
+        let program = std::fs::canonicalize(program).ok()?;
+        let directory = program.parent()?.parent()?.join("host-bundles");
+        let (version, public_key) = release_identity();
+        directory
+            .join("host-manifest.json")
+            .is_file()
+            .then_some(Self {
+                directory,
+                work,
+                version,
+                public_key,
+            })
+    }
+
+    fn signed(&self) -> Result<SignedManifest, String> {
+        let read = |name: &str| {
+            let path = self.directory.join(name);
+            let file = std::fs::File::open(&path)
+                .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+            let mut bytes = Vec::new();
+            file.take(MAX_ASSET_BYTES + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+            if bytes.len() as u64 > MAX_ASSET_BYTES {
+                return Err(format!("{} is too large", path.display()));
+            }
+            Ok(bytes)
+        };
+        let manifest = read("host-manifest.json")?;
+        let signature = String::from_utf8(read("host-manifest.json.sig")?)
+            .map_err(|_| "the shipped host manifest's signature is not text".to_owned())?;
+        Ok(SignedManifest {
+            version: Some(self.version.clone()),
+            manifest,
+            signature,
+        })
+    }
+
+    fn release(&self, bundle: &str) -> Result<HostRelease, String> {
+        self.signed()
+            .and_then(|signed| signed.bundle(&self.public_key, bundle))
+            .map_err(|why| format!("the bundles shipped with this app: {why}"))
+    }
+}
+
+impl Bundles for ShippedBundles {
+    fn target(&self, platform: &Platform) -> Result<Target, String> {
+        let bundle = platform.bundle_target().map_err(|refusal| refusal.0)?;
+        Ok(target_of(self.release(bundle)?, bundle))
+    }
+
+    fn fetch(&self, target: &Target) -> Result<LocalBundle, String> {
+        let release = self.release(&target.bundle)?;
+        if release.sha256 != target.sha256 {
+            return Err("the shipped host manifest changed while this ran".into());
+        }
+        let file = Path::new(&release.file);
+        if file.components().count() != 1
+            || !matches!(file.components().next(), Some(Component::Normal(_)))
+        {
+            return Err(format!("the shipped host manifest names {}", release.file));
+        }
+        let archive = self.directory.join(file);
+        if sha256_file(&archive)? != target.sha256 {
+            return Err(format!(
+                "{} does not match the sha256 its signed manifest names",
+                archive.display()
+            ));
+        }
+        unpacked(archive, &self.work)
+    }
+}
+
 pub struct ReleaseBundle {
     pub version: Option<String>,
     pub cache: PathBuf,
     pub work: PathBuf,
-    release: std::sync::OnceLock<Result<HostRelease, String>>,
+    signed: std::sync::OnceLock<Result<SignedManifest, String>>,
 }
 
 impl ReleaseBundle {
@@ -139,7 +284,7 @@ impl ReleaseBundle {
             version,
             cache,
             work,
-            release: std::sync::OnceLock::new(),
+            signed: std::sync::OnceLock::new(),
         }
     }
 
@@ -177,51 +322,54 @@ impl ReleaseBundle {
         Ok(Some(body))
     }
 
-    fn signed(
+    fn published(
         client: &reqwest::blocking::Client,
         version: Option<&str>,
-        key: &str,
-    ) -> Result<Option<HostRelease>, String> {
+    ) -> Result<Option<SignedManifest>, String> {
         let Some(manifest) = Self::asset(client, version, "host-manifest.json")? else {
             return Ok(None);
         };
         let signature = Self::asset(client, version, "host-manifest.json.sig")?
             .and_then(|bytes| String::from_utf8(bytes).ok())
             .ok_or_else(|| "the host manifest has no readable signature".to_owned())?;
-        checked_host_release(version, key, &manifest, &signature).map(Some)
+        Ok(Some(SignedManifest {
+            version: version.map(str::to_owned),
+            manifest,
+            signature,
+        }))
     }
 
-    fn release(&self) -> Result<HostRelease, String> {
-        self.release
+    fn signed(&self) -> Result<SignedManifest, String> {
+        self.signed
             .get_or_init(|| {
                 let client = Self::client(CALL_TIMEOUT)?;
-                let (own, key) = release_identity();
+                let (own, _) = release_identity();
                 if let Some(version) = &self.version {
-                    return Self::signed(&client, Some(version), &key)?
+                    return Self::published(&client, Some(version))?
                         .ok_or_else(|| format!("release v{version} is not published"));
                 }
-                if let Some(release) = Self::signed(&client, Some(&own), &key)? {
-                    return Ok(release);
+                if let Some(signed) = Self::published(&client, Some(&own))? {
+                    return Ok(signed);
                 }
-                Self::signed(&client, None, &key)?
+                Self::published(&client, None)?
                     .ok_or_else(|| format!("neither v{own} nor any later release is published"))
             })
             .clone()
     }
+
+    fn release(&self, bundle: &str) -> Result<HostRelease, String> {
+        self.signed()?.bundle(&release_identity().1, bundle)
+    }
 }
 
 impl Bundles for ReleaseBundle {
-    fn target(&self) -> Result<Target, String> {
-        let release = self.release()?;
-        Ok(Target {
-            version: release.version,
-            sha256: release.sha256,
-            glibc: Some(release.glibc).filter(|glibc| !glibc.is_empty()),
-        })
+    fn target(&self, platform: &Platform) -> Result<Target, String> {
+        let bundle = platform.bundle_target().map_err(|refusal| refusal.0)?;
+        Ok(target_of(self.release(bundle)?, bundle))
     }
 
     fn fetch(&self, target: &Target) -> Result<LocalBundle, String> {
-        let release = self.release()?;
+        let release = self.release(&target.bundle)?;
         private_directory(&self.cache)?;
         let archive = self.cache.join(format!("{}.tar.zst", target.sha256));
         if archive.exists() && sha256_file(&archive)? == target.sha256 {
@@ -259,6 +407,17 @@ impl Bundles for ReleaseBundle {
 mod tests {
     use super::*;
 
+    const ELF_X86: &[u8] = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\x3e\0";
+    const ELF_ARM: &[u8] = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\xb7\0";
+
+    fn linux(machine: &str) -> Platform {
+        Platform {
+            system: "Linux".into(),
+            machine: machine.into(),
+            libc: "glibc 2.35".into(),
+        }
+    }
+
     fn bundle(dir: &Path, files: &[(&str, &[u8])]) -> PathBuf {
         let mut builder = tar::Builder::new(Vec::new());
         for (name, body) in files {
@@ -285,7 +444,7 @@ mod tests {
             dir.path(),
             &[
                 ("./version.txt", b"0.3.1\n"),
-                ("./nessa", b"#!/bin/sh\n"),
+                ("./nessa", ELF_ARM),
                 ("./node", b"x"),
             ],
         );
@@ -293,11 +452,12 @@ mod tests {
             archive: archive.clone(),
             work: dir.path().join("work"),
         };
-        let target = file.target().unwrap();
+        let target = file.target(&linux("x86_64")).unwrap();
+        assert_eq!(target.bundle, "linux-aarch64");
         assert_eq!(target.version, "0.3.1");
         assert_eq!(target.sha256, sha256_file(&archive).unwrap());
         let local = file.fetch(&target).unwrap();
-        assert_eq!(std::fs::read(&local.program).unwrap(), b"#!/bin/sh\n");
+        assert_eq!(std::fs::read(&local.program).unwrap(), ELF_ARM);
 
         let changed = Target {
             sha256: "0".repeat(64),
@@ -317,15 +477,116 @@ mod tests {
             archive,
             work: dir.path().join("work"),
         };
-        assert!(file.target().is_err());
+        assert!(file.target(&linux("x86_64")).is_err());
         let target = Target {
+            bundle: "linux-x86_64".into(),
             version: "1".into(),
-            sha256: file
-                .target()
-                .map(|t| t.sha256)
-                .unwrap_or_else(|_| sha256_file(&dir.path().join("bundle.tar.zst")).unwrap()),
+            sha256: sha256_file(&dir.path().join("bundle.tar.zst")).unwrap(),
             glibc: None,
         };
         assert!(file.fetch(&target).unwrap_err().contains("no nessa"));
+    }
+
+    #[test]
+    fn a_named_bundle_says_which_machine_its_nessa_is_built_for() {
+        let dir = tempfile::tempdir().unwrap();
+        for (program, expected) in [
+            (ELF_X86, Ok("linux-x86_64")),
+            (ELF_ARM, Ok("linux-aarch64")),
+            (&b"#!/bin/sh\n"[..], Err("not a little-endian ELF")),
+        ] {
+            let archive = bundle(dir.path(), &[("./version.txt", b"1"), ("./nessa", program)]);
+            let file = FileBundle {
+                archive,
+                work: dir.path().join("work"),
+            };
+            match (file.target(&linux("aarch64")), expected) {
+                (Ok(target), Ok(bundle)) => assert_eq!(target.bundle, bundle),
+                (Err(why), Err(part)) => assert!(why.contains(part), "{why}"),
+                (got, want) => panic!("{:?} vs {want:?}", got.map(|t| t.bundle)),
+            }
+        }
+    }
+
+    fn shipped(work: &Path) -> (tempfile::TempDir, ShippedBundles) {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/host_client/shipped");
+        let copy = tempfile::tempdir().unwrap();
+        for entry in std::fs::read_dir(&fixtures).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), copy.path().join(entry.file_name())).unwrap();
+        }
+        let public_key = std::fs::read_to_string(fixtures.join("public-key.txt")).unwrap();
+        let bundles = ShippedBundles {
+            directory: copy.path().to_path_buf(),
+            work: work.to_path_buf(),
+            version: "0.9.0".into(),
+            public_key,
+        };
+        (copy, bundles)
+    }
+
+    #[test]
+    fn shipped_bundles_give_each_machine_its_own_signed_bundle() {
+        let work = tempfile::tempdir().unwrap();
+        let (_copy, bundles) = shipped(work.path());
+        for (machine, bundle, code) in [
+            ("x86_64", "linux-x86_64", 0x3e_u8),
+            ("aarch64", "linux-aarch64", 0xb7),
+        ] {
+            let target = bundles.target(&linux(machine)).unwrap();
+            assert_eq!(target.bundle, bundle);
+            assert_eq!(target.version, "0.9.0");
+            assert_eq!(target.glibc.as_deref(), Some("2.28"));
+            let local = bundles.fetch(&target).unwrap();
+            assert_eq!(std::fs::read(&local.program).unwrap()[18], code);
+            assert_eq!(sha256_file(&local.archive).unwrap(), target.sha256);
+        }
+        assert!(bundles.target(&linux("riscv64")).is_err());
+    }
+
+    #[test]
+    fn shipped_bundles_are_refused_unless_signed_for_this_build_and_unchanged() {
+        let work = tempfile::tempdir().unwrap();
+        let (_copy, mut bundles) = shipped(work.path());
+        bundles.version = "0.9.1".into();
+        assert!(bundles.target(&linux("x86_64")).is_err());
+
+        let (_copy, mut bundles) = shipped(work.path());
+        bundles.public_key = ELF_X86.iter().map(|_| 'A').collect();
+        assert!(bundles.target(&linux("x86_64")).is_err());
+
+        let (copy, bundles) = shipped(work.path());
+        let target = bundles.target(&linux("x86_64")).unwrap();
+        let archive = copy.path().join("nessa-host-0.9.0-linux-x86_64.tar.zst");
+        let mut bytes = std::fs::read(&archive).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0xff;
+        std::fs::write(&archive, bytes).unwrap();
+        let refused = bundles.fetch(&target).unwrap_err();
+        assert!(refused.contains("does not match"), "{refused}");
+
+        let (copy, bundles) = shipped(work.path());
+        let target = bundles.target(&linux("x86_64")).unwrap();
+        let manifest = copy.path().join("host-manifest.json");
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        std::fs::write(&manifest, text.replace("2.28", "2.17")).unwrap();
+        assert!(bundles.fetch(&target).is_err());
+    }
+
+    #[test]
+    fn shipped_bundles_are_found_only_beside_a_program_with_a_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = dir.path().join("Resources/runtime");
+        std::fs::create_dir_all(&runtime).unwrap();
+        std::fs::write(runtime.join("nessa"), b"x").unwrap();
+        let work = dir.path().join("work");
+        assert!(ShippedBundles::beside(&runtime.join("nessa"), work.clone()).is_none());
+        let shipped = dir.path().join("Resources/host-bundles");
+        std::fs::create_dir_all(&shipped).unwrap();
+        std::fs::write(shipped.join("host-manifest.json"), b"{}").unwrap();
+        let found = ShippedBundles::beside(&runtime.join("nessa"), work).unwrap();
+        assert_eq!(found.directory, std::fs::canonicalize(&shipped).unwrap());
+        let refused = found.target(&linux("x86_64")).unwrap_err();
+        assert!(refused.contains("shipped with this app"), "{refused}");
     }
 }

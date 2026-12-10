@@ -37,6 +37,17 @@ import { runtimeExecutables } from "./runtime-layout.mjs"
 
 export const HOST_MANIFEST_SCHEMA = 1
 
+const NATIVE_HOST_TARGETS = {
+  x64: "x86_64-unknown-linux-gnu",
+  arm64: "aarch64-unknown-linux-gnu",
+}
+
+export function hostTargetOf(arch) {
+  if (!Object.hasOwn(NATIVE_HOST_TARGETS, arch))
+    throw new Error(`No host bundle is built on ${arch}`)
+  return NATIVE_HOST_TARGETS[arch]
+}
+
 export const GLIBC_LIBRARIES = new Set([
   "ld-linux-x86-64.so.2",
   "ld-linux-aarch64.so.1",
@@ -151,10 +162,14 @@ function run(command, args, { stdout = false } = {}) {
   return { child, exited }
 }
 
-export async function packArchive({ directory, archive, mtime }) {
+export const BUNDLE_VERSION_FILE = "version.txt"
+
+export async function packArchive({ directory, archive, mtime, version }) {
   const tarPath = `${archive}.tar.partial`
   const temporary = `${archive}.partial`
+  const stamp = mkdtempSync(join(tmpdir(), "nessa-host-version-"))
   try {
+    writeFileSync(join(stamp, BUNDLE_VERSION_FILE), `${version}\n`)
     const tar = run("tar", [
       "--create",
       `--file=${tarPath}`,
@@ -168,6 +183,8 @@ export async function packArchive({ directory, archive, mtime }) {
       "--mode=go-w",
       `--directory=${directory}`,
       ".",
+      `--directory=${stamp}`,
+      `./${BUNDLE_VERSION_FILE}`,
     ])
     await tar.exited
     await pipeline(
@@ -182,6 +199,7 @@ export async function packArchive({ directory, archive, mtime }) {
   } finally {
     rmSync(tarPath, { force: true })
     rmSync(temporary, { force: true })
+    rmSync(stamp, { recursive: true, force: true })
   }
 }
 
@@ -231,14 +249,25 @@ export async function pack({ runtime, target, version, into, mtime }) {
   const { glibc, elfFiles } = inspectHostRuntime(runtime, target)
   mkdirSync(into, { recursive: true })
   const archive = join(into, hostBundleName(version, target))
-  await packArchive({ directory: runtime, archive, mtime })
+  await packArchive({ directory: runtime, archive, mtime, version })
   return { archive, glibc, elfFiles }
 }
 
-export async function describeArchive(archive, target) {
+export function takeBundleVersion(unpacked, version) {
+  const path = join(unpacked, BUNDLE_VERSION_FILE)
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile())
+    throw new Error(`The bundle has no ${BUNDLE_VERSION_FILE} at its root`)
+  const found = readFileSync(path, "utf8").trim()
+  if (found !== version)
+    throw new Error(`The bundle's ${BUNDLE_VERSION_FILE} says ${found}, not ${version}`)
+  rmSync(path)
+}
+
+export async function describeArchive(archive, target, version) {
   const unpacked = mkdtempSync(join(tmpdir(), "nessa-host-bundle-"))
   try {
     await unpackArchive(archive, unpacked)
+    takeBundleVersion(unpacked, version)
     const { glibc, libraries } = inspectHostRuntime(unpacked, target)
     return {
       sha256: await sha256File(archive),
@@ -264,7 +293,7 @@ export async function writeHostManifest({
       throw new Error(`${file} is not in ${directory}: every host target must be built`)
     bundles[hostTarget(target).key] = {
       file,
-      ...(await describeArchive(archive, target)),
+      ...(await describeArchive(archive, target, version)),
     }
   }
   const manifest = { schema: HOST_MANIFEST_SCHEMA, version, bundles }
@@ -370,7 +399,7 @@ async function main() {
     )
     const { archive, glibc, elfFiles } = await pack({
       runtime: resolve(root, option(args, "runtime", "src-tauri/runtime")),
-      target: option(args, "target", HOST_BUNDLE_TARGETS[0]),
+      target: option(args, "target", hostTargetOf(process.arch)),
       version,
       into: directory,
       mtime,

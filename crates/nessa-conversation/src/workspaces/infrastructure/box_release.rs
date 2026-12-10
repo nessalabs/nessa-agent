@@ -18,7 +18,7 @@ const RELEASES: &str = "https://github.com/nessalabs/nessa-agent/releases/downlo
 /// The latest published release's assets.
 const LATEST: &str = "https://github.com/nessalabs/nessa-agent/releases/latest/download";
 /// The bundle a Cloud Box runs.
-const TARGET: &str = "linux-x86_64";
+const BOX_TARGET: &str = "linux-x86_64";
 /// The most of a manifest or signature that is read.
 const MAX_ASSET_BYTES: usize = 64 * 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -149,17 +149,14 @@ fn is_sha256(value: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// The release `manifest` describes, once `signature` verifies it with
-/// `public_key` (both base64 minisign files, as Tauri writes them) and it
-/// names a Linux bundle and `version`, or any version when `version` is
-/// `None` (a build with no release of its own takes the latest one).
 pub fn checked_host_release(
     version: Option<&str>,
     public_key: &str,
     manifest: &[u8],
     signature: &str,
+    target: &str,
 ) -> Result<HostRelease, String> {
-    verified_bundle(version, public_key, manifest, signature).map_err(|error| match error {
+    verified_bundle(version, public_key, manifest, signature, target).map_err(|error| match error {
         CloudBoxError::BootstrapFailed(why) => why,
         other => other.to_string(),
     })
@@ -170,6 +167,7 @@ fn verified_bundle(
     public_key: &str,
     manifest: &[u8],
     signature: &str,
+    target: &str,
 ) -> Result<HostRelease, CloudBoxError> {
     use base64::Engine as _;
     let text = |encoded: &str, what: &str| {
@@ -197,9 +195,9 @@ fn verified_bundle(
     let version = manifest.version.as_str();
     let bundle = manifest
         .bundles
-        .get(TARGET)
+        .get(target)
         .filter(|bundle| is_sha256(&bundle.sha256))
-        .ok_or_else(|| refused(format!("the release has no {TARGET} bundle")))?;
+        .ok_or_else(|| refused(format!("the release has no {target} bundle")))?;
     Ok(HostRelease {
         version: version.to_owned(),
         file: bundle.file.clone(),
@@ -215,7 +213,7 @@ fn checked_release(
     manifest: &[u8],
     signature: &str,
 ) -> Result<BoxRelease, CloudBoxError> {
-    let bundle = verified_bundle(version, public_key, manifest, signature)?;
+    let bundle = verified_bundle(version, public_key, manifest, signature, BOX_TARGET)?;
     let pins: TunnelPins = serde_json::from_str(TUNNEL_PINS).expect("tunnel pins parse");
     let tunnel = pins
         .builds
