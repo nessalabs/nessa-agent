@@ -33,7 +33,7 @@ sources:
   - "src/onboarding/adapters/agents.ts"
   - "src/onboarding/adapters/agents.test.ts"
   - "src/onboarding/ui/onboarding-readiness-timeout.test.tsx"
-  - "crates/nessa-gateway/src/agents/application/shared_readiness.rs"
+  - "crates/nessa-gateway/src/agents/application/readiness_cache.rs"
   - "verification/eval/desktop/stories/onboarding-readiness-retry.ts"
   - "src-tauri/src/agent_credentials/infrastructure/mod.rs"
   - "src-tauri/src/agent_credentials/infrastructure/unsupported.rs"

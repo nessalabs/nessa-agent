@@ -13,7 +13,7 @@ sources:
   - docs/state/tla/services/gateway/AgentSignInEvidence.tla
   - crates/nessa-gateway/src/agents/domain/value_objects/sign_in_evidence.rs
   - crates/nessa-gateway/src/agents/application/sign_in_evidence.rs
-  - crates/nessa-gateway/src/agents/application/shared_readiness.rs
+  - crates/nessa-gateway/src/agents/application/readiness_cache.rs
   - crates/nessa-gateway/src/agents/infrastructure/local.rs
   - crates/nessa-conversation/src/application/service/resumption.rs
 model:

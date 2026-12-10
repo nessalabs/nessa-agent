@@ -13,7 +13,10 @@ import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
 import { nativeAgentApiKeys } from "../onboarding/adapters/agent-api-key"
 import { AgentSetupProvider } from "../onboarding"
-import { assignedAgentReadiness } from "../onboarding/adapters/agents"
+import {
+  assignedAgentReadiness,
+  refreshedAgentReadiness,
+} from "../onboarding/adapters/agents"
 import type { NessaClient } from "@nessa/client"
 import * as React from "react"
 import { createRoot } from "react-dom/client"
@@ -320,9 +323,12 @@ function startWindow(
   const agentSetup =
     backend === "host" && dependencies.agentInstallations
       ? {
-          readiness: assignedAgentReadiness({
-            endpoint: () => loadAssignedGatewayEndpoint(environment.stage),
-          }),
+          readiness: refreshedAgentReadiness(
+            assignedAgentReadiness({
+              endpoint: () => loadAssignedGatewayEndpoint(environment.stage),
+            }),
+            dependencies.readinessClient,
+          ),
           installations: dependencies.agentInstallations,
           apiKeys: nativeAgentApiKeys,
           signIn: signInToProvider,

@@ -56,7 +56,8 @@ names the phase that builds it; P0 ships the types, ports and stubs.
   Required scenarios: process-path-rank
 - **HOSTRT-024** [model]: A published status is the one the current inputs give.
   Model rules: gateway-agent-runtime-start#StatusCurrent, gateway-agent-runtime-status#StatusCurrent
-- **HOSTRT-009**: `GET /onboarding/agents` serves the published status only; it starts no process and reads no file.
+- **HOSTRT-009** [model]: `GET /onboarding/agents` serves only the readiness answer the gateway kept, or waits for a probe already running; it starts no process and reads no file. Only the gateway itself (at start and on each `HostRuntimes` change) and the authenticated `agents.runtimeStatus` read start a probe, one at a time; a refresh asked for while one runs is answered by a probe after it.
+  Model rules: gateway-agent-readiness-cache#RouteNeverProbes, gateway-agent-readiness-cache#RouteAnswersFresh, gateway-agent-readiness-cache#RefreshSettlesFresh, gateway-agent-readiness-cache#AtMostOneProbe
   Required scenarios: onboarding-reads-cached-status
 
 ### Launch (P1-R1b)
@@ -114,13 +115,14 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - The residual window where a wrapped adapter's CLI file is replaced between Nessa's check and the adapter's own exec is accepted for alpha (HOSTRT-019 re-checks at session creation).
 - Windows still refuses ACP agents; nothing here changes that.
 - `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway.
-- R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry. HOSTRT-029 completes when P1-R1d deletes `nessa agent install`.
+- `GET /onboarding/agents` (HOSTRT-009) keeps its readiness words, sign-in state included, which the runtime status does not carry; setup asks `agents.runtimeStatus` over its session first, when it has one, so the kept answer is fresh. HOSTRT-029 completes when P1-R1d deletes `nessa agent install`.
 - A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable and its readiness is undetermined, never "not installed"; the runtime status names the reason and the update command.
 
 ## Verification
 
 - HOSTRT-001, 004, 015, 016, 018, 020, 021, 024: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/runtime_resolution.rs` (the decision over probed candidates).
 - HOSTRT-002, 003, 005, 012, 017, 021: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (generations, Re-check, admission re-stat).
+- HOSTRT-009: `spec_hostrt_009_*` in `crates/nessa-gateway/tests/agents/http.rs` and `readiness_cache.rs`; eval story `hostrt-onboarding-reads-cached-status`.
 - HOSTRT-012: `spec_hostrt_012_*` in `crates/nessa-gateway/tests/agents/runtime_probe.rs` (unsafe, temporary, shim, not a regular file).
 - HOSTRT-003, 018, 019, 020, 022: `spec_hostrt_*` in `crates/nessa-server/tests/composition/host_adapter.rs` (wrapped adapters, catalog guard at spawn, session re-check).
 - Eval stories `hostrt-missing-then-recheck`, `hostrt-shadowed-then-pin`, `hostrt-file-swapped-before-start` and `hostrt-override-blocks-version` wait on the scripted agent's version and install answers (mock-agents MA-1, MA-5).

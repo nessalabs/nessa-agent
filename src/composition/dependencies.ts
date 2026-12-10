@@ -14,7 +14,11 @@ import { monotonicWallClock } from "../conversation/adapters/browser/wall-clock"
 import { createSessionHandle } from "../session/adapters/client/handle"
 import { connectDevSession } from "../session/adapters/client/dev-session"
 import type { ConversationEffects } from "../conversation/application/ports"
-import { assignedAgentReadiness, httpAgentReadiness } from "../onboarding/adapters/agents"
+import {
+  assignedAgentReadiness,
+  httpAgentReadiness,
+  refreshedAgentReadiness,
+} from "../onboarding/adapters/agents"
 import { learnAgentsFrom } from "../onboarding/adapters/agents"
 import { loadAssignedGatewayEndpoint, loadChosenAgent, onSetupRecorded } from "../host"
 import type { AgentReadinessSource } from "../onboarding/application/ports"
@@ -162,11 +166,14 @@ export function createDependencies(
     // it as a dependency rather than importing the transport it happens to use.
     agents:
       options.agents ??
-      (hasNativeHost()
-        ? assignedAgentReadiness({
-            endpoint: () => loadAssignedGatewayEndpoint(config.stage),
-          })
-        : httpAgentReadiness({ baseUrl: config.gatewayBaseUrl })),
+      refreshedAgentReadiness(
+        hasNativeHost()
+          ? assignedAgentReadiness({
+              endpoint: () => loadAssignedGatewayEndpoint(config.stage),
+            })
+          : httpAgentReadiness({ baseUrl: config.gatewayBaseUrl }),
+        () => session.get() ?? undefined,
+      ),
     usesLocalSession: config.conversation.backend === "local",
     connectSession:
       options.connectSession ??
