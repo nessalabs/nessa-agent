@@ -16,6 +16,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     asks_before_every_command: false,
     terminal_sign_in: named("opencode auth login"),
     catalog_provider: named("opencode"),
+    model_maker: named("OpenCode"),
     reports_usage_limits: false,
     offered_at_setup: false,
     launch: LaunchFacts {

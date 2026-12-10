@@ -1,7 +1,7 @@
 import type { ComposerNote } from "../../../ui/composer"
 import type { ModelChoice, ModelControl } from "../../model/model-choice"
 import { agentName, agentOf } from "../../model/workspace-index"
-import { composerModelById } from "../../../model/composer-options"
+import { composerModelById, type ComposerModel } from "../../../model/composer-options"
 
 /**
  * What the model picker says of the session's model, in its tooltip: why
@@ -15,6 +15,7 @@ export function modelPickerNote(
   choice: ModelChoice | undefined,
   control: ModelControl | undefined,
   busy: boolean,
+  models: readonly ComposerModel[],
 ): ComposerNote | undefined {
   if (
     choice &&
@@ -34,7 +35,7 @@ export function modelPickerNote(
             : "The model change wasn’t made. Choose again to try.",
     }
   if (control?.pending?.status === "recovery_required") {
-    const asked = composerModelById(control.pending.requestedModel)
+    const asked = composerModelById(models, control.pending.requestedModel)
     return {
       tone: "warning",
       text: `The change to ${asked?.displayName ?? control.pending.requestedModel} isn’t confirmed. Sending checks it first.`,

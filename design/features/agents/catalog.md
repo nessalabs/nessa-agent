@@ -12,7 +12,8 @@ says.
 
 State pages: [catalog snapshot](../../../docs/state/services/gateway/agent-runtimes/catalog-snapshot.md),
 [turn pricing](../../../docs/state/services/gateway/agent-runtimes/catalog-turn-pricing.md),
-[remote catalog activation](../../../docs/state/services/gateway/agent-runtimes/catalog-activation.md).
+[remote catalog activation](../../../docs/state/services/gateway/agent-runtimes/catalog-activation.md),
+[the composer follows the list](../../../docs/state/services/desktop/workspace/catalog-follow.md).
 
 ## Domain rules
 
@@ -71,7 +72,8 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 
 ### Desktop (P1-C-desktop)
 
-- **CATALOG-020**: The picker lists exactly the models the chat's gateway lists, with their effort levels and fast mode, and follows a new snapshot without a reload.
+- **CATALOG-020** [model]: The picker lists exactly the models the chat's gateway lists, with their effort levels and fast mode, and follows a new snapshot without a reload. A listing is taken only from the current `agents.subscribe` or from a read nothing was written after, never older than the one held by `(gatewayEpoch, snapshotId)`; nothing under `src/` names a catalog file.
+  Model rules: desktop-workspace-catalog-follow#NeverBackward, desktop-workspace-catalog-follow#Converges, desktop-workspace-catalog-follow#PickerFollowsChatGateway
   Required scenarios: picker-follows-catalog-change
 
 ### Remote signed catalog (later, after a published release)

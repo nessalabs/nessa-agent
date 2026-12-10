@@ -50,7 +50,7 @@ import {
 import { isPlanCall } from "../../model/agent-plan"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
-import { agentForProvider, composerModels } from "../../../model/composer-options"
+import { agentChoice } from "../../../../onboarding/model/onboarding"
 import { retryCaption, retryChains, showsTerminal } from "../../model/retry"
 import { encodeId } from "../../../model/id-encoding"
 import type {
@@ -69,7 +69,6 @@ import type {
   TurnTerminal,
 } from "../../model/transcript"
 import {
-  defaultModel,
   type AgentStart,
   type Channel,
   type ModelRef,
@@ -117,20 +116,18 @@ export function gatewayChannelRef(channelId: string): string {
   return gatewayChannelId(channelId) ?? defaultChannelId
 }
 
-/** The catalogue's entry for a gateway agent's model, if the catalogue lists it. */
-function catalogueModel(agent: string, modelId: string): ModelRef | undefined {
-  const listed = composerModels.find(
-    (model) => model.modelId === modelId && agentForProvider(model.provider) === agent,
-  )
-  return listed && { provider: listed.provider, modelId: listed.modelId }
+function catalogueModel(
+  catalog: AgentsListResult | undefined,
+  agent: string,
+  modelId: string,
+): ModelRef | undefined {
+  const provider = agentChoice(agent)?.description.catalogProvider
+  const listed = catalog?.agents
+    .find((option) => option.agent === agent)
+    ?.models.some((model) => model.modelId === modelId)
+  return provider !== undefined && listed ? { provider, modelId } : undefined
 }
 
-/**
- * The model a new conversation on `agent` starts on, named `modelId` by the
- * gateway: that model as the catalogue lists it for `agent`, else the first
- * other model the gateway says `agent` runs that the catalogue lists. None
- * when the catalogue lists no model `agent` runs.
- */
 export function agentStartsOn(
   catalog: AgentsListResult | undefined,
   agent: string,
@@ -138,8 +135,23 @@ export function agentStartsOn(
 ): ModelRef | undefined {
   const entry = catalog?.agents.find((option) => option.agent === agent)
   return [modelId, ...(entry?.models.map((option) => option.modelId) ?? [])]
-    .map((id) => catalogueModel(agent, id))
+    .map((id) => catalogueModel(catalog, agent, id))
     .find((model) => model !== undefined)
+}
+
+function starts(catalog: AgentsListResult): string {
+  return JSON.stringify([
+    catalog.defaultAgent,
+    catalog.agents.map((option) => [
+      option.agent,
+      option.defaultModel,
+      option.models.map((model) => model.modelId),
+    ]),
+  ])
+}
+
+export function sameStarts(a: AgentsListResult, b: AgentsListResult): boolean {
+  return starts(a) === starts(b)
 }
 
 /** The model a new conversation in the gateway's default channel starts on: its default agent's (`agentStartsOn`). */
@@ -148,7 +160,6 @@ export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undef
   return agent && agentStartsOn(catalog, agent.agent, agent.defaultModel)
 }
 
-/** Every agent the gateway runs on a model the catalogue lists, in the gateway's order (`agentStartsOn`). */
 export function agentStarts(catalog: AgentsListResult): AgentStart[] {
   return catalog.agents.flatMap((option) => {
     const model = agentStartsOn(catalog, option.agent, option.defaultModel)
@@ -169,16 +180,6 @@ export function startingOn(channel: Channel, startsOn: ModelRef | undefined): Ch
     : rest
 }
 
-/**
- * A channel the gateway lists, as the index holds it. The default channel is
- * `gatewayChannel`, with the folder the gateway says it works in, the
- * person's own coordinator there, as a made channel has one, and the
- * gateway's own default model (`gatewayDefaultModel`) when it is known.
- * Every one carries the agents its gateway runs (`agentStarts`), none when
- * read without the catalog. A channel starts on its model as the catalogue
- * lists it, else on another its agent runs (`agentStartsOn`); with neither it
- * has no defaults, and starts no new session on a guess.
- */
 export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Channel {
   const coordinator = {
     ...(wire.coordinatorConversationId
@@ -367,30 +368,26 @@ export function sameSummary(a: Said, b: Said): boolean {
   )
 }
 
-/**
- * The catalogue's entry for the model a view says its conversation selected,
- * if the catalogue lists it. The selected model is on the view whether or
- * not an agent is open. The runtime's model is not a substitute: a missing
- * selection is not the catalogue default and not whatever the process last
- * reported.
- */
-export function runningModel(view: ConversationView | undefined): ModelRef | undefined {
+export function runningModel(
+  view: ConversationView | undefined,
+  catalog: AgentsListResult | undefined,
+): ModelRef | undefined {
   const running = view?.model
-  const listed = composerModels.find((model) => model.modelId === running)
-  return listed && { provider: listed.provider, modelId: listed.modelId }
+  if (running === undefined) return undefined
+  const agent = view?.runtime?.agent
+  const runs = catalog?.agents.find(
+    (option) =>
+      (agent === undefined || option.agent === agent) &&
+      option.models.some((model) => model.modelId === running),
+  )
+  return runs && catalogueModel(catalog, runs.agent, running)
 }
 
-/**
- * The model a session's summary names: the one it is known to run on (the
- * adapter's `knownModel`), else, knowing nothing, the gateway's default
- * (`gatewayDefaultModel`), else the composer's — a guess, said here because
- * the gateway's list names no model.
- */
 export function modelFor(
   known: ModelRef | undefined,
   gatewayDefault: ModelRef | undefined,
 ): ModelRef {
-  return known ?? gatewayDefault ?? defaultModel() ?? { provider: "", modelId: "" }
+  return known ?? gatewayDefault ?? { provider: "", modelId: "" }
 }
 
 /**

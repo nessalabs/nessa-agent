@@ -12,7 +12,6 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { issueRefusal, type IssueCard } from "@nessa/client"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
-import { composerModels } from "../../model/composer-options"
 import { agentName } from "../../workspace/model/workspace-index"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
@@ -29,7 +28,11 @@ import {
   type IssueTab,
 } from "../model/issue-list"
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
-import { channelOf, channelStartsOn } from "../../workspace/application/workspace-state"
+import {
+  channelOf,
+  channelStartsOn,
+  modelsWhere,
+} from "../../workspace/application/workspace-state"
 import { choiceOrDefault, leadChoices, nobody } from "./lead-choice"
 import {
   issuesActions,
@@ -477,9 +480,10 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   const agents = useWorkspaceSelector(
     (state) => channelOf(state.workspace, target)?.agents,
   )
+  const models = useWorkspaceSelector((state) => modelsWhere(state.workspace, target))
   const choices = useMemo(
-    () => leadChoices(composerModels, startsOn, agents),
-    [startsOn, agents],
+    () => leadChoices(models, startsOn, agents),
+    [models, startsOn, agents],
   )
   const [picked, setLead] = useState<string | null>(null)
   const lead = choiceOrDefault(choices, picked)

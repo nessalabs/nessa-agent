@@ -18,6 +18,8 @@ import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { handoffLine } from "../../model/handoff"
+import type { Handoff } from "../../model/transcript"
+import { useSessionModels } from "../../adapters/store/remembered-session"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
@@ -63,6 +65,30 @@ export function messageAuthor(app: MessageApp): Said {
  * was only tool runs draws nothing. Memoised on the message itself, so a
  * reply streaming in renders only the message it grows.
  */
+function HandoffRow({
+  sessionId,
+  handoff,
+  isNew,
+}: {
+  sessionId: string
+  handoff: Handoff
+  isNew: boolean
+}) {
+  const line = handoffLine(handoff, useSessionModels(sessionId))
+  return (
+    <div
+      className="workspace-message"
+      data-role="handoff"
+      data-handoff={handoff.kind}
+      data-new={isNew || undefined}
+    >
+      <TranscriptDivider className="[overflow-wrap:anywhere]" meta={line.meta}>
+        {line.label}
+      </TranscriptDivider>
+    </div>
+  )
+}
+
 export const Message = memo(function Message({
   sessionId,
   message,
@@ -102,21 +128,8 @@ export const Message = memo(function Message({
         <UnreadableOverflowLine />
       </div>
     )
-  if (message.role === "handoff") {
-    const line = handoffLine(message.handoff)
-    return (
-      <div
-        className="workspace-message"
-        data-role="handoff"
-        data-handoff={message.handoff.kind}
-        data-new={isNew || undefined}
-      >
-        <TranscriptDivider className="[overflow-wrap:anywhere]" meta={line.meta}>
-          {line.label}
-        </TranscriptDivider>
-      </div>
-    )
-  }
+  if (message.role === "handoff")
+    return <HandoffRow sessionId={sessionId} handoff={message.handoff} isNew={isNew} />
   if (message.role === "user") {
     // A thread's report reaches the agent whole; here it is one line: the
     // thread, and what it did (`model/thread-report.ts`).

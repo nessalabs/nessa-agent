@@ -1,15 +1,15 @@
 import assert from "node:assert/strict"
-import catalog from "../../../../catalog/models.json" with { type: "json" }
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat, pickModel } from "../pages/chat.ts"
+import { listedModels, type ListedModel } from "../pages/listed-models.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
 
 const CODEX_MODEL = "gpt-6-astra"
 const CLAUDE_MODEL = "claude-sonnet-5"
 
-function modelDisplayName(modelId: string): string {
-  const found = catalog.models.find((each) => each.modelId === modelId)
-  assert.ok(found !== undefined, `catalog has no model ${modelId}`)
+function modelDisplayName(listed: readonly ListedModel[], modelId: string): string {
+  const found = listed.find((each) => each.modelId === modelId)
+  assert.ok(found !== undefined, `the gateway lists no model ${modelId}`)
   return found.displayName
 }
 
@@ -24,9 +24,10 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
-    const ownName = modelDisplayName(CODEX_MODEL)
-    const targetName = modelDisplayName(CLAUDE_MODEL)
     const client = await people.owner.app()
+    const listed = await listedModels(client)
+    const ownName = modelDisplayName(listed, CODEX_MODEL)
+    const targetName = modelDisplayName(listed, CLAUDE_MODEL)
     const created = await client.conversation.create({ agent: "codex" })
     const conversationId = created.conversationId
 

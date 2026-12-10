@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import type { Channel } from "../model/workspace-index"
 import { defaultModel } from "../model/workspace-index"
-import { qualifyEntityId } from "../model/gateway-id"
+import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../model/gateway-id"
+import { fixtureCatalog } from "../adapters/in-memory/fixture-catalog"
+import { listedModels } from "../../../test/listed-models"
 import {
   channelStartsOn,
   gatewayStartsOn,
@@ -21,6 +23,7 @@ const channel = (id: string, more: Partial<Channel> = {}): Channel => ({
 })
 const holding = (...channels: Channel[]): WorkspaceState => ({
   ...initialWorkspace,
+  catalogs: { [LOCAL_GATEWAY_ID]: fixtureCatalog },
   channels,
 })
 
@@ -33,7 +36,8 @@ describe("where a new session starts", () => {
     )
     expect(channelStartsOn(state, "listed")).toEqual(terra)
     expect(channelStartsOn(state, "unlisted")).toBeUndefined()
-    expect(channelStartsOn(state, "sample")).toEqual(defaultModel())
+    expect(channelStartsOn(state, "sample")).toEqual(defaultModel(listedModels()))
+    expect(channelStartsOn({ ...state, catalogs: {} }, "sample")).toBeUndefined()
     const elsewhere = holding(
       channel("moved", {
         defaults: { model: terra, access: "ask" },

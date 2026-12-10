@@ -145,6 +145,9 @@ import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"
 import { agentForProvider } from "../../../model/composer-options"
+import { supersedes } from "../../../model/model-catalog"
+import { modelCatalog } from "../listed-catalog"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
   WorkspaceSourceError,
   WorkspaceModelError,
@@ -175,6 +178,7 @@ import {
   REMEMBER_ALLOW_OPTION,
   reviewOf,
   runningModel,
+  sameStarts,
   sameSummary,
   summaryFrom,
   transcriptFrom,
@@ -219,7 +223,7 @@ export interface GatewayClient {
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
   readonly team?: TeamApi
-  readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
+  readonly subscriptions: Pick<SubscriptionApi, "view" | "list" | "agents">
   /** The person's channels, which the index lists and a new session names. */
   readonly channels: Pick<ChannelApi, "list" | "create">
   /** The gateway's agents, whose default its default channel starts new sessions on. */
@@ -533,6 +537,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   // for a read that did not answer.
   let channels: readonly Channel[] = [gatewayChannel]
   let gatewayAgents: AgentsListResult | undefined
+  let agentsWrites = 0
+  const agentsFollow = followed<AgentsListResult>()
   let indexOwed = false
   // Each conversation's counter, and its latest frame.
   const transcriptCounts = new Map<string, number>()
@@ -916,7 +922,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   }
 
   /** The model a session is known to run on: the gateway's own word for it, from its last frame. */
-  const knownModel = (sessionId: string) => runningModel(reads.get(sessionId)?.view)
+  const knownModel = (sessionId: string) =>
+    runningModel(reads.get(sessionId)?.view, gatewayAgents)
   /**
    * Whether a message into `sessionId` may first have to wake or make the
    * workspace it runs in. Where its agent last ran decides; before it has run
@@ -1263,6 +1270,70 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     return opening
   }
 
+  const openAgents = (): Promise<void> => {
+    if (agentsFollow.handle) return Promise.resolve()
+    if (agentsFollow.opening) return agentsFollow.opening
+    const token = {}
+    agentsFollow.token = token
+    agentsFollow.applied = false
+    const { signal } = (agentsFollow.giveUp = new AbortController())
+    const current = () => agentsFollow.token === token && !disposed
+    const opening = within(async (live) => {
+      const connected = await client("stream")
+      if (agentsFollow.closing) await agentsFollow.closing
+      if (!live() || !current()) throw new WorkspaceSourceError("unavailable")
+      const handle = await connected.subscriptions
+        .agents(
+          {
+            catalog: (listing) => {
+              if (!current()) return
+              agentsFollow.applied = true
+              holdAgents(listing)
+            },
+            ended: (end) => {
+              if (current()) agentsEnded(end)
+            },
+          },
+          { signal },
+        )
+        .catch((error: unknown) => {
+          if (signal.aborted) throw new WorkspaceSourceError("unavailable")
+          throw error
+        })
+      if (!live() || !current()) {
+        void handle.close()
+        throw new WorkspaceSourceError("unavailable")
+      }
+      agentsFollow.handle = handle
+    })
+    agentsFollow.opening = opening
+    opening.then(
+      () => {
+        if (agentsFollow.opening === opening) agentsFollow.opening = undefined
+      },
+      () => {
+        if (agentsFollow.opening === opening) agentsFollow.opening = undefined
+        if (agentsFollow.token !== token) return
+        agentsFollow.token = {}
+        scheduleRetry()
+      },
+    )
+    return opening
+  }
+
+  const agentsEnded = (end: SubscriptionEnd) => {
+    agentsFollow.handle = undefined
+    agentsFollow.opening = undefined
+    agentsFollow.applied = false
+    agentsFollow.token = {}
+    if (end.reason === "disconnected") return
+    if (end.reason === "lagging") {
+      void openAgents().catch(noop)
+      return
+    }
+    scheduleRetry()
+  }
+
   /** How the list subscription ended decides what follows (D9). */
   const listEnded = (end: SubscriptionEnd) => {
     // Ended, even before its open finished: that open is let go.
@@ -1281,15 +1352,33 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     scheduleRetry()
   }
 
+  const catalogUpdate = (listing: AgentsListResult): WorkspaceUpdate => ({
+    kind: "catalog",
+    gatewayId: LOCAL_GATEWAY_ID,
+    catalog: modelCatalog(listing),
+  })
+
+  const sameCatalog = (a: AgentsListResult, b: AgentsListResult) =>
+    sameStarts(a, b) &&
+    JSON.stringify(modelCatalog(a)) === JSON.stringify(modelCatalog(b))
+
+  const holdAgents = (listing: AgentsListResult) => {
+    const before = gatewayAgents
+    if (!supersedes(before, listing)) return
+    gatewayAgents = listing
+    agentsWrites += 1
+    if (before && sameCatalog(before, listing)) return
+    emit(catalogUpdate(listing))
+    for (const sessionId of [...rows.keys(), ...guestChats.keys()]) publish(sessionId)
+    if (before && indexAnswered && !sameStarts(before, listing)) resync()
+  }
+
   const readAgents = async (live: () => boolean): Promise<AgentsListResult> => {
+    const asked = agentsWrites
     try {
       const catalog = await dispatch(live, (connected) => connected.agents.list())
       if (!live()) throw new WorkspaceSourceError("unavailable")
-      const before = gatewayAgents && gatewayDefaultModel(gatewayAgents)
-      gatewayAgents = catalog
-      const after = gatewayDefaultModel(catalog)
-      if (before?.provider !== after?.provider || before?.modelId !== after?.modelId)
-        for (const sessionId of [...rows.keys(), ...guestChats.keys()]) publish(sessionId)
+      if (agentsWrites === asked) holdAgents(catalog)
     } catch (error) {
       if (!live() || !gatewayAgents) throw error
       console.warn(
@@ -1754,6 +1843,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const restore = () => {
     if (disposed || listeners.size === 0) return
     void openList("stream").catch(noop)
+    if (options.listed !== false) void openAgents().catch(noop)
     for (const [sessionId, follow] of views) open(sessionId, follow, "stream")
   }
   /** Closes every subscription; the conversations followed are opened again from their cursors (`restore`). */
@@ -1763,6 +1853,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     // An open on its way is let go too, so a listener back before it is
     // answered opens anew, after its close (D24).
     letGo(list)
+    letGo(agentsFollow)
     for (const follow of views.values()) letGo(follow)
   }
 
@@ -1854,6 +1945,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     subscribe(listener) {
       if (disposed) return noop
       listeners.add(listener)
+      if (gatewayAgents) listener(catalogUpdate(gatewayAgents))
       restore()
       return () => {
         listeners.delete(listener)
@@ -2248,7 +2340,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           const applied = reads.get(sessionId)?.view
           if (
             !applied ||
-            !runningModel(applied) ||
+            !runningModel(applied, gatewayAgents) ||
             applied.modelChange ||
             applied.approvalModeChange
           )

@@ -5,6 +5,7 @@ import { NessaConversationControlError, NessaRpcError } from "@nessa/client"
 import { fakeGateway, row, view } from "./fake-gateway"
 import { gatewaySource, type GatewayClock } from "./gateway-source"
 import type { WorkspaceUpdate } from "../../application/ports"
+import { fixtureListing } from "../in-memory/fixture-catalog"
 
 const old = "claude-opus-5"
 const next = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -12,7 +13,7 @@ const runtime = {
   model: old,
   provider: "test",
   workspace: "/",
-  agent: "test",
+  agent: "claude",
   modelName: "test",
   contextWindowTokens: 1,
   reasoning: false,
@@ -20,6 +21,7 @@ const runtime = {
 const clock: GatewayClock = { now: () => 1_000_000, after: () => () => {} }
 async function ready() {
   const gateway = fakeGateway()
+  gateway.agentsCatalog = fixtureListing
   gateway.rows.set("a", row("a"))
   gateway.views.set("a", view("a", { model: old, runtime }))
   const source = gatewaySource({

@@ -9521,6 +9521,13 @@
           "x-utf8MaxBytes": 64,
           "description": "The model catalog provider whose models it runs."
         },
+        "modelMaker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The name people know the maker of its models by, which a model picker groups its models under."
+        },
         "asksBeforeEveryTool": {
           "type": "boolean",
           "description": "Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs."
@@ -9607,6 +9614,7 @@
         "usageLimits",
         "offeredAtSetup",
         "catalogProvider",
+        "modelMaker",
         "asksBeforeEveryTool",
         "mark",
         "signInArt",

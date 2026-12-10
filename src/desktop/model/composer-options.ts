@@ -1,4 +1,3 @@
-import catalog from "../../../catalog/models.json"
 import {
   agentChoice,
   agentForCatalogProvider,
@@ -28,17 +27,13 @@ export interface ComposerProvider {
   models: ComposerModel[]
 }
 
-const providerLabels: Record<string, string> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-}
-
 /** Names a provider for people: a model provider by its own name, an agent's
  * catalog provider by the agent's described name, any other by its id. */
 export function providerLabel(id: string): string {
-  if (Object.hasOwn(providerLabels, id)) return providerLabels[id]
   const agent = agentForCatalogProvider(id)
-  return (agent === undefined ? undefined : agentChoice(agent)?.name) ?? id
+  return (
+    (agent === undefined ? undefined : agentChoice(agent)?.description.modelMaker) ?? id
+  )
 }
 
 /** The agent whose mark stands for a catalog provider, if nessa runs one for it. */
@@ -62,15 +57,19 @@ export function groupByProvider(models: readonly ComposerModel[]): ComposerProvi
   return groups
 }
 
-export const composerModels: readonly ComposerModel[] = catalog.models
-/** The catalog grouped by provider, labelled as the agents are described now. */
-export function composerProviders(): ComposerProvider[] {
-  return groupByProvider(composerModels)
+export function composerModelById(
+  models: readonly ComposerModel[],
+  modelId: string,
+): ComposerModel | undefined {
+  return models.find((model) => model.modelId === modelId)
 }
 
-/** A catalogue model by its id alone, as a source names a model it was asked for. */
-export function composerModelById(modelId: string): ComposerModel | undefined {
-  return composerModels.find((model) => model.modelId === modelId)
+export function listedModel(
+  models: readonly ComposerModel[],
+  provider: string,
+  modelId: string,
+): ComposerModel | undefined {
+  return models.find((model) => model.provider === provider && model.modelId === modelId)
 }
 
 /** Opens on the model the first agent setup offers runs by default, when the
@@ -187,7 +186,7 @@ export function levelRank(value: string | undefined): number {
  */
 export function shortModelName(
   model: ComposerModel,
-  models: readonly ComposerModel[] = composerModels,
+  models: readonly ComposerModel[],
 ): string {
   const [first, ...rest] = model.displayName.split(" ")
   const siblings = models.filter((other) => other.provider === model.provider)

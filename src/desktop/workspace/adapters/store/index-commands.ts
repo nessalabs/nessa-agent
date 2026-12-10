@@ -12,8 +12,14 @@ import { fromSource } from "../../model/revision"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
-const { indexFailed, indexLoaded, indexRequested, sessionRemoved, updateReceived } =
-  workspaceActions
+const {
+  catalogListed,
+  indexFailed,
+  indexLoaded,
+  indexRequested,
+  sessionRemoved,
+  updateReceived,
+} = workspaceActions
 
 /**
  * Reads the index and opens the workspace on it. Open already, it is the
@@ -51,7 +57,9 @@ export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
 }
 
 /** The session an update is of, whichever it is. */
-function sessionOfUpdate(update: Exclude<WorkspaceUpdate, { kind: "resync" }>): string {
+type SessionUpdate = Exclude<WorkspaceUpdate, { kind: "resync" | "catalog" }>
+
+function sessionOfUpdate(update: SessionUpdate): string {
   switch (update.kind) {
     case "session":
       return update.session.id
@@ -63,7 +71,7 @@ function sessionOfUpdate(update: Exclude<WorkspaceUpdate, { kind: "resync" }>): 
 }
 
 /** The revision an update carries, whichever it is. */
-function revisionOf(update: Exclude<WorkspaceUpdate, { kind: "resync" }>): number {
+function revisionOf(update: SessionUpdate): number {
   switch (update.kind) {
     case "session":
       return update.session.revision
@@ -85,6 +93,10 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
     workspace.subscribe((update) => {
       if (update.kind === "resync") {
         void dispatch(loadWorkspace())
+        return
+      }
+      if (update.kind === "catalog") {
+        dispatch(catalogListed({ gatewayId: update.gatewayId, catalog: update.catalog }))
         return
       }
       if (!fromSource({ revision: revisionOf(update) })) {

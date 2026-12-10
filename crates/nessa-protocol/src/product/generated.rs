@@ -3802,6 +3802,7 @@ pub struct AgentDescription {
     pub usage_limits: bool,
     pub offered_at_setup: bool,
     pub catalog_provider: String,
+    pub model_maker: String,
     pub asks_before_every_tool: bool,
     pub mark: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

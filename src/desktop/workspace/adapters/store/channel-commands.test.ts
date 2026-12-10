@@ -15,8 +15,16 @@ import {
 import { createQuestionFlights } from "../../application/question-flights"
 import { channelRules, channelStepsFor } from "../../model/channel-draft"
 import { defaultModel } from "../../model/workspace-index"
+import { listedModels } from "../../../../test/listed-models"
 import type { Channel } from "../../model/workspace-index"
-import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  listCatalog,
+  roomyGrid,
+  settle,
+  testIndex,
+} from "../../testing"
 import { inMemoryChannels } from "../in-memory/in-memory-channels"
 import {
   addChannelResources,
@@ -76,6 +84,7 @@ async function storeWith(options: { channels?: ChannelSource; paths?: PathPicker
     questionFlights: createQuestionFlights(),
     ...options,
   })
+  listCatalog(store)
   await store.dispatch(loadWorkspace())
   await settle()
   return { store, source }
@@ -102,7 +111,7 @@ describe("opening", () => {
     store.dispatch(openChannelCreation())
     const flow = flowOf(store)
     expect(flow?.asking).toBe("name")
-    expect(flow?.draft.model).toEqual(defaultModel())
+    expect(flow?.draft.model).toEqual(defaultModel(listedModels()))
     expect(store.getState().workspace.content).toBe("panes")
   })
 
@@ -490,7 +499,9 @@ describe("creating", () => {
       (each) => each.channelId === "sample-channel-1",
     )
     // A new session in it starts on the channel's model.
-    expect(draft && modelForNextTurn(state, draft.id)).toEqual(defaultModel())
+    expect(draft && modelForNextTurn(state, draft.id)).toEqual(
+      defaultModel(listedModels()),
+    )
   })
 
   it("asks nothing without a name", async () => {

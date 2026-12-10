@@ -35,6 +35,7 @@ import {
   useWorkspaceSelector,
 } from "../../workspace"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
+import { gatewayModels } from "../../workspace/application/workspace-state"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client"
 import { useNow } from "../../../clock"
@@ -90,6 +91,9 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
+  const models = useWorkspaceSelector((state) =>
+    gatewayModels(state.workspace, LOCAL_GATEWAY_ID),
+  )
   const owned = useMemo(() => {
     const byTeam = new Map<string, OwnedWork[]>()
     for (const channel of channels) {
@@ -217,7 +221,9 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         everyone={everyone}
         owned={owned.get(team.id) ?? []}
         startRenaming={open.made}
-        profiles={<ProfilesSection profiles={profiles} onChange={changeProfile} />}
+        profiles={
+          <ProfilesSection profiles={profiles} models={models} onChange={changeProfile} />
+        }
         modelKeys={
           <ModelKeysSection
             keys={modelKeys}
