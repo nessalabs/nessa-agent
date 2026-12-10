@@ -59,6 +59,7 @@ export interface HostFeatures {
    * WebKitGTK in a transparent window keeps the previous bubble frame.
    */
   readonly flushOnTurn: boolean
+  readonly filePicker: boolean
 }
 
 export const WEST_HANDLE_NARROW = "nessa-west-handle nessa-west-handle-narrow"

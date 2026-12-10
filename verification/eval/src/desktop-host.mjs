@@ -49,7 +49,7 @@ export function gatewayHost({
   window.__fakeHostZooms = []
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
-  window.__fakeHostPicks = { folders: [], resources: [] }
+  window.__fakeHostPicks = { folders: [], resources: [], programs: [] }
   window.__fakeHostPicked = []
   window.__fakeHostHome = "/home/person"
   const listening = []
@@ -149,6 +149,10 @@ export function gatewayHost({
       if (command === "choose_channel_folder") {
         window.__fakeHostPicked.push("folder")
         return Promise.resolve(window.__fakeHostPicks.folders.shift() ?? null)
+      }
+      if (command === "choose_agent_program") {
+        window.__fakeHostPicked.push("program")
+        return Promise.resolve(window.__fakeHostPicks.programs.shift() ?? null)
       }
       if (command === "choose_channel_resources") {
         window.__fakeHostPicked.push(args.folders ? "folders" : "files")

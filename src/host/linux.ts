@@ -11,4 +11,5 @@ export const linux: HostFeatures = {
   streamText: false,
   emptyState: true,
   flushOnTurn: true,
+  filePicker: false,
 }

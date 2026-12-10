@@ -340,6 +340,38 @@ export const screens = [
     sources: ["src/desktop/settings/ui/tunnel-group.tsx"],
   },
   {
+    name: "settings-agents",
+    page: "/settings-preview.html?view=agents&claude=outdated",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes.css",
+      "src/desktop/settings/fixture/agent-runtimes-fixture.tsx",
+    ],
+  },
+  {
+    name: "settings-agents-loading",
+    page: "/settings-preview.html?view=agents&listed=no",
+    ready: "[data-agent-runtimes-skeleton]",
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-dialog",
+    page: "/settings-preview.html?view=agents&claude=outdated",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes.css",
+    ],
+  },
+  {
     name: "settings-accounts",
     page: "/settings-preview.html?view=accounts",
     ready: '[data-nessa-cloud="sign-in"]',

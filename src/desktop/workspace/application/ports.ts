@@ -1,3 +1,5 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
+import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { SignInAgent } from "../../../provider-authentication/model/recovery"
 import type { OutputPin } from "../model/output-pins"
 import type { TerminalEntry } from "../model/terminal"
@@ -161,6 +163,11 @@ export type WorkspaceUpdate =
       readonly kind: "catalog"
       readonly gatewayId: string
       readonly catalog: ModelCatalog
+    }
+  | {
+      readonly kind: "runtimes"
+      readonly gatewayId: string
+      readonly runtimes: HeldRuntimes<AgentRuntimeStatus>
     }
 
 /** How the person answered an approval. */

@@ -59,6 +59,7 @@ import {
   canChooseModel,
   drawnColumns,
   entry,
+  gatewayRuntimes,
   modelForNextTurn,
   sessionModels,
   modelsWhere,
@@ -87,6 +88,8 @@ type Root = { workspace: WorkspaceState }
 export const selectFailure = (state: Root) => state.workspace.failure
 export const selectFailureStages = (state: Root) => state.workspace.failureStages
 export const selectGatewaysById = (state: Root) => state.workspace.gateways
+export const selectGatewayRuntimes = (state: Root, gatewayId: string) =>
+  gatewayRuntimes(state.workspace, gatewayId)
 export const selectGateways = createSelector([selectGatewaysById], (gateways) =>
   Object.values(gateways),
 )

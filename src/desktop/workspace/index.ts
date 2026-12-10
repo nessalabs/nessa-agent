@@ -211,6 +211,7 @@ export {
 } from "./adapters/storage/gateway-store"
 export {
   selectGateway,
+  selectGatewayRuntimes,
   selectGateways,
   selectHasMultipleGateways,
 } from "./adapters/store/selectors"
