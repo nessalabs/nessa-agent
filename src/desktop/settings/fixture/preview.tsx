@@ -1,4 +1,4 @@
-import { mcpServerInspect } from "@nessa/client"
+import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client"
 import { createRoot } from "react-dom/client"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -18,11 +18,31 @@ import {
 
 const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
+const directory = params.get("directory")
 
 const pending = () => new Promise<never>(() => {})
+const directoryFixture: NessaCloudStatus["directory"] =
+  directory === "listed"
+    ? { state: "listed", listedAtMs: 1_700_000_000_000 }
+    : directory === "linkingOff" || directory === "noRelay" || directory === "failed"
+      ? { state: "notListed", reason: directory }
+      : undefined
 const nessaCloudFixture: NessaCloudGateway = {
   pollMs: 2000,
-  read: async () => ({ state: "disconnected" }),
+  read: async () =>
+    directoryFixture
+      ? {
+          state: "connected",
+          account: {
+            userId: "user_preview",
+            username: "saurav",
+            email: "saurav@example.com",
+            tier: "max",
+            expiresAt: 1_900_000_000,
+          },
+          directory: directoryFixture,
+        }
+      : { state: "disconnected" },
   signIn: async (provider) => ({
     state: "disconnected",
     signIn: {
@@ -129,7 +149,31 @@ const linkedGateway: LinkedDevicesGateway = {
     ok: true,
     value: {
       kind: "on",
-      enrollments: [],
+      enrollments: params.has("introduced")
+        ? [
+            {
+              invitationId: "000102030405060708090a0b0c0d0e0f",
+              phase: "claimed",
+              expiresAtMs: 1_700_087_200_000,
+              deviceKey:
+                "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+              fingerprint:
+                "f98d04c078515fd84c171fd3bb49a676cf3731d990aca999176b4f8796bac3a4",
+              introduced: {
+                invitationId: "000102030405060708090a0b0c0d0e0f",
+                deviceKey:
+                  "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+                deviceName: "Saurav’s iPhone",
+                platform: "iPhone",
+                fingerprint:
+                  "f98d04c078515fd84c171fd3bb49a676cf3731d990aca999176b4f8796bac3a4",
+                shortFingerprint: "F98D 04C0 7851 5FD8",
+                requestedAtMs: 1_700_086_280_000,
+                expiresAtMs: 1_700_087_200_000,
+              },
+            },
+          ]
+        : [],
       devices: [
         { credentialId: "device-phone-1", issuedAt: 1_700_000_000, fullAccess: true },
       ],
