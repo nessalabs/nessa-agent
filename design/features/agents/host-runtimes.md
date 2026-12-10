@@ -114,14 +114,15 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - The residual window where a wrapped adapter's CLI file is replaced between Nessa's check and the adapter's own exec is accepted for alpha (HOSTRT-019 re-checks at session creation).
 - Windows still refuses ACP agents; nothing here changes that.
 - `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway. Its scenario `missing-then-recheck` waits on mock-agents MA-1 and MA-5.
-- P1-R1d lands in two parts. Part 1 deletes the installer's entry points: `nessa install-agent`, its composition, the desktop download views and the pin script. Part 2 deletes what is left of `nessa-agent-install`: the managed store, the pins and the journals.
-- R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry. HOSTRT-029 completes when P1-R1d deletes `nessa agent install`.
+- P1-R1d landed in two parts. Part 1 deleted the installer's entry points: `nessa install-agent`, its composition, the desktop download views and the pin script. Part 2 deleted the `nessa-agent-install` crate with the managed store, the pins and the journals. A `<data>/agents` folder left by an older build is not read or removed.
+- R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry.
 - A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable and its readiness is undetermined, never "not installed"; the runtime status names the reason and the update command.
 
 ## Verification
 
 - HOSTRT-001, 004, 015, 016, 018, 020, 021, 024: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/runtime_resolution.rs` (the decision over probed candidates).
 - HOSTRT-002, 003, 005, 012, 017, 021: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (generations, Re-check, admission re-stat).
+- HOSTRT-029: eval story `hostrt-nothing-downloads` in `verification/eval/turns/stories/` (no source or built `nessa` binary names the managed store or its pins).
 - HOSTRT-012: `spec_hostrt_012_*` in `crates/nessa-gateway/tests/agents/runtime_probe.rs` (unsafe, temporary, shim, not a regular file).
 - HOSTRT-003, 018, 019, 020, 022: `spec_hostrt_*` in `crates/nessa-server/tests/composition/host_adapter.rs` (wrapped adapters, catalog guard at spawn, session re-check).
 - Eval stories `hostrt-missing-then-recheck`, `hostrt-shadowed-then-pin`, `hostrt-file-swapped-before-start` and `hostrt-override-blocks-version` wait on the scripted agent's version and install answers (mock-agents MA-1, MA-5).

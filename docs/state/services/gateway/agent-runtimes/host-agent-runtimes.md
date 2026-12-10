@@ -77,7 +77,7 @@ the launch path read their answers and never look for programs themselves.
 ## Current behavior (what this replaces)
 
 A packaged gateway never looks for an installed CLI. It downloads the release
-Nessa pinned (`crates/nessa-agent-install`) into `<data>/agents` and launches
+Nessa pinned (the since-deleted `nessa-agent-install` crate) into `<data>/agents` and launches
 only that. The desktop reads the login shell's PATH once per app launch and
 writes `NESSA_AGENT_PATH` into the service definition; a headless gateway reads
 no login shell.
