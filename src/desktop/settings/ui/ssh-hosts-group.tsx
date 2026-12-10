@@ -38,26 +38,33 @@ const buttons: Record<
   remove: { icon: "delete", name: () => "Remove" },
 }
 
-function Detail({ row, hosts }: { row: SshHostRow; hosts: SshHostsController }) {
+export function SshHostNotes({
+  row,
+  onSignedIn,
+}: {
+  row: SshHostRow
+  onSignedIn: (next: SshHostButton) => void
+}) {
+  const failed = row.failed && row.failedWord
+  if (!failed && !row.command) return null
   return (
-    <>
-      {row.failed && row.failedWord ? (
-        <ErrorNote said={row.failedWord} details={row.failed} />
-      ) : (
-        row.detail
-      )}
-      {row.command ? (
-        <>
-          {" "}
-          <CommandTerminal
-            command={row.command}
-            label="Sign in"
-            onClosed={() => void hosts.press("retry", row.alias)}
-            data-ssh-host-sign-in={row.alias}
-          />
-        </>
+    <span className="settings-row-notes">
+      {failed ? (
+        <ErrorNote
+          said={row.failedWord ?? ""}
+          details={row.failed ?? ""}
+          data-ssh-host-failed={row.alias}
+        />
       ) : null}
-    </>
+      {row.command ? (
+        <CommandTerminal
+          command={row.command}
+          label="Sign in"
+          onClosed={() => onSignedIn(row.afterSignIn ?? "retry")}
+          data-ssh-host-sign-in={row.alias}
+        />
+      ) : null}
+    </span>
   )
 }
 
@@ -70,7 +77,7 @@ function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController })
       data-gateway-row={row.gatewayId}
       leading={<MachineGlyph icon="server" quiet={!row.added} />}
       label={row.alias}
-      detail={<Detail row={row} hosts={hosts} />}
+      detail={row.detail}
       control={
         row.busy ? (
           <Working />
@@ -89,7 +96,9 @@ function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController })
           </div>
         ) : undefined
       }
-    />
+    >
+      <SshHostNotes row={row} onSignedIn={(next) => void hosts.press(next, row.alias)} />
+    </ItemRow>
   )
 }
 

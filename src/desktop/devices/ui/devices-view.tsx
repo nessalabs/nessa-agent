@@ -119,8 +119,8 @@ export default function DevicesView() {
   const devices = useDevices(gateway)
   const [page, setPage] = useState<Page>({ kind: "list" })
   const registry = useGatewayRegistry()
-  const ssh = useSshHosts()
   const addsSshHosts = useFeature("ssh-hosts")
+  const ssh = useSshHosts(true, addsSshHosts)
   if (!gateway)
     return (
       <div className="devices-page" data-devices-page="none">

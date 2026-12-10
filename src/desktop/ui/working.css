@@ -21,8 +21,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .desktop-working svg {
-    animation-duration: 2.4s;
-  }
+:root[data-motion="reduced"] .desktop-working svg {
+  animation-duration: 2.4s;
 }

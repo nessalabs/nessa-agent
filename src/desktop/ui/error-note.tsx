@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useClipboardWrite } from "../../conversation"
 import { IconButton } from "./icon-button"
 import "./error-note.css"
@@ -14,6 +14,7 @@ export function ErrorNote({
 }) {
   const write = useClipboardWrite()
   const [copied, setCopied] = useState(false)
+  useEffect(() => setCopied(false), [details])
   return (
     <span className="desktop-error-note" title={details} {...data}>
       <span className="desktop-error-note-said">{said}</span>
@@ -24,7 +25,12 @@ export function ErrorNote({
           label={copied ? "Copied" : "Copy error details"}
           size="sm"
           tone="faint"
-          onClick={() => void write(details).then(() => setCopied(true))}
+          onClick={() =>
+            void write(details).then(
+              () => setCopied(true),
+              () => setCopied(false),
+            )
+          }
           data-error-copy=""
         />
       ) : null}

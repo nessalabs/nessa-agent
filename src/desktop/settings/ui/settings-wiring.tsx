@@ -216,7 +216,10 @@ export function TerminalResumeProvider({
 
 export const SshHostsContext = createContext<SshHostsController | undefined>(undefined)
 
-export function useSshHosts(following = true): {
+export function useSshHosts(
+  following = true,
+  listing = following,
+): {
   readonly hosts: SshHostsController | undefined
   readonly view: SshHostsView | undefined
 } {
@@ -226,9 +229,9 @@ export function useSshHosts(following = true): {
     if (!hosts || !following) return
     const stop = hosts.subscribe(setView)
     void hosts.sync()
-    void hosts.list()
+    if (listing) void hosts.list()
     return stop
-  }, [hosts, following])
+  }, [hosts, following, listing])
   return { hosts, view }
 }
 

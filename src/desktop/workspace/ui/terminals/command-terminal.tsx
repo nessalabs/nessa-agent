@@ -54,7 +54,10 @@ export function CommandTerminal({
   useEffect(
     () => () => {
       round.current += 1
-      if (live.current) void source?.close(live.current).catch(() => {})
+      const terminalId = live.current
+      live.current = undefined
+      setShown({ kind: "closed" })
+      if (terminalId) void source?.close(terminalId).catch(() => {})
     },
     [source],
   )

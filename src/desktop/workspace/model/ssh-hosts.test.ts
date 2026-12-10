@@ -77,7 +77,11 @@ describe("SSH host rows", () => {
           ["lab", { kind: "failed", action: "update", code: "busy", detail: "busy" }],
         ]),
       }),
-    ).toMatchObject({ state: "connected", failed: "Could not update: busy" })
+    ).toMatchObject({
+      state: "connected",
+      failed: "Could not update: busy",
+      detail: expect.stringContaining("Connected"),
+    })
     const pi = sshHostRows(input()).find((row) => row.alias === "pi")
     expect(pi).toMatchObject({ state: "notAdded" })
     expect(pi?.version).toBeUndefined()
@@ -153,7 +157,7 @@ describe("SSH host rows", () => {
       }),
     )
     expect(failed).toMatchObject({
-      detail: "Could not add: musl is not supported",
+      detail: "",
       failed: "Could not add: musl is not supported",
       failedWord: "Not supported",
       buttons: ["add"],
@@ -247,6 +251,20 @@ describe("words for what the host CLI refused", () => {
   it("quote a host name that is not one plain shell word", () => {
     expect(shellWord("gpu-box.internal")).toBe("gpu-box.internal")
     expect(shellWord("my box")).toBe("'my box'")
+    expect(
+      sshHostRows({
+        listing: [{ name: "-oProxyCommand=x" }],
+        registrations: [],
+        forwards: new Map(),
+        statuses: new Map(),
+        runs: new Map([
+          [
+            "-oProxyCommand=x",
+            { kind: "failed", action: "add", code: "needs_interactive_auth", detail: "" },
+          ],
+        ]),
+      })[0]?.command,
+    ).toBe("ssh -- -oProxyCommand=x")
     expect(shellWord("a'b;rm")).toBe("'a'\\''b;rm'")
   })
 })
@@ -274,6 +292,7 @@ describe("a host not added yet that needs sign-in", () => {
       state: "notAdded",
       failedWord: "Needs sign-in",
       command: "ssh fresh",
+      afterSignIn: "add",
     })
   })
 })

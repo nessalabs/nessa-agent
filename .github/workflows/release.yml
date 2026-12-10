@@ -339,6 +339,11 @@ jobs:
         # ceilings: five minutes for each update, 45 for install.
         run: bash scripts/desktop/install-linux-build-deps.sh
         timeout-minutes: 65
+      - name: Take the signed Linux host bundles into the app
+        uses: actions/download-artifact@v4
+        with:
+          name: release-host
+          path: src-tauri/host-bundles
       # --target is passed although it is always the runner's own architecture,
       # and that is the point: prepare-macos.mjs and prepare-linux.mjs refuse a
       # triple that is not the host's, so if a runner image ever changes
@@ -351,10 +356,6 @@ jobs:
       # .app.tar.gz an update installs, and `dmg`, which is what a person
       # downloads. On Linux the build command makes the .deb, both what a
       # person downloads and what an update of a .deb install installs.
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-host
-          path: src-tauri/host-bundles
       - name: Build, sign and verify the bundle
         env:
           NESSA_REQUIRE_HOST_BUNDLES: "1"

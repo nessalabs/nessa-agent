@@ -8,7 +8,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { Working } from "../../ui/working"
 import { Group, ItemRow } from "../../settings/ui/settings-controls"
 import { useSshHosts } from "../../settings/ui/settings-wiring"
-import { MachineGlyph } from "../../settings/ui/ssh-hosts-group"
+import { MachineGlyph, SshHostNotes } from "../../settings/ui/ssh-hosts-group"
 import type { DeviceStatus } from "../model/devices"
 import { BackButton } from "./back-button"
 
@@ -133,7 +133,7 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
               <CommandTerminal
                 command={row.command}
                 label="Sign in in a terminal"
-                onClosed={() => press("retry")}
+                onClosed={() => press(row.afterSignIn ?? "retry")}
                 data-ssh-host-sign-in={alias}
               />
             </dd>
@@ -206,30 +206,7 @@ export function AddSshHost({
                 data-ssh-host={row.alias}
                 leading={<MachineGlyph icon="server" quiet />}
                 label={row.alias}
-                detail={
-                  <>
-                    {row.failed && row.failedWord ? (
-                      <ErrorNote
-                        said={row.failedWord}
-                        details={row.failed}
-                        data-ssh-host-failed={row.alias}
-                      />
-                    ) : (
-                      row.resolves
-                    )}
-                    {row.command ? (
-                      <CommandTerminal
-                        command={row.command}
-                        label="Sign in"
-                        onClosed={() => {
-                          setAdding(row.alias)
-                          void hosts?.press("add", row.alias)
-                        }}
-                        data-ssh-host-sign-in={row.alias}
-                      />
-                    ) : null}
-                  </>
-                }
+                detail={row.resolves}
                 control={
                   row.state === "busy" ? (
                     <Working label={row.said} />
@@ -249,7 +226,15 @@ export function AddSshHost({
                     </Button>
                   )
                 }
-              />
+              >
+                <SshHostNotes
+                  row={row}
+                  onSignedIn={(next) => {
+                    if (next === "add") setAdding(row.alias)
+                    void hosts?.press(next, row.alias)
+                  }}
+                />
+              </ItemRow>
             ))}
           </Group>
         </div>

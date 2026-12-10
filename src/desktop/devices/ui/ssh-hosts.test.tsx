@@ -148,7 +148,7 @@ it("shows each added SSH host as a device, and not the ones only in ~/.ssh/confi
   expect(tiles[0]?.textContent).toContain("SSH host · Nessa 0.2.1")
   expect(tiles[1]?.textContent).toContain("Needs sign-in")
   expect(hosts.sync).toHaveBeenCalled()
-  expect(hosts.list).toHaveBeenCalled()
+  expect(hosts.list).not.toHaveBeenCalled()
   await act(async () => root.unmount())
 })
 
@@ -191,7 +191,7 @@ it("a host that needs sign-in says the command and offers Retry first", async ()
 })
 
 it("a host that needs sign-in runs its ssh command in a terminal peek, and retries when it closes", async () => {
-  const { hosts, pressed } = controller([gpu])
+  const { hosts, pressed } = controller([{ ...gpu, afterSignIn: "retry" }])
   const opened: unknown[] = []
   const typed: string[] = []
   const closed: string[] = []
@@ -242,6 +242,58 @@ it("a host that needs sign-in runs its ssh command in a terminal peek, and retri
   })
   expect(closed).toEqual(["t_1"])
   expect(pressed).toEqual([["retry", "gpu"]])
+  await act(async () => root.unmount())
+})
+
+it("Add an SSH host signs in to a host that needs it, then adds it", async () => {
+  advanced()
+  const { hosts, pressed } = controller([
+    {
+      ...pi,
+      command: "ssh pi",
+      afterSignIn: "add",
+      failed: "Could not add: needs interactive sign-in",
+      failedWord: "Needs sign-in",
+    },
+  ])
+  const terminals: TerminalSource = {
+    follow: () => () => {},
+    open: async () => ({
+      id: "t_2",
+      title: "zsh",
+      kind: "shell",
+      channelId: "here",
+      requestId: "r",
+      folder: "/tmp",
+      shell: "/bin/zsh",
+      runsOn: "here",
+      startedAtMs: 1,
+      state: "running",
+    }),
+    view: () =>
+      ({
+        subscribe: () => () => {},
+        fit: () => {},
+        focus: () => {},
+        input: () => {},
+        history: () => {},
+        release: () => {},
+      }) as unknown as ReturnType<TerminalSource["view"]>,
+    input: () => {},
+    close: async () => {},
+    rename: async () => {},
+  }
+  const { host, root } = await mount(hosts, { terminals })
+  await click(host, '[data-devices-action="add"]')
+  await click(host, '[data-devices-add="ssh"]')
+  await click(host, '[data-ssh-host-sign-in="pi"] [data-command-terminal-start]')
+  await act(async () => {})
+  await act(async () => {
+    document
+      .querySelector("[data-command-terminal-peek]")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  })
+  expect(pressed).toEqual([["add", "pi"]])
   await act(async () => root.unmount())
 })
 
