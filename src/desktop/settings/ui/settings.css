@@ -749,36 +749,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   gap: 4px;
 }
 
-.settings-row-working {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  color: var(--desktop-muted);
-}
-
-.settings-row-working svg {
-  animation: settings-row-working 0.8s linear infinite;
-}
-
-@keyframes settings-row-working {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings-row-working svg {
-    animation-duration: 2.4s;
-  }
-}
-
-.settings-row-detail-code {
-  font-family: var(--font-mono);
-  font-size: var(--desktop-text-footnote);
-}
-
 /*
  * Not available yet, or not in this layout: the name stays readable, and
  * the control rests, dimmed, taking no pointer — the kit's disabled row,

@@ -150,6 +150,12 @@ pub trait ExecutableUse: Send + Sync {
 
     /// Durably admits one process generation before its spawn is attempted.
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure>;
+
+    /// Checks again, right before the started process opens a session, that
+    /// the program it will run is still the one admitted.
+    fn check_session(&self) -> Result<(), ExecutableUseError> {
+        Ok(())
+    }
 }
 
 /// One admitted executable-use generation.
@@ -163,6 +169,10 @@ pub trait ExecutableUseGuard: Send {
     /// A failure leaves the guard owned so the caller can retry without
     /// repeating already-confirmed process cleanup.
     fn release(&mut self) -> Result<(), ExecutableUseError>;
+
+    /// Called once the spawn this generation was admitted for has returned,
+    /// whether it started a process or not.
+    fn spawned(&mut self) {}
 }
 
 /// Immutable executable path paired with its process-use authority.
@@ -224,6 +234,11 @@ impl ExecutableUseSnapshot {
     /// Durably admits one process generation before spawn.
     pub fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
         self.authority.admit()
+    }
+
+    /// Checks the program again right before a session is opened on it.
+    pub fn check_session(&self) -> Result<(), ExecutableUseError> {
+        self.authority.check_session()
     }
 }
 

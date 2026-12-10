@@ -132,8 +132,17 @@
     "transcriptState": "complete",
     "artifacts": [
       {
+        "artifactId": "0123456789abcdef0123456789abcdef",
+        "version": 1,
+        "source": { "kind": "lease", "lease": "lease-1" },
+        "actor": {
+          "kind": "agent",
+          "person": "owner",
+          "surface": "panel",
+          "executionId": "run-1"
+        },
+        "recordedAt": 1700000000000,
         "executionId": "run-1",
-        "lease": "lease-1",
         "name": "itinerary.pdf",
         "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
         "mimeType": "application/pdf",

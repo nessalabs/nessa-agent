@@ -364,6 +364,54 @@
       "lane": "controls",
       "result": "ConversationMutationResult"
     },
+    "artifact.get": {
+      "guest": true,
+      "params": "ArtifactGetParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "ArtifactGetResult"
+    },
+    "artifact.versions": {
+      "guest": true,
+      "params": "ArtifactVersionsParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "ArtifactVersionsResult"
+    },
+    "artifact.revise": {
+      "params": "ArtifactReviseParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "ArtifactWriteResult"
+    },
+    "artifact.comments": {
+      "guest": true,
+      "params": "ArtifactCommentsParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "ArtifactCommentsResult"
+    },
+    "artifact.comment": {
+      "guest": true,
+      "params": "ArtifactCommentParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ArtifactCommentResult"
+    },
+    "artifact.reply": {
+      "guest": true,
+      "params": "ArtifactReplyParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ArtifactCommentResult"
+    },
+    "artifact.resolve": {
+      "guest": true,
+      "params": "ArtifactResolveParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ArtifactCommentResult"
+    },
     "attachment.begin": {
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",
@@ -1825,6 +1873,7 @@
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "workspace.command": "WorkspaceCommand",
     "conversation.events": "ConversationEvents",
+    "artifact.changed": "ArtifactChanged",
     "terminal.output": "TerminalOutput",
     "terminal.listed": "TerminalListed"
   },

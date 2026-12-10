@@ -215,7 +215,12 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
         runs.delete(alias)
         await ports.open(alias)
       } catch (error) {
-        runs.set(alias, { kind: "failed", action: "open", detail: messageOf(error) })
+        runs.set(alias, {
+          kind: "failed",
+          action: "open",
+          code: "error",
+          detail: messageOf(error),
+        })
       }
       changed()
       return
@@ -228,10 +233,16 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
       const forgot =
         button === "addAgain" ? refusalOf(await ports.run("remove", alias)) : undefined
       const refused = forgot ?? refusalOf(await ports.run(action, alias))
-      if (refused) runs.set(alias, { kind: "failed", action, detail: refused })
+      if (refused)
+        runs.set(alias, {
+          kind: "failed",
+          action,
+          code: refused.code,
+          detail: refused.text,
+        })
       else runs.delete(alias)
     } catch (error) {
-      runs.set(alias, { kind: "failed", action, detail: messageOf(error) })
+      runs.set(alias, { kind: "failed", action, code: "error", detail: messageOf(error) })
     }
     changed()
     await Promise.all([sync(), list()])

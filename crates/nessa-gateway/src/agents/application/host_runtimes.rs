@@ -1,4 +1,5 @@
 use super::host_environment::CapturedEnvironment;
+pub use crate::agents::domain::runtime_resolution::FileIdentity;
 use nessa_catalog::application::CatalogAdmission;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal};
 use nessa_types::agents::AgentId;
@@ -17,14 +18,6 @@ pub enum CandidateRefusal {
     Invalid(InvalidReason),
     Managed,
     Unavailable,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct FileIdentity {
-    pub device: u64,
-    pub inode: u64,
-    pub length: u64,
-    pub modified_nanoseconds: i128,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

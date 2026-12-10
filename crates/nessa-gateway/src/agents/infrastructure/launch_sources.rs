@@ -15,7 +15,7 @@ use crate::agents::application::{
     ExecutablePin, LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange,
     LaunchSourceChoice, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
     LaunchSourceRestartPhase, LaunchSourceSelection, LaunchSourceSetting, PinStore,
-    PinStoreFailure,
+    PinStoreFailure, RuntimePins,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
@@ -245,6 +245,12 @@ impl LaunchSourcePreferences {
     /// Wakes after each stored change.
     pub fn changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.changes.subscribe()
+    }
+}
+
+impl RuntimePins for LaunchSourcePreferences {
+    fn pin(&self, agent: AgentId) -> Option<PathBuf> {
+        self.selection().pin(agent).map(|pin| pin.path().to_owned())
     }
 }
 
@@ -1133,6 +1139,11 @@ mod tests {
         let reopened =
             LaunchSourcePreferences::open(path.clone(), &[], recorded()).expect("reopen");
         assert_eq!(reopened.selection().pin(AgentId::CLAUDE), Some(&pin));
+        assert_eq!(
+            RuntimePins::pin(reopened.as_ref(), AgentId::CLAUDE),
+            Some(pin.path().to_owned())
+        );
+        assert_eq!(RuntimePins::pin(reopened.as_ref(), AgentId::CODEX), None);
         assert_eq!(
             reopened.selection().get(AgentId::CLAUDE),
             LaunchSourceChoice::Mock

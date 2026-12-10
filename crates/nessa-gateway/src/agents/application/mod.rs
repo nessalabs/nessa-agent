@@ -41,6 +41,11 @@ pub use host_runtimes::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
     RuntimeCommandRefusal, SharedHostRuntimes, UnresolvedHostRuntimes,
 };
+mod local_host_runtimes;
+pub use local_host_runtimes::{
+    parse_version, search_path, settled_status, HostRuntimeParts, HostRuntimeSettings, Inspection,
+    LocalHostRuntimes, NoRuntimePins, RuntimePins, RuntimeProbe, VersionAnswer,
+};
 mod launch_sources;
 pub use launch_sources::{
     ExecutablePin, LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange,

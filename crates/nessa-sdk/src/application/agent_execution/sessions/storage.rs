@@ -447,7 +447,8 @@ pub struct SessionSnapshot {
     pub lease: Option<CurrentLease>,
     /// Artifacts the conversation holds, oldest first, at most
     /// [`ArtifactRecord::MAX_PER_CONVERSATION`]. Records only grow, except
-    /// that [`SessionChange::ArtifactRemoved`] takes every record of one file.
+    /// that [`SessionChange::ArtifactRemoved`] takes every version of one
+    /// artifact.
     pub artifacts: Vec<ArtifactRecord>,
     /// Notes left in the conversation, oldest first: append-only, at most
     /// [`NoteRecord::MAX_PER_CONVERSATION`].
@@ -467,6 +468,11 @@ pub struct SessionSnapshot {
     /// record and no prompt naming it; [`SessionChange::ArtifactReleased`]
     /// takes one away.
     pub unreleased: Vec<PublishedFile>,
+    /// Artifacts removed from the conversation whose comments are still to
+    /// be removed from the comment store, oldest first, at most
+    /// [`ArtifactRecord::MAX_PER_CONVERSATION`], none of them listed. This
+    /// build owes none: comments are not stored yet.
+    pub comments_owed: Vec<super::ArtifactId>,
 }
 
 /// One SDK decision retained for an atomic semantic-record save.
@@ -587,13 +593,13 @@ pub enum SessionChange {
     /// conversation. Checked against the latest lease before it is committed
     /// and again when it is read back.
     Artifact(ArtifactRecord),
-    /// Every record of one published file, and of the names it was published
-    /// under, removed at the owner's request (`artifact.unpublish`), with who
-    /// asked. Checked against the records before it is committed and again
-    /// when it is read back: at least one names the file.
+    /// Every version of one artifact removed at the owner's request
+    /// (`artifact.unpublish`), with who asked. Checked against the records
+    /// before it is committed and again when it is read back: at least one
+    /// is a version of it.
     ArtifactRemoved {
-        /// The file asked for.
-        file: PublishedFile,
+        /// The artifact asked for.
+        artifact: super::ArtifactId,
         /// Who asked: the owner, from the surface and action they asked in.
         actor: ActionContext,
     },
@@ -1189,14 +1195,15 @@ impl StorageError {
     /// `schemaVersion` written on every session-record batch and transcript checkpoint.
     ///
     /// This build reads only [`Self::SCHEMA_VERSION`]. A record stamped 1 or 2
-    /// (before turns saved who started them), a finished object with no
+    /// (before turns saved who started them) or 3 (before artifacts had ids
+    /// and versions), a finished object with no
     /// marker, or any other unsigned integer is [`Self::AnotherVersion`] and is
     /// not decoded. A marker that is not an
     /// unsigned integer is [`Self::Corrupt`]. A missing marker together with a
     /// body the walk refuses is also [`Self::Corrupt`]: the broken body is
     /// reported, not another version. Old files are deleted by hand. Nothing
     /// is migrated.
-    pub const SCHEMA_VERSION: u64 = 3;
+    pub const SCHEMA_VERSION: u64 = 4;
     fn measure(
         mut pending: Vec<(&StorageError, usize)>,
         mut usage: StorageErrorUsage,
@@ -1429,6 +1436,7 @@ mod committed_tests {
             plan: None,
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
+            comments_owed: Vec::new(),
             notes: Vec::new(),
         };
         let before = super::super::retained::snapshot(&snapshot);

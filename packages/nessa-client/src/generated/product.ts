@@ -858,18 +858,251 @@ export interface ArtifactReadParams {
   /** Most bytes to answer with. The answer carries fewer only at the end of the file. */
   maxBytes: number
 }
-/** Delete one file a conversation's agent published, for the conversation's owner: every record of it leaves the conversation's view, and its held bytes are erased unless a message the person sent shows the same bytes. Name the file exactly as the view does. A file nothing records or holds is refused attachment_not_found; when the records are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
+/** One artifact in a conversation: 128 random bits as 32 lowercase hexadecimal digits, minted by the first record of a published name and kept by every later version of it. Never reused: a name published again after its artifact was removed is another artifact. */
+export type ArtifactId = string
+/** One version of an artifact: 1 for the record that minted its id, then one more for each later record, at most 200 (version_cap refuses another). */
+export type ArtifactVersion = number
+/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). */
+export const ArtifactSourceKind = { Lease: "lease", Person: "person" } as const
+export type ArtifactSourceKind =
+  (typeof ArtifactSourceKind)[keyof typeof ArtifactSourceKind]
+/** Where a version came from. */
+export interface ArtifactSource {
+  /** Which kind of source. */
+  kind: ArtifactSourceKind
+  /** The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here. */
+  lease?: string
+}
+/** person: someone acting from a surface of theirs. agent: the conversation's agent, acting under a turn's lease for the person that turn ran for. */
+export const ArtifactActorKind = { Person: "person", Agent: "agent" } as const
+export type ArtifactActorKind = (typeof ArtifactActorKind)[keyof typeof ArtifactActorKind]
+/** Who wrote a version, a comment or a reply. */
+export interface ArtifactActor {
+  /** A person, or the agent for one. */
+  kind: ArtifactActorKind
+  /** The person, by principal id: who acted, or whom the agent acted for. */
+  person: string
+  /** The verified surface they acted from. */
+  surface: string
+  /** That person's display name, read from the reader's organization registry as this was read. Absent when the registry holds no name for them. */
+  personName?: string
+  /** The turn the agent acted in, when kind is agent and a turn was running. */
+  executionId?: string
+}
+/** Read the newest version of one artifact by its id, for an artifact the conversation's view no longer lists among its newest. */
+export interface ArtifactGetParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+}
+/** The artifact's newest version. A removed artifact is refused artifact_not_found. */
+export interface ArtifactGetResult {
+  /** Its newest version. */
+  artifact: ConversationArtifact
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  change: number
+}
+/** List every version of one artifact. */
+export interface ArtifactVersionsParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+}
+/** Every version of the artifact, oldest first. */
+export interface ArtifactVersionsResult {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its versions, oldest first; versions are dense (1, 2, 3...). */
+  versions: ConversationArtifact[]
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  change: number
+}
+/** Bytes already sent through attachment.begin and attachment.write, held for this request until it is decided and let go of when it is refused. */
+export interface ArtifactUpload {
+  /** SHA-256 of the uploaded bytes. */
+  digest: string
+  /** Exact length of the uploaded bytes. */
+  size: number
+}
+/** Record a person's new version of a markdown or HTML artifact. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version. */
+export interface ArtifactReviseParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The version the person's text was built on. */
+  baseVersion: ArtifactVersion
+  /** The new version's bytes. */
+  upload: ArtifactUpload
+  /** Whether the person chose to override someone else's changes. */
+  replace: boolean
+}
+/** The version a write made, or found already made for the same request. */
+export interface ArtifactWriteResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its newest version after the write. */
+  version: ArtifactVersion
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  change: number
+}
+/** Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
 export interface ArtifactUnpublishParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
-  /** Stable action identifier retained for retries of one logical command. */
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
-  /** SHA-256 of the held file, as the view names it. */
-  digest: string
-  /** Media type the file is held as, as the view names it. The same bytes held as another type are another file. */
-  mimeType: string
-  /** Exact length of the held file in bytes. */
-  size: number
+  /** The artifact to delete. */
+  artifactId: ArtifactId
+}
+/** Where a comment points: a text-quote selector against the commented version's stored bytes, found again in newer versions, else shown as outdated. */
+export interface ArtifactAnchor {
+  /** The exact text commented on. */
+  quote: string
+  /** Up to 32 characters right before it. */
+  prefix: string
+  /** Up to 32 characters right after it. */
+  suffix: string
+}
+/** One comment thread or reply: 128 random bits as 32 lowercase hexadecimal digits. */
+export type ArtifactCommentId = string
+/** One reply in a comment thread. */
+export interface ArtifactCommentReply {
+  /** The reply. */
+  replyId: ArtifactCommentId
+  /** Who wrote it. */
+  author: ArtifactActor
+  /** What it says. */
+  text: string
+  /** When it was written, in milliseconds since the Unix epoch. */
+  createdAt: number
+}
+/** One comment thread on an artifact. */
+export interface ArtifactComment {
+  /** The thread. */
+  commentId: ArtifactCommentId
+  /** The artifact it is on. */
+  artifactId: ArtifactId
+  /** The version it was written on. */
+  version: ArtifactVersion
+  /** What it points at; absent for a comment on the whole artifact (always, on an HTML page). */
+  anchor?: ArtifactAnchor
+  /** True when the anchor's text is not found in the newest version. */
+  outdated: boolean
+  /** Who wrote it. */
+  author: ArtifactActor
+  /** What it says. */
+  text: string
+  /** When it was written, in milliseconds since the Unix epoch. */
+  createdAt: number
+  /** Its replies, oldest first, at most 50. */
+  replies: ArtifactCommentReply[]
+  /** Whether it was resolved. */
+  resolved: boolean
+}
+/** List the comment threads on one artifact. */
+export interface ArtifactCommentsParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+}
+/** Every comment thread on the artifact, oldest first. */
+export interface ArtifactCommentsResult {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its threads, oldest first, at most 500. */
+  comments: ArtifactComment[]
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  change: number
+}
+/** Start a comment thread on one version of an artifact. At most 20 comment writes per author per 60 seconds (rate_limited) and 500 threads per artifact (quota). */
+export interface ArtifactCommentParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The version the comment is written on. */
+  version: ArtifactVersion
+  /** What it points at, against that version's stored bytes; absent for the whole artifact. */
+  anchor?: ArtifactAnchor
+  /** What it says. */
+  text: string
+}
+/** Reply in a comment thread, at most 50 replies per thread (quota). */
+export interface ArtifactReplyParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The thread. */
+  commentId: ArtifactCommentId
+  /** What it says. */
+  text: string
+}
+/** Resolve a comment thread, or open it again. */
+export interface ArtifactResolveParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The thread. */
+  commentId: ArtifactCommentId
+  /** Resolved after the request. */
+  resolved: boolean
+}
+/** The thread as the write left it. */
+export interface ArtifactCommentResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The thread after the write. */
+  comment: ArtifactComment
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  change: number
+}
+/** version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it. */
+export const ArtifactChangeKind = {
+  Version: "version",
+  Comments: "comments",
+  Unpublished: "unpublished",
+} as const
+export type ArtifactChangeKind =
+  (typeof ArtifactChangeKind)[keyof typeof ArtifactChangeKind]
+/** One change to an artifact of a conversation the session follows: a new version, a comment change, or its removal, with the artifact's change number. */
+export interface ArtifactChanged {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** What changed. */
+  kind: ArtifactChangeKind
+  /** The newest version after the change; absent for unpublished. */
+  version?: ArtifactVersion
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  change: number
+}
+/** An artifact a message asks the agent about (Ask agent): stored with the turn and given to the agent each time the turn's prompt is built, never copied into the message's text. */
+export interface ConversationArtifactReference {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The version the person was looking at. */
+  version: ArtifactVersion
+  /** The text selected in it, when the person asked about a passage. */
+  quote?: string
+  /** The comment thread asked about, when the person asked from one. */
+  commentId?: ArtifactCommentId
 }
 /** One range of the held file. Nothing in it is verified: assemble the ranges, then check the whole against the file's size and digest before showing or keeping it. */
 export interface ArtifactReadResult {
@@ -1480,7 +1713,7 @@ export interface ConversationView {
   setup?: ConversationSetup[]
   /** The conversation's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: ConversationLease
-  /** Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
+  /** The newest version of each artifact the conversation records, whether its agent published it under a lease the conversation held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   artifacts: ConversationArtifact[]
   /** How many names its agent published files under in all, of which artifacts lists the newest record of each newest name. */
   artifactsTotal: number
@@ -1513,12 +1746,20 @@ export interface ConversationView {
   /** The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox. */
   sandbox?: ConversationSandbox
 }
-/** One file its agent published under a lease: read from the environment, verified by its digest, held, and then recorded with the lease as its cause. The record outlives the hold. The bytes are never in the view. */
+/** One version of an artifact its conversation records: a file read, verified by its digest, held, and recorded with its source as its cause. The record outlives the hold. The bytes are never in the view. */
 export interface ConversationArtifact {
+  /** The artifact it is a version of. */
+  artifactId: ArtifactId
+  /** Which version of it. */
+  version: ArtifactVersion
+  /** Where it came from. */
+  source: ArtifactSource
+  /** Who asked for it. */
+  actor: ArtifactActor
+  /** When it was recorded, in milliseconds since the Unix epoch. */
+  recordedAt: number
   /** The turn that was running when it was recorded; absent when none was. */
   executionId?: string
-  /** The lease it was published under. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here. */
-  lease: string
   /** The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here. */
   name: string
   /** SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits. */
@@ -1769,6 +2010,8 @@ export interface ConversationObserveResult {
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface ConversationSendParams {
+  /** The artifact this message asks the agent about (Ask agent). Refused method_unavailable by a gateway that cannot give artifacts to its agents yet. */
+  artifact?: ConversationArtifactReference
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
   /** Stable action identifier retained for retries of one logical command. */
@@ -2954,7 +3197,7 @@ export const McpServersErrorCode = {
 } as const
 export type McpServersErrorCode =
   (typeof McpServersErrorCode)[keyof typeof McpServersErrorCode]
-/** Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. steering_unconfirmed answers conversation.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, native hooks allowed, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. */
+/** Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. steering_unconfirmed answers conversation.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, native hooks allowed, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. method_unavailable: this gateway knows the request but does not serve it yet (an artifact method, or a message naming an artifact, before the build that serves it); nothing changed, and the same request fails the same way until the gateway is updated. The artifact codes: artifact_not_found, no version of that artifact is recorded (never published, or removed); stale_version, the write's base is not the newest version; replace_required, a whole write over a markdown or HTML artifact that did not say replace; edit_not_found and edit_ambiguous, an edit whose old text occurs nowhere or more than once in the text as it stands; not_a_document, an edit of an artifact whose newest version is no longer markdown or HTML; version_cap, the artifact holds its 200 versions; quota, a comment or reply past its artifact's or thread's room, or bytes past the conversation's held room; outputs_full, the conversation records its 1,024 artifact versions; comment_target_gone, a comment write on an artifact or thread that was removed; rate_limited, an author past 20 comment writes in 60 seconds. Nothing changed for any of them. */
 export const ConversationErrorCode = {
   AgentNotConfigured: "agent_not_configured",
   AgentUnsupported: "agent_unsupported",
@@ -3031,6 +3274,18 @@ export const ConversationErrorCode = {
   OwnerRequired: "owner_required",
   SandboxResetDenied: "sandbox_reset_denied",
   ModelAccountMissing: "model_account_missing",
+  MethodUnavailable: "method_unavailable",
+  ArtifactNotFound: "artifact_not_found",
+  StaleVersion: "stale_version",
+  ReplaceRequired: "replace_required",
+  EditNotFound: "edit_not_found",
+  EditAmbiguous: "edit_ambiguous",
+  NotADocument: "not_a_document",
+  VersionCap: "version_cap",
+  Quota: "quota",
+  OutputsFull: "outputs_full",
+  CommentTargetGone: "comment_target_gone",
+  RateLimited: "rate_limited",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -8147,8 +8402,9 @@ export const bounds = {
   maxAppTransferBytes: 3145728,
   maxAppTransferPartBytes: 32768,
   maxPlanSteps: 256,
+  maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 295,
+  maxReadyMethods: 302,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8435,6 +8691,13 @@ export const ProductMethod = {
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
   ArtifactUnpublish: "artifact.unpublish",
+  ArtifactGet: "artifact.get",
+  ArtifactVersions: "artifact.versions",
+  ArtifactRevise: "artifact.revise",
+  ArtifactComments: "artifact.comments",
+  ArtifactComment: "artifact.comment",
+  ArtifactReply: "artifact.reply",
+  ArtifactResolve: "artifact.resolve",
   AttachmentBegin: "attachment.begin",
   AttachmentWrite: "attachment.write",
   AgentAccountList: "agentAccount.list",
@@ -8691,6 +8954,7 @@ export const ProductEvent = {
   PermissionReviewWaiting: "permission.reviewWaiting",
   WorkspaceCommand: "workspace.command",
   ConversationEvents: "conversation.events",
+  ArtifactChanged: "artifact.changed",
   TerminalOutput: "terminal.output",
   TerminalListed: "terminal.listed",
 } as const
@@ -8753,6 +9017,13 @@ export const productReadyMethods = [
   "conversation.reorder",
   "artifact.read",
   "artifact.unpublish",
+  "artifact.get",
+  "artifact.versions",
+  "artifact.revise",
+  "artifact.comments",
+  "artifact.comment",
+  "artifact.reply",
+  "artifact.resolve",
   "attachment.begin",
   "attachment.write",
   "agentAccount.list",
@@ -9052,6 +9323,13 @@ export const productMethodGrants = {
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",
   "artifact.unpublish": "conversation.write",
+  "artifact.get": "conversation.read",
+  "artifact.versions": "conversation.read",
+  "artifact.revise": "conversation.write",
+  "artifact.comments": "conversation.read",
+  "artifact.comment": "conversation.write",
+  "artifact.reply": "conversation.write",
+  "artifact.resolve": "conversation.write",
   "attachment.begin": "conversation.write",
   "attachment.write": "conversation.write",
   "agentAccount.list": "server.read",

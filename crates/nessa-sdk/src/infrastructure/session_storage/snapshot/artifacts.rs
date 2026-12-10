@@ -1,5 +1,6 @@
 //! Artifact records as stored: each field as text or a number, read back
-//! through the same value rules that built it.
+//! through the same value rules that built it. A record's source is a kind
+//! with the lease and turn beside it, present only for a lease.
 //!
 //! ```text
 //! ArtifactRecord ──encode──▶ WireArtifact ──decode──▶ ArtifactRecord
@@ -12,7 +13,7 @@ use super::{permissions::Actor, tools::corrupt};
 use crate::{
     application::agent_execution::permissions::ActionContext,
     application::agent_execution::sessions::{
-        ArtifactName, ArtifactRecord, PublishedFile, StorageError,
+        ArtifactId, ArtifactName, ArtifactRecord, ArtifactSource, PublishedFile, StorageError,
     },
     domain::{
         agent_execution::{executions::ExecutionId, leases::LeaseId},
@@ -24,36 +25,74 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct WireArtifact {
-    lease: String,
+    id: String,
+    version: u32,
+    source: WireSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lease: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     turn: Option<String>,
     name: String,
     digest: String,
     media_type: String,
     size: u64,
     actor: Actor,
+    recorded_at_ms: u64,
+}
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum WireSource {
+    Lease,
+    Person,
 }
 impl From<&ArtifactRecord> for WireArtifact {
     fn from(value: &ArtifactRecord) -> Self {
+        let (source, lease, turn) = match &value.source {
+            ArtifactSource::Lease { lease, turn } => (
+                WireSource::Lease,
+                Some(lease.as_str().into()),
+                turn.as_ref().map(|turn| turn.as_str().into()),
+            ),
+            ArtifactSource::Person => (WireSource::Person, None, None),
+        };
         Self {
-            lease: value.lease.as_str().into(),
-            turn: value.turn.as_ref().map(|turn| turn.as_str().into()),
+            id: value.id.to_string(),
+            version: value.version,
+            source,
+            lease,
+            turn,
             name: value.name.as_str().into(),
             digest: value.file.digest().to_string(),
             media_type: value.file.media_type().as_str().into(),
             size: value.file.size(),
             actor: (&value.actor).into(),
+            recorded_at_ms: value.recorded_at_ms,
         }
     }
 }
 impl WireArtifact {
     pub(super) fn decode(self) -> Result<ArtifactRecord, StorageError> {
+        let source = match (self.source, self.lease, self.turn) {
+            (WireSource::Lease, Some(lease), turn) => ArtifactSource::Lease {
+                lease: LeaseId::new(lease).map_err(corrupt)?,
+                turn: turn.map(ExecutionId::new).transpose().map_err(corrupt)?,
+            },
+            (WireSource::Person, None, None) => ArtifactSource::Person,
+            _ => {
+                return Err(StorageError::Corrupt(
+                    "artifact record: its source does not match its lease and turn".into(),
+                ))
+            }
+        };
+        if self.version == 0 {
+            return Err(StorageError::Corrupt(
+                "artifact record: versions start at 1".into(),
+            ));
+        }
         Ok(ArtifactRecord {
-            lease: LeaseId::new(self.lease).map_err(corrupt)?,
-            turn: self
-                .turn
-                .map(ExecutionId::new)
-                .transpose()
-                .map_err(corrupt)?,
+            id: ArtifactId::parse(&self.id).map_err(corrupt)?,
+            version: self.version,
+            source,
             name: ArtifactName::new(self.name).map_err(corrupt)?,
             file: PublishedFile::new(
                 Sha256Digest::parse(&self.digest).map_err(corrupt)?,
@@ -62,6 +101,7 @@ impl WireArtifact {
             )
             .map_err(corrupt)?,
             actor: self.actor.decode()?,
+            recorded_at_ms: self.recorded_at_ms,
         })
     }
 }
@@ -96,28 +136,21 @@ impl WireArtifactFile {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct WireArtifactRemoval {
-    digest: String,
-    media_type: String,
-    size: u64,
+    artifact: String,
     actor: Actor,
 }
 impl WireArtifactRemoval {
-    pub(super) fn new(file: &PublishedFile, actor: &ActionContext) -> Self {
+    pub(super) fn new(artifact: &ArtifactId, actor: &ActionContext) -> Self {
         Self {
-            digest: file.digest().to_string(),
-            media_type: file.media_type().as_str().into(),
-            size: file.size(),
+            artifact: artifact.to_string(),
             actor: actor.into(),
         }
     }
-    pub(super) fn decode(self) -> Result<(PublishedFile, ActionContext), StorageError> {
-        let file = WireArtifactFile {
-            digest: self.digest,
-            media_type: self.media_type,
-            size: self.size,
-        }
-        .decode()?;
-        Ok((file, self.actor.decode()?))
+    pub(super) fn decode(self) -> Result<(ArtifactId, ActionContext), StorageError> {
+        Ok((
+            ArtifactId::parse(&self.artifact).map_err(corrupt)?,
+            self.actor.decode()?,
+        ))
     }
 }
 
@@ -157,10 +190,20 @@ mod tests {
             actor: actor(),
         }
     }
+    fn numbered(index: usize) -> ArtifactId {
+        let mut bytes = [0x5a; 16];
+        bytes[..8].copy_from_slice(&(index as u64).to_be_bytes());
+        ArtifactId::from_bytes(bytes)
+    }
     fn artifact(name: &str, turn: Option<&str>) -> ArtifactRecord {
         ArtifactRecord {
-            lease: LeaseId::new("lease-1").unwrap(),
-            turn: turn.map(|turn| ExecutionId::new(turn).unwrap()),
+            id: ArtifactId::from_bytes([3; 16]),
+            version: 1,
+            source: ArtifactSource::Lease {
+                lease: LeaseId::new("lease-1").unwrap(),
+                turn: turn.map(|turn| ExecutionId::new(turn).unwrap()),
+            },
+            recorded_at_ms: 1_700_000_000_000,
             name: ArtifactName::new(name).unwrap(),
             file: PublishedFile::new(
                 Sha256Digest::parse(DIGEST).unwrap(),
@@ -174,7 +217,14 @@ mod tests {
     fn with_artifacts(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {
         let mut snapshot = history_fixture(1);
         snapshot.lease = Some(CurrentLease::apply(None, &issued()).unwrap());
-        snapshot.artifacts = artifacts;
+        snapshot.artifacts = artifacts
+            .into_iter()
+            .enumerate()
+            .map(|(index, record)| ArtifactRecord {
+                id: numbered(index),
+                ..record
+            })
+            .collect();
         snapshot
     }
     fn checkpoint(snapshot: &SessionSnapshot) -> String {
@@ -204,9 +254,13 @@ mod tests {
 
     #[test]
     fn an_artifact_record_round_trips_through_the_semantic_stream() {
+        let mut written = artifact("written.md", None);
+        written.source = ArtifactSource::Person;
+        written.version = 7;
         for record in [
             artifact("report.pdf", Some("input-0")),
             artifact("é.txt", None),
+            written,
         ] {
             let encoded = encode_batch(&[SessionChange::Artifact(record.clone())]).unwrap();
             let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
@@ -218,6 +272,10 @@ mod tests {
     fn a_stored_value_its_rule_refuses_is_corrupt() {
         let record = artifact("report.pdf", None);
         for (key, value) in [
+            ("id", serde_json::json!("ABAB")),
+            ("version", serde_json::json!(0)),
+            ("source", serde_json::json!("person")),
+            ("source", serde_json::json!("robot")),
             ("lease", serde_json::json!("not a lease")),
             ("turn", serde_json::json!("")),
             ("name", serde_json::json!("a/b")),
@@ -244,6 +302,7 @@ mod tests {
     fn artifact_text_past_its_bound_is_refused_before_it_is_read() {
         let record = artifact("report.pdf", None);
         for (key, length) in [
+            ("id", ArtifactId::TEXT_BYTES),
             ("lease", LeaseId::MAX_BYTES),
             ("turn", ExecutionId::MAX_BYTES),
             ("name", ArtifactName::MAX_BYTES),
@@ -283,18 +342,17 @@ mod tests {
 
     #[test]
     fn a_checkpoint_past_the_conversation_bound_is_refused_before_it_is_built() {
-        let snapshot = with_artifacts(vec![
-            artifact("a.txt", None);
-            ArtifactRecord::MAX_PER_CONVERSATION + 1
-        ]);
+        let names = |count: usize| {
+            (0..count)
+                .map(|index| artifact(&format!("a-{index}.txt"), None))
+                .collect::<Vec<_>>()
+        };
+        let snapshot = with_artifacts(names(ArtifactRecord::MAX_PER_CONVERSATION + 1));
         assert!(matches!(
             decode(&checkpoint(&snapshot)),
             Err(StorageError::Corrupt(message)) if message.contains("collection exceeds decoding limit")
         ));
-        let full = with_artifacts(vec![
-            artifact("a.txt", None);
-            ArtifactRecord::MAX_PER_CONVERSATION
-        ]);
+        let full = with_artifacts(names(ArtifactRecord::MAX_PER_CONVERSATION));
         assert_eq!(decode(&checkpoint(&full)).unwrap(), full);
     }
 
@@ -309,10 +367,11 @@ mod tests {
 
     #[test]
     fn a_removal_and_a_release_round_trip_through_the_semantic_stream() {
-        let file = artifact("report.pdf", None).file;
+        let record = artifact("report.pdf", None);
+        let file = record.file;
         let changes = vec![
             SessionChange::ArtifactRemoved {
-                file: file.clone(),
+                artifact: record.id,
                 actor: actor(),
             },
             SessionChange::ArtifactReleased(file),
@@ -340,6 +399,32 @@ mod tests {
         assert!(matches!(
             decode(&checkpoint(&snapshot)),
             Err(StorageError::Corrupt(message)) if message.contains("collection exceeds decoding limit")
+        ));
+    }
+
+    #[test]
+    fn a_checkpoint_keeps_the_artifacts_whose_comments_are_owed() {
+        let mut snapshot = with_artifacts(Vec::new());
+        assert!(!checkpoint(&snapshot).contains("comments_owed"));
+        snapshot.comments_owed = vec![numbered(1), numbered(2)];
+        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        snapshot.comments_owed.push(numbered(1));
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
+            Err(StorageError::Corrupt(_))
+        ));
+        snapshot.comments_owed = (0..=ArtifactRecord::MAX_PER_CONVERSATION)
+            .map(numbered)
+            .collect();
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
+            Err(StorageError::Corrupt(message)) if message.contains("collection exceeds decoding limit")
+        ));
+        let mut text = serde_json::to_value(SnapshotRef(&with_artifacts(Vec::new()))).unwrap();
+        text["comments_owed"] = serde_json::json!(["not-an-id"]);
+        assert!(matches!(
+            decode(&text.to_string()),
+            Err(StorageError::Corrupt(_))
         ));
     }
 }

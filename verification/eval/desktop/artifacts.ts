@@ -1,0 +1,87 @@
+import assert from "node:assert/strict"
+import { createHash, randomUUID } from "node:crypto"
+import type { AgentHandle, PersonClient } from "../src/api.ts"
+import { settled } from "./conversations.ts"
+import { end, say } from "./steps/artifacts.ts"
+
+export const ARTIFACT_ID = /^[0-9a-f]{32}$/
+
+export async function openChat(owner: PersonClient): Promise<string> {
+  return (await owner.conversation.create({ agent: "codex" })).conversationId
+}
+
+export async function runTurn(
+  owner: PersonClient,
+  agent: AgentHandle,
+  conversationId: string,
+  prompt: string,
+  steps: readonly unknown[],
+  answer: string,
+  abort: AbortSignal,
+): Promise<string> {
+  await agent.queueTurn({ steps: [...steps, say(answer), end] })
+  await owner.conversation.submit(owner.conversation.prepare(conversationId, prompt))
+  assert.equal(await settled(owner, conversationId, prompt, abort), "completed")
+  const turn = (await owner.conversation.read(conversationId)).messages.find(
+    (each) => each.userText === prompt,
+  )
+  return (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+}
+
+export async function artifactsNamed(
+  owner: PersonClient,
+  conversationId: string,
+  name: string,
+) {
+  return ((await owner.conversation.read(conversationId)).artifacts ?? []).filter(
+    (each) => each.name === name,
+  )
+}
+
+export function sha256(text: string): string {
+  return `sha256:${createHash("sha256").update(text).digest("hex")}`
+}
+
+export async function uploadText(
+  owner: PersonClient,
+  conversationId: string,
+  text: string,
+  mimeType = "text/markdown",
+): Promise<{ readonly digest: string; readonly size: number }> {
+  const bytes = Buffer.from(text)
+  const file = { digest: sha256(text), mimeType, size: bytes.length }
+  const begun = await owner.attachments.begin(conversationId, file)
+  if (begun.state === "upload_required") {
+    await owner.attachments.upload(begun.ticket, { mimeType, bytes: new Blob([bytes]) })
+  }
+  return { digest: file.digest, size: file.size }
+}
+
+export async function revise(
+  owner: PersonClient,
+  conversationId: string,
+  artifactId: string,
+  baseVersion: number,
+  text: string,
+  requestId: string = randomUUID(),
+) {
+  return owner.artifacts.revise({
+    conversationId,
+    requestId,
+    artifactId,
+    baseVersion,
+    upload: await uploadText(owner, conversationId, text),
+    replace: false,
+  })
+}
+
+export async function readText(
+  owner: PersonClient,
+  conversationId: string,
+  name: string,
+): Promise<string> {
+  const [newest] = await artifactsNamed(owner, conversationId, name)
+  assert.ok(newest, `${name} is listed`)
+  const bytes = await owner.attachments.fetch(conversationId, newest)
+  return Buffer.from(await bytes.arrayBuffer()).toString("utf8")
+}

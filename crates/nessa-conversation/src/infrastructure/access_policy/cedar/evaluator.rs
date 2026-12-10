@@ -842,10 +842,11 @@ fn context(
     Ok(pairs)
 }
 
-const SHARED_ACTIONS: [AccessAction; 5] = [
+const SHARED_ACTIONS: [AccessAction; 6] = [
     AccessAction::Read,
     AccessAction::ArtifactRead,
     AccessAction::Comment,
+    AccessAction::ArtifactComment,
     AccessAction::Drive,
     AccessAction::AskAnswer,
 ];

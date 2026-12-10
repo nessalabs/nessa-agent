@@ -64,6 +64,8 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::InvalidInput => "invalid-input",
         E::ImagesUnsupported => "images-unsupported",
         E::AttachmentNotFound => "attachment-not-found",
+        E::ArtifactNotFound => "artifact-not-found",
+        E::MethodUnavailable => "method-unavailable",
         E::AttachmentRelease(inner) => {
             let mut group = Group::new(out, "attachment-release");
             conversation(group.cause(""), inner);

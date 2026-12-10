@@ -50,6 +50,7 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | record.read_work_budget | configured | 200 | config.json limits.readWorkBudgetMs | a cold read still preparing at this budget answers that it is preparing |
 | artifact.max_file_bytes | fixed | 67108864 | attachments Attachment::MAX_BYTES | the gateway refuses to keep a larger file |
 | artifact.conversation_records | fixed | 1024 | nessa-sdk ArtifactRecord::MAX_PER_CONVERSATION | a file published once a conversation records this many is refused unread |
+| artifact.versions | fixed | 200 | nessa-sdk ArtifactRecord::MAX_VERSIONS, the schema's ArtifactVersion maximum | a publish that would record one more version of an artifact holding this many is refused version_cap and nothing is recorded |
 | artifact.read_range_bytes | fixed | 32768 | attachments HeldReads::MAX_RANGE_BYTES, the schema's ArtifactReadParams maxBytes | the most bytes one artifact.read answers with; its base64 fits the socket's ordinary frame |
 | attachment.write_piece_bytes | fixed | 32768 | attachments socket::MAX_PIECE_BYTES, the schema's AttachmentWriteParams data | the most bytes one attachment.write piece carries; its base64 fits the socket's ordinary frame |
 | server.socket_uploads | fixed | 256 | attachments socket::MAX_SOCKET_UPLOADS | uploads attachment.write receives in pieces at once across the gateway; past this a first piece is refused temporarily_unavailable and nothing starts |

@@ -8,13 +8,13 @@ export function unpublishOutput({
   file,
 }: {
   sessionId: string
-  file: Pick<FilePart, "digest" | "mimeType" | "size">
+  file: Pick<FilePart, "artifactId">
 }): WorkspaceCommand<Promise<void>> {
   return async (dispatch, getState, { outputs }) => {
     if (!outputs) throw new Error("Published files cannot be deleted here")
     if (!sessionOf(getState().workspace, sessionId)) throw new Error("No such session")
     try {
-      await outputs.unpublish(sessionId, file)
+      await outputs.unpublish(sessionId, file.artifactId)
     } finally {
       dispatch(workspaceActions.outputsRefreshed({ sessionId }))
     }
