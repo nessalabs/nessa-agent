@@ -10,7 +10,13 @@ export default story(
   {
     rule: "ARTIFACT-007",
     scenario: "version-cap",
-    needs: ["world.local", "world.window.chromium", "agent.mock", "artifact.versions", "artifact.window"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "agent.mock",
+      "artifact.versions",
+      "artifact.window",
+    ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {

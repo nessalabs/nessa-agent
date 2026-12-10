@@ -786,7 +786,12 @@ describe("a conversation view as a transcript", () => {
             artifactId: "c".repeat(32),
             version: 1,
             source: { kind: "lease", lease: "lease-1" },
-            actor: { kind: "agent", person: "owner", surface: "panel", executionId: "e1" },
+            actor: {
+              kind: "agent",
+              person: "owner",
+              surface: "panel",
+              executionId: "e1",
+            },
             recordedAt: 0,
             name: "chart.png",
             digest: `sha256:${"a".repeat(64)}`,

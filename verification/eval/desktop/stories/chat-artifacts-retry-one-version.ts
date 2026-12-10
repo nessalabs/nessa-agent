@@ -26,8 +26,22 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const requestId = randomUUID()
-    const first = await revise(owner, chat, plan.artifactId, 1, "# Plan\n\nmine\n", requestId)
-    const again = await revise(owner, chat, plan.artifactId, 1, "# Plan\n\nmine\n", requestId)
+    const first = await revise(
+      owner,
+      chat,
+      plan.artifactId,
+      1,
+      "# Plan\n\nmine\n",
+      requestId,
+    )
+    const again = await revise(
+      owner,
+      chat,
+      plan.artifactId,
+      1,
+      "# Plan\n\nmine\n",
+      requestId,
+    )
     assert.deepEqual(again, first, "a retry is answered with the first answer")
     const { versions } = await owner.artifacts.versions({
       conversationId: chat,

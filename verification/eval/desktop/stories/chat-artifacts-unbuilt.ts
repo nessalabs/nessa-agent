@@ -44,7 +44,13 @@ export default story(
       ],
       [
         "artifact.comment",
-        () => owner.artifacts.comment({ ...named, requestId: randomUUID(), version: 1, text: "hi" }),
+        () =>
+          owner.artifacts.comment({
+            ...named,
+            requestId: randomUUID(),
+            version: 1,
+            text: "hi",
+          }),
       ],
       [
         "artifact.reply",

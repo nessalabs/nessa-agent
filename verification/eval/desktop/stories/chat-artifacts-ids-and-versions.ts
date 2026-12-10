@@ -43,7 +43,11 @@ export default story(
     assert.equal(kept?.artifactId, firstId)
     assert.equal(kept?.version, 2, "the chat shows the newest version")
     assert.equal(kept?.source.kind, "lease")
-    assert.equal(kept?.actor.kind, "agent", "an agent's publish is recorded as the agent's")
+    assert.equal(
+      kept?.actor.kind,
+      "agent",
+      "an agent's publish is recorded as the agent's",
+    )
 
     await owner.conversation.unpublish(chat, firstId ?? "")
     assert.deepEqual(await artifactsNamed(owner, chat, NAME), [])

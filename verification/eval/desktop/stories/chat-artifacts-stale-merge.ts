@@ -7,7 +7,13 @@ export default story(
   {
     rule: "ARTIFACT-006",
     scenario: "stale-merges-and-shows-conflicts",
-    needs: ["world.local", "world.window.chromium", "agent.mock", "artifact.versions", "artifact.window"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "agent.mock",
+      "artifact.versions",
+      "artifact.window",
+    ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -19,7 +25,10 @@ export default story(
       agent,
       chat,
       "publish the plan",
-      [writeFile("outputs/plan.md", "# Plan\n\nOne.\n\nTwo.\n\nThree.\n"), publish("outputs/plan.md")],
+      [
+        writeFile("outputs/plan.md", "# Plan\n\nOne.\n\nTwo.\n\nThree.\n"),
+        publish("outputs/plan.md"),
+      ],
       "published",
       abort,
     )
@@ -51,7 +60,12 @@ export default story(
     )
     await artifact.locator('[data-artifact-action="edit"]').click()
     const conflict = artifact.locator("[data-artifact-conflict]")
-    await waitFor(() => conflict.count(), (count) => count === 1, abort, "one conflicting block")
+    await waitFor(
+      () => conflict.count(),
+      (count) => count === 1,
+      abort,
+      "one conflicting block",
+    )
     await conflict.getByRole("button", { name: "Keep mine" }).click()
     await waitFor(
       async () => (await artifactsNamed(owner, chat, "plan.md"))[0]?.version,

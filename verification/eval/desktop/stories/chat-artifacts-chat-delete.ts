@@ -41,7 +41,9 @@ export default story(
       "no comment is written for a deleted chat",
     )
     assert.notEqual(
-      await refusal(owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId })),
+      await refusal(
+        owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId }),
+      ),
       "allowed",
       "a deleted chat's comments are gone",
     )

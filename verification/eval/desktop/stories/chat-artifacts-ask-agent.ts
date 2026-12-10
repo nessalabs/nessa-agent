@@ -1,7 +1,13 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
-import { editArtifact, publish, readArtifact, say, writeFile } from "../steps/artifacts.ts"
+import {
+  editArtifact,
+  publish,
+  readArtifact,
+  say,
+  writeFile,
+} from "../steps/artifacts.ts"
 
 export default story(
   {
@@ -35,7 +41,9 @@ export default story(
     await agent.queueTurn({
       steps: [
         readArtifact(plan.artifactId, { version: 1 }, { save: "read" }),
-        editArtifact(plan.artifactId, [{ old: "One.", new: "One, asked." }], { save: "edit" }),
+        editArtifact(plan.artifactId, [{ old: "One.", new: "One, asked." }], {
+          save: "edit",
+        }),
         say("asked ${edit.version}"),
         { do: "end" },
       ],

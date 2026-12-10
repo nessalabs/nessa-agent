@@ -35,7 +35,11 @@ export default story(
       text: "Why one?",
     }
     const first = await owner.artifacts.comment(asked)
-    assert.deepEqual(await owner.artifacts.comment(asked), first, "a retry writes nothing")
+    assert.deepEqual(
+      await owner.artifacts.comment(asked),
+      first,
+      "a retry writes nothing",
+    )
     const replyId = randomUUID()
     const reply = {
       conversationId: chat,
@@ -47,7 +51,13 @@ export default story(
     await owner.artifacts.reply(reply)
     await owner.artifacts.reply(reply)
     assert.equal(
-      await refusal(owner.artifacts.reply({ ...reply, requestId: randomUUID(), commentId: "c".repeat(32) })),
+      await refusal(
+        owner.artifacts.reply({
+          ...reply,
+          requestId: randomUUID(),
+          commentId: "c".repeat(32),
+        }),
+      ),
       "comment_target_gone",
       "a reply names an existing thread",
     )
@@ -58,7 +68,13 @@ export default story(
     assert.equal(comments.length, 1, "one thread")
     assert.equal(comments[0]?.replies.length, 1, "one reply")
     assert.equal(
-      await refusal(owner.artifacts.comment({ ...asked, requestId: randomUUID(), artifactId: "d".repeat(32) })),
+      await refusal(
+        owner.artifacts.comment({
+          ...asked,
+          requestId: randomUUID(),
+          artifactId: "d".repeat(32),
+        }),
+      ),
       "artifact_not_found",
       "a comment names a listed artifact",
     )

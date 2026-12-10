@@ -735,7 +735,8 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   },
   "artifact.versions": {
     phase: "artifacts-A",
-    means: "artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise",
+    means:
+      "artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise",
     absence: notShipped,
   },
   "artifact.comments": {

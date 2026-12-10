@@ -40,14 +40,19 @@ export default story(
       refusal(owner.conversation.unpublish(chat, plan.artifactId)),
     ])
     assert.equal(removed, "allowed")
-    assert.ok(["allowed", "artifact_not_found", "comment_target_gone"].includes(racing), racing)
+    assert.ok(
+      ["allowed", "artifact_not_found", "comment_target_gone"].includes(racing),
+      racing,
+    )
     assert.equal(
       await refusal(comment("after")),
       "artifact_not_found",
       "no comment is written once its artifact is gone",
     )
     assert.equal(
-      await refusal(owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId })),
+      await refusal(
+        owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId }),
+      ),
       "artifact_not_found",
       "the artifact's comments went with it",
     )

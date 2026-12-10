@@ -44,7 +44,11 @@ export default story(
       "the page to render",
     )
     await waitFor(
-      () => inner.locator("title").textContent().catch(() => ""),
+      () =>
+        inner
+          .locator("title")
+          .textContent()
+          .catch(() => ""),
       (title) => title === "blocked",
       abort,
       "the page to reach no network",

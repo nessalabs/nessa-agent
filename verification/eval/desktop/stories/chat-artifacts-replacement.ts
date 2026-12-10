@@ -37,12 +37,24 @@ export default story(
       [
         writeFile(PATH, "<h1>Two</h1>\n"),
         publish(PATH, undefined, { save: "bare", keepErrors: true }),
-        publish(PATH, { artifactId: id, baseVersion: 1 }, { save: "unsaid", keepErrors: true }),
-        publish(PATH, { artifactId: id, baseVersion: 0, replace: true }, {
-          save: "stale",
-          keepErrors: true,
-        }),
-        publish(PATH, { artifactId: id, baseVersion: 1, replace: true }, { save: "done" }),
+        publish(
+          PATH,
+          { artifactId: id, baseVersion: 1 },
+          { save: "unsaid", keepErrors: true },
+        ),
+        publish(
+          PATH,
+          { artifactId: id, baseVersion: 0, replace: true },
+          {
+            save: "stale",
+            keepErrors: true,
+          },
+        ),
+        publish(
+          PATH,
+          { artifactId: id, baseVersion: 1, replace: true },
+          { save: "done" },
+        ),
       ],
       "replace ${bare.error} ${unsaid.error} ${stale.error} ${done.version}",
       abort,

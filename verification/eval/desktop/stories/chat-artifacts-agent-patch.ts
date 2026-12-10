@@ -19,13 +19,22 @@ export default story(
       agent,
       chat,
       "publish the plan",
-      [writeFile("outputs/plan.md", "# Plan\n\nOne.\n\nTwo.\n"), publish("outputs/plan.md")],
+      [
+        writeFile("outputs/plan.md", "# Plan\n\nOne.\n\nTwo.\n"),
+        publish("outputs/plan.md"),
+      ],
       "published",
       abort,
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    await revise(owner, chat, plan.artifactId, 1, "# Plan\n\nOne, said the person.\n\nTwo.\n")
+    await revise(
+      owner,
+      chat,
+      plan.artifactId,
+      1,
+      "# Plan\n\nOne, said the person.\n\nTwo.\n",
+    )
 
     const said = await runTurn(
       owner,
