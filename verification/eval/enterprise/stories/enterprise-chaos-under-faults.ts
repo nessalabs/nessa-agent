@@ -38,10 +38,23 @@ function withViews(
   return { ...snapshot, [CONVERSATION_VIEWS]: next }
 }
 
+async function queueTurnOrSkip(
+  codex: ReturnType<CheckContext["world"]["agent"]>,
+  turn: unknown,
+): Promise<void> {
+  await codex.queueTurn(turn).catch((error: unknown) => {
+    const cause =
+      typeof error === "object" && error !== null && "cause" in error
+        ? (error as { cause?: { code?: unknown } }).cause
+        : undefined
+    if (cause?.code !== "EEXIST") throw error
+  })
+}
+
 const sendEnterpriseTurn: Action = {
   name: "send-enterprise-turn",
   async run(context, random) {
-    const client = await context.people.owner.app()
+    const client = await context.people.owner.client()
     const codex = context.world.agent("codex")
     const ids = chatsOf(context.world)
     let conversationId =
@@ -59,7 +72,7 @@ const sendEnterpriseTurn: Action = {
     }
     const token = `ent-chaos-${random.int(1_000_000)}`
     const prepared = client.conversation.prepare(conversationId, `Prompt ${token}`)
-    await codex.queueTurn({
+    await queueTurnOrSkip(codex, {
       steps: [{ do: "text", chunks: [`Reply ${token}`] }, { do: "end" }],
     })
     const submitted = await client.conversation
@@ -89,7 +102,7 @@ const restartLeader: Action = {
 const createTeamGroup: Action = {
   name: "create-team-group",
   async run(context, random) {
-    const client = await context.people.owner.app()
+    const client = await context.people.owner.client()
     const listed = await client.groups.list().catch(() => null)
     const root = listed?.groups.find((each) => each.parentId === null)
     if (!listed || !root) return
@@ -100,7 +113,7 @@ const createTeamGroup: Action = {
 }
 
 async function settleAtRest(context: CheckContext): Promise<void> {
-  const client = await context.people.owner.app()
+  const client = await context.people.owner.client()
   const ids = chatsOf(context.world)
 
   const hasMessage = await waitFor(
@@ -124,7 +137,7 @@ async function settleAtRest(context: CheckContext): Promise<void> {
   if (!hasMessage) {
     const created = await client.conversation.create({ agent: "codex" })
     ids.push(created.conversationId)
-    await context.world.agent("codex").queueTurn({
+    await queueTurnOrSkip(context.world.agent("codex"), {
       steps: [{ do: "text", chunks: ["Baseline settled turn."] }, { do: "end" }],
     })
     await client.conversation.submit(

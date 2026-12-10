@@ -18,7 +18,7 @@ const SMOKE_TURN = {
       do: "text",
       chunks: [
         SAID_SMOKE,
-        "status=${smoke.status} provider=${smoke.providerRequestId} credential=${smoke.credential} token=${token}",
+        "status=${smoke.status} provider=${smoke.responseId} credential=${smoke.credential} token=${token}",
       ],
     },
     { do: "end" },
@@ -157,10 +157,25 @@ export default story(
         agent: agents.codex.kind,
         channelId: teamChannel.channelId,
       })
+      await owner.team.setProfile(teamChat, saved.profileId)
+      await replyTurn({
+        client: owner,
+        agent: agents.codex,
+        conversationId: teamChat,
+        prompt: `enterprise-smoke open ${seed}`,
+        reply: `enterprise-smoke ready ${seed}`,
+        abort,
+      })
 
       const window = await people.owner.window()
       try {
         const page = window.page
+        const channelItem = page
+          .locator(".workspace-sidebar")
+          .getByText(`${base} project`, { exact: true })
+          .first()
+        await channelItem.waitFor({ timeout: 30_000 })
+        await channelItem.click()
         const row = page.locator(`[data-session-row="${teamChat}"]`).first()
         await row.waitFor({ timeout: 30_000 })
         await row.click()
@@ -174,10 +189,10 @@ export default story(
         await pane.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 10_000,
         })
-        assert.equal(await settleTurn(owner, teamChat, firstPrompt, abort), "completed")
-
+        const firstStatus = await settleTurn(owner, teamChat, firstPrompt, abort)
         const firstView = await owner.conversation.read(teamChat)
         const firstTurn = firstView.messages.find((each) => each.userText === firstPrompt)
+        assert.equal(firstStatus, "completed")
         assert.ok(firstTurn)
         const earlier = assertSmokeAnswer(
           parseSmokeAnswer(firstTurn.parts),

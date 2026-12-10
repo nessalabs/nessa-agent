@@ -17,8 +17,25 @@ export default story(
     const viewers: Window[] = []
     const consoleErrors: string[] = []
     try {
+      const codex = world.agent("codex")
       const created = await client.conversation.create({ agent: "codex" })
       const conversationId = created.conversationId
+      const opener = `viewer-load-open-${seed}`
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: [opener] }, { do: "end" }],
+      })
+      await client.conversation.submit(
+        client.conversation.prepare(conversationId, opener),
+      )
+      await waitFor(
+        async () =>
+          (await client.conversation.read(conversationId)).messages.some(
+            (each) => each.status === "completed",
+          ),
+        (done) => done,
+        AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
+        "opening viewer-load turn to complete",
+      )
 
       for (let index = 0; index < VIEWERS; index += 1) {
         const win = await people.owner.window("chromium")
@@ -39,7 +56,6 @@ export default story(
         await row.click({ timeout: UI_TIMEOUT_MS })
       }
 
-      const codex = world.agent("codex")
       const sender = viewers[0]!
       const focusedPane = () => sender.page.locator("[data-pane-key][data-pane-focused]")
 

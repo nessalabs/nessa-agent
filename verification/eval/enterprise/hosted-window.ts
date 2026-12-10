@@ -79,9 +79,14 @@ export async function signInHostedSession(
     if (state.status === "closed" && session.closedAt === undefined) {
       session.closedAt = wallNow()
       const err = state.error as
-        { readonly closeReason?: string; readonly closeCode?: number } | undefined
+        | {
+            readonly closeReason?: string
+            readonly closeCode?: number
+            readonly code?: number
+          }
+        | undefined
       session.closedBy = err?.closeReason ?? state.error?.message
-      session.closeCode = err?.closeCode
+      session.closeCode = err?.closeCode ?? err?.code
     }
   })
   return session

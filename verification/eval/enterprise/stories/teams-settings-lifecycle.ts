@@ -236,7 +236,7 @@ export default story(
       await openTeams(page, abort)
       await selectTeam(page, teamName)
       await deleteSelectedTeam(page)
-      const dialog = page.getByRole("dialog")
+      const dialog = page.locator('[data-slot="dialog"]')
       await page.getByText(`${teamName} still owns work`).waitFor({ timeout: 10_000 })
       assert.ok(
         (await admin.groups.list()).groups.some((each) => each.id === team.id),

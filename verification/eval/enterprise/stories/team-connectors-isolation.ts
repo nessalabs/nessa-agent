@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
 import { startModelProvider } from "../fake-model-probe.ts"
 import { FormBrowser, startFakeTeamOAuth } from "../fake-team-oauth.ts"
-import { settleTurn, setupTeamWithMembers } from "../group-turns.ts"
+import { replyTurn, settleTurn, setupTeamWithMembers } from "../group-turns.ts"
 
 const TEAM_CONNECTOR_NAME = "teamtools"
 const TEAM_ACCOUNT = "team-admin@team.test"
@@ -186,6 +186,14 @@ export default story(
           conversationId: personalChat,
           agent: agents.codex.kind,
         })
+        await replyTurn({
+          client: member,
+          agent: agents.codex,
+          conversationId: personalChat,
+          prompt: `tc-personal-open-${seed}`,
+          reply: `tc-personal-ready-${seed}`,
+          abort,
+        })
 
         const teamChannel = await member.channels.create({
           requestId: `tc-channel-${seed}`,
@@ -207,12 +215,29 @@ export default story(
           agent: agents.codex.kind,
           channelId: teamChannel.channelId,
         })
+        await member.team.setProfile(teamChat, team.profileId)
+        await replyTurn({
+          client: member,
+          agent: agents.codex,
+          conversationId: teamChat,
+          prompt: `tc-team-open-${seed}`,
+          reply: `tc-team-ready-${seed}`,
+          abort,
+        })
 
         const window = await people.member.window()
         try {
           const page = window.page
           const sendInWindow = async (conversationId: string, prompt: string) => {
             const row = page.locator(`[data-session-row="${conversationId}"]`).first()
+            if ((await row.count()) === 0 && conversationId === teamChat) {
+              const channelItem = page
+                .locator(".workspace-sidebar")
+                .getByText(`tc-connectors-${seed}`, { exact: true })
+                .first()
+              await channelItem.waitFor({ timeout: 30_000 })
+              await channelItem.click()
+            }
             await row.waitFor({ timeout: 30_000 })
             await row.click()
             const composer = page
@@ -241,13 +266,19 @@ export default story(
           const firstPrompt = `team connector whoami ${seed}`
           await agents.codex.queueTurn(CONNECTOR_TURN)
           await sendInWindow(teamChat, firstPrompt)
-          assert.equal(
-            await settleTurn(member, teamChat, firstPrompt, abort),
-            "completed",
-          )
+          const firstStatus = await settleTurn(member, teamChat, firstPrompt, abort)
           const firstView = await member.conversation.read(teamChat)
           const answered = firstView.messages.find(
             (each) => each.userText === firstPrompt,
+          )
+          assert.equal(
+            firstStatus,
+            "completed",
+            JSON.stringify({
+              answered,
+              requests: provider.requests(),
+              calls: provider.calls(),
+            }),
           )
           assert.ok(
             saidText(answered).includes(`${SAID_CONNECTOR}${TEAM_ACCOUNT}`),
@@ -258,7 +289,12 @@ export default story(
           assert.equal(made[0]?.account, TEAM_ACCOUNT)
 
           const decisions = connectorDecisions(world.gateway.namespace, teamChat)
-          const allowed = decisions.find((each) => each.decision?.allowed)
+          const allowed = decisions.find(
+            (each) =>
+              each.decision?.allowed &&
+              each.method === "tools/call" &&
+              each.executionId === answered?.executionId,
+          )
           assert.ok(allowed, "allowed connector call audited")
           assert.equal(allowed.connectorId, connectorId)
           assert.equal(allowed.method, "tools/call")

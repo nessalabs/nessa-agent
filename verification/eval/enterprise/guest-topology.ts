@@ -170,6 +170,35 @@ export async function startOrgRelay(
   }
 }
 
+export function writeNativeConfig(
+  namespace: string,
+  listenAddress: string,
+  sourceConfigPath?: string,
+): void {
+  mkdirSync(namespace, { recursive: true, mode: 0o700 })
+  const target = join(namespace, "config.json")
+  const existingPath = sourceConfigPath ?? (existsSync(target) ? target : undefined)
+  const base: Record<string, unknown> =
+    existingPath && existsSync(existingPath)
+      ? (JSON.parse(readFileSync(existingPath, "utf8")) as Record<string, unknown>)
+      : {}
+  const existingNative =
+    typeof base.native === "object" && base.native !== null
+      ? (base.native as Record<string, unknown>)
+      : {}
+  const merged = {
+    ...base,
+    native: {
+      ...existingNative,
+      listenAddress,
+    },
+  }
+  writeFileSync(target, `${JSON.stringify(merged, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  })
+}
+
 export async function startPersonalGateway(
   options: {
     readonly executable: string
@@ -194,10 +223,6 @@ export async function startPersonalGateway(
       {
         port,
         instance: options.instance,
-        environment: {
-          NESSA_NATIVE_ENABLED: "1",
-          NESSA_NATIVE_LISTEN_ADDRESS: listenAddress,
-        },
       },
       directory,
       process.env,
@@ -210,14 +235,7 @@ export async function startPersonalGateway(
         processes.run(command, args, runEnv, `eval-init-${options.instance}`),
     )
     const namespace = join(directory, env.NESSA_STAGE, "instances", env.NESSA_INSTANCE)
-    mkdirSync(namespace, { recursive: true, mode: 0o700 })
-    if (options.configPath && existsSync(options.configPath)) {
-      writeFileSync(
-        join(namespace, "config.json"),
-        readFileSync(options.configPath, "utf8"),
-        { encoding: "utf8", mode: 0o600 },
-      )
-    }
+    writeNativeConfig(namespace, listenAddress, options.configPath)
 
     const url = `http://127.0.0.1:${port}`
     const startServer = async (signal: AbortSignal) => {
@@ -342,8 +360,6 @@ export async function startHostedOrgGateway(
         instance: options.instance,
         environment: {
           ...idp.environment(),
-          NESSA_NATIVE_ENABLED: "1",
-          NESSA_NATIVE_LISTEN_ADDRESS: `127.0.0.1:${listenPort}`,
           ...options.environment,
         },
       },
@@ -353,6 +369,8 @@ export async function startHostedOrgGateway(
     provisionOwner(options.executable, env, directory, (command, args, runEnv) =>
       processes.run(command, args, runEnv, `eval-init-${options.instance}`),
     )
+    const namespace = join(directory, env.NESSA_STAGE, "instances", env.NESSA_INSTANCE)
+    writeNativeConfig(namespace, `127.0.0.1:${listenPort}`)
 
     const url = `http://127.0.0.1:${port}`
     child = processes.spawn({

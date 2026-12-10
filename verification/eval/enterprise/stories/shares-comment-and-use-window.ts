@@ -18,8 +18,8 @@ const UI_TIMEOUT_MS = 30_000
 function refusalOf(promise: Promise<unknown>): Promise<string> {
   return promise.then(
     () => "allowed",
-    (error: { code?: string; message?: string }) =>
-      error.code ?? error.message ?? "refused",
+    (error: { code?: string; cause?: { code?: string }; message?: string }) =>
+      error.code ?? error.cause?.code ?? error.message ?? "refused",
   )
 }
 
@@ -394,7 +394,9 @@ export default story(
         await issueView.getByRole("button", { name: "Comment", exact: true }).click({
           timeout: 10_000,
         })
-        await otherPage.locator("[data-shared-ended]").waitFor({ timeout: 10_000 })
+        await otherPage
+          .locator(".shared-ended[data-shared-ended]")
+          .waitFor({ timeout: 10_000 })
 
         await owner.shares.grant({
           requestId: `${tag}-deleted-read`,

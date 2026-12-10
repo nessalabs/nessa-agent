@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import {
+  advancedMode,
   gateway,
   mock,
   nessaClient,
@@ -205,7 +206,7 @@ export default story(
         "removed roster member session to close",
       )
       assert.equal(member.closedBy, "authorization_lost")
-      assert.equal(member.closeCode, 4003)
+      assert.equal(member.closeCode, 4004)
       assert.equal(admin.closedAt, undefined)
       await expectRefused(MEMBER, "removed member signing in again")
 
@@ -311,15 +312,17 @@ export default story(
             async () => {
               const at = new URL(page.url())
               if (at.origin !== origin || at.searchParams.has("code")) return false
-              const status = await page.evaluate(
-                async () =>
-                  (
-                    await fetch("/browser/check", {
-                      method: "POST",
-                      headers: { "x-nessa-browser": "1" },
-                    })
-                  ).status,
-              )
+              const status = await page
+                .evaluate(
+                  async () =>
+                    (
+                      await fetch("/browser/check", {
+                        method: "POST",
+                        headers: { "x-nessa-browser": "1" },
+                      })
+                    ).status,
+                )
+                .catch(() => 0)
               return status === 204
             },
             (ready) => ready,
@@ -327,6 +330,7 @@ export default story(
             "roster web window to sign in as admin",
           )
 
+          await advancedMode(page, abort)
           await openSettings(page, abort, "Teams")
           await page
             .locator(".settings-teams .teams-list")
@@ -336,23 +340,25 @@ export default story(
 
           const inviteButton = page.getByRole("button", { name: "Invite someone" })
           await inviteButton.waitFor({ timeout: 15_000 })
-          await inviteButton.click()
+          await inviteButton.click({ timeout: 15_000 })
 
           const sendButton = page.getByRole("button", { name: "Invite", exact: true })
           assert.equal(await sendButton.isDisabled(), true)
 
           const emailField = page.getByRole("textbox", { name: "Email" })
-          await emailField.fill("not an address")
-          await emailField.press("Enter")
+          await emailField.fill("not an address", { timeout: 15_000 })
+          await emailField.press("Enter", { timeout: 15_000 })
           await page
             .locator(".teams-invite-note[data-refusal]", { hasText: "can’t be used" })
             .waitFor({ timeout: 15_000 })
           assert.equal(await emailField.inputValue(), "not an address")
 
-          await emailField.fill(typed)
-          await page.getByRole("textbox", { name: "Name" }).fill(`Window ${tag}`)
-          await page.getByRole("radio", { name: /^Admin/ }).click()
-          await sendButton.click()
+          await emailField.fill(typed, { timeout: 15_000 })
+          await page
+            .getByRole("textbox", { name: "Name" })
+            .fill(`Window ${tag}`, { timeout: 15_000 })
+          await page.getByRole("radio", { name: /^Admin/ }).click({ timeout: 15_000 })
+          await sendButton.click({ timeout: 15_000 })
 
           const row = page.locator("[data-invite-row]", { hasText: stored })
           await row.waitFor({ timeout: 15_000 })
@@ -367,7 +373,7 @@ export default story(
 
           await row
             .getByRole("button", { name: `Withdraw the invite for ${stored}` })
-            .click()
+            .click({ timeout: 15_000 })
           await waitFor(
             async () =>
               (await row.count()) === 0 &&

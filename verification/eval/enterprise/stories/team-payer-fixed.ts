@@ -192,10 +192,11 @@ export default story(
           otherModel.modelId,
           "team chat runs its turn on its profile's model",
         )
+        const windowSession = await (await people.owner.app()).auth.session()
         const firstFacts = fallbackView.messages.find(
           (each) => each.userText === firstPrompt,
         )?.turnFacts
-        assert.equal(firstFacts?.initiatorId, session.principalId)
+        assert.equal(firstFacts?.initiatorId, windowSession.principalId)
         assert.equal(firstFacts?.owningGroupId, team.groupId)
         assert.equal(firstFacts?.payerKind, "organization")
         assert.equal(firstFacts?.payerId, root.id)

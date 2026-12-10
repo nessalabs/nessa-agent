@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
-import { story, systemProcesses, waitFor } from "../../src/index.ts"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { gateway, mock, story, systemProcesses, waitFor } from "../../src/index.ts"
 import {
   startPostgresDeployment,
   type DeploymentReplica,
@@ -71,19 +73,42 @@ async function createChat(
   }
 }
 
+function readClaudeLaunch(namespace: string): {
+  readonly argv: readonly string[]
+  readonly model: string
+} {
+  const raw = JSON.parse(readFileSync(join(namespace, "config.json"), "utf8")) as {
+    agents?: {
+      runtimes?: Record<
+        string,
+        { command?: string; stagedRuntime?: string[]; args?: string[]; model?: string }
+      >
+    }
+  }
+  const runtime = raw.agents?.runtimes?.claude
+  assert.ok(runtime?.command && runtime.model, "claude runtime configured")
+  return {
+    argv: [runtime.command, ...(runtime.stagedRuntime ?? []), ...(runtime.args ?? [])],
+    model: runtime.model,
+  }
+}
+
 export default story(
   {
     rule: "DADM-006",
     scenario: "hosted-adopt-restore-from-scratch",
-    needs: ["world.postgres"],
+    needs: ["world.postgres", "agent.mock", "agent.mock.claude"],
+    world: { gateway: gateway.postgres(), agents: { claude: mock.claude() } },
   },
-  async ({ abort }) => {
+  async ({ world, abort }) => {
+    assert.ok(world.gateway, "world.gateway is available")
+    const claudeLaunch = readClaudeLaunch(world.gateway.namespace)
     const cell = await startPostgresDeployment({ abort })
     const scratch = scratchName(cell.postgres)
     try {
+      cell.configureClaude(claudeLaunch.argv, claudeLaunch.model)
       const provisioned = await cell.provision(abort)
       assert.equal(provisioned.status, 0, `provisioning failed: ${provisioned.text}`)
-      cell.configureClaude([process.execPath, "-e", ""], "claude-sonnet-4-6")
 
       const first = await cell.start("a", abort)
       await cell.leader([first], abort, 60_000)

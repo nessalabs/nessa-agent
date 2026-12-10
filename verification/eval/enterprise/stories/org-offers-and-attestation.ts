@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto"
 import { gateway, person, story } from "../../src/index.ts"
 import { refusalCode } from "../group-turns.ts"
+import { writeNativeConfig } from "../guest-topology.ts"
 
 const SESSION_LIFE_MS = 5 * 60 * 1000
 const STALE_PROOF_MS = 10 * 60 * 1000
@@ -82,12 +83,7 @@ export default story(
     scenario: "org-offers-attest-and-withdraw",
     needs: ["world.local", "people.many"],
     world: {
-      gateway: gateway.local({
-        environment: {
-          NESSA_NATIVE_ENABLED: "1",
-          NESSA_NATIVE_LISTEN_ADDRESS: "127.0.0.1:0",
-        },
-      }),
+      gateway: gateway.local(),
       people: {
         owner: person({ role: "owner" }),
         sender: person(),
@@ -97,6 +93,8 @@ export default story(
   },
   async ({ world, people, seed }) => {
     assert.ok(world.gateway, "world has a gateway")
+    writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
+    await world.server.restart()
 
     const admin = await people.owner.client()
     const sender = await people.sender.client()

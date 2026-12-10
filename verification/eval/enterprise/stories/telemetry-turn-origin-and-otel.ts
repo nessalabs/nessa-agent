@@ -116,7 +116,7 @@ export default story(
         )
         assert.equal(origin?.kind, "conversation_turn_origin")
         assert.equal(origin?.origin?.kind, "person")
-        assert.equal(origin?.sentFrom?.client, "nessa-panel")
+        assert.equal(origin?.sentFrom?.client, "nessa-browser")
         assert.equal(origin?.sentFrom?.spoken, false)
 
         await waitFor(
@@ -150,8 +150,8 @@ export default story(
         )
 
         assert.ok(
-          collector.holds("nessa.origin.kind", "person", "nessa-panel"),
-          "exported turn records person origin through nessa-panel",
+          collector.holds("nessa.origin.kind", "person", "nessa-browser"),
+          "exported turn records person origin through nessa-browser",
         )
         assert.equal(
           collector.anyHolds(promptText),

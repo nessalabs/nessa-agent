@@ -13,6 +13,7 @@ import {
   type PersonClient,
 } from "../../src/index.ts"
 import { sandboxRunnerExecutable } from "../../src/sandbox.ts"
+import { startModelProvider } from "../fake-model-probe.ts"
 import { startHostedCell } from "../hosted-cell.ts"
 import { startPostgresDeployment } from "../postgres-deployment.ts"
 import { recordedRunners, writeRunnerWrapper } from "../sandbox-gateway.ts"
@@ -72,10 +73,12 @@ export default story(
     const keyFile = join(scratch, "boat-api-key")
     writeFileSync(keyFile, `${key}\n`, { mode: 0o600 })
 
+    const modelProvider = await startModelProvider()
     const wrapper = writeRunnerWrapper({
       scratch,
       runner,
       agentArgv: claudeLaunch.argv,
+      modelBaseUrl: modelProvider.anthropicUrl,
     })
 
     let cell: Awaited<ReturnType<typeof startHostedCell>> | undefined
@@ -288,6 +291,7 @@ export default story(
       try {
         await cell?.close()
       } finally {
+        await modelProvider.close().catch(() => {})
         rmSync(scratch, { recursive: true, force: true })
       }
     }

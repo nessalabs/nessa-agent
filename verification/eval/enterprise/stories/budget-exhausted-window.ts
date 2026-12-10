@@ -13,7 +13,7 @@ import {
   withModelProvider,
   type ModelCallRecord,
 } from "../fake-model-probe.ts"
-import { defaultModelOf, settleTurn } from "../group-turns.ts"
+import { defaultModelOf, replyTurn, settleTurn } from "../group-turns.ts"
 
 const UI_TIMEOUT_MS = 30_000
 const DAY_MS = 86_400_000
@@ -27,7 +27,7 @@ const SMOKE_TURN = {
       do: "text",
       chunks: [
         SAID_SMOKE,
-        "status=${smoke.status} provider=${smoke.providerRequestId} credential=${smoke.credential} token=${token}",
+        "status=${smoke.status} provider=${smoke.responseId} credential=${smoke.credential} token=${token}",
       ],
     },
     { do: "end" },
@@ -112,10 +112,6 @@ export default story(
         provider.key(account),
       )
 
-      const scope = { kind: "team" as const, id: team.groupId }
-      const limits = await owner.budgets.list()
-      await owner.budgets.set(`${base}-limit`, limits.revision, scope, "day", 1)
-
       const channel = await owner.channels.create({
         requestId: `${base}-channel`,
         name: `${base} project`,
@@ -136,11 +132,30 @@ export default story(
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
+      await owner.team.setProfile(conversationId, saved.profileId)
+      await replyTurn({
+        client: owner,
+        agent: agents.codex,
+        conversationId,
+        prompt: `budget-exhausted open ${seed}`,
+        reply: `budget-exhausted ready ${seed}`,
+        abort,
+      })
+
+      const scope = { kind: "team" as const, id: team.groupId }
+      const limits = await owner.budgets.list()
+      await owner.budgets.set(`${base}-limit`, limits.revision, scope, "day", 1)
 
       const window = await people.owner.window()
       try {
         const page = window.page
         const row = page.locator(`[data-session-row="${conversationId}"]`).first()
+        const channelItem = page
+          .locator(".workspace-sidebar")
+          .getByText(`${base} project`, { exact: true })
+          .first()
+        await channelItem.waitFor({ timeout: UI_TIMEOUT_MS })
+        await channelItem.click()
         await row.waitFor({ timeout: UI_TIMEOUT_MS })
         await row.click()
 

@@ -1,10 +1,22 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { repoRoot } from "../src/capabilities.ts"
 import type { AgentHandle, Person, PersonClient } from "../src/index.ts"
 import { waitFor } from "../src/index.ts"
 import { setOrgOpenAiKey } from "./fake-model-probe.ts"
 
 const ENDED: readonly string[] = ["completed", "failed", "cancelled"]
 const TURN_TIMEOUT_MS = 60_000
+const PRICED_MODELS = new Set<string>(
+  (
+    JSON.parse(
+      readFileSync(join(repoRoot, "protocol/defaults/model-prices.json"), "utf8"),
+    ) as { readonly models?: readonly { readonly model?: string }[] }
+  ).models
+    ?.map((entry) => entry.model)
+    .filter((model): model is string => typeof model === "string") ?? [],
+)
 
 export type TeamFixture = {
   readonly rootId: string
@@ -22,7 +34,9 @@ export async function defaultModelOf(
     (each) => each.agent === agent.kind,
   )
   assert.ok(listed?.defaultModel, `the gateway offers ${agent.kind} with a model`)
-  return listed.defaultModel
+  if (PRICED_MODELS.has(listed.defaultModel)) return listed.defaultModel
+  const priced = listed.models?.find((each) => PRICED_MODELS.has(each.modelId))
+  return priced?.modelId ?? listed.defaultModel
 }
 
 export async function setupTeamWithMembers(options: {
