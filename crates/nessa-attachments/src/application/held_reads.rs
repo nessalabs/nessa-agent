@@ -98,7 +98,7 @@ impl HeldReads {
             .owns(organization, principal, conversation)
             .await
         {
-            Ok(Ownership::Owned) => {}
+            Ok(Ownership::Owned(_)) => {}
             Ok(Ownership::NotFound) => return Err(HeldReadError::ConversationNotFound),
             Ok(Ownership::Deleted) => return Err(HeldReadError::ConversationDeleted),
             Err(_) => return Err(HeldReadError::OwnershipUnavailable),

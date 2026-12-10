@@ -776,8 +776,9 @@ before a pixel is read, and an image that would pass through unchanged is
 decoded whole first (`src/jpeg.rs` reads a JPEG strictly). Tests substitute the
 decoder; `tests/memory.rs` covers the budget from headers alone and
 `tests/macos.rs` runs the real decoder. The
-numbers are the caller's: the gateway takes them from the selected model's
-`imageInput` entry in the SDK catalog, the one place image limits are recorded.
+numbers are the caller's: the gateway takes them, per upload, from the
+`imageInput` entry of the conversation's own model in the current catalog
+snapshot, the one place image limits are recorded.
 
 ## Gateway conversation ownership
 

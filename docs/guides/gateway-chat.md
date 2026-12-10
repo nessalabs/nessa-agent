@@ -646,7 +646,8 @@ path, so the 64 KiB product socket never carries them.
    `unsupported_image` (415) means the bytes are not a readable image;
    `image_input_unsupported` (415) means nothing is wrong with the image, but the
    selected model records no image limits and so is offered no images, which is
-   the same code `conversation.send` gives for the same fact; `image_too_large`
+   the same code `conversation.send` gives for the same fact. An image is fitted
+   to the model its conversation had when the ticket was issued; `image_too_large`
    (413) means no legible version fits. What the normalizer answers is kept only
    if a message could name it: one of the four encodings below, at most 5 MiB.
 
@@ -676,8 +677,8 @@ for another owner's conversation), `conversation_deleted` (its owner's, once
 deleted), `image_input_unsupported`,
 `attachment_capacity`, `attachment_storage_unavailable`, `audit_unavailable`,
 `temporarily_unavailable`, or `agent_not_configured`.
-`image_input_unsupported` answers a `mimeType` of `image/*` on a gateway whose
-selected model records no image limits and so is offered no images: no ticket is
+`image_input_unsupported` answers a `mimeType` of `image/*` for a conversation whose
+own model records no image limits and so is offered no images: no ticket is
 issued, because no message could ever name what was uploaded. It is the same
 code `conversation.send` and the upload route give for the same fact. The upload
 fails with `{"code": …}`:

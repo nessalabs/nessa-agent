@@ -25,7 +25,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const client = await people.owner.app()
+    let client = await people.owner.app()
     const codex = world.agent("codex")
 
     const { conversationId } = await client.conversation.create({ agent: "codex" })
@@ -73,6 +73,7 @@ export default story(
     )
 
     await world.server.restart()
+    client = await people.owner.app()
     const reopened = await waitFor(
       async () => {
         const read = await client.conversation.read(conversationId).catch(() => null)

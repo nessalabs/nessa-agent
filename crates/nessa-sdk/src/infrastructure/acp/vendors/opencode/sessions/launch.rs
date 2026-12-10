@@ -361,16 +361,6 @@ fn capabilities(
     // image is the one that should withhold it, and a binding that lied about
     // the transport would hide the catalogue's gap instead of leaving it
     // visible.
-    //
-    // That gap has a cost beyond Opencode, which is composition's to enforce:
-    // `composition::agent::image_limits` keeps no images at all once any
-    // configured model records none, and that value is the one attachment store
-    // every conversation shares. So configuring Opencode turns image
-    // attachments off gateway-wide, Claude conversations included, exactly as
-    // configuring Codex already does — the `openai` entries record no limits
-    // either. `no_opencode_model_nessa_ships_can_be_sent_an_image` is where that
-    // is said out loud; it goes red the day somebody records limits, which is
-    // the day this comment needs reading again.
     let input = Modalities::new(true, image_input, false).expect("text modality is nonempty");
     let restrictions = BindingRestrictions::new(
         // No effort level or fast mode is sent to the agent, so neither is offered.
