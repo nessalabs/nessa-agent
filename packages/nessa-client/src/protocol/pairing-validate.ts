@@ -12,6 +12,7 @@ import {
   PairingTerminalCause,
   PairingTunnelMode,
   PairingTunnelStatus,
+  ProductEvent,
   type PairingApproveResult,
   type PairingCreateResult,
   type PairingOwnerStatus,
@@ -19,7 +20,9 @@ import {
   type PairingSetLinkingResult,
   type PairingSetTunnelResult,
   type PairingTunnelResult,
+  type PairingWaiting,
 } from "../generated/product.js"
+import { checkedEvent } from "./product-shape.js"
 
 const invitationBytes = 16
 const consentBytes = 16
@@ -155,7 +158,33 @@ export function pairingOwnerStatus(value: unknown): PairingOwnerStatus {
       },
     }
   }
+  const introduction = own(item, "introduction")
+  if (introduction !== undefined) {
+    const body = record(introduction)
+    const deviceName = own(body, "deviceName")
+    if (
+      own(body, "source") !== "nessaCloud" ||
+      own(body, "platform") !== "ios" ||
+      typeof deviceName !== "string" ||
+      deviceName.length === 0
+    )
+      invalid("introduction")
+    status.introduction = {
+      source: "nessaCloud",
+      deviceName,
+      platform: "ios",
+      phoneKey: bytes(own(body, "phoneKey"), deviceKeyBytes, "introduction"),
+    }
+  }
   return status
+}
+
+/** The payload of `pairing.waiting`: every introduced enrollment still waiting for the owner. */
+export function pairingWaiting(value: unknown): PairingWaiting {
+  const item = record(checkedEvent(ProductEvent.PairingWaiting, value))
+  const items = own(item, "items")
+  if (!Array.isArray(items)) invalid("items")
+  return { items: items.map(pairingOwnerStatus) }
 }
 
 /** The answer to `pairing.create`: the code, shown once, and the invitation it belongs to. */

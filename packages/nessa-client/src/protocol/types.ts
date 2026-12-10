@@ -40,6 +40,7 @@ export type ClientEventMap = {
   "conversation.events": import("../generated/product.js").ConversationEvents
   "conversation.subscriptionEnded": import("../generated/product.js").ConversationSubscriptionEnded
   "permission.reviewWaiting": import("../generated/product.js").PermissionReviewWaiting
+  "pairing.waiting": import("../generated/product.js").PairingWaiting
   "workspace.command": import("../generated/product.js").WorkspaceCommand
   "terminal.output": import("../generated/product.js").TerminalOutput
   "terminal.listed": import("../generated/product.js").TerminalListed

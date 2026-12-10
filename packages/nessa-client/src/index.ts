@@ -326,6 +326,13 @@ export {
   type VoiceStatus,
 } from "./generated/product.js"
 export { type PairingApi } from "./presentation/pairing-api.js"
+export { pairingWaiting } from "./protocol/pairing-validate.js"
+export type {
+  NessaCloudDirectoryState,
+  PairingIntroduction,
+  PairingOwnerStatus,
+  PairingWaiting,
+} from "./generated/product.js"
 export {
   NessaPairingError,
   PairingRefusalCode,
