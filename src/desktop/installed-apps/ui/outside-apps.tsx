@@ -249,7 +249,7 @@ export function OutsideApps({
           }
         >
           {dialog.secret && (
-            <code className="settings-outside-key-secret" data-outside-key-secret="">
+            <code className="settings-code" data-outside-key-secret="">
               {dialog.secret}
             </code>
           )}

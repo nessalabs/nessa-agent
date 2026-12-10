@@ -1828,18 +1828,19 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
     }
   }
 }
-/* Outside apps: a new key's secret, whole, wrapping inside its own well. */
-.settings-outside-key-secret {
+/* Text shown once to be copied, such as a new key or a webhook's secret: whole, in a quiet well. */
+.settings-code {
   display: block;
-  padding: 8px 10px;
+  margin: 0;
+  padding: 8px 12px;
   border-radius: var(--desktop-radius-sm);
-  background: var(--secondary);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   color: var(--foreground);
   font-family: var(--font-mono);
-  font-size: var(--desktop-text-footnote);
-  line-height: 1.5;
+  font-size: var(--desktop-text-caption);
+  line-height: 1.45;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  user-select: all;
 }
 .settings-new-app-field {
   inline-size: 100%;

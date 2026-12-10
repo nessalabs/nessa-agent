@@ -303,6 +303,35 @@ export const screens = [
     ],
   },
   {
+    name: "settings-outside-key",
+    page: "/settings-preview.html?view=apps",
+    ready: "[data-outside-key-open]:not([disabled])",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-outside-key-open]").click()
+      await page.locator("[data-outside-key-name]").fill("my-dashboard")
+      await page.locator("[data-outside-key-make]").click()
+      await page.locator("[data-outside-key-secret]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/outside-apps.tsx",
+      "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-accounts-locked-voice",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="voice"] button:not([disabled])',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/voice-key-row.tsx",
+      "src/desktop/voice/adapters/voice-gateway.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
     name: "settings-webhook-revoke",
     page: "/settings-preview.html?view=webhooks",
     ready: '[data-webhooks="more-whk_preview_github"]',
