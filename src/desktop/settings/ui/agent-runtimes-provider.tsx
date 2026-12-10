@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { agentChoices } from "../../../onboarding/model/onboarding"
 import {
   LOCAL_GATEWAY_ID,
@@ -36,13 +36,17 @@ export function useAgentRuntimesSource(options: {
   const held = useWorkspaceSelector((state) =>
     selectGatewayRuntimes(state, LOCAL_GATEWAY_ID),
   )
-  const [checks, setChecks] = useState<RuntimeChecks>(noChecks)
+  const [checks, setShownChecks] = useState<RuntimeChecks>(noChecks)
+  const current = useRef<RuntimeChecks>(noChecks)
   const latest = useRef(held)
-  const sending = useRef(new Set<string>())
+  const update = useCallback((step: (checks: RuntimeChecks) => RuntimeChecks) => {
+    current.current = step(current.current)
+    setShownChecks(current.current)
+  }, [])
   useEffect(() => {
     latest.current = held
-    if (held) setChecks((now) => settled(now, held))
-  }, [held])
+    if (held) update((now) => settled(now, held))
+  }, [held, update])
   return useMemo(() => {
     if (!gateway) return undefined
     const names = Object.fromEntries(
@@ -58,19 +62,17 @@ export function useAgentRuntimesSource(options: {
     ): Promise<RuntimeCommandProblem | undefined> => {
       const asking = latest.current
       if (!asking) return { kind: "unanswered" }
-      if (agents.some((agent) => sending.current.has(agent))) return { kind: "busy" }
-      for (const agent of agents) sending.current.add(agent)
-      setChecks((now) => asked(now, agents, asking))
-      const answer = await send().finally(() => {
-        for (const agent of agents) sending.current.delete(agent)
-      })
-      if (!answer.ok) {
-        setChecks((now) => unasked(now, agents))
-        return answer.problem
+      if (agents.some((agent) => isChecking(current.current, agent)))
+        return { kind: "in-progress" }
+      update((now) => asked(now, agents, asking))
+      const answer = await send().catch(() => undefined)
+      if (!answer?.ok) {
+        update((now) => unasked(now, agents))
+        return answer ? answer.problem : { kind: "unanswered" }
       }
       const begun = started(answer as Extract<Answer, { ok: true }>)
       const now = latest.current ?? asking
-      setChecks((checks) =>
+      update((checks) =>
         unasked(answered(checks, begun.gatewayEpoch, begun.generations, now), agents),
       )
       return undefined
@@ -103,7 +105,7 @@ export function useAgentRuntimesSource(options: {
       },
       ...(pickFile && { pickFile }),
     }
-  }, [gateway, held, checks, host, pickFile, newId])
+  }, [gateway, held, checks, host, pickFile, newId, update])
 }
 
 export function AgentRuntimesProvider({

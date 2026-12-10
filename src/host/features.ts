@@ -59,10 +59,6 @@ export interface HostFeatures {
    * WebKitGTK in a transparent window keeps the previous bubble frame.
    */
   readonly flushOnTurn: boolean
-  /**
-   * Whether the system's file picker can be shown. Linux has no picker of its
-   * own yet, and a browser cannot hand back a path on the computer.
-   */
   readonly filePicker: boolean
 }
 

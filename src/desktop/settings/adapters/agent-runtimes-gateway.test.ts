@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { runtimeProblemOf } from "./agent-runtimes-gateway"
 
 const refused = (code: string, details?: unknown) =>
-  runtimeProblemOf(new NessaRpcError(code, code, details))
+  runtimeProblemOf("pin", new NessaRpcError(code, code, details))
 
 describe("RUNUPD-003: a refused runtime command says what the gateway answered", () => {
   it("names each code the gateway refuses with", () => {
@@ -31,6 +31,14 @@ describe("RUNUPD-003: a refused runtime command says what the gateway answered",
       kind: "refused",
     })
     expect(refused("something_new")).toEqual({ kind: "refused" })
-    expect(runtimeProblemOf(new Error("socket closed"))).toEqual({ kind: "unanswered" })
+    expect(
+      runtimeProblemOf(
+        "recheck",
+        new NessaRpcError("invalid_request", "invalid_request"),
+      ),
+    ).toEqual({ kind: "refused" })
+    expect(runtimeProblemOf("pin", new Error("socket closed"))).toEqual({
+      kind: "unanswered",
+    })
   })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { AgentRuntimeStatus } from "@nessa/client"
-import { act } from "react"
+import { act, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -12,7 +12,11 @@ import type {
   RecheckAnswer,
 } from "../adapters/agent-runtimes-gateway"
 import { AgentRuntimesProvider } from "./agent-runtimes-provider"
-import { AgentRuntimesTab } from "./agent-runtimes-tab"
+import {
+  AgentRuntimesContext,
+  AgentRuntimesTab,
+  type AgentRuntimesSource,
+} from "./agent-runtimes-tab"
 
 let root: Root
 let host: HTMLDivElement
@@ -323,5 +327,46 @@ describe("Settings › Connections › Agents", () => {
     await click(button("Copy command", dialog() ?? document))
     expect(writeText).toHaveBeenCalledWith("install")
     expect(button("Copied", dialog() ?? document)).toBeUndefined()
+  })
+
+  it("RUNUPD-021: the window refuses a second command while an agent is checking", async () => {
+    const recheck = vi.fn(() => new Promise<RecheckAnswer>(() => undefined))
+    const setPath = vi.fn(() => new Promise<PinAnswer>(() => undefined))
+    let source: AgentRuntimesSource | undefined
+    function Grab() {
+      source = useContext(AgentRuntimesContext)
+      return null
+    }
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <AgentRuntimesProvider
+            gateway={{ recheck, setPath }}
+            host={{ kind: "local", name: "this Mac" }}
+            newId={() => "request"}
+          >
+            <Grab />
+          </AgentRuntimesProvider>
+        </Provider>,
+      ),
+    )
+    await listed("a", status("claude", 1))
+    const grabbed = source
+    let second: unknown
+    await act(async () => {
+      void grabbed?.recheck("claude")
+      second = await grabbed?.choosePath("claude", "/opt/claude")
+    })
+    expect(second).toEqual({ kind: "in-progress" })
+    expect(recheck).toHaveBeenCalledTimes(1)
+    expect(setPath).not.toHaveBeenCalled()
+  })
+
+  it("stops checking when the gateway port itself fails", async () => {
+    await render({ ...idle, recheck: () => Promise.reject(new Error("broken")) })
+    await listed("a", status("claude", 1))
+    await click(button("Check all again", host))
+    expect(label("claude")?.textContent).toBe("Ready")
+    expect(host.textContent).toContain("couldn't reach the gateway")
   })
 })

@@ -88,10 +88,12 @@ export function problemText(problem: RuntimeCommandProblem, where: string): stri
       return "Only an admin of this gateway can change its agents."
     case "not-saved":
       return "Nessa couldn't save that choice. Check the status, then try again."
+    case "in-progress":
+      return "Wait for the check that is running, then try again."
     case "busy":
       return `Nessa couldn't look ${where} just now. Try again.`
     case "not-a-path":
-      return "Type the full path to the program, starting with / or ~."
+      return "Type the full path to the program, starting with /."
     case "no-agents":
       return "This gateway doesn't run agents."
     case "refused":

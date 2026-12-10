@@ -137,8 +137,7 @@ export function AgentRuntimesFixture({
           return undefined
         }
         if (path.includes("tmp")) return { kind: "invalid", reason: "temporary_folder" }
-        if (!path.startsWith("/") && !path.startsWith("~"))
-          return { kind: "invalid", reason: "not_regular_file" }
+        if (!path.startsWith("/")) return { kind: "not-a-path" }
         replace(agent, {
           state: "ready",
           pinned: true,

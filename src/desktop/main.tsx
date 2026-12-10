@@ -267,8 +267,9 @@ function startWindow(
       : { kind: "remote", name: "the server" }
   const pickers = backend === "host" && host.filePicker
   const agentProgramPicker = pickers ? chooseAgentProgram : undefined
-  // The system's pickers for a new channel's paths. Without them a channel's
-  // folder is made for it and it takes no resources.
+  // The system's pickers for a new channel's paths, in the app on macOS and
+  // Windows. Linux has no picker of its own yet, and a browser none at all, so
+  // there a channel's folder is made for it and it takes no resources.
   const channelPaths: PathPicker | undefined = pickers
     ? {
         home: homeFolder,

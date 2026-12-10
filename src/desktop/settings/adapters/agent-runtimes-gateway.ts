@@ -17,6 +17,7 @@ export type RuntimeCommandProblem =
   | { readonly kind: "forbidden" }
   | { readonly kind: "not-saved" }
   | { readonly kind: "busy" }
+  | { readonly kind: "in-progress" }
   | { readonly kind: "not-a-path" }
   | { readonly kind: "no-agents" }
   | { readonly kind: "refused" }
@@ -68,7 +69,13 @@ function detail(details: unknown, key: string): unknown {
     : undefined
 }
 
-function problemFor(refusal: Refusal, details: unknown): RuntimeCommandProblem {
+type RuntimeCommand = "recheck" | "pin"
+
+function problemFor(
+  command: RuntimeCommand,
+  refusal: Refusal,
+  details: unknown,
+): RuntimeCommandProblem {
   switch (refusal) {
     case "rate_limited": {
       const wait = detail(details, "retryAfterMs")
@@ -93,16 +100,19 @@ function problemFor(refusal: Refusal, details: unknown): RuntimeCommandProblem {
     case "request_reused":
       return { kind: "busy" }
     case "invalid_request":
-      return { kind: "not-a-path" }
+      return command === "pin" ? { kind: "not-a-path" } : { kind: "refused" }
     case "conversations_not_configured":
       return { kind: "no-agents" }
   }
 }
 
-export function runtimeProblemOf(error: unknown): RuntimeCommandProblem {
+export function runtimeProblemOf(
+  command: RuntimeCommand,
+  error: unknown,
+): RuntimeCommandProblem {
   if (!(error instanceof NessaRpcError)) return { kind: "unanswered" }
   const refusal = refusalOf(error.code)
-  return refusal ? problemFor(refusal, error.details) : { kind: "refused" }
+  return refusal ? problemFor(command, refusal, error.details) : { kind: "refused" }
 }
 
 export function agentRuntimesGateway(options: {
@@ -119,7 +129,7 @@ export function agentRuntimesGateway(options: {
           generations: answer.generations,
         }
       } catch (error) {
-        return { ok: false, problem: runtimeProblemOf(error) }
+        return { ok: false, problem: runtimeProblemOf("recheck", error) }
       }
     },
     setPath: async (agent, path, requestId) => {
@@ -128,7 +138,7 @@ export function agentRuntimesGateway(options: {
         const answer = await client.agents.setExecutablePath(agent, path, requestId)
         return { ok: true, gatewayEpoch: answer.gatewayEpoch, status: answer.status }
       } catch (error) {
-        return { ok: false, problem: runtimeProblemOf(error) }
+        return { ok: false, problem: runtimeProblemOf("pin", error) }
       }
     },
   }

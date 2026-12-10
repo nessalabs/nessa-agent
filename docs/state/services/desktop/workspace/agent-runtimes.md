@@ -57,7 +57,7 @@ to point the gateway at another copy.
 | The install and update command text | the gateway's catalog snapshot (`runtimes.json` display commands) | the same status, `installCommand` / `updateCommand`; the window only copies it |
 | The listing a gateway source holds | `gateway-source.ts` `holdAgents` ([catalog follow](catalog-follow.md)) | it emits a `runtimes` workspace update for a listing it keeps when the epoch or a status changed, and replays the held one to a late listener; the multi-gateway source names the gateway |
 | The statuses the window holds per gateway | the workspace store, `runtimes[gatewayId]`, written only by `runtimesListed` through `holdRuntimes` | ordered by `(gatewayEpoch, generation, settled)` per agent |
-| Whether a row is "Checking" | the Agents tab (`runtime-checks.ts`) while it is open | the command's answer and the statuses the store holds |
+| Whether a row is "Checking" | `AgentRuntimesProvider` (`runtime-checks.ts`), mounted for the whole window, so it survives closing Settings | the command's answer and the statuses the store holds |
 | Whether a path may be pinned | the gateway (`agents.setExecutablePath` validates it on its own computer) | the command's refusal and reason |
 
 ```mermaid
@@ -103,11 +103,12 @@ answer, its status's generation):
 A refusal stops checking and shows why, mapped from the generated
 `AgentRuntimeCommandErrorCode` and the gateway's own `forbidden` and
 `invalid_request`: Re-check budget spent (with the wait, until it passes), the
-path's reason, a path that is not a full path, a managed gateway, a gateway
+path's reason, a pin whose path is not a full path, a managed gateway, a gateway
 that runs no agents, not an admin, the pin not saved, the gateway busy. Only a
-command that got no answer says the gateway was not reached. One command per
-agent is in flight at a time: the window refuses a second before sending it,
-and the dialog's controls are off while the row is checking. A picker that
+command that got no answer says the gateway was not reached. A command is sent
+only for agents that are not checking (the model's `Press`): the provider
+refuses any other before sending it, and the tab's controls are off while a
+row is checking. A picker that
 fails opens the typed path instead. The copy button writes the catalog's command to the
 clipboard; nothing in the window runs it.
 
