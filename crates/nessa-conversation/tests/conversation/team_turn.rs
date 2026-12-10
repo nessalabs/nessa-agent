@@ -298,3 +298,34 @@ fn spec_tturn_001_a_turn_starts_only_on_its_profiles_agent_and_model() {
     assert!(!claude.runs(Some(AgentId::CODEX), &model));
     assert!(!claude.runs(None, &model));
 }
+
+#[test]
+fn spec_catalog_008_a_turn_the_table_does_not_price_is_refused_as_an_unavailable_model() {
+    use crate::application::ConversationError;
+    assert!(matches!(
+        ConversationError::from(super::StampRefusal::ModelUnpriced),
+        ConversationError::ModelUnavailable
+    ));
+    assert!(matches!(
+        ConversationError::from(super::StampRefusal::Unwritten),
+        ConversationError::Unavailable
+    ));
+    assert!(matches!(
+        ConversationError::from(super::StartRefusal::ModelAccountMissing),
+        ConversationError::ModelAccountMissing
+    ));
+}
+
+#[test]
+fn spec_catalog_008_the_payer_is_checked_before_a_turn_is_priced() {
+    use nessa_agent_launch::spec::EgressProvider::{Anthropic, Openai};
+    let codex = start("g_red", AgentId::CODEX);
+    assert_eq!(
+        codex.paid(AgentId::CODEX, &keyed(&[("g_red", Anthropic)])),
+        Err(super::StartRefusal::ModelAccountMissing)
+    );
+    assert_eq!(
+        codex.paid(AgentId::CODEX, &keyed(&[("g_root", Openai)])),
+        Ok(Openai)
+    );
+}

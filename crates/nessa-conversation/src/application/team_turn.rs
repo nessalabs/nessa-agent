@@ -10,7 +10,7 @@ use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
 use crate::application::agent_profiles::AgentProfile;
 use crate::application::model_accounts::{payer, ModelAccounts, PayerMissing};
 use crate::domain::ProfileId;
-use nessa_agent_launch::spec::LaunchAgent;
+use nessa_agent_launch::spec::{EgressProvider, LaunchAgent};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TeamTurnFacts {
@@ -36,9 +36,27 @@ pub enum StampRefusal {
 pub trait TurnPriceStamp: Send + Sync {
     async fn stamp(
         &self,
-        provider: nessa_agent_launch::spec::EgressProvider,
+        provider: EgressProvider,
         model: &ConversationModelId,
     ) -> Result<TurnPrices, StampRefusal>;
+}
+
+impl From<StampRefusal> for crate::application::ConversationError {
+    fn from(refused: StampRefusal) -> Self {
+        match refused {
+            StampRefusal::ModelUnpriced => Self::ModelUnavailable,
+            StampRefusal::Unwritten => Self::Unavailable,
+        }
+    }
+}
+
+impl From<StartRefusal> for crate::application::ConversationError {
+    fn from(refused: StartRefusal) -> Self {
+        match refused {
+            StartRefusal::AgentUnsupported => Self::AgentUnsupported,
+            StartRefusal::ModelAccountMissing => Self::ModelAccountMissing,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,6 +85,28 @@ impl TeamTurnStart {
         agent == Some(self.profile.agent) && model == &self.profile.model
     }
 
+    pub fn paid(
+        &self,
+        agent: AgentId,
+        accounts: &ModelAccounts,
+    ) -> Result<EgressProvider, StartRefusal> {
+        self.payer_for(agent, accounts)
+            .map(|(provider, _)| provider)
+    }
+
+    fn payer_for(
+        &self,
+        agent: AgentId,
+        accounts: &ModelAccounts,
+    ) -> Result<(EgressProvider, Payer), StartRefusal> {
+        let provider = LaunchAgent::named(agent.name())
+            .ok_or(StartRefusal::AgentUnsupported)?
+            .provider();
+        let payer = payer(accounts, &self.owner, &self.root, provider)
+            .map_err(|PayerMissing| StartRefusal::ModelAccountMissing)?;
+        Ok((provider, payer))
+    }
+
     pub fn facts(
         &self,
         agent: AgentId,
@@ -80,11 +120,7 @@ impl TeamTurnStart {
             initiator,
             origin_kind,
         } = by;
-        let provider = LaunchAgent::named(agent.name())
-            .ok_or(StartRefusal::AgentUnsupported)?
-            .provider();
-        let payer = payer(accounts, &self.owner, &self.root, provider)
-            .map_err(|PayerMissing| StartRefusal::ModelAccountMissing)?;
+        let (_, payer) = self.payer_for(agent, accounts)?;
         Ok(TeamTurnFacts {
             owning_team: self.owner.clone(),
             payer,

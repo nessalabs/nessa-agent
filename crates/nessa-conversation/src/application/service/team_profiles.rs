@@ -8,7 +8,7 @@ use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ProfileFact, RequestShape,
 };
-use crate::application::{StampRefusal, StartRefusal, TeamTurnStart, TurnBy};
+use crate::application::{TeamTurnStart, TurnBy};
 use crate::domain::{Conversation, ProfileId};
 use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -389,17 +389,8 @@ impl ConversationService {
             .read(organization)
             .await
             .map_err(unavailable)?;
-        let provider = nessa_agent_launch::spec::LaunchAgent::named(agent.name())
-            .ok_or(ConversationError::AgentUnsupported)?
-            .provider();
-        let prices = team
-            .prices
-            .stamp(provider, record.model())
-            .await
-            .map_err(|refused| match refused {
-                StampRefusal::ModelUnpriced => ConversationError::ModelUnavailable,
-                StampRefusal::Unwritten => ConversationError::Unavailable,
-            })?;
+        let provider = start.paid(agent, &accounts)?;
+        let prices = team.prices.stamp(provider, record.model()).await?;
         start
             .facts(
                 agent,
@@ -411,11 +402,7 @@ impl ConversationService {
                     origin_kind,
                 },
                 prices,
-            )
-            .map_err(|refused| match refused {
-                StartRefusal::AgentUnsupported => ConversationError::AgentUnsupported,
-                StartRefusal::ModelAccountMissing => ConversationError::ModelAccountMissing,
-            })?
+            )?
             .encode()
             .map_err(|error| {
                 tracing::warn!(%error, "a team turn's facts could not be written");

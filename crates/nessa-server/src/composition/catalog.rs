@@ -59,10 +59,14 @@ impl TurnPriceStamp for CatalogTurnPrices {
         model: &ConversationModelId,
     ) -> Result<TurnPrices, StampRefusal> {
         let stamps = Arc::clone(&self.0);
-        let model = model.as_str().to_owned();
+        let model_name = model.as_str().to_owned();
+        let model = model_name.clone();
         match tokio::task::spawn_blocking(move || stamps.stamp(provider, &model)).await {
             Ok(Ok(prices)) => Ok(prices),
-            Ok(Err(StampRefused::ModelUnpriced)) => Err(StampRefusal::ModelUnpriced),
+            Ok(Err(StampRefused::ModelUnpriced)) => {
+                tracing::warn!(?provider, model = %model_name, "a team turn's model has no price in the catalog; the turn is refused");
+                Err(StampRefusal::ModelUnpriced)
+            }
             Ok(Err(StampRefused::Unwritten(problem))) => {
                 tracing::warn!(%problem, "the catalog's price table could not be written for a turn");
                 Err(StampRefusal::Unwritten)
