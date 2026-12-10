@@ -23,6 +23,7 @@ terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
 nessa-host-core = { path = "../nessa-host-core" }
+nessa-login-shell = { path = "../nessa-login-shell" }
 # Sets the in-memory credential store in a saved Codex key's home config by
 # TOML key, wherever and however the existing file spells it.
 toml_edit = { version = "=0.25.13", default-features = false, features = ["parse", "display"] }

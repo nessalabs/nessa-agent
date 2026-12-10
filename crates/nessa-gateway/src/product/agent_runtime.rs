@@ -14,6 +14,7 @@ pub(super) fn runtime_status(state: &ProductRouteState, frame: RequestFrame) -> 
     if frame.params != json!({}) {
         return failure(&frame.id, "invalid_request");
     }
+    state.agent_readiness.refresh();
     let wire = state.agents.gateway_catalog.wire();
     success(
         &frame.id,

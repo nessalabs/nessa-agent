@@ -25,7 +25,6 @@ pub use ports::{
     GatewayReconciliationJournalSession, GatewayReconciliationOutcome,
     GatewayReconciliationOutcomeError, GatewayReconciliationProgress, GatewayReconciliationRequest,
     GatewayStartup, GatewayStartupEvents, GatewayStartupPhase, GatewayStopRequest,
-    GatewayStopSession, LoginShellError, LoginShellPath, MonotonicClock, ReconciledGateway,
-    StartupStep, SystemMonotonicClock,
+    GatewayStopSession, MonotonicClock, ReconciledGateway, StartupStep, SystemMonotonicClock,
 };
 pub use service::{Gateway, GatewayRuntimeDependencies};

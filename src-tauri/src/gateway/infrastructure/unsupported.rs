@@ -8,7 +8,7 @@ use crate::gateway::domain::value_objects::{
     AuditDeliveryReceipt, LifecycleCommandResult, LifecycleObservation, LifecycleObservationSource,
     LifecyclePhysicalOutcome, LifecyclePlanStep, LifecycleRecordKind,
     ReconciliationCleanupDecision, ReconciliationCorrelation, ReconciliationIncarnation,
-    ReconciliationTarget, SearchPath,
+    ReconciliationTarget,
 };
 use std::{path::Path, sync::Arc};
 pub(super) struct Unsupported;
@@ -102,7 +102,6 @@ impl GatewayHost for Unsupported {
         &self,
         _: &Path,
         _: &str,
-        _: Option<&SearchPath>,
         _: &GatewayReconciliationAttempt,
         _: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {

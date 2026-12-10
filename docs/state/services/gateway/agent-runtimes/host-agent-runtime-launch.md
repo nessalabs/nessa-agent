@@ -146,11 +146,11 @@ way and keeps the admission for its bounded run, spawn and wait together, on a
 blocking thread; a publish waits for it. A conversation's spawn drops it as
 soon as the process starts.
 
-Until the login-shell capture lands (P1-R1a), the capture fails and both the
-search and the launch read one search path: `NESSA_AGENT_PATH` when the
-desktop set it, else the process `PATH` (`agent_search_path`). After R1a the
-launch must take `AdmittedRuntime.environment`; R1b does not yet hand it to
-the spawn.
+The search and the launch read one search path, `launch_search_path` over the
+gateway's login-shell capture (P1-R1a). The launch environment is built from
+the capture the conversation start settled; the spawn admits only while that
+capture is still the current one, so the environment the process gets is the
+one `admit` checked (`spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn`).
 
 Bounds: one agent, two files (PATH copy with versions 0..3, pin target at an
 in-band version), one file change, one publish, one pin change, one Re-check.

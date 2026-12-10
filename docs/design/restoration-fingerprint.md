@@ -43,10 +43,9 @@ Deliberately not in it. These are the warm-up launch fingerprint:
   identity environment;
 - `PATH`, `TMPDIR`, `USER`, `LOGNAME`, `CODEX_PATH`, and
   `CLAUDE_CODE_EXECUTABLE`, which composition keeps in
-  `AcpConfig::runtime_environment`. On macOS, `PATH` is `NESSA_AGENT_PATH`
-  from the login shell, rewritten into the launchd job whenever an update
-  re-registers it, and `TMPDIR` differs between launchd and an app-launched
-  child;
+  `AcpConfig::runtime_environment`. `PATH` comes from the gateway's own
+  login-shell capture (`HostEnvironment`) and moves when the profile does,
+  and `TMPDIR` differs between launchd and an app-launched child;
 - credentials and MCP servers.
 
 Warm-up keeps a launch fingerprint of its own: the executable, the
