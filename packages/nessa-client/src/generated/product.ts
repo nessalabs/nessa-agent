@@ -1025,11 +1025,11 @@ export interface ArtifactCommentsParams {
 export interface ArtifactCommentsResult {
   /** The artifact. */
   artifactId: ArtifactId
-  /** This page's threads, oldest first. */
+  /** This page's threads, oldest first, at most 32. */
   comments: ArtifactComment[]
   /** Present when later threads remain: pass it as cursor for the next page. */
   next?: ArtifactCommentCursor
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page. */
   change: number
 }
 /** List a comment thread's replies older than a cursor, a page at a time, each page filled up to 48 KiB. */
@@ -1053,7 +1053,7 @@ export interface ArtifactRepliesResult {
   replies: ArtifactCommentReply[]
   /** Present when older replies remain: pass it as before for the next page. */
   earlier?: ArtifactCommentCursor
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again. */
   change: number
 }
 /** Start a comment thread on one version of an artifact. At most 20 comment writes per author per 60 seconds (rate_limited) and 500 threads per artifact (quota). */
@@ -1103,7 +1103,7 @@ export interface ArtifactCommentResult {
   requestId: string
   /** The thread after the write. */
   comment: ArtifactComment
-  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
+  /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer is merged, not shown as the whole thread: its head and reply count replace the thread's, and the reply it wrote is added to the replies shown. */
   change: number
 }
 /** version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it. */

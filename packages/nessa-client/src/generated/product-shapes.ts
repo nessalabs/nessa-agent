@@ -1369,7 +1369,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactCommentsParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"cursor":{"$ref":"ArtifactCommentCursor"}},"required":["conversationId","artifactId"]}',
   ArtifactCommentsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"comments":{"type":["array"],"maxItems":500,"items":{"$ref":"ArtifactComment"}},"next":{"$ref":"ArtifactCommentCursor"},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","comments","change"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"comments":{"type":["array"],"maxItems":32,"items":{"$ref":"ArtifactComment"}},"next":{"$ref":"ArtifactCommentCursor"},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","comments","change"]}',
   ArtifactGetParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"}},"required":["conversationId","artifactId"]}',
   ArtifactGetResult:
