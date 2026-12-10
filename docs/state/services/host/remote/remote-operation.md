@@ -9,7 +9,7 @@ summary: One nessa host add or update run over ssh probes, waits for a call
   reply, and registers the gateway under its id. A dropped connection ends the
   run; running it again starts over and converges.
 parent: host-remote
-sourceRevision: "6f35ca851572b8ce247e2b49195c1ca9b5948634"
+sourceRevision: "6245508a39a74f03f86dae1a1765c01cb307ce5f"
 sources:
   - crates/nessa-host-core/src/client/operation.rs
   - crates/nessa-gateway/src/host_client/application/run.rs
@@ -88,7 +88,7 @@ model:
     OtherAlias: This laptop adds the same host under another ssh name, while this
       run does not hold the claim.
 modelCheck:
-  sourceRevision: "6f35ca851572b8ce247e2b49195c1ca9b5948634"
+  sourceRevision: "6245508a39a74f03f86dae1a1765c01cb307ce5f"
   checker: tlc-1.7.4
   date: 2026-12-06T09:06:59.809Z
   config: tla/services/host/remote/RemoteOperation.cfg

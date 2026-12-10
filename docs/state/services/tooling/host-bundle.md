@@ -3,7 +3,7 @@ id: tooling-host-bundle
 title: Headless host bundle
 kind: operation
 status: implemented
-sourceRevision: "6f35ca851572b8ce247e2b49195c1ca9b5948634"
+sourceRevision: "6245508a39a74f03f86dae1a1765c01cb307ce5f"
 summary: "A release builds the Linux runtime in a glibc 2.28 container, packs it
   as one archive, describes it from its own bytes in a signed manifest, and
   checks that manifest the way `nessa host add` will before uploading it."
