@@ -1830,9 +1830,11 @@ three-way `HostAnswer`, and the `Readiness` rule that turns two answers into one
 thing to tell the person;
 `application/` owns the `AgentProbe` port, whose typed `ProbeFailure` keeps "not
 signed in" apart from "could not tell", the `ReadAgentReadiness` use case that
-only asks and maps, and `SharedAgentReadiness`, which bounds what one
-unauthenticated request can cost: concurrent callers share a single in-flight
-probe (never a cached answer) and stop waiting for it at a deadline;
+only asks and maps, and `AgentReadinessCache`, which keeps the last answer: only
+the gateway (at start and on each `HostRuntimes` change) and the authenticated
+`agents.runtimeStatus` read start a probe, one at a time, and the
+unauthenticated route reads what is kept, never starting one
+([agent readiness cache](state/services/gateway/agent-readiness-cache.md));
 `infrastructure/local.rs` asks this machine about every configured agent, owning
 only the order sources are asked in and what an unanswered source means, with the
 launch files and config directories resolved once in composition;

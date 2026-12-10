@@ -56,7 +56,8 @@ names the phase that builds it; P0 ships the types, ports and stubs.
   Required scenarios: process-path-rank
 - **HOSTRT-024** [model]: A published status is the one the current inputs give.
   Model rules: gateway-agent-runtime-start#StatusCurrent, gateway-agent-runtime-status#StatusCurrent
-- **HOSTRT-009**: `GET /onboarding/agents` serves the published status only; it starts no process and reads no file.
+- **HOSTRT-009** [model]: `GET /onboarding/agents` serves only the readiness answer the gateway kept, or waits for a probe already running; it starts no process and reads no file. Only the gateway itself (at start, on each `HostRuntimes` or sign-in evidence change, and on its own slow recheck while an agent is not ready and setup has read the route in the last two minutes) and the authenticated `agents.runtimeStatus` read start a probe, one at a time; a refresh asked for while one runs is answered by a probe after it.
+  Model rules: gateway-agent-readiness-cache#RouteNeverProbes, gateway-agent-readiness-cache#RouteAnswersFresh, gateway-agent-readiness-cache#RefreshSettlesFresh, gateway-agent-readiness-cache#OwnerChangesFollowed, gateway-agent-readiness-cache#AtMostOneProbe
   Required scenarios: onboarding-reads-cached-status
 
 ### Launch (P1-R1b)
@@ -115,13 +116,14 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - Windows still refuses ACP agents; nothing here changes that.
 - `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway. Its scenario `missing-then-recheck` waits on mock-agents MA-1 and MA-5.
 - P1-R1d landed in two parts. Part 1 deleted the installer's entry points: `nessa install-agent`, its composition, the desktop download views and the pin script. Part 2 deleted the `nessa-agent-install` crate with the managed store, the pins and the journals. What an older build left in `<data>/agents/<agent>/` stays on disk and is never read; the folder itself now holds the team token helper and team agent homes (`agents/team`).
-- R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry.
+- `GET /onboarding/agents` (HOSTRT-009) keeps its readiness words, sign-in state included, which the runtime status does not carry; see the [agent readiness cache](../../../docs/state/services/gateway/agent-readiness-cache.md) for when the gateway asks again.
 - A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable and its readiness is undetermined, never "not installed"; the runtime status names the reason and the update command.
 
 ## Verification
 
 - HOSTRT-001, 004, 015, 016, 018, 020, 021, 024: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/runtime_resolution.rs` (the decision over probed candidates).
 - HOSTRT-002, 003, 005, 012, 017, 021: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (generations, Re-check, admission re-stat).
+- HOSTRT-009: `spec_hostrt_009_*` in `crates/nessa-gateway/tests/agents/http.rs` and `readiness_cache.rs`; eval story `hostrt-onboarding-reads-cached-status`.
 - HOSTRT-029: eval story `hostrt-nothing-downloads` in `verification/eval/turns/stories/` plants the old store's layout and programs at `<namespace>/agents` and restarts; `agents.runtimeStatus` resolves the same programs as before, none inside the store. A control run that put the store's `opencode/bin` on the gateway's PATH turned it red. The download half is RUNUPD-008 `runupd-install-methods-gone` (no install method or command is left).
 - HOSTRT-012: `spec_hostrt_012_*` in `crates/nessa-gateway/tests/agents/runtime_probe.rs` (unsafe, temporary, shim, not a regular file).
 - HOSTRT-003, 018, 019, 020, 022: `spec_hostrt_*` in `crates/nessa-server/tests/composition/host_adapter.rs` (wrapped adapters, catalog guard at spawn, session re-check).

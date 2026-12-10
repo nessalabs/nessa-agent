@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use tokio::sync::watch;
+
 use crate::agents::application::ports::{AgentProbe, AgentProbeEvidence};
 use crate::agents::domain::{SignInEvidence, SignInVersion};
 use nessa_conversation::application::{AgentSignInReports, TurnSignIn};
@@ -8,18 +10,34 @@ use nessa_protocol::agents::AgentId;
 
 /// The newest settled turn's sign-in evidence for each agent. It is the one
 /// owner of that fact; nothing is kept across a restart.
-#[derive(Default)]
 pub struct SignInEvidenceStore {
     kept: Mutex<HashMap<AgentId, SignInEvidence>>,
+    changes: watch::Sender<()>,
+}
+
+impl Default for SignInEvidenceStore {
+    fn default() -> Self {
+        Self {
+            kept: Mutex::default(),
+            changes: watch::channel(()).0,
+        }
+    }
 }
 
 impl SignInEvidenceStore {
     /// Keep `evidence` for `agent` when it settled later than what is kept.
     pub fn observe(&self, agent: AgentId, evidence: SignInEvidence) {
         let mut kept = lock(&self.kept);
-        if evidence.replaces(kept.get(&agent)) {
-            kept.insert(agent, evidence);
+        if !evidence.replaces(kept.get(&agent)) {
+            return;
         }
+        kept.insert(agent, evidence);
+        drop(kept);
+        self.changes.send_replace(());
+    }
+
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.changes.subscribe()
     }
 
     /// What is kept for `agent`.
@@ -57,6 +75,10 @@ impl AgentProbe for RefusedSignIns {
 
     fn sign_in_version(&self, agent: AgentId) -> Option<SignInVersion> {
         self.probe.sign_in_version(agent)
+    }
+
+    fn changes(&self) -> Option<watch::Receiver<()>> {
+        Some(self.store.changes())
     }
 }
 
