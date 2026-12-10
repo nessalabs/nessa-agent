@@ -355,7 +355,8 @@ pub use service::{
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, ShownThread,
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ShownThread,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};

@@ -11,6 +11,7 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
@@ -512,8 +513,8 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
     hold_author(tx, &write.author.person)?;
     let window_start = write.at_ms.saturating_sub(ArtifactCommentLimits::WINDOW_MS);
     tx.execute(
-        "DELETE FROM author_writes WHERE at <= ?",
-        params![window_start],
+        "DELETE FROM author_writes WHERE principal = ? AND at <= ?",
+        params![write.author.person, window_start],
     )?;
     let recent = count(
         tx,
@@ -717,6 +718,29 @@ impl ArtifactCommentStore for SqlArtifactComments {
                     more,
                     changes: changes(tx, &conversation, &artifact)?,
                 })
+            })
+        })
+        .await
+    }
+
+    async fn change_counts(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<HashMap<ArtifactId, u64>, CommentStoreError> {
+        let conversation = conversation.to_string();
+        self.run(move |store| {
+            store.read(|tx| {
+                tx.query(
+                    "SELECT artifact, changes FROM artifacts WHERE conversation = ?",
+                    params![conversation],
+                )?
+                .iter()
+                .map(|row| {
+                    let artifact = ArtifactId::parse(&row.get::<String>(0)?)
+                        .map_err(|_| corrupt("an artifact id"))?;
+                    Ok((artifact, row.get::<u64>(1)?))
+                })
+                .collect()
             })
         })
         .await

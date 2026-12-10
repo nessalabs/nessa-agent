@@ -1,7 +1,7 @@
 use super::{socket::bounded_success, state::ProductRouteState};
 use crate::conversation::application::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, ConversationCaller,
-    ConversationError, ConversationService, ShownThread,
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ConversationCaller, ConversationError, ConversationService, ShownThread,
 };
 use crate::conversation::domain::{
     ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind, CommentId,
@@ -74,6 +74,7 @@ pub(super) async fn read(
     service: &ConversationService,
     frame_id: &str,
     target: CommentTarget,
+    reader: CommentReader,
     after: Option<u64>,
 ) -> Result<OutgoingMessage, ConversationError> {
     let CommentTarget {
@@ -87,7 +88,7 @@ pub(super) async fn read(
         next,
         change,
     } = service
-        .artifact_comments(conversation, caller, artifact, after)
+        .artifact_comments(conversation, caller, reader, artifact, after)
         .await?;
     let names = names(state, session, threads.iter().map(|shown| &shown.thread)).await;
     Ok(bounded_success(
@@ -239,8 +240,8 @@ pub(super) async fn replies(
     service: &ConversationService,
     frame_id: &str,
     target: CommentTarget,
-    thread: CommentId,
-    before: u64,
+    reader: CommentReader,
+    (thread, before): (CommentId, u64),
 ) -> Result<OutgoingMessage, ConversationError> {
     let CommentTarget {
         conversation,
@@ -249,7 +250,7 @@ pub(super) async fn replies(
         ..
     } = target;
     let ArtifactRepliesView { page, change } = service
-        .artifact_replies(conversation, caller, artifact, thread, before)
+        .artifact_replies(conversation, caller, reader, artifact, thread, before)
         .await?;
     let people: Vec<PrincipalId> = page
         .replies

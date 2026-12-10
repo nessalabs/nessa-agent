@@ -2463,9 +2463,9 @@
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "comments": {
           "type": "array",
-          "maxItems": 500,
+          "maxItems": 32,
           "items": { "$ref": "#/$defs/ArtifactComment" },
-          "description": "This page's threads, oldest first."
+          "description": "This page's threads, oldest first, at most 32."
         },
         "next": {
           "$ref": "#/$defs/ArtifactCommentCursor",
@@ -2474,7 +2474,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page."
         }
       },
       "required": ["artifactId", "comments", "change"]
@@ -2526,7 +2526,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again."
         }
       },
       "required": ["artifactId", "commentId", "replies", "change"]
@@ -2650,7 +2650,7 @@
         "change": {
           "type": "integer",
           "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer is merged, not shown as the whole thread: its head and reply count replace the thread's, and the reply it wrote is added to the replies shown."
         }
       },
       "required": ["requestId", "comment", "change"]

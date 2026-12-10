@@ -489,7 +489,6 @@ fn paired_action(method: &str) -> AccessAction {
         | "conversation.cancel"
         | "conversation.receipt" => AccessAction::Drive,
         "conversation.message" | "conversation.messageStatus" => AccessAction::Comment,
-        "artifact.comment" | "artifact.reply" | "artifact.resolve" => AccessAction::ArtifactComment,
         _ => AccessAction::Write,
     }
 }
@@ -720,9 +719,10 @@ async fn shared_standing(
 fn shared_use(method: &str) -> Option<SharedUse> {
     match method {
         "conversation.decisions" | "conversation.pauseAutoPick" => Some(SharedUse::Drive),
+        "artifact.comment" | "artifact.reply" | "artifact.resolve" => Some(SharedUse::Comment),
         _ => match paired_action(method) {
             AccessAction::Drive => Some(SharedUse::Drive),
-            AccessAction::Comment | AccessAction::ArtifactComment => Some(SharedUse::Comment),
+            AccessAction::Comment => Some(SharedUse::Comment),
             _ => None,
         },
     }

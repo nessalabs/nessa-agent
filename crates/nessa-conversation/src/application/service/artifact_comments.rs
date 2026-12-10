@@ -13,6 +13,7 @@ use nessa_sdk::application::agent_execution::sessions::StorageError;
 use nessa_sdk::application::agent_execution::sessions::{
     ArtifactId, ArtifactRemoveError, ListedArtifact, PublishedFile, SessionManager,
 };
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -37,6 +38,12 @@ pub struct ArtifactCommentsView {
 pub struct ArtifactRepliesView {
     pub page: ReplyPage,
     pub change: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommentReader {
+    Checked,
+    AdmittedByGrant,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,6 +117,7 @@ impl ConversationService {
         &self,
         id: ConversationId,
         access: ConversationCaller,
+        reader: CommentReader,
         artifact: ArtifactId,
         after: Option<u64>,
     ) -> Result<ArtifactCommentsView, ConversationError> {
@@ -119,12 +127,14 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit_to(
-            AccessAction::ArtifactRead,
-            &record,
-            &access.organization_id,
-            access.answerer(),
-        )?;
+        if reader == CommentReader::Checked {
+            self.access().admit_to(
+                AccessAction::ArtifactRead,
+                &record,
+                &access.organization_id,
+                access.answerer(),
+            )?;
+        }
         let owner = caller_owner(&record, &access)?;
         let (listed, read) = self
             .read_listed(&id, &owner, artifact, &store, move |store, id| async move {
@@ -144,6 +154,7 @@ impl ConversationService {
         &self,
         id: ConversationId,
         access: ConversationCaller,
+        reader: CommentReader,
         artifact: ArtifactId,
         thread: CommentId,
         before: u64,
@@ -154,12 +165,14 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        self.access().admit_to(
-            AccessAction::ArtifactRead,
-            &record,
-            &access.organization_id,
-            access.answerer(),
-        )?;
+        if reader == CommentReader::Checked {
+            self.access().admit_to(
+                AccessAction::ArtifactRead,
+                &record,
+                &access.organization_id,
+                access.answerer(),
+            )?;
+        }
         let owner = caller_owner(&record, &access)?;
         let (listed, read) = self
             .read_listed(&id, &owner, artifact, &store, move |store, id| async move {
@@ -188,7 +201,8 @@ impl ConversationService {
             let listed = ListedArtifact::among(&self.committed_artifacts(id).await?, &artifact)
                 .ok_or(ConversationError::ArtifactNotFound)?;
             let answer = read(store.clone(), id.clone()).await.map_err(store_error)?;
-            if self.live(id).await.is_none() {
+            let again = ListedArtifact::among(&self.committed_artifacts(id).await?, &artifact);
+            if self.live(id).await.is_none() && again.as_ref() == Some(&listed) {
                 return Ok((listed, answer));
             }
         }
@@ -335,6 +349,16 @@ impl ConversationService {
                 .collect()
         })
         .await
+    }
+
+    pub async fn artifact_comment_changes(
+        &self,
+        id: &ConversationId,
+    ) -> Result<HashMap<ArtifactId, u64>, ConversationError> {
+        match self.inner.artifact_comments.get() {
+            None => Ok(HashMap::new()),
+            Some(store) => store.change_counts(id).await.map_err(store_error),
+        }
     }
 
     pub(super) async fn remove_owed_artifact_comments(

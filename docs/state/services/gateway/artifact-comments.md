@@ -73,15 +73,21 @@ write of one chat, and every write of one author, in one order, so a chat
 delete and the per-author rate window cannot be raced past at read
 committed. The lock order inside the store is chat row, then author row.
 
-Who wrote a comment is the session's principal: the owner, the person a
-share admitted, or a paired peer. Opening the chat is asked of the owner.
+Who wrote a comment is the session's principal: the owner or the person a
+comment or use share admitted. Opening the chat is asked of the owner. A
+paired peer reads comments when its grant allows reading artifacts
+(`grant.artifact_read`), and never writes them: no grant permits it. Each
+author's rate rows are pruned by that author's own writes, under the
+author's row lock.
 A retry is keyed by the chat, that principal and the request id; it
 answers the thread as it stands and writes nothing. A retry that names
 another artifact or asks something else answers `idempotency_conflict`.
 Each comment write publishes a live change for the chat.
 
 A read of an open chat runs under the same lock. A read of a chat that is
-not open does not open it: it lists the artifact from the committed records.
+not open does not open it: it lists the artifact from the committed records,
+reads the store, then lists it again, and reads under the lock instead when
+the chat opened meanwhile or the listing moved.
 A thread on an older version is outdated when its quote is not in the
 newest version; a newest version that is not Markdown or is over 4 MiB can
 hold no anchor, so those threads show as outdated. Threads on the newest
@@ -101,15 +107,19 @@ transaction ([chat delete](artifact-comments-chat-delete.md)).
 
 Answers are paged so every one fits the 64 KiB frame. `artifact.comments`
 answers threads in creation order, filled up to 48 KiB
-(`ArtifactCommentLimits::PAGE_BYTES`, text counted at its JSON-escaped size),
+(`ArtifactCommentLimits::PAGE_BYTES`, text and author ids counted at their
+JSON-escaped size, with room for the author's display name),
 with each thread's newest replies that fit; `next` names where the next page
-starts. A thread with replies left out names them with `earlier`, and
+starts; a page holds at most 32 threads. A thread with replies left out names them with `earlier`, and
 `artifact.replies` pages them, newest that fit, oldest first. Cursors are
 positions in creation order: threads and replies are only added until their
-artifact goes, so a cursor stays valid. Every page carries the change number;
-a reader whose pages carry different numbers starts again from the first
-page. A write answers the thread head, the reply it wrote if any, and the
-reply count.
+artifact goes, so a cursor stays valid. Every page carries the change number:
+later pages at the same number extend the view, and a reader whose pages
+carry different numbers starts again from the first page. A write answers
+the thread head, the reply it wrote if any, and the reply count; a client
+merges it into the thread it shows rather than replacing the thread.
+`ArtifactCommentStore::change_counts` gives each artifact's comment change
+count, for the `artifact.changed` index.
 
 Status: implemented. The store is a fenced SQL store opened by the leader
 (`artifact-comments.sqlite3` locally, schema `artifactcomments` on Postgres).

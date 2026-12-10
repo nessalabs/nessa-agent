@@ -4,6 +4,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommentWrite {
@@ -62,6 +63,11 @@ pub trait ArtifactCommentStore: Send + Sync {
         thread: CommentId,
         before: u64,
     ) -> Result<RepliesRead, CommentStoreError>;
+
+    async fn change_counts(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<HashMap<ArtifactId, u64>, CommentStoreError>;
 
     async fn write(&self, write: CommentWrite) -> Result<CommentWritten, CommentStoreError>;
 

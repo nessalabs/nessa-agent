@@ -1,5 +1,6 @@
 use super::*;
 use nessa_sql::Epoch;
+use std::collections::HashMap;
 
 fn conversation(n: u8) -> ConversationId {
     ConversationId::new(&format!("00000000-0000-4000-8000-0000000000{n:02x}")).unwrap()
@@ -357,6 +358,10 @@ async fn removing_an_artifact_keeps_its_change_count(store: &SqlArtifactComments
         .unwrap();
     assert!(read.threads.is_empty());
     assert_eq!(read.changes, 2);
+    assert_eq!(
+        store.change_counts(&writer.chat).await.unwrap(),
+        HashMap::from([(writer.artifact, 2)])
+    );
 }
 
 async fn an_erased_chat_refuses_every_later_write(store: &SqlArtifactComments) {

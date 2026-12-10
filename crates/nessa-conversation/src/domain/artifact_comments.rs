@@ -14,8 +14,9 @@ impl ArtifactCommentLimits {
     pub const PAST_NEWEST: u64 = i64::MAX as u64;
     pub const PAGE_THREADS: usize = 32;
     pub const PAGE_REPLIES: usize = 16;
-    pub const THREAD_FRAME_BYTES: usize = 1024;
-    pub const REPLY_FRAME_BYTES: usize = 768;
+    pub const THREAD_FRAME_BYTES: usize = 640;
+    pub const REPLY_FRAME_BYTES: usize = 384;
+    pub const AUTHOR_NAME_BYTES: usize = 64 * 6;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,13 +188,27 @@ impl CommentThread {
                 + json_text_bytes(anchor.prefix())
                 + json_text_bytes(anchor.suffix())
         });
-        ArtifactCommentLimits::THREAD_FRAME_BYTES + json_text_bytes(self.text.as_str()) + anchor
+        ArtifactCommentLimits::THREAD_FRAME_BYTES
+            + self.author.bytes()
+            + json_text_bytes(self.text.as_str())
+            + anchor
     }
 }
 
 impl CommentReply {
     fn bytes(&self) -> usize {
-        ArtifactCommentLimits::REPLY_FRAME_BYTES + json_text_bytes(self.text.as_str())
+        ArtifactCommentLimits::REPLY_FRAME_BYTES
+            + self.author.bytes()
+            + json_text_bytes(self.text.as_str())
+    }
+}
+
+impl CommentAuthor {
+    fn bytes(&self) -> usize {
+        ArtifactCommentLimits::AUTHOR_NAME_BYTES
+            + json_text_bytes(&self.person)
+            + json_text_bytes(&self.surface)
+            + self.execution.as_deref().map_or(0, json_text_bytes)
     }
 }
 

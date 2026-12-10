@@ -6,12 +6,12 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, ConversationCaller,
-    ConversationError, ConversationService, FailureRetry, GrantedConversationRead,
-    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    binding_of, error_code, rule_principal, CatalogueHead, CommandStanding, CommentReader,
+    ConversationCaller, ConversationError, ConversationService, FailureRetry,
+    GrantedConversationRead, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
+    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
     UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
@@ -1095,11 +1095,14 @@ async fn answer(
                 {
                     return Ok(failure(&frame.id, code));
                 }
-                if let Err(code) =
-                    super::read_access::peer_artifact_read(state, session, &conversation).await
-                {
-                    return Ok(failure(&frame.id, code));
-                }
+                let reader =
+                    match super::read_access::peer_artifact_read(state, session, &conversation)
+                        .await
+                    {
+                        Ok(Some(())) => CommentReader::AdmittedByGrant,
+                        Ok(None) => CommentReader::Checked,
+                        Err(code) => return Ok(failure(&frame.id, code)),
+                    };
                 let target = super::artifact_comments::CommentTarget {
                     conversation,
                     caller: caller(frame.id.clone()),
@@ -1111,8 +1114,10 @@ async fn answer(
                     .as_deref()
                     .map(super::artifact_comments::cursor)
                     .transpose()?;
-                super::artifact_comments::read(state, session, service, &frame.id, target, after)
-                    .await
+                super::artifact_comments::read(
+                    state, session, service, &frame.id, target, reader, after,
+                )
+                .await
             }
             "artifact.replies" => {
                 let params = params!(ArtifactRepliesParams);
@@ -1122,11 +1127,14 @@ async fn answer(
                 {
                     return Ok(failure(&frame.id, code));
                 }
-                if let Err(code) =
-                    super::read_access::peer_artifact_read(state, session, &conversation).await
-                {
-                    return Ok(failure(&frame.id, code));
-                }
+                let reader =
+                    match super::read_access::peer_artifact_read(state, session, &conversation)
+                        .await
+                    {
+                        Ok(Some(())) => CommentReader::AdmittedByGrant,
+                        Ok(None) => CommentReader::Checked,
+                        Err(code) => return Ok(failure(&frame.id, code)),
+                    };
                 let target = super::artifact_comments::CommentTarget {
                     conversation,
                     caller: caller(frame.id.clone()),
@@ -1139,8 +1147,11 @@ async fn answer(
                     service,
                     &frame.id,
                     target,
-                    super::artifact_comments::comment_id(&params.comment_id)?,
-                    super::artifact_comments::cursor(&params.before)?,
+                    reader,
+                    (
+                        super::artifact_comments::comment_id(&params.comment_id)?,
+                        super::artifact_comments::cursor(&params.before)?,
+                    ),
                 )
                 .await
             }

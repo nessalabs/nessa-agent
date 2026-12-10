@@ -33,7 +33,8 @@ mod resource_shares;
 mod running;
 mod scheduled_messages;
 pub use artifact_comments::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, ShownThread,
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ShownThread,
 };
 mod shared_chats;
 mod shared_use;
