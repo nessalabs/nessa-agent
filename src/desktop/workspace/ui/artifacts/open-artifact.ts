@@ -77,5 +77,8 @@ export function artifactTitle(file: FilePart, body?: string): string {
         : /<title>([^<]+)<\/title>/i.exec(body)?.[1]
     if (heading?.trim()) return heading.trim()
   }
-  return file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase())
+  return file.name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/^./, (c) => c.toUpperCase())
 }

@@ -88,7 +88,11 @@ function artifact(name: string, mimeType: string, body: string): FilePart {
   }
 }
 
-const plan = artifact("nessa-secrets-without-a-passphrase.md", "text/markdown", planMarkdown)
+const plan = artifact(
+  "nessa-secrets-without-a-passphrase.md",
+  "text/markdown",
+  planMarkdown,
+)
 const prototype = artifact("unlock-flow.html", "text/html", prototypeHtml)
 
 const bodies = new Map([

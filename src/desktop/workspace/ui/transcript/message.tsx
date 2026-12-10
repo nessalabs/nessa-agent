@@ -263,7 +263,10 @@ export const Message = memo(function Message({
                 {sessionId && shown.length > 0 ? (
                   <ArtifactChips sessionId={sessionId} files={shown} />
                 ) : null}
-                <PublishedFiles conversationId={sessionId} files={sessionId ? rest : group.files} />
+                <PublishedFiles
+                  conversationId={sessionId}
+                  files={sessionId ? rest : group.files}
+                />
               </Fragment>
             )
           }

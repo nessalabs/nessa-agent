@@ -47,14 +47,24 @@ export function useArtifactComments(name: string): readonly ArtifactComment[] {
   return threads.get(name) ?? []
 }
 
-function addComment(name: string, comment: Omit<ArtifactComment, "id" | "at" | "replies">, replyTo?: string) {
+function addComment(
+  name: string,
+  comment: Omit<ArtifactComment, "id" | "at" | "replies">,
+  replyTo?: string,
+) {
   const list = [...(threads.get(name) ?? [])]
   const at = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
   const id = `c${Date.now()}`
   if (replyTo) {
     const index = list.findIndex((thread) => thread.id === replyTo)
     if (index >= 0)
-      list[index] = { ...list[index]!, replies: [...list[index]!.replies, { id, at, author: comment.author, text: comment.text }] }
+      list[index] = {
+        ...list[index]!,
+        replies: [
+          ...list[index]!.replies,
+          { id, at, author: comment.author, text: comment.text },
+        ],
+      }
   } else list.push({ ...comment, id, at, replies: [] })
   threads.set(name, list)
   revision += 1
@@ -93,12 +103,24 @@ export function CommentsRail({
   const send = () => {
     const body = text.trim()
     if (!body) return
-    addComment(name, { author: "Saurav", text: body, ...(quote ? { quote } : {}) }, replyTo?.id)
+    addComment(
+      name,
+      { author: "Saurav", text: body, ...(quote ? { quote } : {}) },
+      replyTo?.id,
+    )
     if (ask && !replyTo)
       setTimeout(() => {
         const last = (threads.get(name) ?? []).at(-1)
         if (last)
-          addComment(name, { author: agent, agent: true, text: "On it. I'll change the doc and reply here when it's done." }, last.id)
+          addComment(
+            name,
+            {
+              author: agent,
+              agent: true,
+              text: "On it. I'll change the doc and reply here when it's done.",
+            },
+            last.id,
+          )
       }, 900)
     setText("")
     setQuote(undefined)
@@ -108,7 +130,12 @@ export function CommentsRail({
     <aside className="artifact-comments" aria-label="Comments">
       <header className="artifact-comments-header">
         <span>Comments</span>
-        <button type="button" className="artifact-icon-button" aria-label="Close comments" onClick={onClose}>
+        <button
+          type="button"
+          className="artifact-icon-button"
+          aria-label="Close comments"
+          onClick={onClose}
+        >
           <X />
         </button>
       </header>
@@ -117,8 +144,14 @@ export function CommentsRail({
           <p className="artifact-comments-empty">Select text to comment on it.</p>
         ) : (
           comments.map((thread) => (
-            <article key={thread.id} className="artifact-thread" data-active={replyTo?.id === thread.id || undefined}>
-              {thread.quote ? <blockquote className="artifact-thread-quote">{thread.quote}</blockquote> : null}
+            <article
+              key={thread.id}
+              className="artifact-thread"
+              data-active={replyTo?.id === thread.id || undefined}
+            >
+              {thread.quote ? (
+                <blockquote className="artifact-thread-quote">{thread.quote}</blockquote>
+              ) : null}
               <CommentBody comment={thread} />
               {thread.replies.map((reply) => (
                 <CommentBody key={reply.id} comment={reply} />
@@ -164,7 +197,9 @@ export function CommentsRail({
           ref={field}
           rows={2}
           aria-label="Comment"
-          placeholder={replyTo ? "Reply…" : ask ? `Ask ${agent} to change this…` : "Add a comment…"}
+          placeholder={
+            replyTo ? "Reply…" : ask ? `Ask ${agent} to change this…` : "Add a comment…"
+          }
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -187,7 +222,12 @@ export function CommentsRail({
             </button>
           )}
           <span className="artifact-pane-spacer" />
-          <button type="submit" className="artifact-send" aria-label="Send" disabled={!text.trim()}>
+          <button
+            type="submit"
+            className="artifact-send"
+            aria-label="Send"
+            disabled={!text.trim()}
+          >
             <ArrowUp />
           </button>
         </div>
@@ -196,11 +236,19 @@ export function CommentsRail({
   )
 }
 
-function CommentBody({ comment }: { comment: Omit<ArtifactComment, "replies" | "quote"> }) {
+function CommentBody({
+  comment,
+}: {
+  comment: Omit<ArtifactComment, "replies" | "quote">
+}) {
   return (
     <div className="artifact-comment">
       <div className="artifact-comment-by">
-        <span className="artifact-avatar" data-agent={comment.agent || undefined} aria-hidden="true">
+        <span
+          className="artifact-avatar"
+          data-agent={comment.agent || undefined}
+          aria-hidden="true"
+        >
           {comment.agent ? <Sparkle /> : comment.author.slice(0, 1)}
         </span>
         <strong>{comment.author}</strong>
@@ -226,7 +274,11 @@ export function SelectionActions({
     if (!root) return
     const locate = () => {
       const selection = root.ownerDocument.getSelection()
-      if (!selection?.rangeCount || selection.isCollapsed || !root.contains(selection.anchorNode)) {
+      if (
+        !selection?.rangeCount ||
+        selection.isCollapsed ||
+        !root.contains(selection.anchorNode)
+      ) {
         setPlace(undefined)
         return
       }
@@ -241,7 +293,8 @@ export function SelectionActions({
       })
     }
     const clear = (event: Event) => {
-      if ((event.target as Element | null)?.closest?.(".artifact-selection-actions")) return
+      if ((event.target as Element | null)?.closest?.(".artifact-selection-actions"))
+        return
       setPlace(undefined)
     }
     root.addEventListener("pointerup", locate)
@@ -260,12 +313,24 @@ export function SelectionActions({
       style={{ left: place.left, top: place.top }}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <button type="button" onClick={() => { onComment({ quote: place.quote }); setPlace(undefined) }}>
+      <button
+        type="button"
+        onClick={() => {
+          onComment({ quote: place.quote })
+          setPlace(undefined)
+        }}
+      >
         <MessageSquare />
         Comment
       </button>
       <span aria-hidden="true" />
-      <button type="button" onClick={() => { onComment({ quote: place.quote, ask: true }); setPlace(undefined) }}>
+      <button
+        type="button"
+        onClick={() => {
+          onComment({ quote: place.quote, ask: true })
+          setPlace(undefined)
+        }}
+      >
         <Sparkle />
         Ask {agent}
       </button>

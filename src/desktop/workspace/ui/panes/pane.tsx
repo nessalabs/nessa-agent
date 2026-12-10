@@ -157,7 +157,10 @@ export const Pane = memo(function Pane({
         ? {
             "data-artifact-open": "",
             ...(artifact.chatHidden ? { "data-artifact-chat-hidden": "" } : {}),
-            style: { ...frame.style, "--artifact-share": artifact.width } as CSSProperties,
+            style: {
+              ...frame.style,
+              "--artifact-share": artifact.width,
+            } as CSSProperties,
           }
         : {})}
       aria-label={sessionTitle ?? (showHome ? "New session" : "Empty pane")}

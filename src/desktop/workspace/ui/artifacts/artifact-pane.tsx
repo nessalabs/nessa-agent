@@ -114,7 +114,9 @@ export function ArtifactPane({ open }: { open: OpenArtifact }) {
           onClick={() => setComments(comments ? undefined : "open")}
         >
           <MessageSquare />
-          {threads.length > 0 ? <span className="artifact-count">{threads.length}</span> : null}
+          {threads.length > 0 ? (
+            <span className="artifact-count">{threads.length}</span>
+          ) : null}
         </button>
         <ModeMenu mode={mode} kind={kind} />
         <ShareMenu kind={kind} />
@@ -179,7 +181,11 @@ function MarkdownArtifact({
   )
   const scroller = useRef<HTMLDivElement>(null)
   return (
-    <div className="artifact-markdown" ref={scroller} {...(outline ? { "data-outline": "" } : {})}>
+    <div
+      className="artifact-markdown"
+      ref={scroller}
+      {...(outline ? { "data-outline": "" } : {})}
+    >
       {outline ? (
         <nav className="artifact-outline" aria-label="Outline">
           {headings.map((heading, index) => (
@@ -206,7 +212,11 @@ function MarkdownArtifact({
         onMarkdownChange={onChange}
         label="Artifact text"
         toolbarEnd={
-          <button type="button" className="artifact-ask-tool" onClick={() => onComment({ ask: true })}>
+          <button
+            type="button"
+            className="artifact-ask-tool"
+            onClick={() => onComment({ ask: true })}
+          >
             <Sparkle />
             Ask {agent}
           </button>
@@ -258,14 +268,29 @@ function HtmlArtifact({
       </div>
     )
   return (
-    <iframe className="artifact-frame" title="Page" sandbox="allow-scripts" srcDoc={shown} />
+    <iframe
+      className="artifact-frame"
+      title="Page"
+      sandbox="allow-scripts"
+      srcDoc={shown}
+    />
   )
 }
 
 function ModeMenu({ mode, kind }: { mode: ArtifactMode; kind: "markdown" | "html" }) {
   const choices: readonly [ArtifactMode, string, string, typeof Eye][] = [
-    ["viewing", "Viewing", kind === "html" ? "See the page as it runs" : "Read without changing it", Eye],
-    ["editing", "Editing", kind === "html" ? "Change the source beside the page" : "Change the text directly", PenLine],
+    [
+      "viewing",
+      "Viewing",
+      kind === "html" ? "See the page as it runs" : "Read without changing it",
+      Eye,
+    ],
+    [
+      "editing",
+      "Editing",
+      kind === "html" ? "Change the source beside the page" : "Change the text directly",
+      PenLine,
+    ],
   ]
   const [, label, , Icon] = choices.find(([value]) => value === mode)!
   return (
