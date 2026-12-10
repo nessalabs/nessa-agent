@@ -77,7 +77,7 @@ export function voiceGateway(connected: () => Promise<VoiceClient>): VoiceGatewa
 /** Whether a key is saved, or why the gateway would not say. */
 export type VoiceKeyOutcome =
   | { readonly kind: "read"; readonly keySaved: boolean }
-  | { readonly kind: "refused"; readonly sentence: string }
+  | { readonly kind: "refused"; readonly sentence: string; readonly fix: VoiceFix | null }
 
 /** The key, as Settings manages it. */
 export interface VoiceKeyGateway {
@@ -93,7 +93,7 @@ export function voiceKeyGateway(connected: () => Promise<VoiceClient>): VoiceKey
     try {
       return { kind: "read", keySaved: (await run((await connected()).voice)).keySaved }
     } catch (error) {
-      return { kind: "refused", sentence: voiceRefusalSentence(error) }
+      return { kind: "refused", sentence: voiceRefusalSentence(error), fix: fixFor(error) }
     }
   }
   return {

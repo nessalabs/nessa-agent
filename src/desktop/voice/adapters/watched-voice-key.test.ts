@@ -11,7 +11,11 @@ function gateway() {
 }
 
 const saved = (keySaved: boolean): VoiceKeyOutcome => ({ kind: "read", keySaved })
-const refused: VoiceKeyOutcome = { kind: "refused", sentence: "Nessa is locked." }
+const refused: VoiceKeyOutcome = {
+  kind: "refused",
+  sentence: "Nessa is locked.",
+  fix: "unlock",
+}
 
 it("knows nothing until the gateway says, then what it said last", async () => {
   const { fake, pending } = gateway()

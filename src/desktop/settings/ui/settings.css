@@ -643,7 +643,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
  * is rows on the page: their words, its heading and its footnote line up
  * with the page's title, and the hairlines run the column's full width.
  */
-:is(.settings, .settings-surface) [data-settings-surface="flat"] .settings-row {
+:is(.settings, .settings-surface) [data-settings-surface="flat"] [data-slot="settings-row"] {
   padding-inline: 0;
 }
 
@@ -1327,7 +1327,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 14px;
-  padding: 14px;
+  padding-block: 14px;
 }
 
 .settings-choice {
@@ -1483,7 +1483,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 
 /* About's colophon: the name, set as the wordmark is. */
 .settings-about {
-  margin: 0 0 24px 16px;
+  margin: 0 0 24px;
   font-size: var(--desktop-text-title);
   letter-spacing: -0.02em;
 }
@@ -1825,6 +1825,19 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
       transform: none;
     }
   }
+}
+/* Outside apps: a new key's secret, whole, wrapping inside its own well. */
+.settings-outside-key-secret {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--desktop-radius-sm);
+  background: var(--secondary);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 .settings-new-app-field {
   inline-size: 100%;
