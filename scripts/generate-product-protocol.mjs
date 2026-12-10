@@ -1335,7 +1335,7 @@ impl ProductLane {
 /// in an exhaustive match does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    ${entries.map(([method]) => `/// \`${method}\`\n    ${rustVariant(method)},`).join("\n    ")}
+    ${entries.map(([method]) => `${rustVariant(method)},`).join("\n    ")}
 }
 
 impl ProductMethod {

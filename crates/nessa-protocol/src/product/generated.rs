@@ -10112,597 +10112,301 @@ impl ProductLane {
 /// in an exhaustive match does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    /// `session.authenticate`
     SessionAuthenticate,
-    /// `auth.session`
     AuthSession,
-    /// `session.refresh`
     SessionRefresh,
-    /// `server.health`
     ServerHealth,
-    /// `server.reach`
     ServerReach,
-    /// `server.activity`
     ServerActivity,
-    /// `server.drain`
     ServerDrain,
-    /// `server.reopen`
     ServerReopen,
-    /// `credential.issue`
     CredentialIssue,
-    /// `credential.list`
     CredentialList,
-    /// `credential.revoke`
     CredentialRevoke,
-    /// `group.list`
     GroupList,
-    /// `group.members`
     GroupMembers,
-    /// `group.create`
     GroupCreate,
-    /// `person.rename`
     PersonRename,
-    /// `person.membership`
     PersonMembership,
-    /// `person.invite`
     PersonInvite,
-    /// `person.invites`
     PersonInvites,
-    /// `person.withdrawInvite`
     PersonWithdrawInvite,
-    /// `person.remove`
     PersonRemove,
-    /// `person.restore`
     PersonRestore,
-    /// `person.setRole`
     PersonSetRole,
-    /// `group.rename`
     GroupRename,
-    /// `group.move`
     GroupMove,
-    /// `group.delete`
     GroupDelete,
-    /// `group.addMember`
     GroupAddMember,
-    /// `group.removeMember`
     GroupRemoveMember,
-    /// `browser.loginCode`
     BrowserLoginCode,
-    /// `conversation.create`
     ConversationCreate,
-    /// `conversation.read`
     ConversationRead,
-    /// `conversation.recordsHead`
     ConversationRecordsHead,
-    /// `conversation.recordsPage`
     ConversationRecordsPage,
-    /// `conversation.list`
     ConversationList,
-    /// `conversation.observe`
     ConversationObserve,
-    /// `conversation.send`
     ConversationSend,
-    /// `conversation.steer`
     ConversationSteer,
-    /// `conversation.remove`
     ConversationRemove,
-    /// `conversation.stop`
     ConversationStop,
-    /// `conversation.receipt`
     ConversationReceipt,
-    /// `conversation.message`
     ConversationMessage,
-    /// `conversation.messageStatus`
     ConversationMessageStatus,
-    /// `conversation.answer`
     ConversationAnswer,
-    /// `conversation.permissionReview`
     ConversationPermissionReview,
-    /// `conversation.questionReview`
     ConversationQuestionReview,
-    /// `conversation.answerQuestion`
     ConversationAnswerQuestion,
-    /// `conversation.cancel`
     ConversationCancel,
-    /// `conversation.close`
     ConversationClose,
-    /// `conversation.archive`
     ConversationArchive,
-    /// `conversation.unarchive`
     ConversationUnarchive,
-    /// `conversation.rename`
     ConversationRename,
-    /// `conversation.decisions`
     ConversationDecisions,
-    /// `conversation.decisionSettings`
     ConversationDecisionSettings,
-    /// `conversation.pauseAutoPick`
     ConversationPauseAutoPick,
-    /// `conversation.setDecisionSettings`
     ConversationSetDecisionSettings,
-    /// `conversation.delete`
     ConversationDelete,
-    /// `conversation.reorder`
     ConversationReorder,
-    /// `artifact.read`
     ArtifactRead,
-    /// `artifact.unpublish`
     ArtifactUnpublish,
-    /// `attachment.begin`
     AttachmentBegin,
-    /// `attachment.write`
     AttachmentWrite,
-    /// `agentAccount.list`
     AgentAccountList,
-    /// `agentAccount.add`
     AgentAccountAdd,
-    /// `agentAccount.rename`
     AgentAccountRename,
-    /// `agentAccount.setDefault`
     AgentAccountSetDefault,
-    /// `agentAccount.setKey`
     AgentAccountSetKey,
-    /// `agentAccount.remove`
     AgentAccountRemove,
-    /// `agentAccount.signInCommand`
     AgentAccountSignInCommand,
-    /// `agents.list`
     AgentsList,
-    /// `agents.describe`
     AgentsDescribe,
-    /// `agents.applyLaunchSources`
     AgentsApplyLaunchSources,
-    /// `agents.setLaunchSource`
     AgentsSetLaunchSource,
-    /// `agents.setNativeHooks`
     AgentsSetNativeHooks,
-    /// `agents.subscribe`
     AgentsSubscribe,
-    /// `agents.unsubscribe`
     AgentsUnsubscribe,
-    /// `agents.runtimeStatus`
     AgentsRuntimeStatus,
-    /// `agents.recheckRuntimes`
     AgentsRecheckRuntimes,
-    /// `agents.setExecutablePath`
     AgentsSetExecutablePath,
-    /// `conversation.setApprovalMode`
     ConversationSetApprovalMode,
-    /// `conversation.setUsageLimitAutoContinue`
     ConversationSetUsageLimitAutoContinue,
-    /// `conversation.catalogueHead`
     ConversationCatalogueHead,
-    /// `conversation.catalogueManifest`
     ConversationCatalogueManifest,
-    /// `conversation.catalogueResolve`
     ConversationCatalogueResolve,
-    /// `mcp.callTool`
     McpCallTool,
-    /// `mcp.readResource`
     McpReadResource,
-    /// `mcp.releaseApp`
     McpReleaseApp,
-    /// `mcp.sendMessage`
     McpSendMessage,
-    /// `mcp.updateModelContext`
     McpUpdateModelContext,
-    /// `mcpServers.list`
     McpServersList,
-    /// `mcpServers.save`
     McpServersSave,
-    /// `mcpServers.remove`
     McpServersRemove,
-    /// `mcpServers.inspect`
     McpServersInspect,
-    /// `mcpServers.authorize`
     McpServersAuthorize,
-    /// `mcpServers.revoke`
     McpServersRevoke,
-    /// `apps.trusted`
     AppsTrusted,
-    /// `apps.untrust`
     AppsUntrust,
-    /// `apps.starter`
     AppsStarter,
-    /// `apps.review`
     AppsReview,
-    /// `apps.install`
     AppsInstall,
-    /// `apps.installed`
     AppsInstalled,
-    /// `apps.read`
     AppsRead,
-    /// `apps.uninstall`
     AppsUninstall,
-    /// `apps.issueCredential`
     AppsIssueCredential,
-    /// `apps.revokeCredentials`
     AppsRevokeCredentials,
-    /// `apps.stop`
     AppsStop,
-    /// `apps.transferBegin`
     AppsTransferBegin,
-    /// `apps.transferWrite`
     AppsTransferWrite,
-    /// `apps.transferRead`
     AppsTransferRead,
-    /// `phone.endpoint`
     PhoneEndpoint,
-    /// `phone.authorize`
     PhoneAuthorize,
-    /// `phone.status`
     PhoneStatus,
-    /// `pairing.create`
     PairingCreate,
-    /// `pairing.pending`
     PairingPending,
-    /// `pairing.status`
     PairingStatus,
-    /// `pairing.approve`
     PairingApprove,
-    /// `pairing.deny`
     PairingDeny,
-    /// `pairing.cancel`
     PairingCancel,
-    /// `pairing.setLinking`
     PairingSetLinking,
-    /// `pairing.setTunnel`
     PairingSetTunnel,
-    /// `pairing.tunnel`
     PairingTunnel,
-    /// `github.liveEvents`
     GithubLiveEvents,
-    /// `github.status`
     GithubStatus,
-    /// `github.connect`
     GithubConnect,
-    /// `devices.list`
     DevicesList,
-    /// `github.cancel`
     GithubCancel,
-    /// `github.disconnect`
     GithubDisconnect,
-    /// `github.repositories`
     GithubRepositories,
-    /// `peer.enroll`
     PeerEnroll,
-    /// `peer.list`
     PeerList,
-    /// `peer.forget`
     PeerForget,
-    /// `peer.relay`
     PeerRelay,
-    /// `peer.follow`
     PeerFollow,
-    /// `remote.list`
     RemoteList,
-    /// `remote.add`
     RemoteAdd,
-    /// `remote.remove`
     RemoteRemove,
-    /// `remote.credential`
     RemoteCredential,
-    /// `grants.subscribe`
     GrantsSubscribe,
-    /// `grants.page`
     GrantsPage,
-    /// `grants.unsubscribe`
     GrantsUnsubscribe,
-    /// `conversation.subscribe`
     ConversationSubscribe,
-    /// `conversation.subscribeList`
     ConversationSubscribeList,
-    /// `conversation.unsubscribe`
     ConversationUnsubscribe,
-    /// `conversation.share`
     ConversationShare,
-    /// `conversation.unshare`
     ConversationUnshare,
-    /// `conversation.shares`
     ConversationShares,
-    /// `directory.share`
     DirectoryShare,
-    /// `directory.revoke`
     DirectoryRevoke,
-    /// `directory.grants`
     DirectoryGrants,
-    /// `conversation.permissionRules`
     ConversationPermissionRules,
-    /// `conversation.revokePermissionRule`
     ConversationRevokePermissionRule,
-    /// `workspace.publish`
     WorkspacePublish,
-    /// `workspace.answer`
     WorkspaceAnswer,
-    /// `workspace.arrange`
     WorkspaceArrange,
-    /// `workspace.closePane`
     WorkspaceClosePane,
-    /// `channel.create`
     ChannelCreate,
-    /// `owner.transfer`
     OwnerTransfer,
-    /// `owner.choices`
     OwnerChoices,
-    /// `owner.people`
     OwnerPeople,
-    /// `channel.list`
     ChannelList,
-    /// `channel.setCoordinator`
     ChannelSetCoordinator,
-    /// `channel.setHome`
     ChannelSetHome,
-    /// `channel.folderPack`
     ChannelFolderPack,
-    /// `channel.folderRead`
     ChannelFolderRead,
-    /// `channel.folderSeed`
     ChannelFolderSeed,
-    /// `replyStyle.read`
     ReplyStyleRead,
-    /// `replyStyle.set`
     ReplyStyleSet,
-    /// `conversation.subscribeEvents`
     ConversationSubscribeEvents,
-    /// `conversation.readEarlier`
     ConversationReadEarlier,
-    /// `conversation.peek`
     ConversationPeek,
-    /// `conversation.setModel`
     ConversationSetModel,
-    /// `conversation.switchAgent`
     ConversationSwitchAgent,
-    /// `conversation.fork`
     ConversationFork,
-    /// `vault.status`
     VaultStatus,
-    /// `vault.setup`
     VaultSetup,
-    /// `vault.unlock`
     VaultUnlock,
-    /// `vault.changePassphrase`
     VaultChangePassphrase,
-    /// `vault.lock`
     VaultLock,
-    /// `boat.status`
     BoatStatus,
-    /// `boat.save`
     BoatSave,
-    /// `boat.signIn`
     BoatSignIn,
-    /// `boat.cancelSignIn`
     BoatCancelSignIn,
-    /// `boat.disconnect`
     BoatDisconnect,
-    /// `agent37.status`
     Agent37Status,
-    /// `agent37.save`
     Agent37Save,
-    /// `agent37.disconnect`
     Agent37Disconnect,
-    /// `cloud.read`
     CloudRead,
-    /// `cloud.choose`
     CloudChoose,
-    /// `preview.open`
     PreviewOpen,
-    /// `cloud.aws.profiles`
     CloudAwsProfiles,
-    /// `cloud.aws.begin`
     CloudAwsBegin,
-    /// `cloud.aws.read`
     CloudAwsRead,
-    /// `cloud.aws.plan`
     CloudAwsPlan,
-    /// `cloud.aws.back`
     CloudAwsBack,
-    /// `cloud.aws.approve`
     CloudAwsApprove,
-    /// `cloud.aws.remove`
     CloudAwsRemove,
-    /// `cloud.aws.again`
     CloudAwsAgain,
-    /// `cloud.aws.close`
     CloudAwsClose,
-    /// `cloud.aws.gateway`
     CloudAwsGateway,
-    /// `cloud.boxes.list`
     CloudBoxesList,
-    /// `cloud.boxes.create`
     CloudBoxesCreate,
-    /// `cloud.boxes.ensure`
     CloudBoxesEnsure,
-    /// `cloud.boxes.wake`
     CloudBoxesWake,
-    /// `cloud.boxes.sleep`
     CloudBoxesSleep,
-    /// `cloud.boxes.rename`
     CloudBoxesRename,
-    /// `cloud.boxes.delete`
     CloudBoxesDelete,
-    /// `conversation.webhook.cursor`
     ConversationWebhookCursor,
-    /// `conversation.webhook.reset`
     ConversationWebhookReset,
-    /// `conversation.resetSandbox`
     ConversationResetSandbox,
-    /// `voice.status`
     VoiceStatus,
-    /// `voice.saveKey`
     VoiceSaveKey,
-    /// `voice.forgetKey`
     VoiceForgetKey,
-    /// `voice.startCall`
     VoiceStartCall,
-    /// `terminal.open`
     TerminalOpen,
-    /// `terminal.list`
     TerminalList,
-    /// `terminal.attach`
     TerminalAttach,
-    /// `terminal.focus`
     TerminalFocus,
-    /// `terminal.fit`
     TerminalFit,
-    /// `terminal.detach`
     TerminalDetach,
-    /// `terminal.input`
     TerminalInput,
-    /// `terminal.history`
     TerminalHistory,
-    /// `terminal.close`
     TerminalClose,
-    /// `terminal.rename`
     TerminalRename,
-    /// `terminal.resumeSettings`
     TerminalResumeSettings,
-    /// `terminal.setResumeSettings`
     TerminalSetResumeSettings,
-    /// `terminal.forgetSaved`
     TerminalForgetSaved,
-    /// `issue.create`
     IssueCreate,
-    /// `issue.list`
     IssueList,
-    /// `issue.read`
     IssueRead,
-    /// `issue.readText`
     IssueReadText,
-    /// `issue.update`
     IssueUpdate,
-    /// `issue.setStatus`
     IssueSetStatus,
-    /// `issue.handOff`
     IssueHandOff,
-    /// `issue.setHelper`
     IssueSetHelper,
-    /// `issue.comment`
     IssueComment,
-    /// `issue.linkExternal`
     IssueLinkExternal,
-    /// `changes.read`
     ChangesRead,
-    /// `changes.file`
     ChangesFile,
-    /// `changes.guide.read`
     ChangesGuideRead,
-    /// `changes.guide.set`
     ChangesGuideSet,
-    /// `issue.readSource`
     IssueReadSource,
-    /// `issue.setSource`
     IssueSetSource,
-    /// `issue.sync`
     IssueSync,
-    /// `issue.readGithub`
     IssueReadGithub,
-    /// `issue.subscribe`
     IssueSubscribe,
-    /// `issue.page`
     IssuePage,
-    /// `issue.unsubscribe`
     IssueUnsubscribe,
-    /// `share.grant`
     ShareGrant,
-    /// `share.revoke`
     ShareRevoke,
-    /// `share.list`
     ShareList,
-    /// `share.received`
     ShareReceived,
-    /// `share.chats`
     ShareChats,
-    /// `share.candidates`
     ShareCandidates,
-    /// `org.keys`
     OrgKeys,
-    /// `org.attestGateway`
     OrgAttestGateway,
-    /// `org.attestSession`
     OrgAttestSession,
-    /// `share.offer`
     ShareOffer,
-    /// `share.offerRevoke`
     ShareOfferRevoke,
-    /// `share.offers`
     ShareOffers,
-    /// `org.link`
     OrgLink,
-    /// `org.gatewayProof`
     OrgGatewayProof,
-    /// `org.unlink`
     OrgUnlink,
-    /// `org.linkStatus`
     OrgLinkStatus,
-    /// `guest.refresh`
     GuestRefresh,
-    /// `guest.key`
     GuestKey,
-    /// `guest.dial`
     GuestDial,
-    /// `guest.hangUp`
     GuestHangUp,
-    /// `budget.list`
     BudgetList,
-    /// `budget.set`
     BudgetSet,
-    /// `budget.remove`
     BudgetRemove,
-    /// `modelUsage.list`
     ModelUsageList,
-    /// `usage.summary`
     UsageSummary,
-    /// `modelAccount.get`
     ModelAccountGet,
-    /// `modelAccount.setKey`
     ModelAccountSetKey,
-    /// `modelAccount.clearKey`
     ModelAccountClearKey,
-    /// `profile.list`
     ProfileList,
-    /// `profile.save`
     ProfileSave,
-    /// `profile.remove`
     ProfileRemove,
-    /// `profile.attachConnector`
     ProfileAttachConnector,
-    /// `profile.detachConnector`
     ProfileDetachConnector,
-    /// `connector.list`
     ConnectorList,
-    /// `connector.create`
     ConnectorCreate,
-    /// `connector.remove`
     ConnectorRemove,
-    /// `conversation.setProfile`
     ConversationSetProfile,
-    /// `connector.authorize`
     ConnectorAuthorize,
-    /// `connector.revoke`
     ConnectorRevoke,
-    /// `githubApp.read`
     GithubAppRead,
-    /// `githubApp.register`
     GithubAppRegister,
-    /// `nessaCloud.status`
     NessaCloudStatus,
-    /// `nessaCloud.signIn`
     NessaCloudSignIn,
-    /// `nessaCloud.cancelSignIn`
     NessaCloudCancelSignIn,
-    /// `nessaCloud.disconnect`
     NessaCloudDisconnect,
-    /// `nessaCloudHooks.list`
     NessaCloudHooksList,
-    /// `nessaCloudHooks.create`
     NessaCloudHooksCreate,
-    /// `nessaCloudHooks.revoke`
     NessaCloudHooksRevoke,
-    /// `nessaCloudHooks.quota`
     NessaCloudHooksQuota,
-    /// `nessaCloudHooks.deadLetters`
     NessaCloudHooksDeadLetters,
-    /// `nessaCloudHooks.dismissDeadLetter`
     NessaCloudHooksDismissDeadLetter,
 }
 
