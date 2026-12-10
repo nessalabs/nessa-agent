@@ -34,6 +34,7 @@ impl GatewayCatalog {
             gateway_epoch: self.epoch.hex(),
             revision: snapshot.revision().get(),
             source: snapshot.source().as_str(),
+            override_state: "none",
         }
     }
 }
@@ -44,4 +45,16 @@ pub struct CatalogWire {
     pub gateway_epoch: String,
     pub revision: u64,
     pub source: &'static str,
+    pub override_state: &'static str,
+}
+
+impl CatalogWire {
+    pub fn status(&self) -> nessa_protocol::product::generated::AgentCatalogStatus {
+        nessa_protocol::product::generated::AgentCatalogStatus {
+            revision: self.revision,
+            source: self.source.into(),
+            override_state: self.override_state.into(),
+            override_problem: None,
+        }
+    }
 }

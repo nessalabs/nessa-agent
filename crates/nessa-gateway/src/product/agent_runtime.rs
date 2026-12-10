@@ -122,26 +122,3 @@ fn wire_reason(reason: InvalidReason) -> AgentRuntimeInvalidReason {
         InvalidReason::VersionUnreadable => AgentRuntimeInvalidReason::VersionUnreadable,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_status_word_is_the_one_the_wire_carries() {
-        for state in RuntimeState::ALL {
-            assert_eq!(wire_state(state).as_str(), state.as_str());
-        }
-        for reason in [
-            InvalidReason::PinnedMissing,
-            InvalidReason::NotRegularFile,
-            InvalidReason::NotExecutable,
-            InvalidReason::UnsafeFolder,
-            InvalidReason::TemporaryFolder,
-            InvalidReason::UnsupportedShim,
-            InvalidReason::VersionUnreadable,
-        ] {
-            assert_eq!(wire_reason(reason).as_str(), reason.as_str());
-        }
-    }
-}

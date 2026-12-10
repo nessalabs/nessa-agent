@@ -93,21 +93,6 @@ impl RuntimeState {
         Self::Managed,
     ];
 
-    /// The word the wire carries.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Resolving => "resolving",
-            Self::Ready => "ready",
-            Self::Missing => "missing",
-            Self::Unresolved => "unresolved",
-            Self::Outdated => "outdated",
-            Self::Blocked => "blocked",
-            Self::Shadowed => "shadowed",
-            Self::Invalid => "invalid",
-            Self::Managed => "managed",
-        }
-    }
-
     /// Why a spawn is refused in this state; nothing when it is `Ready`.
     pub fn refusal(self) -> Option<RuntimeRefusal> {
         match self {
@@ -141,21 +126,6 @@ pub enum InvalidReason {
     UnsupportedShim,
     /// Its version answer could not be read.
     VersionUnreadable,
-}
-
-impl InvalidReason {
-    /// The word the wire carries.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::PinnedMissing => "pinned_missing",
-            Self::NotRegularFile => "not_regular_file",
-            Self::NotExecutable => "not_executable",
-            Self::UnsafeFolder => "unsafe_folder",
-            Self::TemporaryFolder => "temporary_folder",
-            Self::UnsupportedShim => "unsupported_shim",
-            Self::VersionUnreadable => "version_unreadable",
-        }
-    }
 }
 
 /// Why a spawn was refused: the state it found, or a program that changed

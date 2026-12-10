@@ -3123,7 +3123,7 @@ export interface AgentModelOption {
   imageInput: boolean
   /** Presets verified for this model. */
   approvalModes: ApprovalModeChoice[]
-  /** Reasoning effort levels the model accepts, lowest first; empty when it has none. */
+  /** Reasoning effort levels the model catalogue verified, lowest first; empty when it has none. A session may offer fewer, as its agent advertises. */
   effortLevels: string[]
   /** Whether the model offers a fast mode. */
   fastMode: boolean
@@ -3223,7 +3223,7 @@ export interface AgentsListResult {
   nativeHooks: AgentsNativeHooks
   /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
   launchSources: AgentLaunchSourceChoice[]
-  /** Where the snapshot the models came from was built from. */
+  /** The catalog snapshot current when this answer was built. Until models move into the catalog, it holds the agent runtime rules only; the models come from the gateway's model file. */
   catalog: AgentCatalogStatus
   /** The catalog snapshot this answer was built from. */
   snapshotId: CatalogSnapshotId

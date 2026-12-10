@@ -110,7 +110,7 @@ use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::product::generated::AgentsListResult;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{
-    AgentCatalogStatus, AgentModelOption, AgentOption, ApprovalMode as WireApprovalMode,
+    AgentModelOption, AgentOption, ApprovalMode as WireApprovalMode,
     ApprovalModeChoice as WireApprovalModeChoice,
 };
 #[cfg(unix)]
@@ -2475,12 +2475,7 @@ fn agent_catalog(
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
         launch_sources: Vec::new(),
-        catalog: AgentCatalogStatus {
-            revision: wire.revision,
-            source: wire.source.into(),
-            override_state: "none".into(),
-            override_problem: None,
-        },
+        catalog: wire.status(),
         snapshot_id: wire.snapshot_id,
         gateway_epoch: wire.gateway_epoch,
     })

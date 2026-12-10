@@ -3999,6 +3999,7 @@ dependencies = [
 name = "nessa-catalog"
 version = "0.1.0"
 dependencies = [
+ "nessa-agent-launch",
  "nessa-types",
  "regex",
  "semver",

@@ -1097,9 +1097,9 @@ impl ProductRouteState {
         catalog["nativeHooks"] = native_hooks_value(selection);
         let wire = self.agents.gateway_catalog.wire();
         catalog["snapshotId"] = wire.snapshot_id.into();
+        catalog["catalog"] =
+            serde_json::to_value(wire.status()).expect("generated catalog status serializes");
         catalog["gatewayEpoch"] = wire.gateway_epoch.into();
-        catalog["catalog"]["revision"] = wire.revision.into();
-        catalog["catalog"]["source"] = wire.source.into();
         let sources = self
             .agents
             .launch_sources

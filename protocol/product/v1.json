@@ -8172,7 +8172,7 @@
             "description": "A reasoning effort level the model accepts."
           },
           "maxItems": 16,
-          "description": "Reasoning effort levels the model accepts, lowest first; empty when it has none."
+          "description": "Reasoning effort levels the model catalogue verified, lowest first; empty when it has none. A session may offer fewer, as its agent advertises."
         },
         "fastMode": {
           "type": "boolean",
@@ -8429,7 +8429,7 @@
         },
         "catalog": {
           "$ref": "#/$defs/AgentCatalogStatus",
-          "description": "Where the snapshot the models came from was built from."
+          "description": "The catalog snapshot current when this answer was built. Until models move into the catalog, it holds the agent runtime rules only; the models come from the gateway's model file."
         },
         "snapshotId": {
           "$ref": "#/$defs/CatalogSnapshotId",

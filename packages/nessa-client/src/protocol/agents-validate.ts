@@ -1,7 +1,6 @@
 import {
   AgentAccountKind,
   AgentLaunchSource,
-  AgentRuntimeInvalidReason,
   AgentRuntimeState,
   AgentStartedSource,
   NativeHooksAgent,
@@ -99,7 +98,6 @@ export function agentsList(value: unknown): AgentsListResult {
   if (!agents.has(text(result, "defaultAgent", 32)))
     throw new Error("Default agent is not configured")
   launchSourceChoices(result.launchSources)
-  catalogStamp(result)
   return result as unknown as AgentsListResult
 }
 
@@ -231,56 +229,16 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
   return value as AgentsDescribeResult
 }
 
-const epochPattern = /^[0-9a-f]{32}$/
-const runtimeStates = new Set<string>(Object.values(AgentRuntimeState))
-const invalidReasons = new Set<string>(Object.values(AgentRuntimeInvalidReason))
-
-function gatewayEpoch(value: Record<string, unknown>): string {
-  const epoch = value.gatewayEpoch
-  if (typeof epoch !== "string" || !epochPattern.test(epoch))
-    throw new Error("Invalid gateway epoch")
-  return epoch
-}
-
-function counter(value: unknown, error: string): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error(error)
-  return value as number
-}
-
-function catalogStamp(value: Record<string, unknown>): void {
-  gatewayEpoch(value)
-  if (counter(value.snapshotId, "Invalid catalog snapshot") < 1)
-    throw new Error("Invalid catalog snapshot")
-}
-
-function optionalText(value: Record<string, unknown>, key: string, max: number): void {
-  if (value[key] !== undefined) text(value, key, max)
-}
-
 function runtimeStatus(value: unknown): AgentRuntimeStatus {
-  const status = object(value)
-  text(status, "agent", 32)
-  if (!runtimeStates.has(status.state as string)) throw new Error("Invalid runtime state")
-  if (typeof status.provisional !== "boolean" || typeof status.pinned !== "boolean")
-    throw new Error("Invalid runtime status")
-  optionalText(status, "path", bounds.maxExecutablePathBytes)
-  optionalText(status, "newerPath", bounds.maxExecutablePathBytes)
-  optionalText(status, "version", 64)
-  optionalText(status, "required", 64)
-  optionalText(status, "installCommand", 256)
-  optionalText(status, "updateCommand", 256)
+  const status = object(value) as unknown as AgentRuntimeStatus
   if (
     (status.invalidReason !== undefined) !==
     (status.state === AgentRuntimeState.Invalid)
   )
     throw new Error("Invalid runtime status")
-  if (
-    status.invalidReason !== undefined &&
-    !invalidReasons.has(status.invalidReason as string)
-  )
+  if ((status.newerPath !== undefined) !== (status.state === AgentRuntimeState.Shadowed))
     throw new Error("Invalid runtime status")
-  counter(status.generation, "Invalid runtime generation")
-  return status as unknown as AgentRuntimeStatus
+  return status
 }
 
 export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
@@ -292,20 +250,15 @@ export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
     if (seen.has(agent)) throw new Error("Repeated runtime status")
     seen.add(agent)
   }
-  catalogStamp(result)
   return result as unknown as AgentsRuntimeStatusResult
 }
 
 export function agentsRecheckRuntimes(value: unknown): AgentsRecheckRuntimesResult {
-  const result = object(value)
-  if (!Array.isArray(result.generations)) throw new Error("Invalid runtime generations")
-  for (const entry of result.generations) {
-    const generation = object(entry)
-    text(generation, "agent", 32)
-    counter(generation.generation, "Invalid runtime generation")
-  }
-  gatewayEpoch(result)
-  return result as unknown as AgentsRecheckRuntimesResult
+  const result = object(value) as unknown as AgentsRecheckRuntimesResult
+  const agents = new Set(result.generations.map((each) => each.agent))
+  if (agents.size !== result.generations.length)
+    throw new Error("Repeated runtime generation")
+  return result
 }
 
 export function agentsSetExecutablePath(
@@ -315,7 +268,6 @@ export function agentsSetExecutablePath(
   const result = object(value)
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
-  catalogStamp(result)
   return result as unknown as AgentsSetExecutablePathResult
 }
 
