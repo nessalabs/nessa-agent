@@ -13,8 +13,10 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
 
 /**
  * A note somebody left in the conversation, as its own row: who left it and
- * from where, where it stands, and what it says. It is not a turn and not the
- * person's message, so it is no chat bubble — a quiet card between the turns.
+ * from where, where it stands, and what it says. It is not a turn, so a note
+ * from another party is no chat bubble — a quiet card between the turns. The
+ * owner's own note is their words, so it reads like their message: a bubble
+ * with what they said and where it stands, and no ids.
  * What it says is shown as it was left, as plain text and not as markdown
  * (`transcript-note.test.tsx`), and a long word wraps rather than widening the
  * transcript (`transcript-notes.mjs`). The surface it was
@@ -28,6 +30,7 @@ export function TranscriptNote({ note }: { note: Note }) {
   const state = noteStateLabel(note)
   if (note.author.person !== undefined)
     return <CommentRow note={note} person={note.author.person} state={state} />
+  if (note.author.kind === "owner") return <OwnerNote note={note} state={state} />
   return (
     <Card
       role="note"
@@ -59,6 +62,35 @@ export function TranscriptNote({ note }: { note: Note }) {
         {note.text}
       </p>
     </Card>
+  )
+}
+
+/** The owner's own note: their words in a bubble, like their message. */
+function OwnerNote({ note, state }: { note: Note; state: string | null }) {
+  return (
+    <div
+      role="note"
+      data-note={note.id}
+      data-note-state={note.deliveryState}
+      data-note-author={note.author.kind}
+      className="flex min-w-0 flex-col items-end gap-1"
+    >
+      <div className="flex items-center gap-2 font-sans nessa-text-1 text-muted-foreground">
+        <span data-note-label>Note</span>
+        {state === null ? null : (
+          <StatusLabel data-note-status tone={stateTones[note.deliveryState]}>
+            {state}
+          </StatusLabel>
+        )}
+      </div>
+      <p
+        data-note-text
+        dir="auto"
+        className="m-0 max-w-[min(84%,540px)] min-w-0 rounded-2xl rounded-br-sm bg-foreground/[0.075] px-4 py-2 font-sans nessa-text-2 whitespace-pre-wrap [overflow-wrap:anywhere]"
+      >
+        {note.text}
+      </p>
+    </div>
   )
 }
 

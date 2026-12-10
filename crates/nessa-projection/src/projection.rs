@@ -2555,6 +2555,7 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
                 id: option.id().as_str().into(),
                 label: option.label().into(),
                 effect: ConversationPermissionOptionEffect::view_of(option.decision().effect()),
+                kept_by_harness: option.kept_by_harness(),
             })
             .collect(),
     })

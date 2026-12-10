@@ -42,20 +42,20 @@ fn a_mark_names_the_issue_the_comment_and_the_lead_and_reads_back() {
 }
 
 #[test]
-fn a_note_carries_the_comment_whole_when_it_fits() {
-    let text = note_text(&row("Please use the Safari path."));
-    assert!(text.starts_with("Your person commented on issue #7 (iss_"));
-    assert!(text.ends_with("Please use the Safari path."));
-    assert!(!text.contains("read_text"));
+fn a_note_carries_only_the_persons_words_when_they_fit() {
+    assert_eq!(
+        note_text(&row("Please use the Safari path.")),
+        "Please use the Safari path."
+    );
 }
 
 #[test]
-fn a_long_comment_is_cut_to_fit_a_note_and_points_at_read_text() {
+fn a_long_comment_is_cut_to_fit_a_note_and_says_it_was_cut() {
     let body = "é".repeat(CommentBody::MAX_BYTES / 2);
     let text = note_text(&row(&body));
     assert!(text.len() <= NoteText::MAX_BYTES);
     assert!(NoteText::new(text.clone()).is_ok());
-    assert!(text.ends_with("[Cut. read_text {issueId, entryId} has all of it.]"));
+    assert!(text.ends_with("[Cut here. The whole comment is on the task.]"));
     assert_eq!(text, note_text(&row(&body)));
 }
 

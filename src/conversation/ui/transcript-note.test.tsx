@@ -232,7 +232,8 @@ it("labels each note with who left it, from where, and where it stands", async (
   const label = (id: string) => row(id)?.querySelector("[data-note-label]")?.textContent
   const state = (id: string) =>
     row(id)?.querySelector("[data-note-status]")?.textContent ?? null
-  expect(label("recorded")).toBe("Note left by the owner, from desktop")
+  expect(label("recorded")).toBe("Note")
+  expect(row("recorded")?.textContent).not.toContain("desktop")
   expect(label("pending")).toBe("Note left by someone it is shared with, from phone")
   // The surface is a name, isolated from the words around it.
   expect(row("pending")?.querySelector("bdi")?.textContent).toBe("phone")

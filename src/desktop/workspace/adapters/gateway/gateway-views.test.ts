@@ -1187,7 +1187,7 @@ describe("a conversation view as a transcript", () => {
           permissionId: "p%2",
           toolId: "t1",
           title: "Tool permission",
-          options: [{ id: "a", label: "Allow", effect: "allow" }],
+          options: [{ id: "a", label: "Allow", effect: "allow", keptByHarness: false }],
           toolName: "bash",
           origin: { kind: "harness" },
           ask: "tool",
@@ -1213,7 +1213,7 @@ describe("a conversation view as a transcript", () => {
           permissionId: "p%2",
           toolId: "t1",
           title: "Tool permission",
-          options: [{ id: "a", label: "Allow", effect: "allow" }],
+          options: [{ id: "a", label: "Allow", effect: "allow", keptByHarness: false }],
           toolName: "bash",
           origin: { kind: "harness" },
           ask: "tool",
@@ -1253,7 +1253,7 @@ describe("a conversation view as a transcript", () => {
               permissionId: "p1",
               toolId: "t1",
               title: "Tool permission",
-              options: [{ id: "d", label: "Deny", effect: "deny" }],
+              options: [{ id: "d", label: "Deny", effect: "deny", keptByHarness: false }],
               toolName: "bash",
               origin: { kind: "harness" },
               ask: "tool",
@@ -1295,7 +1295,9 @@ describe("who asks for an approval (#436)", () => {
           permissionId: "app-1",
           toolId: "t1",
           title: "An app asks to run app_delete_row on mcptest",
-          options: [{ id: "allow", label: "Allow", effect: "allow" }],
+          options: [
+            { id: "allow", label: "Allow", effect: "allow", keptByHarness: false },
+          ],
           toolName: "app_delete_row",
           origin,
           ask,
@@ -1318,17 +1320,24 @@ describe("who asks for an approval (#436)", () => {
           toolId: "t1",
           title: "Run it",
           options: [
-            { id: "allow-once", label: "Allow", effect: "allow" },
-            { id: "allow_always", label: "Always allow", effect: "allow" },
+            { id: "allow-once", label: "Allow", effect: "allow", keptByHarness: false },
             {
               id: "nessa.remember.allow",
               label: "Always allow in this project",
               effect: "allow",
+              keptByHarness: false,
             },
             {
               id: "nessa.remember.deny",
               label: "Always deny in this project",
               effect: "deny",
+              keptByHarness: false,
+            },
+            {
+              id: "allow_always",
+              label: "Always allow",
+              effect: "allow",
+              keptByHarness: true,
             },
           ],
           toolName: "bash",
@@ -1340,13 +1349,50 @@ describe("who asks for an approval (#436)", () => {
     }).approvals[0]
     expect(remembered?.options).toEqual([
       { id: "allow-once", label: "Allow", choice: "once" },
-      { id: "allow_always", label: "Always allow", choice: "once" },
       {
         id: "nessa.remember.allow",
         label: "Always allow in this project",
         choice: "always",
       },
       { id: "nessa.remember.deny", label: "Always deny in this project", choice: "deny" },
+      { id: "allow_always", label: "Always allow", choice: "always" },
+    ])
+    const agentKeeps = reviewedTranscript({
+      messages: [turn({ status: "completed" })],
+      permissions: [
+        {
+          executionId: "e1",
+          permissionId: "p",
+          toolId: "t1",
+          title: "Read issue",
+          options: [
+            { id: "allow-once", label: "Yes", effect: "allow", keptByHarness: false },
+            { id: "reject-once", label: "No", effect: "deny", keptByHarness: false },
+            {
+              id: "allow_always",
+              label: "Yes, and don't ask again for Read Issue commands",
+              effect: "allow",
+              keptByHarness: true,
+            },
+            {
+              id: "reject_always",
+              label: "No, never",
+              effect: "deny",
+              keptByHarness: true,
+            },
+          ],
+          toolName: "read_issue",
+          origin: { kind: "harness" },
+          ask: "tool",
+          argumentsJson: "{}",
+        },
+      ],
+    }).approvals[0]
+    expect(agentKeeps?.options.map((option) => option.choice)).toEqual([
+      "once",
+      "deny",
+      "always",
+      "deny",
     ])
     const both = reviewedTranscript({
       messages: [turn({ status: "completed" })],
@@ -1357,8 +1403,8 @@ describe("who asks for an approval (#436)", () => {
           toolId: "t1",
           title: "Run it",
           options: [
-            { id: "opt-b", label: "Nope", effect: "deny" },
-            { id: "opt-a", label: "Sure", effect: "allow" },
+            { id: "opt-b", label: "Nope", effect: "deny", keptByHarness: false },
+            { id: "opt-a", label: "Sure", effect: "allow", keptByHarness: false },
           ],
           toolName: "bash",
           origin: { kind: "harness" },

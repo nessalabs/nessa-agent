@@ -172,7 +172,7 @@ import {
   gatewayChannelId,
   gatewaySection,
   modelFor,
-  REMEMBER_ALLOW_OPTION,
+  remembersAllow,
   reviewOf,
   runningModel,
   sameSummary,
@@ -1804,11 +1804,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     approvalId: string,
     optionId: string,
     effect: "allow" | "deny",
+    lasting = false,
   ) =>
     within(async (live) => {
       const { permission, target } = await waitingReview(sessionId, approvalId)
       const option = permission.options.find((offered) => offered.id === optionId)
-      if (!option || option.effect !== effect)
+      if (!option || option.effect !== effect || (lasting && !remembersAllow(option)))
         throw new WorkspaceSourceError("not-supported")
       await dispatch(live, (connected) =>
         connected.conversation.answer(target, option.id),
@@ -2065,12 +2066,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         return chatProfiles(listed)
       }),
     approve: (sessionId, approvalId, scope, _initiator, optionId) =>
-      scope === "always" && optionId !== REMEMBER_ALLOW_OPTION
-        ? // Any other always is refused before a read. The projection offers
-          // no review whose scope reaches past this request; Nessa's project
-          // rule is an allow option the review lists, not a wider scope.
-          Promise.reject(new WorkspaceSourceError("not-supported"))
-        : answer(sessionId, approvalId, optionId, "allow"),
+      answer(sessionId, approvalId, optionId, "allow", scope === "always"),
     deny: (sessionId, approvalId, _initiator, optionId) =>
       answer(sessionId, approvalId, optionId, "deny"),
     loadEarlier: (sessionId, wanted) =>

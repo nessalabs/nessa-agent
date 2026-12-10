@@ -1311,16 +1311,17 @@ pub(super) mod build {
     /// - Notes, which a turn admitted while the conversation is idle takes:
     ///   `UserMessage::MAX_NOTES` (8), each at most `NoteContext::MAX_TEXT_BYTES`
     ///   (8 KiB) of text, naming the surface it was left from
-    ///   (`NoteContext::MAX_SURFACE_BYTES`, 256), both escaped twice:
-    ///   8 × 7 × (8 192 + 256) = 473 088.
+    ///   (`NoteContext::MAX_SURFACE_BYTES`, 256) and what it is about
+    ///   (`MAX_ABOUT_KIND_BYTES` 32 and `MAX_ABOUT_KEY_BYTES` 128), all
+    ///   escaped twice: 8 × 7 × (8 192 + 256 + 32 + 128) = 482 048.
     /// - The earlier turns the first turn after a fork or an agent switch is
     ///   given: at most `CarriedHistory::MAX_TEXT_BYTES` (64 KiB) of text,
     ///   escaped twice: 7 × 65 536 = 458 752.
     /// - Everything else, which none of the message's senders writes: the
     ///   request around it and every block's keys, quotes and braces, as the
-    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 12 748.
+    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 13 060.
     ///
-    /// 15 587 132 in all, 1 190 084 under [`MAX_FRAME_BYTES`].
+    /// 15 596 404 in all, 1 180 812 under [`MAX_FRAME_BYTES`].
     const LARGEST_MESSAGE_FRAME_BYTES: usize =
         (UserMessage::MAX_IMAGE_BYTES as usize + 2 * UserMessage::MAX_IMAGES) / 3 * 4
             + ESCAPED_ONCE * MAX_MCP_MESSAGE_BYTES
@@ -1332,7 +1333,10 @@ pub(super) mod build {
             + UserMessage::MAX_FILES * (3 + ESCAPED_ONCE) * LinkedFile::MAX_PATH_BYTES
             + UserMessage::MAX_NOTES
                 * ESCAPED_TWICE
-                * (NoteContext::MAX_TEXT_BYTES + NoteContext::MAX_SURFACE_BYTES)
+                * (NoteContext::MAX_TEXT_BYTES
+                    + NoteContext::MAX_SURFACE_BYTES
+                    + NoteContext::MAX_ABOUT_KIND_BYTES
+                    + NoteContext::MAX_ABOUT_KEY_BYTES)
             + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
             + AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES;
     const _: () = assert!(

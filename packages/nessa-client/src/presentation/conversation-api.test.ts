@@ -2605,7 +2605,9 @@ it("reads what a waiting review shows range by range, and refuses one that does 
     }),
     origin: { kind: "harness" },
     ask: "tool",
-    options: [{ id: "allow", label: "Allow once", effect: "allow" }],
+    options: [
+      { id: "allow", label: "Allow once", effect: "allow", keptByHarness: false },
+    ],
   }
   const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
   const bytes = encode(review)
