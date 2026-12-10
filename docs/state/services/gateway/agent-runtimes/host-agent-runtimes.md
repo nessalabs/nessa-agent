@@ -16,6 +16,9 @@ sources:
   - crates/nessa-gateway/src/agents/application/login_shell.rs
   - crates/nessa-server/src/composition/host_environment.rs
   - crates/nessa-server/src/composition/agent.rs
+  - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/settings.rs
+  - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/auth_status.rs
+  - crates/nessa-gateway/src/agents/application/accounts/launch.rs
   - crates/nessa-server/src/composition/mcp_servers.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/host_adapter.rs
@@ -25,7 +28,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/launch_sources.rs
   - crates/nessa-gateway/src/agents/application/readiness.rs
   - crates/nessa-gateway/src/agents/entrypoint/http.rs
-sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
+sourceRevision: "f8cac9d081f3a362e11857003d23f6ac632556d8"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeResolution.tla
@@ -120,6 +123,30 @@ builds again. Agents composed once at startup (a configured fixed command) and
 their readiness keep the startup capture. The desktop no longer writes
 `NESSA_AGENT_PATH`; its service definition carries the system `PATH`
 (`SearchPath::system()`) for the gateway process itself.
+
+The captured provider selectors and plumbing reach the agent's launch
+environment (`shell_environment` in `composition/agent.rs`): the captured value
+wins and the gateway's own value fills a name the capture lacks, so a service
+definition that sets one keeps it. No credential value from the shell or the
+gateway is passed (C2). Selectors stay in the identity environment, which the
+restoration fingerprint hashes; plumbing moves to the runtime environment,
+which it does not. An account other than the default drops every selector and
+credential name and keeps only plumbing, so its own folder decides its provider
+(HOSTRT-008).
+
+Claude then reads the account's own `settings.json` (its `CLAUDE_CONFIG_DIR`,
+else `~/.claude`; `vendors/claude/settings.rs`). A selector or plumbing name in
+its `env` replaces the captured value (the effective value, N10), so it is
+hashed the way the CLI applies it; every other name, credentials included, goes
+to the process unhashed and is never logged. `modelOverrides`,
+`awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh` and `apiKeyHelper`
+are sent as session settings beside Nessa's, which win. The `user` settings
+source itself is not loaded, so its permission rules, plugins and directories
+cannot widen the approval preset (HOSTRT-028, measured). Claude's readiness
+asks the resolved program `auth status --json` under the same launch
+environment and account folder after Nessa's kept key, the credentials file
+and the keychain; Bedrock and Vertex answer `third_party` and count as signed
+in (HOSTRT-006).
 
 Startup waits once for the first capture, bounded by its budget, before it
 composes the configured MCP servers and the background-task runner. Their
