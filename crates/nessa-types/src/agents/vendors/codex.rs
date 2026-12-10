@@ -1,5 +1,7 @@
 use super::named;
-use crate::agents::launch::{BundledAdapter, LaunchFacts, TerminalProgram};
+use crate::agents::launch::{
+    BundledAdapter, LaunchFacts, ShellVariable, ShellVariableRole, TerminalProgram,
+};
 use crate::agents::{AccountKind, AgentDescriptor, Credential};
 
 /// Codex's facts.
@@ -41,6 +43,32 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         account_home: Some(named("CODEX_HOME")),
         login_variables: &[named("CODEX_API_KEY"), named("OPENAI_API_KEY")],
         terminal_sign_out: Some(named("codex logout")),
+        shell_environment: &[
+            ShellVariable {
+                name: named("OPENAI_BASE_URL"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("HTTPS_PROXY"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("NO_PROXY"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("NODE_EXTRA_CA_CERTS"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("OPENAI_API_KEY"),
+                role: ShellVariableRole::Credential,
+            },
+            ShellVariable {
+                name: named("CODEX_API_KEY"),
+                role: ShellVariableRole::Credential,
+            },
+        ],
     },
     mark: named("codex"),
     figure: Some(named("codex")),

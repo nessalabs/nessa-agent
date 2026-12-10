@@ -4,6 +4,8 @@ use super::*;
 #[cfg(unix)]
 use crate::agents::application::{AgentCredential, AgentCredentialFailure, AgentCredentialSource};
 #[cfg(unix)]
+use crate::agents::application::{CaptureGeneration, CapturedEnvironment};
+#[cfg(unix)]
 use crate::composition::local_auth::SystemClock;
 #[cfg(unix)]
 use nessa_sdk::domain::common::value_objects::ImageMediaType;
@@ -216,7 +218,9 @@ fn no_agent_is_told_how_to_sign_itself_in() {
     // the pinned adapter rather than reasoned about, including that the
     // `ephemeral` credential store does not avoid the write.
     for agent in AgentId::ALL {
-        let named: Vec<_> = launch_environment(*agent).into_keys().collect();
+        let named: Vec<_> = launch_environment(*agent, &uncaptured())
+            .into_keys()
+            .collect();
         assert!(
             !named.contains(&OsString::from("DEFAULT_AUTH_REQUEST")),
             "{}: a launch that signs the agent in writes the key to the user's disk",
@@ -378,6 +382,7 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(UncapturedEnvironment::default()),
     )
     .unwrap();
     // Absent rather than present-and-broken: the conversation service answers a
@@ -415,6 +420,7 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(UncapturedEnvironment::default()),
     )
     .unwrap();
     assert_eq!(built.providers.len(), 1);
@@ -458,6 +464,7 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(UncapturedEnvironment::default()),
     )
     .unwrap();
     let Ok(ProviderSessionHandler::Ask(eraser)) = built.erasers.handler(Some(AgentId::CLAUDE))
@@ -606,6 +613,7 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(UncapturedEnvironment::default()),
     )
     .unwrap();
     assert!(!built.providers.contains_key(&AgentId::OPENCODE));
@@ -640,52 +648,75 @@ fn the_selected_agent_failing_to_build_is_still_fatal() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(UncapturedEnvironment::default()),
     )
     .is_err());
 }
 
-/// The packaged case: the host resolved a path at registration, and that is the
-/// one the agent gets — not the service's own, which has none of the user's
-/// tools on it.
+#[cfg(unix)]
+fn uncaptured() -> Capture {
+    UncapturedEnvironment::default().current()
+}
+
+#[cfg(unix)]
+fn captured(path: &[&str]) -> Capture {
+    Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            path.iter().map(PathBuf::from).collect(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    }
+}
+
 #[cfg(unix)]
 #[test]
-fn the_agent_takes_the_hosts_resolved_path_over_the_services_own() {
+fn the_agent_takes_the_captured_path_then_what_the_process_adds() {
     assert_eq!(
         agent_search_path(
-            Some("/opt/homebrew/bin:/usr/bin:/bin".into()),
-            Some("/usr/bin:/bin:/usr/sbin:/sbin".into()),
+            &captured(&["/opt/homebrew/bin", "/usr/bin", "/bin"]),
+            Some("/usr/bin:/bin:/usr/sbin:/sbin:relative".into()),
         ),
-        Some("/opt/homebrew/bin:/usr/bin:/bin".into())
+        Some("/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin".into())
     );
 }
 
-/// The developer loop: `just server` is started from a terminal, there is no
-/// host to resolve anything, and that terminal's path is already the right one.
 #[cfg(unix)]
 #[test]
-fn without_a_resolved_path_the_process_keeps_its_own() {
+fn without_a_ready_capture_the_process_keeps_its_own() {
     assert_eq!(
-        agent_search_path(None, Some("/Users/me/.cargo/bin:/usr/bin".into())),
+        agent_search_path(&uncaptured(), Some("/Users/me/.cargo/bin:/usr/bin".into())),
         Some("/Users/me/.cargo/bin:/usr/bin".into())
+    );
+    let in_flight = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::InFlight,
+    };
+    assert_eq!(
+        agent_search_path(&in_flight, Some("/usr/bin".into())),
+        Some("/usr/bin".into())
     );
 }
 
-/// An empty variable is not a path. Treating it as one gives the agent an empty
-/// `PATH`, which searches the working directory it writes to.
 #[cfg(unix)]
 #[test]
 fn an_empty_variable_is_not_a_path() {
-    assert_eq!(
-        agent_search_path(Some("".into()), Some("/usr/bin:/bin".into())),
-        Some("/usr/bin:/bin".into())
-    );
-    assert_eq!(agent_search_path(Some("".into()), Some("".into())), None);
-    assert_eq!(agent_search_path(None, None), None);
+    assert_eq!(agent_search_path(&uncaptured(), Some("".into())), None);
+    assert_eq!(agent_search_path(&uncaptured(), None), None);
+    assert_eq!(agent_search_path(&captured(&[]), Some("".into())), None);
 }
 
-/// The rule above decides nothing unless the launched environment uses it. The
-/// two were wired together separately, and a merge that kept one and dropped
-/// the other would still compile and still pass every test above.
+#[cfg(unix)]
+#[test]
+fn the_agent_is_launched_with_the_captured_path() {
+    let launched = launch_environment(AgentId::CODEX, &captured(&["/opt/homebrew/bin"]));
+    assert!(launched
+        .get(OsStr::new("PATH"))
+        .is_some_and(|path| path.to_string_lossy().starts_with("/opt/homebrew/bin")));
+}
+
 #[cfg(unix)]
 #[test]
 fn the_agent_is_launched_with_the_path_that_rule_chose() {
@@ -698,8 +729,6 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
         launched.get(OsStr::new("PATH")),
         Some(&OsString::from("/opt/homebrew/bin"))
     );
-    // No path to hand over means none is named, rather than an empty one, which
-    // would search the working directory the agent writes to.
     assert!(
         !inherited_environment(AgentId::CODEX, None, |key: &str| std::env::var_os(key))
             .contains_key(OsStr::new("PATH"))

@@ -64,6 +64,7 @@ mod github_relay;
 #[cfg(unix)]
 mod github_tools;
 mod host_command;
+mod host_environment;
 mod host_service;
 mod install_command;
 mod installed_apps;

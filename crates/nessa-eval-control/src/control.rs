@@ -188,6 +188,14 @@ pub(crate) fn agent_environment() -> Vec<(OsString, OsString)> {
     })
 }
 
+pub(crate) fn login_shell() -> Option<PathBuf> {
+    live()
+        .map(|live| live.folder.join(LOGIN_SHELL))
+        .filter(|shell| shell.is_file())
+}
+
+const LOGIN_SHELL: &str = "login-shell";
+
 /// Why the control reader could not start.
 #[derive(Debug)]
 pub enum StartError {

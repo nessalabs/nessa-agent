@@ -7,3 +7,5 @@ mod readiness;
 pub use readiness::Readiness;
 mod sign_in_evidence;
 pub use sign_in_evidence::{SignInEvidence, SignInVersion};
+mod search_path;
+pub use search_path::{SearchPath, SearchPathError};

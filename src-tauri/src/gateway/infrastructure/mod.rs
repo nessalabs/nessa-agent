@@ -40,9 +40,6 @@
 //! gateway is up, the versions neither the new service, the loaded service, nor
 //! an outstanding retirement can still need; it never fails registration.
 //!
-//! `login_shell` is the other native read here and belongs to no service: it asks
-//! the account's own login shell for the search path the agent will be given.
-//!
 //! ```text
 //! bundled windows -> commands authorization -> Gateway startup / endpoint / credential access
 //! desktop window  -> commands authorization -> endpoint / credential access, once ready
@@ -51,7 +48,6 @@
 //!                    -> systemd -> typed D-Bus jobs / pidfds
 //!                    -> pruning -> superseded runtime versions
 //!         -> reconciliation audit -> private atomic intent/outcome records
-//!         -> LoginShell -------> the account's login shell
 //! ```
 //! Arrows mean calls; commands translate the application-owned startup contract
 //! and verify the caller's window for native gateway access: the bundled
@@ -63,7 +59,6 @@ mod commands;
 mod host_ownership;
 #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
 mod linux;
-mod login_shell;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

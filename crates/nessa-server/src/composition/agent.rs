@@ -40,6 +40,8 @@ use super::managed_adapter::ManagedAdapter;
 #[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
+use crate::agents::application::{Capture, CaptureState, HostEnvironment, UncapturedEnvironment};
+#[cfg(unix)]
 use crate::agents::application::{LaunchSourceChoice, LaunchSourceSelection, StartedSource};
 #[cfg(unix)]
 use crate::agents::infrastructure::{LaunchSourcePreferences, NativeHooksPreferences};
@@ -406,28 +408,25 @@ impl AgentsConfig {
         Ok(())
     }
 }
-/// The `PATH` the agent's process tree gets: Claude Code, its Bash tool, and
-/// the Nessa MCP shell tool all inherit this one.
-///
-/// It is deliberately not this process's own. A packaged gateway is a launchd
-/// service, and the `PATH` launchd gives it is the system one — nothing the user
-/// installed is on it, which is how "run the tests" became `command not found:
-/// pnpm` on a machine where every terminal has `pnpm`. The desktop host resolves
-/// the user's login-shell path once, when it registers the service, and hands it
-/// over as `NESSA_AGENT_PATH`: a variable of Nessa's own, so widening what the
-/// agent can reach never widens what the service itself can.
-///
-/// A developer loop has no host and no such variable, and there the process
-/// `PATH` *is* the developer's own shell path, which is the right answer.
 #[cfg(unix)]
 pub(super) fn agent_search_path(
-    resolved: Option<OsString>,
+    captured: &Capture,
     inherited: Option<OsString>,
 ) -> Option<OsString> {
-    resolved
-        .filter(|path| !path.is_empty())
-        .or(inherited)
-        .filter(|path| !path.is_empty())
+    let inherited = inherited.filter(|path| !path.is_empty());
+    let CaptureState::Ready(environment) = &captured.state else {
+        return inherited;
+    };
+    let mut entries: Vec<PathBuf> = environment.search_path().to_vec();
+    for entry in inherited.iter().flat_map(std::env::split_paths) {
+        if entry.is_absolute() && !entries.contains(&entry) {
+            entries.push(entry);
+        }
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    std::env::join_paths(entries).ok().or(inherited)
 }
 
 pub(super) const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
@@ -440,45 +439,11 @@ fn output_tokens() -> u32 {
     4096
 }
 
-/// The environment every agent process inherits, beyond its credentials.
-///
-/// `env_clear` is what the bindings launch with, so anything an agent needs
-/// has to be named. The vendor-specific entries are each agent's own
-/// directory variable: naming every one of them for every agent would be
-/// shorter and would also hand each agent a pointer into the others'
-/// configuration.
-///
-/// OpenCode's XDG variables are collected at this shared boundary, then treated
-/// as untrusted launch input by its SDK adapter. That adapter removes `HOME`, all
-/// four XDG roots, and alternate config inputs before retaining the provider
-/// configuration. At process spawn it assigns fresh private HOME, config, data,
-/// cache, and state roots, disables project config and external plugins, and
-/// therefore exposes none of the caller's plugins, provider configuration, or
-/// `auth.json` account data. Credentials enter through the separately selected
-/// credential environment alone.
-///
-/// Nothing here tells an agent *how* to sign in. Codex's adapter will take a
-/// `DEFAULT_AUTH_REQUEST` and sign itself in from the environment key at
-/// startup, which makes an environment-only key work — and does it by writing
-/// that key, in plaintext, into the user's own `auth.json` under `CODEX_HOME`,
-/// where it then outlives the variable and is used in preference to it. A
-/// gateway starting an agent must not move the operator's credential onto the
-/// user's disk, so it is not asked for. Setting
-/// `cli_auth_credentials_store = "ephemeral"` does not avoid the write, which
-/// was checked against the pinned adapter rather than assumed.
 #[cfg(unix)]
-fn process_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
-    // `PATH` is the one entry that is not simply inherited: under launchd this
-    // process's own `PATH` is launchd's, not the user's, and an agent given it
-    // cannot find the tools every terminal on that machine can.
-    // `agent_search_path` decides which of the two is handed over; this reads
-    // the two it decides between, and nothing else here knows the rule.
+fn process_environment(agent: AgentId, captured: &Capture) -> BTreeMap<OsString, OsString> {
     inherited_environment(
         agent,
-        agent_search_path(
-            std::env::var_os("NESSA_AGENT_PATH"),
-            std::env::var_os("PATH"),
-        ),
+        agent_search_path(captured, std::env::var_os("PATH")),
         |key: &str| std::env::var_os(key),
     )
 }
@@ -539,8 +504,11 @@ fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
 /// Inheriting this server's whole environment would let the probe find a
 /// sign-in the launch then cannot use.
 #[cfg(unix)]
-pub(super) fn launch_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
-    let mut environment = process_environment(agent);
+pub(super) fn launch_environment(
+    agent: AgentId,
+    captured: &Capture,
+) -> BTreeMap<OsString, OsString> {
+    let mut environment = process_environment(agent, captured);
     environment.extend(credential_environment(agent));
     environment
 }
@@ -746,6 +714,7 @@ pub(super) fn providers(
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     team_homes: Option<PathBuf>,
     gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
+    host_environment: Arc<dyn HostEnvironment>,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -788,6 +757,7 @@ pub(super) fn providers(
         team_homes,
         gate,
         started_sources: started_sources.clone(),
+        host_environment,
     };
     for (agent, runtime) in config.agents() {
         if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
@@ -809,7 +779,11 @@ pub(super) fn providers(
             runtime,
             ApprovalMode::Ask,
             &dependencies,
-            build::environment(agent, credential_environment(agent)),
+            build::environment(
+                agent,
+                &dependencies.host_environment.current(),
+                credential_environment(agent),
+            ),
             None,
         ) {
             Ok(provider) => provider,
@@ -901,7 +875,7 @@ pub(super) fn provider_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::signed_in(agent, sign_in),
+        build::signed_in(agent, &dependencies.host_environment.current(), sign_in),
         Some(policy),
     )?;
     Ok(ConversationAgent {
@@ -949,7 +923,11 @@ pub(super) fn provider_for_fixed(
         &runtime,
         mode,
         dependencies,
-        build::environment(agent, credential_environment(agent)),
+        build::environment(
+            agent,
+            &dependencies.host_environment.current(),
+            credential_environment(agent),
+        ),
         None,
     )?;
     Ok(ConversationAgent {
@@ -981,7 +959,11 @@ pub(super) fn provider_for_managed_adapter(
         model: model.into(),
         ..launch.runtime
     };
-    let mut environment = build::environment(agent, credential_environment(agent));
+    let mut environment = build::environment(
+        agent,
+        &dependencies.host_environment.current(),
+        credential_environment(agent),
+    );
     environment.process.extend(launch.environment);
     build::provider(
         agent,
@@ -1017,7 +999,11 @@ pub(super) fn provider_for_mocked_adapter(
         &runtime,
         mode,
         dependencies,
-        build::environment(agent, credential_environment(agent)),
+        build::environment(
+            agent,
+            &dependencies.host_environment.current(),
+            credential_environment(agent),
+        ),
         None,
     )
 }
@@ -1040,7 +1026,7 @@ pub(super) fn session_eraser_for(
         runtime,
         ApprovalMode::Ask,
         dependencies,
-        build::signed_in(agent, sign_in),
+        build::signed_in(agent, &dependencies.host_environment.current(), sign_in),
         Some(policy),
     )
     .map(|built| built.session_eraser)
@@ -1112,6 +1098,7 @@ pub(super) struct ProviderDependencies {
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
     /// The program each agent starts from this run, read once at start.
     pub(super) started_sources: Arc<StartedSources>,
+    pub(super) host_environment: Arc<dyn HostEnvironment>,
 }
 
 /// The source each agent's providers are built from this run: the stored
@@ -1130,13 +1117,15 @@ impl From<HashMap<AgentId, StartedSource>> for StartedSources {
 #[cfg(unix)]
 impl StartedSources {
     pub(super) fn at_start(selection: &LaunchSourceSelection) -> Self {
+        let uncaptured = UncapturedEnvironment::default().current();
         Self(
             AgentId::ALL
                 .iter()
                 .map(|agent| {
                     let choice = selection.get(*agent);
                     let found = choice == LaunchSourceChoice::Mock
-                        && build::mock_command(*agent, &process_environment(*agent)).is_some();
+                        && build::mock_command(*agent, &process_environment(*agent, &uncaptured))
+                            .is_some();
                     (*agent, StartedSource::at_start(choice, found))
                 })
                 .collect(),
@@ -1566,10 +1555,11 @@ pub(super) mod build {
 
     pub(super) fn environment(
         agent: AgentId,
+        captured: &crate::agents::application::Capture,
         credentials: BTreeMap<OsString, OsString>,
     ) -> LaunchEnvironment {
         LaunchEnvironment {
-            process: super::process_environment(agent),
+            process: super::process_environment(agent, captured),
             credentials,
             sign_in_folder: None,
         }
@@ -1577,11 +1567,12 @@ pub(super) mod build {
 
     pub(super) fn signed_in(
         agent: AgentId,
+        captured: &crate::agents::application::Capture,
         sign_in: super::KeyedLaunchSignIn,
     ) -> LaunchEnvironment {
         LaunchEnvironment {
             sign_in_folder: sign_in.sign_in_folder,
-            ..environment(agent, sign_in.environment)
+            ..environment(agent, captured, sign_in.environment)
         }
     }
 

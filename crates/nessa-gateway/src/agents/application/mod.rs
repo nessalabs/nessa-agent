@@ -33,9 +33,11 @@ mod gateway_catalog;
 pub use gateway_catalog::{CatalogWire, GatewayCatalog};
 mod host_environment;
 pub use host_environment::{
-    Capture, CaptureFailure, CaptureGeneration, CaptureState, CapturedEnvironment, HostEnvironment,
-    UncapturedEnvironment,
+    settled, Capture, CaptureFailure, CaptureGeneration, CaptureState, CapturedEnvironment,
+    HostEnvironment, ShellEnvironment, UncapturedEnvironment,
 };
+mod login_shell;
+pub use login_shell::{CaptureCancel, CaptureRequest, LoginShell, ShellError, ShellReport};
 mod host_runtimes;
 pub use host_runtimes::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
