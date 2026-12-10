@@ -137,7 +137,7 @@ export function rooted(
  * project's own channel there. None when the project has none there.
  */
 export function channelOnGateway(
-  project: Channel,
+  project: Pick<Channel, "id" | "places">,
   gatewayId: string,
 ): string | undefined {
   if (project.places) return project.places.on[gatewayId]
@@ -145,6 +145,6 @@ export function channelOnGateway(
 }
 
 /** The gateway a new session in `project` starts on. */
-export function homeGateway(project: Channel): string {
+export function homeGateway(project: Pick<Channel, "id" | "places">): string {
   return parseQualifiedId(project.places?.home ?? project.id).gatewayId
 }
