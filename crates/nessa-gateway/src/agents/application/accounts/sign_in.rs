@@ -23,7 +23,7 @@ pub trait AgentPrograms: Send + Sync {
 
     fn account_sign_in(&self, account: &AccountLaunch) -> AccountSignIn {
         AccountSignIn {
-            provider: SignInProvider::Own,
+            provider: SignInProvider::Unknown,
             home: account.home.clone(),
         }
     }
@@ -106,7 +106,7 @@ impl AgentAccounts {
             .map_err(|ProgramUnknown| AccountCommandError::Unavailable)?
             .ok_or(AccountCommandError::NotInstalled)?;
         if seen.provider == SignInProvider::Unknown {
-            return Err(AccountCommandError::Unavailable);
+            return Err(AccountCommandError::ProviderUnanswered);
         }
         let environment = home_variable
             .zip(seen.home)

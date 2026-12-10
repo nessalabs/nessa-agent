@@ -64,6 +64,7 @@ fn refusal(error: AccountCommandError) -> &'static str {
         AccountCommandError::NotActive => "account_not_active",
         AccountCommandError::TooMany => "account_limit_reached",
         AccountCommandError::SignsInWithItsProvider => "agent_signs_in_with_its_provider",
+        AccountCommandError::ProviderUnanswered => "temporarily_unavailable",
         AccountCommandError::Unavailable => "account_store_unavailable",
     }
 }

@@ -3805,7 +3805,7 @@ export interface AgentAccountRemoveParams {
   /** Moves on every committed change of the account. */
   expectedRevision: number
 }
-/** The command that signs an account in, for the desktop to run in a terminal: the program this gateway resolved for the agent, its own sign-in words, and for a folder account the variable naming its folder. Answered for an active default or folder account on the local gateway, and refused for an account whose agent runs on a third-party provider. */
+/** The command that signs an account in, for the desktop to run in a terminal: the program this gateway resolved for the agent, its own sign-in words, and for a folder account the variable naming its folder. Answered for an active default or folder account on the local gateway, and refused agent_signs_in_with_its_provider for an account whose agent runs on a third-party provider. */
 export interface AgentAccountSignInCommandParams {
   id: AgentAccountId
   /** The agent, as agents.describe names it. */

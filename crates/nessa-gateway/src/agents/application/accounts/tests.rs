@@ -2091,7 +2091,7 @@ fn spec_hostrt_010_an_account_on_a_third_party_provider_is_not_offered_a_sign_in
         unknown
             .sign_in_command(&admin("p1"), AgentId::CLAUDE, &default)
             .err(),
-        Some(AccountCommandError::Unavailable),
+        Some(AccountCommandError::ProviderUnanswered),
         "an agent that cannot say which provider it runs on is not signed in"
     );
     let missing = registry(&shared).with_programs(Arc::new(Programs(

@@ -327,6 +327,7 @@ pub enum AccountCommandError {
     /// The person already has [`MAX_OWN_ACCOUNTS`] accounts.
     TooMany,
     SignsInWithItsProvider,
+    ProviderUnanswered,
     Unavailable,
 }
 

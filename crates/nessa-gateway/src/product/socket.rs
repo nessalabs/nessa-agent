@@ -9962,6 +9962,16 @@ mod tests {
             {
                 Ok((agent == AgentId::CODEX).then(|| "/agents/codex/bin/codex".into()))
             }
+
+            fn account_sign_in(
+                &self,
+                account: &crate::agents::application::AccountLaunch,
+            ) -> crate::agents::application::AccountSignIn {
+                crate::agents::application::AccountSignIn {
+                    provider: crate::agents::application::SignInProvider::Own,
+                    home: account.home.clone(),
+                }
+            }
         }
 
         fn state_with(
