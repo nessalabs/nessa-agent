@@ -11,8 +11,8 @@ use crate::conversation::application::{
     GrantedConversationRead, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
     PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
     RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
-    UsageLimitPreferenceGrant,
+    SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
+    UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::{AccessError, AccessSnapshot};
@@ -620,9 +620,6 @@ async fn answer(
             }
             "conversation.send" | "conversation.steer" => {
                 let params = target_params!(ConversationSendParams);
-                if let Some(code) = unavailable_artifact_ask(&params) {
-                    return Ok(failure(&frame.id, code));
-                }
                 if let Err(code) =
                     super::owner_phone::admit_submission_input(state, session, params.files.len())
                         .await
@@ -1906,10 +1903,14 @@ fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
         WireApprovalMode::Full => ConversationApprovalMode::Full,
     }
 }
-fn unavailable_artifact_ask(params: &ConversationSendParams) -> Option<&'static str> {
-    params.artifact.as_ref().map(|_| {
-        nessa_protocol::product_contract::generated::ConversationErrorCode::MethodUnavailable
-            .as_str()
+fn submitted_artifact(
+    artifact: Option<&nessa_protocol::product::generated::ConversationArtifactReference>,
+) -> Option<SubmittedArtifact> {
+    artifact.map(|artifact| SubmittedArtifact {
+        artifact: artifact.artifact_id.clone(),
+        version: u32::try_from(artifact.version).unwrap_or(u32::MAX),
+        quote: artifact.quote.clone(),
+        comment: artifact.comment_id.clone(),
     })
 }
 
@@ -2082,6 +2083,7 @@ fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> S
                 path: file.path.clone(),
             })
             .collect(),
+        artifact: submitted_artifact(params.artifact.as_ref()),
     }
 }
 /// A creation's hints, its environment among them, name a creation; a receipt
@@ -2133,6 +2135,7 @@ fn submitted_message_from_receipt(
                 path: file.path.clone(),
             })
             .collect(),
+        artifact: submitted_artifact(params.artifact.as_ref()),
     })
 }
 /// Where a note stands, as the wire names it.
@@ -2921,7 +2924,7 @@ mod wire_model_changes;
 mod wire_observe_room;
 #[cfg(test)]
 mod sent_from {
-    use super::{submitted_message, unavailable_artifact_ask};
+    use super::submitted_message;
     use nessa_protocol::product::generated::ConversationSendParams;
 
     fn params(spoken: Option<bool>) -> ConversationSendParams {
@@ -2938,17 +2941,26 @@ mod sent_from {
     }
 
     #[test]
-    fn a_send_naming_an_artifact_is_refused_until_agents_can_be_given_one() {
-        assert_eq!(unavailable_artifact_ask(&params(None)), None);
+    fn a_send_naming_an_artifact_keeps_it_on_the_submitted_message() {
+        assert_eq!(submitted_message(&params(None), None).artifact, None);
         let mut asked = params(None);
         asked.artifact = Some(
             serde_json::from_value(serde_json::json!({
                 "artifactId": "0123456789abcdef0123456789abcdef",
-                "version": 1,
+                "version": 2,
+                "quote": "One.",
             }))
             .unwrap(),
         );
-        assert_eq!(unavailable_artifact_ask(&asked), Some("method_unavailable"));
+        assert_eq!(
+            submitted_message(&asked, None).artifact,
+            Some(nessa_conversation::application::SubmittedArtifact {
+                artifact: "0123456789abcdef0123456789abcdef".into(),
+                version: 2,
+                quote: Some("One.".into()),
+                comment: None,
+            })
+        );
     }
 
     /// A send keeps the client its connection named and whether it was

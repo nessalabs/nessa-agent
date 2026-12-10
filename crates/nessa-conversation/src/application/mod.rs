@@ -308,8 +308,9 @@ pub use ports::{
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, CreationCount, HeldRange, HeldRangeError,
     ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
-    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage,
-    SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
+    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact, SubmittedFile, SubmittedImage,
+    SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
+    WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
@@ -334,9 +335,9 @@ pub use service::{
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL,
-    READ_CHANGES_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
-    UPDATE_PLAN_TOOL,
+    EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACT_COMMENTS_TOOL, MAX_EARLIER_TURNS,
+    MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
@@ -356,8 +357,8 @@ pub use service::{
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
-    ShownThread,
+    ArtifactCommentsView, ArtifactRepliesView, ArtifactText, CommentAnswer, CommentAsk,
+    CommentReader, ReadArtifactError, ShownThread,
 };
 pub use service::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,

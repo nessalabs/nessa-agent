@@ -1490,6 +1490,8 @@ export interface ConversationMessage {
   uploads?: UploadedFileAttachment[]
   /** Files the user pointed this turn at, in attachment order. No bytes were ever carried for them. */
   files: LinkedFile[]
+  /** The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none. */
+  artifact?: ConversationArtifactReference
   /** The app that wrote this turn on the person's behalf; absent when the person wrote it. */
   app?: ConversationMessageApp
   /** The verified source turn whose agent wrote this input; absent for a person or app. */
@@ -2046,7 +2048,7 @@ export interface ConversationObserveResult {
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface ConversationSendParams {
-  /** The artifact this message asks the agent about (Ask agent). Refused method_unavailable by a gateway that cannot give artifacts to its agents yet. */
+  /** The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed. */
   artifact?: ConversationArtifactReference
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -2140,6 +2142,8 @@ export interface ConversationReceiptParams {
   uploads?: UploadedFileAttachment[]
   /** Original submit or steer file paths, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */
   files?: LinkedFile[]
+  /** The original submit or steer artifact reference. Omitted means the send named none. */
+  artifact?: ConversationArtifactReference
   /** Creation hint. Omitted when the original creation named no agent. */
   agent?: string
   /** Creation hint. Omitted when the original creation named no model. */

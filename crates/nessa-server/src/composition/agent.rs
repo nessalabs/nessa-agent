@@ -1143,17 +1143,19 @@ pub(super) mod build {
             agents::AgentError,
             executions::ExecutionAudit,
             providers::{AgentProvider, ApprovalMode, ProviderSessionDeleter, UserImageSource},
+            sessions::ArtifactName,
         },
         domain::{
             agent_execution::{
                 permissions::PermissionOfferPolicy,
                 prompts::{
-                    AppModelContext, CarriedHistory, LinkedFile, McpAppSource, NoteContext,
-                    PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder, UserMessage,
+                    AppModelContext, ArtifactAsk, CarriedHistory, LinkedFile, McpAppSource,
+                    NoteContext, PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder,
+                    UserMessage,
                 },
                 tools::MAX_MCP_NAME_BYTES,
             },
-            common::value_objects::TokenLimits,
+            common::value_objects::{MediaType, TokenLimits},
         },
         infrastructure::{
             acp::sessions::{AcpConfig, McpServerList, StandInSessions},
@@ -1233,6 +1235,8 @@ pub(super) mod build {
                     + NoteContext::MAX_ABOUT_KIND_BYTES
                     + NoteContext::MAX_ABOUT_KEY_BYTES)
             + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
+            + ESCAPED_TWICE
+                * (ArtifactAsk::MAX_QUOTE_BYTES + ArtifactName::MAX_BYTES + MediaType::MAX_BYTES)
             + AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES;
     const _: () = assert!(
         LARGEST_MESSAGE_FRAME_BYTES <= MAX_FRAME_BYTES,

@@ -124,6 +124,7 @@ async fn send(
                 text: text.into(),
                 images: images.iter().map(submitted).collect(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )

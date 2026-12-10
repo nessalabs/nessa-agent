@@ -1631,6 +1631,7 @@ async fn overfull(fixture: &Fixture) -> ConversationView {
     view.messages = (0..40)
         .map(|_| ConversationMessage {
             uploads: Vec::new(),
+            artifact: None,
             authentication_required: None,
             usage_limit: None,
             turn_facts: None,

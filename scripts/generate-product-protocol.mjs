@@ -721,7 +721,7 @@ const ownedConstant = (path, name, type) => {
 }
 const artifactVersions = (() => {
   const owned = ownedConstant(
-    "crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs",
+    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
     "MAX_VERSIONS",
     "u32",
   )
@@ -730,10 +730,30 @@ const artifactVersions = (() => {
     schema.$defs.ArtifactVersionsResult.properties.versions.maxItems !== owned
   )
     throw new Error(
-      "The product schema's artifact version bound drifted from the SDK's ArtifactRecord::MAX_VERSIONS",
+      "The product schema's artifact version bound drifted from the SDK's ArtifactId::MAX_VERSIONS",
     )
   return owned
 })()
+{
+  const quote = ownedConstant(
+    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "MAX_QUOTE_BYTES",
+    "usize",
+  )
+  const d = schema.$defs
+  if (
+    d.ConversationArtifactReference.properties.quote.maxLength !== quote ||
+    d.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"] !== quote ||
+    ownedConstant(
+      "crates/nessa-conversation/src/domain/artifact_comments.rs",
+      "MAX_QUOTE_BYTES",
+      "usize",
+    ) !== quote
+  )
+    throw new Error(
+      "An asked quote's bound drifted from the SDK's ArtifactAsk::MAX_QUOTE_BYTES or the comment anchor's",
+    )
+}
 {
   const comments = "crates/nessa-conversation/src/domain/artifact_comments.rs"
   const replies = ownedConstant(comments, "MAX_REPLIES", "usize")
