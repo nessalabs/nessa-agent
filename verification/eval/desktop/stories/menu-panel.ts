@@ -233,11 +233,14 @@ export default story(
               const trayNode = document.querySelector(traySelector)
               const plusNode = document.querySelector(plusSelector)
               if (!trayNode || !plusNode) return null
+              const panelNode = trayNode.closest(".nessa-panel")
+              const compositor = panelNode?.getAttribute("data-compositor") ?? "layer"
               const style = getComputedStyle(trayNode)
               const [x, y] = style.transformOrigin.split(" ").map(parseFloat)
               const box = trayNode.getBoundingClientRect()
               const button = plusNode.getBoundingClientRect()
               return {
+                compositor,
                 animation: style.animationName,
                 dx: Math.round(box.left + x - (button.left + button.width / 2)),
                 dy: Math.round(box.top + y - (button.top + button.height / 2)),
@@ -247,7 +250,9 @@ export default story(
           ),
         (state) =>
           state !== null &&
-          state.animation.includes("nessa-composer-tray-rise") &&
+          (state.compositor === "layout"
+            ? state.animation === "none"
+            : state.animation.includes("nessa-composer-tray-rise")) &&
           Math.abs(state.dx) <= 2 &&
           Math.abs(state.dy) <= 2,
         abort,

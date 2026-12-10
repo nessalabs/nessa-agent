@@ -5,7 +5,7 @@ const PANE = "[data-pane-key]"
 const SWITCHER_FIELD = '[role="dialog"] input'
 const APP_VIEW = "[data-app-view]"
 const APP_FRAME = "[data-app-frame]"
-const APP_NOTICE = '.widget-app-notice[role="status"]'
+const APP_NOTICE = '.widget-app-notice[role="status"], .widget-line-inline, .widget-line'
 
 export default story(
   {
