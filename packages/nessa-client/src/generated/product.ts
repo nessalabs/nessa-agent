@@ -3274,6 +3274,7 @@ export type AgentRuntimeInvalidReason =
 export interface AgentRuntimeStatus {
   /** The agent's wire name. */
   agent: string
+  /** Where finding this agent's program stands. */
   state: AgentRuntimeState
   /** Ready from the gateway's own environment while the login-shell capture is still running. Shown only; a provisional status never admits a launch. */
   provisional: boolean
@@ -3337,6 +3338,7 @@ export interface AgentsSetExecutablePathParams {
 }
 /** The agent's status after the pin was stored. */
 export interface AgentsSetExecutablePathResult {
+  /** The agent's runtime status after the pin was stored or cleared. */
   status: AgentRuntimeStatus
   /** The catalog snapshot this answer was built from. */
   snapshotId: CatalogSnapshotId

@@ -8535,7 +8535,10 @@
           "x-utf8MaxBytes": 32,
           "description": "The agent's wire name."
         },
-        "state": { "$ref": "#/$defs/AgentRuntimeState" },
+        "state": {
+          "$ref": "#/$defs/AgentRuntimeState",
+          "description": "Where finding this agent's program stands."
+        },
         "provisional": {
           "type": "boolean",
           "description": "Ready from the gateway's own environment while the login-shell capture is still running. Shown only; a provisional status never admits a launch."
@@ -8719,7 +8722,10 @@
       "additionalProperties": false,
       "description": "The agent's status after the pin was stored.",
       "properties": {
-        "status": { "$ref": "#/$defs/AgentRuntimeStatus" },
+        "status": {
+          "$ref": "#/$defs/AgentRuntimeStatus",
+          "description": "The agent's runtime status after the pin was stored or cleared."
+        },
         "snapshotId": {
           "$ref": "#/$defs/CatalogSnapshotId",
           "description": "The catalog snapshot this answer was built from."
