@@ -8,7 +8,7 @@ summary: "A turn holds the snapshot it was admitted under, and the egress prices
   or removed by an override never leaves a running turn unpriced. A catalog
   change never changes a conversation's restoration fingerprint."
 parent: gateway
-sourceRevision: "9964ae94f44f87611e82611ed1d63277e080425f"
+sourceRevision: "35308625d4e0c13767b3447406d2b7e3eea910d0"
 sources:
   - crates/nessa-model-egress/src/application/proxy.rs
   - crates/nessa-model-egress/src/application/prices.rs
