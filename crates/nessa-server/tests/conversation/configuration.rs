@@ -948,7 +948,7 @@ fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() 
         environment
             .process
             .insert("HOME".into(), home.clone().into_os_string());
-        build::on_account(AgentId::CLAUDE, account, environment)
+        build::on_account(AgentId::CLAUDE, account, environment, |_| None)
     };
     let (default, default_settings) = launch(None);
     assert_eq!(
@@ -1007,4 +1007,46 @@ fn spec_hostrt_006_codex_takes_its_own_endpoint_from_the_login_shell_as_the_term
             OsString::from("https://proxy.example/v1")
         )])
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_013_the_selected_codex_providers_key_reaches_the_default_account_only() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let work = root.path().join("work");
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    let provider = "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"CORP_KEY\"\n";
+    std::fs::write(home.join(".codex/config.toml"), provider).unwrap();
+    std::fs::write(work.join("config.toml"), provider).unwrap();
+    let launch = |account: Option<&crate::agents::application::AccountLaunch>| {
+        let mut environment = build::environment(AgentId::CODEX, &uncaptured(), BTreeMap::new());
+        environment.process.remove(OsStr::new("CODEX_HOME"));
+        environment
+            .process
+            .insert("HOME".into(), home.clone().into_os_string());
+        build::on_account(AgentId::CODEX, account, environment, |name| {
+            ["CORP_KEY", "OTHER_KEY"]
+                .contains(&name)
+                .then(|| OsString::from("gateway's"))
+        })
+        .0
+    };
+    let default = launch(None);
+    assert_eq!(
+        default.credentials,
+        BTreeMap::from([(OsString::from("CORP_KEY"), OsString::from("gateway's"))])
+    );
+    assert!(!default.process.contains_key(OsStr::new("CORP_KEY")));
+    let account = crate::agents::application::AccountLaunch {
+        agent: AgentId::CODEX,
+        id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+        kind: nessa_types::agents::AccountKind::Folder,
+        home: Some(work.clone()),
+        key: None,
+    };
+    let on_work = launch(Some(&account));
+    assert!(!on_work.credentials.contains_key(OsStr::new("CORP_KEY")));
+    assert!(!on_work.process.contains_key(OsStr::new("CORP_KEY")));
 }

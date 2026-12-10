@@ -5,6 +5,8 @@
 //! file an agent writes, and where, is that agent's own and is tested beside it.
 
 use super::*;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use tempfile::TempDir;
 
 /// A directory holding exactly the given credentials file contents, and the
@@ -192,4 +194,59 @@ fn the_keychain_version_is_the_modified_date_attribute_only() {
         crate::agents::infrastructure::vendors::keychain::modified_attribute("attributes:\n"),
         None
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_status_timeout_kills_and_reaps_its_root_before_reporting_an_unanswered_probe() {
+    let mut child = std::process::Command::new("/bin/sleep")
+        .arg("20")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let group = child.id();
+    assert_eq!(
+        wait_status_group(&mut child, std::time::Duration::from_millis(20)),
+        Ok(None)
+    );
+    assert!(child.try_wait().unwrap().is_some());
+    assert_eq!(unsafe { libc::kill(-(group as i32), 0) }, -1);
+    assert_eq!(
+        std::io::Error::last_os_error().raw_os_error(),
+        Some(libc::ESRCH)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn status_cleanup_removes_descendants_after_root_exit_and_after_timeout() {
+    for wait_for_child in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let marker = root.path().join("child-ready");
+        let script = if wait_for_child {
+            "sleep 20 & echo $! > \"$1\"; wait"
+        } else {
+            "sleep 20 & echo $! > \"$1\"; exit 0"
+        };
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", script, "status-fixture"])
+            .arg(&marker)
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let group = child.id();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while !marker.exists() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let answer = wait_status_group(&mut child, std::time::Duration::from_millis(30)).unwrap();
+        assert_eq!(answer.is_some(), !wait_for_child);
+        assert!(child.try_wait().unwrap().is_some());
+        assert_eq!(unsafe { libc::kill(-(group as i32), 0) }, -1);
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ESRCH)
+        );
+    }
 }

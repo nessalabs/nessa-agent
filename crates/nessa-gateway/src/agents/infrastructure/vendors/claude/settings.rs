@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use nessa_protocol::agents::AgentId;
@@ -42,17 +41,8 @@ pub fn user_settings(config_directory: &Path) -> UserSettings {
 }
 
 fn read(path: &Path) -> Option<Value> {
-    let file = std::fs::File::open(path).ok()?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let mut text = String::new();
-    file.take(MAX_SETTINGS_BYTES + 1)
-        .read_to_string(&mut text)
-        .ok()?;
-    if text.len() as u64 > MAX_SETTINGS_BYTES {
-        return None;
-    }
+    let text = crate::agents::infrastructure::credentials::read_capped(path, MAX_SETTINGS_BYTES)
+        .ok()??;
     serde_json::from_str(&text).ok()
 }
 
