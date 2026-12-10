@@ -13,6 +13,7 @@ test-support = []
 
 [dependencies]
 nessa-auth = { path = "../nessa-auth" }
+nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-protocol = { path = "../nessa-protocol" }
 serde = { version = "1", features = ["derive"] }
@@ -26,11 +27,6 @@ getrandom = "0.3"
 tracing = "0.1"
 # Parsing a pinned archive URL, rather than matching on its spelling.
 url = "2"
-# Fetching an archive is blocking on purpose, and names its TLS backend
-# itself (`infrastructure::https_archives`): see nessa-server's Cargo.toml for
-# why the `rustls` feature is not taken.
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "http2", "stream", "json"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 libc = "0.2"

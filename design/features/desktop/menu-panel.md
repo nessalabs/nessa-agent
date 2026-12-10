@@ -5,7 +5,7 @@
 The menu-bar panel renders tabs as page dots with the selected tab expanded into
 a bar, styles sent bubbles with the chat accent and rim, reveals the model name
 only after a resting hover, grows and shrinks the `+` composer tray from `+`
-(offering Agent downloads), opens Conversation details without an Approvals group,
+(with no Agent downloads), opens Conversation details without an Approvals group,
 ignores sideways wheel swipes on Messages rows, and archives via `Shift+F10` with
 an Undo card that restores the conversation.
 
@@ -24,7 +24,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **MENUPNL-001**: The menu-bar panel draws page-dot tabs with an expanded active bar, accent-styled sent bubbles, hover-delayed model hint, animated `+` tray with Agent downloads, Approvals-free Details sheet, inert Messages row swipes, and `Shift+F10` Archive with Undo restoration.
+- **MENUPNL-001**: The menu-bar panel draws page-dot tabs with an expanded active bar, accent-styled sent bubbles, hover-delayed model hint, animated `+` tray with no Agent downloads, Approvals-free Details sheet, inert Messages row swipes, and `Shift+F10` Archive with Undo restoration.
   Required scenarios: menu-panel-dots-bubble-controls-details-and-archive-undo
 
 ## Plan

@@ -1,11 +1,12 @@
 use std::{fmt, path::PathBuf};
 
+use nessa_https_archives::application::{ArchiveSource, SourceFailure, StagedArchive};
+
 use super::ports::{
-    ArchiveSource, AuditAcknowledgement, AuditFailure, InstallAudit, InstallDeliveryFailure,
+    AuditAcknowledgement, AuditFailure, InstallAudit, InstallDeliveryFailure,
     InstallDeliveryFailureStage, InstallationDelivery, InstallationDeliverySession,
     PendingInstallationDelivery, PreparedInstallation, Publication, PublicationChange,
-    PublicationCleanupFailure, PublicationRecovery, RollbackChange, RuntimeStore, SourceFailure,
-    StagedArchive, StoreFailure,
+    PublicationCleanupFailure, PublicationRecovery, RollbackChange, RuntimeStore, StoreFailure,
 };
 use super::reclamation::{
     acknowledge_replacement_settlement, acknowledge_replacement_settlement_on_publication,

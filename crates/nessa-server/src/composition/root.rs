@@ -126,7 +126,6 @@ impl CompositionRoot {
             Command::Logout { gateway } => blocking(move || super::cli::logout(&gateway)).await,
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
             Command::WebLink { credential_file } => super::cli::print_web_link(credential_file),
-            Command::InstallAgent { agent } => super::install_command::execute(&agent).await,
             Command::Limits => print_limits(),
             Command::GithubConnect {
                 repository,

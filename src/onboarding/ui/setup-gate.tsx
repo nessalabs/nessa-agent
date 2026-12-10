@@ -1,4 +1,3 @@
-import type { AgentInstallations } from "../application/agent-installations"
 import * as React from "react"
 import { BloomField } from "@nessa-ui/react/bloom-field"
 import { AgentShowcase, Onboarding, SETUP_HEADING_ID, showsPicker } from "./onboarding"
@@ -125,7 +124,6 @@ export function HandoffFailed({
 export function SetupGate({
   agents,
   apiKeys,
-  installations,
   children,
   onHandOver,
 }: {
@@ -134,7 +132,6 @@ export function SetupGate({
   agents: AgentReadinessSource
   /** Native secure-store boundary, present only on a surface that owns it. */
   apiKeys?: AgentApiKeySink
-  installations?: AgentInstallations
   /** The panel, for a surface that has to become it in place. Omitted by the
    * desktop setup window, which closes instead. */
   children?: React.ReactNode
@@ -258,7 +255,6 @@ export function SetupGate({
           state={shown}
           open={beat === "open" && !flying}
           apiKeys={apiKeys}
-          installations={installations}
           accelerator={onboarding.accelerator}
           onBegin={onboarding.begin}
           onChoose={onboarding.choose}

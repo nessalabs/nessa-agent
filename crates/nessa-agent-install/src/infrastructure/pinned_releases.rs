@@ -15,7 +15,6 @@ use crate::domain::{
 /// Embedded rather than read from disk because a pin is part of the build: a
 /// server that could be pointed at a different pin file would be a server whose
 /// "the version we tested" claim depends on what is next to it on the machine.
-/// Regenerate it with `node scripts/agents/pin-agents.mjs`.
 const PINS: &str = include_str!("../../data/agent-releases.json");
 
 /// One release as written in the pin file.

@@ -9,7 +9,6 @@ description = "Product conversations: the conversation service, its domain, and 
 [features]
 # Lets nessa-server's tests use the conversation fixtures these tests use.
 test-support = [
-    "nessa-agent-install/test-support",
     "nessa-attachments/test-support",
     "nessa-device-pairing/test-support",
     "nessa-sdk/test-support",
@@ -17,7 +16,7 @@ test-support = [
 ]
 
 [dependencies]
-nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
@@ -74,7 +73,6 @@ shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf
 
 [dev-dependencies]
 nessa-policy-table = { path = "../nessa-policy-table" }
-nessa-agent-install = { path = "../nessa-agent-install", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }

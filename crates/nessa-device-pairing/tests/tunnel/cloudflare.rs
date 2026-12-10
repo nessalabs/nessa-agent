@@ -2,7 +2,7 @@
 //! install, what it runs, and how it reads a ready tunnel's address.
 use super::*;
 use crate::tunnel::application::TunnelToken;
-use nessa_agent_install::application::SourceFailure;
+use nessa_https_archives::application::SourceFailure;
 
 /// Serves the bytes it was given for any URL.
 struct Serving(Vec<u8>);
