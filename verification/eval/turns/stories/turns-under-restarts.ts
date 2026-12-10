@@ -17,16 +17,13 @@ function chatsOf(world: object): string[] {
 }
 
 function viewsOf(snapshot: RecordSnapshot): readonly ConversationView[] {
-  return snapshot.rows
-    .filter((row) => row.record === CONVERSATION_VIEWS)
-    .map((row) => row.value as ConversationView)
+  return (snapshot[CONVERSATION_VIEWS] ?? []).map((row) => row.value as ConversationView)
 }
 
 function withViews(
   snapshot: RecordSnapshot,
   mutate: (views: readonly ConversationView[]) => readonly ConversationView[],
 ): RecordSnapshot {
-  const other = snapshot.rows.filter((row) => row.record !== CONVERSATION_VIEWS)
   const next = mutate(viewsOf(snapshot)).map((view) => ({
     record: CONVERSATION_VIEWS,
     key: [view.conversationId] as const,
@@ -34,7 +31,7 @@ function withViews(
   }))
   return {
     ...snapshot,
-    rows: [...other, ...next],
+    [CONVERSATION_VIEWS]: next,
   }
 }
 
@@ -60,20 +57,28 @@ const sendTurn: Action = {
     const token = `chaos-${random.int(1_000_000)}`
     const asksPermission = random.next() < 0.25
     const prepared = client.conversation.prepare(conversationId, `Prompt ${token}`)
-    await codex.queueTurn({
-      steps: asksPermission
-        ? [
-            {
-              do: "permission",
-              title: `Chaos review ${token}`,
-              kind: "execute",
-              rawInput: { command: `echo ${token}` },
-              allow: [{ do: "text", chunks: [`Allowed ${token}`] }, { do: "end" }],
-              deny: [{ do: "text", chunks: [`Denied ${token}`] }, { do: "end" }],
-            },
-          ]
-        : [{ do: "text", chunks: [`Reply ${token}`] }, { do: "end" }],
-    })
+    await codex
+      .queueTurn({
+        steps: asksPermission
+          ? [
+              {
+                do: "permission",
+                title: `Chaos review ${token}`,
+                kind: "execute",
+                rawInput: { command: `echo ${token}` },
+                allow: [{ do: "text", chunks: [`Allowed ${token}`] }, { do: "end" }],
+                deny: [{ do: "text", chunks: [`Denied ${token}`] }, { do: "end" }],
+              },
+            ]
+          : [{ do: "text", chunks: [`Reply ${token}`] }, { do: "end" }],
+      })
+      .catch((error: unknown) => {
+        const cause =
+          typeof error === "object" && error !== null && "cause" in error
+            ? (error as { cause?: { code?: unknown } }).cause
+            : undefined
+        if (cause?.code !== "EEXIST") throw error
+      })
     const submitted = await client.conversation
       .submit(prepared)
       .then(() => true)

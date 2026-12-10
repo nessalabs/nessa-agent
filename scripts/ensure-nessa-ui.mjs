@@ -19,10 +19,35 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 export const linkedWorkspacePackages = ["packages/react", "packages/agent-stream"]
 
-function command(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, stdio: "inherit" })
+const PNPM_ARG = /^[A-Za-z0-9@/_.:-]+$/
+
+export function commandInvocation(executable, args, cwd, platform = process.platform) {
+  if (platform === "win32" && executable === "pnpm") {
+    for (const arg of args) {
+      if (!PNPM_ARG.test(arg))
+        throw new Error(`pnpm argument is not a safe token: ${arg}`)
+    }
+    return {
+      file: process.env.comspec || process.env.ComSpec || "cmd.exe",
+      args: ["/d", "/s", "/c", `"pnpm ${args.join(" ")}"`],
+      options: { cwd, stdio: "inherit", windowsVerbatimArguments: true },
+    }
+  }
+  return { file: executable, args, options: { cwd, stdio: "inherit" } }
+}
+
+export function command(
+  executable,
+  args,
+  cwd,
+  spawn = spawnSync,
+  platform = process.platform,
+) {
+  const launch = commandInvocation(executable, args, cwd, platform)
+  const result = spawn(launch.file, launch.args, launch.options)
+  if (result.error) throw result.error
   if ((result.status ?? 1) !== 0)
-    throw new Error(`${command} failed with ${result.status}`)
+    throw new Error(`${executable} failed with ${result.status}`)
 }
 
 /** Run git and return its trimmed stdout, or null when it fails. */
