@@ -15,7 +15,10 @@ const status = (
   ...rest,
 })
 
-const held = (gatewayEpoch: string, ...statuses: AgentRuntimeStatus[]): HeldRuntimes => ({
+const held = (
+  gatewayEpoch: string,
+  ...statuses: AgentRuntimeStatus[]
+): HeldRuntimes<AgentRuntimeStatus> => ({
   gatewayEpoch,
   statuses,
 })
@@ -30,7 +33,9 @@ describe("holding agent runtime statuses", () => {
     const now = held("a", status("claude", 3, { state: "outdated" }), status("codex", 2))
     const late = held("a", status("claude", 2, { state: "ready" }), status("codex", 4))
     const kept = holdRuntimes(now, late)
-    expect(kept.statuses.map((each) => [each.agent, each.generation, each.state])).toEqual([
+    expect(
+      kept.statuses.map((each) => [each.agent, each.generation, each.state]),
+    ).toEqual([
       ["claude", 3, "outdated"],
       ["codex", 4, "ready"],
     ])
@@ -44,12 +49,22 @@ describe("holding agent runtime statuses", () => {
 
   it("answers the same object when nothing is newer", () => {
     const now = held("a", status("claude", 3), status("codex", 2))
-    expect(holdRuntimes(now, held("a", status("claude", 3), status("codex", 1)))).toBe(now)
+    expect(holdRuntimes(now, held("a", status("claude", 3), status("codex", 1)))).toBe(
+      now,
+    )
+  })
+
+  it("takes a generation's settled status over its resolving one, never back", () => {
+    const looking = held("a", status("codex", 3, { state: "resolving" }))
+    const found = held("a", status("codex", 3, { state: "outdated" }))
+    expect(holdRuntimes(looking, found)).toEqual(found)
+    const late = held("a", status("codex", 3, { state: "resolving" }))
+    expect(holdRuntimes(found, late)).toBe(found)
   })
 
   it("names the stamp of an agent it holds", () => {
     const now = held("a", status("claude", 3))
-    expect(heldStamp(now, "claude")).toEqual({ gatewayEpoch: "a", generation: 3 })
+    expect(heldStamp(now, "claude")).toEqual({ gatewayEpoch: "a", generation: 3, settled: true })
     expect(heldStamp(now, "codex")).toBeUndefined()
     expect(heldStamp(undefined, "claude")).toBeUndefined()
   })

@@ -27,7 +27,10 @@ export interface AgentRuntimesSource {
   readonly agents: readonly AgentRuntimeStatus[]
   isChecking(agent: string): boolean
   recheck(agent?: string): Promise<RuntimeCommandProblem | undefined>
-  choosePath(agent: string, path: string | null): Promise<RuntimeCommandProblem | undefined>
+  choosePath(
+    agent: string,
+    path: string | null,
+  ): Promise<RuntimeCommandProblem | undefined>
   readonly pickFile?: () => Promise<string | undefined>
 }
 
@@ -208,6 +211,8 @@ export function AgentRuntimesTab() {
                 className="agent-runtime-row"
                 data-state={status.state}
                 data-agent-runtime={status.agent}
+                data-generation={status.generation}
+                data-checking={checking || undefined}
                 onClick={() => setOpen(status.agent)}
               >
                 <Mark agent={status.agent} name={name} />

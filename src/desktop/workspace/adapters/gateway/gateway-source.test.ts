@@ -135,7 +135,7 @@ const lastListed = () => {
 const rpcCode = (code: string) => new NessaRpcError(code, "message text nobody parses")
 
 const told = (updates: readonly WorkspaceUpdate[]) =>
-  updates.filter((update) => update.kind !== "catalog")
+  updates.filter((update) => update.kind !== "catalog" && update.kind !== "runtimes")
 
 const kinds = (updates: readonly WorkspaceUpdate[]) =>
   told(updates).map((update) => update.kind)
@@ -376,6 +376,7 @@ describe("the index and the list subscription", () => {
     snapshotId: 1,
     gatewayEpoch: "0123456789abcdef0123456789abcdef",
     launchSources: [],
+    runtimes: [],
   })
 
   it("AGENTSEL-011: the default channel starts new sessions on the gateway's default agent", async () => {
@@ -5512,5 +5513,37 @@ describe("earlier turns", () => {
     expect(await reading).toBe(true)
     await flush()
     expect(ids(updates)).toEqual(["other"])
+  })
+})
+
+describe("RUNUPD-002: each agent's runtime status, followed", () => {
+  const runtimes = (updates: readonly WorkspaceUpdate[]) =>
+    updates.flatMap((update) => (update.kind === "runtimes" ? [update.runtimes] : []))
+  const claude = (generation: number, state: "missing" | "ready") => ({
+    agent: "claude",
+    state,
+    provisional: false,
+    pinned: false,
+    generation,
+  })
+
+  it("tells the window a status published within one snapshot, and replays it to a late listener", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.agentsCatalog = { ...fixtureListing, runtimes: [claude(1, "missing")] }
+    follow()
+    await source.index()
+    await flush()
+    gateway.agentsCatalog = { ...fixtureListing, runtimes: [claude(2, "ready")] }
+    await flush()
+    expect(runtimes(updates).at(-1)).toEqual({
+      gatewayEpoch: fixtureListing.gatewayEpoch,
+      statuses: [claude(2, "ready")],
+    })
+    const late: WorkspaceUpdate[] = []
+    const stop = source.subscribe((update) => late.push(update))
+    expect(runtimes(late)).toEqual([
+      { gatewayEpoch: fixtureListing.gatewayEpoch, statuses: [claude(2, "ready")] },
+    ])
+    stop()
   })
 })

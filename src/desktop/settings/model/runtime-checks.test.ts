@@ -1,26 +1,10 @@
-import type { AgentRuntimeStatus } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import type { HeldRuntimes } from "../../workspace/model/agent-runtimes"
-import {
-  answered,
-  asked,
-  isChecking,
-  noChecks,
-  unasked,
-  settled,
-} from "./runtime-checks"
+import { answered, asked, isChecking, noChecks, unasked, settled } from "./runtime-checks"
 
-const held = (gatewayEpoch: string, generation: number): HeldRuntimes => ({
+const held = (gatewayEpoch: string, generation: number, state = "ready"): HeldRuntimes => ({
   gatewayEpoch,
-  statuses: [
-    {
-      agent: "claude",
-      state: "outdated",
-      provisional: false,
-      pinned: false,
-      generation,
-    } satisfies AgentRuntimeStatus,
-  ],
+  statuses: [{ agent: "claude", generation, state }],
 })
 
 describe("waiting on a Re-check", () => {
@@ -32,6 +16,14 @@ describe("waiting on a Re-check", () => {
     checks = settled(checks, held("a", 3))
     expect(isChecking(checks, "claude")).toBe(true)
     checks = settled(checks, held("a", 4))
+    expect(isChecking(checks, "claude")).toBe(false)
+  })
+
+  it("keeps checking while the answered generation is still looking", () => {
+    let checks = asked(noChecks, ["claude"], held("a", 2))
+    checks = answered(checks, "a", [{ agent: "claude", generation: 3 }], held("a", 3, "resolving"))
+    expect(isChecking(checks, "claude")).toBe(true)
+    checks = settled(checks, held("a", 3, "outdated"))
     expect(isChecking(checks, "claude")).toBe(false)
   })
 

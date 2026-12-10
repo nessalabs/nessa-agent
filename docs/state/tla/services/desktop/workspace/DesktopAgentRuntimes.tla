@@ -11,6 +11,10 @@
 \* every frame, read and request on it and starts a new epoch whose
 \* generations count again from one.
 \*
+\* A generation here is one step of the wire's order: a wire generation's
+\* resolving status and its settled status are two steps, and a Re-check's
+\* answer names the settled one.
+\*
 \* The window keeps the newest status by (epoch, generation), replacing it
 \* outright on a new epoch, and keeps one Re-check target. The row is
 \* "Checking" while a Re-check is unanswered or its target is unmet.

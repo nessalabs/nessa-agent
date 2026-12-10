@@ -1,3 +1,4 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
@@ -335,7 +336,9 @@ const workspaceSlice = createSlice({
     ) => updates.catalogListed(state, payload),
     runtimesListed: (
       state,
-      { payload }: Payload<{ gatewayId: string; runtimes: HeldRuntimes }>,
+      {
+        payload,
+      }: Payload<{ gatewayId: string; runtimes: HeldRuntimes<AgentRuntimeStatus> }>,
     ) => updates.runtimesListed(state, payload),
     sessionRemoved: (
       state,

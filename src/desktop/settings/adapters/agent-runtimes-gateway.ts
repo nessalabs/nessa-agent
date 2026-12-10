@@ -21,12 +21,19 @@ export type RecheckAnswer =
   | {
       readonly ok: true
       readonly gatewayEpoch: string
-      readonly generations: readonly { readonly agent: string; readonly generation: number }[]
+      readonly generations: readonly {
+        readonly agent: string
+        readonly generation: number
+      }[]
     }
   | { readonly ok: false; readonly problem: RuntimeCommandProblem }
 
 export type PinAnswer =
-  | { readonly ok: true; readonly gatewayEpoch: string; readonly status: AgentRuntimeStatus }
+  | {
+      readonly ok: true
+      readonly gatewayEpoch: string
+      readonly status: AgentRuntimeStatus
+    }
   | { readonly ok: false; readonly problem: RuntimeCommandProblem }
 
 export interface AgentRuntimesGateway {

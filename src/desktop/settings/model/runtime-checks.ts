@@ -1,5 +1,5 @@
 import type { HeldRuntimes, RuntimeStamp } from "../../workspace/model/agent-runtimes"
-import { heldStamp } from "../../workspace/model/agent-runtimes"
+import { heldStamp, reaches } from "../../workspace/model/agent-runtimes"
 
 export interface RuntimeChecks {
   readonly asking: ReadonlyMap<string, string>
@@ -28,12 +28,6 @@ export function unasked(checks: RuntimeChecks, agents: readonly string[]): Runti
   return { asking, waiting: checks.waiting }
 }
 
-function met(target: RuntimeStamp, now: RuntimeStamp | undefined): boolean {
-  return now !== undefined && now.gatewayEpoch === target.gatewayEpoch
-    ? now.generation >= target.generation
-    : false
-}
-
 export function answered(
   checks: RuntimeChecks,
   gatewayEpoch: string,
@@ -45,11 +39,11 @@ export function answered(
   for (const { agent, generation } of generations) {
     const askedIn = asking.get(agent)
     asking.delete(agent)
-    const target = { gatewayEpoch, generation }
+    const target = { gatewayEpoch, generation, settled: true }
     const now = heldStamp(held, agent)
     const take =
       gatewayEpoch === held.gatewayEpoch
-        ? !met(target, now)
+        ? !reaches(now, target)
         : askedIn === held.gatewayEpoch
     if (take) waiting.set(agent, target)
     else waiting.delete(agent)
@@ -60,7 +54,7 @@ export function answered(
 export function settled(checks: RuntimeChecks, held: HeldRuntimes): RuntimeChecks {
   let waiting: Map<string, RuntimeStamp> | undefined
   for (const [agent, target] of checks.waiting) {
-    if (target.gatewayEpoch === held.gatewayEpoch && !met(target, heldStamp(held, agent)))
+    if (target.gatewayEpoch === held.gatewayEpoch && !reaches(heldStamp(held, agent), target))
       continue
     waiting ??= new Map(checks.waiting)
     waiting.delete(agent)

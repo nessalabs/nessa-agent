@@ -1,3 +1,4 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
 import { holdRuntimes, type HeldRuntimes } from "../../model/agent-runtimes"
 /**
  * What the source says: the index, its updates, and the conversations
@@ -357,9 +358,14 @@ export function agentsDescribed(state: WorkspaceState): WorkspaceState {
 
 export function runtimesListed(
   state: WorkspaceState,
-  { gatewayId, runtimes }: { gatewayId: string; runtimes: HeldRuntimes },
+  {
+    gatewayId,
+    runtimes,
+  }: { gatewayId: string; runtimes: HeldRuntimes<AgentRuntimeStatus> },
 ): WorkspaceState {
-  const held = Object.hasOwn(state.runtimes, gatewayId) ? state.runtimes[gatewayId] : undefined
+  const held = Object.hasOwn(state.runtimes, gatewayId)
+    ? state.runtimes[gatewayId]
+    : undefined
   const next = holdRuntimes(held, runtimes)
   if (next === held) return state
   return { ...state, runtimes: { ...state.runtimes, [gatewayId]: next } }

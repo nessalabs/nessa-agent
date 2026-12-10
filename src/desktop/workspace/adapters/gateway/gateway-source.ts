@@ -144,7 +144,6 @@ import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"
 import { agentForProvider } from "../../../model/composer-options"
 import { supersedes, type ModelCatalog } from "../../../model/model-catalog"
-import { holdRuntimes, type HeldRuntimes } from "../../model/agent-runtimes"
 import { subscribeAgents } from "../../../../onboarding/model/onboarding"
 import { modelCatalog } from "../listed-catalog"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
@@ -1361,11 +1360,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     catalog,
   })
 
-  let heldRuntimes: HeldRuntimes | undefined
-  const runtimesUpdate = (runtimes: HeldRuntimes): WorkspaceUpdate => ({
+  const runtimesUpdate = (listing: AgentsListResult): WorkspaceUpdate => ({
     kind: "runtimes",
     gatewayId: LOCAL_GATEWAY_ID,
-    runtimes,
+    runtimes: { gatewayEpoch: listing.gatewayEpoch, statuses: listing.runtimes },
   })
 
   const holdAgents = (listing: AgentsListResult) => {
@@ -1373,14 +1371,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (!supersedes(before, listing)) return
     gatewayAgents = listing
     agentsWrites += 1
-    const runtimes = holdRuntimes(heldRuntimes, {
-      gatewayEpoch: listing.gatewayEpoch,
-      statuses: listing.runtimes,
-    })
-    if (runtimes !== heldRuntimes) {
-      heldRuntimes = runtimes
-      emit(runtimesUpdate(runtimes))
-    }
+    if (
+      before?.gatewayEpoch !== listing.gatewayEpoch ||
+      JSON.stringify(before.runtimes) !== JSON.stringify(listing.runtimes)
+    )
+      emit(runtimesUpdate(listing))
     const catalog = modelCatalog(listing)
     const same =
       before !== undefined &&
@@ -1982,7 +1977,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (disposed) return noop
       listeners.add(listener)
       if (heldCatalog) listener(catalogUpdate(heldCatalog))
-      if (heldRuntimes) listener(runtimesUpdate(heldRuntimes))
+      if (gatewayAgents) listener(runtimesUpdate(gatewayAgents))
       restore()
       return () => {
         listeners.delete(listener)

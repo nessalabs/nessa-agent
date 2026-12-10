@@ -7,7 +7,7 @@ parent: desktop-workspace
 summary: Settings › Connections › Agents shows each agent's runtime status as
   the window's gateway publishes it, with the catalog's install or update
   command to copy. Re-check and a pinned path are commands; the row says
-  "Checking" from the press until a status at or after the generation the
+  "Checking" from the press until the settled status of the generation the
   command started arrives, and an older status never replaces a newer one.
 sources:
   - docs/state/tla/services/desktop/workspace/DesktopAgentRuntimes.tla
@@ -26,9 +26,9 @@ model:
   config: tla/services/desktop/workspace/DesktopAgentRuntimes.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T17:53:21.231Z
+  date: 2026-12-10T18:26:05.748Z
   config: tla/services/desktop/workspace/DesktopAgentRuntimes.cfg
-  modelDigest: 87a52f5f0726af9d6e83f349bd9b197f25b5431c1bdbb2c2789f8fc1a2739f4a
+  modelDigest: a08ebdb5291ddfa88e4bc66a0702faa38d29b3723d8bf676c68215e677ee10cb
   states: 604
   held:
     - TypeOK
@@ -56,7 +56,7 @@ to point the gateway at another copy.
 | Each agent's status, path, version and generation | the gateway's `HostRuntimes` ([runtime status](../../gateway/agent-runtimes/agent-runtime-status.md)) | the `runtimes` of every `agents.list` answer and `agents.listed` frame |
 | The install and update command text | the gateway's catalog snapshot (`runtimes.json` display commands) | the same status, `installCommand` / `updateCommand`; the window only copies it |
 | The listing a gateway source holds | `gateway-source.ts` `holdAgents` ([catalog follow](catalog-follow.md)) | it emits a `runtimes` workspace update for every listing it keeps; the multi-gateway source names the gateway |
-| The statuses the window holds per gateway | the workspace store, `runtimes[gatewayId]`, written only by `runtimesListed` through `holdRuntimes` | ordered by `(gatewayEpoch, generation)` per agent |
+| The statuses the window holds per gateway | the workspace store, `runtimes[gatewayId]`, written only by `runtimesListed` through `holdRuntimes` | ordered by `(gatewayEpoch, generation, settled)` per agent |
 | Whether a row is "Checking" | the Agents tab (`runtime-checks.ts`) while it is open | the command's answer and the statuses the store holds |
 | Whether a path may be pinned | the gateway (`agents.setExecutablePath` validates it on its own computer) | the command's refusal and reason |
 
@@ -75,9 +75,11 @@ stateDiagram-v2
 ## The order of statuses
 
 Every status carries the gateway's `gatewayEpoch` and the agent's
-`generation`. The store keeps, per gateway, the statuses of one process: a
-listing from another epoch replaces them all, and within one epoch each agent
-keeps the status with the higher generation. A read of `agents.list` can land
+`generation`. A generation starts as `resolving` and settles once, on the
+same generation, when its probe ends. The store keeps, per gateway, the
+statuses of one process: a listing from another epoch replaces them all, and
+within one epoch each agent keeps the later status by generation, then a
+settled status over a `resolving` one of the same generation. A read of `agents.list` can land
 after later frames; it never moves an agent backwards. The gateway source
 keeps a read only when nothing was written since it was asked and drops one
 from a connection that has since dropped ([catalog follow](catalog-follow.md)).
@@ -90,8 +92,8 @@ are commands under `runtime.manage`. The row says "Checking" from the press.
 The answer names the generation the command started for each agent (a pin's
 answer, its status's generation):
 
-- from the process the window holds: the row waits until that agent's status
-  reaches the generation, unless it already has;
+- from the process the window holds: the row waits until that agent holds
+  the generation's settled status or a later one, unless it already does;
 - from another process while the window still holds the process it pressed in:
   the gateway restarted and answered from its new process, whose first listing
   is on its way, so the row waits for it;
@@ -119,6 +121,10 @@ gateway on another computer, the path is typed and the gateway answers.
 | RUNUPD-021 An older status never replaces a newer one in one process | `NeverOlder` |
 | A Re-check always ends | `CheckingEnds` |
 
+The model's `gen` is that order, not the wire's number: a generation's
+`resolving` status and its settled one are two steps of it, and the answer
+names the settled step.
+
 Bounds: one agent, two gateway processes, two generations a process, one
 press, one read in flight. A restart drops the connection's frames, its
 unanswered requests (heard as errors) and a read answered on it. Probes:
@@ -130,5 +136,11 @@ breaking its rule, and three witnesses).
 [Model tests](../../../../../src/desktop/workspace/model/agent-runtimes.test.ts),
 [check tests](../../../../../src/desktop/settings/model/runtime-checks.test.ts),
 [tab tests](../../../../../src/desktop/settings/ui/agent-runtimes-tab.test.tsx)
-and the eval story `runupd-agents-tab` (an outdated program shows its update
-command, Check again waits for its generation, a refused pin says why).
+and the eval stories in a real window against a local gateway:
+[`runupd-agents-tab`](../../../../../verification/eval/desktop/stories/runupd-agents-tab.ts)
+(one presentation per state, a refused temporary path stores nothing, a
+pinned outdated program shows its update command, the pin cleared),
+[`runupd-agents-tab-recheck`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-recheck.ts)
+(Check again says "Checking" until its generation settles) and
+[`runupd-agents-tab-copy`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-copy.ts)
+(the copy button puts the command on the clipboard and nothing runs it).

@@ -44,7 +44,9 @@ export function useAgentRuntimesSource(options: {
   }, [held])
   return useMemo(() => {
     if (!gateway || !held) return undefined
-    const names = Object.fromEntries(agentChoices().map((choice) => [choice.id, choice.name]))
+    const names = Object.fromEntries(
+      agentChoices().map((choice) => [choice.id, choice.name]),
+    )
     const command = async <Answer extends RecheckAnswer | PinAnswer>(
       agents: readonly string[],
       send: () => Promise<Answer>,
@@ -75,7 +77,11 @@ export function useAgentRuntimesSource(options: {
       isChecking: (agent) => isChecking(checks, agent),
       recheck: async (agent) => {
         const agents = agent ? [agent] : held.statuses.map((status) => status.agent)
-        return command(agents, () => gateway.recheck(agent, newId()), (ok) => ok)
+        return command(
+          agents,
+          () => gateway.recheck(agent, newId()),
+          (ok) => ok,
+        )
       },
       choosePath: async (agent, path) => {
         return command(
@@ -109,6 +115,8 @@ export function AgentRuntimesProvider({
 }) {
   const source = useAgentRuntimesSource({ gateway, host, pickFile, newId })
   return (
-    <AgentRuntimesContext.Provider value={source}>{children}</AgentRuntimesContext.Provider>
+    <AgentRuntimesContext.Provider value={source}>
+      {children}
+    </AgentRuntimesContext.Provider>
   )
 }

@@ -105,7 +105,9 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
         return
       }
       if (update.kind === "runtimes") {
-        dispatch(runtimesListed({ gatewayId: update.gatewayId, runtimes: update.runtimes }))
+        dispatch(
+          runtimesListed({ gatewayId: update.gatewayId, runtimes: update.runtimes }),
+        )
         return
       }
       if (!fromSource({ revision: revisionOf(update) })) {
