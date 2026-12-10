@@ -1,4 +1,6 @@
+import type { ReactNode } from "react"
 import { Card } from "@nessa-ui/react/card"
+import { ChatBubble, ChatMessage } from "@nessa-ui/react/chat-bubbles"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
 import { noteAuthorLabel, noteStateLabel, personName, type Note } from "../model"
@@ -12,9 +14,6 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
 }
 
 /**
- * A note somebody left in the conversation, as its own row: who left it and
- * from where, where it stands, and what it says. It is not a turn and not the
- * person's message, so it is no chat bubble — a quiet card between the turns.
  * What it says is shown as it was left, as plain text and not as markdown
  * (`transcript-note.test.tsx`), and a long word wraps rather than widening the
  * transcript (`transcript-notes.mjs`). The surface it was
@@ -24,10 +23,18 @@ const stateTones: Record<Note["deliveryState"], StatusLabelTone> = {
  * The one row for every transcript that shows notes: the panel's and the
  * desktop window's.
  */
-export function TranscriptNote({ note }: { note: Note }) {
+export function TranscriptNote({
+  note,
+  bubble = kitBubble,
+}: {
+  note: Note
+  bubble?: OwnWordsBubble
+}) {
   const state = noteStateLabel(note)
   if (note.author.person !== undefined)
     return <CommentRow note={note} person={note.author.person} state={state} />
+  if (note.author.kind === "owner")
+    return <OwnerNote note={note} state={state} bubble={bubble} />
   return (
     <Card
       role="note"
@@ -59,6 +66,52 @@ export function TranscriptNote({ note }: { note: Note }) {
         {note.text}
       </p>
     </Card>
+  )
+}
+
+export type OwnWordsBubble = (words: ReactNode) => ReactNode
+
+const kitBubble: OwnWordsBubble = (words) => (
+  <ChatMessage tone="sent" animateIn={false}>
+    <ChatBubble>{words}</ChatBubble>
+  </ChatMessage>
+)
+
+function OwnerNote({
+  note,
+  state,
+  bubble,
+}: {
+  note: Note
+  state: string | null
+  bubble: OwnWordsBubble
+}) {
+  return (
+    <div
+      role="note"
+      data-note={note.id}
+      data-note-state={note.deliveryState}
+      data-note-author={note.author.kind}
+      className="flex min-w-0 flex-col items-end gap-1"
+    >
+      <div className="flex items-center gap-2 font-sans nessa-text-1 text-muted-foreground">
+        <span data-note-label>Note</span>
+        {state === null ? null : (
+          <StatusLabel data-note-status tone={stateTones[note.deliveryState]}>
+            {state}
+          </StatusLabel>
+        )}
+      </div>
+      {bubble(
+        <span
+          data-note-text
+          dir="auto"
+          className="whitespace-pre-wrap [overflow-wrap:anywhere]"
+        >
+          {note.text}
+        </span>,
+      )}
+    </div>
   )
 }
 

@@ -127,11 +127,14 @@ async function render(value: Conversation, emptyState = false) {
 
 /** The transcript in order, one entry per bubble or note. */
 function order() {
-  return [...container.querySelectorAll("[data-note], [data-slot='chat-bubble']")].map(
-    (element) =>
-      element.hasAttribute("data-note")
-        ? `note:${element.getAttribute("data-note")}`
-        : (element.textContent ?? "").trim(),
+  return [
+    ...container.querySelectorAll(
+      "[data-note], :not([data-note] *)[data-slot='chat-bubble']",
+    ),
+  ].map((element) =>
+    element.hasAttribute("data-note")
+      ? `note:${element.getAttribute("data-note")}`
+      : (element.textContent ?? "").trim(),
   )
 }
 
@@ -232,7 +235,8 @@ it("labels each note with who left it, from where, and where it stands", async (
   const label = (id: string) => row(id)?.querySelector("[data-note-label]")?.textContent
   const state = (id: string) =>
     row(id)?.querySelector("[data-note-status]")?.textContent ?? null
-  expect(label("recorded")).toBe("Note left by the owner, from desktop")
+  expect(label("recorded")).toBe("Note")
+  expect(row("recorded")?.textContent).not.toContain("desktop")
   expect(label("pending")).toBe("Note left by someone it is shared with, from phone")
   // The surface is a name, isolated from the words around it.
   expect(row("pending")?.querySelector("bdi")?.textContent).toBe("phone")
@@ -241,8 +245,8 @@ it("labels each note with who left it, from where, and where it stands", async (
   expect(state("assigned")).toBe("Given to a turn")
   expect(state("expired")).toBe("Not delivered: expired")
   expect(state("lost")).toBe("Not delivered: sharing changed")
-  // Its own row, not a chat bubble and not a turn.
-  expect(container.querySelector("[data-slot='chat-bubble']")).toBeNull()
+  expect(row("recorded")?.querySelector("[data-slot='chat-bubble']")).not.toBeNull()
+  expect(row("pending")?.querySelector("[data-slot='chat-bubble']")).toBeNull()
   expect(row("recorded")?.getAttribute("role")).toBe("note")
 })
 
