@@ -59,7 +59,7 @@ export function ArtifactFocus({
             }}
             title={title}
             className="artifact-view"
-            data-artifact-pane={artifactId}
+            data-artifact-view={artifactId}
             data-artifact-mode={view.artifact.mode}
             data-artifact-width={kind === "document" ? width : undefined}
             menu={

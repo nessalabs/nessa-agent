@@ -50,6 +50,10 @@ export default story(
     await page.locator('[data-published-file="log.md"]').click()
     const artifact = page.locator("[data-artifact-view]")
     await artifact.locator('[data-artifact-action="edit"]').click()
+    await artifact.locator('[contenteditable="true"]').getByText("200").click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" more")
+    await artifact.locator('[data-artifact-action="edit"]').click()
     await waitFor(
       () => artifact.locator('[data-artifact-refusal="version_cap"]').count(),
       (count) => count === 1,

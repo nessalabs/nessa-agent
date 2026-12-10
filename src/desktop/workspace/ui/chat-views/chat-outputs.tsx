@@ -112,6 +112,7 @@ export function ChatOutputs({
               data-outputs-view=""
               data-file-kind={active ? extension(active.name) : undefined}
               data-artifact-output={kind === "file" ? undefined : kind}
+              data-artifact-view={kind === "file" ? undefined : active?.artifactId}
               data-artifact-width={kind === "document" ? width : undefined}
               sidebar={{
                 content: list,

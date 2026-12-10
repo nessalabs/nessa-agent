@@ -147,6 +147,9 @@ export function ArtifactDocument({
   const shownText = editing ? (draft?.text ?? text) : text
   const loadedText = useRef<string | undefined>(undefined)
 
+  const rememberLoaded = useCallback((loaded: string) => {
+    loadedText.current = loaded
+  }, [])
   const commit = useCallback(
     async (cause: "done" | "close") => {
       if (!drafts) return
@@ -189,9 +192,10 @@ export function ArtifactDocument({
 
   const post = useCallback(
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
-      if (!source || !version) return "unavailable"
+      if (!version) return "unavailable"
       let commentId = post.replyTo
-      if (post.replyTo) {
+      if (!source || (!commentsOffered && post.ask)) commentId = undefined
+      else if (post.replyTo) {
         const answer = await source.reply(key, requestId(), post.replyTo, post.text)
         if ("refused" in answer) return answer.refused
       } else {
@@ -219,7 +223,7 @@ export function ArtifactDocument({
         )
       return undefined
     },
-    [artifactId, dispatch, key, sessionId, source, version],
+    [artifactId, commentsOffered, dispatch, key, sessionId, source, version],
   )
 
   const resolve = useCallback(
@@ -299,6 +303,7 @@ export function ArtifactDocument({
     <>
       {commentsOffered ? (
         <IconAction
+          action="comments"
           label="Comments"
           pressed={choices.comments}
           onClick={() => onChoices({ comments: !choices.comments })}
@@ -313,6 +318,7 @@ export function ArtifactDocument({
       ) : null}
       {kind === "document" && !gone ? (
         <IconAction
+          action="edit"
           label={editing ? "Done editing" : "Edit"}
           pressed={editing}
           onClick={() => (editing ? void commit("done") : onChoices({ mode: "editing" }))}
@@ -336,7 +342,11 @@ export function ArtifactDocument({
   ) : draft?.unsaved ? (
     <span className="artifact-toolbar-note">Not saved on this device</span>
   ) : refusal ? (
-    <span className="artifact-toolbar-note" role="status">
+    <span
+      className="artifact-toolbar-note"
+      role="status"
+      data-artifact-refusal={refusal.replaceAll("-", "_")}
+    >
       {refusal === "unknown" ? "Not saved yet · Try again" : refusalWords(refusal)}
     </span>
   ) : null
@@ -357,7 +367,10 @@ export function ArtifactDocument({
         <ArtifactMerge
           merge={draft.merge}
           agent={agent}
-          onSettle={(index, choice) => drafts?.settle(key, index, choice)}
+          onSettle={(index, choice) => {
+            drafts?.settle(key, index, choice)
+            if (drafts?.current(key)?.phase === "editing") void commit("done")
+          }}
         />
       ) : kind === "document" ? (
         <MarkdownArtifact
@@ -370,7 +383,7 @@ export function ArtifactDocument({
           editing={editing}
           editor={editor}
           onChange={edit}
-          onLoaded={(loaded) => (loadedText.current = loaded)}
+          onLoaded={rememberLoaded}
           onComment={openComments}
           commentsOffered={commentsOffered && unchanged}
           comments={visibleComments}
@@ -387,7 +400,7 @@ export function ArtifactDocument({
       ) : kind === "page" ? (
         <HtmlPage text={shownText} title={title} sandbox={sandbox} onOpenLink={open} />
       ) : null}
-      {choices.comments && commentsOffered ? (
+      {choices.comments && (commentsOffered || commentDraft?.ask) ? (
         <CommentsRail
           comments={visibleComments}
           agent={agent}
@@ -420,11 +433,13 @@ export function ArtifactDocument({
 }
 
 export function IconAction({
+  action,
   label,
   pressed,
   onClick,
   children,
 }: {
+  action: string
   label: string
   pressed: boolean
   onClick: () => void
@@ -438,6 +453,7 @@ export function IconAction({
         label={label}
         aria-pressed={pressed}
         className="artifact-action"
+        data-artifact-action={action}
         onClick={onClick}
       >
         {children}
@@ -499,7 +515,9 @@ function MarkdownArtifact({
   goTo: RefObject<((index: number) => void) | undefined>
 }) {
   const [initial] = useState(text)
-  useEffect(() => onLoaded(initial), [initial, onLoaded])
+  useEffect(() => {
+    onLoaded(initial)
+  }, [initial, onLoaded])
   const scroller = useRef<HTMLDivElement>(null)
   const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
   useScrolledEdge(scroller)
@@ -651,7 +669,7 @@ function ShareMenu({
             size="icon"
             label="Share"
             className="artifact-action"
-            data-artifact-share=""
+            data-artifact-action="share"
           >
             <Share />
           </Button>

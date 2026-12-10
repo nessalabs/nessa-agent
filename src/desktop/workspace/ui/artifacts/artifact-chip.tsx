@@ -51,6 +51,7 @@ function ArtifactChip({ sessionId, file }: { sessionId: string; file: FilePart }
       type="button"
       className="artifact-chip"
       data-artifact-chip={file.name}
+      data-published-file={file.name}
       data-artifact-kind={kind}
       aria-pressed={shown}
       onClick={() => dispatch(openArtifact({ sessionId, artifactId: file.artifactId }))}

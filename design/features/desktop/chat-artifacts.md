@@ -95,7 +95,19 @@ Sources, each quoted where a rule below rests on it:
   `artifact.get`/`versions`, version events.
 - [ ] B: comment store, tombstones, draining owed removals, chat delete.
 - [ ] C: Ask agent on send and steer, agent tools.
-- [ ] D: the desktop artifact view, drafts, merge, comments, HTML sandbox.
+- [x] D: the desktop artifact view, drafts, merge, comments, HTML sandbox.
+  Models `ArtifactView`, `ArtifactDraft`, `ArtifactDraftSave` and the
+  `artifact` kind of `ChatDetailsCard` in
+  `docs/state/tla/services/desktop/workspace/`, controls in
+  `scripts/state-docs/probes/artifact-view.mjs` and `artifact-draft.mjs`,
+  trace replays in `scripts/state-docs/replays/artifact-view.mjs`,
+  `artifact-draft.mjs` and `chat-details-card.mjs`; tests
+  `src/desktop/workspace/model/artifact-merge.test.ts` and
+  `application/artifact-drafts.test.ts`. `artifact.window` is shipped: the
+  ARTIFACT-013 story runs now; ARTIFACT-005, -006, -007 and -012 run once A
+  (and C) land. In a window with no app sandbox (the gateway-served browser
+  window) a page says it cannot be shown; the story checks the sandbox
+  wherever the window has one.
 
 ## Verification
 

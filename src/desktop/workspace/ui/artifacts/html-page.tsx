@@ -93,12 +93,17 @@ export function HtmlPage({
     return () => view.removeEventListener("message", listener)
   }, [sandbox, text, left])
   if (!sandbox)
-    return <p className="artifact-pane-note">Pages cannot be shown in this window.</p>
+    return (
+      <p className="artifact-pane-note" data-artifact-page-unavailable="">
+        Pages cannot be shown in this window.
+      </p>
+    )
   return (
     <iframe
       key={left}
       ref={frame}
       className="artifact-frame"
+      data-artifact-frame=""
       title={title}
       src={sandbox.url}
       sandbox={proxyFrameSandbox}

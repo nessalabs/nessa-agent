@@ -57,9 +57,9 @@ export default story(
     const artifact = page.locator("[data-artifact-view]")
     await artifact.getByText("The quoted line.").selectText()
     await artifact.getByRole("button", { name: "Ask agent" }).click()
-    const field = page.getByRole("textbox", { name: "Message" }).first()
+    const field = artifact.getByRole("textbox", { name: "Comment" })
     await field.fill("make it clearer")
-    await page.getByRole("button", { name: "Send" }).first().click()
+    await artifact.getByRole("button", { name: "Send" }).click()
     await waitFor(
       async () => (await artifactsNamed(owner, chat, "plan.md"))[0]?.version,
       (version) => version === 2,
