@@ -106,10 +106,13 @@ and admission and by composition for the launch), so a developer loop or an
 eval world keeps the programs it put on its own `PATH`. Before the capture is
 ready, or after it failed, the agent gets the gateway's own `PATH`.
 
-A conversation start waits for the capture of the current generation to finish
-or fail, for at most the capture budget plus the reap (`SETTLE_LIMIT`), and
-builds its probe files and its launch environment from that one settled
-capture (C2). A readiness answer uses the capture current when it is asked and
+A conversation start, and a deletion of an agent's session record, waits for
+the capture of the current generation to finish or fail, for at most the
+capture budget plus the reap (`SETTLE_LIMIT`), and builds its probe files and
+its launch environment from that one settled capture (C2). In composition an
+installed program's launch is built only on `AtCapture`, which only a settle
+or a read of the current capture makes, so no path can build one from the
+startup capture. A readiness answer uses the capture current when it is asked and
 answers unknown while one is in flight. A launch of an installed program
 records the capture it was built with; at spawn, if a Re-check has replaced
 that capture, the spawn is refused `agent_runtime_changed` and the next start

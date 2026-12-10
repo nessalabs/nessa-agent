@@ -202,6 +202,180 @@ impl CurrentAgentResolver {
         }
     }
 
+    /// Readiness of an agent started on its mock, from the started source
+    /// alone: the real install and account are never asked. A keyed agent's
+    /// mock is its runtime, which its own probe already reads.
+    fn mock_evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence> {
+        use crate::agents::application::StartedSource;
+        let installed = match self.provider.started_sources.get(agent) {
+            StartedSource::Default => return None,
+            StartedSource::Mock => true,
+            StartedSource::MockMissing => false,
+        };
+        Some(AgentProbeEvidence {
+            installed: Ok(installed),
+            authenticated: None,
+        })
+    }
+
+    fn at_current_capture(&self) -> Option<AtCapture> {
+        let capture = self.host_environment.current();
+        if matches!(
+            capture.state,
+            crate::agents::application::CaptureState::InFlight
+        ) {
+            return None;
+        }
+        let mut current = self.clone();
+        current.provider.capture = capture;
+        Some(AtCapture(current))
+    }
+
+    async fn settled(&self) -> AtCapture {
+        let mut settled = self.clone();
+        settled.provider.capture =
+            crate::agents::application::settled(&*self.host_environment).await;
+        AtCapture(settled)
+    }
+
+    async fn resolve_host(
+        &self,
+        agent: AgentId,
+        model: String,
+        mode: ApprovalMode,
+    ) -> Result<Option<ConversationAgent>, ConversationError> {
+        self.settled()
+            .await
+            .resolve_host_settled(agent, model, mode)
+            .await
+    }
+
+    fn keyed_profile(&self, agent: AgentId) -> Option<&KeyedProfile> {
+        self.keyed
+            .get(&agent)
+            .and_then(EffectiveKeyedProfile::configured)
+    }
+
+    /// The runtime and policy for `model`: the profile's own when no other is
+    /// asked for, a freshly validated one when the agent runs a model per
+    /// conversation, and a refusal otherwise.
+    fn keyed_policy(
+        &self,
+        profile: &KeyedProfile,
+        mut runtime: AgentRuntime,
+        model: Option<&str>,
+    ) -> Result<(AgentRuntime, Option<ValidatedKeyedPolicy>), ConversationError> {
+        let Some(model) = model.filter(|model| *model != profile.model_id()) else {
+            return Ok((runtime, None));
+        };
+        if !profile.spec().launch.model_per_conversation {
+            return Err(ConversationError::ModelUnavailable);
+        }
+        runtime.model = model.to_owned();
+        let policy = agent::validate_keyed_policy(profile.spec().agent, &self.config, &runtime)
+            .map_err(|error| {
+                tracing::warn!(%error, "a conversation's keyed agent model could not be composed");
+                ConversationError::ModelUnavailable
+            })?;
+        Ok((runtime, Some(policy)))
+    }
+
+    async fn settle_keyed(&self, agent: AgentId) {
+        if self
+            .keyed_profile(agent)
+            .is_some_and(KeyedProfile::runs_host_program)
+        {
+            self.host.settled(agent, RESOLUTION_DEADLINE).await;
+        }
+    }
+
+    fn started(&self, profile: &KeyedProfile) -> crate::agents::application::StartedSource {
+        self.provider.started_sources.get(profile.spec().agent)
+    }
+
+    /// The key a keyed launch is handed. A mock is handed an empty one, which
+    /// the provider builder drops with every other credential.
+    fn keyed_credential(&self, profile: &KeyedProfile) -> Result<Option<OsString>, ProbeFailure> {
+        if profile.mock_runtime(self.started(profile)).is_some() {
+            return Ok(Some(OsString::new()));
+        }
+        match profile.credential() {
+            KeyedCredentialMode::ScopedStore => self
+                .credentials
+                .read(profile.spec().agent)
+                .map_err(|_| ProbeFailure::Unanswered)
+                .and_then(|credential| match credential {
+                    Some(value) if value.kind() == AgentCredentialKind::ApiKey => {
+                        Ok(Some(OsString::from(value.expose())))
+                    }
+                    Some(_) => Err(ProbeFailure::Unanswered),
+                    None => Ok(None),
+                }),
+            KeyedCredentialMode::CapturedEnvironment(credential) => {
+                captured_credential_environment(credential)
+            }
+        }
+    }
+
+    /// Whether the OpenCode warm-up may still hold a provider process: it is
+    /// still being resolved, which ends in a launch, or the lane's active run
+    /// may hold one. Counted from the moment it is scheduled, so there is no
+    /// instant between "nothing yet" and a launch (ADR 221).
+    pub(super) fn warm_up_may_hold_resources(&self) -> bool {
+        self.warm_up_resolving.load(Ordering::SeqCst) > 0 || self.warm_up.may_hold_resources()
+    }
+
+    /// Start proactive preparation after the listener is accepting requests.
+    /// Missing installation or credentials simply means there is nothing to
+    /// prepare; a later cold conversation observes again and can start it.
+    pub(super) fn start_warm_up(self: &Arc<Self>) {
+        let source = self.clone();
+        self.warm_up_resolving.fetch_add(1, Ordering::SeqCst);
+        tokio::spawn(async move {
+            // Released only once resolution has returned, by which time any
+            // launch it made is the lane's to answer for.
+            struct Resolving(Arc<CurrentAgentResolver>);
+            impl Drop for Resolving {
+                fn drop(&mut self) {
+                    self.0.warm_up_resolving.fetch_sub(1, Ordering::SeqCst);
+                }
+            }
+            let _resolving = Resolving(source.clone());
+            for agent in source
+                .configured_keyed()
+                .into_iter()
+                .filter(|agent| super::keyed_profile::warms_up_at_start(*agent))
+            {
+                let settled = source.settled().await;
+                let result = nessa_timer::clock::timeout(
+                    RESOLUTION_DEADLINE,
+                    settled.resolve_keyed(agent, None),
+                )
+                .await;
+                match result {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => {
+                        tracing::warn!(agent = agent.name(), %error, "warm-up could not be resolved")
+                    }
+                    Err(_) => tracing::warn!(agent = agent.name(), "warm-up resolution timed out"),
+                }
+            }
+        });
+    }
+}
+
+#[derive(Clone)]
+struct AtCapture(CurrentAgentResolver);
+
+impl std::ops::Deref for AtCapture {
+    type Target = CurrentAgentResolver;
+
+    fn deref(&self) -> &CurrentAgentResolver {
+        &self.0
+    }
+}
+
+impl AtCapture {
     fn host_provider(
         &self,
         agent: AgentId,
@@ -247,22 +421,6 @@ impl CurrentAgentResolver {
                 tracing::warn!(%error, "agent adapter could not be composed");
                 ConversationError::ModelUnavailable
             })
-    }
-
-    /// Readiness of an agent started on its mock, from the started source
-    /// alone: the real install and account are never asked. A keyed agent's
-    /// mock is its runtime, which its own probe already reads.
-    fn mock_evidence(&self, agent: AgentId) -> Option<AgentProbeEvidence> {
-        use crate::agents::application::StartedSource;
-        let installed = match self.provider.started_sources.get(agent) {
-            StartedSource::Default => return None,
-            StartedSource::Mock => true,
-            StartedSource::MockMissing => false,
-        };
-        Some(AgentProbeEvidence {
-            installed: Ok(installed),
-            authenticated: None,
-        })
     }
 
     fn host_evidence(&self, agent: AgentId) -> AgentProbeEvidence {
@@ -333,38 +491,6 @@ impl CurrentAgentResolver {
         )
     }
 
-    fn at_current_capture(&self) -> Option<Self> {
-        let capture = self.host_environment.current();
-        if matches!(
-            capture.state,
-            crate::agents::application::CaptureState::InFlight
-        ) {
-            return None;
-        }
-        let mut current = self.clone();
-        current.provider.capture = capture;
-        Some(current)
-    }
-
-    async fn settled(&self) -> Self {
-        let mut settled = self.clone();
-        settled.provider.capture =
-            crate::agents::application::settled(&*self.host_environment).await;
-        settled
-    }
-
-    async fn resolve_host(
-        &self,
-        agent: AgentId,
-        model: String,
-        mode: ApprovalMode,
-    ) -> Result<Option<ConversationAgent>, ConversationError> {
-        self.settled()
-            .await
-            .resolve_host_settled(agent, model, mode)
-            .await
-    }
-
     async fn resolve_host_settled(
         &self,
         agent: AgentId,
@@ -403,12 +529,6 @@ impl CurrentAgentResolver {
         })
         .await
         .map_err(|_| ConversationError::Unavailable)?
-    }
-
-    fn keyed_profile(&self, agent: AgentId) -> Option<&KeyedProfile> {
-        self.keyed
-            .get(&agent)
-            .and_then(EffectiveKeyedProfile::configured)
     }
 
     fn observe_keyed(&self, agent: AgentId, model: Option<&str>) -> Observation {
@@ -469,30 +589,6 @@ impl CurrentAgentResolver {
         }
     }
 
-    /// The runtime and policy for `model`: the profile's own when no other is
-    /// asked for, a freshly validated one when the agent runs a model per
-    /// conversation, and a refusal otherwise.
-    fn keyed_policy(
-        &self,
-        profile: &KeyedProfile,
-        mut runtime: AgentRuntime,
-        model: Option<&str>,
-    ) -> Result<(AgentRuntime, Option<ValidatedKeyedPolicy>), ConversationError> {
-        let Some(model) = model.filter(|model| *model != profile.model_id()) else {
-            return Ok((runtime, None));
-        };
-        if !profile.spec().launch.model_per_conversation {
-            return Err(ConversationError::ModelUnavailable);
-        }
-        runtime.model = model.to_owned();
-        let policy = agent::validate_keyed_policy(profile.spec().agent, &self.config, &runtime)
-            .map_err(|error| {
-                tracing::warn!(%error, "a conversation's keyed agent model could not be composed");
-                ConversationError::ModelUnavailable
-            })?;
-        Ok((runtime, Some(policy)))
-    }
-
     /// How the current generation of a keyed agent deletes its own record of
     /// a session: `None` when it is not installed or has no credential now.
     fn keyed_session_eraser(
@@ -521,19 +617,6 @@ impl CurrentAgentResolver {
             (Ok(None), _) | (_, Ok(None)) => Ok(None),
             (Err(_), _) | (_, Err(_)) => Err(ConversationError::Unavailable),
         }
-    }
-
-    async fn settle_keyed(&self, agent: AgentId) {
-        if self
-            .keyed_profile(agent)
-            .is_some_and(KeyedProfile::runs_host_program)
-        {
-            self.host.settled(agent, RESOLUTION_DEADLINE).await;
-        }
-    }
-
-    fn started(&self, profile: &KeyedProfile) -> crate::agents::application::StartedSource {
-        self.provider.started_sources.get(profile.spec().agent)
     }
 
     fn keyed_runtime(&self, profile: &KeyedProfile) -> Result<Option<AgentRuntime>, ProbeFailure> {
@@ -565,30 +648,6 @@ impl CurrentAgentResolver {
             }
         }
         Ok(Some(runtime))
-    }
-
-    /// The key a keyed launch is handed. A mock is handed an empty one, which
-    /// the provider builder drops with every other credential.
-    fn keyed_credential(&self, profile: &KeyedProfile) -> Result<Option<OsString>, ProbeFailure> {
-        if profile.mock_runtime(self.started(profile)).is_some() {
-            return Ok(Some(OsString::new()));
-        }
-        match profile.credential() {
-            KeyedCredentialMode::ScopedStore => self
-                .credentials
-                .read(profile.spec().agent)
-                .map_err(|_| ProbeFailure::Unanswered)
-                .and_then(|credential| match credential {
-                    Some(value) if value.kind() == AgentCredentialKind::ApiKey => {
-                        Ok(Some(OsString::from(value.expose())))
-                    }
-                    Some(_) => Err(ProbeFailure::Unanswered),
-                    None => Ok(None),
-                }),
-            KeyedCredentialMode::CapturedEnvironment(credential) => {
-                captured_credential_environment(credential)
-            }
-        }
     }
 
     /// How a keyed launch signs in: the kept key first, and, with none, the
@@ -686,52 +745,6 @@ impl CurrentAgentResolver {
                 }
             }
         }
-    }
-
-    /// Whether the OpenCode warm-up may still hold a provider process: it is
-    /// still being resolved, which ends in a launch, or the lane's active run
-    /// may hold one. Counted from the moment it is scheduled, so there is no
-    /// instant between "nothing yet" and a launch (ADR 221).
-    pub(super) fn warm_up_may_hold_resources(&self) -> bool {
-        self.warm_up_resolving.load(Ordering::SeqCst) > 0 || self.warm_up.may_hold_resources()
-    }
-
-    /// Start proactive preparation after the listener is accepting requests.
-    /// Missing installation or credentials simply means there is nothing to
-    /// prepare; a later cold conversation observes again and can start it.
-    pub(super) fn start_warm_up(self: &Arc<Self>) {
-        let source = self.clone();
-        self.warm_up_resolving.fetch_add(1, Ordering::SeqCst);
-        tokio::spawn(async move {
-            // Released only once resolution has returned, by which time any
-            // launch it made is the lane's to answer for.
-            struct Resolving(Arc<CurrentAgentResolver>);
-            impl Drop for Resolving {
-                fn drop(&mut self) {
-                    self.0.warm_up_resolving.fetch_sub(1, Ordering::SeqCst);
-                }
-            }
-            let _resolving = Resolving(source.clone());
-            for agent in source
-                .configured_keyed()
-                .into_iter()
-                .filter(|agent| super::keyed_profile::warms_up_at_start(*agent))
-            {
-                let settled = source.settled().await;
-                let result = nessa_timer::clock::timeout(
-                    RESOLUTION_DEADLINE,
-                    settled.resolve_keyed(agent, None),
-                )
-                .await;
-                match result {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(error)) => {
-                        tracing::warn!(agent = agent.name(), %error, "warm-up could not be resolved")
-                    }
-                    Err(_) => tracing::warn!(agent = agent.name(), "warm-up resolution timed out"),
-                }
-            }
-        });
     }
 }
 
@@ -1051,6 +1064,7 @@ impl CurrentAgentEraser {
         session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
     ) -> Result<ProviderSessionErasure, ConversationError> {
         let agent = self.agent;
+        let resolver = resolver.settled().await;
         let permit = resolver
             .slots
             .clone()
