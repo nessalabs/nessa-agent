@@ -549,6 +549,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn spec_catalog_013_a_config_naming_agents_catalog_is_refused_naming_the_key() {
+        let refused = RuntimeConfig::parse(br#"{"agents":{"catalog":"/m.json","workspace":"/w"}}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("agents.catalog"), "{refused}");
+        assert!(refused.contains("delete the \"catalog\" key"), "{refused}");
+        RuntimeConfig::parse(br#"{"agents":{"workspace":"/w"}}"#).unwrap();
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn spec_catalog_013_a_desktop_start_refuses_a_bad_config_and_leaves_it_untouched() {

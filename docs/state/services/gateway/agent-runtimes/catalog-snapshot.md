@@ -10,6 +10,12 @@ summary: "The gateway builds one snapshot from the compiled baseline and the
   under the current SnapshotId."
 parent: gateway
 sources:
+  - crates/nessa-catalog/src/application/service.rs
+  - crates/nessa-catalog/src/application/catalog.rs
+  - crates/nessa-catalog/src/infrastructure/baseline.rs
+  - crates/nessa-catalog/src/infrastructure/files.rs
+  - crates/nessa-gateway/src/agents/application/gateway_catalog.rs
+  - crates/nessa-gateway/src/product/subscription/target.rs
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/product/state.rs
@@ -63,7 +69,7 @@ guard of its `RwLock`; a spawn reads it under the read guard (contract N4). What
 stateDiagram-v2
     [*] --> Published: start [baseline + override.json if valid, else last accepted]
     Published --> Merging: valid override.json read
-    Published --> Published: override.json invalid / keep accepted, report invalid, audit once
+    Published --> Published: override.json invalid / keep accepted members, audit once, publish the report under SnapshotId+1, send agents.listed
     Merging --> Published: merged snapshot valid / audit, SnapshotId+1, send agents.listed
     Merging --> Published: merged snapshot invalid / keep current, report invalid, audit
     Published --> Down: process stops
@@ -100,12 +106,26 @@ lowers a minimum, removes a model, names a path or maps a model id.
 The gateway reads the file at start and when its identity (inode, size,
 modified time) changes, checked every 10 s on `nessa_timer::clock`. A file
 that does not parse, or whose merge with the baseline fails validation, is
-reported in `agents.list` (`catalog.override = "invalid"` and the reason) and
-changes nothing: the last accepted override (kept in
+reported in `agents.list` (`catalog.overrideState = "invalid"` and
+`catalog.overrideProblem`, at most 512 bytes) and changes no member: the last accepted override (kept in
 `<namespace>/catalog/accepted-override.json`, written with
 `PrivateTempFile::persist_beneath` + `sync_directory` before the publish)
 stays in force, across a restart too. A missing file is a valid empty
-override.
+override. The report itself is published as a snapshot with the same
+members and a new `SnapshotId`, so `agents.listed` carries it; a runtime
+status re-evaluates under the new id and reaches the same answer.
+
+Every outcome (applied, cleared, refused) is written to
+`<namespace>/audit/catalog/` before it is published; when that write fails
+nothing is published and the next poll tries again. An identical refusal is
+audited once per process. The file is at most 256 KiB, and adds at most 64
+models and 64 price rows. A price row repeats its model's limits and must
+equal them; only models of an egress-priced provider (Anthropic, OpenAI)
+need one. A `config.json` that still names `agents.catalog` is refused; the
+desktop start deletes the key first.
+
+The fixture agent, compiled only into test builds, takes its rules and
+model from `catalog/fixture-agent.json`; other builds skip that file.
 
 ## Runtime status follows the snapshot, not the revision
 
@@ -125,6 +145,17 @@ and replaces what it holds when the epoch differs. A window that compared
 `snapshotId` alone would refuse the new process's listings until their id
 passed the one it last saw, and keep showing models the restarted gateway no
 longer lists (rule `ClientFollowsRestart`).
+
+## Where it is checked
+
+`crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
+`crates/nessa-server/tests/composition/local_auth.rs`
+(`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),
+`runtime_config.rs` (`spec_catalog_013`), and the eval stories
+`verification/eval/turns/stories/catalog-*.ts` against a running gateway.
+`scripts/check-architecture.mjs` refuses a catalog file named outside
+`crates/nessa-catalog` and tests (CATALOG-001), and a change to a file under
+`catalog/` without a higher `catalog/revision.json`.
 
 ## Owners and what is dropped as stale
 

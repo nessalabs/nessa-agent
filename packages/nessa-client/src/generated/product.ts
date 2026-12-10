@@ -3512,7 +3512,7 @@ export interface AgentsListResult {
   nativeHooks: AgentsNativeHooks
   /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
   launchSources: AgentLaunchSourceChoice[]
-  /** The catalog snapshot current when this answer was built. Until models move into the catalog, it holds the agent runtime rules only; the models come from the gateway's model file. */
+  /** The catalog snapshot current when this answer was built: its models, prices and agent runtime rules, from the compiled catalog and the gateway's override.json. */
   catalog: AgentCatalogStatus
   /** The catalog snapshot this answer was built from. */
   snapshotId: CatalogSnapshotId
