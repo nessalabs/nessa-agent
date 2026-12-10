@@ -2154,7 +2154,12 @@ snapshot: `domain/` holds the runtime rules per agent, `infrastructure/` parses
 `catalog/runtimes.json` and `catalog/revision.json`, and `application/catalog.rs`
 publishes numbered snapshots and the launch admission guard. In nessa-gateway,
 `agents/application/host_runtimes.rs` is the port for which installed program
-each agent runs, `agents/application/gateway_catalog.rs` holds the snapshot and
+each agent runs and `agents/application/local_host_runtimes.rs` implements it:
+`agents/domain/runtime_resolution.rs` decides over the probed candidates, and
+`agents/infrastructure/runtime_probe.rs` checks each file and asks its version.
+`crates/nessa-server/src/composition/host_adapter.rs` builds every packaged
+launch from the resolved program and admits it at spawn under the catalog
+guard. `agents/application/gateway_catalog.rs` holds the snapshot and
 the per-process gateway epoch, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
 `crates/nessa-agent-install/src/` (crate `nessa-agent-install`) still installs
@@ -2177,10 +2182,10 @@ the desktop dock's `RefusedAgentSetup`
 the chat's next model, so a switch to a ready agent removes it ([Kiro sign-in](../design/features/agents/kiro-sign-in.md)). Native
 readiness resolves the host-assigned gateway endpoint within its bounded read.
 
-`composition/managed_adapter.rs` joins a verified native snapshot to the bundled
-Node adapter and its environment override. `CurrentAgentResolver` refreshes the
-managed snapshot for readiness and cold provider construction. Existing
-conversations retain their provider generation. A keyed agent signs in with its
+`composition/host_adapter.rs` hands a wrapped agent's checked program to the
+bundled Node adapter in its environment override. `CurrentAgentResolver` reads
+the settled host runtime status for readiness and cold provider construction.
+Existing conversations retain their provider generation. A keyed agent signs in with its
 kept key first. When there is no key and its descriptor's `own_sign_in` is set,
 it signs in with its own login instead. The gateway vendor part
 (`agents/infrastructure/vendors/kiro.rs`) asks whether that login is there, and
@@ -2359,10 +2364,8 @@ selected private data namespace before it constructs the audit and publication
 delivery journal beneath that root; an unsafe namespace stops the command
 before download or publication.
 `scripts/agents/pin-agents.mjs` regenerates the pin file by downloading
-and hashing every platform's archives. Composition reads the store through
-`composition/installed_launch.rs` for each managed readiness observation and
-cold conversation open. It answers with an owned exact-pin launch or with
-nothing, never with a free-text path written down earlier. Tests under
+and hashing every platform's archives. Composition no longer launches from this store; agents run from the
+programs `HostRuntimes` found on the computer. Tests under
 `crates/nessa-agent-install/tests/` split the domain's rules, application ordering and
 failure reporting, the three adapters, concurrent publication authority, and
 the command's output; the gateway and command tests stay in
