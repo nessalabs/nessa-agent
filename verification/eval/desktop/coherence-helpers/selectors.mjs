@@ -673,18 +673,13 @@ export const names = {
   closeWindow: "Close",
 }
 
-const REMEMBER_ALLOW = "nessa.remember.allow"
-
 export function offeredLabel(options, effect) {
+  const remembered = (each) => each.effect === "allow" && each.remembers
   const option =
-    options?.find((each) => each.effect === effect && each.id !== REMEMBER_ALLOW) ??
+    options?.find((each) => each.effect === effect && !remembered(each)) ??
     options?.find((each) => each.effect === effect)
   if (!option) return null
-  return option.id === REMEMBER_ALLOW
-    ? "Always allow"
-    : effect === "deny"
-      ? "Deny"
-      : "Allow once"
+  return remembered(option) ? "Always allow" : effect === "deny" ? "Deny" : "Allow once"
 }
 
 export const harmlessConsole = [

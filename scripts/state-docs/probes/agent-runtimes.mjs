@@ -221,7 +221,8 @@ const controls = [
     document: "gateway-agent-runtime-start",
     name: "X-lease-waits-under-guard",
     expectedRules: ["GuardNeverWaits"],
-    mutate: (spec) => swap(spec, [["LeaseNeverWaits == TRUE", "LeaseNeverWaits == FALSE"]]),
+    mutate: (spec) =>
+      swap(spec, [["LeaseNeverWaits == TRUE", "LeaseNeverWaits == FALSE"]]),
   },
   {
     document: "gateway-agent-runtime-start",
@@ -290,6 +291,32 @@ const controls = [
     name: "Keep the window's generation high-water mark across a gateway restart",
     expectedRules: ["ClientCurrent"],
     mutate: (spec) => swap(spec, [["\nEpochReset == TRUE", "\nEpochReset == FALSE"]]),
+  },
+  {
+    document: "gateway-runtime-pin-command",
+    name: "Start a generation only when the pin command answers success",
+    expectedRules: ["PinSeen"],
+    mutate: (spec) => swap(spec, [["\nBumpOnError == TRUE", "\nBumpOnError == FALSE"]]),
+  },
+  {
+    document: "gateway-runtime-pin-command",
+    name: "Hand the probe the command's own path instead of the stored pin",
+    expectedRules: ["PinSeen"],
+    mutate: (spec) =>
+      swap(spec, [["\nProbeReadsStore == TRUE", "\nProbeReadsStore == FALSE"]]),
+  },
+  {
+    document: "gateway-runtime-pin-command",
+    name: "Store a path before validating it",
+    expectedRules: ["NothingInvalidStored"],
+    mutate: (spec) =>
+      swap(spec, [["\nValidateFirst == TRUE", "\nValidateFirst == FALSE"]]),
+  },
+  {
+    document: "gateway-runtime-pin-command",
+    name: "Publish a probe answer though a newer pin started a generation",
+    expectedRules: ["PinSeen"],
+    mutate: (spec) => swap(spec, [["\nGenCheck == TRUE", "\nGenCheck == FALSE"]]),
   },
   {
     document: "gateway-agent-runtime-update",
@@ -611,6 +638,41 @@ const controls = [
     name: "Mark a deletion final without erasing the unlisted agent's copy",
     expectedRules: ["FinalMeansErased"],
     mutate: (spec) => swap(spec, [["\nOweErasure == TRUE", "\nOweErasure == FALSE"]]),
+  },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Accept whatever version a host launch reports",
+    expectedRules: ["ReadyRunsVerifiedFile"],
+    mutate: (spec) =>
+      swap(spec, [
+        ["CheckReportedIsVerified == TRUE", "CheckReportedIsVerified == FALSE"],
+      ]),
+  },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Hold a host launch to the band instead of the verified version",
+    expectedRules: ["ReadyRunsVerifiedFile"],
+    mutate: (spec) =>
+      swap(spec, [
+        [
+          "THEN (CheckReportedIsVerified => reported = admittedV)",
+          "THEN (CheckReportedIsVerified => Runs(reported, admittedAt, enforce))",
+        ],
+      ]),
+  },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Accept an unverified program at any version",
+    expectedRules: ["ReadyFitsAdmittedBand"],
+    mutate: (spec) =>
+      swap(spec, [["CheckUnverifiedBand == TRUE", "CheckUnverifiedBand == FALSE"]]),
+  },
+  {
+    document: "gateway-host-agent-runtime-handshake",
+    name: "Run above the tested version without an audit record",
+    expectedRules: ["AboveTestedIsAudited"],
+    mutate: (spec) =>
+      swap(spec, [["AuditAboveTested == TRUE", "AuditAboveTested == FALSE"]]),
   },
 ]
 

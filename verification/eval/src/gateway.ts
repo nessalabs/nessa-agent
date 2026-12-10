@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { HarnessVariant, ProcessContext } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
@@ -25,6 +25,7 @@ export type LocalGatewayOptions = {
   readonly instance?: string
   readonly environment?: Readonly<Record<string, string>>
   readonly serverArgs?: readonly string[]
+  readonly native?: boolean
   readonly host?: HostEnvironment
 }
 
@@ -77,12 +78,24 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           env.NESSA_INSTANCE,
         )
         const appTokenFile = appTokenOf(namespace)
+        const configPath = join(namespace, "config.json")
         if (context.agents !== undefined && context.agents.length > 0)
-          writeAgentConfig(
-            join(namespace, "config.json"),
-            join(directory, "workspace"),
-            context.agents,
+          writeAgentConfig(configPath, join(directory, "workspace"), context.agents)
+        if (options.native) {
+          mkdirSync(namespace, { recursive: true, mode: 0o700 })
+          const existing: unknown = existsSync(configPath)
+            ? JSON.parse(readFileSync(configPath, "utf8"))
+            : {}
+          const config = typeof existing === "object" && existing !== null ? existing : {}
+          writeFileSync(
+            configPath,
+            JSON.stringify({
+              ...config,
+              native: { listenAddress: "127.0.0.1:0" },
+            }),
+            { mode: 0o600 },
           )
+        }
         const url = `http://127.0.0.1:${port}`
         return {
           gateway: { url, ownerTokenFile, appTokenFile, directory, namespace },

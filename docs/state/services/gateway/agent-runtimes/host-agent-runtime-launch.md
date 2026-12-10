@@ -97,7 +97,9 @@ and the adapter's exec is accepted for alpha and is not modelled. Measure
 first whether the adapter starts the CLI more than once per process; if it
 does, each start is a session creation and is checked.
 
-For OpenCode, Kiro and Antigravity the spawned process is the checked file.
+For OpenCode, Kiro and Antigravity the spawned process is the checked file,
+and the version it reports in `initialize` must be the verified one
+([check the version the started agent reports](host-agent-runtime-handshake.md)).
 
 A block or a raised minimum published while a process runs does not end it.
 It applies to the next spawn: a new session, a resume, or a respawn after the
@@ -139,7 +141,9 @@ admits), the pin is the one resolved, the decision under the admission's
 snapshot runs, and the file still has the verified identity; a moved pin or
 identity re-probes and answers `agent_runtime_changed`
 (`spec_hostrt_003_file_swapped_before_spawn`, `spec_hostrt_003_pin_changed_before_spawn`).
-A version above an unenforced max-tested is admitted with a warning in the log.
+A version above an unenforced max-tested is admitted; the admission hands the
+process the check its `initialize` answer is held to, and the run above the
+tested version is audited there ([check the version the started agent reports](host-agent-runtime-handshake.md)).
 
 A readiness probe (the agent's own sign-in status command) is admitted the same
 way and keeps the admission for its bounded run, spawn and wait together, on a

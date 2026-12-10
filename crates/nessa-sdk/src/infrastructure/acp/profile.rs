@@ -100,6 +100,11 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
         self
     }
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError>;
+    /// The agent whose own program answers `initialize`, read from its
+    /// descriptor with [`started_program`]: that program's admission checks
+    /// `agentInfo.version`. `None` for a bundled adapter, whose profile checks
+    /// its own version in [`Self::validate_initialize`].
+    fn started_program(&self) -> Option<&'static str>;
     fn new_session_params(&self, config: &AcpConfig, capabilities: &EffectiveCapabilities)
         -> Value;
     /// Ordered `session/set_config_option` requests this profile applies once the
@@ -295,4 +300,16 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     /// update. A profile that retains input for a later sparse review applies
     /// that rule here, and only for a call it has already observed.
     fn note_declined_permission(&mut self, _request: &Value) {}
+}
+
+/// `descriptor`'s name when Nessa starts the agent's own program rather than a
+/// bundled adapter that drives it.
+pub(crate) fn started_program(
+    descriptor: &'static nessa_types::agents::AgentDescriptor,
+) -> Option<&'static str> {
+    descriptor
+        .launch
+        .bundled
+        .is_none()
+        .then_some(descriptor.name)
 }

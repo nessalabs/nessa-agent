@@ -89,7 +89,84 @@ function readOr(read: () => string): string {
 
 function under(root: string | undefined, text: string): boolean {
   if (root === undefined || text === "") return false
-  return text === root || text.includes(`${root}/`)
+  return text === root || text.includes(`${root}/`) || text.includes(`${root}\\`)
+}
+
+export type TrackedProcess = {
+  readonly pid: number
+  readonly tag: string
+  readonly command: string
+  readonly cwd?: string
+}
+
+export function trackedLeft(
+  tracked: Map<number, TrackedProcess>,
+  search: Search,
+  alive: (pid: number) => boolean = isAlive,
+): readonly TaggedProcess[] {
+  const found: TaggedProcess[] = []
+  for (const [pid, entry] of tracked) {
+    if (!alive(pid)) {
+      tracked.delete(pid)
+      continue
+    }
+    const matched =
+      entry.tag === search.tag ||
+      under(search.root, entry.command) ||
+      under(search.root, entry.cwd ?? "")
+    if (matched) found.push({ pid, command: entry.command })
+  }
+  return found
+}
+
+export function trackProcess(
+  tracked: Map<number, TrackedProcess>,
+  child: { readonly pid?: number },
+  request: Pick<SpawnRequest, "tag" | "command" | "args" | "cwd">,
+): () => void {
+  const pid = child.pid
+  if (pid === undefined) return () => {}
+  const entry: TrackedProcess = {
+    pid,
+    tag: request.tag,
+    command: [request.command, ...request.args].join(" "),
+    cwd: request.cwd,
+  }
+  tracked.set(pid, entry)
+  return () => {
+    if (tracked.get(pid) === entry) tracked.delete(pid)
+  }
+}
+
+export function trackedGroupMembers(
+  tracked: ReadonlyMap<number, TrackedProcess>,
+  groupId: number,
+  alive: (pid: number) => boolean = isAlive,
+): readonly number[] {
+  if (!Number.isInteger(groupId) || groupId <= 0) return []
+  return tracked.has(groupId) && alive(groupId) ? [groupId] : []
+}
+
+function win32Kill(groupId: number, signal: NodeJS.Signals): boolean {
+  if (!isAlive(groupId)) return false
+  const killed = spawnSync("taskkill", ["/PID", String(groupId), "/T", "/F"], {
+    stdio: "ignore",
+    windowsHide: true,
+  })
+  if (killed.status === 0) return true
+  return isAlive(groupId) ? send(groupId, signal) : false
+}
+
+export function killTrackedGroup(
+  tracked: ReadonlyMap<number, TrackedProcess>,
+  groupId: number,
+  signal: NodeJS.Signals,
+  kill: (pid: number, signal: NodeJS.Signals) => boolean = win32Kill,
+): boolean {
+  if (!Number.isInteger(groupId) || groupId <= 0) return false
+  if (signal === "SIGSTOP" || signal === "SIGCONT") return false
+  if (!tracked.has(groupId)) return false
+  return kill(groupId, signal)
 }
 
 function linuxLeft(entry: string, root: string | undefined): readonly TaggedProcess[] {
@@ -207,6 +284,13 @@ function macLeft(entry: string, root: string | undefined): readonly TaggedProces
 }
 
 export function systemProcesses(): ProcessPort {
+  const tracked = new Map<number, TrackedProcess>()
+  const track = (child: { readonly pid?: number }, request: SpawnRequest) =>
+    trackProcess(tracked, child, request)
+  const killGroup = (groupId: number, signal: NodeJS.Signals): boolean => {
+    if (process.platform !== "win32") return send(-groupId, signal)
+    return killTrackedGroup(tracked, groupId, signal)
+  }
   return {
     spawn(request) {
       const env: Record<string, string> = { ...request.env, [WORLD_TAG]: request.tag }
@@ -222,13 +306,17 @@ export function systemProcesses(): ProcessPort {
           "pipe",
         ],
       })
+      const untrack = track(child, request)
       if (request.holdStdin || request.stdin !== undefined) {
         child.stdin?.on("error", () => {})
       }
       if (request.stdin !== undefined) {
         child.stdin?.end(request.stdin)
       }
-      child.once("exit", () => child.stdin?.destroy())
+      child.once("exit", () => {
+        untrack()
+        child.stdin?.destroy()
+      })
       let text = ""
       let stdoutBuffer = ""
       const keep = (chunk: Buffer) => {
@@ -306,6 +394,7 @@ export function systemProcesses(): ProcessPort {
           }
         })
         child.once("error", (error) => {
+          untrack()
           text += `\n${error.message}\n`
           status = { code: null, signal: null }
           resolve(status)
@@ -330,7 +419,7 @@ export function systemProcesses(): ProcessPort {
     },
     signalGroup(groupId, signal) {
       if (!Number.isInteger(groupId) || groupId <= 0) return false
-      return send(-groupId, signal)
+      return killGroup(groupId, signal)
     },
     signal(pid, signal) {
       if (!Number.isInteger(pid) || pid <= 0) return false
@@ -341,16 +430,14 @@ export function systemProcesses(): ProcessPort {
     },
     groupMembers(groupId) {
       if (!Number.isInteger(groupId) || groupId <= 0) return []
-      if (process.platform === "win32")
-        throw new Error("process groups are read on Linux and macOS only")
+      if (process.platform === "win32") return trackedGroupMembers(tracked, groupId)
       return process.platform === "linux"
         ? linuxGroupMembers(groupId)
         : macGroupMembers(groupId)
     },
     left({ tag, root }) {
+      if (process.platform === "win32") return trackedLeft(tracked, { tag, root })
       const entry = `${WORLD_TAG}=${tag}`
-      if (process.platform === "win32")
-        throw new Error("the process sweep runs on Linux and macOS only")
       return process.platform === "linux" ? linuxLeft(entry, root) : macLeft(entry, root)
     },
     runUntil(request, abort) {
@@ -361,6 +448,8 @@ export function systemProcesses(): ProcessPort {
           detached: true,
           stdio: ["ignore", "pipe", "pipe"],
         })
+        const untrack = track(child, request)
+        child.once("exit", untrack)
         let stdout = ""
         let stderr = ""
         child.stdout?.on("data", (chunk: Buffer) => {
@@ -370,17 +459,21 @@ export function systemProcesses(): ProcessPort {
           stderr = (stderr + chunk.toString("utf8")).slice(-OUTPUT_LIMIT)
         })
         const stop = () => {
-          if (child.pid !== undefined) send(-child.pid, "SIGKILL")
+          if (child.pid !== undefined) killGroup(child.pid, "SIGKILL")
         }
         if (abort.aborted) stop()
         abort.addEventListener("abort", stop, { once: true })
         child.once("error", (error) => {
+          untrack()
           abort.removeEventListener("abort", stop)
           resolve({ status: null, stdout, stderr: `${stderr}${error.message}` })
         })
         child.once("close", (code) => {
+          untrack()
           abort.removeEventListener("abort", stop)
-          if (child.pid !== undefined) send(-child.pid, "SIGKILL")
+          if (process.platform !== "win32" && child.pid !== undefined) {
+            killGroup(child.pid, "SIGKILL")
+          }
           resolve({ status: code, stdout, stderr })
         })
       })
@@ -401,6 +494,8 @@ export function systemProcesses(): ProcessPort {
         detached: true,
         stdio: ["pipe", "pipe", "pipe"],
       })
+      const untrack = track(child, request)
+      child.once("exit", untrack)
       child.stderr?.resume()
       let buffer = ""
       let nextId = 0
@@ -443,15 +538,21 @@ export function systemProcesses(): ProcessPort {
           }
         }
       })
-      child.once("error", (error) => failPending(error.message))
-      child.once("close", (code) => failPending(`json-rpc process exited (${code})`))
+      child.once("error", (error) => {
+        untrack()
+        failPending(error.message)
+      })
+      child.once("close", (code) => {
+        untrack()
+        failPending(`json-rpc process exited (${code})`)
+      })
       const close = () => {
         if (
           child.exitCode === null &&
           child.signalCode === null &&
           child.pid !== undefined
         ) {
-          send(-child.pid, "SIGKILL")
+          killGroup(child.pid, "SIGKILL")
         }
       }
       return {

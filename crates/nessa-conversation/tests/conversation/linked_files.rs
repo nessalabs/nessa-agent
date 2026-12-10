@@ -133,6 +133,7 @@ async fn attempt(
                         path: (*path).to_string(),
                     })
                     .collect(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )

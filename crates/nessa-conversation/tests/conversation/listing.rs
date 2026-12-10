@@ -999,6 +999,7 @@ async fn a_message_of_files_alone_is_titled_by_its_first_file() {
                         path: "/Users/ada/other.pdf".into(),
                     },
                 ],
+                artifact: None,
             },
             SubmissionMode::Queue,
         )

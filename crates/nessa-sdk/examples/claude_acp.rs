@@ -132,6 +132,15 @@ impl ExecutionAudit for TracingExecutionAudit {
                         "Native steering acknowledged"
                     );
                 }
+                ExecutionAuditRecord::UntestedVersionLaunch(record) => {
+                    tracing::info!(
+                        session = record.session_id().unwrap_or(""),
+                        launch = record.launch_id(),
+                        version = record.version(),
+                        max_tested = record.max_tested(),
+                        "agent program started above the newest tested version"
+                    );
+                }
                 ExecutionAuditRecord::NativeHooksLaunch(record) => {
                     tracing::info!(
                         session = record.session_id().unwrap_or(""),
@@ -246,6 +255,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             runtime_environment,
             credential_environment,
             open_credentials: Default::default(),
+            provider_settings: Default::default(),
             workspace: workspace.clone(),
             tools_enabled: mode.ends_with("write"),
             mcp_servers: nessa_sdk::infrastructure::acp::sessions::McpServerList::none(),

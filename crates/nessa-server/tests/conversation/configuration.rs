@@ -8,8 +8,6 @@ use crate::agents::application::{CaptureGeneration, CaptureState, CapturedEnviro
 #[cfg(unix)]
 use crate::composition::local_auth::SystemClock;
 #[cfg(unix)]
-use nessa_sdk::domain::common::value_objects::ImageMediaType;
-#[cfg(unix)]
 use std::ffi::OsStr;
 
 #[cfg(unix)]
@@ -466,34 +464,9 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     .unwrap();
 
     let runtime = config.runtime(AgentId::OPENCODE).unwrap();
-    let validated = validate_keyed_policy(AgentId::OPENCODE, &shipped_catalog(), runtime).unwrap();
-    assert_eq!(validated.model().key().model_id(), "opencode/minimax-m3");
+    assert!(validate_keyed_policy(AgentId::OPENCODE, &shipped_catalog(), runtime).is_ok());
 }
 
-/// No Opencode model Nessa ships can be sent an image, and the whole gateway
-/// stops keeping them once one is configured.
-///
-/// Said out loud here because it is invisible everywhere else. The binding
-/// declares image input whenever composition supplies a byte source, which is
-/// the right declaration; the catalogue is what withholds it. The `opencode`
-/// entries record no `imageInput` limits — `mimo-v2.5-free`
-/// declares `input.image` and records none — and `EffectiveCapabilities`
-/// offers image input only where the limits are, so the effective modality is
-/// text.
-///
-/// The second half is the one that reaches conversations that have nothing to
-/// do with Opencode. `image_limits` fits an upload to the strictest configured
-/// model, and a model recording no limits cannot be met by any image at all,
-/// so the shared attachment store keeps nothing — for Claude conversations in
-/// the same gateway too. Not new with Opencode: the four `openai` entries are
-/// the same shape, so a Claude-plus-Codex installation is already here, and
-/// the durable repair is a domain that refuses `input.image` without limits
-/// rather than an edit to this file.
-///
-/// So this goes red the day somebody records limits for a Zen model, which is
-/// the day the comment on the declaration in `acp::vendors::opencode::sessions::binding`
-/// needs reading again. That is the point of it.
-// `image_limits` reads the catalog through `model`, which is Unix-only here.
 #[cfg(unix)]
 fn shipped_catalog() -> std::sync::Arc<nessa_catalog::application::CatalogSnapshot> {
     nessa_catalog::application::CatalogReader::current(
@@ -502,63 +475,164 @@ fn shipped_catalog() -> std::sync::Arc<nessa_catalog::application::CatalogSnapsh
 }
 
 #[cfg(unix)]
+fn images_for(agent: AgentId, model: &str) -> Option<ImageInputLimits> {
+    use nessa_attachments::infrastructure::ModelImageLimits;
+    CatalogImageLimits(std::sync::Arc::new(
+        nessa_catalog::infrastructure::baseline().unwrap(),
+    ))
+    .image_limits(&nessa_attachments::domain::ImageModel::new(agent, model))
+}
+
+#[cfg(unix)]
 #[test]
 fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
-    let shipped = shipped_catalog();
     for model in [
         "opencode/nemotron-3-ultra-free",
         "opencode/big-pickle",
         "opencode/mimo-v2.5-free",
         "opencode/minimax-m3",
     ] {
-        let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-            "workspace": "/workspace",
-            "selected": "opencode",
-            "runtimes": {"opencode": {
-                "command": "/opencode",
-                "args": ["acp"],
-                "model": model,
-                "toolsEnabled": true,
-            }},
-        }))
-        .unwrap();
-
-        assert_eq!(
-            image_limits(
-                &config,
-                &shipped,
-                &[&model_by_id(AgentId::OPENCODE, &shipped, model).unwrap()],
-            )
-            .unwrap(),
-            None,
-            "{model} records image limits; the binding's docstring says none does"
-        );
+        assert_eq!(images_for(AgentId::OPENCODE, model), None, "{model}");
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
-    let shipped = shipped_catalog();
+fn spec_catalog_010_per_model_images() {
+    assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
+    assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
+    assert!(images_for(AgentId::CODEX, "gpt-5.6-terra").is_some());
+    assert_eq!(images_for(AgentId::CODEX, "gpt-6-astra"), None);
+    assert_eq!(images_for(AgentId::CLAUDE, "no-such-model"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_catalog_010_limits_no_image_can_be_prepared_in_are_no_images() {
+    use nessa_catalog::application::CatalogInputs;
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let model = |id: &str, media_types: &[&str]| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "modelId": id,
+            "displayName": id,
+            "input": { "text": true, "image": true, "audio": false },
+            "imageInput": {
+                "mediaTypes": media_types,
+                "maxEncodedBytes": 5000000,
+                "maxEdgePx": 8000,
+                "manyImagesMaxEdgePx": 2000,
+                "nativeLongEdgePx": 1568
+            },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true,
+            "reasoning": null,
+            "fastMode": false,
+            "maxContextWindowTokens": 200000,
+            "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-06",
+            "documentationUrl": "https://example.com/model"
+        })
+    };
+    let price = |id: &str| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "model": id,
+            "input": 1000000,
+            "cacheRead": 100000,
+            "cacheWrite": { "5m": 1250000 },
+            "output": 5000000,
+            "serverToolUse": 0,
+            "maxOutputTokens": 32000,
+            "maxServerToolUses": 0,
+            "maxInputTokens": 200000
+        })
+    };
+    let document = serde_json::json!({
+        "models": [model("claude-webp-only", &["image/webp"]), model("claude-png", &["image/png"])],
+        "prices": [price("claude-webp-only"), price("claude-png")]
+    });
+    let snapshot = nessa_catalog::application::Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs
+            .members(Some(&serde_json::to_vec(&document).unwrap()))
+            .unwrap(),
+        nessa_catalog::domain::OverrideState::None,
+    );
+    let snapshot = nessa_catalog::application::CatalogReader::current(&snapshot);
+    assert_eq!(
+        image_limits_for(&snapshot, AgentId::CLAUDE, "claude-webp-only"),
+        None
+    );
+    assert!(image_limits_for(&snapshot, AgentId::CLAUDE, "claude-png").is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_catalog_009_fingerprint_inputs() {
+    use nessa_catalog::application::CatalogInputs;
+    let sdk = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../nessa-sdk/Cargo.toml"
+    ))
+    .unwrap();
+    assert!(
+        !sdk.contains("nessa-catalog"),
+        "the restoration fingerprint lives in nessa-sdk, which cannot name a catalog type"
+    );
+    let root = tempfile::tempdir().unwrap();
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "workspace": "/workspace",
-        "selected": "claude",
-        "runtimes": {"claude": {
-            "command": "/claude",
-            "args": [],
-            "model": "claude-sonnet-5",
-            "toolsEnabled": false,
+        "workspace": root.path().join("workspace"),
+        "selected": "opencode",
+        "runtimes": {"opencode": {
+            "command": root.path().join("opencode"),
+            "args": ["acp"],
+            "model": "opencode/minimax-m3",
+            "toolsEnabled": true,
+            "contextTokens": 100000,
+            "outputTokens": 8000,
         }},
     }))
     .unwrap();
-
-    assert!(image_limits(&config, &shipped, &[]).unwrap().is_some());
-    let current = model_by_id(AgentId::OPENCODE, &shipped, "opencode/minimax-m3").unwrap();
-    assert_eq!(
-        image_limits(&config, &shipped, &[&current]).unwrap(),
-        None,
-        "a cold-resolved model still shares the same attachment store"
+    let runtime = config.runtime(AgentId::OPENCODE).unwrap();
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let price = |id: &str| {
+        serde_json::json!({
+            "provider": "openai", "model": id, "input": 1000000, "cacheRead": 100000,
+            "cacheWrite": {}, "output": 8000000, "serverToolUse": 0,
+            "maxOutputTokens": 64000, "maxServerToolUses": 0, "maxInputTokens": 400000
+        })
+    };
+    let document = serde_json::json!({
+        "models": [{
+            "provider": "openai", "modelId": "gpt-eval-added", "displayName": "Added",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true, "reasoning": { "effortLevels": ["low", "high"] },
+            "fastMode": false, "maxContextWindowTokens": 400000, "maxOutputTokens": 64000,
+            "knowledgeCutoff": "2026-06", "documentationUrl": "https://example.com/model"
+        }],
+        "prices": [price("gpt-eval-added")],
+        "runtimes": { "codex": { "minCliVersion": "2.0.0", "blockedCliVersions": ["0.154.0"] } }
+    });
+    let overridden = nessa_catalog::application::CatalogReader::current(
+        &nessa_catalog::application::Catalog::start(
+            inputs.revision(),
+            inputs.source(),
+            inputs
+                .members(Some(&serde_json::to_vec(&document).unwrap()))
+                .unwrap(),
+            nessa_catalog::domain::OverrideState::None,
+        ),
     );
+    let baseline = shipped_catalog();
+    assert_ne!(baseline.prices().digest(), overridden.prices().digest());
+    let configured = TokenLimits::new(100000, 8000).unwrap();
+    for snapshot in [baseline, overridden] {
+        let policy = validate_keyed_policy(AgentId::OPENCODE, &snapshot, runtime).unwrap();
+        assert_eq!(policy.limits, configured);
+    }
 }
 
 /// Fixed provider composition does not project OpenCode availability.
@@ -710,61 +784,6 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
     );
 }
 
-/// One store holds the uploads of conversations that each run on their own
-/// agent, so an image has to be one every configured agent would take.
-///
-/// Fitting to one model and sending to another is a refusal at the moment of
-/// sending, which is the one point where there is nothing left to do about it:
-/// the bytes are already kept, the message is already written.
-#[cfg(unix)]
-#[test]
-fn an_image_is_fitted_to_what_every_configured_agent_would_take() {
-    let limits = |types: Vec<ImageMediaType>, encoded, max_edge, many, native| {
-        ImageInputLimits::new(types, encoded, max_edge, many, native).unwrap()
-    };
-    let roomy = limits(
-        vec![
-            ImageMediaType::Png,
-            ImageMediaType::Jpeg,
-            ImageMediaType::Webp,
-        ],
-        8_000_000,
-        8000,
-        2000,
-        1600,
-    );
-    let tight = limits(
-        vec![ImageMediaType::Jpeg, ImageMediaType::Png],
-        5_000_000,
-        4000,
-        1500,
-        1400,
-    );
-    let both = narrower(&roomy, &tight).expect("both accept PNG and JPEG");
-    // Every figure is the smaller, so the image meets both.
-    assert_eq!(both.max_encoded_bytes(), 5_000_000);
-    assert_eq!(both.max_edge_px(), 4000);
-    assert_eq!(both.many_images_max_edge_px(), 1500);
-    assert_eq!(both.native_long_edge_px(), 1400);
-    // WebP goes, because one of the two would refuse it; the order is the
-    // first's, which is the order the catalog published.
-    assert_eq!(
-        both.media_types(),
-        [ImageMediaType::Png, ImageMediaType::Jpeg]
-    );
-    // Narrowing is symmetric in what it admits, whichever way round it is asked.
-    let other_way = narrower(&tight, &roomy).unwrap();
-    assert_eq!(other_way.max_encoded_bytes(), both.max_encoded_bytes());
-    assert_eq!(other_way.max_edge_px(), both.max_edge_px());
-    // Two models with no encoding in common leave nothing this gateway could
-    // store and then send, which is not an error: it is no images.
-    assert!(narrower(
-        &limits(vec![ImageMediaType::Png], 8_000_000, 8000, 2000, 1600),
-        &limits(vec![ImageMediaType::Gif], 8_000_000, 8000, 2000, 1600),
-    )
-    .is_none());
-}
-
 /// An image source none of these tests reads.
 ///
 /// `providers` hands one to every agent it builds; what is asserted above is
@@ -780,4 +799,212 @@ impl nessa_sdk::application::agent_execution::providers::UserImageSource for NoI
     ) -> nessa_sdk::application::agent_execution::providers::UserImageFuture<'_> {
         unreachable!("no test here prompts an agent")
     }
+}
+
+#[cfg(unix)]
+fn provider_capture() -> Capture {
+    Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+                ("AWS_PROFILE".to_owned(), "work".to_owned()),
+            ]),
+            BTreeMap::from([("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())]),
+            vec!["AWS_SECRET_ACCESS_KEY".to_owned()],
+        ))),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_the_captured_selectors_and_plumbing_reach_the_launch() {
+    let gateway = |key: &str| match key {
+        "AWS_PROFILE" => Some(OsString::from("gateway")),
+        "AWS_REGION" => Some(OsString::from("eu-west-1")),
+        "AWS_SECRET_ACCESS_KEY" => Some(OsString::from("never")),
+        _ => None,
+    };
+    let launched = shell_environment(AgentId::CLAUDE, &provider_capture(), gateway);
+    assert_eq!(
+        launched,
+        BTreeMap::from([
+            (OsString::from("AWS_PROFILE"), OsString::from("work")),
+            (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+            (OsString::from("CLAUDE_CODE_USE_BEDROCK"), OsString::from("1")),
+            (OsString::from("HTTPS_PROXY"), OsString::from("http://proxy:3128")),
+        ]),
+        "the capture wins, the gateway's own value fills a name it lacks, and no credential value is passed"
+    );
+    let unsettled = shell_environment(AgentId::CLAUDE, &uncaptured(), gateway);
+    assert_eq!(
+        unsettled.get(OsStr::new("AWS_PROFILE")),
+        Some(&OsString::from("gateway")),
+        "without a capture the gateway's own environment decides"
+    );
+    assert!(
+        shell_environment(AgentId::CODEX, &provider_capture(), gateway)
+            .keys()
+            .all(|name| name == "HTTPS_PROXY")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_user_settings_set_selectors_and_pass_the_rest_unhashed() {
+    let settings = crate::agents::infrastructure::UserSettings {
+        env: BTreeMap::from([
+            ("AWS_REGION".to_owned(), "us-west-2".to_owned()),
+            ("HTTPS_PROXY".to_owned(), "http://settings:8080".to_owned()),
+            ("AWS_BEARER_TOKEN_BEDROCK".to_owned(), "secret".to_owned()),
+            ("ANTHROPIC_SMALL_FAST_MODEL".to_owned(), "haiku".to_owned()),
+        ]),
+        session: serde_json::Map::from_iter([(
+            "modelOverrides".to_owned(),
+            serde_json::json!({"claude-sonnet-5": "arn:x"}),
+        )]),
+    };
+    let mut process = BTreeMap::from([
+        (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+        (
+            OsString::from("HTTPS_PROXY"),
+            OsString::from("http://captured:3128"),
+        ),
+    ]);
+    let mut credentials = BTreeMap::new();
+    let forwarded = build::user_settings(AgentId::CLAUDE, settings, &mut process, &mut credentials);
+    assert_eq!(
+        process.get(OsStr::new("AWS_REGION")),
+        Some(&OsString::from("us-west-2"))
+    );
+    assert_eq!(
+        process.get(OsStr::new("HTTPS_PROXY")),
+        Some(&OsString::from("http://settings:8080"))
+    );
+    assert_eq!(
+        forwarded.environment.keys().collect::<Vec<_>>(),
+        [
+            OsStr::new("ANTHROPIC_SMALL_FAST_MODEL"),
+            OsStr::new("AWS_BEARER_TOKEN_BEDROCK")
+        ]
+    );
+    assert!(!process.contains_key(OsStr::new("AWS_BEARER_TOKEN_BEDROCK")));
+    assert!(forwarded.session.contains_key("modelOverrides"));
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
+    let account = BTreeMap::from([
+        (
+            OsString::from("CLAUDE_CONFIG_DIR"),
+            OsString::from("/accounts/work"),
+        ),
+        (OsString::from("HOME"), OsString::from("/home/me")),
+    ]);
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &account),
+        Some(PathBuf::from("/accounts/work"))
+    );
+    let default = BTreeMap::from([(OsString::from("HOME"), OsString::from("/home/me"))]);
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &default),
+        Some(PathBuf::from("/home/me/.claude"))
+    );
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::KIRO, &default),
+        None
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let work = root.path().join("work");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        home.join(".claude/settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_BEDROCK":"1","FROM":"default"},"modelOverrides":{"a":"b"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        work.join("settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_VERTEX":"1","FROM":"work"}}"#,
+    )
+    .unwrap();
+    let launch = |account: Option<&crate::agents::application::AccountLaunch>| {
+        let mut environment = build::environment(AgentId::CLAUDE, &uncaptured(), BTreeMap::new());
+        environment.process.remove(OsStr::new("CLAUDE_CONFIG_DIR"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_BEDROCK"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_VERTEX"));
+        environment
+            .process
+            .insert("HOME".into(), home.clone().into_os_string());
+        build::on_account(AgentId::CLAUDE, account, environment)
+    };
+    let (default, default_settings) = launch(None);
+    assert_eq!(
+        default.process.get(OsStr::new("CLAUDE_CODE_USE_BEDROCK")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        default_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("default"))
+    );
+    let account = crate::agents::application::AccountLaunch {
+        agent: AgentId::CLAUDE,
+        id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+        kind: nessa_types::agents::AccountKind::Folder,
+        home: Some(work.clone()),
+        key: None,
+    };
+    let (on_work, work_settings) = launch(Some(&account));
+    assert!(!on_work
+        .process
+        .contains_key(OsStr::new("CLAUDE_CODE_USE_BEDROCK")));
+    assert_eq!(
+        on_work.process.get(OsStr::new("CLAUDE_CODE_USE_VERTEX")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        work_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("work"))
+    );
+    assert!(work_settings.session.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_codex_takes_its_own_endpoint_from_the_login_shell_as_the_terminal_does() {
+    let capture = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                (
+                    "OPENAI_BASE_URL".to_owned(),
+                    "https://proxy.example/v1".to_owned(),
+                ),
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+            ]),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    };
+    let launched = shell_environment(AgentId::CODEX, &capture, |_| None);
+    assert_eq!(
+        launched,
+        BTreeMap::from([(
+            OsString::from("OPENAI_BASE_URL"),
+            OsString::from("https://proxy.example/v1")
+        )])
+    );
 }

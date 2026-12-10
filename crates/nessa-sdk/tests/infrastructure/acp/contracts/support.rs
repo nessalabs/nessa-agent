@@ -87,6 +87,8 @@ pub(super) struct RecordingAudit {
     pub(super) refused_questions: Mutex<Vec<QuestionRefusalRecord>>,
     pub(super) late_results: Mutex<Vec<LateProviderResultRecord>>,
     pub(super) launches: Mutex<Vec<NativeHooksLaunchRecord>>,
+    pub(super) untested: Mutex<Vec<UntestedVersionLaunchRecord>>,
+    pub(super) reject_untested: bool,
     pub(super) reject: bool,
     pub(super) stall: bool,
 }
@@ -98,6 +100,13 @@ impl ExecutionAudit for RecordingAudit {
             // clock the test has not started moving.
             if let ExecutionAuditRecord::NativeHooksLaunch(launch) = record {
                 self.launches.lock().unwrap().push(launch);
+                return Ok(());
+            }
+            if let ExecutionAuditRecord::UntestedVersionLaunch(launch) = record {
+                if self.reject_untested {
+                    return Err(AgentError::Transport("fixture audit rejected".into()));
+                }
+                self.untested.lock().unwrap().push(launch);
                 return Ok(());
             }
             if self.stall {
@@ -141,6 +150,7 @@ impl ExecutionAudit for RecordingAudit {
                     self.refused_questions.lock().unwrap().push(record)
                 }
                 ExecutionAuditRecord::NativeHooksLaunch(_)
+                | ExecutionAuditRecord::UntestedVersionLaunch(_)
                 | ExecutionAuditRecord::TurnResumed(_) => {}
             }
             Ok(())
@@ -246,6 +256,7 @@ pub(super) fn test_acp_configuration(
         runtime_environment: BTreeMap::new(),
         credential_environment: BTreeMap::new(),
         open_credentials: Default::default(),
+        provider_settings: Default::default(),
         workspace: root.path().to_path_buf(),
         tools_enabled: true,
         mcp_servers: crate::infrastructure::acp::sessions::McpServerList::none(),
@@ -351,6 +362,7 @@ pub(super) fn opencode_configuration(
     capacity: usize,
 ) -> (TempDir, AcpConfig, ModelMetadata) {
     let (root, mut config, _) = test_acp_configuration(mode, capacity);
+    config.executable = recorded_program(PathBuf::from("/usr/bin/python3"), "1.18.31");
     let caller_home = root.path().join("caller-home");
     let caller_config = root.path().join("caller-config");
     let caller_data = root.path().join("caller-data");
@@ -650,4 +662,64 @@ pub(super) async fn wait_until_gone(root: &TempDir, file: &str) {
     .await
     .expect("fixture process was not reaped");
     assert_gone(root, file);
+}
+
+pub(super) struct RecordedVersion(pub(super) &'static str);
+
+impl ReportedVersion for RecordedVersion {
+    fn check(
+        &self,
+        reported: Option<&str>,
+    ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
+        if reported == Some(self.0) {
+            Ok(VersionFit::Tested)
+        } else {
+            Err(nessa_types::agents::runtimes::RuntimeRefusal::Changed)
+        }
+    }
+}
+
+struct CheckedUse {
+    executable: PathBuf,
+    check: Arc<dyn ReportedVersion>,
+}
+
+impl ExecutableUse for CheckedUse {
+    fn executable(&self) -> &std::path::Path {
+        &self.executable
+    }
+
+    fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+        Ok(Box::new(CheckedGuard(self.check.clone())))
+    }
+}
+
+struct CheckedGuard(Arc<dyn ReportedVersion>);
+
+impl ExecutableUseGuard for CheckedGuard {
+    fn release(&mut self) -> Result<(), ExecutableUseError> {
+        Ok(())
+    }
+
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        Some(self.0.clone())
+    }
+}
+
+pub(super) fn checked_program(
+    executable: PathBuf,
+    check: Arc<dyn ReportedVersion>,
+) -> ExecutableUseSnapshot {
+    ExecutableUseSnapshot::new(
+        executable.clone(),
+        Arc::new(CheckedUse { executable, check }),
+    )
+    .unwrap()
+}
+
+pub(super) fn recorded_program(
+    executable: PathBuf,
+    version: &'static str,
+) -> ExecutableUseSnapshot {
+    checked_program(executable, Arc::new(RecordedVersion(version)))
 }

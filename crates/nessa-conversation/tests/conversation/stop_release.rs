@@ -253,6 +253,7 @@ impl Fixture {
                         text: "Afterwards".into(),
                         images: Vec::new(),
                         files: Vec::new(),
+                        artifact: None,
                     },
                     SubmissionMode::Queue,
                 )

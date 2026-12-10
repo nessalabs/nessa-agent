@@ -922,6 +922,20 @@ pub(super) fn submission_fingerprint(
             .ok_or(ConversationError::InvalidInput)?
             .push(uploads);
     }
+    if let Some(artifact) = &message.artifact {
+        let artifact = serde_json::to_value((
+            "artifact",
+            artifact.artifact.as_str(),
+            artifact.version,
+            artifact.quote.as_deref(),
+            artifact.comment.as_deref(),
+        ))
+        .map_err(|_| ConversationError::InvalidInput)?;
+        canonical
+            .as_array_mut()
+            .ok_or(ConversationError::InvalidInput)?
+            .push(artifact);
+    }
     let canonical = serde_json::to_vec(&canonical).map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();
     digest.update(b"nessa.conversation.submit\0");

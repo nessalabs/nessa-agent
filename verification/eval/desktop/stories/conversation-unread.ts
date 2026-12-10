@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import type { Page, WebSocketRoute } from "playwright"
+import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, story, waitFor } from "../../src/index.ts"
 
@@ -34,11 +35,22 @@ const SESSION_READY = {
   credentialId: "owner-credential",
   audienceId: "gateway",
   expiresAt: 2_000_000_000,
-  grants: [GRANT("conversation.read")],
+  grants: [
+    GRANT("conversation.read"),
+    GRANT("conversation.write"),
+    GRANT("server.read"),
+    GRANT("credential.manage"),
+  ],
   complete: true,
   methods: [
     "server.health",
+    "workspace.publish",
     "channel.list",
+    "terminal.list",
+    "remote.list",
+    "voice.status",
+    "agents.describe",
+    "agents.list",
     "conversation.subscribe",
     "conversation.subscribeList",
     "conversation.unsubscribe",
@@ -161,6 +173,56 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
       }
       if (frame.method === "workspace.publish") {
         send({ ok: true, payload: { revision: frame.params?.revision, applied: true } })
+        return
+      }
+      if (frame.method === "terminal.list") {
+        send({ ok: true, payload: { terminals: [] } })
+        return
+      }
+      if (frame.method === "remote.list") {
+        send({ ok: true, payload: { items: [] } })
+        return
+      }
+      if (frame.method === "voice.status") {
+        send({ ok: true, payload: { keySaved: false, model: "gpt-realtime" } })
+        return
+      }
+      if (frame.method === "agents.describe") {
+        send({ ok: true, payload: agentsDescribed })
+        return
+      }
+      if (frame.method === "agents.list") {
+        send({
+          ok: true,
+          payload: {
+            defaultAgent: "claude",
+            nativeHooks: { claude: "off", codex: "off" },
+            launchSources: [],
+            agents: [
+              {
+                agent: "claude",
+                launchSource: "default",
+                defaultModel: "claude-sonnet-5",
+                models: [
+                  {
+                    modelId: "claude-sonnet-5",
+                    displayName: "Claude Sonnet 5",
+                    maxContextWindowTokens: 200000,
+                    reasoning: true,
+                    imageInput: true,
+                    approvalModes: [
+                      {
+                        id: "ask",
+                        name: "Provider asks",
+                        description: "The provider requests approval where required.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        })
         return
       }
       seen.unexpected.push(frame.method ?? "frame")

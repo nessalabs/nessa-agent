@@ -52,6 +52,12 @@ pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 
 pub const EDIT_ARTIFACT_TOOL: &str = "edit_artifact";
 
+pub const READ_ARTIFACT_TOOL: &str = "read_artifact";
+
+pub const LIST_ARTIFACT_COMMENTS_TOOL: &str = "list_artifact_comments";
+
+pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
+
 /// The agent tool that records the agent's plan, admitted under
 /// [`AccessAction::PlanWrite`] in any turn of the owner's.
 pub const UPDATE_PLAN_TOOL: &str = nessa_protocol::conversation::plan::PLAN_TOOL;
@@ -424,12 +430,16 @@ impl ConversationService {
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
-                READ_TURN_TOOL => AccessAction::ReadTurns,
+                READ_TURN_TOOL | READ_ARTIFACT_TOOL | LIST_ARTIFACT_COMMENTS_TOOL => {
+                    AccessAction::ReadTurns
+                }
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
                 SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
-                PUBLISH_FILE_TOOL | EDIT_ARTIFACT_TOOL => AccessAction::PublishFile,
+                PUBLISH_FILE_TOOL | EDIT_ARTIFACT_TOOL | REPLY_TO_ARTIFACT_COMMENT_TOOL => {
+                    AccessAction::PublishFile
+                }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 _ => AccessAction::AgentTools,
             },

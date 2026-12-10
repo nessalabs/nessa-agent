@@ -64,8 +64,6 @@
  *   retry wait starts as for any failed connect; a person's next call
  *   connects again.
  * - **What the gateway does not keep**: pins are refused as `not-supported`.
- *   An always answer is sent only for `nessa.remember.allow` when the review
- *   offers it; any other always is refused as `not-supported` before a read.
  *   A message asking a conversation
  *   for another model than the one the gateway says it runs (before a frame
  *   says, it cannot be told, and the message goes); there is no unread
@@ -178,7 +176,7 @@ import {
   gatewaySection,
   heldModel,
   modelFor,
-  REMEMBER_ALLOW_OPTION,
+  remembersAllow,
   reviewOf,
   runningModel,
   sameStarts,
@@ -1928,11 +1926,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     approvalId: string,
     optionId: string,
     effect: "allow" | "deny",
+    lasting = false,
   ) =>
     within(async (live) => {
       const { permission, target } = await waitingReview(sessionId, approvalId)
       const option = permission.options.find((offered) => offered.id === optionId)
-      if (!option || option.effect !== effect)
+      if (
+        !option ||
+        option.effect !== effect ||
+        (effect === "allow" && lasting !== remembersAllow(option))
+      )
         throw new WorkspaceSourceError("not-supported")
       await dispatch(live, (connected) =>
         connected.conversation.answer(target, option.id),
@@ -2191,12 +2194,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         return chatProfiles(listed)
       }),
     approve: (sessionId, approvalId, scope, _initiator, optionId) =>
-      scope === "always" && optionId !== REMEMBER_ALLOW_OPTION
-        ? // Any other always is refused before a read. The projection offers
-          // no review whose scope reaches past this request; Nessa's project
-          // rule is an allow option the review lists, not a wider scope.
-          Promise.reject(new WorkspaceSourceError("not-supported"))
-        : answer(sessionId, approvalId, optionId, "allow"),
+      answer(sessionId, approvalId, optionId, "allow", scope === "always"),
     deny: (sessionId, approvalId, _initiator, optionId) =>
       answer(sessionId, approvalId, optionId, "deny"),
     loadEarlier: (sessionId, wanted) =>

@@ -71,3 +71,30 @@ fn unique_configuration_keeps_initial_and_configured_mode_requirements() {
     )
     .is_err());
 }
+
+#[test]
+fn spec_hostrt_026_the_measured_accept_table_is_the_requested_id() {
+    let table: Value = serde_json::from_str(include_str!("fixtures/model-accept-table.json"))
+        .expect("the measured table parses");
+    for row in table["rows"].as_array().expect("rows") {
+        let requested = row["requested"].as_str().expect("requested");
+        let reported = row["reported"].as_str().expect("reported");
+        let wire = row["wire"].as_str().expect("wire");
+        let answer = |current: &str| {
+            json!({"configOptions":[
+                {"id":"model","currentValue":current},
+                {"id":"mode","currentValue":"default"},
+            ]})
+        };
+        assert!(
+            verify_config(&answer(reported), requested, Some("default")).is_ok(),
+            "{row}"
+        );
+        if wire != requested {
+            assert!(
+                verify_config(&answer(wire), requested, Some("default")).is_err(),
+                "an id the adapter was never measured to report is a fault: {row}"
+            );
+        }
+    }
+}

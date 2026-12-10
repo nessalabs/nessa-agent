@@ -1,4 +1,5 @@
 use super::host_environment::CapturedEnvironment;
+use super::reported_version::VerifiedVersion;
 pub use crate::agents::domain::runtime_resolution::FileIdentity;
 use nessa_catalog::application::CatalogAdmission;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal};
@@ -9,19 +10,8 @@ use tokio::sync::watch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuntimeCommandRefusal {
-    RateLimited,
     Managed,
     Unavailable,
-}
-
-impl RuntimeCommandRefusal {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::RateLimited => "rate_limited",
-            Self::Managed => RuntimeRefusal::Managed.code(),
-            Self::Unavailable => "temporarily_unavailable",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +32,7 @@ pub struct CandidateFacts {
 pub struct AdmittedRuntime {
     pub executable: PathBuf,
     pub identity: FileIdentity,
-    pub version: String,
+    pub version: VerifiedVersion,
     pub environment: Arc<CapturedEnvironment>,
     pub generation: u64,
 }

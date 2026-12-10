@@ -423,6 +423,9 @@ impl RunningTurnFacts for RunningFacts {
             profile_revision: 4,
             agent: "claude".into(),
             model: "the-model".into(),
+            prices: nessa_agent_launch::protocol::TurnPrices {
+                digest: "ab".repeat(32),
+            },
         })
     }
 }
@@ -477,6 +480,7 @@ async fn spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox() {
     assert_eq!(claims.turn, "execution-1");
     assert_eq!(claims.conversation, CHAT);
     assert_eq!(claims.owning_group, "g_red");
+    assert_eq!(claims.prices.digest, "ab".repeat(32));
     assert_eq!(claims.run_epoch, 3);
     for (frame, expected) in [
         (

@@ -81,6 +81,16 @@ pub struct AgentRuntimeRules {
     pub display: Display,
 }
 
+impl Detection {
+    pub fn version(&self, text: &str) -> Option<CliVersion> {
+        text.lines().find_map(|line| {
+            let captures = self.version_pattern.captures(line.trim())?;
+            let found = captures.get(1).or_else(|| captures.get(0))?;
+            CliVersion::parse(found.as_str())
+        })
+    }
+}
+
 impl PartialEq for Detection {
     fn eq(&self, other: &Self) -> bool {
         self.names == other.names

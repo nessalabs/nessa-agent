@@ -287,6 +287,8 @@ pub struct ConversationMessage {
     pub files: Vec<ConversationLinkedFile>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uploads: Vec<ConversationUploadedFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactAsk>,
     /// The app that wrote this turn on the person's behalf; absent when the
     /// person wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -491,6 +493,16 @@ pub struct ConversationAttachment {
 pub struct ConversationLinkedFile {
     pub path: String,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationArtifactAsk {
+    pub artifact_id: String,
+    pub version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<String>,
+}
 /// One review waiting on a person, as a view lists it: its key and who asked,
 /// with the start of the tool's name to say what it is while the rest is
 /// read. Its encoding never exceeds `MAX_REVIEW_ENTRY_BYTES`.
@@ -573,12 +585,14 @@ pub enum ConversationPermissionOrigin {
     App { server: String, tool: String },
 }
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConversationPermissionOption {
     pub id: String,
     pub label: String,
     /// What choosing it decides, as the domain classified the offer: a surface
     /// picks an option by this, never by its label or identifier.
     pub effect: ConversationPermissionOptionEffect,
+    pub remembers: bool,
 }
 /// Whether an option allows or denies the reviewed request. Only an option
 /// deciding that one request is published: the projection offers no review

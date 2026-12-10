@@ -5,7 +5,6 @@ use crate::desktop_runtime::application::ConversationData;
 use crate::desktop_runtime::domain::RetirementRefusal;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::infrastructure::ConversationDirectory;
-use nessa_attachments::application::ImageNormalizer;
 use nessa_auth::{
     adapters::local::BootstrapRequest,
     application::dto::{
@@ -94,7 +93,6 @@ fn listed(
     config: &AgentsConfig,
     configured: &HashSet<AgentId>,
     selected: AgentId,
-    offers_images: bool,
     snapshot: &nessa_catalog::application::CatalogSnapshot,
 ) -> AgentsListResult {
     let listing = ComposedAgentsListing::new(
@@ -103,7 +101,6 @@ fn listed(
         configured,
         selected,
         &[],
-        offers_images,
         Default::default(),
     )
     .and_then(|listing| listing.compiled_defaults(snapshot))
@@ -218,7 +215,6 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
         &config,
         &HashSet::from([AgentId::CLAUDE]),
         AgentId::CLAUDE,
-        true,
         &catalog.current(),
     );
     let modes = |id: &str| {
@@ -248,7 +244,6 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
         &HashSet::from([AgentId::CLAUDE]),
         AgentId::CLAUDE,
         &[],
-        true,
         Default::default(),
     )
     .and_then(|listing| listing.compiled_defaults(&catalog.current()))
@@ -272,7 +267,6 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
         &config,
         &HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
         AgentId::CODEX,
-        true,
         &nessa_catalog::application::CatalogReader::current(
             &nessa_catalog::infrastructure::baseline().unwrap(),
         ),
@@ -1013,11 +1007,11 @@ fn a_directory_sync_failure_leaves_the_move_unfinished() {
 }
 
 #[test]
-fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
+fn spec_catalog_010_each_listed_model_says_its_own_image_input() {
     let catalog = nessa_catalog::application::CatalogReader::current(
         &nessa_catalog::infrastructure::baseline().unwrap(),
     );
-    for (default_model, expected) in [("gpt-6-astra", false), ("gpt-5.6-terra", true)] {
+    for default_model in ["gpt-6-astra", "gpt-5.6-terra"] {
         let config: AgentsConfig = serde_json::from_value(serde_json::json!({
             "workspace": "/workspace",
             "selected": "codex",
@@ -1026,31 +1020,22 @@ fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
             }
         }))
         .unwrap();
-        let limits = super::super::agent::image_limits(&config, &catalog, &[]).unwrap();
-        let normalizer = ModelImageNormalizer::new(limits.as_ref(), None).unwrap();
         let offered = listed(
             &config,
             &HashSet::from([AgentId::CODEX]),
             AgentId::CODEX,
-            normalizer.offers_images(),
             &catalog,
         );
-        let models = &offered.agents[0].models;
-        assert_eq!(
-            models
+        let image_input = |id: &str| {
+            offered.agents[0]
+                .models
                 .iter()
-                .find(|model| model.model_id == "gpt-5.6-terra")
-                .unwrap()
-                .image_input,
-            expected
-        );
-        assert!(
-            !models
-                .iter()
-                .find(|model| model.model_id == "gpt-6-astra")
+                .find(|model| model.model_id == id)
                 .unwrap()
                 .image_input
-        );
+        };
+        assert!(image_input("gpt-5.6-terra"), "{default_model}");
+        assert!(!image_input("gpt-6-astra"), "{default_model}");
     }
 }
 
@@ -1169,7 +1154,6 @@ fn spec_agent_002_fixture_agent_listed() {
         &config,
         &HashSet::from([agent]),
         agent,
-        true,
         &nessa_catalog::application::CatalogReader::current(
             &nessa_catalog::infrastructure::baseline().unwrap(),
         ),

@@ -65,6 +65,8 @@ use nessa_sdk::{
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
 };
+#[cfg(unix)]
+use nessa_types::agents::launch::ShellVariableRole;
 use serde::{Deserialize, Deserializer};
 #[cfg(any(unix, test))]
 use std::collections::HashSet;
@@ -421,11 +423,48 @@ fn output_tokens() -> u32 {
 
 #[cfg(unix)]
 fn process_environment(agent: AgentId, captured: &Capture) -> BTreeMap<OsString, OsString> {
-    inherited_environment(
+    let mut environment = inherited_environment(
         agent,
         agent_search_path(captured, std::env::var_os("PATH")),
         |key: &str| std::env::var_os(key),
-    )
+    );
+    environment.extend(shell_environment(agent, captured, |key: &str| {
+        std::env::var_os(key)
+    }));
+    environment
+}
+
+#[cfg(unix)]
+pub(super) fn shell_environment(
+    agent: AgentId,
+    captured: &Capture,
+    lookup: impl Fn(&str) -> Option<OsString>,
+) -> BTreeMap<OsString, OsString> {
+    let ready = match &captured.state {
+        crate::agents::application::CaptureState::Ready(environment) => Some(environment),
+        _ => None,
+    };
+    agent
+        .descriptor()
+        .launch
+        .shell_environment
+        .iter()
+        .filter_map(|variable| {
+            let captured = match variable.role {
+                ShellVariableRole::Selector => {
+                    ready.and_then(|ready| ready.selectors().get(variable.name))
+                }
+                ShellVariableRole::Plumbing | ShellVariableRole::ProviderFile => {
+                    ready.and_then(|ready| ready.plumbing().get(variable.name))
+                }
+                ShellVariableRole::Credential => return None,
+            };
+            let value = captured
+                .map(OsString::from)
+                .or_else(|| lookup(variable.name))?;
+            Some((OsString::from(variable.name), value))
+        })
+        .collect()
 }
 
 /// `process_environment` with the search path already decided, and the rest
@@ -554,13 +593,6 @@ pub(super) struct ValidatedKeyedPolicy {
 }
 
 #[cfg(unix)]
-impl ValidatedKeyedPolicy {
-    pub(super) fn model(&self) -> &ModelMetadata {
-        &self.model
-    }
-}
-
-#[cfg(unix)]
 pub(super) fn validate_keyed_policy(
     agent: AgentId,
     catalog: &CatalogSnapshot,
@@ -583,78 +615,36 @@ pub(super) fn validate_keyed_policy(
     })
 }
 
-/// The image limits every configured agent can meet.
-///
-/// Uploads are kept once and shared: one attachment store, holding images for
-/// conversations that each run on their own agent. So an image is fitted to
-/// what the strictest configured model accepts rather than to the selected
-/// one's — fitting it to one agent's model and sending it to another's is how
-/// an image that uploaded cleanly comes back refused at the moment it is sent,
-/// which is the one place there is nothing left to do about it.
-///
-/// `None` is a gateway that keeps no images: either no configured model
-/// publishes image input, or the models between them share no encoding, and in
-/// both cases there is no image this gateway could store and then send.
 #[cfg(unix)]
-pub(super) fn image_limits(
-    config: &AgentsConfig,
+pub(super) fn image_limits_for(
     catalog: &CatalogSnapshot,
-    current_keyed: &[&ModelMetadata],
-) -> Result<Option<ImageInputLimits>, RunError> {
-    let mut strictest: Option<ImageInputLimits> = None;
-    let configured = config
-        .agents()
-        .into_iter()
-        .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent))
-        .map(|(agent, runtime)| (agent, runtime.model.as_str()));
-    let configured = configured
-        .map(|(agent, model_id)| model_by_id(agent, catalog, model_id))
-        .chain(current_keyed.iter().map(|model| Ok((*model).clone())));
-    for model in configured {
-        let Some(limits) = model?.image_input().cloned() else {
-            // A model that takes no images cannot be met by any image at all.
-            return Ok(None);
-        };
-        strictest = Some(match strictest {
-            None => limits,
-            Some(held) => match narrower(&held, &limits) {
-                Some(both) => both,
-                // No encoding both accept, so nothing is storable for both.
-                None => return Ok(None),
-            },
-        });
+    agent: AgentId,
+    model_id: &str,
+) -> Option<ImageInputLimits> {
+    let limits = model_by_id(agent, catalog, model_id)
+        .ok()?
+        .image_input()
+        .cloned()?;
+    match nessa_attachments::infrastructure::fitted_limits(&limits) {
+        Ok(_) => Some(limits),
+        Err(error) => {
+            tracing::warn!(agent = agent.name(), model = model_id, ?error, "a model's image limits name no encoding an image can be prepared in; it is offered no images");
+            None
+        }
     }
-    Ok(strictest)
 }
 
-/// The limits an image has to meet to satisfy both models.
-///
-/// Every figure is the smaller of the two, and the encodings are those both
-/// accept, in the first's published order. `None` when that leaves no encoding.
-/// Taking the smaller of each edge cannot break the rule that neither smaller
-/// edge exceeds the maximum: each model already satisfies it, so the smallest
-/// maximum is at least its own model's smaller edges, and so at least the
-/// smallest of them.
 #[cfg(unix)]
-fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageInputLimits> {
-    let media_types: Vec<_> = held
-        .media_types()
-        .iter()
-        .filter(|media_type| other.media_types().contains(media_type))
-        .copied()
-        .collect();
-    if media_types.is_empty() {
-        return None;
+pub(super) struct CatalogImageLimits(pub(super) Arc<dyn CatalogReader>);
+
+#[cfg(unix)]
+impl nessa_attachments::infrastructure::ModelImageLimits for CatalogImageLimits {
+    fn image_limits(
+        &self,
+        model: &nessa_attachments::domain::ImageModel,
+    ) -> Option<ImageInputLimits> {
+        image_limits_for(&self.0.current(), model.agent(), model.model())
     }
-    ImageInputLimits::new(
-        media_types,
-        held.max_encoded_bytes().min(other.max_encoded_bytes()),
-        held.max_edge_px().min(other.max_edge_px()),
-        held.many_images_max_edge_px()
-            .min(other.many_images_max_edge_px()),
-        held.native_long_edge_px().min(other.native_long_edge_px()),
-    )
-    .ok()
 }
 
 /// Build a provider for every configured agent that can be built.
@@ -1175,8 +1165,8 @@ pub(super) fn remembered_rules(
 pub(super) mod build {
     use super::super::agent_budgets as budgets;
     use super::{
-        AgentId, AgentRuntime, AgentsConfig, ProviderDependencies, RunError, StartedSource,
-        ValidatedKeyedPolicy,
+        AgentId, AgentRuntime, AgentsConfig, ProviderDependencies, RunError, ShellVariableRole,
+        StartedSource, ValidatedKeyedPolicy,
     };
     use crate::agents::infrastructure::{Launch, LaunchedProvider};
     use crate::conversation::{
@@ -1192,17 +1182,19 @@ pub(super) mod build {
             agents::AgentError,
             executions::ExecutionAudit,
             providers::{AgentProvider, ApprovalMode, ProviderSessionDeleter, UserImageSource},
+            sessions::ArtifactName,
         },
         domain::{
             agent_execution::{
                 permissions::PermissionOfferPolicy,
                 prompts::{
-                    AppModelContext, CarriedHistory, LinkedFile, McpAppSource, NoteContext,
-                    PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder, UserMessage,
+                    AppModelContext, ArtifactAsk, CarriedHistory, LinkedFile, McpAppSource,
+                    NoteContext, PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder,
+                    UserMessage,
                 },
                 tools::MAX_MCP_NAME_BYTES,
             },
-            common::value_objects::TokenLimits,
+            common::value_objects::{MediaType, TokenLimits},
         },
         infrastructure::{
             acp::sessions::{AcpConfig, McpServerList, StandInSessions},
@@ -1263,19 +1255,9 @@ pub(super) mod build {
     ///   (the path's last component, punctuation backslash-escaped and then
     ///   escaped once, 6 bytes at most for each byte), both from at most
     ///   `LinkedFile::MAX_PATH_BYTES` (4 096): 10 × 9 × 4 096 = 368 640.
-    /// - Notes, which a turn admitted while the conversation is idle takes:
-    ///   `UserMessage::MAX_NOTES` (8), each at most `NoteContext::MAX_TEXT_BYTES`
-    ///   (8 KiB) of text, naming the surface it was left from
-    ///   (`NoteContext::MAX_SURFACE_BYTES`, 256), both escaped twice:
-    ///   8 × 7 × (8 192 + 256) = 473 088.
     /// - The earlier turns the first turn after a fork or an agent switch is
     ///   given: at most `CarriedHistory::MAX_TEXT_BYTES` (64 KiB) of text,
     ///   escaped twice: 7 × 65 536 = 458 752.
-    /// - Everything else, which none of the message's senders writes: the
-    ///   request around it and every block's keys, quotes and braces, as the
-    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 12 748.
-    ///
-    /// 15 587 132 in all, 1 190 084 under [`MAX_FRAME_BYTES`].
     const LARGEST_MESSAGE_FRAME_BYTES: usize =
         (UserMessage::MAX_IMAGE_BYTES as usize + 2 * UserMessage::MAX_IMAGES) / 3 * 4
             + ESCAPED_ONCE * MAX_MCP_MESSAGE_BYTES
@@ -1287,8 +1269,13 @@ pub(super) mod build {
             + UserMessage::MAX_FILES * (3 + ESCAPED_ONCE) * LinkedFile::MAX_PATH_BYTES
             + UserMessage::MAX_NOTES
                 * ESCAPED_TWICE
-                * (NoteContext::MAX_TEXT_BYTES + NoteContext::MAX_SURFACE_BYTES)
+                * (NoteContext::MAX_TEXT_BYTES
+                    + NoteContext::MAX_SURFACE_BYTES
+                    + NoteContext::MAX_ABOUT_KIND_BYTES
+                    + NoteContext::MAX_ABOUT_KEY_BYTES)
             + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
+            + ESCAPED_TWICE
+                * (ArtifactAsk::MAX_QUOTE_BYTES + ArtifactName::MAX_BYTES + MediaType::MAX_BYTES)
             + AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES;
     const _: () = assert!(
         LARGEST_MESSAGE_FRAME_BYTES <= MAX_FRAME_BYTES,
@@ -1376,7 +1363,21 @@ pub(super) mod build {
                 .as_ref()
                 .map(|adapter| adapter.executable_variable)
         });
-        for key in RUNTIME_ENVIRONMENT.iter().copied().chain(adapters) {
+        let plumbing = AgentId::ALL.iter().flat_map(|agent| {
+            agent
+                .descriptor()
+                .launch
+                .shell_environment
+                .iter()
+                .filter(|variable| variable.role != ShellVariableRole::Selector)
+                .map(|variable| variable.name)
+        });
+        for key in RUNTIME_ENVIRONMENT
+            .iter()
+            .copied()
+            .chain(adapters)
+            .chain(plumbing)
+        {
             if let Some(value) = environment.remove(std::ffi::OsStr::new(key)) {
                 runtime.insert(OsString::from(key), value);
             }
@@ -1409,6 +1410,7 @@ pub(super) mod build {
             runtime_environment,
             credential_environment,
             open_credentials: nessa_sdk::infrastructure::acp::sessions::OpenCredentials::none(),
+            provider_settings: Default::default(),
             workspace,
             tools_enabled: runtime.tools_enabled,
             // MCP servers are tools: a runtime with tools off is given none,
@@ -1503,6 +1505,73 @@ pub(super) mod build {
             .find(|candidate| candidate.is_file())
     }
 
+    pub(super) fn on_account(
+        agent: AgentId,
+        account: Option<&crate::agents::application::AccountLaunch>,
+        mut environment: LaunchEnvironment,
+    ) -> (
+        LaunchEnvironment,
+        nessa_sdk::infrastructure::acp::sessions::ProviderSettings,
+    ) {
+        if let Some(account) = account {
+            crate::agents::application::account_environment(
+                account,
+                &mut environment.process,
+                &mut environment.credentials,
+            );
+            environment.sign_in_folder = None;
+        }
+        let provider_settings = provider_settings(agent, &mut environment);
+        (environment, provider_settings)
+    }
+
+    fn provider_settings(
+        agent: AgentId,
+        environment: &mut LaunchEnvironment,
+    ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
+        crate::agents::infrastructure::account_settings(agent, &environment.process)
+            .map(|settings| {
+                user_settings(
+                    agent,
+                    settings,
+                    &mut environment.process,
+                    &mut environment.credentials,
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    pub(super) fn user_settings(
+        agent: AgentId,
+        settings: crate::agents::infrastructure::UserSettings,
+        process: &mut BTreeMap<OsString, OsString>,
+        credentials: &mut BTreeMap<OsString, OsString>,
+    ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
+        let mut forwarded = nessa_sdk::infrastructure::acp::sessions::ProviderSettings::default();
+        let shell = &agent.descriptor().launch.shell_environment;
+        for (name, value) in settings.env {
+            let named = shell
+                .iter()
+                .find(|variable| variable.name == name)
+                .map(|variable| variable.role);
+            match named {
+                Some(
+                    ShellVariableRole::Selector
+                    | ShellVariableRole::Plumbing
+                    | ShellVariableRole::ProviderFile,
+                ) => {
+                    credentials.remove(std::ffi::OsStr::new(&name));
+                    process.insert(name.into(), value.into());
+                }
+                Some(ShellVariableRole::Credential) | None => {
+                    forwarded.environment.insert(name.into(), value.into());
+                }
+            }
+        }
+        forwarded.session = settings.session;
+        forwarded
+    }
+
     pub(super) struct LaunchEnvironment {
         pub process: BTreeMap<OsString, OsString>,
         credentials: BTreeMap<OsString, OsString>,
@@ -1546,19 +1615,22 @@ pub(super) mod build {
             StartedSource::Default => (runtime.clone(), environment),
             StartedSource::Mock | StartedSource::MockMissing => mock(agent, runtime, environment)?,
         };
-        let mut environment = environment;
         let account = config
             .account
             .as_ref()
             .filter(|account| account.home.is_some());
-        if let Some(account) = account {
-            crate::agents::application::account_environment(
-                account,
-                &mut environment.process,
-                &mut environment.credentials,
-            );
-            environment.sign_in_folder = None;
-        }
+        let (environment, provider_settings) = on_account(agent, account, environment);
+        let mocked = match agent.descriptor().launch.bundled {
+            Some(_) => mocked,
+            None => AgentRuntime {
+                command: crate::composition::host_adapter::direct_program_use(
+                    agent,
+                    mocked.command.clone(),
+                    dependencies.catalog.clone(),
+                ),
+                ..mocked
+            },
+        };
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {
@@ -1609,6 +1681,7 @@ pub(super) mod build {
         );
         acp.runtime_environment
             .extend(nessa_eval_control::agent_environment());
+        acp.provider_settings = provider_settings;
         let (permission_rules, review_notices) = super::remembered_rules(agent, dependencies);
         acp.permission_rules = permission_rules;
         acp.review_notices = review_notices;

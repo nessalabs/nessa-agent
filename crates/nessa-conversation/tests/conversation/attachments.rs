@@ -124,6 +124,7 @@ async fn send(
                 text: text.into(),
                 images: images.iter().map(submitted).collect(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -612,6 +613,83 @@ async fn an_agent_that_advertises_images_in_front_of_a_model_offered_none_takes_
 }
 
 #[tokio::test]
+async fn spec_catalog_010_images_follow_the_conversations_own_model() {
+    for offered in [false, true] {
+        let attachments = Arc::new(MemoryAttachments::default());
+        let (service, _, repository, _) = image_fixture(true, Some(attachments.clone()));
+        let id = new_id();
+        service
+            .create(
+                id.clone(),
+                caller("panel", "create"),
+                crate::application::RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let record = repository.load(&id).await.unwrap().unwrap();
+        let own = (record.agent().unwrap(), record.model().as_str().to_owned());
+        *attachments.images_only_for.lock().unwrap() = Some(if offered {
+            own.clone()
+        } else {
+            (own.0, "another-model".to_owned())
+        });
+        attachments.held.lock().unwrap().push((
+            OrganizationId::new("org").unwrap(),
+            id.clone(),
+            image(1),
+        ));
+        let view = service
+            .read(id.clone(), caller("panel", "read"))
+            .await
+            .unwrap();
+        assert_eq!(view.capabilities.image_input, offered);
+        let sent = send(&service, &id, "first", "look", &[image(1)]).await;
+        if offered {
+            assert!(sent.is_ok(), "{sent:?}");
+        } else {
+            assert!(matches!(sent, Err(ConversationError::ImagesUnsupported)));
+        }
+        assert!(attachments
+            .images_asked
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|asked| *asked == own));
+        service.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_before_acceptance() {
+    let attachments = Arc::new(MemoryAttachments::default());
+    let (service, provider, _, _) = image_fixture(true, Some(attachments.clone()));
+    let id = new_id();
+    service
+        .create(
+            id.clone(),
+            caller("panel", "create"),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let gif =
+        ImageReference::new(Sha256Digest::from_bytes([7; 32]), ImageMediaType::Gif, 1024).unwrap();
+    attachments
+        .held
+        .lock()
+        .unwrap()
+        .push((OrganizationId::new("org").unwrap(), id.clone(), gif));
+    assert!(matches!(
+        send(&service, &id, "first", "look", &[gif]).await,
+        Err(ConversationError::Agent(AgentError::ImageInputRefused(
+            nessa_sdk::application::agent_execution::providers::ImageInputRefusal::MediaType(_)
+        )))
+    ));
+    assert!(provider.executions.lock().unwrap().is_empty());
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn an_agent_whose_answer_is_not_known_is_not_told_no_and_the_view_keeps_its_last_answer() {
     let attachments = Arc::new(MemoryAttachments::default());
     let (service, provider, _, _) = image_fixture(true, Some(attachments.clone()));
@@ -672,9 +750,10 @@ async fn conversation_image_offer_matches_the_composed_upload_normalizer() {
                 audit: fixture.audit.clone(),
                 ownership: fixture.ownership.clone(),
                 secrets: fixture.secrets.clone(),
-                normalizer: Arc::new(
-                    ModelImageNormalizer::new(available.then_some(&limits), None).unwrap(),
-                ),
+                normalizer: Arc::new(ModelImageNormalizer::new(
+                    Arc::new(FixedImageLimits(available.then(|| limits.clone()))),
+                    None,
+                )),
                 clock: fixture.clock.clone(),
             },
             AttachmentLimits::default(),
@@ -717,6 +796,14 @@ async fn conversation_image_offer_matches_the_composed_upload_normalizer() {
         }
         assert_eq!(provider.executions.lock().unwrap().len(), 1);
         service.shutdown().await.unwrap();
+    }
+}
+
+struct FixedImageLimits(Option<ImageInputLimits>);
+
+impl nessa_attachments::infrastructure::ModelImageLimits for FixedImageLimits {
+    fn image_limits(&self, _: &nessa_attachments::domain::ImageModel) -> Option<ImageInputLimits> {
+        self.0.clone()
     }
 }
 

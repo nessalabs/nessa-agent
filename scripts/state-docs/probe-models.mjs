@@ -25,6 +25,7 @@ import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
 import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
 import { probes as artifactVersions } from "./probes/artifact-versions.mjs"
 import { probes as artifactComments } from "./probes/artifact-comments.mjs"
+import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
@@ -146,6 +147,7 @@ const probes = [
   ...artifactEdits,
   ...artifactVersions,
   ...artifactComments,
+  ...artifactAsk,
   ...chatDetails,
   ...changesService,
   ...projectPlace,

@@ -186,6 +186,7 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
     let config = AcpConfig {
         executable,
         open_credentials: OpenCredentials::none(),
+        provider_settings: Default::default(),
         arguments: Vec::new(),
         staged_runtime_arguments: Vec::new(),
         environment: BTreeMap::new(),

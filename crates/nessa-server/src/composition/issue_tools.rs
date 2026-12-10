@@ -454,7 +454,7 @@ An issue is a piece of work your person tracks in Nessa. One thread leads it; ot
 - Only the lead moves status, with `move_issue`: `review` when the work is ready to check, `working` to take it back, `done` when it is finished. Pass the `version` you last read; `issue_stale` means read it again first.\n\
 - As the lead you may split work off with `split_issue`, passing the parent's `version`. The sub-issue opens with nobody on it; your person decides who works it.\n\
 - A post's answer is its `entryId`. If an answer never came, `read_issue` first. Do not post again blindly: the post may already be there.\n\
-- Your person's comments on an issue you lead reach you as notes with your next turn. Each names its entry; `read_text` has a long one in full.\n\
+- Your person's comments on an issue you lead reach you as notes with your next turn. Such a note's `about` has kind `issue` and key `issueId/entryId/assignment`; `read_text` with that issue and entry has a long one in full.\n\
 - `issue_not_found` means you are no longer on that issue: your person handed it off or closed it. Stop writing to it.\n";
 
 impl BuiltInServer for IssueTools {

@@ -61,6 +61,10 @@ struct LimitProfile {
     read: Arc<Hanging>,
 }
 impl AcpProfile for LimitProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        None
+    }
+
     fn steer_outlives_cancel(&self) -> bool {
         false
     }
@@ -167,6 +171,7 @@ async fn a_close_during_the_usage_read_drops_the_wait_at_once() {
         recovery,
         0,
         crate::application::agent_execution::executions::NativeHooksLaunchCause::Open,
+        None,
         None,
         Arc::new(AtomicBool::new(false)),
         LocalTraceStore::new(),

@@ -21,15 +21,6 @@ use std::sync::{
     Arc,
 };
 
-/// The npm package this profile is written against. Codex's adapter is not the
-/// only one publishing an ACP server for Codex, and a fork's wire behavior is
-/// not this one's; the name is checked for the same reason the version is.
-pub(super) const HARNESS: &str = "@agentclientprotocol/codex-acp";
-
-/// The pinned adapter version. Every wire shape this profile reads was read out
-/// of this release.
-pub(super) const VERSION: &str = "1.12.0";
-
 /// The approval preset this binding runs Codex in.
 ///
 /// Codex's least permissive: it asks before anything leaves the workspace
@@ -133,6 +124,12 @@ impl CodexProfile {
     }
 }
 impl AcpProfile for CodexProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::codex::DESCRIPTOR,
+        )
+    }
+
     fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Codex
     }
@@ -183,10 +180,13 @@ impl AcpProfile for CodexProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)
-            || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(VERSION)
+        let shipped = nessa_agent_launch::vendors::codex::adapter();
+        if result.pointer("/agentInfo/name").and_then(Value::as_str)
+            != Some(shipped.package.as_str())
+            || result.pointer("/agentInfo/version").and_then(Value::as_str)
+                != Some(shipped.version.as_str())
         {
-            return Err(protocol("requires Codex ACP 1.12.0"));
+            return Err(protocol("requires the Codex ACP adapter Nessa ships"));
         }
         Ok(())
     }
