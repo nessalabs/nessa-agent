@@ -474,6 +474,11 @@ pub struct SessionSnapshot {
     /// [`SessionChange::ArtifactRemoved`] adds the artifact it removes;
     /// [`SessionChange::ArtifactCommentsRemoved`] takes one away.
     pub comments_owed: Vec<super::ArtifactId>,
+    /// The answers artifact writes got, oldest first, at most
+    /// [`super::ArtifactReceipt::MAX_PER_CONVERSATION`], one per request:
+    /// [`SessionChange::Artifact`] keeps one for its record, and the oldest
+    /// goes when there are more. A removal keeps them.
+    pub receipts: Vec<super::ArtifactReceipt>,
 }
 
 /// One SDK decision retained for an atomic semantic-record save.
@@ -1442,6 +1447,7 @@ mod committed_tests {
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             comments_owed: Vec::new(),
+            receipts: Vec::new(),
             notes: Vec::new(),
         };
         let before = super::super::retained::snapshot(&snapshot);

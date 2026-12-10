@@ -12,14 +12,17 @@
 //! [`ShareAccess`], whose Drive policy names the hosts its turns may run
 //! commands on.
 mod artifact_comments;
+mod artifact_edits;
 mod background_task;
 mod command_policy;
 pub use artifact_comments::{
-    admit_change, anchor_admitted, anchorable, artifact_change, fill_reply_page, fill_thread_page,
-    outdated, ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind,
-    CommentChange, CommentId, CommentRefusal, CommentReply, CommentText, CommentThread,
-    CommentValueError, ReplyPage, ThreadPage, VersionText, ANCHORABLE_MEDIA_TYPE,
+    admit_change, anchor_admitted, anchorable, artifact_change, artifact_removal_change,
+    fill_reply_page, fill_thread_page, outdated, ArtifactCommentLimits, CommentAnchor,
+    CommentAuthor, CommentAuthorKind, CommentChange, CommentId, CommentRefusal, CommentReply,
+    CommentText, CommentThread, CommentValueError, ReplyPage, ThreadPage, VersionText,
+    ANCHORABLE_MEDIA_TYPE,
 };
+pub use artifact_edits::{ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
 pub use background_task::{
     BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskInitiator, TaskInputError,
     TaskLifecycle, TaskOutcome, TaskPlace, TaskStop, TaskTransitionError,

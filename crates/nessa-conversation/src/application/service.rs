@@ -1,4 +1,8 @@
 mod agent_tools;
+mod artifacts;
+pub use artifacts::{
+    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
+};
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
@@ -90,8 +94,8 @@ use crate::domain::{
     ToolSource,
 };
 pub use agent_tools::{
-    AccessRequestOutcome, ASK_OWNER_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    AccessRequestOutcome, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL,
+    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -173,7 +177,7 @@ use nessa_sdk::domain::agent_execution::{
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 pub use plans::PlanWriteError;
-pub use publish_file::{PublishFileError, PublishedFileAnswer};
+pub use publish_file::{PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
 pub use scheduled_messages::{

@@ -1,6 +1,6 @@
 use super::{
     app_sources,
-    artifacts::ArtifactRefusal,
+    artifacts::{ArtifactRefusal, Decision, WriteRefusal},
     attachment::AttachmentLease,
     notes::{NoteAdmission, NoteRefusal, NoteSelection},
     records::{continuation::Continuation, AppliedUnits},
@@ -145,9 +145,27 @@ pub enum ArtifactRecordError {
     /// The conversation no longer holds the file's bytes: an unpublish let
     /// go of them after they were kept. Nothing was retained.
     NotHeld,
-    /// A person wrote the record, which this build admits from nobody.
-    /// Nothing was retained.
+    /// A person's record would be the first version of its name. Nothing
+    /// was retained.
     PersonSource,
+    /// No version of the artifact the write names is recorded: never
+    /// published, or removed. Nothing was retained.
+    NotFound,
+    /// The write's base is not the artifact's newest version. Nothing was
+    /// retained.
+    Stale,
+    /// A whole write by the agent over a document or page that did not say
+    /// replace. Nothing was retained.
+    ReplaceRequired,
+    /// The artifact's newest version is not markdown or HTML, which a patch
+    /// and a person's revise need. Nothing was retained.
+    NotADocument,
+    /// A patch built on a version that is no longer the newest; applying
+    /// the edits to the newest again may succeed. Nothing was retained.
+    Moved,
+    /// The conversation's artifacts would hold more than
+    /// [`super::artifacts::MAX_HELD_BYTES`]. Nothing was retained.
+    Quota,
     /// The artifact already has [`ArtifactRecord::MAX_VERSIONS`] versions.
     /// Nothing was retained.
     VersionCap,
@@ -170,8 +188,16 @@ impl fmt::Display for ArtifactRecordError {
             }
             Self::NotHeld => formatter.write_str("the conversation no longer holds the artifact"),
             Self::PersonSource => {
-                formatter.write_str("this build records no artifact a person wrote")
+                formatter.write_str("a person's version cannot be the first of its name")
             }
+            Self::NotFound => formatter.write_str("the artifact is not recorded"),
+            Self::Stale => formatter.write_str("the write's base is not the newest version"),
+            Self::ReplaceRequired => {
+                formatter.write_str("a whole write over a document must say replace")
+            }
+            Self::NotADocument => formatter.write_str("the artifact is not a document"),
+            Self::Moved => formatter.write_str("the artifact has a newer version"),
+            Self::Quota => formatter.write_str("the conversation holds its most artifact bytes"),
             Self::IdTaken => formatter.write_str("the fresh artifact id is already taken"),
             Self::VersionCap => formatter.write_str("the artifact has its most versions"),
             Self::Storage(error) => write!(formatter, "artifact record not saved: {error}"),
@@ -1745,6 +1771,70 @@ impl SessionManager {
             ArtifactRecord::MAX_PER_CONVERSATION.saturating_sub(snapshot.artifacts.len())
         })
     }
+    /// Every version of `artifact` the conversation lists, oldest first, as
+    /// observed, including records retained but not yet durable; empty when
+    /// none is listed, and `None` before the conversation is loaded. Read
+    /// under the lock [`Self::record_artifact`] takes, and not held after.
+    pub async fn artifact_versions(&self, artifact: &ArtifactId) -> Option<Vec<ArtifactRecord>> {
+        let evidence = self.evidence.lock().await;
+        evidence.observed().map(|snapshot| {
+            snapshot
+                .artifacts
+                .iter()
+                .filter(|record| &record.id == artifact)
+                .cloned()
+                .collect()
+        })
+    }
+    /// Every artifact record the conversation lists, oldest first, as
+    /// observed; `None` before the conversation is loaded.
+    pub async fn artifact_records(&self) -> Option<Vec<ArtifactRecord>> {
+        let evidence = self.evidence.lock().await;
+        evidence
+            .observed()
+            .map(|snapshot| snapshot.artifacts.clone())
+    }
+    /// The answer the conversation kept for `principal`'s write under
+    /// `request`, if it keeps one.
+    pub async fn artifact_receipt(
+        &self,
+        principal: &str,
+        request: &str,
+    ) -> Option<ArtifactRecorded> {
+        let evidence = self.evidence.lock().await;
+        evidence.observed().and_then(|snapshot| {
+            snapshot
+                .receipts
+                .iter()
+                .find(|receipt| &*receipt.principal == principal && &*receipt.request == request)
+                .map(|receipt| receipt.recorded)
+        })
+    }
+    /// Let go through `release` of the hold on `file` when nothing of the
+    /// conversation names it, no record and no prompt, deciding and letting
+    /// go under the same lock every record is made under, so a record or a
+    /// prompt naming it cannot come between. `None` before the conversation
+    /// is loaded; `Some(Ok(false))` when something names it and it is kept.
+    ///
+    /// # Errors
+    /// What `release` answers when letting go failed.
+    pub async fn release_unnamed<E, F>(
+        &self,
+        file: &PublishedFile,
+        release: impl FnOnce(PublishedFile) -> F,
+    ) -> Option<Result<bool, E>>
+    where
+        F: Future<Output = Result<bool, E>>,
+    {
+        let evidence = self.evidence.lock().await;
+        let named = super::artifacts::owned(evidence.observed()?, file);
+        if named {
+            return Some(Ok(false));
+        }
+        let released = release(file.clone()).await;
+        drop(evidence);
+        Some(released)
+    }
     /// Whether the conversation, as observed, accepted turn `turn`: the
     /// turns a record may name ([`ArtifactRecordError::UnknownTurn`]
     /// otherwise). `false` before it is loaded. Once accepted, a turn stays
@@ -1769,7 +1859,12 @@ impl SessionManager {
     /// record (row L5), as the next version of the artifact its name lists,
     /// or version 1 of [`NewArtifact::fresh`] when the name lists none
     /// (`docs/state/services/gateway/attachments/publish-the-same-file-again.md`).
-    /// The same file already its name's newest record ([`NewArtifact::recorded_in`]:
+    /// A request the conversation keeps a receipt for is answered with it
+    /// before anything else; then the write's own rules
+    /// ([`super::ArtifactWrite`]) are decided against the newest version of
+    /// the artifact it names, before `held` is asked
+    /// (`docs/state/services/gateway/artifact-edits.md`). A recorded version
+    /// keeps its receipt in the same change. The same file already its name's newest record ([`NewArtifact::recorded_in`]:
     /// one source, one person, whatever request) is answered with that
     /// record's identity and recorded once; the same file asked for by
     /// another person, from another source, or after other bytes of its
@@ -1788,9 +1883,11 @@ impl SessionManager {
     /// [`ArtifactRecordError::NotLoaded`] before [`Self::prepare_for_lease_record`] or [`Agent::prepare`] has loaded
     /// the conversation; [`ArtifactRecordError::Full`],
     /// [`ArtifactRecordError::NotThisLease`], [`ArtifactRecordError::UnknownTurn`],
-    /// [`ArtifactRecordError::PersonSource`], [`ArtifactRecordError::IdTaken`] or
-    /// [`ArtifactRecordError::VersionCap`]
-    /// when refused; [`ArtifactRecordError::Storage`] when retained but not
+    /// [`ArtifactRecordError::PersonSource`], [`ArtifactRecordError::IdTaken`],
+    /// [`ArtifactRecordError::VersionCap`], [`ArtifactRecordError::NotFound`],
+    /// [`ArtifactRecordError::Stale`], [`ArtifactRecordError::ReplaceRequired`],
+    /// [`ArtifactRecordError::NotADocument`], [`ArtifactRecordError::Moved`] or
+    /// [`ArtifactRecordError::Quota`] when refused; [`ArtifactRecordError::Storage`] when retained but not
     /// saved.
     ///
     /// [`Agent::prepare`]: crate::application::agent_execution::agents::Agent::prepare
@@ -1800,26 +1897,31 @@ impl SessionManager {
         held: impl Future<Output = bool>,
     ) -> Result<ArtifactRecorded, ArtifactRecordError> {
         let mut evidence = self.evidence.lock().await;
+        let snapshot = evidence.observed().ok_or(ArtifactRecordError::NotLoaded)?;
+        let (record, already) = match artifact.decide(snapshot) {
+            Decision::Answered(recorded) => return Ok(recorded),
+            Decision::Refused(refusal) => {
+                return Err(match refusal {
+                    WriteRefusal::NotFound => ArtifactRecordError::NotFound,
+                    WriteRefusal::Stale => ArtifactRecordError::Stale,
+                    WriteRefusal::ReplaceRequired => ArtifactRecordError::ReplaceRequired,
+                    WriteRefusal::NotADocument => ArtifactRecordError::NotADocument,
+                    WriteRefusal::Moved => ArtifactRecordError::Moved,
+                    WriteRefusal::VersionCap => ArtifactRecordError::VersionCap,
+                    WriteRefusal::Quota => ArtifactRecordError::Quota,
+                })
+            }
+            Decision::Record { record, already } => (*record, already),
+        };
         if !held.await {
             return Err(ArtifactRecordError::NotHeld);
         }
-        let snapshot = evidence.observed().ok_or(ArtifactRecordError::NotLoaded)?;
         let accepted = |turn: &ExecutionId| {
             evidence
                 .invocation(turn)
                 .map(|(_, invocation)| invocation.actor.clone())
         };
-        let already = artifact
-            .recorded_in(&snapshot.artifacts)
-            .map(|newest| ArtifactRecorded {
-                id: newest.id,
-                version: newest.version,
-            });
-        let record = artifact.identify(&snapshot.artifacts);
-        let recorded = ArtifactRecorded {
-            id: record.id,
-            version: record.version,
-        };
+        let recorded = record.recorded();
         match (record.admit(snapshot, accepted), already) {
             (
                 Ok(())

@@ -690,6 +690,7 @@ async fn initialization_unit_left_unfinished_is_completed_by_the_next_opening() 
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     };
     assert_eq!(

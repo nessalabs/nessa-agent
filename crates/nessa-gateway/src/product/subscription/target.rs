@@ -19,9 +19,10 @@ use super::list_feed::ListFeed;
 use super::visible_route::follow_visible_route;
 use crate::conversation::application::WindowFocus;
 use crate::conversation::application::{
-    error_code, CatalogueChangeWatch, CatalogueWatchState, ConversationError, ConversationService,
-    GrantedConversationRead, ReadOpening,
+    error_code, ArtifactIndexEntry, CatalogueChangeWatch, CatalogueWatchState, ConversationError,
+    ConversationService, GrantedConversationRead, ReadOpening,
 };
+use crate::conversation::domain::artifact_removal_change;
 use crate::product::{
     conversation::{caller, read_view, trace_conversation_index},
     passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT},
@@ -36,8 +37,8 @@ use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
-    product_event, product_method, ConversationListed, ConversationSubscribeResult,
-    ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    product_event, product_method, ArtifactChangeKind, ArtifactChanged, ConversationListed,
+    ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
     ConversationSubscriptionErrorCode, ConversationView, ConversationViewCursor,
     ConversationViewed, MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
@@ -50,7 +51,7 @@ use nessa_sdk::application::agent_execution::sessions::{
 use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::sync::{watch, OwnedSemaphorePermit};
 
 /// How long a frame may wait for the writer before its subscription is
@@ -514,6 +515,7 @@ enum Batch {
         read: Cursor,
         live_route: Option<PeerLiveRecordSelection>,
         granted: Option<Box<GrantedConversationRead>>,
+        artifacts: Option<Vec<ArtifactIndexEntry>>,
     },
     List(Vec<ConversationListed>),
     /// The catalog as `agents.list` answers it.
@@ -629,6 +631,10 @@ async fn read_batch(
                 if let (true, Some(original)) = (read.is_ok(), admitted.granted.as_ref()) {
                     recheck_granted_view(state, session, target, original).await?;
                 }
+                let artifacts = match read {
+                    Ok(_) => service.artifact_index(conversation).await.ok(),
+                    Err(_) => None,
+                };
                 match read {
                     Ok(read) => read
                         .cursor
@@ -642,6 +648,7 @@ async fn read_batch(
                             cursor: cursor_of(cursor),
                             live_route: read.live_route,
                             granted: admitted.granted.map(Box::new),
+                            artifacts,
                         })
                         .ok_or(ConversationError::Unavailable),
                     Err(error) => Err(error),
@@ -775,6 +782,7 @@ struct Sent {
     /// was.
     read_through: Option<Cursor>,
     frames: u64,
+    artifacts: Option<Vec<ArtifactIndexEntry>>,
 }
 
 impl Sent {
@@ -787,6 +795,17 @@ impl Sent {
         cursor: Option<Cursor>,
         key: Value,
     ) -> bool {
+        let delivered = self.write(name, payload).await;
+        if delivered {
+            if let Some(cursor) = &cursor {
+                self.floor = Some(cursor.clone());
+            }
+            self.last = Some((cursor, key));
+        }
+        delivered
+    }
+
+    async fn write(&mut self, name: &'static str, payload: Value) -> bool {
         let written = self.deliveries.offer(
             &self.id,
             Outgoing::Event { name, payload },
@@ -806,13 +825,28 @@ impl Sent {
                 (&mut written).await.is_ok()
             }
         };
-        if delivered {
-            if let Some(cursor) = &cursor {
-                self.floor = Some(cursor.clone());
-            }
-            self.last = Some((cursor, key));
-        }
         delivered
+    }
+
+    async fn announce(
+        &mut self,
+        conversation: &str,
+        artifacts: Option<Vec<ArtifactIndexEntry>>,
+    ) -> bool {
+        let Some(now) = artifacts else {
+            return true;
+        };
+        let before = self.artifacts.replace(now.clone());
+        let Some(before) = before else {
+            return true;
+        };
+        for changed in artifact_changes(conversation, &before, &now) {
+            let payload = serde_json::to_value(changed).expect("generated payload serializes");
+            if !self.write(product_event::ARTIFACT_CHANGED, payload).await {
+                return false;
+            }
+        }
+        true
     }
 
     /// The subscription's one terminal frame. Written by its deadline or the
@@ -856,10 +890,22 @@ impl Sent {
             }
             return Some(false);
         }
-        match self.frame(batch) {
-            Framed::Behind { more } => Some(more),
+        let announced = match &batch {
+            Batch::View {
+                view, artifacts, ..
+            } => Some((view.conversation_id.clone(), artifacts.clone())),
+            Batch::List(_) | Batch::Agents(_) => None,
+        };
+        let more = match self.frame(batch) {
+            Framed::Behind { more } => return Some(more),
             Framed::Frame(frame) => self.deliver_frame(frame).await,
+        }?;
+        if let Some((conversation, artifacts)) = announced {
+            if !self.announce(&conversation, artifacts).await {
+                return None;
+            }
         }
+        Some(more)
     }
 
     fn frame(&mut self, batch: Batch) -> Framed {
@@ -973,6 +1019,41 @@ impl Sent {
         }
         self.offer(name, payload, cursor, key).await.then_some(more)
     }
+}
+
+fn artifact_changes(
+    conversation: &str,
+    before: &[ArtifactIndexEntry],
+    now: &[ArtifactIndexEntry],
+) -> Vec<ArtifactChanged> {
+    let earlier: HashMap<_, _> = before.iter().map(|entry| (entry.artifact, entry)).collect();
+    let current: HashMap<_, _> = now.iter().map(|entry| (entry.artifact, entry)).collect();
+    let changed = now.iter().filter_map(|entry| {
+        let kind = match earlier.get(&entry.artifact) {
+            None => ArtifactChangeKind::Version,
+            Some(was) if entry.version > was.version => ArtifactChangeKind::Version,
+            Some(was) if entry.change > was.change => ArtifactChangeKind::Comments,
+            Some(_) => return None,
+        };
+        Some(ArtifactChanged {
+            conversation_id: conversation.to_owned(),
+            artifact_id: entry.artifact.to_string(),
+            kind,
+            version: Some(u64::from(entry.version)),
+            change: entry.change,
+        })
+    });
+    let gone = before
+        .iter()
+        .filter(|entry| !current.contains_key(&entry.artifact))
+        .map(|entry| ArtifactChanged {
+            conversation_id: conversation.to_owned(),
+            artifact_id: entry.artifact.to_string(),
+            kind: ArtifactChangeKind::Unpublished,
+            version: None,
+            change: artifact_removal_change(entry.change),
+        });
+    changed.chain(gone).collect()
 }
 
 /// One read made into a frame, or a read behind what the client has.
@@ -1110,6 +1191,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         last: None,
         read_through: None,
         frames: 0,
+        artifacts: None,
     };
     let mut feed = ListFeed::new(id.clone());
     let mut reply = Some(slot);
@@ -1288,7 +1370,70 @@ mod tests {
             last: None,
             read_through: None,
             frames: 0,
+            artifacts: None,
         }
+    }
+
+    fn entry(byte: u8, version: u32, change: u64) -> ArtifactIndexEntry {
+        ArtifactIndexEntry {
+            artifact: nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes(
+                [byte; 16],
+            ),
+            version,
+            change,
+        }
+    }
+
+    fn announced(changes: Vec<ArtifactChanged>) -> Vec<(String, &'static str, Option<u64>, u64)> {
+        changes
+            .into_iter()
+            .map(|changed| {
+                (
+                    changed.artifact_id,
+                    changed.kind.as_str(),
+                    changed.version,
+                    changed.change,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_new_version_a_comment_change_and_a_removal_are_each_announced_once() {
+        let id = |byte: u8| entry(byte, 1, 1).artifact.to_string();
+        let before = [
+            entry(1, 1, 1),
+            entry(2, 2, 2),
+            entry(3, 1, 1),
+            entry(4, 3, 5),
+        ];
+        let now = [
+            entry(1, 2, 2),
+            entry(2, 2, 4),
+            entry(3, 1, 1),
+            entry(5, 1, 1),
+        ];
+        assert_eq!(
+            announced(artifact_changes("chat", &before, &now)),
+            [
+                (id(1), "version", Some(2), 2),
+                (id(2), "comments", Some(2), 4),
+                (id(5), "version", Some(1), 1),
+                (id(4), "unpublished", None, 6),
+            ]
+        );
+        assert!(artifact_changes("chat", &now, &now).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_first_index_is_the_baseline_and_only_later_ones_announce() {
+        let deliveries = Arc::new(SubscriptionDeliveries::new(Arc::new(
+            EventSequence::default(),
+        )));
+        let mut sent = sent(&deliveries);
+        assert!(sent.announce("chat", Some(vec![entry(1, 1, 1)])).await);
+        assert!(sent.announce("chat", None).await);
+        assert_eq!(sent.artifacts, Some(vec![entry(1, 1, 1)]));
     }
 
     /// A view read while its committed reader starts over from the
