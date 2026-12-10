@@ -48,9 +48,14 @@ export default story(
       [
         readArtifact(plan.artifactId, { version: 1 }, { save: "read" }),
         listComments(plan.artifactId, { save: "list" }),
-        replyToComment(plan.artifactId, "${list.threads.0.commentId}", "Because it is first.", {
-          save: "reply",
-        }),
+        replyToComment(
+          plan.artifactId,
+          "${list.threads.0.commentId}",
+          "Because it is first.",
+          {
+            save: "reply",
+          },
+        ),
       ],
       "read ${read.version} of ${read.name} by ${list.threads.0.by}, replies ${reply.replyCount}",
       abort,
@@ -65,6 +70,10 @@ export default story(
     assert.equal(reply?.text, "Because it is first.")
     assert.equal(reply?.author.kind, "agent", "the agent replied as the agent")
     assert.ok(reply?.author.executionId, "for the turn it ran in")
-    assert.deepEqual(await artifactsNamed(owner, chat, "plan.md"), [plan], "reading changed nothing")
+    assert.deepEqual(
+      await artifactsNamed(owner, chat, "plan.md"),
+      [plan],
+      "reading changed nothing",
+    )
   },
 )
