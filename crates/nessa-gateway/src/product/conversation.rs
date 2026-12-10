@@ -2294,9 +2294,8 @@ async fn wire_view(
         .selection
         .clone()
         .ok_or(ConversationError::Unavailable)?;
-    let model = state
-        .agents
-        .catalog
+    let listing = state.agents_listing();
+    let model = listing
         .as_ref()
         .and_then(|catalog| {
             catalog

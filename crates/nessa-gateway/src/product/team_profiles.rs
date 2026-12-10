@@ -336,9 +336,7 @@ fn model_known(
     model: &str,
 ) -> Result<(), TeamRegistryError> {
     let catalog = state
-        .agents
-        .catalog
-        .as_ref()
+        .agents_listing()
         .ok_or(TeamRegistryError::Unavailable)?;
     let known = catalog.agents.iter().any(|option| {
         option.agent == agent.name() && option.models.iter().any(|listed| listed.model_id == model)

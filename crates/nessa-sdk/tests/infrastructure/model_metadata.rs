@@ -25,7 +25,11 @@ fn parse(value: &Value) -> Result<ModelCatalog, LoadCatalogError> {
 
 #[test]
 fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
-    let file = File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/data/models.json")).unwrap();
+    let file = File::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../catalog/models.json"
+    ))
+    .unwrap();
     let catalog = load_catalog(file).unwrap();
     let models = catalog.models();
     let keys: Vec<_> = models
@@ -391,7 +395,11 @@ fn malformed_effort_levels_fail_loading_as_invalid_metadata() {
 /// made on purpose, with its source, rather than slipped in.
 #[test]
 fn shipped_catalog_records_each_models_published_levels_and_fast_mode() {
-    let file = File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/data/models.json")).unwrap();
+    let file = File::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../catalog/models.json"
+    ))
+    .unwrap();
     let catalog = load_catalog(file).unwrap();
     assert_eq!(catalog.verified_on(), "2026-09-29");
     let openai_5_6 = &["none", "low", "medium", "high", "xhigh", "max"][..];

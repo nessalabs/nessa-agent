@@ -96,7 +96,7 @@ const OPENCODE_MODES = [
 ]
 
 const catalog = JSON.parse(
-  readFileSync(join(repoRoot, "crates/nessa-sdk/data/models.json"), "utf8"),
+  readFileSync(join(repoRoot, "catalog/models.json"), "utf8"),
 ).models
 
 export const configOptions = (agent, values) =>

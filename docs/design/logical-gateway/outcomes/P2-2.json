@@ -103,6 +103,14 @@
     "note": "Which processes hold an account now: each replica counts the harnesses it started itself; their durable process records are in S18n."
   },
   {
+    "id": "S18q",
+    "item": "Installed agent CLI status per agent (in memory, `LocalHostRuntimes`)",
+    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "parts": [{ "outcome": "replica" }],
+    "text": "Per replica",
+    "note": "Which CLI on this machine each agent runs and its status under the current catalog snapshot; each replica resolves the programs on its own computer."
+  },
+  {
     "id": "S18p",
     "item": "Agent account removals running (in memory)",
     "sites": ["crates/nessa-gateway/src/agents/application/accounts/removal.rs"],

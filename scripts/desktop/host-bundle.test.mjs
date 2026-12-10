@@ -74,7 +74,6 @@ function runtime(t, { nessa, extra = {}, target, machine = "x86_64" } = {}) {
     }),
     0o755,
   )
-  write(root, "models.json", '{"models":[]}')
   write(root, "web/desktop.html", "<!doctype html>")
   write(root, "claude-acp/node_modules/.bin/agent", "#!/usr/bin/env node\n", 0o755)
   for (const [name, contents] of Object.entries(extra)) write(root, name, contents, 0o755)

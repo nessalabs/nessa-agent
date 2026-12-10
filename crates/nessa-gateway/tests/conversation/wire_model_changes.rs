@@ -178,11 +178,9 @@ async fn wire_control_budget(
         "\u{1}".repeat(ActionContext::MAX_IDENTITY_BYTES),
     )
     .unwrap();
-    Arc::get_mut(state.agents.catalog.as_mut().unwrap())
-        .unwrap()
-        .agents[0]
-        .models[0]
-        .model_id = model.as_str().to_owned();
+    let mut listed = state.agents_listing().unwrap();
+    listed.agents[0].models[0].model_id = model.as_str().to_owned();
+    state.agents.catalog = Some(Arc::new(listed));
     projection.model_selection(
         model.as_str().to_owned(),
         ConversationApprovalMode::Ask,

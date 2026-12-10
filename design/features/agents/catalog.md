@@ -21,8 +21,10 @@ runtime rules (and, in Phase 2, the agent registry), built and validated
 together; readers take the current snapshot whole. `SnapshotId` grows on every
 publish within one process and orders every answer; `CatalogRevision` is the
 published revision of a catalog and serves only as a watermark. The compiled
-baseline is `catalog/runtimes.json` and `catalog/revision.json` (P0), with
-models and prices moving in P1-C.
+baseline is `catalog/runtimes.json`, `catalog/models.json`,
+`catalog/model-prices.json` and `catalog/revision.json`; a build with the
+fixture agent adds that agent's rules and model from `catalog/fixture-agent.json`.
+A person changes one gateway's catalog through `<namespace>/catalog/override.json`.
 
 ### Snapshot (P0 types, P1-C behaviour)
 
@@ -32,7 +34,7 @@ models and prices moving in P1-C.
   Required scenarios: starts-offline
 - **CATALOG-003** [model]: An override adds priced models with limits and tightens version rules only; it cannot replace or remove a model, lower a minimum or unblock a version.
   Model rules: gateway-catalog-snapshot#OverrideOnlyTightens, gateway-catalog-snapshot#PublishedModelsPriced
-- **CATALOG-004** [model]: An override never grants Auto or Full; a model it adds is Ask only.
+- **CATALOG-004** [model]: An override never grants Auto or Full; a model it adds is Ask only, at listing and at launch, and is never a configured default.
   Model rules: gateway-catalog-snapshot#OverrideNeverGrantsModes
   Required scenarios: override-model-ask-only
 - **CATALOG-005** [model]: An invalid override is reported in `agents.list` and changes nothing, across a restart too.
@@ -46,9 +48,9 @@ models and prices moving in P1-C.
   Required scenarios: override-adds-a-model
 - **CATALOG-011**: `agents.list` carries each model's effort levels and fast mode and the catalog status (revision, source, override state and problem); `agents.listed` is sent on every new snapshot.
   Required scenarios: list-carries-catalog-status
-- **CATALOG-012**: Every publish and refusal is audited before it takes effect; a failed audit write publishes nothing.
+- **CATALOG-012**: Every change to the published override state or members, refusals and returns to the accepted file included, is audited before the accepted copy is saved and before it is published; a failed audit publishes nothing and the next poll retries; a failed accepted-copy write is audited as withdrawn and published as invalid with the accepted members kept, until `override.json` changes or the gateway restarts.
   Required scenarios: audit-before-publish
-- **CATALOG-013**: Until P1-C a headless `config.json` must name `agents.catalog`, and its absence is refused with an error naming the key; a desktop gateway loads and validates `config.json` first (a bad file is refused and left untouched), then removes the key from it and names its bundle's own, and the MCP settings writer never writes it. From P1-C a `config.json` naming `agents.catalog` is refused with an error naming the key to delete.
+- **CATALOG-013**: A `config.json` naming `agents.catalog` is refused with an error naming the key to delete; a desktop gateway loads and validates `config.json` first (a bad file is refused and left untouched), then removes the key from it, and the MCP settings writer never writes it.
   Required scenarios: desktop-removes-catalog-key, catalog-key-refused
 - **CATALOG-014**: A runtime rules file is refused whole unless every agent this build knows has rules and no other agent does; names are basenames; fallback paths are absolute or under `~/` with no `..`; each agent has one to four version arguments and a version pattern of at most 128 bytes with exactly one capture group; each has one to eight bands, no two for the same adapter, each with its minimum at or below its max-tested and at most 32 blocked versions; display text is at most 256 bytes with no control characters.
   Required scenarios: baseline-rules-parse, malformed-rules-refused
@@ -85,7 +87,7 @@ models and prices moving in P1-C.
 
 ## Observations and assumptions
 
-- Token limits have one owner, `models.json`; price rows carry none of their own.
+- Token limits have one owner, `models.json`; a price row repeats its model's limits and is refused unless they are equal.
 - Data never names something Nessa runs, except detection facts, display-only install and update command text (never executed) and, in Phase 2, a `standard-acp` program basename with bounded arguments behind per-host enablement.
 - Shared (enterprise) replicas each read their own accepted override and can differ for one poll interval.
-- P0's `catalog/runtimes.json` bands are today's pinned versions; the minimums move to measured values in P1-R1b. Antigravity's install command text is a placeholder until measured.
+- `catalog/runtimes.json` minimums are today's pinned versions until P1-R1b measures them. Kiro and Antigravity do not enforce their max-tested version; OpenCode does, at 1.18.31, the only version whose permission behaviour is recorded. Antigravity's install command text is a placeholder until measured.

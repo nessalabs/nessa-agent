@@ -331,7 +331,6 @@ impl Default for SessionConfig {
 }
 impl RuntimeConfig {
     pub(super) async fn load_for_desktop(auth_directory: &Path) -> Result<Self, RunError> {
-        let settings = Self::load(auth_directory)?;
         #[cfg(unix)]
         remove_catalog_key(
             auth_directory
@@ -339,7 +338,7 @@ impl RuntimeConfig {
                 .ok_or_else(|| invalid("invalid data directory"))?,
         )
         .await?;
-        Ok(settings)
+        Self::load(auth_directory)
     }
 
     /// Optional config.json beside auth/, scoped to the same stage and instance.
@@ -371,7 +370,13 @@ impl RuntimeConfig {
     }
 
     pub(super) fn parse(bytes: &[u8]) -> Result<Self, RunError> {
-        let config: Self = serde_json::from_slice(bytes).map_err(refused)?;
+        let config: Self = serde_json::from_slice(bytes).map_err(|error| {
+            if names_catalog_key(bytes) {
+                refused("config.json names agents.catalog, which is no longer read: delete the \"catalog\" key from \"agents\"; the gateway's catalog is compiled in and changed through catalog/override.json")
+            } else {
+                refused(error)
+            }
+        })?;
         config.registry.validate().map_err(refused)?;
         config.session()?;
         config.limits()?;
@@ -437,20 +442,46 @@ pub(super) fn config_path(namespace: &Path) -> std::path::PathBuf {
     namespace.join("config.json")
 }
 
+fn names_catalog_key(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|document| document.get("agents")?.as_object().cloned())
+        .is_some_and(|agents| agents.contains_key("catalog"))
+}
+
+#[cfg(unix)]
+fn without_catalog_key(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut document: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    if let Some(agents) = document
+        .get_mut("agents")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        agents.remove("catalog");
+    }
+    serde_json::to_vec(&document).ok()
+}
+
 #[cfg(unix)]
 pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError> {
+    use crate::mcp_servers::application::StoreError;
     use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
     let config = ConfigJson::new(
         std::sync::Arc::new(OsConfigFiles::new(config_path(namespace))),
         ConfigCheck {
             limit: MAX_CONFIG_BYTES,
-            parses: Box::new(|bytes| RuntimeConfig::parse(bytes).is_ok()),
+            parses: Box::new(|bytes| {
+                without_catalog_key(bytes).is_some_and(|bytes| RuntimeConfig::parse(&bytes).is_ok())
+            }),
         },
         std::sync::Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
     );
     let failed = |error| invalid(format!("config.json: {error:?}"));
     let _lock = config.lock().await.map_err(failed)?;
-    let mut document = config.document().map_err(failed)?;
+    let mut document = match config.document() {
+        Ok(document) => document,
+        Err(StoreError::ConfigInvalid) => return Ok(()),
+        Err(error) => return Err(failed(error)),
+    };
     let Some(agents) = document
         .get_mut("agents")
         .and_then(serde_json::Value::as_object_mut)
@@ -516,6 +547,16 @@ mod tests {
             std::fs::remove_file(target).unwrap();
             assert!(RuntimeConfig::load(&auth).is_err());
         }
+    }
+
+    #[test]
+    fn spec_catalog_013_a_config_naming_agents_catalog_is_refused_naming_the_key() {
+        let refused = RuntimeConfig::parse(br#"{"agents":{"catalog":"/m.json","workspace":"/w"}}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("agents.catalog"), "{refused}");
+        assert!(refused.contains("delete the \"catalog\" key"), "{refused}");
+        RuntimeConfig::parse(br#"{"agents":{"workspace":"/w"}}"#).unwrap();
     }
 
     #[cfg(unix)]
@@ -584,11 +625,7 @@ mod tests {
                 "agents": {"workspace": "/w", "mcpServers": []}
             })
         );
-        let config = RuntimeConfig::load(&namespace.join("auth")).unwrap();
-        let agents = config.agents.unwrap();
-        assert_eq!(agents.catalog, None);
-        let refused = agents.catalog_path().unwrap_err().to_string();
-        assert!(refused.contains("agents.catalog"), "{refused}");
+        RuntimeConfig::load(&namespace.join("auth")).unwrap();
     }
 
     #[test]

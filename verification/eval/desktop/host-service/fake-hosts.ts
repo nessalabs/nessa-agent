@@ -3,7 +3,6 @@ import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { zstdCompressSync } from "node:zlib"
-import { repoRoot } from "../../src/capabilities.ts"
 import { systemProcesses } from "../../src/process.ts"
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -117,10 +116,6 @@ export function hostBundle(
   else copyFileSync(nessa, join(tree, "nessa"))
   chmodSync(join(tree, "nessa"), 0o755)
   writeFileSync(join(tree, "version.txt"), version)
-  copyFileSync(
-    join(repoRoot, "crates/nessa-sdk/data/models.json"),
-    join(tree, "models.json"),
-  )
   for (const name of ["nessa-mcp", "node"]) {
     writeFileSync(join(tree, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
   }

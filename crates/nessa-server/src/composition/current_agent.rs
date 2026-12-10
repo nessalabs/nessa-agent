@@ -79,6 +79,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) images: Arc<dyn UserImageSource>,
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     pub(super) started_sources: Arc<super::agent::StartedSources>,
+    pub(super) catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
     pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
@@ -124,6 +125,7 @@ impl CurrentAgentResolver {
                 team_homes: input.team_homes,
                 gate: input.gate,
                 started_sources: input.started_sources,
+                catalog: input.catalog,
                 capture: input.startup_capture,
             },
             warm_up: input.warm_up,
@@ -266,11 +268,15 @@ impl CurrentAgentResolver {
             return Err(ConversationError::ModelUnavailable);
         }
         runtime.model = model.to_owned();
-        let policy = agent::validate_keyed_policy(profile.spec().agent, &self.config, &runtime)
-            .map_err(|error| {
-                tracing::warn!(%error, "a conversation's keyed agent model could not be composed");
-                ConversationError::ModelUnavailable
-            })?;
+        let policy = agent::validate_keyed_policy(
+            profile.spec().agent,
+            &self.provider.catalog.current(),
+            &runtime,
+        )
+        .map_err(|error| {
+            tracing::warn!(%error, "a conversation's keyed agent model could not be composed");
+            ConversationError::ModelUnavailable
+        })?;
         Ok((runtime, Some(policy)))
     }
 
@@ -835,7 +841,7 @@ impl CurrentAgentResolver {
         if !hosted && !self.fixed.contains_key(&agent) {
             return Ok(None);
         }
-        let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, &model);
+        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), &model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
@@ -927,7 +933,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         if !hosted && !self.fixed.contains_key(&agent) {
             return Box::pin(async { Ok(None) });
         }
-        let offered = nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model);
+        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), model);
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }

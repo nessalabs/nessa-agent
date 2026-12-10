@@ -9104,7 +9104,7 @@
         },
         "catalog": {
           "$ref": "#/$defs/AgentCatalogStatus",
-          "description": "The catalog snapshot current when this answer was built. Until models move into the catalog, it holds the agent runtime rules only; the models come from the gateway's model file."
+          "description": "The catalog snapshot current when this answer was built: its models, prices and agent runtime rules, from the compiled catalog and the gateway's override.json."
         },
         "snapshotId": {
           "$ref": "#/$defs/CatalogSnapshotId",
@@ -20156,7 +20156,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The protocol/defaults/model-prices.json version the cost was computed with."
+          "description": "The catalog/model-prices.json version the cost was computed with."
         },
         "outcome": { "$ref": "#/$defs/ModelUsageOutcome" },
         "admittedAtMs": {

@@ -27,9 +27,7 @@ fn bundled_runtime(bundle: &Path) {
             std::fs::write(path, "fixture").unwrap();
         }
     }
-    for name in ["models.json", "nessa-mcp"] {
-        std::fs::write(bundle.join(name), "fixture").unwrap();
-    }
+    std::fs::write(bundle.join("nessa-mcp"), "fixture").unwrap();
 }
 
 /// Every agent the desktop ships, with its command and entry script as two
@@ -88,11 +86,6 @@ fn bundle_configuration_is_relocatable_and_does_not_overwrite_user_settings() {
     assert!(!data.join("config.json").exists());
 }
 
-/// #391 PR 2 pass 2b, decision 1: the first `mcpServers` write on a fresh
-/// install stores an `agents` block from the running values — the bundled
-/// catalog and the default workspace. The next start reads that block, and
-/// the default workspace is made all the same: making it no longer depends
-/// on the block being absent, and making it again is a no-op.
 #[test]
 fn the_default_workspace_is_made_whenever_it_is_the_one_configured() {
     let root = tempfile::tempdir().unwrap();
@@ -152,7 +145,6 @@ fn an_installation_that_only_knew_one_agent_keeps_starting_on_it() {
     nessa_local_storage::create_directory(&data).unwrap();
     let mut settings = RuntimeConfig {
         agents: Some(AgentsConfig {
-            catalog: Some(root.path().join("old-models.json")),
             workspace: data.clone(),
             mcp_servers: vec![],
             #[cfg(unix)]
@@ -213,7 +205,6 @@ fn default_workspace_rejects_a_symlinked_ancestor() {
     let chosen_workspace = root.path().join("chosen-workspace");
     let mut settings = RuntimeConfig {
         agents: Some(AgentsConfig {
-            catalog: Some(root.path().join("old-models.json")),
             workspace: chosen_workspace.clone(),
             mcp_servers: vec![],
             #[cfg(unix)]
@@ -373,7 +364,6 @@ fn several_configured_agents_with_no_choice_between_them_is_not_the_desktops_to_
     };
     let mut settings = RuntimeConfig {
         agents: Some(AgentsConfig {
-            catalog: Some(root.path().join("old-models.json")),
             workspace: data.clone(),
             mcp_servers: vec![],
             #[cfg(unix)]

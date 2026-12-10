@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
+import catalog from "../../../../catalog/models.json" with { type: "json" }
 import {
   advancedMode,
   closeSettings,

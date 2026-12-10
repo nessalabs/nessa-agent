@@ -1,7 +1,7 @@
 use super::*;
 use nessa_catalog::application::{Catalog, CatalogReader};
 use nessa_catalog::domain::CatalogSource;
-use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
+use nessa_catalog::infrastructure::baseline;
 use nessa_gateway::agents::application::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
     RuntimeCommandRefusal,
@@ -94,11 +94,15 @@ fn adapter() -> AgentRuntime {
 }
 
 fn publish(catalog: &Catalog) -> SnapshotId {
-    catalog.publish(
-        CatalogRevision::new(2).unwrap(),
-        CatalogSource::Baseline,
-        parse_runtime_rules(include_bytes!("../../../../catalog/runtimes.json")).unwrap(),
-    )
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            CatalogRevision::new(2).unwrap(),
+            CatalogSource::Baseline,
+            catalog.current().members().clone(),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap()
 }
 
 #[test]

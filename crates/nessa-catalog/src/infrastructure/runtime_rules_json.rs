@@ -2,6 +2,7 @@ use crate::domain::{
     AgentRuntimeRules, Band, BandAdapter, CliVersion, Detection, Display, PlatformPaths,
     PlatformText, RuntimeRules, RuntimeRulesError,
 };
+use nessa_types::agents::vendors::named_back;
 use nessa_types::agents::AgentId;
 use regex::Regex;
 use serde::Deserialize;
@@ -13,17 +14,28 @@ const MAX_ARGUMENTS: usize = 4;
 const MAX_TEXT_BYTES: usize = 256;
 const MAX_PATTERN_BYTES: usize = 128;
 const MAX_BANDS: usize = 8;
-const MAX_BLOCKED: usize = 32;
+use crate::domain::MAX_BLOCKED_VERSIONS as MAX_BLOCKED;
 
 pub fn parse_runtime_rules(bytes: &[u8]) -> Result<RuntimeRules, RuntimeRulesError> {
     let file: RulesFile = serde_json::from_slice(bytes)
         .map_err(|error| RuntimeRulesError::Shape(error.to_string()))?;
     let mut agents = BTreeMap::new();
     for (name, entry) in file.agents {
-        let agent = AgentId::parse(&name).ok_or(RuntimeRulesError::UnknownAgent(name))?;
+        let agent = catalog_agent(&name).ok_or(RuntimeRulesError::UnknownAgent(name))?;
         agents.insert(agent.name(), entry.validate(agent)?);
     }
     RuntimeRules::new(agents)
+}
+
+pub(crate) fn catalog_agent(name: &str) -> Option<AgentId> {
+    AgentId::ALL
+        .iter()
+        .copied()
+        .find(|agent| agent.name() == name || named_back(agent.name()) == name)
+}
+
+pub(crate) fn catalog_provider(agent: AgentId) -> String {
+    named_back(agent.descriptor().catalog_provider)
 }
 
 #[derive(Deserialize)]

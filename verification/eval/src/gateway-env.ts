@@ -162,7 +162,6 @@ export function writeAgentConfig(
   path: string,
   workspace: string,
   agents: readonly AgentLaunch[],
-  root: string,
 ) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const existing: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
@@ -172,7 +171,6 @@ export function writeAgentConfig(
     JSON.stringify({
       ...config,
       agents: {
-        catalog: join(root, "crates/nessa-sdk/data/models.json"),
         workspace,
         selected: agents[0].kind,
         mcpServers: [],

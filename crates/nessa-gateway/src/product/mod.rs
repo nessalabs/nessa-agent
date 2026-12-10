@@ -35,6 +35,7 @@
 
 mod admission;
 pub(crate) mod agents_describe;
+pub mod agents_listing;
 mod app_conversations;
 mod app_session;
 mod artifact_comments;
