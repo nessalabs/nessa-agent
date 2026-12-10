@@ -106,7 +106,7 @@ pub struct EgressParts {
     pub store: Arc<dyn EgressStore>,
     pub keys: Arc<dyn ModelKeys>,
     pub gateways: Vec<Arc<dyn ModelGateway>>,
-    pub prices: Arc<PriceTable>,
+    pub prices: Arc<dyn super::PriceSource>,
     pub refusals: Arc<dyn super::BudgetRefusalWatch>,
 }
 
@@ -397,8 +397,11 @@ impl Egress {
             turn: claims.turn.clone(),
             run_epoch: term.epoch,
         };
+        let Ok(prices) = self.parts.prices.for_turn(&claims.prices).await else {
+            tracing::warn!(metric = "nessa.egress.prices_pending", digest = %claims.prices.digest, "a turn names a price table the egress cannot read yet");
+            return Answer::error(provider, 503, "api_error", "nessa_prices_pending");
+        };
         let request_id = fresh_request_id();
-        let prices = Arc::clone(&self.parts.prices);
         let shape = read_request(provider, &incoming.body, &prices);
         let model = recorded_model(match &shape {
             Ok(shape) => &shape.model,

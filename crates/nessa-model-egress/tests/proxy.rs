@@ -5,8 +5,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::StreamExt;
-use nessa_agent_launch::protocol::TurnTokenClaims;
+use nessa_agent_launch::protocol::{TurnPrices, TurnTokenClaims};
 use nessa_agent_launch::spec::EgressProvider;
+use nessa_model_egress::application::contract_tests::prices::{FixedPrices, PRICES_DIGEST};
 use nessa_model_egress::application::contract_tests::run;
 use nessa_model_egress::application::contract_tests::token::{
     cached, claims, TestSigner, DEPLOYMENT, PEER,
@@ -110,12 +111,12 @@ fn harness(key: Option<&'static str>) -> Harness {
             anthropic.clone(),
             Arc::new(FakeGateway::new(EgressProvider::Openai)),
         ],
-        prices: Arc::new(PriceTable::single(
+        prices: Arc::new(FixedPrices::with(PriceTable::single(
             "p1",
             EgressProvider::Anthropic,
             "m",
             price(),
-        )),
+        ))),
     }));
     let held = ledger.clone();
     tokio::task::block_in_place(|| {
@@ -514,4 +515,36 @@ async fn the_bearer_scheme_is_read_without_regard_to_case() {
         .push(("authorization".into(), format!("bearer {token}")));
     let (status, _) = drain(harness.egress.handle(request).await).await;
     assert_eq!(status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_catalog_008_a_turn_whose_price_table_cannot_be_read_is_refused_and_never_forwarded() {
+    let harness = harness(Some("sk-team"));
+    let unknown = token(
+        &harness,
+        &TurnTokenClaims {
+            prices: TurnPrices {
+                digest: PRICES_DIGEST.replace('1', "2"),
+            },
+            ..live_claims()
+        },
+    );
+    let (status, body) = drain(harness.egress.handle(messages(&unknown, "m")).await).await;
+    assert_eq!(status, 503);
+    assert!(body.contains("nessa_prices_pending"), "{body}");
+    assert!(harness.anthropic.seen().is_empty());
+    let page = harness
+        .ledger
+        .rows(&RowQuery {
+            owning_group: None,
+            organization: None,
+            from_ms: 0,
+            to_ms: u64::MAX >> 2,
+            conversation: None,
+            cursor: None,
+            limit: 100,
+        })
+        .await
+        .unwrap();
+    assert!(page.rows.is_empty());
 }

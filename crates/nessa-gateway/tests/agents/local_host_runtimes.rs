@@ -534,3 +534,46 @@ async fn spec_hostrt_024_publish_with_new_detection_reprobes() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn spec_hostrt_020_admission_verifies_the_probed_version() {
+    use nessa_sdk::application::agent_execution::providers::{ReportedVersion, VersionFit};
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.probe.install("/login/kiro-cli", 2, "kiro-cli 3.8.1");
+    settle(&world).await;
+    let admission = world.catalog.admission();
+    let opencode = world
+        .runtimes
+        .admit(opencode(), &admission)
+        .unwrap()
+        .version;
+    assert_eq!(opencode.agent, AgentId::OPENCODE);
+    assert_eq!(opencode.version.to_string(), IN_BAND);
+    assert_eq!(
+        Some(&opencode.band),
+        admission
+            .snapshot()
+            .runtimes()
+            .agent(AgentId::OPENCODE)
+            .and_then(|rules| rules.band(&BandAdapter::Direct))
+    );
+    assert_eq!(opencode.check(Some(IN_BAND)), Ok(VersionFit::Tested));
+    assert_eq!(
+        opencode.check(Some("1.18.32")),
+        Err(RuntimeRefusal::Changed)
+    );
+    let kiro = world
+        .runtimes
+        .admit(AgentId::KIRO, &admission)
+        .unwrap()
+        .version;
+    assert_eq!(
+        kiro.check(Some("3.8.1")),
+        Ok(VersionFit::AboveTested {
+            agent: "kiro".into(),
+            version: "3.8.1".into(),
+            max_tested: "3.8.0".into(),
+        })
+    );
+}

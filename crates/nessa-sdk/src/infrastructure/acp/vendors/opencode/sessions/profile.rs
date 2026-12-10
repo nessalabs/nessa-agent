@@ -20,12 +20,6 @@ use std::collections::HashMap;
 /// it refuses rather than guesses at.
 pub(super) const HARNESS: &str = "OpenCode";
 
-/// The Opencode version this profile drives, checked at `initialize`. It
-/// equals the `opencode` band's `maxTestedCliVersion` in
-/// `catalog/runtimes.json`; P1-R2 checks the handshake against that band
-/// instead (ADR 2109).
-pub(super) const VERSION: &str = "1.18.31";
-
 /// The session mode this binding runs Opencode in.
 ///
 /// Opencode offers two, `build` and `plan`, and this is the less permissive of
@@ -91,12 +85,16 @@ impl AcpProfile for OpencodeProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)
-            || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(VERSION)
-        {
-            return Err(protocol("requires Opencode 1.18.31"));
+        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS) {
+            return Err(protocol("requires Opencode"));
         }
         Ok(())
+    }
+
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::opencode::DESCRIPTOR,
+        )
     }
 
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {

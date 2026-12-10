@@ -7,6 +7,7 @@ publish = false
 description = "One catalog snapshot per gateway: models, prices and version rules for the agent CLIs, from the compiled baseline and the person's override.json, published under one lock every reader shares"
 
 [dependencies]
+async-trait = "0.1"
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-model-egress = { path = "../nessa-model-egress" }

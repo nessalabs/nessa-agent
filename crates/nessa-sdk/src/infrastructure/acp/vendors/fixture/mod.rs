@@ -39,8 +39,8 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
 use tokio::process::Command;
 
-/// The harness name and version the scripted agent reports for the fixture.
-pub const HARNESS: (&str, &str) = ("Quokka ACP", "1.0.0");
+/// The harness name the scripted agent reports for the fixture.
+pub const HARNESS: &str = "Quokka ACP";
 
 /// The fixture agent's wire: standard ACP throughout.
 #[derive(Clone, Copy, Debug)]
@@ -159,13 +159,16 @@ impl AcpProfile for FixtureProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        let (name, version) = HARNESS;
-        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(name)
-            || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(version)
-        {
-            return Err(protocol("requires the Quokka ACP fixture 1.0.0"));
+        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS) {
+            return Err(protocol("requires the Quokka ACP fixture"));
         }
         Ok(())
+    }
+
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::fixture::DESCRIPTOR,
+        )
     }
 
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {

@@ -197,6 +197,7 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [Call a gateway method from the CLI or MCP](services/gateway/call-a-method-from-the-cli-or-mcp.md) | Direct model | 5 rules held; 100 states |
 | [Find each agent's program on this computer](services/gateway/agent-runtimes/host-agent-runtimes.md) | Direct model | 11 rules held; 1320 states |
 | [Start only the program that was checked](services/gateway/agent-runtimes/host-agent-runtime-launch.md) | Direct model | 7 rules held; 1704 states |
+| [Check the version the started agent reports](services/gateway/agent-runtimes/host-agent-runtime-handshake.md) | Direct model | 5 rules held; 657 states |
 | [One conversation start across its owners](services/gateway/agent-runtimes/agent-runtime-start.md) | Direct model | 7 rules held; 1285 states |
 | [One agent's runtime status, Re-check and pin](services/gateway/agent-runtimes/agent-runtime-status.md) | Direct model | 4 rules held; 1360 states |
 | [Update an agent's CLI from Nessa (deferred)](services/gateway/agent-runtimes/agent-runtime-update.md) | Direct model | 10 rules held; 1319 states |

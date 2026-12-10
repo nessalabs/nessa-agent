@@ -3,14 +3,15 @@ use crate::core::RunError;
 use nessa_catalog::application::{CatalogAdmission, CatalogReader};
 use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{
-    search_path, settled_status, Capture, GatewayCatalog, HostEnvironment, HostRuntimeParts,
-    HostRuntimeSettings, HostRuntimes, LocalHostRuntimes, ProgramUnknown, RuntimePins,
+    search_path, settled_status, AdmittedRuntime, BandVersion, Capture, GatewayCatalog,
+    HostEnvironment, HostRuntimeParts, HostRuntimeSettings, HostRuntimes, LocalHostRuntimes,
+    ProgramUnknown, RuntimePins,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
-    ExecutableUseSnapshot,
+    ExecutableUseSnapshot, ReportedVersion,
 };
 use nessa_types::agents::runtimes::{RuntimeRefusal, RuntimeState};
 use std::{
@@ -155,7 +156,7 @@ impl HostLaunch {
         cli: &Path,
         spawning_with: Option<&Capture>,
         admission: &CatalogAdmission,
-    ) -> Result<(), RuntimeRefusal> {
+    ) -> Result<AdmittedRuntime, RuntimeRefusal> {
         if !self.pins.handed_over.load(Ordering::Acquire) {
             return Err(RuntimeRefusal::Resolving);
         }
@@ -166,7 +167,7 @@ impl HostLaunch {
         if spawning_with.is_some_and(|built_with| self.environment.current() != *built_with) {
             return Err(RuntimeRefusal::Changed);
         }
-        Ok(())
+        Ok(admitted)
     }
 }
 
@@ -199,7 +200,10 @@ impl ExecutableUse for HostExecutableUse {
             .launch
             .check(self.agent, &self.cli, Some(&self.built_with), &admission)
         {
-            Ok(()) => Ok(Box::new(HostUseGuard(Some(admission)))),
+            Ok(admitted) => Ok(Box::new(HostUseGuard {
+                admission: Some(admission),
+                reported: Arc::new(admitted.version),
+            })),
             Err(refusal) => Err(ExecutableUseAdmissionFailure::without_owner(
                 ExecutableUseError::new(refusal.code()),
             )),
@@ -210,20 +214,112 @@ impl ExecutableUse for HostExecutableUse {
         let admission = self.launch.catalog.admission();
         self.launch
             .check(self.agent, &self.cli, None, &admission)
+            .map(drop)
             .map_err(|refusal| ExecutableUseError::new(refusal.code()))
     }
 }
 
-struct HostUseGuard(Option<CatalogAdmission>);
+struct HostUseGuard {
+    admission: Option<CatalogAdmission>,
+    reported: Arc<dyn ReportedVersion>,
+}
 
 impl ExecutableUseGuard for HostUseGuard {
     fn release(&mut self) -> Result<(), ExecutableUseError> {
-        self.0.take();
+        self.admission.take();
         Ok(())
     }
 
     fn spawned(&mut self) {
-        self.0.take();
+        self.admission.take();
+    }
+
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        Some(self.reported.clone())
+    }
+}
+
+pub(super) fn direct_program_use(
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+) -> ExecutableUseSnapshot {
+    ExecutableUseSnapshot::new(
+        program.executable().to_owned(),
+        Arc::new(DirectProgramUse {
+            agent,
+            program,
+            catalog,
+        }),
+    )
+    .expect("the use names the path it governs")
+}
+
+struct DirectProgramUse {
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+}
+
+impl ExecutableUse for DirectProgramUse {
+    fn executable(&self) -> &Path {
+        self.program.executable()
+    }
+
+    fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+        let program = self.program.admit()?;
+        if program.reported_version().is_some() {
+            return Ok(program);
+        }
+        let admission = self.catalog.admission();
+        let Some(band) = admission
+            .snapshot()
+            .runtimes()
+            .agent(self.agent)
+            .and_then(|rules| {
+                Some(BandVersion {
+                    agent: self.agent,
+                    band: rules.band(&BandAdapter::Direct)?.clone(),
+                    detection: rules.detection.clone(),
+                })
+            })
+        else {
+            return Err(ExecutableUseAdmissionFailure::with_confirmed_generation(
+                ExecutableUseError::new(RuntimeRefusal::Unresolved.code()),
+                program,
+            ));
+        };
+        Ok(Box::new(BandUseGuard {
+            program,
+            admission: Some(admission),
+            band: Arc::new(band),
+        }))
+    }
+
+    fn check_session(&self) -> Result<(), ExecutableUseError> {
+        self.program.check_session()
+    }
+}
+
+struct BandUseGuard {
+    program: Box<dyn ExecutableUseGuard>,
+    admission: Option<CatalogAdmission>,
+    band: Arc<BandVersion>,
+}
+
+impl ExecutableUseGuard for BandUseGuard {
+    fn release(&mut self) -> Result<(), ExecutableUseError> {
+        self.admission.take();
+        self.program.release()
+    }
+
+    fn spawned(&mut self) {
+        self.admission.take();
+        self.program.spawned();
+    }
+
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        Some(self.band.clone())
     }
 }
 
@@ -265,11 +361,11 @@ impl HostAdapter {
 }
 
 pub(super) fn bundled_adapters() -> BTreeMap<AgentId, BandAdapter> {
-    nessa_agent_launch::vendors::ADAPTER_VERSIONS
-        .iter()
+    nessa_agent_launch::vendors::adapter_versions()
+        .into_iter()
         .map(|(agent, version)| {
             (
-                *agent,
+                agent,
                 BandAdapter::Bundled(
                     CliVersion::parse(version).expect("a shipped adapter names a semantic version"),
                 ),

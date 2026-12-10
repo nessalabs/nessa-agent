@@ -657,6 +657,9 @@ pub enum ExecutionAuditRecord {
     LateProviderResult(LateProviderResultRecord),
     /// The hooks choice a Claude or Codex process was started with.
     NativeHooksLaunch(NativeHooksLaunchRecord),
+    /// A process that reported a program version above the newest one the
+    /// catalog tested, which the catalog lets run, before its first turn.
+    UntestedVersionLaunch(UntestedVersionLaunchRecord),
     /// A turn a restart or the host's own shutdown cut off, continued by a
     /// successor turn, or left ended because its chain of resumes is spent.
     TurnResumed(TurnResumptionRecord),
@@ -746,7 +749,7 @@ impl TurnResumptionRecord {
     }
 }
 
-/// Why a Claude or Codex process was started.
+/// Why an agent process was started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeHooksLaunchCause {
     /// The first process of a provider session, started by its open. The
@@ -824,6 +827,72 @@ impl NativeHooksLaunchRecord {
     /// Whether this launch allowed the harness's own hooks.
     pub fn allowed(&self) -> bool {
         self.allowed
+    }
+}
+
+/// A started program whose reported version is above the newest one the
+/// catalog tested, recorded before the process runs its first turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UntestedVersionLaunchRecord {
+    session_id: Option<String>,
+    launch_id: u64,
+    agent: String,
+    version: String,
+    max_tested: String,
+    cause: NativeHooksLaunchCause,
+}
+
+impl UntestedVersionLaunchRecord {
+    /// `session_id` is the conversation this launch opened, when the open
+    /// named one; `agent` is the agent whose program was started, `version`
+    /// what it reported and `max_tested` the newest version the catalog it
+    /// was admitted under tested.
+    pub fn new(
+        session_id: Option<String>,
+        launch_id: u64,
+        agent: String,
+        version: String,
+        max_tested: String,
+        cause: NativeHooksLaunchCause,
+    ) -> Self {
+        Self {
+            session_id,
+            launch_id,
+            agent,
+            version,
+            max_tested,
+            cause,
+        }
+    }
+
+    /// The conversation, when this launch was for one.
+    pub fn session_id(&self) -> Option<&str> {
+        self.session_id.as_deref()
+    }
+
+    /// The id assigned to this process start.
+    pub fn launch_id(&self) -> u64 {
+        self.launch_id
+    }
+
+    /// The agent whose program was started.
+    pub fn agent(&self) -> &str {
+        &self.agent
+    }
+
+    /// The version the started program reported.
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    /// The newest version the catalog tested.
+    pub fn max_tested(&self) -> &str {
+        &self.max_tested
+    }
+
+    /// Why this process was started.
+    pub fn cause(&self) -> NativeHooksLaunchCause {
+        self.cause
     }
 }
 

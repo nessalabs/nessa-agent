@@ -76,6 +76,7 @@ export default story(
         AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
         "turn to run before runner kill",
       )
+      await stack.waitTranscriptContains("Working...", abort)
 
       const runners = stack.liveRunners()
       assert.equal(runners.length, 1, "one live runner before SIGKILL")
