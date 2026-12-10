@@ -27,6 +27,13 @@ impl CatalogMembers {
         }
     }
 
+    pub fn with_runtimes(&self, runtimes: RuntimeRules) -> Self {
+        Self {
+            runtimes: Arc::new(runtimes),
+            ..self.clone()
+        }
+    }
+
     pub fn added_by_override(&self, provider: &str, model_id: &str) -> bool {
         self.added
             .contains(&(provider.to_owned(), model_id.to_owned()))

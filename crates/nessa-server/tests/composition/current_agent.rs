@@ -2253,14 +2253,15 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
     assert_eq!(pending.len(), 1);
     let (done, published) = mpsc::channel();
     let publisher = thread::spawn(move || {
-        catalog.publish(
-            nessa_types::agents::runtimes::CatalogRevision::new(2).unwrap(),
-            nessa_catalog::domain::CatalogSource::Baseline,
-            nessa_catalog::infrastructure::parse_runtime_rules(include_bytes!(
-                "../../../../catalog/runtimes.json"
-            ))
-            .unwrap(),
-        );
+        catalog
+            .publish(
+                catalog.current().id().next(),
+                nessa_types::agents::runtimes::CatalogRevision::new(2).unwrap(),
+                nessa_catalog::domain::CatalogSource::Baseline,
+                catalog.current().members().clone(),
+                nessa_catalog::domain::OverrideState::None,
+            )
+            .unwrap();
         done.send(()).unwrap();
     });
     assert!(published.recv_timeout(Duration::from_secs(5)).is_ok());

@@ -317,7 +317,10 @@ fn spec_catalog_012_a_failed_audit_write_applies_nothing() {
     assert_eq!(service.refresh(), None);
     assert_eq!(service.catalog().current().id(), before);
     assert!(!listed(&service, "gpt-test-1"));
-    assert_eq!(service.catalog().current().override_state(), &OverrideState::None);
+    assert_eq!(
+        service.catalog().current().override_state(),
+        &OverrideState::None
+    );
     assert!(!namespace
         .path()
         .join("catalog/accepted-override.json")
