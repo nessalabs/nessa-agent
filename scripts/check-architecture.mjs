@@ -162,8 +162,9 @@ for (const file of walk(src)) {
   }
   // A vertical's `testing.ts` is how another vertical's tests reach what they
   // need without importing internals. Product code has no business there: it
-  // would be a second, unchecked public surface.
-  if (!path.endsWith(".test.ts") && !path.endsWith(".test.tsx")) {
+  // would be a second, unchecked public surface. Lightbox state files are
+  // fixtures too: only the dev server's gallery loads them.
+  if (!/\.(test\.tsx?|states\.tsx)$/.test(path)) {
     if (imports.some((item) => /(?:^|\/)testing$/.test(item)))
       fail(file, "only tests import a vertical's testing entry")
   }
