@@ -193,7 +193,7 @@ describe("SSH hosts controller", () => {
     await pressed
     expect(run.mock.calls.filter(([action]) => action === "add")).toHaveLength(1)
     expect(hosts.view().rows[1]).toMatchObject({
-      detail: "Could not add: musl",
+      failed: "Could not add: musl",
       buttons: ["add"],
     })
     expect(ports.registrations).toHaveBeenCalled()

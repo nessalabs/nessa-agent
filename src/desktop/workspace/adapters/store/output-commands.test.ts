@@ -15,6 +15,8 @@ import {
 
 const file = {
   kind: "file" as const,
+  artifactId: "ab".repeat(16),
+  version: 1,
   name: "report.html",
   digest: "sha256:" + "a".repeat(64),
   mimeType: "text/html",
@@ -97,7 +99,7 @@ it("deletes through the window's outputs and reads the view again, answered or n
   const before = reads(fake)
   await store.dispatch(unpublishOutput({ sessionId: "a", file }))
   await settle()
-  expect(unpublish).toHaveBeenLastCalledWith("a", file)
+  expect(unpublish).toHaveBeenLastCalledWith("a", file.artifactId)
   expect(reads(fake)).toBe(before + 1)
   await expect(
     store.dispatch(unpublishOutput({ sessionId: "a", file })),

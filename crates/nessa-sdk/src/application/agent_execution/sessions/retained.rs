@@ -142,11 +142,14 @@ pub(super) fn handoff(record: &HandoffRecord) -> usize {
 
 /// One artifact record's payload beyond its slot in the list.
 pub(super) fn artifact(record: &ArtifactRecord) -> usize {
-    record
-        .lease
-        .as_str()
-        .len()
-        .saturating_add(record.turn.as_ref().map_or(0, |turn| turn.as_str().len()))
+    let source = match &record.source {
+        super::ArtifactSource::Lease { lease, turn } => lease
+            .as_str()
+            .len()
+            .saturating_add(turn.as_ref().map_or(0, |turn| turn.as_str().len())),
+        super::ArtifactSource::Person => 0,
+    };
+    source
         .saturating_add(record.name.as_str().len())
         .saturating_add(record.file.media_type().as_str().len())
         .saturating_add(actor(&record.actor))
@@ -371,6 +374,12 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .unreleased
                 .capacity()
                 .saturating_mul(size_of::<PublishedFile>()),
+        )
+        .saturating_add(
+            value
+                .comments_owed
+                .capacity()
+                .saturating_mul(size_of::<super::ArtifactId>()),
         )
 }
 

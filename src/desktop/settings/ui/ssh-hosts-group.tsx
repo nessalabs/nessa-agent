@@ -1,15 +1,18 @@
-import { useContext, useEffect, useState } from "react"
-import type {
-  SshHostButton,
-  SshHostRow,
-  SshHostsController,
-  SshHostsView,
+import { useId } from "react"
+import {
+  CommandTerminal,
+  type SshHostButton,
+  type SshHostRow,
+  type SshHostsController,
 } from "../../workspace"
+import { ErrorNote } from "../../ui/error-note"
+import { Working } from "../../ui/working"
 import type { DesktopIconRole } from "../../ui/icons"
 import { DesktopIcon } from "../../ui/icons"
 import { useFeature } from "../../app-mode"
 import { Group, ItemRow, RowAction } from "./settings-controls"
-import { SshHostsContext } from "./settings-wiring"
+import { useSshHosts } from "./settings-wiring"
+import "./ssh-hosts-group.css"
 
 export function MachineGlyph({
   icon,
@@ -37,39 +40,50 @@ const buttons: Record<
   remove: { icon: "delete", name: () => "Remove" },
 }
 
-function Detail({ row }: { row: SshHostRow }) {
-  if (!row.command) return <>{row.detail}</>
+export function SshHostNotes({
+  row,
+  id,
+  onSignedIn,
+}: {
+  row: SshHostRow
+  id?: string
+  onSignedIn: (next: SshHostButton) => void
+}) {
+  const failed = row.failed && row.failedWord
+  if (!failed && !row.command) return null
   return (
-    <>
-      {row.detail} <code className="settings-row-detail-code">{row.command}</code> once in
-      a terminal, then Retry
-    </>
-  )
-}
-
-function Working() {
-  return (
-    <span className="settings-row-working" role="status" aria-label="Working">
-      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
-        <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-          <circle cx="10" cy="10" r="6.25" opacity="0.25" />
-          <path d="M16.25 10A6.25 6.25 0 0 0 10 3.75" />
-        </g>
-      </svg>
+    <span className="settings-row-notes" id={id}>
+      {failed ? (
+        <ErrorNote
+          said={row.failedWord ?? ""}
+          details={row.failed ?? ""}
+          data-ssh-host-failed={row.alias}
+        />
+      ) : null}
+      {row.command ? (
+        <CommandTerminal
+          command={row.command}
+          label="Sign in"
+          onClosed={() => onSignedIn(row.afterSignIn ?? "retry")}
+          data-ssh-host-sign-in={row.alias}
+        />
+      ) : null}
     </span>
   )
 }
 
 function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController }) {
+  const notes = useId()
   return (
     <ItemRow
+      describedBy={row.failed || row.command ? notes : undefined}
       data-ssh-host={row.alias}
       data-ssh-host-added={row.added ? "" : undefined}
       data-ssh-host-busy={row.busy}
       data-gateway-row={row.gatewayId}
       leading={<MachineGlyph icon="server" quiet={!row.added} />}
       label={row.alias}
-      detail={<Detail row={row} />}
+      detail={row.detail}
       control={
         row.busy ? (
           <Working />
@@ -88,22 +102,19 @@ function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController })
           </div>
         ) : undefined
       }
-    />
+    >
+      <SshHostNotes
+        row={row}
+        id={notes}
+        onSignedIn={(next) => void hosts.press(next, row.alias)}
+      />
+    </ItemRow>
   )
 }
 
 export function SshHostsGroup() {
-  const hosts = useContext(SshHostsContext)
   const shown = useFeature("ssh-hosts")
-  const [view, setView] = useState<SshHostsView | undefined>(() => hosts?.view())
-
-  useEffect(() => {
-    if (!hosts || !shown) return
-    const stop = hosts.subscribe(setView)
-    void hosts.sync()
-    void hosts.list()
-    return stop
-  }, [hosts, shown])
+  const { hosts, view } = useSshHosts(shown)
 
   if (!hosts || !shown || !view) return null
   return (

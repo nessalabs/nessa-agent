@@ -43,17 +43,39 @@ export type SshHostRun =
   | {
       readonly kind: "failed"
       readonly action: SshHostAction | "open"
+      readonly code: string
       readonly detail: string
     }
 
+export interface SshHostRefusal {
+  readonly code: string
+  readonly text: string
+}
+
 export type SshHostButton = "add" | "addAgain" | "update" | "open" | "retry" | "remove"
+
+export type SshHostState =
+  | "notAdded"
+  | "busy"
+  | "connecting"
+  | "connected"
+  | "needsAuth"
+  | "unreachable"
+  | "refused"
 
 export interface SshHostRow {
   readonly alias: string
   readonly added: boolean
+  readonly state: SshHostState
+  readonly said: string
+  readonly resolves?: string
+  readonly version?: string
+  readonly failed?: string
+  readonly failedWord?: string
   readonly gatewayId?: string
   readonly detail: string
   readonly command?: string
+  readonly afterSignIn?: SshHostButton
   readonly buttons: readonly SshHostButton[]
   readonly updateTo?: string
   readonly busy?: SshHostAction
@@ -112,6 +134,37 @@ const failedWords: Record<SshHostAction | "open", string> = {
   remove: "Could not remove",
 }
 
+export const refusalWords: Readonly<Record<string, string>> = {
+  unsupported_platform: "Not supported",
+  needs_interactive_auth: "Needs sign-in",
+  ssh_failed: "Could not reach it",
+  forwarding_disabled: "Forwarding is off there",
+  bundle_unavailable: "No Nessa build for it",
+}
+
+export function failureWord(code: string, action: SshHostAction | "open"): string {
+  return Object.hasOwn(refusalWords, code) ? refusalWords[code] : failedWords[action]
+}
+
+const stateWords: Record<Exclude<SshHostState, "busy">, string> = {
+  notAdded: "Not added",
+  connecting: "Connecting…",
+  connected: "Connected",
+  needsAuth: "Needs sign-in",
+  unreachable: "Unreachable",
+  refused: "Needs adding again",
+}
+
+export function shellWord(word: string): string {
+  return /^[A-Za-z0-9._@%+=:,/-]+$/.test(word)
+    ? word
+    : `'${word.replaceAll("'", `'\\''`)}'`
+}
+
+function sshCommand(name: string): string {
+  return name.startsWith("-") ? `ssh -- ${shellWord(name)}` : `ssh ${shellWord(name)}`
+}
+
 export interface SshHostRowsInput {
   readonly listing: readonly HostListing[]
   readonly registrations: readonly SshRegistration[]
@@ -132,10 +185,17 @@ function rowOf(
 ): SshHostRow {
   const run = input.runs.get(host.name)
   const where = host.resolves
+  const known = {
+    ...(where ? { resolves: where } : {}),
+    ...(gateway ? { version: gateway.buildVersion } : {}),
+  }
   if (run?.kind === "running") {
     return {
+      ...known,
       alias: host.name,
       added: Boolean(gateway),
+      state: "busy",
+      said: busyWords[run.action](host.name, input.appVersion),
       gatewayId: gateway?.gatewayId,
       detail: joined(where, busyWords[run.action](host.name, input.appVersion)),
       buttons: [],
@@ -144,25 +204,43 @@ function rowOf(
   }
   const failed =
     run?.kind === "failed" ? `${failedWords[run.action]}: ${run.detail}` : undefined
+  const failure =
+    run?.kind === "failed" && failed
+      ? { failed, failedWord: failureWord(run.code, run.action) }
+      : {}
   if (!gateway) {
     return {
+      ...known,
+      ...failure,
       alias: host.name,
       added: false,
-      detail: joined(where, failed),
+      state: "notAdded",
+      said: stateWords.notAdded,
+      detail: joined(where),
+      ...(run?.kind === "failed" && run.code === "needs_interactive_auth"
+        ? { command: sshCommand(host.name), afterSignIn: "add" as const }
+        : {}),
       buttons: ["add"],
     }
   }
-  const base = { alias: host.name, added: true, gatewayId: gateway.gatewayId }
+  const base = {
+    ...known,
+    ...failure,
+    alias: host.name,
+    added: true,
+    gatewayId: gateway.gatewayId,
+  }
   const status = input.statuses.get(gateway.gatewayId)
   if (status === "auth-refused" || status === "refused") {
     return {
       ...base,
+      state: "refused",
+      said: stateWords.refused,
       detail: joined(
         where,
-        failed ??
-          (status === "refused"
-            ? "Another Nessa answers there now. Add it again."
-            : "Nessa there was reinstalled and no longer knows this Mac. Add it again."),
+        status === "refused"
+          ? "Another Nessa answers there now. Add it again."
+          : "Nessa there was reinstalled and no longer knows this Mac. Add it again.",
       ),
       buttons: ["addAgain", "remove"],
     }
@@ -171,15 +249,20 @@ function rowOf(
   if (forward?.phase === "needsAuth") {
     return {
       ...base,
-      detail: joined(where, failed, "Needs you to sign in: run"),
-      command: `ssh ${host.name}`,
+      state: "needsAuth",
+      said: stateWords.needsAuth,
+      detail: joined(where, "Needs you to sign in"),
+      command: sshCommand(host.name),
+      afterSignIn: "retry",
       buttons: ["retry", "remove"],
     }
   }
   if (forward?.phase === "unreachable") {
     return {
       ...base,
-      detail: joined(where, failed, `Not reachable after ${forward.fails} tries`),
+      state: "unreachable",
+      said: stateWords.unreachable,
+      detail: joined(where, `Not reachable after ${forward.fails} tries`),
       buttons: ["retry", "remove"],
     }
   }
@@ -190,9 +273,10 @@ function rowOf(
         : undefined
     return {
       ...base,
+      state: "connected",
+      said: stateWords.connected,
       detail: joined(
         where,
-        failed,
         "Connected",
         updateTo
           ? `Nessa ${gateway.buildVersion}, ${updateTo} is out`
@@ -202,7 +286,13 @@ function rowOf(
       ...(updateTo ? { updateTo } : {}),
     }
   }
-  return { ...base, detail: joined(where, failed, "Connecting…"), buttons: ["remove"] }
+  return {
+    ...base,
+    state: "connecting",
+    said: stateWords.connecting,
+    detail: joined(where, "Connecting…"),
+    buttons: ["remove"],
+  }
 }
 
 export function sshHostRows(input: SshHostRowsInput): readonly SshHostRow[] {
@@ -232,8 +322,9 @@ export function readHostListing(receipt: unknown): readonly HostListing[] {
   return listed
 }
 
-export function refusalOf(receipt: unknown): string | undefined {
-  if (typeof receipt !== "object" || receipt === null) return "No answer"
+export function refusalOf(receipt: unknown): SshHostRefusal | undefined {
+  if (typeof receipt !== "object" || receipt === null)
+    return { code: "no_answer", text: "No answer" }
   const body = receipt as Record<string, unknown>
   if (body.ok === true) return undefined
   const detail =
@@ -241,5 +332,5 @@ export function refusalOf(receipt: unknown): string | undefined {
   const advice =
     typeof body.advice === "string" && body.advice !== "" ? body.advice : undefined
   const refusal = typeof body.refusal === "string" ? body.refusal : "refused"
-  return detail ?? advice ?? refusal
+  return { code: refusal, text: detail ?? advice ?? refusal }
 }

@@ -163,7 +163,7 @@ for (const file of walk(src)) {
   // A vertical's `testing.ts` is how another vertical's tests reach what they
   // need without importing internals. Product code has no business there: it
   // would be a second, unchecked public surface.
-  if (!path.endsWith(".test.ts") && !path.endsWith(".test.tsx")) {
+  if (!/\.(test\.tsx?|states\.tsx)$/.test(path)) {
     if (imports.some((item) => /(?:^|\/)testing$/.test(item)))
       fail(file, "only tests import a vertical's testing entry")
   }

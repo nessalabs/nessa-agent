@@ -24,8 +24,8 @@ use crate::domain::agent_execution::{
 };
 use crate::{
     application::agent_execution::sessions::{
-        InvocationRecord, InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot,
-        StorageError,
+        ArtifactId, InvocationRecord, InvocationSchedulingEvent, QueueHistoryRecord,
+        SessionSnapshot, StorageError,
     },
     domain::agent_execution::sessions::SessionId,
 };
@@ -72,6 +72,8 @@ struct SnapshotCodec<I, Q> {
     /// Absent while no removed file still owes a release.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unreleased: Vec<WireArtifactFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    comments_owed: Vec<String>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +112,11 @@ impl Serialize for SnapshotRef<'_> {
                 .unreleased
                 .iter()
                 .map(WireArtifactFile::from)
+                .collect(),
+            comments_owed: value
+                .comments_owed
+                .iter()
+                .map(ToString::to_string)
                 .collect(),
         }
         .serialize(serializer)
@@ -228,6 +235,11 @@ impl Snapshot {
                 .into_iter()
                 .map(WireArtifactFile::decode)
                 .collect::<Result<_, _>>()?,
+            comments_owed: value
+                .comments_owed
+                .iter()
+                .map(|id| ArtifactId::parse(id).map_err(corrupt))
+                .collect::<Result<_, _>>()?,
         };
         super::validate(&snapshot)?;
         Ok(snapshot)
@@ -281,6 +293,7 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
         plan: None,
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
+        comments_owed: Vec::new(),
     }
 }
 

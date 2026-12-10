@@ -326,6 +326,12 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a file published once a conversation records this many is refused unread",
         },
         Limit {
+            id: "artifact.versions",
+            tier: "fixed",
+            owner: "nessa-sdk ArtifactRecord::MAX_VERSIONS, the schema's ArtifactVersion maximum",
+            meaning: "a publish that would record one more version of an artifact holding this many is refused version_cap and nothing is recorded",
+        },
+        Limit {
             id: "artifact.read_range_bytes",
             tier: "fixed",
             owner: "attachments HeldReads::MAX_RANGE_BYTES, the schema's ArtifactReadParams maxBytes",
@@ -611,6 +617,7 @@ pub fn effective_json(
         "artifact.conversation_records",
         count(ArtifactRecord::MAX_PER_CONVERSATION),
     );
+    put("artifact.versions", u64::from(ArtifactRecord::MAX_VERSIONS));
     put(
         "artifact.read_range_bytes",
         count(HeldReads::MAX_RANGE_BYTES),

@@ -36,6 +36,7 @@ fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
         plan: None,
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
+        comments_owed: Vec::new(),
         notes: Vec::new(),
     }
 }

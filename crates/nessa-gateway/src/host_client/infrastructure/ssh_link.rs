@@ -166,17 +166,35 @@ impl SshHostLink {
     }
 }
 
+fn platform_script(probe: &str) -> String {
+    format!(
+        "printf 'NESSA-PROBE {probe} %s|%s|%s\\n' \"$(uname -s)\" \"$(uname -m)\" \"$(getconf GNU_LIBC_VERSION 2>/dev/null)\"\n"
+    )
+}
+
 impl HostLink for SshHostLink {
+    fn platform(&mut self) -> Result<Platform, LinkFailure> {
+        let probe = nonce();
+        let (stdout, stderr) = self.script(platform_script(&probe))?;
+        probe_line(&stdout, &probe).ok_or_else(|| {
+            LinkFailure::Protocol(format!(
+                "the host did not answer the probe: {}",
+                tail(&stderr)
+            ))
+        })
+    }
+
     fn probe(&mut self) -> Result<HostReading, LinkFailure> {
         let (probe, status) = (nonce(), nonce());
         let script = format!(
             "h={HOST}\n\
-             printf 'NESSA-PROBE {probe} %s|%s|%s\\n' \"$(uname -s)\" \"$(uname -m)\" \"$(getconf GNU_LIBC_VERSION 2>/dev/null)\"\n\
+             {}\
              b=\n\
              if [ -x \"$h/current/nessa\" ]; then b=\"$h/current/nessa\"; else\n\
              for c in \"$h\"/versions/*/nessa; do if [ -x \"$c\" ]; then b=\"$c\"; fi; done; fi\n\
              if [ -z \"$b\" ]; then exit 0; fi\n\
-             exec \"$b\" service status --nonce {status}\n"
+             exec \"$b\" service status --nonce {status}\n",
+            platform_script(&probe)
         );
         let (stdout, stderr) = self.script(script)?;
         let platform = probe_line(&stdout, &probe).ok_or_else(|| {

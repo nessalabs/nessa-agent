@@ -375,8 +375,8 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
             }
             SessionChange::Lease(record) => Self::Lease(record.into()),
             SessionChange::Artifact(record) => Self::Artifact(record.into()),
-            SessionChange::ArtifactRemoved { file, actor } => {
-                Self::ArtifactRemoved(WireArtifactRemoval::new(file, actor))
+            SessionChange::ArtifactRemoved { artifact, actor } => {
+                Self::ArtifactRemoved(WireArtifactRemoval::new(artifact, actor))
             }
             SessionChange::ArtifactReleased(file) => Self::ArtifactReleased(file.into()),
             SessionChange::Note(record) => Self::Note(record.into()),
@@ -499,8 +499,8 @@ impl TryFrom<WireChange> for SessionChange {
             WireChange::Lease(record) => Self::Lease(record.decode()?),
             WireChange::Artifact(record) => Self::Artifact(record.decode()?),
             WireChange::ArtifactRemoved(removal) => {
-                let (file, actor) = removal.decode()?;
-                Self::ArtifactRemoved { file, actor }
+                let (artifact, actor) = removal.decode()?;
+                Self::ArtifactRemoved { artifact, actor }
             }
             WireChange::ArtifactReleased(file) => Self::ArtifactReleased(file.decode()?),
             WireChange::Note(record) => Self::Note(record.decode()?),

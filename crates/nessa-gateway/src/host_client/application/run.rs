@@ -106,7 +106,7 @@ impl Run<'_> {
 
     fn fetch(&mut self) -> Event {
         if let Some(platform) = &self.platform {
-            if let Err(refusal) = platform.runs(self.target.glibc.as_deref()) {
+            if let Err(refusal) = platform.runs(&self.target.bundle, self.target.glibc.as_deref()) {
                 self.detail = refusal.0;
                 return Event::Refused(Cause::UnsupportedPlatform);
             }
@@ -433,7 +433,21 @@ pub fn install(
             return refused(operation_name, alias, cause, detail);
         }
     };
-    let target = match bundles.target() {
+    let platform = match link.platform() {
+        Ok(platform) => platform,
+        Err(failure) => {
+            return refused(
+                operation_name,
+                alias,
+                failure.cause(),
+                failure.detail().to_owned(),
+            )
+        }
+    };
+    if let Err(refusal) = platform.bundle_target() {
+        return refused(operation_name, alias, Cause::UnsupportedPlatform, refusal.0);
+    }
+    let target = match bundles.target(&platform) {
         Ok(target) => target,
         Err(detail) => return refused(operation_name, alias, Cause::BundleUnavailable, detail),
     };

@@ -1882,8 +1882,12 @@ describe("the view's lease", () => {
 
 describe("the view's artifacts", () => {
   const artifact = {
+    artifactId: "0f".repeat(16),
+    version: 1,
+    source: { kind: "lease", lease: "lease-1" },
+    actor: { kind: "agent", person: "owner", surface: "panel", executionId: "running" },
+    recordedAt: 1_700_000_000_000,
     executionId: "running",
-    lease: "lease-1",
     name: "report.pdf",
     digest: `sha256:${"0f".repeat(32)}`,
     mimeType: "application/pdf",
@@ -1908,8 +1912,19 @@ describe("the view's artifacts", () => {
   it("accepts the published shape, the newest 64 at most", () => {
     const listed = [
       artifact,
-      { ...artifact, executionId: undefined },
+      {
+        ...artifact,
+        executionId: undefined,
+        actor: { kind: "agent", person: "owner", surface: "panel" },
+      },
       { ...artifact, name: "😀".repeat(63) + "abc", size: 64 * 1024 * 1024 },
+      {
+        ...artifact,
+        version: 2,
+        source: { kind: "person" },
+        actor: { kind: "person", person: "owner", surface: "panel", personName: "Owner" },
+        executionId: undefined,
+      },
     ]
     expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
       listed,
@@ -1933,8 +1948,37 @@ describe("the view's artifacts", () => {
       ["report.pdf", /Invalid conversation response/],
       [{ ...artifact, path: "/outbox/1" }, /unknown fields/],
       [{ ...artifact, executionId: "" }, /executionId/],
-      [{ ...artifact, lease: undefined }, /lease/],
-      [{ ...artifact, lease: "l".repeat(129) }, /lease/],
+      [{ ...artifact, artifactId: "0F".repeat(16) }, /artifactId/],
+      [{ ...artifact, artifactId: undefined }, /artifactId/],
+      [{ ...artifact, version: 0 }, /version/],
+      [{ ...artifact, version: bounds.maxArtifactVersions + 1 }, /version/],
+      [{ ...artifact, executionId: "other" }, /actor/],
+      [
+        {
+          ...artifact,
+          source: { kind: "person" },
+          actor: {
+            kind: "person",
+            person: "owner",
+            surface: "panel",
+            executionId: "running",
+          },
+        },
+        /actor/,
+      ],
+      [
+        { ...artifact, actor: { kind: "agent", person: "owner", surface: "panel" } },
+        /actor/,
+      ],
+      [
+        { ...artifact, actor: { ...artifact.actor, personName: "é".repeat(65) } },
+        /personName/,
+      ],
+      [{ ...artifact, source: { kind: "lease" } }, /lease/],
+      [{ ...artifact, source: { kind: "lease", lease: "l".repeat(129) } }, /lease/],
+      [{ ...artifact, source: { kind: "person", lease: "lease-1" } }, /source/],
+      [{ ...artifact, actor: { ...artifact.actor, kind: "person" } }, /actor/],
+      [{ ...artifact, recordedAt: -1 }, /recordedAt/],
       [{ ...artifact, name: "" }, /name/],
       [{ ...artifact, name: "😀".repeat(63) + "abcd" }, /name/],
       [{ ...artifact, digest: `sha256:${"0F".repeat(32)}` }, /artifact digest/],
