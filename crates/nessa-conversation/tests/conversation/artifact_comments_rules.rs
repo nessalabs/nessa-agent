@@ -181,6 +181,7 @@ fn a_nul_is_refused_in_every_stored_text() {
         CommentText::new(" \u{feff}\n"),
         Err(CommentValueError::Text)
     );
+    assert!(CommentText::new("\u{85}").is_ok());
     assert_eq!(
         CommentAnchor::new("a\0", "", "").map(|_| ()),
         Err(CommentValueError::Quote)

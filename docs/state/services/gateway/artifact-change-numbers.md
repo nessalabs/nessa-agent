@@ -27,8 +27,9 @@ modelCheck:
 ---
 # An artifact's change number
 
-A window applies an artifact answer or `artifact.changed` event only when
-its `change` is higher than the one it shows, so every change of one
+A window applies an artifact read (a list page, a versions answer) or an
+`artifact.changed` event only when its `change` is higher than the one it
+shows (a write's answer only acknowledges the write), so every change of one
 artifact must get a number higher than every change before it. Versions are
 the session's and comments are the comment store's, so one number is only
 ordered if both are read in one step.
