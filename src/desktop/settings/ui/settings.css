@@ -1828,7 +1828,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
     }
   }
 }
-/* Text shown once to be copied, such as a new key or a webhook's secret: whole, in a quiet well. */
 .settings-code {
   display: block;
   margin: 0;
