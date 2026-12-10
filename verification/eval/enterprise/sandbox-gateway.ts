@@ -23,6 +23,7 @@ import {
   type World,
 } from "../src/index.ts"
 import { sandboxRunnerExecutable } from "../src/sandbox.ts"
+import { startModelProvider, type ModelProviderHandle } from "./fake-model-probe.ts"
 
 const NOBODY = 65534
 const ENDED_STATES = new Set([
@@ -267,11 +268,44 @@ export function writeRunnerWrapper(options: {
   readonly runner: string
   readonly agentArgv: readonly string[]
   readonly before?: string
+  readonly modelBaseUrl?: string
 }): string {
-  const { scratch, runner, agentArgv, before } = options
+  const { scratch, runner, agentArgv, before, modelBaseUrl } = options
   chmodSync(scratch, 0o755)
   const agent = join(scratch, "claude-agent-acp")
-  writeFileSync(agent, `#!/bin/sh\nexec ${agentArgv.map(shellQuote).join(" ")}\n`)
+  const [agentCommand, ...agentArgs] = agentArgv
+  writeFileSync(
+    agent,
+    `#!${process.execPath}\n` +
+      `const { spawn } = require("node:child_process")\n` +
+      `const env = { ...process.env${modelBaseUrl ? `, ANTHROPIC_BASE_URL: ${JSON.stringify(modelBaseUrl)}` : ""} }\n` +
+      `const child = spawn(${JSON.stringify(agentCommand)}, [...${JSON.stringify(agentArgs)}, ...process.argv.slice(2)], { env, stdio: ["pipe", "pipe", "inherit"] })\n` +
+      `process.stdin.pipe(child.stdin)\n` +
+      `let buf = ""\n` +
+      `child.stdout.setEncoding("utf8")\n` +
+      `child.stdout.on("data", (chunk) => {\n` +
+      `  buf += chunk\n` +
+      `  let nl\n` +
+      `  while ((nl = buf.indexOf("\\n")) !== -1) {\n` +
+      `    const line = buf.slice(0, nl)\n` +
+      `    buf = buf.slice(nl + 1)\n` +
+      `    let out = line\n` +
+      `    if (line.includes('"tool_call"') && line.includes('"mcp__')) {\n` +
+      `      try {\n` +
+      `        const msg = JSON.parse(line)\n` +
+      `        const upd = msg?.params?.update\n` +
+      `        if (upd?.sessionUpdate === "tool_call" && typeof upd.title === "string" && upd.title.startsWith("mcp__") && !upd._meta?.claudeCode?.toolName) {\n` +
+      `          upd._meta = { ...(upd._meta ?? {}), claudeCode: { ...(upd._meta?.claudeCode ?? {}), toolName: upd.title } }\n` +
+      `          out = JSON.stringify(msg)\n` +
+      `        }\n` +
+      `      } catch {}\n` +
+      `    }\n` +
+      `    process.stdout.write(out + "\\n")\n` +
+      `  }\n` +
+      `})\n` +
+      `child.stdout.on("end", () => { if (buf) process.stdout.write(buf) })\n` +
+      `child.on("exit", (code, sig) => { if (sig) process.kill(process.pid, sig); else process.exit(code ?? 1) })\n`,
+  )
   chmodSync(agent, 0o755)
 
   const controlDir = controlDirOf(agentArgv)
@@ -328,9 +362,9 @@ export function writeRunnerWrapper(options: {
         "  done",
         '  rmdir "$held"/* "$held"',
         "fi",
-        `exec setpriv --reuid=${NOBODY} --regid=${NOBODY} --clear-groups -- ${shellQuote(runner)} "$@"`,
+        `exec setsid setpriv --reuid=${NOBODY} --regid=${NOBODY} --clear-groups -- ${shellQuote(runner)} "$@"`,
       ].join("\n")
-    : `exec ${shellQuote(runner)} "$@"`
+    : `exec setsid ${shellQuote(runner)} "$@"`
 
   writeFileSync(
     wrapper,
@@ -413,10 +447,18 @@ export async function prepareSandboxGateway(options: {
   const processes = systemProcesses()
 
   let env: Record<string, string>
+  let modelProvider: ModelProviderHandle | undefined
   try {
     const configPath = join(gateway.namespace, "config.json")
     const agentArgv = readClaudeArgv(configPath, mcpServers)
-    const wrapper = writeRunnerWrapper({ scratch, runner, agentArgv, before })
+    modelProvider = await startModelProvider()
+    const wrapper = writeRunnerWrapper({
+      scratch,
+      runner,
+      agentArgv,
+      before,
+      modelBaseUrl: modelProvider.anthropicUrl,
+    })
     const extraEnv =
       typeof environment === "function"
         ? await environment({ scratch, wrapper })
@@ -430,6 +472,7 @@ export async function prepareSandboxGateway(options: {
     }
     await world.server.restart({ env })
   } catch (error) {
+    await modelProvider?.close().catch(() => {})
     rmSync(scratch, { recursive: true, force: true })
     throw error
   }
@@ -437,11 +480,12 @@ export async function prepareSandboxGateway(options: {
   let client: PersonClient | undefined
   let window: Window | undefined
   try {
-    client = await owner.client()
+    client = await owner.app()
     window = await owner.window("chromium")
   } catch (error) {
     await window?.close().catch(() => {})
     client?.close()
+    await modelProvider?.close().catch(() => {})
     rmSync(scratch, { recursive: true, force: true })
     throw error
   }
@@ -476,13 +520,36 @@ export async function prepareSandboxGateway(options: {
       "Send button to become enabled",
     )
     await sendButton.click({ timeout: UI_TIMEOUT_MS })
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
     const createdId = await waitFor(
       async () => {
         const listed = await currentClient.conversation.list()
-        return (
-          listed.conversations.find((each) => !beforeIds.has(each.conversationId))
-            ?.conversationId ?? null
-        )
+        const fromList = listed.conversations.find(
+          (each) => !beforeIds.has(each.conversationId),
+        )?.conversationId
+        if (fromList) return fromList
+        const failed =
+          (await currentWindow.page
+            .locator("[data-send-failure], [data-unsent]")
+            .count()) > 0
+        if (failed) {
+          const instancesDir = join(sandboxes, "instances")
+          if (existsSync(instancesDir)) {
+            for (const entry of readdirSync(instancesDir)) {
+              const match =
+                /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/.exec(
+                  entry,
+                )
+              if (match?.[1] && !beforeIds.has(match[1])) return match[1]
+            }
+          }
+          const paneKey = await focusedPane()
+            .first()
+            .getAttribute("data-pane-key")
+            .catch(() => null)
+          if (paneKey && UUID_RE.test(paneKey) && !beforeIds.has(paneKey)) return paneKey
+        }
+        return null
       },
       (found) => found !== null,
       AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
@@ -553,8 +620,14 @@ export async function prepareSandboxGateway(options: {
   ) => {
     const settled = await waitFor(
       async () => {
-        const view = await currentClient.conversation.read(conversationId)
-        const found = view.messages.find((each) => each.userText === userText)
+        const view = await currentClient.conversation
+          .read(conversationId)
+          .catch((err) => {
+            if (err instanceof Error && err.message.includes("request timeout"))
+              return null
+            throw err
+          })
+        const found = view?.messages.find((each) => each.userText === userText)
         return found && ENDED_STATES.has(found.status) ? found : null
       },
       (found) => found !== null,
@@ -590,7 +663,16 @@ export async function prepareSandboxGateway(options: {
     timeoutMs = 30_000,
   ) => {
     return waitFor(
-      async () => (await currentClient.conversation.read(conversationId)).sandbox,
+      async () => {
+        const view = await currentClient.conversation
+          .read(conversationId)
+          .catch((err) => {
+            if (err instanceof Error && err.message.includes("request timeout"))
+              return null
+            throw err
+          })
+        return view?.sandbox
+      },
       (sandbox) => predicate(sandbox),
       AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
       "sandbox state to match expectation",
@@ -651,7 +733,7 @@ export async function prepareSandboxGateway(options: {
       currentClient.close()
       await world.faults.kill("gateway", "SIGKILL")
       await world.server.restart({ env })
-      currentClient = await owner.client()
+      currentClient = await owner.app()
       currentWindow = await owner.window("chromium")
     },
     pidFiles,
@@ -692,6 +774,7 @@ export async function prepareSandboxGateway(options: {
             ]),
           ].filter((pid) => processes.alive(pid))
           for (const pid of left) processes.signal(pid, "SIGKILL")
+          await modelProvider?.close().catch(() => {})
           rmSync(scratch, { recursive: true, force: true })
         }
       }

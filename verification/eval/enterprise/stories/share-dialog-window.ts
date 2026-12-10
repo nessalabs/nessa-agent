@@ -2,9 +2,9 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Browser, Page, Route, WebSocketRoute } from "playwright"
+import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, story, waitFor } from "../../src/index.ts"
-import { startPreviewServer } from "../preview-server.ts"
 
 const WIRE_CODES = [
   "share_target_not_paired",
@@ -129,9 +129,9 @@ function credential(id: string, actions: readonly string[], issuedAt = 1_700_000
 }
 
 const DEVICES = [
-  credential("owner-credential", ["conversation.read", "credential.manage"]),
   credential("device-phone-0001", ["conversation.read"], 1_700_000_000),
   credential("device-tablet-0002", ["conversation.read"], 1_710_000_000),
+  credential("owner-credential", ["conversation.read", "credential.manage"]),
 ]
 
 const protocol = JSON.parse(
@@ -261,6 +261,10 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         return { ok: true, payload: { channels: [], complete: true } }
       case "auth.session":
         return { ok: true, payload: SESSION_READY }
+      case "agents.describe":
+        return { ok: true, payload: agentsDescribed }
+      case "voice.status":
+        return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
       case "agents.list":
         return {
           ok: true,
@@ -532,365 +536,340 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ world, people, abort }) => {
-    const preview = await startPreviewServer(abort)
+    const baseWindow = await people.owner.window()
     try {
-      const baseWindow = await people.owner.window()
-      try {
-        const browser = baseWindow.page.context().browser()
-        assert.ok(browser, "browser handle available")
-        const gatewayPageUrl = new URL(preview.url)
-        gatewayPageUrl.searchParams.set("gateway", "1")
-        gatewayPageUrl.searchParams.set("layout", "columns")
+      const browser = baseWindow.page.context().browser()
+      assert.ok(browser, "browser handle available")
+      const gatewayPageUrl = new URL("/desktop.html", baseWindow.page.url())
+      gatewayPageUrl.searchParams.set("gateway", "1")
+      gatewayPageUrl.searchParams.set("layout", "columns")
 
-        const runCheck = async (
-          scenario: ShareScenario,
-          body: (page: Page, gate: ReturnType<typeof scriptedGateway>) => Promise<void>,
-          size?: { readonly width: number; readonly height: number },
-        ) => {
-          const gate = scriptedGateway(scenario, () => world.clock.wallNow())
-          const context = await browser.newContext({
-            viewport: { width: 1200, height: 900 },
-          })
-          try {
-            const ok = (route: Route) =>
-              route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
-            await context.route("**/browser/check", ok)
-            await context.route("**/browser/login", ok)
-            await context.routeWebSocket(/\/browser\/session/, gate.route)
-            const page = await context.newPage()
-            const pageErrors: string[] = []
-            page.on("pageerror", (error) => pageErrors.push(error.message))
-            await page.goto(gatewayPageUrl.href)
-            await openShare(page, abort)
-            if (size) await page.setViewportSize(size)
-            await body(page, gate)
-            const text = await page
-              .locator(SEL.shareDialog)
-              .innerText()
-              .catch(() => "")
-            const leaked = WIRE_CODES.filter((code) => text.includes(code))
-            assert.deepEqual(leaked, [], `wire codes on page: ${leaked.join(", ")}`)
-            assert.deepEqual(gate.unexpected, [], "no unexpected RPC methods")
-            assert.deepEqual(pageErrors, [], "no uncaught page errors")
-          } finally {
-            await context.close()
-          }
+      const runCheck = async (
+        scenario: ShareScenario,
+        body: (page: Page, gate: ReturnType<typeof scriptedGateway>) => Promise<void>,
+        size?: { readonly width: number; readonly height: number },
+      ) => {
+        const gate = scriptedGateway(scenario, () => world.clock.wallNow())
+        const context = await browser.newContext({
+          viewport: { width: 1200, height: 900 },
+        })
+        try {
+          const ok = (route: Route) =>
+            route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
+          await context.route("**/browser/check", ok)
+          await context.route("**/browser/login", ok)
+          await context.routeWebSocket(/\/browser\/session/, gate.route)
+          const page = await context.newPage()
+          const pageErrors: string[] = []
+          page.on("pageerror", (error) => pageErrors.push(error.message))
+          await page.goto(gatewayPageUrl.href, { timeout: 60_000 })
+          await openShare(page, abort)
+          if (size) await page.setViewportSize(size)
+          await body(page, gate)
+          const text = await page
+            .locator(SEL.shareDialog)
+            .innerText()
+            .catch(() => "")
+          const leaked = WIRE_CODES.filter((code) => text.includes(code))
+          assert.deepEqual(leaked, [], `wire codes on page: ${leaked.join(", ")}`)
+          assert.deepEqual(gate.unexpected, [], "no unexpected RPC methods")
+          assert.deepEqual(pageErrors, [], "no uncaught page errors")
+        } finally {
+          await context.close()
         }
+      }
 
-        await runCheck({}, async (page) => {
-          const focusInside = await page.evaluate(
+      await runCheck({}, async (page) => {
+        const focusInside = await page.evaluate(
+          (selector) =>
+            document.querySelector(selector)?.contains(document.activeElement) ?? false,
+          SEL.shareDialog,
+        )
+        assert.equal(focusInside, true)
+        const heading = await page.locator(`${SEL.shareDialog} h2`).first().innerText()
+        assert.ok(heading.includes(TITLE))
+        const row = await page.locator(SEL.shareGrant("device-phone-0001")).innerText()
+        assert.match(row, /Drive · Read-only tools(?!,)/)
+        assert.equal(await page.locator(SEL.shareDialog).count(), 1)
+      })
+
+      await runCheck({ devices: [], grants: [] }, async (page) => {
+        await waitPresent(page, SEL.shareEmpty, abort, 10_000)
+        const said = await page.locator(SEL.shareEmpty).innerText()
+        assert.equal(
+          said.replace(/\s+/g, " ").trim(),
+          "No linked devices yet. Link a Device",
+        )
+        const buttons = await page.locator(`${SEL.shareDialog} button`).allInnerTexts()
+        assert.equal(
+          buttons.filter((each) => each.trim() !== "").join("|"),
+          "Link a Device",
+        )
+        await page.locator(SEL.shareLinkDevice).click()
+        assert.equal(await page.locator(SEL.shareDialog).count(), 0)
+        await waitPresent(page, SEL.settingsLinkedDevices, abort, 5_000)
+      })
+
+      await runCheck({}, async (page, gate) => {
+        await choose(page, SEL.shareTargets, "0002")
+        await choose(page, SEL.shareRole, "Drive")
+        await waitPresent(page, SEL.shareNotes, abort, 10_000)
+        const notes = await page.locator(SEL.shareNotes).innerText()
+        assert.ok(notes.includes("sandbox"))
+        await choose(page, SEL.sharePresets, "No shell")
+        assert.equal(await page.locator(SEL.shareHosts).count(), 0)
+        await page.locator(SEL.shareAction("submit")).click()
+        await waitNoticeText(page, (text) => text === "Shared.", abort, "Shared. notice")
+        await settled(page, abort)
+        assert.equal(gate.sent.length, 1)
+        const share = gate.sent[0]!
+        assert.equal(share.method, "conversation.share")
+        assert.equal(share.params.conversationId, CONVERSATION_ID)
+        assert.deepEqual([...(share.params.capabilities as readonly string[])].sort(), [
+          "comment",
+          "drive",
+          "read",
+        ])
+        assert.deepEqual(share.params.policy, { preset: "no_shell" })
+        assert.equal(typeof share.params.requestId, "string")
+        assert.equal(share.params.expectedPolicyRevision, 0)
+        const row = await page.locator(SEL.shareGrant("device-tablet-0002")).innerText()
+        assert.match(row, /Drive · No shell(?!,)/)
+      })
+
+      await runCheck({}, async (page, gate) => {
+        await choose(page, SEL.shareTargets, "0002")
+        await choose(page, SEL.shareRole, "Drive")
+        await choose(page, SEL.sharePresets, "Custom")
+        const many = (prefix: string, count: number) =>
+          Array.from({ length: count }, (_, index) => `${prefix}${index}`).join(", ")
+        await page.locator(SEL.sharePattern("allow")).fill(many("Allowed", 16))
+        await page.locator(SEL.sharePattern("deny")).fill(many("Denied", 16))
+        assert.equal(await page.locator(SEL.shareAction("submit")).isEnabled(), true)
+        assert.equal(gate.sent.length, 0)
+      })
+
+      await runCheck({ refuseShare: "share_target_not_paired" }, async (page, gate) => {
+        await choose(page, SEL.shareTargets, "0002")
+        await page.locator(SEL.shareAction("submit")).click()
+        await waitNoticeText(page, (text) => text.length > 0, abort, "refusal notice")
+        await settled(page, abort)
+        const notice = await page.locator(SEL.shareNotice).innerText()
+        assert.ok(notice.includes("no longer linked to you"))
+        assert.equal(gate.sent.length, 1)
+      })
+
+      await runCheck({ holdShare: true }, async (page, gate) => {
+        await choose(page, SEL.shareTargets, "0002")
+        gate.holdReads()
+        await page.locator(SEL.shareAction("submit")).click()
+        await waitPresent(
+          page,
+          `${SEL.shareDialog}[data-share-state="held"]`,
+          abort,
+          10_000,
+        )
+        const whileSending = await heldState(page)
+        assert.equal(
+          whileSending.form && whileSending.submit && whileSending.revoke,
+          true,
+        )
+        assert.equal(
+          await page.locator(SEL.shareReason).getAttribute("data-share-reason"),
+          "this-session",
+        )
+        gate.release()
+        await waitNoticeText(page, (text) => text === "Shared.", abort, "Shared. notice")
+        const whileReading = await heldState(page)
+        assert.equal(
+          whileReading.form && whileReading.submit && whileReading.revoke,
+          true,
+        )
+        assert.equal(
+          await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
+          "held",
+        )
+        assert.equal(await page.locator(SEL.shareReason).count(), 0)
+        gate.release()
+        await settled(page, abort)
+        const after = await heldState(page)
+        assert.equal(after.form || after.submit || after.revoke, false)
+        assert.equal(gate.sent.length, 1)
+      })
+
+      await runCheck({}, async (page, gate) => {
+        const row = SEL.shareGrant("device-phone-0001")
+        await page.locator(`${row} ${SEL.shareAction("revoke")}`).click()
+        const asked = await page.locator(row).innerText()
+        assert.ok(asked.includes("Revoke this device"))
+        assert.equal(gate.sent.length, 0)
+        await page.locator(`${row} ${SEL.shareAction("confirm-revoke")}`).click()
+        await waitDetached(page, SEL.shareGrant("device-phone-0001"), abort, 10_000)
+        assert.equal(await page.locator(SEL.shareNotice).innerText(), "No longer shared.")
+        assert.equal(gate.sent.length, 1)
+        const unshare = gate.sent[0]!
+        assert.equal(unshare.method, "conversation.unshare")
+        assert.equal(unshare.params.credentialId, "device-phone-0001")
+        assert.equal(unshare.params.expectedPolicyRevision, 2)
+      })
+
+      await runCheck({}, async (page, gate) => {
+        const row = SEL.shareGrant("device-phone-0001")
+        await page.locator(`${row} ${SEL.shareAction("change")}`).click()
+        await choose(page, SEL.sharePresets, "No shell")
+        gate.changeElsewhere({
+          credentialId: "device-phone-0001",
+          capabilities: ["read", "comment"],
+        })
+        await page.locator(SEL.shareAction("submit")).click()
+        await waitPresent(
+          page,
+          `${SEL.shareNotice}[data-share-notice="changed"]`,
+          abort,
+          10_000,
+        )
+        await settled(page, abort)
+        assert.ok(
+          (await page.locator(SEL.shareNotice).innerText()).includes(
+            "changed since this list was read",
+          ),
+        )
+        assert.equal(
+          await page.locator(SEL.shareReason).getAttribute("data-share-reason"),
+          "changed",
+        )
+        assert.equal(await page.locator(SEL.shareAction("submit")).isDisabled(), true)
+        assert.ok((await page.locator(row).innerText()).includes("Comment"))
+        await page.locator(SEL.shareAction("restart")).click()
+        assert.equal(await page.locator(SEL.shareReason).count(), 0)
+        assert.equal(
+          await page.locator(`${SEL.shareRole} [aria-pressed="true"]`).innerText(),
+          "Comment",
+        )
+        await choose(page, SEL.shareRole, "Read")
+        await page.locator(SEL.shareAction("submit")).click()
+        await waitNoticeText(page, (text) => text === "Shared.", abort, "Shared. notice")
+        await settled(page, abort)
+        const after = await page.locator(row).innerText()
+        assert.ok(after.includes("Read") && !after.includes("Comment"))
+        assert.equal(gate.sent.length, 2)
+        assert.equal(gate.sent[0]!.params.expectedPolicyRevision, 2)
+        assert.equal(gate.sent[1]!.params.expectedPolicyRevision, 3)
+      })
+
+      await runCheck({}, async (page, gate) => {
+        const row = SEL.shareGrant("device-phone-0001")
+        await page.locator(`${row} ${SEL.shareAction("change")}`).click()
+        await choose(page, SEL.shareRole, "Comment")
+        gate.failReads(true)
+        await page.locator(SEL.shareAction("submit")).click()
+        await waitPresent(
+          page,
+          `${SEL.shareReadFailure}[data-share-read-failure="grants"]`,
+          abort,
+          10_000,
+        )
+        assert.equal(
+          await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
+          "held",
+        )
+        assert.equal(
+          await page.locator(SEL.shareNotice).getAttribute("data-share-notice"),
+          "done",
+        )
+        assert.equal(await page.locator(SEL.shareReason).count(), 0)
+        assert.equal(await page.locator(SEL.shareAction("restart")).count(), 0)
+        const staleHeld = await heldState(page)
+        assert.equal(staleHeld.form && staleHeld.submit && staleHeld.revoke, true)
+        assert.equal(
+          await page.locator(`${row} ${SEL.shareAction("change")}`).isDisabled(),
+          true,
+        )
+        gate.failReads(false)
+        await page.locator(SEL.shareAction("retry")).click()
+        await waitDetached(page, SEL.shareReadFailure, abort, 10_000)
+        await settled(page, abort)
+        assert.equal(
+          await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
+          "read",
+        )
+        assert.equal(await page.locator(SEL.shareReason).count(), 0)
+        assert.ok((await page.locator(row).innerText()).includes("Comment"))
+        assert.equal(gate.sent.length, 1)
+      })
+
+      await runCheck({}, async (page) => {
+        for (let index = 0; index < 40; index++) {
+          await page.keyboard.press("Tab")
+          const inside = await page.evaluate(
             (selector) =>
               document.querySelector(selector)?.contains(document.activeElement) ?? false,
             SEL.shareDialog,
           )
-          assert.equal(focusInside, true)
-          const heading = await page.locator(`${SEL.shareDialog} h2`).first().innerText()
-          assert.ok(heading.includes(TITLE))
-          const row = await page.locator(SEL.shareGrant("device-phone-0001")).innerText()
-          assert.match(row, /Drive · Read-only tools(?!,)/)
-          assert.equal(await page.locator(SEL.shareDialog).count(), 1)
-        })
-
-        await runCheck({ devices: [], grants: [] }, async (page) => {
-          await waitPresent(page, SEL.shareEmpty, abort, 10_000)
-          const said = await page.locator(SEL.shareEmpty).innerText()
-          assert.equal(
-            said.replace(/\s+/g, " ").trim(),
-            "No linked devices yet. Link a Device",
-          )
-          const buttons = await page.locator(`${SEL.shareDialog} button`).allInnerTexts()
-          assert.equal(
-            buttons.filter((each) => each.trim() !== "").join("|"),
-            "Link a Device",
-          )
-          await page.locator(SEL.shareLinkDevice).click()
-          assert.equal(await page.locator(SEL.shareDialog).count(), 0)
-          await waitPresent(page, SEL.settingsLinkedDevices, abort, 5_000)
-        })
-
-        await runCheck({}, async (page, gate) => {
-          await choose(page, SEL.shareTargets, "0002")
-          await choose(page, SEL.shareRole, "Drive")
-          await waitPresent(page, SEL.shareNotes, abort, 10_000)
-          const notes = await page.locator(SEL.shareNotes).innerText()
-          assert.ok(notes.includes("sandbox"))
-          await choose(page, SEL.sharePresets, "No shell")
-          assert.equal(await page.locator(SEL.shareHosts).count(), 0)
-          await page.locator(SEL.shareAction("submit")).click()
-          await waitNoticeText(
-            page,
-            (text) => text === "Shared.",
-            abort,
-            "Shared. notice",
-          )
-          await settled(page, abort)
-          assert.equal(gate.sent.length, 1)
-          const share = gate.sent[0]!
-          assert.equal(share.method, "conversation.share")
-          assert.equal(share.params.conversationId, CONVERSATION_ID)
-          assert.deepEqual([...(share.params.capabilities as readonly string[])].sort(), [
-            "comment",
-            "drive",
-            "read",
-          ])
-          assert.deepEqual(share.params.policy, { preset: "no_shell" })
-          assert.equal(typeof share.params.requestId, "string")
-          assert.equal(share.params.expectedPolicyRevision, 0)
-          const row = await page.locator(SEL.shareGrant("device-tablet-0002")).innerText()
-          assert.match(row, /Drive · No shell(?!,)/)
-        })
-
-        await runCheck({}, async (page, gate) => {
-          await choose(page, SEL.shareTargets, "0002")
-          await choose(page, SEL.shareRole, "Drive")
-          await choose(page, SEL.sharePresets, "Custom")
-          const many = (prefix: string, count: number) =>
-            Array.from({ length: count }, (_, index) => `${prefix}${index}`).join(", ")
-          await page.locator(SEL.sharePattern("allow")).fill(many("Allowed", 16))
-          await page.locator(SEL.sharePattern("deny")).fill(many("Denied", 16))
-          assert.equal(await page.locator(SEL.shareAction("submit")).isEnabled(), true)
-          assert.equal(gate.sent.length, 0)
-        })
-
-        await runCheck({ refuseShare: "share_target_not_paired" }, async (page, gate) => {
-          await choose(page, SEL.shareTargets, "0002")
-          await page.locator(SEL.shareAction("submit")).click()
-          await waitNoticeText(page, (text) => text.length > 0, abort, "refusal notice")
-          await settled(page, abort)
-          const notice = await page.locator(SEL.shareNotice).innerText()
-          assert.ok(notice.includes("no longer linked to you"))
-          assert.equal(gate.sent.length, 1)
-        })
-
-        await runCheck({ holdShare: true }, async (page, gate) => {
-          await choose(page, SEL.shareTargets, "0002")
-          gate.holdReads()
-          await page.locator(SEL.shareAction("submit")).click()
-          await waitPresent(
-            page,
-            `${SEL.shareDialog}[data-share-state="held"]`,
-            abort,
-            10_000,
-          )
-          const whileSending = await heldState(page)
-          assert.equal(
-            whileSending.form && whileSending.submit && whileSending.revoke,
-            true,
-          )
-          assert.equal(
-            await page.locator(SEL.shareReason).getAttribute("data-share-reason"),
-            "this-session",
-          )
-          gate.release()
-          await waitNoticeText(
-            page,
-            (text) => text === "Shared.",
-            abort,
-            "Shared. notice",
-          )
-          const whileReading = await heldState(page)
-          assert.equal(
-            whileReading.form && whileReading.submit && whileReading.revoke,
-            true,
-          )
-          assert.equal(
-            await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
-            "held",
-          )
-          assert.equal(await page.locator(SEL.shareReason).count(), 0)
-          gate.release()
-          await settled(page, abort)
-          const after = await heldState(page)
-          assert.equal(after.form || after.submit || after.revoke, false)
-          assert.equal(gate.sent.length, 1)
-        })
-
-        await runCheck({}, async (page, gate) => {
-          const row = SEL.shareGrant("device-phone-0001")
-          await page.locator(`${row} ${SEL.shareAction("revoke")}`).click()
-          const asked = await page.locator(row).innerText()
-          assert.ok(asked.includes("Revoke this device"))
-          assert.equal(gate.sent.length, 0)
-          await page.locator(`${row} ${SEL.shareAction("confirm-revoke")}`).click()
-          await waitDetached(page, SEL.shareGrant("device-phone-0001"), abort, 10_000)
-          assert.equal(
-            await page.locator(SEL.shareNotice).innerText(),
-            "No longer shared.",
-          )
-          assert.equal(gate.sent.length, 1)
-          const unshare = gate.sent[0]!
-          assert.equal(unshare.method, "conversation.unshare")
-          assert.equal(unshare.params.credentialId, "device-phone-0001")
-          assert.equal(unshare.params.expectedPolicyRevision, 2)
-        })
-
-        await runCheck({}, async (page, gate) => {
-          const row = SEL.shareGrant("device-phone-0001")
-          await page.locator(`${row} ${SEL.shareAction("change")}`).click()
-          await choose(page, SEL.sharePresets, "No shell")
-          gate.changeElsewhere({
-            credentialId: "device-phone-0001",
-            capabilities: ["read", "comment"],
-          })
-          await page.locator(SEL.shareAction("submit")).click()
-          await waitPresent(
-            page,
-            `${SEL.shareNotice}[data-share-notice="changed"]`,
-            abort,
-            10_000,
-          )
-          await settled(page, abort)
-          assert.ok(
-            (await page.locator(SEL.shareNotice).innerText()).includes(
-              "changed since this list was read",
-            ),
-          )
-          assert.equal(
-            await page.locator(SEL.shareReason).getAttribute("data-share-reason"),
-            "changed",
-          )
-          assert.equal(await page.locator(SEL.shareAction("submit")).isDisabled(), true)
-          assert.ok((await page.locator(row).innerText()).includes("Comment"))
-          await page.locator(SEL.shareAction("restart")).click()
-          assert.equal(await page.locator(SEL.shareReason).count(), 0)
-          assert.equal(
-            await page.locator(`${SEL.shareRole} [aria-pressed="true"]`).innerText(),
-            "Comment",
-          )
-          await choose(page, SEL.shareRole, "Read")
-          await page.locator(SEL.shareAction("submit")).click()
-          await waitNoticeText(
-            page,
-            (text) => text === "Shared.",
-            abort,
-            "Shared. notice",
-          )
-          await settled(page, abort)
-          const after = await page.locator(row).innerText()
-          assert.ok(after.includes("Read") && !after.includes("Comment"))
-          assert.equal(gate.sent.length, 2)
-          assert.equal(gate.sent[0]!.params.expectedPolicyRevision, 2)
-          assert.equal(gate.sent[1]!.params.expectedPolicyRevision, 3)
-        })
-
-        await runCheck({}, async (page, gate) => {
-          const row = SEL.shareGrant("device-phone-0001")
-          await page.locator(`${row} ${SEL.shareAction("change")}`).click()
-          await choose(page, SEL.shareRole, "Comment")
-          gate.failReads(true)
-          await page.locator(SEL.shareAction("submit")).click()
-          await waitPresent(
-            page,
-            `${SEL.shareReadFailure}[data-share-read-failure="grants"]`,
-            abort,
-            10_000,
-          )
-          assert.equal(
-            await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
-            "held",
-          )
-          assert.equal(
-            await page.locator(SEL.shareNotice).getAttribute("data-share-notice"),
-            "done",
-          )
-          assert.equal(await page.locator(SEL.shareReason).count(), 0)
-          assert.equal(await page.locator(SEL.shareAction("restart")).count(), 0)
-          const staleHeld = await heldState(page)
-          assert.equal(staleHeld.form && staleHeld.submit && staleHeld.revoke, true)
-          assert.equal(
-            await page.locator(`${row} ${SEL.shareAction("change")}`).isDisabled(),
-            true,
-          )
-          gate.failReads(false)
-          await page.locator(SEL.shareAction("retry")).click()
-          await waitDetached(page, SEL.shareReadFailure, abort, 10_000)
-          await settled(page, abort)
-          assert.equal(
-            await page.locator(SEL.shareDialog).getAttribute("data-share-state"),
-            "read",
-          )
-          assert.equal(await page.locator(SEL.shareReason).count(), 0)
-          assert.ok((await page.locator(row).innerText()).includes("Comment"))
-          assert.equal(gate.sent.length, 1)
-        })
-
-        await runCheck({}, async (page) => {
-          for (let index = 0; index < 40; index++) {
-            await page.keyboard.press("Tab")
-            const inside = await page.evaluate(
-              (selector) =>
-                document.querySelector(selector)?.contains(document.activeElement) ??
-                false,
-              SEL.shareDialog,
-            )
-            assert.equal(inside, true, `Tab stayed in dialog at step ${index + 1}`)
-          }
-          await page.keyboard.press("Escape")
-          await waitDetached(page, SEL.shareDialog, abort, 5_000)
-          await waitFor(
-            async () =>
-              page.evaluate(
-                (id) =>
-                  document.activeElement?.closest(`[data-session-row="${id}"]`) !==
-                    null && document.activeElement !== document.body,
-                CONVERSATION_ID,
-              ),
-            (returned) => returned,
-            AbortSignal.any([abort, AbortSignal.timeout(3_000)]),
-            "focus returned to session row after Escape",
-          )
-        })
-
-        await runPinnedFocus(browser, preview.url, abort)
-
-        for (const size of [
-          { width: 1200, height: 900 },
-          { width: 420, height: 700 },
-        ]) {
-          await runCheck(
-            {},
-            async (page) => {
-              await choose(page, SEL.shareTargets, "0002")
-              await choose(page, SEL.shareRole, "Drive")
-              const measured = await page.evaluate((selector) => {
-                const panel = document.querySelector(selector)?.getBoundingClientRect()
-                return {
-                  panel: panel
-                    ? {
-                        left: panel.left,
-                        top: panel.top,
-                        right: panel.right,
-                        bottom: panel.bottom,
-                      }
-                    : null,
-                  window: { width: innerWidth, height: innerHeight },
-                  pageScrolls: document.documentElement.scrollWidth > innerWidth,
-                }
-              }, SEL.shareDialog)
-              assert.ok(measured.panel)
-              assert.ok(
-                measured.panel.left >= 0 && measured.panel.right <= measured.window.width,
-              )
-              assert.ok(
-                measured.panel.top >= 0 &&
-                  measured.panel.bottom <= measured.window.height,
-              )
-              assert.equal(measured.pageScrolls, false)
-            },
-            size,
-          )
+          assert.equal(inside, true, `Tab stayed in dialog at step ${index + 1}`)
         }
-      } finally {
-        await baseWindow.close()
+        await page.keyboard.press("Escape")
+        await waitDetached(page, SEL.shareDialog, abort, 5_000)
+        await waitFor(
+          async () =>
+            page.evaluate(
+              (id) =>
+                document.activeElement?.closest(`[data-session-row="${id}"]`) !== null &&
+                document.activeElement !== document.body,
+              CONVERSATION_ID,
+            ),
+          (returned) => returned,
+          AbortSignal.any([abort, AbortSignal.timeout(3_000)]),
+          "focus returned to session row after Escape",
+        )
+      })
+
+      await runPinnedFocus(browser, baseWindow.page.url(), abort)
+
+      for (const size of [
+        { width: 1200, height: 900 },
+        { width: 420, height: 700 },
+      ]) {
+        await runCheck(
+          {},
+          async (page) => {
+            await choose(page, SEL.shareTargets, "0002")
+            await choose(page, SEL.shareRole, "Drive")
+            const measured = await page.evaluate((selector) => {
+              const panel = document.querySelector(selector)?.getBoundingClientRect()
+              return {
+                panel: panel
+                  ? {
+                      left: panel.left,
+                      top: panel.top,
+                      right: panel.right,
+                      bottom: panel.bottom,
+                    }
+                  : null,
+                window: { width: innerWidth, height: innerHeight },
+                pageScrolls: document.documentElement.scrollWidth > innerWidth,
+              }
+            }, SEL.shareDialog)
+            assert.ok(measured.panel)
+            assert.ok(
+              measured.panel.left >= 0 && measured.panel.right <= measured.window.width,
+            )
+            assert.ok(
+              measured.panel.top >= 0 && measured.panel.bottom <= measured.window.height,
+            )
+            assert.equal(measured.pageScrolls, false)
+          },
+          size,
+        )
       }
     } finally {
-      await preview.close()
+      await baseWindow.close()
     }
   },
 )
 
-async function runPinnedFocus(browser: Browser, previewUrl: string, abort: AbortSignal) {
-  const sampleUrl = new URL(previewUrl)
+async function runPinnedFocus(browser: Browser, baseUrl: string, abort: AbortSignal) {
+  const sampleUrl = new URL("/desktop.html", baseUrl)
   sampleUrl.searchParams.set("layout", "columns")
   const context = await browser.newContext({ viewport: { width: 1200, height: 900 } })
   try {

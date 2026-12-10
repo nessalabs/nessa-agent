@@ -16,6 +16,7 @@ import {
   linkGatewayToOrg,
   startOrgRelay,
   startPersonalGateway,
+  writeNativeConfig,
   type OrgRelay,
   type PersonalGateway,
 } from "../guest-topology.ts"
@@ -29,8 +30,8 @@ let currentIdp: HostedIdentityProvider | undefined
 function refusalOf(promise: Promise<unknown>): Promise<string> {
   return promise.then(
     () => "allowed",
-    (error: { code?: string; message?: string }) =>
-      error.code ?? error.message ?? "refused",
+    (error: { code?: string; cause?: { code?: string }; message?: string }) =>
+      error.code ?? error.cause?.code ?? error.message ?? "refused",
   )
 }
 
@@ -41,7 +42,6 @@ export default story(
     needs: ["world.hosted", "agent.mock"],
     world: {
       gateway: gateway.hosted({
-        environment: { NESSA_NATIVE_ENABLED: "1" },
         onIdp: (handle) => {
           currentIdp = handle
         },
@@ -65,6 +65,8 @@ export default story(
 
     try {
       assert.ok(world.gateway, "world has a hosted gateway")
+      writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
+      await world.server.restart()
       assert.ok(currentIdp, "hosted gateway exposed its identity provider")
       const idp = currentIdp
       const wallNow = () => world.clock.wallNow()

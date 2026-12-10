@@ -118,7 +118,9 @@ async function withPreviewPage(
     const page = await context.newPage()
     const pageErrors: string[] = []
     page.on("pageerror", (error) => pageErrors.push(error.message))
-    await page.goto(new URL(`${TEAMS_PAGE}?${query}`, baseUrl).href)
+    await page.goto(new URL(`${TEAMS_PAGE}?${query}`, baseUrl).href, {
+      timeout: 60_000,
+    })
     await waitFor(
       async () => (await page.locator(READY).count()) > 0,
       (ready) => ready,

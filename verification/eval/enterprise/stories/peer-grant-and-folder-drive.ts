@@ -23,6 +23,7 @@ import {
 } from "../../src/index.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { freePort } from "../../src/gateway-env.ts"
+import { writeNativeConfig } from "../guest-topology.ts"
 import { answerReviewCard } from "../../turns/pages/chat.ts"
 import { settleTurn } from "../group-turns.ts"
 import { findDirectoryGrant } from "../peer-grants.ts"
@@ -152,17 +153,13 @@ export default story(
       `build peer example first (cargo build -p nessa-client-core --example read_only_sync): ${binary}`,
     )
 
+    assert.ok(world.gateway, "world has a gateway")
     const nativePort = await freePort()
     const nativeAddress = `127.0.0.1:${nativePort}`
-    await world.server.restart({
-      env: {
-        NESSA_NATIVE_ENABLED: "1",
-        NESSA_NATIVE_LISTEN_ADDRESS: nativeAddress,
-      },
-    })
-    assert.ok(world.gateway, "world has a gateway")
+    writeNativeConfig(world.gateway.namespace, nativeAddress)
+    await world.server.restart()
 
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const conversationId = randomUUID()
     const root = mkdtempSync(join(tmpdir(), "nessa-eval-peer-"))
     try {

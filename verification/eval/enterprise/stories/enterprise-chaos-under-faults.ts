@@ -41,7 +41,7 @@ function withViews(
 const sendEnterpriseTurn: Action = {
   name: "send-enterprise-turn",
   async run(context, random) {
-    const client = await context.people.owner.app()
+    const client = await context.people.owner.client()
     const codex = context.world.agent("codex")
     const ids = chatsOf(context.world)
     let conversationId =
@@ -76,6 +76,17 @@ const sendEnterpriseTurn: Action = {
       )
       await client.conversation.submit(prepared).catch(() => undefined)
     }
+    await waitFor(
+      async () => {
+        const view = await client.conversation.read(conversationId).catch(() => null)
+        if (!view) return false
+        const msg = view.messages.find((each) => each.userText === `Prompt ${token}`)
+        return msg !== undefined && TERMINAL.has(msg.status)
+      },
+      (done) => done,
+      AbortSignal.any([context.abort, AbortSignal.timeout(30_000)]),
+      "enterprise chaos turn to consume queued mock turn",
+    )
   },
 }
 
@@ -89,7 +100,7 @@ const restartLeader: Action = {
 const createTeamGroup: Action = {
   name: "create-team-group",
   async run(context, random) {
-    const client = await context.people.owner.app()
+    const client = await context.people.owner.client()
     const listed = await client.groups.list().catch(() => null)
     const root = listed?.groups.find((each) => each.parentId === null)
     if (!listed || !root) return
@@ -100,7 +111,7 @@ const createTeamGroup: Action = {
 }
 
 async function settleAtRest(context: CheckContext): Promise<void> {
-  const client = await context.people.owner.app()
+  const client = await context.people.owner.client()
   const ids = chatsOf(context.world)
 
   const hasMessage = await waitFor(

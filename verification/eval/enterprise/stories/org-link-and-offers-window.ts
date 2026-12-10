@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { join } from "node:path"
 import {
+  advancedMode,
+  closeSettings,
   gateway,
   mock,
   person,
@@ -10,7 +12,7 @@ import {
 } from "../../src/index.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { realTimer } from "../../src/time.ts"
-import { startHostedOrgGateway } from "../guest-topology.ts"
+import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
 import {
   desktopSignInToOrg,
   forgetOrganizationGateway,
@@ -31,19 +33,20 @@ export default story(
     scenario: "org-link-window-and-offer-lifecycle",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: {
-      gateway: gateway.local({
-        environment: { NESSA_NATIVE_ENABLED: "1" },
-      }),
+      gateway: gateway.local(),
       people: { owner: person({ role: "owner" }) },
       agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, agents, seed, abort }) => {
+    assert.ok(world.gateway, "world has a gateway")
+    writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
+    await world.server.restart()
     const gatewayBin =
       process.env.NESSA_EVAL_BINARY ??
       process.env.MCP_LIVE_NESSA ??
       join(repoRoot, "target/debug/nessa")
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const wallNow = () => world.clock.wallNow()
 
     const org = await startHostedOrgGateway(
@@ -62,6 +65,8 @@ export default story(
       const ownerWindow = await people.owner.window(undefined, { host: "desktop" })
       try {
         const page = ownerWindow.page
+        await advancedMode(page, abort)
+        await closeSettings(page, abort)
         await desktopSignInToOrg(
           page,
           org.url,

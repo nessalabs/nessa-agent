@@ -5,6 +5,7 @@ import {
   advancedMode,
   closeSettings,
   gateway,
+  mock,
   person,
   story,
   waitFor,
@@ -20,6 +21,7 @@ export default story(
       "people.many",
       "people.window",
       "world.window.chromium",
+      "agent.mock",
       "fault.kill",
     ],
     world: {
@@ -28,6 +30,7 @@ export default story(
         owner: person({ role: "owner" }),
         ada: person({ role: "admin" }),
       },
+      agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, seed, abort }) => {
@@ -58,6 +61,7 @@ export default story(
         mkdirSync(store)
         hidden = true
         await world.server.restart()
+        await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 })
 
         await openTeams(page, abort)
         await selectTeam(page, teamName)

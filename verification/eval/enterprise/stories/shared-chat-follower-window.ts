@@ -10,7 +10,7 @@ import {
   type PersonClient,
 } from "../../src/index.ts"
 import { repoRoot } from "../../src/capabilities.ts"
-import { startPersonalGateway } from "../guest-topology.ts"
+import { startPersonalGateway, writeNativeConfig } from "../guest-topology.ts"
 
 const SYNC_TIMEOUT_MS = 45_000
 const UI_TIMEOUT_MS = 30_000
@@ -88,19 +88,20 @@ export default story(
     scenario: "shared-chat-follower-window",
     needs: ["world.local", "world.window.chromium", "agent.mock"],
     world: {
-      gateway: gateway.local({
-        environment: { NESSA_NATIVE_ENABLED: "1" },
-      }),
+      gateway: gateway.local(),
       people: { owner: person({ role: "owner" }) },
       agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, agents, seed, abort }) => {
+    assert.ok(world.gateway, "world has a gateway")
+    writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
+    await world.server.restart()
     const gatewayBin =
       process.env.NESSA_EVAL_BINARY ??
       process.env.MCP_LIVE_NESSA ??
       join(repoRoot, "target/debug/nessa")
-    const follower = await people.owner.client()
+    const follower = await people.owner.app()
     const grantor = await startPersonalGateway(
       {
         executable: gatewayBin,

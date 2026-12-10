@@ -22,7 +22,7 @@ function parseJsonLines<T>(text: string): T[] {
   const parsed: T[] = []
   for (const line of text.split("\n")) {
     const trimmed = line.trim()
-    if (!trimmed.startsWith("{")) continue
+    if (trimmed !== "null" && !trimmed.startsWith("{")) continue
     try {
       parsed.push(JSON.parse(trimmed) as T)
     } catch {
@@ -161,8 +161,8 @@ export default story(
       const tenants = await Promise.all(
         deployments.map((deployment, at) =>
           runChaos<{
-            readonly leaked: boolean
-            readonly wrongUser: boolean
+            readonly leaked: number
+            readonly wrongUser: number
             readonly own: number
             readonly denied: number
             readonly rows: number
@@ -170,8 +170,8 @@ export default story(
         ),
       )
       for (const [at, tenant] of tenants.entries()) {
-        assert.equal(tenant.leaked, false, `${deployments[at]} leaked no other schema`)
-        assert.equal(tenant.wrongUser, false, `${deployments[at]} used its own role`)
+        assert.equal(tenant.leaked, 0, `${deployments[at]} leaked no other schema`)
+        assert.equal(tenant.wrongUser, 0, `${deployments[at]} used its own role`)
         assert.equal(tenant.own, 160)
         assert.equal(tenant.denied, 160)
         assert.equal(tenant.rows, 160)

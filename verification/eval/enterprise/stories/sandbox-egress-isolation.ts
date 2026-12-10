@@ -567,7 +567,7 @@ export default story(
               {
                 do: "text",
                 chunks: [
-                  "status=${call.status}\nprovider=${call.providerRequestId}\ntoken=${token}\n",
+                  "status=${call.status}\nprovider=${call.responseId}\ntoken=${token}\n",
                 ],
               },
               { do: "end" },

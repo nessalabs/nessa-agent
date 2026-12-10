@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
 import { join } from "node:path"
 import {
+  advancedMode,
+  closeSettings,
   gateway,
   mock,
   nessaClient,
@@ -20,6 +22,7 @@ import {
   startHostedOrgGateway,
   startOrgRelay,
   startPersonalGateway,
+  writeNativeConfig,
   type OrgRelay,
   type PersonalGateway,
 } from "../guest-topology.ts"
@@ -66,21 +69,28 @@ export default story(
   {
     rule: "GUEST-007",
     scenario: "teammate-reach-bridge-window",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "agent.mock.claude",
+    ],
     world: {
-      gateway: gateway.local({
-        environment: { NESSA_NATIVE_ENABLED: "1" },
-      }),
+      gateway: gateway.local(),
       people: { owner: person({ role: "owner" }) },
-      agents: { codex: mock.codex() },
+      agents: { claude: mock.claude() },
     },
   },
   async ({ world, people, agents, seed, abort }) => {
+    assert.ok(world.gateway, "world has a gateway")
+    writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
+    await world.server.restart()
     const gatewayBin =
       process.env.NESSA_EVAL_BINARY ??
       process.env.MCP_LIVE_NESSA ??
       join(repoRoot, "target/debug/nessa")
-    const localClient = await people.owner.client()
+    const localClient = await people.owner.app()
     const wallNow = () => world.clock.wallNow()
     const relayAddress = `127.0.0.1:${await freePort()}`
 
@@ -88,7 +98,10 @@ export default story(
       {
         executable: gatewayBin,
         instance: `eval-teammate-reach-${seed}`,
-        environment: { NESSA_ORGANIZATION_NAME: ORGANIZATION },
+        environment: {
+          NESSA_ORGANIZATION_NAME: ORGANIZATION,
+          NESSA_ORGANIZATION_RELAY: relayAddress,
+        },
       },
       abort,
     )
@@ -104,6 +117,8 @@ export default story(
       const ownerWindow = await people.owner.window(undefined, { host: "desktop" })
       try {
         const page = ownerWindow.page
+        await advancedMode(page, abort)
+        await closeSettings(page, abort)
         await desktopSignInToOrg(
           page,
           org.url,
@@ -164,10 +179,10 @@ export default story(
         const said = `teammate-reach hello ${seed}`
         await personal.client.conversation.create({
           conversationId: chatId,
-          agent: agents.codex.kind,
+          agent: agents.claude.kind,
         })
         const image = await holdImage(personal.client, chatId)
-        await agents.codex.queueTurn({
+        await agents.claude.queueTurn({
           steps: [
             { do: "text", chunks: [`teammate-reach reply ${seed}`] },
             { do: "end" },
@@ -208,8 +223,13 @@ export default story(
         const row = page.locator(
           `[data-shared-gateway][data-shared-row="conversation:${chatId}"]`,
         )
+        let lastLookAt = 0
         const showList = async () => {
-          await lookAgain(page)
+          const now = wallNow()
+          if (now - lastLookAt >= 5_000) {
+            lastLookAt = now
+            await lookAgain(page)
+          }
           if (!(await list.isVisible()) && (await entry.count()) > 0)
             await entry.click().catch(() => {})
         }
@@ -289,11 +309,11 @@ export default story(
           "chat to recover when colleague gateway returns",
         )
 
-        const model = await defaultModelOf(localClient, agents.codex)
+        const model = await defaultModelOf(localClient, agents.claude)
         const madeProject = await personal.client.channels.create({
           requestId: requestId("project"),
           name: `Reached project ${seed}`,
-          agent: agents.codex.kind,
+          agent: agents.claude.kind,
           model,
           coordinator: false,
         })
@@ -304,11 +324,11 @@ export default story(
           const conversationId = randomUUID()
           await personal!.client.conversation.create({
             conversationId,
-            agent: agents.codex.kind,
+            agent: agents.claude.kind,
             ...(inProject ? { channelId } : {}),
           })
           const text = `teammate-reach ${label} ${seed}`
-          await agents.codex.queueTurn({
+          await agents.claude.queueTurn({
             steps: [{ do: "text", chunks: [`reply ${label} ${seed}`] }, { do: "end" }],
           })
           await personal!.client.conversation.submit(

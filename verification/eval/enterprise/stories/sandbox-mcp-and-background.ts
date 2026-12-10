@@ -118,7 +118,7 @@ export default story(
         steps: [
           {
             do: "tool",
-            title: "start",
+            title: "mcp__nessa-background__start",
             call: {
               server: "nessa-background",
               tool: "start",

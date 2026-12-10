@@ -1,12 +1,18 @@
 import assert from "node:assert/strict"
-import { advancedMode, gateway, person, story, waitFor } from "../../src/index.ts"
+import { advancedMode, gateway, mock, person, story, waitFor } from "../../src/index.ts"
 import { deleteSelectedTeam, openTeams, teamsUi } from "../teams-window.ts"
 
 export default story(
   {
     rule: "GROUP-010",
     scenario: "hosted-admin-manages-teams-in-window",
-    needs: ["world.hosted", "people.many", "people.window", "world.window.chromium"],
+    needs: [
+      "world.hosted",
+      "people.many",
+      "people.window",
+      "world.window.chromium",
+      "agent.mock",
+    ],
     world: {
       gateway: gateway.hosted(),
       people: {
@@ -14,6 +20,7 @@ export default story(
         ada: person({ role: "admin" }),
         bea: person(),
       },
+      agents: { codex: mock.codex() },
     },
   },
   async ({ people, seed, abort }) => {

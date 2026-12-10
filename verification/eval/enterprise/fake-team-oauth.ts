@@ -182,6 +182,14 @@ export async function startFakeTeamOAuth(wallNow: () => number): Promise<FakeTea
               })
               return
             }
+            if (rpc.method === "tools/call") {
+              send(200, {
+                jsonrpc: "2.0",
+                id: rpc.id ?? null,
+                error: { code: -32601, message: "unknown tool" },
+              })
+              return
+            }
           }
           send(200, { ok: true })
           return

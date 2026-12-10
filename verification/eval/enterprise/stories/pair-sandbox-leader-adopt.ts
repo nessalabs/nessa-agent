@@ -13,6 +13,7 @@ import {
   type PersonClient,
 } from "../../src/index.ts"
 import { sandboxRunnerExecutable } from "../../src/sandbox.ts"
+import { startModelProvider } from "../fake-model-probe.ts"
 import {
   startPostgresDeployment,
   type DeploymentReplica,
@@ -62,11 +63,13 @@ export default story(
     const claude = world.agent("claude")
     const processes = systemProcesses()
 
+    const modelProvider = await startModelProvider()
     const scratch = mkdtempSync(join(tmpdir(), "nessa-eval-sandbox-adopt-"))
     const wrapper = writeRunnerWrapper({
       scratch,
       runner,
       agentArgv: claudeLaunch.argv,
+      modelBaseUrl: modelProvider.anthropicUrl,
     })
 
     let replicas: DeploymentReplica[] = []
@@ -161,9 +164,11 @@ export default story(
         successor = await pg.connect(next)
         const carried = await waitFor(
           async () => {
-            const view = await successor!.conversation.read(conversationId)
+            const view = await successor!.conversation
+              .read(conversationId)
+              .catch(() => null)
             return (
-              view.messages.find(
+              view?.messages.find(
                 (each) =>
                   each.retried === true &&
                   each.userText === cutPrompt &&
@@ -222,6 +227,7 @@ export default story(
       try {
         await front.close()
       } finally {
+        await modelProvider.close().catch(() => {})
         rmSync(scratch, { recursive: true, force: true })
       }
     }

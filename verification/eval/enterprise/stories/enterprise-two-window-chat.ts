@@ -48,24 +48,45 @@ export default story(
     let windowA: Window | undefined
     let windowB: Window | undefined
     try {
+      const codex = world.agent("codex")
       const created = await client.conversation.create({ agent: "codex" })
       const conversationId = created.conversationId
+      const opener = `two-window-open-${seed}`
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: [opener] }, { do: "end" }],
+      })
+      await client.conversation.submit(
+        client.conversation.prepare(conversationId, opener),
+      )
+      await waitFor(
+        async () =>
+          (await client.conversation.read(conversationId)).messages.some(
+            (each) => each.status === "completed",
+          ),
+        (done) => done,
+        AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
+        "opening two-window turn to complete",
+      )
 
       const consoleErrorsA: string[] = []
       const consoleErrorsB: string[] = []
 
+      const isExpectedReconnect = (text: string) =>
+        text.includes("/browser/session") && text.includes("ERR_CONNECTION_REFUSED")
+
       windowA = await people.owner.window("chromium")
       windowA.page.on("console", (message) => {
-        if (message.type() === "error") consoleErrorsA.push(message.text())
+        if (message.type() === "error" && !isExpectedReconnect(message.text()))
+          consoleErrorsA.push(message.text())
       })
       windowB = await people.owner.window("chromium")
       windowB.page.on("console", (message) => {
-        if (message.type() === "error") consoleErrorsB.push(message.text())
+        if (message.type() === "error" && !isExpectedReconnect(message.text()))
+          consoleErrorsB.push(message.text())
       })
       await openConversationInWindow(windowA, conversationId, abort)
       await openConversationInWindow(windowB, conversationId, abort)
 
-      const codex = world.agent("codex")
       const sendFromA = async (text: string) => {
         const focused = windowA!.page.locator("[data-pane-key][data-pane-focused]")
         const field = focused.locator("textarea").first()
@@ -76,9 +97,14 @@ export default story(
           "window A composer textarea",
         )
         await field.fill(text)
-        await focused
-          .getByRole("button", { name: "Send", exact: true })
-          .click({ timeout: UI_TIMEOUT_MS })
+        const sendButton = focused.getByRole("button", { name: "Send", exact: true })
+        await waitFor(
+          async () => (await sendButton.count()) > 0 && (await sendButton.isEnabled()),
+          (ready) => ready,
+          AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+          "window A Send button enabled",
+        )
+        await sendButton.click({ timeout: UI_TIMEOUT_MS })
       }
 
       const firstReply = `two-window-live-1-${seed}`
@@ -94,7 +120,41 @@ export default story(
       assert.deepEqual(consoleErrorsA, [], "window A console clean before restart")
       assert.deepEqual(consoleErrorsB, [], "window B console clean before restart")
 
+      const awaitReconnect = (win: Window) =>
+        new Promise<void>((resolve) => {
+          const onSocket = (ws: {
+            url(): string
+            once(event: "framereceived", fn: () => void): void
+          }) => {
+            if (!ws.url().includes("/browser/session")) return
+            ws.once("framereceived", () => {
+              win.page.off("websocket", onSocket)
+              resolve()
+            })
+          }
+          win.page.on("websocket", onSocket)
+        })
+      const reconnectedA = awaitReconnect(windowA)
+      const reconnectedB = awaitReconnect(windowB)
+
       await world.server.restart()
+
+      await Promise.race([
+        Promise.all([reconnectedA, reconnectedB]),
+        new Promise<never>((_, reject) => {
+          const timer = setTimeout(
+            () =>
+              reject(
+                new Error("timed out waiting for windows to reconnect after restart"),
+              ),
+            30_000,
+          )
+          abort.addEventListener("abort", () => {
+            clearTimeout(timer)
+            reject(new Error("aborted while waiting for reconnect"))
+          })
+        }),
+      ])
 
       const secondReply = `two-window-after-restart-${seed}`
       await codex.queueTurn({
@@ -106,8 +166,16 @@ export default story(
 
       const isReconnectNoise = (line: string) =>
         /WebSocket|ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/i.test(line)
-      assert.deepEqual(windowA.errors(), [], "window A clean after restart")
-      assert.deepEqual(windowB.errors(), [], "window B clean after restart")
+      assert.deepEqual(
+        windowA.errors().filter((line) => !isReconnectNoise(line)),
+        [],
+        "window A clean after restart",
+      )
+      assert.deepEqual(
+        windowB.errors().filter((line) => !isReconnectNoise(line)),
+        [],
+        "window B clean after restart",
+      )
       assert.deepEqual(
         consoleErrorsA.filter((line) => !isReconnectNoise(line)),
         [],

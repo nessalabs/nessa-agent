@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -49,6 +50,9 @@ export default story(
         const window = await people.owner.window()
         try {
           const page = window.page
+          await page.evaluate(() => {
+            Reflect.set(globalThis, "open", () => null)
+          })
           const row = page.locator("[data-boat-state]")
           const state = async () =>
             (await row.count()) > 0 ? row.getAttribute("data-boat-state") : null
@@ -72,7 +76,9 @@ export default story(
           assert.ok(deniedUrl)
           await fetch(deniedUrl).catch(() => {})
           await waitFor(
-            async () => (await state()) === "disconnected",
+            async () =>
+              (await state()) === "disconnected" &&
+              (await row.getAttribute("data-boat-sign-in")) === null,
             (ready) => ready,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             "Boat row to stay disconnected after user cancels",
@@ -180,7 +186,7 @@ export default story(
           assert.equal(finalDisconnect.state, "disconnected")
           assert.equal(boat.live(), 0)
 
-          const conversationId = `boat-reply-${seed}`
+          const conversationId = randomUUID()
           await owner.conversation.create({
             conversationId,
             agent: agents.codex.kind,
