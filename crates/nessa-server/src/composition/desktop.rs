@@ -93,7 +93,7 @@ pub(super) fn configure(
     }
     if settings.agents.is_none() {
         settings.agents = Some(AgentsConfig {
-            catalog: catalog.clone(),
+            catalog: Some(catalog.clone()),
             workspace: default_workspace,
             mcp_servers: vec![],
             #[cfg(unix)]
@@ -132,7 +132,7 @@ pub(super) fn configure(
                 _ => None,
             });
     agents.selected = selected;
-    agents.catalog = catalog;
+    agents.catalog = Some(catalog);
     for (id, command, entry, default_model) in launches {
         let staged = vec![entry.to_string_lossy().into_owned()];
         agents

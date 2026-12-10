@@ -1,0 +1,303 @@
+use nessa_catalog::application::CatalogReader;
+use nessa_catalog::domain::{
+    BandAdapter, CatalogSource, CliVersion, Platform, RuntimeRules, RuntimeRulesError,
+};
+use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
+use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
+use nessa_types::agents::AgentId;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+type Breaks = Box<dyn Fn(&mut serde_json::Value)>;
+
+fn baseline_json() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../../catalog/runtimes.json")).unwrap()
+}
+
+fn parse(value: &serde_json::Value) -> Result<RuntimeRules, RuntimeRulesError> {
+    parse_runtime_rules(&serde_json::to_vec(value).unwrap())
+}
+
+#[test]
+fn the_baseline_names_every_agent_this_build_ships_with_a_band_for_its_adapter() {
+    let catalog = baseline().unwrap();
+    let snapshot = catalog.current();
+    assert_eq!(snapshot.id(), SnapshotId::FIRST);
+    assert_eq!(snapshot.source(), CatalogSource::Baseline);
+    for agent in AgentId::ALL {
+        let rules = snapshot.runtimes().agent(*agent).unwrap();
+        let adapter = match &agent.descriptor().launch.bundled {
+            Some(_) => rules
+                .bands
+                .iter()
+                .find(|band| band.adapter != BandAdapter::Direct),
+            None => rules.band(&BandAdapter::Direct),
+        };
+        let band = adapter.unwrap_or_else(|| panic!("{} has no band", agent.name()));
+        assert!(band.min_cli_version <= band.max_tested_cli_version);
+        assert!(!rules.display.install_command.on(Platform::Macos).is_empty());
+        assert!(!rules.display.update_command.on(Platform::Linux).is_empty());
+    }
+}
+
+#[test]
+fn each_band_names_the_adapter_and_cli_versions_this_build_ships() {
+    let catalog = baseline().unwrap();
+    let snapshot = catalog.current();
+    let rules = |name| {
+        snapshot
+            .runtimes()
+            .agent(AgentId::parse(name).unwrap())
+            .unwrap()
+    };
+    for (name, shipped) in [
+        ("claude", nessa_agent_launch::vendors::claude::VERSION),
+        ("codex", nessa_agent_launch::vendors::codex::VERSION),
+    ] {
+        let adapter = BandAdapter::Bundled(CliVersion::parse(shipped).unwrap());
+        assert!(
+            rules(name).band(&adapter).is_some(),
+            "{name} adapter {shipped}"
+        );
+    }
+    let releases: serde_json::Value = serde_json::from_str(include_str!(
+        "../../nessa-agent-install/data/agent-releases.json"
+    ))
+    .unwrap();
+    for (name, adapter) in [
+        (
+            "codex",
+            BandAdapter::Bundled(
+                CliVersion::parse(nessa_agent_launch::vendors::codex::VERSION).unwrap(),
+            ),
+        ),
+        ("opencode", BandAdapter::Direct),
+        ("kiro", BandAdapter::Direct),
+        ("antigravity", BandAdapter::Direct),
+    ] {
+        let band = rules(name).band(&adapter).unwrap();
+        for release in releases["agents"][name].as_array().unwrap() {
+            let pinned = release["version"]
+                .as_str()
+                .unwrap()
+                .split('-')
+                .next()
+                .unwrap();
+            assert_eq!(
+                band.max_tested_cli_version,
+                CliVersion::parse(pinned).unwrap(),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_version_pattern_reads_the_version_a_cli_prints() {
+    let catalog = baseline().unwrap();
+    let snapshot = catalog.current();
+    let claude = snapshot
+        .runtimes()
+        .agent(AgentId::parse("claude").unwrap())
+        .unwrap();
+    let captured = claude
+        .detection
+        .version_pattern
+        .captures("2.1.341 (Claude Code)")
+        .unwrap();
+    assert_eq!(
+        CliVersion::parse(&captured[1]),
+        CliVersion::parse("2.1.341")
+    );
+}
+
+#[test]
+fn a_rules_file_is_refused_whole_for_any_field_outside_its_shape() {
+    let refused: Vec<(&str, Breaks)> = vec![
+        (
+            "unknown field",
+            Box::new(|v| v["agents"]["claude"]["path"] = "/bin/claude".into()),
+        ),
+        (
+            "unknown agent",
+            Box::new(|v| v["agents"]["quokka"] = v["agents"]["claude"].clone()),
+        ),
+        (
+            "missing agent",
+            Box::new(|v| {
+                v["agents"].as_object_mut().unwrap().remove("kiro");
+            }),
+        ),
+        (
+            "name with a slash",
+            Box::new(|v| {
+                v["agents"]["codex"]["detection"]["names"] = serde_json::json!(["bin/codex"])
+            }),
+        ),
+        (
+            "relative fallback",
+            Box::new(|v| {
+                v["agents"]["codex"]["detection"]["fallbackPaths"]["linux"] =
+                    serde_json::json!(["codex"])
+            }),
+        ),
+        (
+            "parent folder",
+            Box::new(|v| {
+                v["agents"]["codex"]["detection"]["fallbackPaths"]["linux"] =
+                    serde_json::json!(["/usr/../tmp/codex"])
+            }),
+        ),
+        (
+            "pattern without a group",
+            Box::new(|v| v["agents"]["codex"]["detection"]["versionPattern"] = "[0-9.]+".into()),
+        ),
+        (
+            "minimum above max tested",
+            Box::new(|v| v["agents"]["codex"]["bands"][0]["minCliVersion"] = "9.0.0".into()),
+        ),
+        (
+            "version that is not semver",
+            Box::new(|v| {
+                v["agents"]["codex"]["bands"][0]["blockedCliVersions"] =
+                    serde_json::json!(["latest"])
+            }),
+        ),
+        (
+            "two bands for one adapter",
+            Box::new(|v| {
+                let band = v["agents"]["kiro"]["bands"][0].clone();
+                v["agents"]["kiro"]["bands"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(band);
+            }),
+        ),
+        (
+            "display text too long",
+            Box::new(|v| {
+                v["agents"]["kiro"]["display"]["updateCommand"]["linux"] = "x".repeat(257).into()
+            }),
+        ),
+        (
+            "no version arguments",
+            Box::new(|v| {
+                v["agents"]["kiro"]["detection"]["versionArguments"] = serde_json::json!([])
+            }),
+        ),
+    ];
+    assert!(parse(&baseline_json()).is_ok());
+    for (case, change) in refused {
+        let mut value = baseline_json();
+        change(&mut value);
+        assert!(parse(&value).is_err(), "{case}");
+    }
+}
+
+#[test]
+fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
+    let catalog = baseline().unwrap();
+    let rules = || parse(&baseline_json()).unwrap();
+    let admission = catalog.admission();
+    assert_eq!(admission.snapshot().id(), SnapshotId::FIRST);
+    let (done, published) = mpsc::channel();
+    let publisher = catalog.clone();
+    let revision = CatalogRevision::new(2).unwrap();
+    let handle = thread::spawn(move || {
+        done.send(publisher.publish(revision, CatalogSource::Baseline, rules()))
+            .unwrap();
+    });
+    assert!(published.recv_timeout(Duration::from_millis(200)).is_err());
+    assert_eq!(catalog.current().id(), SnapshotId::FIRST);
+    drop(admission);
+    assert_eq!(
+        published.recv_timeout(Duration::from_secs(5)).unwrap(),
+        SnapshotId::FIRST.next()
+    );
+    handle.join().unwrap();
+    assert_eq!(catalog.current().id(), SnapshotId::FIRST.next());
+    assert_eq!(catalog.admission().snapshot().revision(), revision);
+}
+
+#[test]
+fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dropped() {
+    let catalog = baseline().unwrap();
+    let admission = catalog.admission();
+    let admitted_on = admission.snapshot().id();
+    let process_running = admitted_on;
+    drop(admission);
+    let id = catalog.publish(
+        CatalogRevision::new(2).unwrap(),
+        CatalogSource::Baseline,
+        parse(&baseline_json()).unwrap(),
+    );
+    assert!(id > process_running);
+}
+
+#[tokio::test]
+async fn every_publish_is_announced_with_its_new_snapshot_id() {
+    let catalog = baseline().unwrap();
+    let mut changes = catalog.changes();
+    let id = catalog.publish(
+        CatalogRevision::new(1).unwrap(),
+        CatalogSource::Baseline,
+        parse(&baseline_json()).unwrap(),
+    );
+    changes.changed().await.unwrap();
+    assert_eq!(*changes.borrow(), id);
+}
+
+#[test]
+fn two_waiting_publishes_keep_new_admissions_out_and_announce_the_highest_id_last() {
+    for _ in 0..20 {
+        two_waiting_publishes_round();
+    }
+}
+
+fn two_waiting_publishes_round() {
+    let catalog = baseline().unwrap();
+    let changes = catalog.changes();
+    let admission = catalog.admission();
+    let (done, published) = mpsc::channel();
+    let publishers: Vec<_> = (2..=3)
+        .map(|revision| {
+            let publisher = catalog.clone();
+            let done = done.clone();
+            thread::spawn(move || {
+                let id = publisher.publish(
+                    CatalogRevision::new(revision).unwrap(),
+                    CatalogSource::Baseline,
+                    parse(&baseline_json()).unwrap(),
+                );
+                done.send(id).unwrap();
+            })
+        })
+        .collect();
+    thread::sleep(Duration::from_millis(100));
+    let (admitted, admissions) = mpsc::channel();
+    let reader = catalog.clone();
+    let late = thread::spawn(move || {
+        let admission = reader.admission();
+        admitted.send(admission.snapshot().id()).unwrap();
+    });
+    assert!(admissions.recv_timeout(Duration::from_millis(200)).is_err());
+    drop(admission);
+    let mut ids = vec![
+        published.recv_timeout(Duration::from_secs(5)).unwrap(),
+        published.recv_timeout(Duration::from_secs(5)).unwrap(),
+    ];
+    ids.sort();
+    let last = SnapshotId::FIRST.next().next();
+    assert_eq!(ids, vec![SnapshotId::FIRST.next(), last]);
+    assert_eq!(
+        admissions.recv_timeout(Duration::from_secs(5)).unwrap(),
+        last
+    );
+    for publisher in publishers {
+        publisher.join().unwrap();
+    }
+    late.join().unwrap();
+    assert_eq!(*changes.borrow(), last);
+    assert_eq!(catalog.current().id(), last);
+}

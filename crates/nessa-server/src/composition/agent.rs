@@ -74,7 +74,8 @@ use std::{collections::HashMap, path::PathBuf, time::Duration};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct AgentsConfig {
-    pub catalog: PathBuf,
+    #[serde(default)]
+    pub catalog: Option<PathBuf>,
     pub workspace: PathBuf,
     /// The MCP servers configured at startup, each with whether it is on and
     /// its own variables (`mcp_servers::infrastructure::stored_servers`, the
@@ -371,9 +372,16 @@ impl AgentsConfig {
     }
 
     #[cfg(unix)]
+    pub(super) fn catalog_path(&self) -> Result<&Path, RunError> {
+        self.catalog.as_deref().ok_or_else(|| {
+            RunError::Agent("set \"agents.catalog\" to the model catalog's absolute path".into())
+        })
+    }
+
+    #[cfg(unix)]
     fn validate_for(&self, configured: &HashSet<AgentId>) -> Result<(), RunError> {
         self.selected_from(configured)?;
-        if [&self.catalog, &self.workspace]
+        if [self.catalog_path()?, self.workspace.as_path()]
             .iter()
             .any(|path| !path.is_absolute())
         {
@@ -569,7 +577,7 @@ fn model_by_id(
 ) -> Result<ModelMetadata, RunError> {
     ModelMetadata::try_from(
         load_catalog(
-            File::open(&config.catalog)
+            File::open(config.catalog_path()?)
                 .map_err(|_| RunError::Agent("cannot read model catalog".into()))?,
         )
         .map_err(|e| RunError::Agent(e.to_string()))?

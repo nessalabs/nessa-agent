@@ -3378,6 +3378,10 @@ export interface AgentModelOption {
   imageInput: boolean
   /** Presets verified for this model. */
   approvalModes: ApprovalModeChoice[]
+  /** Reasoning effort levels the model catalogue verified, lowest first; empty when it has none. A session may offer fewer, as its agent advertises. */
+  effortLevels: string[]
+  /** Whether the model offers a fast mode. */
+  fastMode: boolean
 }
 /** One agent configured on this gateway. */
 export interface AgentOption {
@@ -3474,6 +3478,127 @@ export interface AgentsListResult {
   nativeHooks: AgentsNativeHooks
   /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
   launchSources: AgentLaunchSourceChoice[]
+  /** The catalog snapshot current when this answer was built. Until models move into the catalog, it holds the agent runtime rules only; the models come from the gateway's model file. */
+  catalog: AgentCatalogStatus
+  /** The catalog snapshot this answer was built from. */
+  snapshotId: CatalogSnapshotId
+  /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
+  gatewayEpoch: GatewayEpoch
+}
+/** Random identity of one gateway process start. A new value means the gateway restarted: snapshot ids and generations start again. */
+export type GatewayEpoch = string
+/** The catalog snapshot an answer was built from. It grows with every publish within one gatewayEpoch. */
+export type CatalogSnapshotId = number
+/** Where this gateway's catalog snapshot came from. */
+export interface AgentCatalogStatus {
+  /** Published revision of the catalog the snapshot is based on. Used for anti-rollback only; staleness is judged by snapshotId. */
+  revision: number
+  /** baseline when the catalog compiled into this build is in use; remote when a signed catalog this gateway fetched is. */
+  source: "baseline" | "remote"
+  /** Whether the gateway's override.json is absent, applied, or refused as invalid (in which case the snapshot is what it was before it). */
+  overrideState: "none" | "applied" | "invalid"
+  /** Why the override was refused; present only when overrideState is invalid. */
+  overrideProblem?: string
+}
+/** What the gateway knows about one agent's program on its computer: resolving while it looks; ready when the program is found at a version the snapshot allows; missing when no candidate exists; unresolved when the search could not finish; outdated below the minimum version; blocked at a blocked version; shadowed when a later candidate is newer and allowed; invalid when the chosen candidate cannot be run safely; managed when the program comes with a team sandbox or hosted image. */
+export const AgentRuntimeState = {
+  Resolving: "resolving",
+  Ready: "ready",
+  Missing: "missing",
+  Unresolved: "unresolved",
+  Outdated: "outdated",
+  Blocked: "blocked",
+  Shadowed: "shadowed",
+  Invalid: "invalid",
+  Managed: "managed",
+} as const
+export type AgentRuntimeState = (typeof AgentRuntimeState)[keyof typeof AgentRuntimeState]
+/** Why a candidate program cannot be run. */
+export const AgentRuntimeInvalidReason = {
+  PinnedMissing: "pinned_missing",
+  NotRegularFile: "not_regular_file",
+  NotExecutable: "not_executable",
+  UnsafeFolder: "unsafe_folder",
+  TemporaryFolder: "temporary_folder",
+  UnsupportedShim: "unsupported_shim",
+  VersionUnreadable: "version_unreadable",
+} as const
+export type AgentRuntimeInvalidReason =
+  (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]
+/** One agent's program on this gateway's computer, as HostRuntimes published it. */
+export interface AgentRuntimeStatus {
+  /** The agent's wire name. */
+  agent: string
+  /** Where finding this agent's program stands. */
+  state: AgentRuntimeState
+  /** Ready from the gateway's own environment while the login-shell capture is still running. Shown only; a provisional status never admits a launch. */
+  provisional: boolean
+  /** The program comes from a path an admin set with agents.setExecutablePath. */
+  pinned: boolean
+  /** Absolute path of the chosen program. */
+  path?: string
+  /** Version the chosen program reported. */
+  version?: string
+  /** Minimum version the current snapshot requires. */
+  required?: string
+  /** A later candidate that is newer and allowed; present only when shadowed. */
+  newerPath?: string
+  /** Present only when invalid. */
+  invalidReason?: AgentRuntimeInvalidReason
+  /** The catalog's install command for this platform, to show and copy. Nessa never runs it. */
+  installCommand?: string
+  /** The catalog's update command for this platform, to show and copy. Nessa never runs it. */
+  updateCommand?: string
+  /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
+  generation: number
+}
+/** Every agent's runtime status, read from what HostRuntimes published. Starts no process. */
+export interface AgentsRuntimeStatusResult {
+  /** One entry per agent this build knows. */
+  agents: AgentRuntimeStatus[]
+  /** The catalog snapshot this answer was built from. */
+  snapshotId: CatalogSnapshotId
+  /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
+  gatewayEpoch: GatewayEpoch
+}
+/** Capture the login shell again and look for each agent's program again. A command, rate limited per gateway. */
+export interface AgentsRecheckRuntimesParams {
+  /** Only this agent; every agent when absent. */
+  agent?: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** The generation a Re-check started for one agent. */
+export interface AgentRuntimeGeneration {
+  /** The agent's wire name. */
+  agent: string
+  /** Wait for a status at or after this generation. */
+  generation: number
+}
+/** The generations the Re-check started. */
+export interface AgentsRecheckRuntimesResult {
+  /** One entry per agent the Re-check covers. */
+  generations: AgentRuntimeGeneration[]
+  /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
+  gatewayEpoch: GatewayEpoch
+}
+/** Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. */
+export interface AgentsSetExecutablePathParams {
+  /** The agent's wire name. */
+  agent: string
+  /** Absolute path of the program; null clears the pin. */
+  path: string | null
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** The agent's status after the pin was stored. */
+export interface AgentsSetExecutablePathResult {
+  /** The agent's runtime status after the pin was stored or cleared. */
+  status: AgentRuntimeStatus
+  /** The catalog snapshot this answer was built from. */
+  snapshotId: CatalogSnapshotId
+  /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
+  gatewayEpoch: GatewayEpoch
 }
 /** The choice in effect for the next process start of each harness. Off keeps Nessa's request to leave that harness's hooks off. On means hooks can approve, deny, or change a tool call and its result without Nessa asking, and can run commands when the agent starts. For Claude, on also applies the repo's .claude settings, including its allow rules and startup hooks, so turn it on only for projects you trust. Applies the next time each conversation's agent starts. */
 export interface AgentsNativeHooks {
@@ -3486,6 +3611,10 @@ export interface AgentsNativeHooks {
 export interface AgentsDescribeResult {
   /** Every agent, in listing order. */
   agents: AgentDescription[]
+  /** The catalog snapshot this answer was built from. */
+  snapshotId: CatalogSnapshotId
+  /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
+  gatewayEpoch: GatewayEpoch
 }
 /** One agent's facts, as its descriptor states them. */
 export interface AgentDescription {
@@ -3681,49 +3810,6 @@ export interface ApprovalModeChange {
   /** Turn admission state. */
   status: "changing" | "recovery_required"
 }
-/** Request installation of one pinned native runtime. The caller cannot select executable bytes. */
-export interface AgentInstallParams {
-  /** Agent whose pinned native runtime is being installed or offered. */
-  agent: InstallableAgent
-  /** Nonempty opaque invocation identity, bounded in UTF-8 bytes. Retained without truncation in the complete authenticated audit identity. */
-  requestId: string
-}
-/** A native runtime this gateway can download for its host. */
-export interface AgentInstallOffer {
-  /** Agent whose pinned native runtime is being installed or offered. */
-  agent: InstallableAgent
-  /** Exact version verified by this Nessa build. */
-  version: string
-  /** Compressed download size in bytes. */
-  archiveBytes: number
-  /** The managed store currently verifies this release as installed. */
-  installed: boolean
-}
-/** Current installation observations, independent of authentication. */
-export interface AgentInstallOptionsResult {
-  /** Supported native downloads; unsupported agents are absent. */
-  agents: AgentInstallOffer[]
-}
-/** Acknowledged installation outcome. Authentication is checked separately. */
-export interface AgentInstallResult {
-  /** Agent whose pinned native runtime is being installed or offered. */
-  agent: InstallableAgent
-  /** Installed pinned version. */
-  version: string
-  /** This attempt fetched an archive. */
-  downloaded: boolean
-  /** Installation succeeded but superseded-runtime cleanup has warnings. */
-  cleanupPending: boolean
-}
-/** Native runtimes the authenticated installer can offer. */
-export const InstallableAgent = {
-  Claude: "claude",
-  Codex: "codex",
-  Opencode: "opencode",
-  Kiro: "kiro",
-  Antigravity: "antigravity",
-} as const
-export type InstallableAgent = (typeof InstallableAgent)[keyof typeof InstallableAgent]
 /** Exact receiver authority and physical stream identity. */
 export interface RecordScope {
   /** Validated sync-engine Id, at most 128 UTF-8 bytes. */
@@ -8292,7 +8378,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 301,
+  maxReadyMethods: 302,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8300,8 +8386,8 @@ export const bounds = {
   maxRecordPageRecords: 16,
   maxRecordPagePayloadBytes: 65546,
   maxRecordResponseBytes: 131072,
-  minAgentInstallRequestIdCharacters: 1,
-  maxAgentInstallRequestIdBytes: 256,
+  maxRuntimeRequestIdBytes: 256,
+  maxExecutablePathBytes: 4096,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
   minLaunchSourceRequestIdCharacters: 1,
@@ -8317,7 +8403,6 @@ export const bounds = {
   maxOfferRelayBytes: 255,
   maxOrgNameCharacters: 120,
   maxSharePage: 8,
-  maxAgentInstallVersionBytes: 128,
   maxImageBytes: 5242880,
   imageMimeTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
   maxMessageImages: 10,
@@ -8603,10 +8688,11 @@ export const ProductMethod = {
   AgentsSetNativeHooks: "agents.setNativeHooks",
   AgentsSubscribe: "agents.subscribe",
   AgentsUnsubscribe: "agents.unsubscribe",
+  AgentsRuntimeStatus: "agents.runtimeStatus",
+  AgentsRecheckRuntimes: "agents.recheckRuntimes",
+  AgentsSetExecutablePath: "agents.setExecutablePath",
   ConversationSetApprovalMode: "conversation.setApprovalMode",
   ConversationSetUsageLimitAutoContinue: "conversation.setUsageLimitAutoContinue",
-  AgentsInstallOptions: "agents.installOptions",
-  AgentsInstall: "agents.install",
   ConversationCatalogueHead: "conversation.catalogueHead",
   ConversationCatalogueManifest: "conversation.catalogueManifest",
   ConversationCatalogueResolve: "conversation.catalogueResolve",
@@ -8928,10 +9014,11 @@ export const productReadyMethods = [
   "agents.setNativeHooks",
   "agents.subscribe",
   "agents.unsubscribe",
+  "agents.runtimeStatus",
+  "agents.recheckRuntimes",
+  "agents.setExecutablePath",
   "conversation.setApprovalMode",
   "conversation.setUsageLimitAutoContinue",
-  "agents.installOptions",
-  "agents.install",
   "conversation.catalogueHead",
   "conversation.catalogueManifest",
   "conversation.catalogueResolve",
@@ -9233,10 +9320,11 @@ export const productMethodGrants = {
   "agents.setNativeHooks": "credential.manage",
   "agents.subscribe": "server.read",
   "agents.unsubscribe": "server.read",
+  "agents.runtimeStatus": "server.read",
+  "agents.recheckRuntimes": "runtime.manage",
+  "agents.setExecutablePath": "runtime.manage",
   "conversation.setApprovalMode": "conversation.write",
   "conversation.setUsageLimitAutoContinue": "credential.manage",
-  "agents.installOptions": "server.read",
-  "agents.install": "conversation.write",
   "conversation.catalogueHead": "conversation.read",
   "conversation.catalogueManifest": "conversation.read",
   "conversation.catalogueResolve": "conversation.read",

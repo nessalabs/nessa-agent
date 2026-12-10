@@ -105,7 +105,6 @@ fn the_default_workspace_is_made_whenever_it_is_the_one_configured() {
     let agents = first.agents.as_ref().unwrap();
     // The block the first write starts from (`composition::mcp_servers::settings`).
     let written = serde_json::json!({"agents": {
-        "catalog": agents.catalog,
         "workspace": agents.workspace,
         "mcpServers": [{"name": "mcptest", "command": "/usr/bin/python3"}],
     }});
@@ -153,7 +152,7 @@ fn an_installation_that_only_knew_one_agent_keeps_starting_on_it() {
     nessa_local_storage::create_directory(&data).unwrap();
     let mut settings = RuntimeConfig {
         agents: Some(AgentsConfig {
-            catalog: root.path().join("old-models.json"),
+            catalog: Some(root.path().join("old-models.json")),
             workspace: data.clone(),
             mcp_servers: vec![],
             #[cfg(unix)]
@@ -214,7 +213,7 @@ fn default_workspace_rejects_a_symlinked_ancestor() {
     let chosen_workspace = root.path().join("chosen-workspace");
     let mut settings = RuntimeConfig {
         agents: Some(AgentsConfig {
-            catalog: root.path().join("old-models.json"),
+            catalog: Some(root.path().join("old-models.json")),
             workspace: chosen_workspace.clone(),
             mcp_servers: vec![],
             #[cfg(unix)]
@@ -374,7 +373,7 @@ fn several_configured_agents_with_no_choice_between_them_is_not_the_desktops_to_
     };
     let mut settings = RuntimeConfig {
         agents: Some(AgentsConfig {
-            catalog: root.path().join("old-models.json"),
+            catalog: Some(root.path().join("old-models.json")),
             workspace: data.clone(),
             mcp_servers: vec![],
             #[cfg(unix)]

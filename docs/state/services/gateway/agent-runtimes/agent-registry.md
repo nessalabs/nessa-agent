@@ -1,0 +1,150 @@
+---
+id: gateway-agent-registry
+title: "Which agents this gateway can run, snapshot by snapshot"
+kind: statechart
+status: proposed
+parent: gateway
+summary: "The agent registry is part of the catalog snapshot: the compiled
+  agents plus the standard-acp agents the catalog lists. A standard agent is
+  listed only while an admin has enabled it on this host for its current launch
+  digest. Every publish (catalog change or enablement) is a new snapshot. A
+  harness open and a turn's start check the registry under the catalog read
+  guard, after the account lease; the guard is dropped once the spawn returns,
+  and a running turn keeps the driver it started with."
+sources:
+  - crates/nessa-types/src/agents/agent_id.rs
+  - crates/nessa-types/src/agents/vendors/mod.rs
+  - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
+  - crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs
+  - crates/nessa-gateway/src/product/agents_describe.rs
+  - crates/nessa-types/src/agents/launch.rs
+sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
+model:
+  spec: tla/services/gateway/AgentRegistrySwap.tla
+  config: tla/services/gateway/AgentRegistrySwap.cfg
+  steps:
+    Init: Agent a is listed and enabled for digest 1; b is not in the catalog.
+    AddAgent: A snapshot lists an agent it did not list before.
+    Retire: A snapshot no longer lists an agent.
+    ChangeDigest: A snapshot changes an agent's launch digest (program basename or
+      arguments).
+    Enable: An admin enables the agent on this host for its current digest.
+    Create: A person creates a conversation on a listed agent.
+    Open: The harness open takes the catalog read guard, checks the registry and
+      builds its driver from the current snapshot.
+    Spawned: The spawn returns and the read guard is dropped.
+    Close: The idle harness ends.
+    EndUnlistedIdle: The gateway ends an idle harness whose agent is no longer listed.
+    Lease: The turn takes its AccountGate lease, outside the catalog lock.
+    Admit: Under the read guard the turn's agent is checked against the registry and
+      the turn starts, or the lease is given back.
+    Start: (control only) the turn starts in a later step than its check.
+    Finish: The turn ends.
+diagramLinks: {}
+modelCheck:
+  sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
+  checker: tlc-1.7.4
+  date: 2026-12-10T05:17:46.290Z
+  config: tla/services/gateway/AgentRegistrySwap.cfg
+  modelDigest: 841794dd32faa5b9315677b6f49c18710d293755f8ad4ee00e89282d86332bbf
+  states: 367
+  held:
+    - TypeOK
+    - NoOpenForUnlisted
+    - RetiredGetsNothingNew
+    - LiveTurnKeepsItsDriver
+    - GuardOnlyAroundSpawn
+  broke: []
+  unchecked: []
+---
+# Which agents this gateway can run, snapshot by snapshot
+
+The registry answers one question: which agents can this gateway run now,
+and with which driver. It is a member of `CatalogSnapshot`, built and
+validated with models, prices and runtime rules in one publish
+([contract C6](https://github.com/nessalabs/nessa-agent/issues/2109)).
+Compiled agents (Claude, Codex, OpenCode, Kiro, Antigravity) are in every
+snapshot. Standard-acp agents come from the catalog's `agents.json`; each is
+listed only while this host's enablement (written by `agents.setEnabled`,
+Cedar `runtime.manage`, [contract C7](https://github.com/nessalabs/nessa-agent/issues/2109))
+matches its current launch digest.
+
+```mermaid card=lifecycle title="Registry in the catalog snapshot (owner: catalog service)"
+stateDiagram-v2
+    [*] --> Live: start [baseline + override + enablements]
+    Live --> Live: publish [merged snapshot valid] / new SnapshotId (add, retire, digest change)
+    Live --> Live: agents.setEnabled [Cedar runtime.manage permits] / audit, new SnapshotId
+    Live --> Live: publish refused [entry invalid] / keep snapshot, audit
+    class Live working
+```
+
+### One snapshot per answer
+
+Each request takes one `Arc<CatalogSnapshot>` and answers every view from it
+(`agents.describe`, `agents.list`, `GET /onboarding/described`, the thread
+tool schema) with its `SnapshotId`. After a publish the gateway sends
+`agents.listed`. A client drops an answer whose `SnapshotId` is older than
+one it holds. (Checked by test, not by the model: a single reader taking one
+value is not an interleaving.)
+
+### Enablement follows the digest
+
+The launch digest is sha256 over the entry's program basename and arguments.
+A snapshot that changes either takes the agent out of the listing until an
+admin enables the new digest. A harness already open keeps the program it
+started; the next open uses the current, enabled digest.
+
+## A conversation's harness and turns
+
+```mermaid card=lifecycle title="Harness and turn against the registry (owner: conversation service)"
+stateDiagram-v2
+    [*] --> Closed: create [agent listed now]
+    Closed --> Opening: open [agent listed now] / take read guard, build driver from this snapshot
+    Closed --> Refused: open [agent not listed] / agent_unavailable
+    Opening --> Idle: spawn returns / drop read guard
+    Idle --> Leased: turn / AccountGate lease, outside the catalog lock
+    Leased --> Running: start under the read guard [agent listed now]
+    Leased --> Refused: start [agent not listed] / give back the lease, agent_unavailable
+    Idle --> Closed: idle timeout
+    Idle --> Closed: agent no longer listed / end idle harness (asynchronous)
+    Running --> Idle: turn ends [agent listed now]
+    Running --> Closed: turn ends [agent not listed] / end harness
+    Refused --> Closed: person sees the reason
+    class Closed waiting
+    class Opening working
+    class Idle waiting
+    class Leased working
+    class Running working
+    class Refused refused
+```
+
+### Open and start check the registry under the read guard
+
+Admission has one shape (contract N4). The turn's `AccountGate` lease comes
+first and is taken outside any catalog lock. Then a synchronous catalog read
+guard is taken in `ExecutableUse::admit()`, the registry (and, for a spawn,
+`HostRuntimes`) is checked against the current snapshot, and the harness is
+spawned or the turn started; the guard is dropped as soon as that returns.
+A publish takes the write guard, so it lands before or after a check and its
+start, never between (controls `OpenChecksRegistry`, `GuardedStart`). The
+lease being outside means a retire can land between the lease and the check:
+the check then refuses and the lease is given back. The guard is never kept
+by the running process (control `DropGuardAfterSpawn`), so a publish can
+complete while an agent runs. Ending idle harnesses of an unlisted agent is
+later cleanup that admission does not rely on (control
+`AdmitChecksRegistry`).
+
+### A running turn keeps its driver
+
+A publish never reaches into a running turn (control `HoldDriver`). When the
+turn ends, the harness stays warm only if its agent is still listed.
+
+## Rules
+
+| Rule | Kind | Meaning |
+|---|---|---|
+| NoOpenForUnlisted | invariant | No harness opens for an agent that is not in the current snapshot or not enabled for its current digest. |
+| RetiredGetsNothingNew | invariant | No turn starts for such an agent. |
+| LiveTurnKeepsItsDriver | invariant | A running turn's driver is the one its harness opened with, through any publish. |
+| GuardOnlyAroundSpawn | invariant | The catalog read guard is held only while a spawn is in progress, so a publish can complete while an admitted process runs. |
+

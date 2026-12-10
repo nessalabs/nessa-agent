@@ -20,6 +20,9 @@ describe("nativeHooksGateway", () => {
               listed({
                 defaultAgent: "claude",
                 nativeHooks: { claude: "on", codex: "off" },
+                catalog: { revision: 1, source: "baseline", overrideState: "none" },
+                snapshotId: 1,
+                gatewayEpoch: "0123456789abcdef0123456789abcdef",
                 launchSources: [],
                 agents: [],
               }),

@@ -84,6 +84,18 @@ when {
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
+@id("runtime.manage")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"runtime.manage",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
 @id("app_credential.owner_only")
 forbid (
     principal is Nessa::Actor,

@@ -101,6 +101,7 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
     }))
     .unwrap();
     let offered = agent_catalog(
+        &Default::default(),
         &config,
         &HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
         AgentId::CODEX,
@@ -860,6 +861,7 @@ fn agent_catalog_intersects_model_images_with_the_shared_upload_offer() {
         let limits = super::super::agent::image_limits(&config, &[]).unwrap();
         let normalizer = ModelImageNormalizer::new(limits.as_ref(), None).unwrap();
         let offered = agent_catalog(
+            &Default::default(),
             &config,
             &HashSet::from([AgentId::CODEX]),
             AgentId::CODEX,
@@ -1010,6 +1012,7 @@ fn spec_agent_002_fixture_agent_listed() {
     }))
     .unwrap();
     let offered = agent_catalog(
+        &Default::default(),
         &config,
         &HashSet::from([agent]),
         agent,

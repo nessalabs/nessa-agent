@@ -101,13 +101,14 @@ pub async fn handle_http_agents(
 /// before any session exists: build facts only, never an account or a path.
 pub async fn handle_http_described(
     State(served): State<ServedOrigin>,
+    State(catalog): State<crate::agents::application::GatewayCatalog>,
     headers: HeaderMap,
 ) -> Response {
     let allowed = match served.bearer(&headers) {
         BearerOrigin::Refused => return StatusCode::FORBIDDEN.into_response(),
         allowed => allowed,
     };
-    let mut response = Json(crate::product::agents_describe::describe()).into_response();
+    let mut response = Json(crate::product::agents_describe::describe(&catalog)).into_response();
     if let BearerOrigin::Cross(origin) = allowed {
         response
             .headers_mut()

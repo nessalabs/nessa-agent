@@ -30,6 +30,7 @@ tempfile = "3"
 httpdate = "=1.0.3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }

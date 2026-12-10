@@ -178,8 +178,14 @@
         "kind": "switch",
         "atMs": 1700000000500,
         "afterExecutionId": "run-1",
-        "from": { "agent": "claude", "model": "claude-sonnet-5" },
-        "to": { "agent": "codex", "model": "gpt-5" }
+        "from": {
+          "agent": "claude",
+          "model": "claude-sonnet-5"
+        },
+        "to": {
+          "agent": "codex",
+          "model": "gpt-5"
+        }
       }
     ],
     "title": "Flights to Lisbon",
@@ -285,7 +291,11 @@
         "updatedAtMs": 1790100000000,
         "running": true,
         "runningSinceMs": 1790100004000,
-        "plan": { "completed": 1, "inProgress": 1, "total": 4 },
+        "plan": {
+          "completed": 1,
+          "inProgress": 1,
+          "total": 4
+        },
         "archived": false
       }
     ],
@@ -418,7 +428,9 @@
                 "name": "Provider asks",
                 "description": "The provider requests approval where its native policy requires it."
               }
-            ]
+            ],
+            "effortLevels": ["low", "medium", "high"],
+            "fastMode": false
           }
         ]
       }
@@ -429,11 +441,30 @@
       "codex": "off"
     },
     "launchSources": [
-      { "agent": "claude", "source": "mock" },
-      { "agent": "codex", "source": "default" },
-      { "agent": "opencode", "source": "default" },
-      { "agent": "kiro", "source": "default" }
-    ]
+      {
+        "agent": "claude",
+        "source": "mock"
+      },
+      {
+        "agent": "codex",
+        "source": "default"
+      },
+      {
+        "agent": "opencode",
+        "source": "default"
+      },
+      {
+        "agent": "kiro",
+        "source": "default"
+      }
+    ],
+    "catalog": {
+      "revision": 1,
+      "source": "baseline",
+      "overrideState": "none"
+    },
+    "snapshotId": 1,
+    "gatewayEpoch": "0123456789abcdef0123456789abcdef"
   },
   "ConversationSetApprovalModeParams": {
     "conversationId": "00000000-0000-4000-8000-000000000001",
@@ -443,32 +474,6 @@
   "ConversationSetApprovalModeResult": {
     "requestId": "mode-1",
     "mode": "ask"
-  },
-  "AgentInstallParams": {
-    "agent": "claude",
-    "requestId": "install-test"
-  },
-  "AgentInstallOffer": {
-    "agent": "claude",
-    "version": "0.3.257",
-    "archiveBytes": 86966377,
-    "installed": false
-  },
-  "AgentInstallOptionsResult": {
-    "agents": [
-      {
-        "agent": "claude",
-        "version": "0.3.257",
-        "archiveBytes": 86966377,
-        "installed": false
-      }
-    ]
-  },
-  "AgentInstallResult": {
-    "agent": "claude",
-    "version": "0.3.257",
-    "downloaded": true,
-    "cleanupPending": false
   },
   "ConversationRecordsHeadParams": {
     "conversationId": "00000000-0000-4000-8000-000000000001",
@@ -985,10 +990,19 @@
       "panel": {
         "open": true,
         "tabs": [
-          { "plugin": "subagents", "id": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6" },
-          { "plugin": "mcp:huddle", "id": "call-1" }
+          {
+            "plugin": "subagents",
+            "id": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6"
+          },
+          {
+            "plugin": "mcp:huddle",
+            "id": "call-1"
+          }
         ],
-        "front": { "plugin": "mcp:huddle", "id": "call-1" }
+        "front": {
+          "plugin": "mcp:huddle",
+          "id": "call-1"
+        }
       },
       "columns": [
         {
@@ -1012,7 +1026,10 @@
               "focused": false,
               "item": {
                 "kind": "widget",
-                "widget": { "plugin": "files", "id": "recent" }
+                "widget": {
+                  "plugin": "files",
+                  "id": "recent"
+                }
               }
             }
           ]
@@ -1020,7 +1037,10 @@
       ]
     }
   },
-  "WorkspacePublishResult": { "revision": 3, "applied": true },
+  "WorkspacePublishResult": {
+    "revision": 3,
+    "applied": true
+  },
   "WorkspaceCommand": {
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
     "commandId": 7,
@@ -1036,8 +1056,15 @@
     "outcome": "applied",
     "revision": 4
   },
-  "WorkspaceAnswerResult": { "settled": true },
-  "WorkspaceArrangeParams": { "action": { "kind": "panel", "open": true } },
+  "WorkspaceAnswerResult": {
+    "settled": true
+  },
+  "WorkspaceArrangeParams": {
+    "action": {
+      "kind": "panel",
+      "open": true
+    }
+  },
   "WorkspaceClosePaneParams": {
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
     "conversationId": "4f3c8a7e-1b2d-4c5e-8f90-a1b2c3d4e5f6"
@@ -1057,8 +1084,16 @@
       "status": "working",
       "priority": "high",
       "labels": ["bug"],
-      "external": [{ "source": "github", "reference": "nessalabs/nessa-agent#1540" }],
-      "createdBy": { "kind": "person", "id": "person" },
+      "external": [
+        {
+          "source": "github",
+          "reference": "nessalabs/nessa-agent#1540"
+        }
+      ],
+      "createdBy": {
+        "kind": "person",
+        "id": "person"
+      },
       "createdAt": 10,
       "updatedAt": 20,
       "version": 3,
@@ -1073,7 +1108,10 @@
       {
         "entryId": "ent_0123456789abcdef0123456789abcdef",
         "at": 20,
-        "author": { "kind": "person", "id": "person" },
+        "author": {
+          "kind": "person",
+          "id": "person"
+        },
         "kind": "event",
         "event": {
           "change": "descriptionChanged",
@@ -1084,7 +1122,9 @@
     ],
     "moreEntries": false
   },
-  "ChangesReadParams": { "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c" },
+  "ChangesReadParams": {
+    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c"
+  },
   "ChangesReadResult": {
     "state": "ready",
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -1120,7 +1160,11 @@
       }
     ],
     "offset": 0,
-    "totals": { "files": 2, "additions": 3, "deletions": 1 },
+    "totals": {
+      "files": 2,
+      "additions": 3,
+      "deletions": 1
+    },
     "truncated": false
   },
   "ChangesFileParams": {
@@ -1139,7 +1183,9 @@
     "offset": 0,
     "data": "Zm4gYSgpIHt9Cg=="
   },
-  "ChangesGuideReadParams": { "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c" },
+  "ChangesGuideReadParams": {
+    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c"
+  },
   "ChangesGuideReadResult": {
     "root": "/Users/ada/src/nessa",
     "guide": {
@@ -1150,22 +1196,53 @@
         "flow": {
           "before": {
             "actors": [
-              { "id": "desktop", "label": "Desktop" },
-              { "id": "gateway", "label": "Gateway" }
+              {
+                "id": "desktop",
+                "label": "Desktop"
+              },
+              {
+                "id": "gateway",
+                "label": "Gateway"
+              }
             ],
             "steps": [
-              { "from": "desktop", "to": "gateway", "label": "changes.read" },
-              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+              {
+                "from": "desktop",
+                "to": "gateway",
+                "label": "changes.read"
+              },
+              {
+                "from": "gateway",
+                "to": "desktop",
+                "label": "ready",
+                "reply": true
+              }
             ]
           },
           "after": {
             "actors": [
-              { "id": "desktop", "label": "Desktop" },
-              { "id": "gateway", "label": "Gateway", "mark": "new" }
+              {
+                "id": "desktop",
+                "label": "Desktop"
+              },
+              {
+                "id": "gateway",
+                "label": "Gateway",
+                "mark": "new"
+              }
             ],
             "steps": [
-              { "from": "desktop", "to": "gateway", "label": "changes.read" },
-              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+              {
+                "from": "desktop",
+                "to": "gateway",
+                "label": "changes.read"
+              },
+              {
+                "from": "gateway",
+                "to": "desktop",
+                "label": "ready",
+                "reply": true
+              }
             ]
           }
         }
@@ -1174,12 +1251,29 @@
         {
           "title": "List the change",
           "body": "One git diff call.",
-          "files": [{ "path": "crates/a.rs", "lines": { "start": 1, "end": 20 } }]
+          "files": [
+            {
+              "path": "crates/a.rs",
+              "lines": {
+                "start": 1,
+                "end": 20
+              }
+            }
+          ]
         }
       ],
       "smaller": {
         "summary": "Docs.",
-        "groups": [{ "label": "Docs", "files": [{ "path": "docs/b.md" }] }]
+        "groups": [
+          {
+            "label": "Docs",
+            "files": [
+              {
+                "path": "docs/b.md"
+              }
+            ]
+          }
+        ]
       }
     },
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -1195,22 +1289,53 @@
         "flow": {
           "before": {
             "actors": [
-              { "id": "desktop", "label": "Desktop" },
-              { "id": "gateway", "label": "Gateway" }
+              {
+                "id": "desktop",
+                "label": "Desktop"
+              },
+              {
+                "id": "gateway",
+                "label": "Gateway"
+              }
             ],
             "steps": [
-              { "from": "desktop", "to": "gateway", "label": "changes.read" },
-              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+              {
+                "from": "desktop",
+                "to": "gateway",
+                "label": "changes.read"
+              },
+              {
+                "from": "gateway",
+                "to": "desktop",
+                "label": "ready",
+                "reply": true
+              }
             ]
           },
           "after": {
             "actors": [
-              { "id": "desktop", "label": "Desktop" },
-              { "id": "gateway", "label": "Gateway", "mark": "new" }
+              {
+                "id": "desktop",
+                "label": "Desktop"
+              },
+              {
+                "id": "gateway",
+                "label": "Gateway",
+                "mark": "new"
+              }
             ],
             "steps": [
-              { "from": "desktop", "to": "gateway", "label": "changes.read" },
-              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+              {
+                "from": "desktop",
+                "to": "gateway",
+                "label": "changes.read"
+              },
+              {
+                "from": "gateway",
+                "to": "desktop",
+                "label": "ready",
+                "reply": true
+              }
             ]
           }
         }
@@ -1219,17 +1344,84 @@
         {
           "title": "List the change",
           "body": "One git diff call.",
-          "files": [{ "path": "crates/a.rs", "lines": { "start": 1, "end": 20 } }]
+          "files": [
+            {
+              "path": "crates/a.rs",
+              "lines": {
+                "start": 1,
+                "end": 20
+              }
+            }
+          ]
         }
       ],
       "smaller": {
         "summary": "Docs.",
-        "groups": [{ "label": "Docs", "files": [{ "path": "docs/b.md" }] }]
+        "groups": [
+          {
+            "label": "Docs",
+            "files": [
+              {
+                "path": "docs/b.md"
+              }
+            ]
+          }
+        ]
       }
     }
   },
   "ChangesGuideSetResult": {
     "root": "/Users/ada/src/nessa",
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "AgentsRuntimeStatusResult": {
+    "agents": [
+      {
+        "agent": "claude",
+        "state": "outdated",
+        "provisional": false,
+        "pinned": false,
+        "path": "/usr/local/bin/claude",
+        "version": "2.0.1",
+        "required": "2.1.0",
+        "updateCommand": "claude update",
+        "generation": 3
+      }
+    ],
+    "snapshotId": 1,
+    "gatewayEpoch": "0123456789abcdef0123456789abcdef"
+  },
+  "AgentsRecheckRuntimesParams": {
+    "agent": "claude",
+    "requestId": "recheck-1"
+  },
+  "AgentsRecheckRuntimesResult": {
+    "generations": [
+      {
+        "agent": "claude",
+        "generation": 4
+      }
+    ],
+    "gatewayEpoch": "0123456789abcdef0123456789abcdef"
+  },
+  "AgentsSetExecutablePathParams": {
+    "agent": "claude",
+    "path": "/opt/claude/bin/claude",
+    "requestId": "pin-1"
+  },
+  "AgentsSetExecutablePathResult": {
+    "status": {
+      "agent": "claude",
+      "state": "ready",
+      "provisional": false,
+      "pinned": true,
+      "path": "/opt/claude/bin/claude",
+      "version": "2.1.3",
+      "required": "2.1.0",
+      "updateCommand": "claude update",
+      "generation": 5
+    },
+    "snapshotId": 1,
+    "gatewayEpoch": "0123456789abcdef0123456789abcdef"
   }
 }

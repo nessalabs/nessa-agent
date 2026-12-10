@@ -1,0 +1,112 @@
+---
+id: gateway-host-agent-runtime-launch
+title: Start only the program that was checked
+kind: statechart
+status: proposed
+summary: "HostRuntimes::admit runs at spawn under a synchronous catalog read
+  guard, after the AccountGate lease, and starts a process only if the verified
+  entry is for the current pin, the file still has the identity that was
+  verified, the version satisfies the current snapshot, and the launch
+  environment of the current capture is ready. A wrapped agent's CLI is checked
+  again at session creation."
+parent: gateway-host-agent-runtimes
+sources:
+  - crates/nessa-server/src/composition/managed_adapter.rs
+  - crates/nessa-server/src/composition/current_agent.rs
+  - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
+  - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/HostRuntimeLaunch.tla
+  config: tla/services/gateway/HostRuntimeLaunch.cfg
+  steps:
+    Init: The agent's program on PATH is at some version; no pin.
+    ProbeStart: The gateway reads the pinned or found file's version and identity.
+    ProbeFinish: The answer becomes the verified entry.
+    FileChange: The program on PATH is replaced or removed.
+    Publish: A snapshot raises the minimum and blocks a version.
+    SetPin: An admin pins another copy; the old entry is dropped.
+    Recheck: A Re-check starts a new capture; the launch environment is not ready
+      until it lands.
+    CaptureDone: The capture landed.
+    Spawn: admit at spawn; start it, or refuse and re-probe if the identity moved.
+    SessionNew: The adapter starts the CLI; identity and snapshot are checked again.
+    Exit: The process ends.
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-10T05:17:52.707Z
+  config: tla/services/gateway/HostRuntimeLaunch.cfg
+  modelDigest: 2e63704cefc54635eff8f62d9782ae5d462ae25c06611ec566a0eebc4ba60e0c
+  states: 1704
+  held:
+    - TypeOK
+    - LaunchVerified
+    - LaunchRunsPinnedFile
+    - LaunchHasCapturedEnv
+    - CliIsVerified
+    - CliSatisfiesSnapshotAtExec
+    - VerifiedIsCurrent
+  broke: []
+  unchecked: []
+---
+# Start only the program that was checked
+
+Related: [One conversation start across its owners](agent-runtime-start.md).
+
+Admission has one shape (C7, N4). The `AccountGate` lease is taken first,
+outside any catalog lock. Spawn admission then runs in the synchronous
+`ExecutableUse::admit()` that the SDK's session binding calls right before it
+starts the process (`binding.rs`, admit then spawn with no await between).
+`admit` takes a synchronous catalog read guard (a std `RwLock`), checks the
+status and generation against the current snapshot, and the binding spawns;
+the guard is a separate value dropped as soon as the spawn returns. It is
+never stored in the long-lived `ExecutableUseGuard`, so a publish, which
+takes the write guard, waits only for spawns in progress and never for a
+running agent. No publish lands between the check and the spawn. It refuses with
+`agent_runtime_changed` when the file's identity (device, inode, size,
+modified time) moved since it was verified, re-probes, and the caller's
+existing retry or refusal path takes over. A running process keeps the
+snapshot it started under.
+
+~~~mermaid card=lifecycle
+stateDiagram-v2
+    [*] --> Verified: probe answer of the current generation
+    Verified --> Running: admit [current pin, same identity, in band under current snapshot, env of current capture]
+    Verified --> Refused: admit [identity moved] / agent_runtime_changed, re-probe
+    Verified --> [*]: pin change or Re-check / generation + 1
+    Running --> Session: session creation [same identity, in band under current snapshot]
+    Running --> Refused: session creation [identity moved or now out of band]
+    Session --> [*]: process ends
+    Refused --> Verified: re-probe lands
+    class Verified working
+    class Running working
+    class Session done
+    class Refused refused
+~~~
+
+For Claude and Codex Nessa starts the bundled node adapter and passes the
+canonical resolved file in `CLAUDE_CODE_EXECUTABLE` / `CODEX_PATH`; the
+adapter starts the CLI at session creation (C1). Nessa checks the identity
+again at session creation and checks it against the current snapshot there
+too (C1), under the same read guard, because a block published between the node spawn and
+session creation would otherwise be bypassed. The window between that check
+and the adapter's exec is accepted for alpha and is not modelled. Measure
+first whether the adapter starts the CLI more than once per process; if it
+does, each start is a session creation and is checked.
+
+For OpenCode, Kiro and Antigravity the spawned process is the checked file.
+
+A block or a raised minimum published while a process runs does not end it.
+It applies to the next spawn: a new session, a resume, or a respawn after the
+process exits.
+
+| Rule | Invariant |
+| --- | --- |
+| HOSTRT-003 A started process is a file whose identity equals the verified one and whose version satisfies the snapshot current at spawn | `LaunchVerified` |
+| HOSTRT-003 The started file is the one the current pin names | `LaunchRunsPinnedFile` |
+| HOSTRT-017 A spawn has the launch environment of the current capture | `LaunchHasCapturedEnv` |
+| HOSTRT-019 The CLI a wrapped adapter starts is the verified file, and satisfies the snapshot current at session creation | `CliIsVerified`, `CliSatisfiesSnapshotAtExec` |
+| HOSTRT-002 A verified entry for an unchanged file names that file's version | `VerifiedIsCurrent` |
+
+Bounds: one agent, two files (PATH copy with versions 0..3, pin target at an
+in-band version), one file change, one publish, one pin change, one Re-check.
