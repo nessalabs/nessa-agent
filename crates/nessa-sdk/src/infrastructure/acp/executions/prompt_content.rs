@@ -265,7 +265,9 @@ fn notes_text(message: &UserMessage) -> Option<String> {
 
 const ARTIFACT_ENTRY_SYNTAX: &str = r#"{"artifactId":"","version":200,"name":"","mediaType":"","newestVersion":200,"quote":"","commentId":""}"#;
 
-const ARTIFACT_SHOWN_BYTES: u64 = json_string_bytes(ARTIFACT_ENTRY_SYNTAX)
+const ARTIFACT_SHOWN_SYNTAX: &str = r#","name":"","mediaType":"","newestVersion":200"#;
+
+const ARTIFACT_SHOWN_BYTES: u64 = (json_string_bytes(ARTIFACT_SHOWN_SYNTAX) - 2)
     + 7 * (crate::application::agent_execution::sessions::ArtifactName::MAX_BYTES
         + crate::domain::common::value_objects::MediaType::MAX_BYTES) as u64;
 

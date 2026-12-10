@@ -2,6 +2,7 @@
 //! source that panics; the frame figure used at admission covers the real frame.
 use super::*;
 use crate::application::agent_execution::providers::UserImageFuture;
+use crate::application::agent_execution::sessions::ArtifactName;
 use crate::domain::{
     agent_execution::{
         executions::{AgentSource, ExecutionId},
@@ -11,7 +12,7 @@ use crate::domain::{
         },
         tools::{McpTool, ToolCallId},
     },
-    common::value_objects::{ImageMediaType, Sha256Digest},
+    common::value_objects::{ImageMediaType, MediaType, Sha256Digest},
 };
 use crate::infrastructure::acp::sessions::AcpConfig;
 use crate::infrastructure::clock::{Clock, RuntimeClock};
@@ -944,4 +945,31 @@ fn carried_agent_origin_reaches_model_history_and_counts_against_the_frame() {
     assert!(figure(&authored) > figure(&plain));
     assert!(fits_one_frame(&authored, figure(&plain) as usize).is_err());
     assert!(serde_json::to_vec(&blocks).unwrap().len() as u64 <= figure(&authored));
+}
+
+#[test]
+fn an_ask_measured_before_it_is_resolved_is_measured_at_its_largest_resolution() {
+    let ask = ArtifactAsk::new(
+        &"a".repeat(32),
+        ArtifactId::MAX_VERSIONS,
+        Some(&"\u{1}".repeat(ArtifactAsk::MAX_QUOTE_BYTES)),
+        Some(&"b".repeat(32)),
+    )
+    .unwrap();
+    let asked = UserMessage::text_only(PromptText::new("why?").unwrap()).asking(Some(ask));
+    let unresolved = figure(&asked);
+    for shown in [
+        ArtifactShown::Removed,
+        ArtifactShown::Listed {
+            name: "\"".repeat(ArtifactName::MAX_BYTES).into(),
+            media_type: "\\".repeat(MediaType::MAX_BYTES).into(),
+            newest: ArtifactId::MAX_VERSIONS,
+        },
+    ] {
+        let resolved = figure(&asked.clone().with_artifact_shown(shown.clone()));
+        assert!(
+            unresolved >= resolved,
+            "{shown:?}: {unresolved} < {resolved}"
+        );
+    }
 }

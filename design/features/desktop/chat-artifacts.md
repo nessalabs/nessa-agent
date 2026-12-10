@@ -125,8 +125,12 @@ Sources, each quoted where a rule below rests on it:
   delivery, listed or removed (`an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts`),
   paged reads of one version (`an_agent_reads_one_version_of_a_document_in_pages`),
   listing, replies, late and removed replies
-  (`an_agent_lists_comments_and_replies_as_the_agent_for_the_person`), a
+  (`an_agent_lists_comments_and_replies_as_the_agent_for_the_person`), a reply
+  written only under its turn's live lease
+  (`work_under_a_lease_runs_only_while_that_lease_is_live`,
+  `a_lease_is_live_for_its_own_turn_and_its_running_commands_only`), a
   thread cut to fit (`a_thread_too_long_for_one_answer_is_cut_to_fit`), a
   retry naming another artifact (`a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request`),
   turns the owner did not start (`agent_tools_relay_create_send_replay_and_refuse_a_foreign_target`),
-  and the frame figure (`largest_message_syntax_is_what_the_frame_figure_adds_to_its_content`).
+  and the frame figure (`largest_message_syntax_is_what_the_frame_figure_adds_to_its_content`,
+  `an_ask_measured_before_it_is_resolved_is_measured_at_its_largest_resolution`).

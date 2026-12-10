@@ -871,31 +871,64 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
             .thread
             .reply_count
     };
+    fs::write(fixture.folder.path().join("gone.md"), b"# Gone\n").unwrap();
+    let gone = tools.call("publish_file", json!({"path": "gone.md"})).await;
+    let gone_id = structured(&gone)["artifactId"].as_str().unwrap().to_owned();
+    let gone_artifact = ArtifactId::parse(&gone_id).unwrap();
+    let gone_thread = fixture
+        .service
+        .write_artifact_comment(
+            fixture.source.clone(),
+            caller("gone-comment"),
+            caller("gone-comment"),
+            gone_artifact,
+            CommentAsk::Thread {
+                version: 1,
+                anchor: None,
+                text: CommentText::new("Keep this?").unwrap(),
+            },
+        )
+        .await
+        .unwrap()
+        .thread
+        .thread
+        .id
+        .to_string();
+    fixture
+        .service
+        .unpublish(fixture.source.clone(), caller("write"), gone_artifact)
+        .await
+        .unwrap();
+    let removed = tools
+        .call(
+            "reply_to_artifact_comment",
+            json!({"artifactId": gone_id, "commentId": gone_thread, "text": "late"}),
+        )
+        .await;
+    assert_eq!(refused(&removed), "artifact_not_found");
+
     let _ = release.send(());
     let probe = json!({"artifactId": id, "commentId": "0".repeat(32), "text": "late"});
-    for _ in 0..500 {
-        if refused(&tools.call("reply_to_artifact_comment", probe.clone()).await)
-            != "comment_target_gone"
-        {
-            break;
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let code =
+                refused(&tools.call("reply_to_artifact_comment", probe.clone()).await).to_owned();
+            if code != "comment_target_gone" {
+                return code;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::task::yield_now().await;
-    }
+    })
+    .await
+    .expect("the turn ends");
+    assert_eq!(ended, "temporarily_unavailable");
     let late = tools.call("reply_to_artifact_comment", reply.clone()).await;
-    assert_eq!(late["isError"], true, "{late}");
+    assert_eq!(refused(&late), ended);
     assert_eq!(
         reply_count().await,
         1,
         "a reply after its turn ended writes nothing"
     );
-
-    fixture
-        .service
-        .unpublish(fixture.source.clone(), caller("write"), artifact)
-        .await
-        .unwrap();
-    let removed = tools.call("reply_to_artifact_comment", reply.clone()).await;
-    assert_eq!(removed["isError"], true, "{removed}");
 }
 
 #[cfg(unix)]
