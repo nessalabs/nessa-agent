@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
-import { productOutputs, protocolOutputs } from "../product-protocol/outputs.mjs"
+import {
+  productOutputs,
+  protocolOutputs,
+  sourceInputs,
+} from "../product-protocol/outputs.mjs"
 import { RELEASE_TARGETS, releaseBundles } from "./release-assets.mjs"
 import { checkLinuxBuildPrerequisites } from "./workflow-prerequisites.mjs"
 
@@ -29,35 +33,34 @@ test("local-auth integration harness is locked to its declared tools", () => {
   }
 })
 
-test("gateway staging covers canonical source paths consumed by protocol generation fixtures", () => {
+test("gateway staging copies the generation inputs and outputs that outputs.mjs names", () => {
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   const start = workflow.indexOf("      - name: Prepare gateway contract harness")
   const end = workflow.indexOf("      - run: npm install --ignore-scripts", start)
   assert.ok(start >= 0 && end > start, "gateway staging boundary is present")
   const stage = workflow.slice(start, end)
+  assert.match(stage, /import \* as o from "\.\/scripts\/product-protocol\/outputs\.mjs"/)
+  for (const listed of ["o.sourceInputs", "o.productOutputs", "o.protocolOutputs"])
+    assert.ok(stage.includes(listed), `gateway staging copies ${listed}`)
   const trees = [...stage.matchAll(/shutil\.copytree\('([^']+)'/g)].map(
     (match) => match[1],
   )
-  const files = new Set([...stage.matchAll(/'([^'\r\n]+)'/g)].map((match) => match[1]))
-  const inputs = new Set()
+  const named = new Set([
+    ...Object.values(sourceInputs),
+    ...Object.values(protocolOutputs).map(({ path }) => path),
+    ...Object.values(productOutputs),
+  ])
   for (const name of [
     "scripts/generate-product-protocol.mjs",
     "scripts/product-protocol/protocol-generation.test.mjs",
   ])
     for (const match of readFileSync(name, "utf8").matchAll(
-      /["'](crates\/[^"'\r\n]+\.(?:rs|json))["']/g,
+      /["'`](crates\/[^"'`\r\n]+\.(?:rs|json))["'`]/g,
     ))
-      inputs.add(match[1])
-  assert.ok(inputs.size > 0, "generation declares canonical source inputs")
-  for (const input of [
-    ...inputs,
-    ...Object.values(protocolOutputs).map(({ path }) => path),
-    ...Object.values(productOutputs),
-  ])
-    assert.ok(
-      files.has(input) || trees.some((tree) => input.startsWith(`${tree}/`)),
-      `gateway cut is missing ${input}`,
-    )
+      assert.ok(
+        named.has(match[1]) || trees.some((tree) => match[1].startsWith(`${tree}/`)),
+        `${name} reads ${match[1]}, which outputs.mjs does not name`,
+      )
 })
 
 test("local and CI aggregate the same named frontend and native checks", () => {

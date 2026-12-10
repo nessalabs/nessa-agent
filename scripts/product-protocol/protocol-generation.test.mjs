@@ -15,7 +15,11 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { coreWireContract } from "./core-contract.mjs"
-import { protocolOutputs, productOutputs as productArtifacts } from "./outputs.mjs"
+import {
+  protocolOutputs,
+  productOutputs as productArtifacts,
+  sourceInputs,
+} from "./outputs.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const contract = coreWireContract(root)
@@ -65,20 +69,8 @@ function fixture(run) {
       "scripts/generate-product-protocol.mjs",
       "prettier.config.js",
       "package.json",
-      "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs",
-      "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs",
-      "crates/nessa-sdk/src/infrastructure/acp/sessions/config.rs",
-      "crates/nessa-sdk/src/infrastructure/mcp/servers.rs",
-      "crates/nessa-conversation/src/domain/value_objects/channel.rs",
-      "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs",
-      "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs",
-      "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
-      "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
-      "crates/nessa-conversation/src/domain/artifact_comments.rs",
-      "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
       "crates/nessa-protocol/src/protocol/encode.rs",
-      "crates/nessa-protocol/src/relay.rs",
-      "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",
+      ...Object.values(sourceInputs),
     ]) {
       mkdirSync(dirname(join(path, name)), { recursive: true })
       cpSync(join(root, name), join(path, name), { recursive: true })
