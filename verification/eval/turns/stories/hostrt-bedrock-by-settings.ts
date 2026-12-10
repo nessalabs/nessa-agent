@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import { MOCK_AGENT_COMMANDS } from "../../src/gateway-env.ts"
 import { seedConversation } from "../turns.ts"
 
