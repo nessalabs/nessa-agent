@@ -39,8 +39,7 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
 use tokio::process::Command;
 
-/// The harness name the scripted agent reports for the fixture; its version
-/// is held to the fixture's band by the program's admission.
+/// The harness name the scripted agent reports for the fixture.
 pub const HARNESS: &str = "Quokka ACP";
 
 /// The fixture agent's wire: standard ACP throughout.

@@ -836,7 +836,7 @@ impl NativeHooksLaunchRecord {
 pub struct UntestedVersionLaunchRecord {
     session_id: Option<String>,
     launch_id: u64,
-    agent: &'static str,
+    agent: String,
     version: String,
     max_tested: String,
     cause: NativeHooksLaunchCause,
@@ -850,7 +850,7 @@ impl UntestedVersionLaunchRecord {
     pub fn new(
         session_id: Option<String>,
         launch_id: u64,
-        agent: &'static str,
+        agent: String,
         version: String,
         max_tested: String,
         cause: NativeHooksLaunchCause,
@@ -876,8 +876,8 @@ impl UntestedVersionLaunchRecord {
     }
 
     /// The agent whose program was started.
-    pub fn agent(&self) -> &'static str {
-        self.agent
+    pub fn agent(&self) -> &str {
+        &self.agent
     }
 
     /// The version the started program reported.

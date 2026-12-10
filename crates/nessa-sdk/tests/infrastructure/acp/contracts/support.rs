@@ -668,9 +668,9 @@ pub(super) struct RecordedVersion(pub(super) &'static str);
 impl ReportedVersion for RecordedVersion {
     fn check(
         &self,
-        reported: &str,
+        reported: Option<&str>,
     ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
-        if reported == self.0 {
+        if reported == Some(self.0) {
             Ok(VersionFit::Tested)
         } else {
             Err(nessa_types::agents::runtimes::RuntimeRefusal::Changed)
@@ -705,7 +705,6 @@ impl ExecutableUseGuard for CheckedGuard {
     }
 }
 
-/// `executable`, whose admission holds the started program's version to `check`.
 pub(super) fn checked_program(
     executable: PathBuf,
     check: Arc<dyn ReportedVersion>,
@@ -717,7 +716,6 @@ pub(super) fn checked_program(
     .unwrap()
 }
 
-/// `executable`, admitted as a program verified at `version`.
 pub(super) fn recorded_program(
     executable: PathBuf,
     version: &'static str,

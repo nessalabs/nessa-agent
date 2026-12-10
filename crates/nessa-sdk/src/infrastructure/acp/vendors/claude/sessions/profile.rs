@@ -185,7 +185,7 @@ impl AcpProfile for ClaudeProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        let shipped = &crate::infrastructure::acp::vendors::bundled_harness::CLAUDE;
+        let shipped = nessa_agent_launch::vendors::claude::adapter();
         if result.pointer("/agentInfo/version").and_then(Value::as_str)
             != Some(shipped.version.as_str())
         {

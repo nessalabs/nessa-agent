@@ -202,8 +202,7 @@ impl ExecutableUse for HostExecutableUse {
         {
             Ok(admitted) => Ok(Box::new(HostUseGuard {
                 admission: Some(admission),
-                reported: (self.spawned == self.cli)
-                    .then(|| Arc::new(admitted.version) as Arc<dyn ReportedVersion>),
+                reported: Arc::new(admitted.version),
             })),
             Err(refusal) => Err(ExecutableUseAdmissionFailure::without_owner(
                 ExecutableUseError::new(refusal.code()),
@@ -222,7 +221,7 @@ impl ExecutableUse for HostExecutableUse {
 
 struct HostUseGuard {
     admission: Option<CatalogAdmission>,
-    reported: Option<Arc<dyn ReportedVersion>>,
+    reported: Arc<dyn ReportedVersion>,
 }
 
 impl ExecutableUseGuard for HostUseGuard {
@@ -236,7 +235,7 @@ impl ExecutableUseGuard for HostUseGuard {
     }
 
     fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
-        self.reported.clone()
+        Some(self.reported.clone())
     }
 }
 
@@ -279,6 +278,7 @@ impl ExecutableUse for DirectProgramUse {
             .agent(self.agent)
             .and_then(|rules| {
                 Some(BandVersion {
+                    agent: self.agent,
                     band: rules.band(&BandAdapter::Direct)?.clone(),
                     detection: rules.detection.clone(),
                 })

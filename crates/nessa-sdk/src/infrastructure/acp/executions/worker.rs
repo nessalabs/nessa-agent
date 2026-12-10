@@ -120,18 +120,22 @@ pub(in crate::infrastructure::acp) fn check_initialize<P: AcpProfile>(
         return Err(json_rpc::protocol("requires ACP protocol 1"));
     }
     profile.validate_initialize(init)?;
-    if profile.started_program().is_none() {
-        return Ok(None);
+    let reported = match profile.started_program() {
+        Some(_) => Some(
+            init.pointer("/agentInfo/version")
+                .and_then(Value::as_str)
+                .ok_or_else(|| admission_refused(RuntimeRefusal::Invalid.code()))?,
+        ),
+        None => None,
+    };
+    match (admitted, reported) {
+        (Some(admitted), _) => admitted
+            .check(reported)
+            .map(Some)
+            .map_err(|refusal| admission_refused(refusal.code())),
+        (None, Some(_)) => Err(admission_refused(RuntimeRefusal::Unresolved.code())),
+        (None, None) => Ok(None),
     }
-    let reported = init
-        .pointer("/agentInfo/version")
-        .and_then(Value::as_str)
-        .ok_or_else(|| json_rpc::protocol("initialize names no agent version"))?;
-    admitted
-        .ok_or(RuntimeRefusal::Unresolved)
-        .and_then(|admitted| admitted.check(reported))
-        .map(Some)
-        .map_err(|refusal| admission_refused(refusal.code()))
 }
 
 pub(in crate::infrastructure::acp) fn admission_refused(
@@ -1316,13 +1320,11 @@ impl<P: AcpProfile> Worker<P> {
         // that was sized for the operating system's work.
         let deadline = self.config.clock.now() + self.config.startup_timeout;
         let fit = check_initialize(&self.profile, &init, self.admitted_version.as_ref())?;
-        if let (
-            Some(VersionFit::AboveTested {
-                version,
-                max_tested,
-            }),
-            Some(agent),
-        ) = (fit, self.profile.started_program())
+        if let Some(VersionFit::AboveTested {
+            agent,
+            version,
+            max_tested,
+        }) = fit
         {
             self.record_audit(
                 ExecutionAuditRecord::UntestedVersionLaunch(UntestedVersionLaunchRecord::new(

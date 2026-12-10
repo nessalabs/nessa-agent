@@ -9,7 +9,6 @@
 //! agent (design/features/agents/agent-descriptors.md, AGENT-006).
 
 pub mod antigravity;
-pub(crate) mod bundled_harness;
 pub mod claude;
 pub mod codex;
 #[cfg(feature = "fixture-agent")]

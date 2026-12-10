@@ -2297,6 +2297,7 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
 fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
     let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
     nessa_gateway::agents::application::VerifiedVersion {
+        agent: AgentId::OPENCODE,
         version: version.clone(),
         band: nessa_catalog::domain::Band {
             adapter: nessa_catalog::domain::BandAdapter::Direct,

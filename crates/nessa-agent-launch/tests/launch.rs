@@ -7,10 +7,7 @@ use nessa_agent_launch::spec::{
     config_file, environment, fingerprint, fixed_text, launch_spec, process_environment,
     AgentLaunchSpec, EgressProvider, LaunchAgent, Placeholder, SessionSettings, HELPER_TTL_MS,
 };
-use nessa_agent_launch::vendors::{
-    claude::VERSION as CLAUDE_ACP_VERSION, codex::VERSION as CODEX_ACP_VERSION, CodexDelivery,
-    CODEX_DELIVERY,
-};
+use nessa_agent_launch::vendors::{CodexDelivery, CODEX_DELIVERY};
 
 fn codex_config_file(spec: &AgentLaunchSpec, at: &dyn Fn(Placeholder) -> String) -> Option<String> {
     config_file(spec, at).map(|(_, text)| text)
@@ -397,33 +394,13 @@ fn a_value_that_resolves_empty_is_not_set() {
     assert_eq!(env, BTreeMap::from([("KEPT".to_owned(), "x".to_owned())]));
 }
 
-fn harness_pin(harness: &str, package: &str) -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../nessa-sdk/harnesses")
-        .join(harness)
-        .join("package.json");
-    let manifest: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    manifest["dependencies"][package]
-        .as_str()
-        .unwrap_or_else(|| panic!("{} pins {package}", path.display()))
-        .to_owned()
-}
-
 #[test]
 fn the_spec_names_the_versions_the_harnesses_install() {
-    assert_eq!(
-        harness_pin("claude-acp", "@agentclientprotocol/claude-agent-acp"),
-        *CLAUDE_ACP_VERSION
-    );
-    assert_eq!(
-        harness_pin("codex-acp", "@agentclientprotocol/codex-acp"),
-        *CODEX_ACP_VERSION
-    );
     for agent in agents() {
         let spec = launch_spec(agent);
         let pinned = match agent.agent().name() {
-            "claude" => CLAUDE_ACP_VERSION.as_str(),
-            "codex" => CODEX_ACP_VERSION.as_str(),
+            "claude" => nessa_agent_launch::vendors::claude::version(),
+            "codex" => nessa_agent_launch::vendors::codex::version(),
             other => panic!("no pin for {other}"),
         };
         assert_eq!(spec.version, pinned);

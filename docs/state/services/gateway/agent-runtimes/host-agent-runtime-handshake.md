@@ -69,15 +69,18 @@ its own version in `initialize`, so that answer is checked too, by the
 admission that let the process start, before the first turn.
 
 The SDK asks the admission guard for its check (`ExecutableUseGuard::reported_version`)
-before the spawn and keeps it for the process's life. A profile says whether
-its `initialize` names the started program (`AcpProfile::names_started_program`).
-The check is the admission's, not the profile's: no profile keeps a version of
-its own.
+before the spawn and keeps it for the process's life. Whether `initialize`
+names the started program comes from the agent's descriptor (no bundled
+adapter), through `AcpProfile::started_program`. The check is the
+admission's, not the profile's: no profile keeps a version of its own. For a
+CLI a bundled adapter drives (Claude, Codex), `initialize` names the adapter,
+which its profile checks exactly; the admission then answers for the CLI file
+it verified, so a CLI above an unenforced max-tested is audited the same way.
 
 | Launch | What `initialize` must report |
 | --- | --- |
 | Host program (HostRuntimes admitted it) | exactly the version verified for the file, else `agent_runtime_changed` |
-| Mock or configured command (nothing probed it) | a version inside the band of the snapshot current at admission: below the minimum is `agent_runtime_outdated`, blocked or above an enforced max-tested is `agent_runtime_blocked`, unreadable is `agent_runtime_invalid` |
+| Mock or configured command (nothing probed it) | a version inside the band of the snapshot its admission holds until the spawn returns: below the minimum is `agent_runtime_outdated`, blocked or above an enforced max-tested is `agent_runtime_blocked`, unreadable is `agent_runtime_invalid` |
 | Direct agent whose admission has no check | nothing: refused `agent_runtime_unresolved` |
 | Claude, Codex (bundled adapter) | the adapter version from the shipped harness package, checked by the profile |
 
@@ -108,7 +111,8 @@ makes the same program look changed.
 
 A version above an unenforced max-tested is accepted, and the worker records
 `untested_version_launch` (agent, version, max-tested, launch id, cause,
-initiator) in the execution audit before `session/new`. A failed audit write
+initiator) in the execution audit before `session/new`, for a direct agent
+and for a wrapped CLI whose verified version is above max-tested alike. A failed audit write
 fails the open. A process started only to delete a session runs no turn and
 has no execution audit; its check refuses the same versions, but an accepted
 one above max-tested is not recorded.
@@ -130,4 +134,5 @@ breaks `AboveTestedIsAudited`.
 Bounds: one direct agent, one file with versions 1..4 (minimum 2, max-tested
 3, enforcement either way), one file change, one publish that blocks 3, both
 launch kinds. Not modelled: the wrapped adapters (their adapter check is a
-constant comparison) and several processes at once (each holds its own check).
+comparison with the shipped package, and their CLI's fit is the verified
+version's, decided at admission) and several processes at once (each holds its own check).

@@ -682,6 +682,7 @@ impl HostRuntimes for LocalHostRuntimes {
             executable: executable.clone(),
             identity: *identity,
             version: VerifiedVersion {
+                agent,
                 version: version.clone(),
                 band,
                 detection: rules.detection.clone(),

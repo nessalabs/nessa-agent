@@ -23,24 +23,9 @@ pub(crate) fn sandbox_kind(agent: AgentId) -> Option<&'static SandboxKind> {
 
 pub fn adapter_versions() -> [(AgentId, &'static str); 2] {
     [
-        (claude::KIND.agent, claude::VERSION.as_str()),
-        (codex::KIND.agent, codex::VERSION.as_str()),
+        (claude::KIND.agent, claude::version()),
+        (codex::KIND.agent, codex::version()),
     ]
-}
-
-fn harness_version(package: &str) -> String {
-    let package: serde_json::Value =
-        serde_json::from_str(package).expect("a harness package is JSON");
-    let dependencies = package["dependencies"]
-        .as_object()
-        .expect("a harness package names its adapter");
-    let [(_, version)] = dependencies.iter().collect::<Vec<_>>()[..] else {
-        panic!("a harness package pins exactly one adapter");
-    };
-    version
-        .as_str()
-        .expect("a harness package pins an exact version")
-        .to_owned()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -99,4 +84,37 @@ pub fn config_file(
         command = toml_string(&resolve(auth_command, at)),
         args = args.join(", "),
     )))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShippedAdapter {
+    pub package: String,
+    pub version: String,
+}
+
+impl ShippedAdapter {
+    pub(crate) fn from_harness(package: &str) -> Self {
+        let package: serde_json::Value =
+            serde_json::from_str(package).expect("a harness package is JSON");
+        let dependencies = package["dependencies"]
+            .as_object()
+            .expect("a harness package names its adapter");
+        let [(name, version)] = dependencies.iter().collect::<Vec<_>>()[..] else {
+            panic!("a harness package pins exactly one adapter");
+        };
+        let version = version
+            .as_str()
+            .filter(|version| {
+                let parts: Vec<&str> = version.split('.').collect();
+                parts.len() == 3
+                    && parts
+                        .iter()
+                        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+            })
+            .expect("a harness package pins an exact version");
+        Self {
+            package: name.clone(),
+            version: version.to_owned(),
+        }
+    }
 }

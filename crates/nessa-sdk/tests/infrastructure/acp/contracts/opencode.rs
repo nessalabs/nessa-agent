@@ -371,18 +371,20 @@ async fn a_session_that_leaves_its_mode_afterwards_fails_the_execution() {
     assert!(outcome.is_err(), "{outcome:?}");
 }
 
-/// The name is the agent's own, and the version is the one the program's
-/// admission verified. An Opencode reporting another version is not the
-/// program that was checked, and it is refused rather than driven.
 #[tokio::test]
 async fn an_opencode_this_profile_was_not_written_against_is_refused() {
-    for mode in ["wrong-harness", "wrong-version"] {
+    for (mode, why) in [
+        ("wrong-harness", "requires Opencode"),
+        ("wrong-version", "agent_runtime_changed"),
+    ] {
         let _process_slot = process_test_slot().await;
         let (_root, binding) = test_opencode_binding(mode, 16);
-        let opened = binding
+        let refused = binding
             .open(ProviderOpenRequest::without_startup_control(None))
-            .await;
-        assert!(opened.is_err(), "{mode} was accepted");
+            .await
+            .err()
+            .unwrap_or_else(|| panic!("{mode} was accepted"));
+        assert!(format!("{refused:?}").contains(why), "{mode}: {refused:?}");
     }
 }
 
@@ -441,11 +443,12 @@ struct AboveTested;
 impl ReportedVersion for AboveTested {
     fn check(
         &self,
-        reported: &str,
+        reported: Option<&str>,
     ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
-        assert_eq!(reported, "1.18.31");
+        assert_eq!(reported, Some("1.18.31"));
         Ok(VersionFit::AboveTested {
-            version: reported.into(),
+            agent: "opencode".into(),
+            version: "1.18.31".into(),
             max_tested: "1.18.0".into(),
         })
     }
@@ -1217,8 +1220,13 @@ async fn spec_hostrt_021_unaudited_above_tested_never_opens() {
             ..RecordingAudit::default()
         }),
     );
-    assert!(binding
+    let refused = binding
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
-        .is_err());
+        .err()
+        .expect("an open whose untested-version record was not written never opens");
+    assert!(
+        matches!(refused.cause(), AgentError::AuditFailure),
+        "{refused:?}"
+    );
 }

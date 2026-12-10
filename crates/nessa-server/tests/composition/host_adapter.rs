@@ -289,9 +289,9 @@ fn spec_hostrt_020_adapter_version_exact() {
             panic!("a wrapped agent runs its bundled adapter");
         };
         let shipped = if agent == AgentId::CLAUDE {
-            nessa_agent_launch::vendors::claude::VERSION.as_str()
+            nessa_agent_launch::vendors::claude::version()
         } else {
-            nessa_agent_launch::vendors::codex::VERSION.as_str()
+            nessa_agent_launch::vendors::codex::version()
         };
         assert_eq!(version.to_string(), shipped);
         assert!(rules.agent(agent).unwrap().band(&adapter).is_some());
@@ -372,6 +372,7 @@ fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
 fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
     let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
     nessa_gateway::agents::application::VerifiedVersion {
+        agent: AgentId::OPENCODE,
         version: version.clone(),
         band: nessa_catalog::domain::Band {
             adapter: nessa_catalog::domain::BandAdapter::Direct,
@@ -417,13 +418,16 @@ fn spec_hostrt_020_direct_version_is_the_verified_one() {
         .reported_version()
         .expect("a direct agent's version is checked");
     guard.spawned();
-    assert_eq!(reported.check("2.1.257"), Ok(VersionFit::Tested));
-    assert_eq!(reported.check("1.18.31"), Err(RuntimeRefusal::Changed));
+    assert_eq!(reported.check(Some("2.1.257")), Ok(VersionFit::Tested));
+    assert_eq!(
+        reported.check(Some("1.18.31")),
+        Err(RuntimeRefusal::Changed)
+    );
     guard.release().unwrap();
 }
 
 #[test]
-fn spec_hostrt_020_wrapped_names_no_program_version() {
+fn spec_hostrt_021_wrapped_cli_answers_for_the_verified_file() {
     let catalog = baseline().unwrap();
     let launch = HostLaunch::new(
         FakeRuntimes::ready(AgentId::CODEX, "/cli"),
@@ -439,7 +443,10 @@ fn spec_hostrt_020_wrapped_names_no_program_version() {
         ),
     );
     let mut guard = command.admit().unwrap();
-    assert!(guard.reported_version().is_none());
+    let verified = guard
+        .reported_version()
+        .expect("a wrapped CLI's admission answers for the file it verified");
+    assert_eq!(verified.check(None), Ok(VersionFit::Tested));
     guard.spawned();
     guard.release().unwrap();
 }
@@ -467,11 +474,11 @@ fn spec_hostrt_020_direct_version_in_band() {
         .expect("an unverified program is held to its band");
     guard.spawned();
     let tested = band.max_tested_cli_version.to_string();
-    assert_eq!(reported.check(&tested), Ok(VersionFit::Tested));
-    assert_eq!(reported.check("0.0.1"), Err(RuntimeRefusal::Outdated));
-    assert_eq!(reported.check("99.0.0"), Err(RuntimeRefusal::Blocked));
+    assert_eq!(reported.check(Some(&tested)), Ok(VersionFit::Tested));
+    assert_eq!(reported.check(Some("0.0.1")), Err(RuntimeRefusal::Outdated));
+    assert_eq!(reported.check(Some("99.0.0")), Err(RuntimeRefusal::Blocked));
     assert_eq!(
-        reported.check("not a version"),
+        reported.check(Some("not a version")),
         Err(RuntimeRefusal::Invalid)
     );
     guard.release().unwrap();
@@ -541,4 +548,34 @@ fn spec_hostrt_022_publish_during_direct_admit() {
     );
     handle.join().unwrap();
     guard.release().unwrap();
+}
+
+#[test]
+fn a_direct_program_with_no_band_is_refused_and_its_generation_handed_back() {
+    let command = direct_program_use(
+        AgentId::CLAUDE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-claude")),
+        Arc::new(baseline().unwrap()),
+    );
+    let failure = command.admit().err().expect("no direct band, no admission");
+    let (error, owner) = failure.into_parts();
+    assert_eq!(error.to_string(), RuntimeRefusal::Unresolved.code());
+    owner
+        .expect("the program's own generation is handed back")
+        .into_guard()
+        .release()
+        .unwrap();
+}
+
+#[test]
+fn a_direct_admission_released_before_spawn_lets_a_publish_land() {
+    let catalog = baseline().unwrap();
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog.clone()),
+    );
+    let mut guard = command.admit().unwrap();
+    guard.release().unwrap();
+    assert_eq!(publish(&catalog), SnapshotId::FIRST.next());
 }

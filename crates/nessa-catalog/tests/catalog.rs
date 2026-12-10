@@ -57,14 +57,8 @@ fn each_band_names_the_adapter_this_build_ships() {
             .unwrap()
     };
     for (name, shipped) in [
-        (
-            "claude",
-            nessa_agent_launch::vendors::claude::VERSION.as_str(),
-        ),
-        (
-            "codex",
-            nessa_agent_launch::vendors::codex::VERSION.as_str(),
-        ),
+        ("claude", nessa_agent_launch::vendors::claude::version()),
+        ("codex", nessa_agent_launch::vendors::codex::version()),
     ] {
         let adapter = BandAdapter::Bundled(CliVersion::parse(shipped).unwrap());
         assert!(

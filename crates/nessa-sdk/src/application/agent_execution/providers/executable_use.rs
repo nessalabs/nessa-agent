@@ -175,23 +175,24 @@ pub trait ExecutableUseGuard: Send {
     /// whether it started a process or not.
     fn spawned(&mut self) {}
 
-    /// The check this admission holds the started program's own version to,
-    /// as the program reports it in `initialize`. Taken before the spawn and
-    /// kept for that process's life, so a later catalog publish applies to
-    /// the next spawn only. An admission that checked no version answers
-    /// nothing, and an agent whose `initialize` names its own program then
-    /// never starts.
+    /// The check this admission holds the started program's version to, at
+    /// `initialize`. Taken before the spawn and kept for that process's life,
+    /// so a later catalog publish applies to the next spawn only. An
+    /// admission that checked no version answers nothing, and an agent whose
+    /// `initialize` names its own program then never starts.
     fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
         None
     }
 }
 
-/// Decides whether the version a started program reports is the one its
-/// admission let start.
+/// Decides whether the program a process started is one its admission let
+/// run a turn, and how it stands against the newest tested version.
 pub trait ReportedVersion: Send + Sync {
-    /// `reported` is the program's own version from its `initialize` answer.
-    /// A refusal names why it may not run a turn.
-    fn check(&self, reported: &str) -> Result<VersionFit, RuntimeRefusal>;
+    /// `reported` is the program's own version from its `initialize` answer,
+    /// or `None` when `initialize` names a bundled adapter rather than the
+    /// program it drives; the admission then answers for the program it
+    /// verified. A refusal names why it may not run a turn.
+    fn check(&self, reported: Option<&str>) -> Result<VersionFit, RuntimeRefusal>;
 }
 
 /// How an accepted version stands against the newest one the catalog tested.
@@ -202,6 +203,8 @@ pub enum VersionFit {
     /// Above the newest tested version, which the catalog lets run; the
     /// turn's execution audit records it.
     AboveTested {
+        /// The agent whose program it is.
+        agent: String,
         /// The version that was checked, as the catalog reads it.
         version: String,
         /// The newest version the catalog tested.

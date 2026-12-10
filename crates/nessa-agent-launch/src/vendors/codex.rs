@@ -8,11 +8,19 @@ use crate::spec::{
     LaunchAgent, LaunchPart, NativeHome, Placeholder, HELPER_TTL_MS,
 };
 
-pub static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    super::harness_version(include_str!(
+static ADAPTER: std::sync::LazyLock<super::ShippedAdapter> = std::sync::LazyLock::new(|| {
+    super::ShippedAdapter::from_harness(include_str!(
         "../../../nessa-sdk/harnesses/codex-acp/package.json"
     ))
 });
+
+pub fn adapter() -> &'static super::ShippedAdapter {
+    &ADAPTER
+}
+
+pub fn version() -> &'static str {
+    &ADAPTER.version
+}
 
 pub(crate) fn spec() -> AgentLaunchSpec {
     let native_home = NativeHome {
@@ -26,7 +34,7 @@ pub(crate) fn spec() -> AgentLaunchSpec {
     let auth_command = placeholder(Placeholder::TokenHelper);
     AgentLaunchSpec {
         agent: LaunchAgent::listed(&KIND),
-        version: VERSION.to_owned(),
+        version: version().to_owned(),
         executable: "/opt/nessa/agents/codex/codex-acp".to_owned(),
         arguments: Vec::new(),
         provider: EgressProvider::Openai,

@@ -180,8 +180,9 @@ impl AcpProfile for CodexProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        let shipped = &crate::infrastructure::acp::vendors::bundled_harness::CODEX;
-        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(shipped.name.as_str())
+        let shipped = nessa_agent_launch::vendors::codex::adapter();
+        if result.pointer("/agentInfo/name").and_then(Value::as_str)
+            != Some(shipped.package.as_str())
             || result.pointer("/agentInfo/version").and_then(Value::as_str)
                 != Some(shipped.version.as_str())
         {

@@ -1339,7 +1339,7 @@ fn spec_hostrt_021_above_unenforced_max_audited() {
         UntestedVersionLaunchRecord::new(
             Some("conversation".into()),
             4,
-            "opencode",
+            "opencode".into(),
             "1.19.0".into(),
             "1.18.31".into(),
             NativeHooksLaunchCause::Open,
@@ -1362,7 +1362,7 @@ fn spec_hostrt_021_above_unenforced_max_audited() {
         UntestedVersionLaunchRecord::new(
             None,
             5,
-            "opencode",
+            "opencode".into(),
             "1.19.0".into(),
             "1.18.31".into(),
             NativeHooksLaunchCause::Restart,
