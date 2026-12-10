@@ -224,14 +224,17 @@ export default story(
     await waitFor(
       () =>
         page.evaluate(
-          ({ itemSel, overviewSel }) =>
-            document.activeElement?.closest(itemSel) !== null ||
-            document.activeElement?.closest(overviewSel) !== null,
+          ({ itemSel, overviewSel }) => {
+            const hasItems = document.querySelectorAll(itemSel).length > 0
+            return hasItems
+              ? document.activeElement?.closest(itemSel) !== null
+              : document.activeElement?.closest(overviewSel) !== null
+          },
           { itemSel: OVERVIEW_ITEM, overviewSel: ".agents-overview" },
         ),
       (landed) => landed,
       abort,
-      "focus to land inside Agents overview",
+      "focus to land on an overview item (or inside Agents overview when empty)",
     )
     await page.keyboard.press("Escape")
     await waitFor(

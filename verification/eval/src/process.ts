@@ -119,9 +119,35 @@ export function trackedLeft(
   return found
 }
 
-function killGroup(groupId: number, signal: NodeJS.Signals): boolean {
-  if (process.platform !== "win32") return send(-groupId, signal)
-  if (signal === "SIGSTOP" || signal === "SIGCONT") return false
+export function trackProcess(
+  tracked: Map<number, TrackedProcess>,
+  child: { readonly pid?: number },
+  request: Pick<SpawnRequest, "tag" | "command" | "args" | "cwd">,
+): () => void {
+  const pid = child.pid
+  if (pid === undefined) return () => {}
+  const entry: TrackedProcess = {
+    pid,
+    tag: request.tag,
+    command: [request.command, ...request.args].join(" "),
+    cwd: request.cwd,
+  }
+  tracked.set(pid, entry)
+  return () => {
+    if (tracked.get(pid) === entry) tracked.delete(pid)
+  }
+}
+
+export function trackedGroupMembers(
+  tracked: ReadonlyMap<number, TrackedProcess>,
+  groupId: number,
+  alive: (pid: number) => boolean = isAlive,
+): readonly number[] {
+  if (!Number.isInteger(groupId) || groupId <= 0) return []
+  return tracked.has(groupId) && alive(groupId) ? [groupId] : []
+}
+
+function win32Kill(groupId: number, signal: NodeJS.Signals): boolean {
   if (!isAlive(groupId)) return false
   const killed = spawnSync("taskkill", ["/PID", String(groupId), "/T", "/F"], {
     stdio: "ignore",
@@ -129,6 +155,18 @@ function killGroup(groupId: number, signal: NodeJS.Signals): boolean {
   })
   if (killed.status === 0) return true
   return isAlive(groupId) ? send(groupId, signal) : false
+}
+
+export function killTrackedGroup(
+  tracked: ReadonlyMap<number, TrackedProcess>,
+  groupId: number,
+  signal: NodeJS.Signals,
+  kill: (pid: number, signal: NodeJS.Signals) => boolean = win32Kill,
+): boolean {
+  if (!Number.isInteger(groupId) || groupId <= 0) return false
+  if (signal === "SIGSTOP" || signal === "SIGCONT") return false
+  if (!tracked.has(groupId)) return false
+  return kill(groupId, signal)
 }
 
 function linuxLeft(entry: string, root: string | undefined): readonly TaggedProcess[] {
@@ -247,14 +285,11 @@ function macLeft(entry: string, root: string | undefined): readonly TaggedProces
 
 export function systemProcesses(): ProcessPort {
   const tracked = new Map<number, TrackedProcess>()
-  const track = (child: { readonly pid?: number }, request: SpawnRequest) => {
-    if (child.pid === undefined) return
-    tracked.set(child.pid, {
-      pid: child.pid,
-      tag: request.tag,
-      command: [request.command, ...request.args].join(" "),
-      cwd: request.cwd,
-    })
+  const track = (child: { readonly pid?: number }, request: SpawnRequest) =>
+    trackProcess(tracked, child, request)
+  const killGroup = (groupId: number, signal: NodeJS.Signals): boolean => {
+    if (process.platform !== "win32") return send(-groupId, signal)
+    return killTrackedGroup(tracked, groupId, signal)
   }
   return {
     spawn(request) {
@@ -271,7 +306,7 @@ export function systemProcesses(): ProcessPort {
           "pipe",
         ],
       })
-      track(child, request)
+      const untrack = track(child, request)
       if (request.holdStdin || request.stdin !== undefined) {
         child.stdin?.on("error", () => {})
       }
@@ -279,7 +314,7 @@ export function systemProcesses(): ProcessPort {
         child.stdin?.end(request.stdin)
       }
       child.once("exit", () => {
-        if (child.pid !== undefined) tracked.delete(child.pid)
+        untrack()
         child.stdin?.destroy()
       })
       let text = ""
@@ -359,6 +394,7 @@ export function systemProcesses(): ProcessPort {
           }
         })
         child.once("error", (error) => {
+          untrack()
           text += `\n${error.message}\n`
           status = { code: null, signal: null }
           resolve(status)
@@ -394,7 +430,7 @@ export function systemProcesses(): ProcessPort {
     },
     groupMembers(groupId) {
       if (!Number.isInteger(groupId) || groupId <= 0) return []
-      if (process.platform === "win32") return isAlive(groupId) ? [groupId] : []
+      if (process.platform === "win32") return trackedGroupMembers(tracked, groupId)
       return process.platform === "linux"
         ? linuxGroupMembers(groupId)
         : macGroupMembers(groupId)
@@ -412,7 +448,8 @@ export function systemProcesses(): ProcessPort {
           detached: true,
           stdio: ["ignore", "pipe", "pipe"],
         })
-        track(child, request)
+        const untrack = track(child, request)
+        child.once("exit", untrack)
         let stdout = ""
         let stderr = ""
         child.stdout?.on("data", (chunk: Buffer) => {
@@ -427,14 +464,16 @@ export function systemProcesses(): ProcessPort {
         if (abort.aborted) stop()
         abort.addEventListener("abort", stop, { once: true })
         child.once("error", (error) => {
-          if (child.pid !== undefined) tracked.delete(child.pid)
+          untrack()
           abort.removeEventListener("abort", stop)
           resolve({ status: null, stdout, stderr: `${stderr}${error.message}` })
         })
         child.once("close", (code) => {
-          if (child.pid !== undefined) tracked.delete(child.pid)
+          untrack()
           abort.removeEventListener("abort", stop)
-          if (child.pid !== undefined) killGroup(child.pid, "SIGKILL")
+          if (process.platform !== "win32" && child.pid !== undefined) {
+            killGroup(child.pid, "SIGKILL")
+          }
           resolve({ status: code, stdout, stderr })
         })
       })
@@ -455,7 +494,8 @@ export function systemProcesses(): ProcessPort {
         detached: true,
         stdio: ["pipe", "pipe", "pipe"],
       })
-      track(child, request)
+      const untrack = track(child, request)
+      child.once("exit", untrack)
       child.stderr?.resume()
       let buffer = ""
       let nextId = 0
@@ -499,11 +539,11 @@ export function systemProcesses(): ProcessPort {
         }
       })
       child.once("error", (error) => {
-        if (child.pid !== undefined) tracked.delete(child.pid)
+        untrack()
         failPending(error.message)
       })
       child.once("close", (code) => {
-        if (child.pid !== undefined) tracked.delete(child.pid)
+        untrack()
         failPending(`json-rpc process exited (${code})`)
       })
       const close = () => {
