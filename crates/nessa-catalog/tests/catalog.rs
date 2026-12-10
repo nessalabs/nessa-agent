@@ -42,7 +42,7 @@ fn the_baseline_names_every_agent_this_build_ships_with_a_band_for_its_adapter()
 }
 
 #[test]
-fn each_band_names_the_adapter_and_cli_versions_this_build_ships() {
+fn each_band_names_the_adapter_this_build_ships() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
     let rules = |name| {
@@ -60,36 +60,6 @@ fn each_band_names_the_adapter_and_cli_versions_this_build_ships() {
             rules(name).band(&adapter).is_some(),
             "{name} adapter {shipped}"
         );
-    }
-    let releases: serde_json::Value = serde_json::from_str(include_str!(
-        "../../nessa-agent-install/data/agent-releases.json"
-    ))
-    .unwrap();
-    for (name, adapter) in [
-        (
-            "codex",
-            BandAdapter::Bundled(
-                CliVersion::parse(nessa_agent_launch::vendors::codex::VERSION).unwrap(),
-            ),
-        ),
-        ("opencode", BandAdapter::Direct),
-        ("kiro", BandAdapter::Direct),
-        ("antigravity", BandAdapter::Direct),
-    ] {
-        let band = rules(name).band(&adapter).unwrap();
-        for release in releases["agents"][name].as_array().unwrap() {
-            let pinned = release["version"]
-                .as_str()
-                .unwrap()
-                .split('-')
-                .next()
-                .unwrap();
-            assert_eq!(
-                band.max_tested_cli_version,
-                CliVersion::parse(pinned).unwrap(),
-                "{name}"
-            );
-        }
     }
 }
 

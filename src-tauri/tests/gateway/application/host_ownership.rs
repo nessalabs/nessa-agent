@@ -109,7 +109,6 @@ impl GatewayHost for OwnedHost {
         &self,
         runtime: &Path,
         stage: &str,
-        path: Option<&SearchPath>,
         attempt: &GatewayReconciliationAttempt,
         progress: &dyn GatewayReconciliationProgress,
     ) -> Result<ReconciledGateway, GatewayError> {
@@ -119,7 +118,7 @@ impl GatewayHost for OwnedHost {
                 "controlled registration failure".into(),
             ));
         }
-        self.inner.register(runtime, stage, path, attempt, progress)
+        self.inner.register(runtime, stage, attempt, progress)
     }
     fn recover(
         &self,
@@ -161,7 +160,6 @@ fn owned_gateway(
     Arc::new(Gateway::bootstrap_with_dependencies(
         GatewayRuntimeDependencies::new(
             host,
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit,
@@ -267,7 +265,6 @@ fn ownership_refusal_releases_callers_waiting_for_the_unopened_journal() {
     let gateway = Arc::new(Gateway::bootstrap_with_dependencies(
         GatewayRuntimeDependencies::new(
             host,
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit.clone(),
@@ -358,7 +355,6 @@ fn first_ownership_clock_panic_settles_the_unopened_journal_waiter() {
     let gateway = Arc::new(Gateway::bootstrap_with_dependencies(
         GatewayRuntimeDependencies::new(
             host,
-            login_shell("/usr/bin"),
             testing::discard_startup_events(),
             testing::sequential_reconciliation_ids(),
             audit.clone(),

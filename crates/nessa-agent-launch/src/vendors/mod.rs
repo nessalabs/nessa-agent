@@ -21,6 +21,11 @@ pub(crate) fn sandbox_kind(agent: AgentId) -> Option<&'static SandboxKind> {
     SANDBOX_KINDS.iter().find(|kind| kind.agent == agent)
 }
 
+pub const ADAPTER_VERSIONS: &[(AgentId, &str)] = &[
+    (claude::KIND.agent, claude::VERSION),
+    (codex::KIND.agent, codex::VERSION),
+];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CodexDelivery {

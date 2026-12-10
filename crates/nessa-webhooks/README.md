@@ -7,7 +7,7 @@ HTTPS sender.
 ```text
 nessa-server ──▶ nessa-webhooks ──▶ nessa-auth, nessa-protocol, nessa-sync
                                └──▶ nessa-local-database, nessa-local-storage,
-                                    nessa-timer, nessa-agent-install (TLS backend)
+                                    nessa-timer, nessa-https-archives (TLS backend)
 ```
 
 Arrows are compile-time dependencies. nessa-server imports it as

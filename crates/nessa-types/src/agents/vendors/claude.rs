@@ -1,5 +1,7 @@
 use super::named;
-use crate::agents::launch::{BundledAdapter, LaunchFacts, TerminalProgram};
+use crate::agents::launch::{
+    BundledAdapter, LaunchFacts, ShellVariable, ShellVariableRole, TerminalProgram,
+};
 use crate::agents::{AccountKind, AgentCredentialKind, AgentDescriptor, Credential};
 
 /// Claude's facts.
@@ -59,6 +61,76 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
             named("CLAUDE_CODE_OAUTH_TOKEN"),
         ],
         terminal_sign_out: Some(named("claude auth logout")),
+        shell_environment: &[
+            ShellVariable {
+                name: named("CLAUDE_CODE_USE_BEDROCK"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("CLAUDE_CODE_USE_VERTEX"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("AWS_PROFILE"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("AWS_REGION"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("ANTHROPIC_BASE_URL"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("ANTHROPIC_BEDROCK_BASE_URL"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("ANTHROPIC_VERTEX_PROJECT_ID"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("CLOUD_ML_REGION"),
+                role: ShellVariableRole::Selector,
+            },
+            ShellVariable {
+                name: named("AWS_CONFIG_FILE"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("AWS_SHARED_CREDENTIALS_FILE"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("HTTPS_PROXY"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("NO_PROXY"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("NODE_EXTRA_CA_CERTS"),
+                role: ShellVariableRole::Plumbing,
+            },
+            ShellVariable {
+                name: named("AWS_ACCESS_KEY_ID"),
+                role: ShellVariableRole::Credential,
+            },
+            ShellVariable {
+                name: named("AWS_SECRET_ACCESS_KEY"),
+                role: ShellVariableRole::Credential,
+            },
+            ShellVariable {
+                name: named("AWS_SESSION_TOKEN"),
+                role: ShellVariableRole::Credential,
+            },
+            ShellVariable {
+                name: named("AWS_BEARER_TOKEN_BEDROCK"),
+                role: ShellVariableRole::Credential,
+            },
+        ],
     },
     mark: named("claude"),
     figure: Some(named("clawd")),

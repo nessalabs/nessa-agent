@@ -1,5 +1,5 @@
 use crate::gateway::domain::value_objects::{
-    agent_directory_variable, AgentDirectories, SearchPath, ServiceConfiguration, SystemdUnitName,
+    agent_directory_variable, AgentDirectories, ServiceConfiguration, SystemdUnitName,
 };
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,6 @@ pub(super) struct UnitDefinition<'a> {
     /// the same directory itself from `NESSA_DATA_DIR`, the configured root.
     pub working_directory: &'a Path,
     pub home: &'a Path,
-    pub agent_path: &'a SearchPath,
     pub fingerprint: &'a str,
     pub generation: &'a str,
 }
@@ -35,7 +34,6 @@ pub(super) fn render(input: UnitDefinition<'_>) -> Result<RenderedUnit, String> 
         configuration,
         working_directory,
         home,
-        agent_path,
         fingerprint,
         generation,
     } = input;
@@ -46,7 +44,10 @@ pub(super) fn render(input: UnitDefinition<'_>) -> Result<RenderedUnit, String> 
         ("NESSA_HOST", "127.0.0.1".into()),
         ("NESSA_PORT", configuration.port().to_string()),
         ("NESSA_DATA_DIR", path(configuration.data_root())?),
-        ("NESSA_AGENT_PATH", agent_path.as_str().to_owned()),
+        (
+            "PATH",
+            nessa_login_shell::SearchPath::system().as_str().to_owned(),
+        ),
         ("NESSA_RUNTIME_FINGERPRINT", fingerprint.to_owned()),
         ("NESSA_SERVICE_GENERATION", generation.to_owned()),
     ];
@@ -99,7 +100,6 @@ pub(super) fn render(input: UnitDefinition<'_>) -> Result<RenderedUnit, String> 
 /// What a canonical rendered definition says it runs.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct RenderedDeclaration {
-    pub agent_path: SearchPath,
     pub fingerprint: String,
     pub generation: String,
     pub agent_directories: AgentDirectories,
@@ -151,8 +151,6 @@ pub(super) fn rendered_declaration(bytes: &[u8]) -> Result<RenderedDeclaration, 
         }
     }
     Ok(RenderedDeclaration {
-        agent_path: SearchPath::parse(&unique("NESSA_AGENT_PATH")?)
-            .map_err(|error| error.to_string())?,
         fingerprint: unique("NESSA_RUNTIME_FINGERPRINT")?,
         generation: unique("NESSA_SERVICE_GENERATION")?,
         agent_directories,
@@ -296,7 +294,6 @@ mod tests {
             configuration: &configuration(),
             working_directory: Path::new("/data"),
             home: Path::new("/home/me"),
-            agent_path: &SearchPath::parse("/usr/bin:/opt/tools").unwrap(),
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })
@@ -327,7 +324,7 @@ mod tests {
                 "NESSA_HOST",
                 "NESSA_PORT",
                 "NESSA_DATA_DIR",
-                "NESSA_AGENT_PATH",
+                "PATH",
                 "NESSA_RUNTIME_FINGERPRINT",
                 "NESSA_SERVICE_GENERATION",
             ]
@@ -355,7 +352,6 @@ mod tests {
             configuration: &with_directory,
             working_directory: Path::new("/data"),
             home: Path::new("/home/me"),
-            agent_path: &SearchPath::parse("/usr/bin").unwrap(),
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })
@@ -370,7 +366,6 @@ mod tests {
             configuration: &configuration(),
             working_directory: Path::new("/data"),
             home: Path::new("/home/me"),
-            agent_path: &SearchPath::parse("/usr/bin").unwrap(),
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })
@@ -404,7 +399,6 @@ mod tests {
             .unwrap(),
             working_directory: Path::new("/data"),
             home: Path::new("/home/me"),
-            agent_path: &SearchPath::parse("/usr/bin").unwrap(),
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })
@@ -430,7 +424,6 @@ mod tests {
             configuration: &configuration,
             working_directory: Path::new("/data"),
             home: Path::new("/home/me"),
-            agent_path: &SearchPath::parse("/usr/bin:/opt/\"CLAUDE_CONFIG_DIR=fake").unwrap(),
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })
@@ -465,14 +458,12 @@ mod tests {
     #[test]
     fn recovers_the_declaration_only_from_the_canonical_rendered_command() {
         let unit = unit_name("prod", None).unwrap();
-        let expected = SearchPath::parse("/usr/bin:/opt/with space:/percent%bin").unwrap();
         let rendered = render(UnitDefinition {
             unit: &unit,
             runtime: Path::new("/runtime"),
             configuration: &configuration(),
             working_directory: Path::new("/data"),
             home: Path::new("/home/me"),
-            agent_path: &expected,
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })
@@ -480,7 +471,6 @@ mod tests {
         assert_eq!(
             rendered_declaration(&rendered.bytes).unwrap(),
             RenderedDeclaration {
-                agent_path: expected,
                 fingerprint: "a".repeat(64),
                 generation: "b".repeat(64),
                 agent_directories: AgentDirectories::new(),
@@ -509,7 +499,6 @@ mod tests {
             configuration: &configuration,
             working_directory: Path::new("/data/dev/instances/second"),
             home: Path::new("/home/me"),
-            agent_path: &SearchPath::parse("/usr/bin").unwrap(),
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })
@@ -647,7 +636,6 @@ mod tests {
             .unwrap(),
             working_directory: &data,
             home: &root,
-            agent_path: &SearchPath::parse("/usr/bin").unwrap(),
             fingerprint: &"a".repeat(64),
             generation: &"b".repeat(64),
         })

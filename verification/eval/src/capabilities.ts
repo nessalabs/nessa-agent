@@ -55,7 +55,7 @@ export type CapabilityEnv = {
   tool(name: CapabilityTool): Lookup
 }
 
-export type EvalFeature = "sim-clock" | "slow-store" | "flags"
+export type EvalFeature = "sim-clock" | "slow-store" | "flags" | "login-shell"
 
 export type CapabilityEntry = {
   readonly phase: Phase
@@ -716,6 +716,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "E3",
     means: "runtime guard mutations",
     evalFeature: "flags",
+    absence: evalWorld,
+  },
+  "fault.loginShell": {
+    phase: "E3",
+    means: "a stand-in login shell (control/login-shell) the gateway captures from",
+    evalFeature: "login-shell",
     absence: evalWorld,
   },
   "fault.partition": {

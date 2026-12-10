@@ -28,7 +28,7 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 
 ### Capture (P1-R1a)
 
-- **HOSTRT-011**: Every gateway, headless included, captures its own login shell; a profile that hangs costs at most the capture budget and never blocks startup or serving.
+- **HOSTRT-011**: Every gateway, headless included, captures its own login shell; a profile that hangs costs at most the capture budget, once, at startup; after that it never blocks serving, and after a Re-check a conversation start waits at most the capture budget plus the reap. MCP server launches and the background-task runner keep the startup capture for the life of the process (a Re-check or a later capture updates agent launches only; using a changed `PATH` there needs a gateway restart), and when the startup capture fails or times out they start with the gateway's own environment and nothing else.
   Required scenarios: hanging-profile-does-not-block, ssh-host-reads-status
 - **HOSTRT-014** [model]: At most one capture is in flight; a new one kills the old.
   Model rules: gateway-host-agent-runtimes#SingleFlight
@@ -56,7 +56,8 @@ names the phase that builds it; P0 ships the types, ports and stubs.
   Required scenarios: process-path-rank
 - **HOSTRT-024** [model]: A published status is the one the current inputs give.
   Model rules: gateway-agent-runtime-start#StatusCurrent, gateway-agent-runtime-status#StatusCurrent
-- **HOSTRT-009**: `GET /onboarding/agents` serves the published status only; it starts no process and reads no file.
+- **HOSTRT-009** [model]: `GET /onboarding/agents` serves only the readiness answer the gateway kept, or waits for a probe already running; it starts no process and reads no file. Only the gateway itself (at start, on each `HostRuntimes` or sign-in evidence change, and on its own slow recheck while an agent is not ready and setup has read the route in the last two minutes) and the authenticated `agents.runtimeStatus` read start a probe, one at a time; a refresh asked for while one runs is answered by a probe after it.
+  Model rules: gateway-agent-readiness-cache#RouteNeverProbes, gateway-agent-readiness-cache#RouteAnswersFresh, gateway-agent-readiness-cache#RefreshSettlesFresh, gateway-agent-readiness-cache#OwnerChangesFollowed, gateway-agent-readiness-cache#AtMostOneProbe
   Required scenarios: onboarding-reads-cached-status
 
 ### Launch (P1-R1b)
@@ -78,7 +79,7 @@ names the phase that builds it; P0 ships the types, ports and stubs.
   Required scenarios: adapter-version-exact, direct-version-in-band
 - **HOSTRT-021**: A blocked version, or one above an enforced max-tested, never runs a turn; one above an unenforced max-tested runs and is audited.
   Required scenarios: blocked-never-runs, above-enforced-max-refused, above-unenforced-max-audited
-- **HOSTRT-029**: No code path downloads an agent CLI, and `<data>/agents` is not read.
+- **HOSTRT-029**: No code path downloads an agent CLI, and a program the old managed store left under `<data>/agents/<agent>/` never resolves or launches.
   Required scenarios: nothing-downloads
 
 ### Provider configuration (P1-R1c)
@@ -114,14 +115,16 @@ names the phase that builds it; P0 ships the types, ports and stubs.
 - The residual window where a wrapped adapter's CLI file is replaced between Nessa's check and the adapter's own exec is accepted for alpha (HOSTRT-019 re-checks at session creation).
 - Windows still refuses ACP agents; nothing here changes that.
 - `AGENTSEL-010` is rewritten in P1-R1d (ID kept): an agent found on this computer at a supported version answers a turn; a missing one shows its install command; after installing, Re-check makes it ready without restarting the gateway. Its scenario `missing-then-recheck` waits on mock-agents MA-1 and MA-5.
-- P1-R1d lands in two parts. Part 1 deletes the installer's entry points: `nessa install-agent`, its composition, the desktop download views and the pin script. Part 2 deletes what is left of `nessa-agent-install`: the managed store, the pins and the journals.
-- R1b leaves `GET /onboarding/agents` (HOSTRT-009) on the readiness probe: its answer includes sign-in state, which the runtime status does not carry. HOSTRT-029 completes when P1-R1d deletes `nessa agent install`.
+- P1-R1d landed in two parts. Part 1 deleted the installer's entry points: `nessa install-agent`, its composition, the desktop download views and the pin script. Part 2 deleted the `nessa-agent-install` crate with the managed store, the pins and the journals. What an older build left in `<data>/agents/<agent>/` stays on disk and is never read; the folder itself now holds the team token helper and team agent homes (`agents/team`).
+- `GET /onboarding/agents` (HOSTRT-009) keeps its readiness words, sign-in state included, which the runtime status does not carry; see the [agent readiness cache](../../../docs/state/services/gateway/agent-readiness-cache.md) for when the gateway asks again.
 - A runtime that is present but not runnable (blocked, outdated, invalid, shadowed) refuses a turn as unavailable and its readiness is undetermined, never "not installed"; the runtime status names the reason and the update command.
 
 ## Verification
 
 - HOSTRT-001, 004, 015, 016, 018, 020, 021, 024: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/runtime_resolution.rs` (the decision over probed candidates).
 - HOSTRT-002, 003, 005, 012, 017, 021: `spec_hostrt_*` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (generations, Re-check, admission re-stat).
+- HOSTRT-009: `spec_hostrt_009_*` in `crates/nessa-gateway/tests/agents/http.rs` and `readiness_cache.rs`; eval story `hostrt-onboarding-reads-cached-status`.
+- HOSTRT-029: eval story `hostrt-nothing-downloads` in `verification/eval/turns/stories/` plants the old store's layout and programs at `<namespace>/agents` and restarts; `agents.runtimeStatus` resolves the same programs as before, none inside the store. A control run that put the store's `opencode/bin` on the gateway's PATH turned it red. The download half is RUNUPD-008 `runupd-install-methods-gone` (no install method or command is left).
 - HOSTRT-012: `spec_hostrt_012_*` in `crates/nessa-gateway/tests/agents/runtime_probe.rs` (unsafe, temporary, shim, not a regular file).
 - HOSTRT-003, 018, 019, 020, 022: `spec_hostrt_*` in `crates/nessa-server/tests/composition/host_adapter.rs` (wrapped adapters, catalog guard at spawn, session re-check).
 - Eval stories `hostrt-missing-then-recheck`, `hostrt-shadowed-then-pin`, `hostrt-file-swapped-before-start` and `hostrt-override-blocks-version` wait on the scripted agent's version and install answers (mock-agents MA-1, MA-5).

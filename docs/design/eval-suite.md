@@ -527,6 +527,7 @@ alone leaves them absent.
 | `fault.proxy` | E3 | delay, stall or drop client connections |
 | `fault.slowStore` | E3 | seeded delay at store statements |
 | `fault.flags` | E3 | runtime guard mutations |
+| `fault.loginShell` | E3 | a stand-in login shell the gateway captures from |
 | `fault.partition` | E4 | cut a replica off Postgres |
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
@@ -655,7 +656,7 @@ what changed, and then writes what it applied to `seen/<process>.json`
 renaming it:
 
 ```json
-{"pid":4242,"features":["sim-clock","slow-store","flags"],"clock":3,"faults":2,"refused":[]}
+{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell"],"clock":3,"faults":2,"refused":[]}
 ```
 
 The world counts a process as up only once the file names the pid it started

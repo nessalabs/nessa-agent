@@ -1037,12 +1037,12 @@ created on and is reopened on that same agent for the rest of its life, so
 `composition/agent.rs` builds fixed providers for configured bundled agents.
 `composition/opencode_profile.rs` owns one static OpenCode decision shared by
 configured/default selection, image limits, readiness, and provider creation.
-Packaged composition either selects the exact current pin with a stage-scoped
-API key or refuses the policy; standalone composition preserves its explicit
+Packaged composition either selects the Opencode program `HostRuntimes`
+resolved, with a stage-scoped API key, or refuses the policy; standalone composition preserves its explicit
 command, arguments, model, tools and budgets and captures `OPENCODE_API_KEY`
 once when composition starts. `composition/current_agent.rs` joins that static
 decision to a fresh launch and credential observation for each readiness call
-and cold slot. Managed observations resolve the exact pinned launch and current
+and cold slot. Packaged observations resolve the program `HostRuntimes` found and the current
 stage-scoped API key; standalone observations retain the captured environment
 credential. An existing live slot keeps the generation and executable-use
 authority it already owns. `ConversationAgentSource` is the application port
@@ -1524,7 +1524,7 @@ and reuses a generation only for the complete desired command ([ADR 689](adr/689
 - `src-tauri/src/gateway/application/` is the single owner of retryable startup, its revisioned projection, retained cleanup candidate, and automatic-quit dispatch authority. `gateway/domain/value_objects/lifecycle_journal.rs` validates the immutable `Intent`, `JoinedRequest`, `EffectPlan`, `EffectCompletion`, `Observation`, and `Outcome` chain with contiguous sequence, one namespace and target, operation-specific agreement between old identity, desired target, label and cleanup scope, increasing observation versions, and a distinct physical result. No outcome can settle a plan whose primary completion or observation remains unresolved, and terminal cleanup must agree with the physical result. `gateway/infrastructure/reconciliation_audit.rs` acquires the private config root, journal child, and retained directory as one transaction, retaining exact rollback authority for each newly created component until the retained binding succeeds. It then holds one stage-wide lock while it validates every final record, writes deterministic immutable names, and derives a delivery receipt only after retained-directory sync, binding and exact file read-back. Before a current attempt opens, the host settles the sole restored intent or missing observation/outcome; each native adapter decides which fresh state it closes on (the domain requires only an observation for an intent with no plan), and recovery retains the exact pending step and completion. The journal lists the steps an interrupted attempt must settle; macOS recovery settles them without running any command, adopts only an exact planned target, and otherwise closes failed, reading launchd and health through the injected `Launchctl`. Every launchd read and command in the macOS adapter goes through that one seam — status, health, bootstrap, bootout, and the agent-stop and retirement signals — with `NativeLaunchctl` as the production adapter; the stale, legacy and unavailable registrations leave through one journaled `unload_service` step. A published generation is validated inside the acknowledged `reuse-staged-runtime` plan. An unpublished generation prepares its data directory before the plan; Ready is published only after the empty-cleanup `stage-runtime` plan is accepted, and endpoint and credential reads return then. Desktop quit against that ready gateway does not wait for the copy. While the copy runs, a join onto that attempt takes the writer gate back for its journal append. The copy starts after that, and the attempt records its real completion before the outcome. Recovery of that plan settles it without replay and without pruning a directory the staging thread may still hold. Newly created private ancestry is rolled back deepest first only while each retained name still has its original identity and remains empty. Bootstrap likewise predeclares an exact bootout contingency. Each contingency is owed only when the journal holds its step's result and observation and that result is not success; the live path runs it only then, after fresh proof for a bootout that the intended target still owns the label, and runs nothing after a failed delivery. The next successful registration prunes what an interrupted attempt left, and a matching staged runtime is reused under `reuse-staged-runtime`. LaunchAgent definitions are converted through pipes, written to exclusively reserved private files, and published with anchored replacement before the directory durability fact is recorded. Quit records `DesktopQuitPolicy`/`DesktopHost`, carries one monotonic deadline through lock acquisition, dispatch, and each terminal-outcome delivery attempt; the outcome owner retains a returned error or panic, any retry denial or second failure, and the settled physical result together. The session atomically consumes a matching identity/version proof immediately before `launchctl`; manager acceptance and the fresh post-command observation remain separate. Concurrent startup callers still share one receipt owner, while physical reconciliation and audit delivery remain independent facts. `gateway/infrastructure/commands.rs` exposes startup state only to bundled windows (`BUNDLED_WINDOWS`), and owns `GatewayReader`: who may read the endpoint and the surface credential, the desktop window only once startup is ready (#419). The macOS adapter distinguishes managed, legacy, and foreign processes and requires the expected health fingerprint, generation, runtime-instance UUID, and launchd PID before readiness. `macos/generation.rs` allocates service generations; unfinished bootstrap authority remains in the same stage lifecycle journal.
 - `src-tauri/src/gateway/infrastructure/linux/` owns the packaged Linux systemd user service. It refuses hosts without the account user manager, the owned `UnitPath`, the root-owned non-symlink `/usr/bin/env` launcher, or pidfd support before admitting an intent, and it repeats the UID, desktop-injected XDG config/data/state roots, pidfd prerequisite, manager owner, and path authority checks before native effects. Every refusal before intent acknowledgement states that Nessa made no service change. Linger is not required: the unit runs while its user is signed in. Linux lifecycle journals live under `XDG_STATE_HOME` (or `~/.local/state`), while definitions and immutable runtimes remain under their XDG config and data roots. It publishes a private immutable runtime and an acknowledged rendered-definition digest, plans data-directory creation, then publishes an identity-checked `default.target.wants` link and confirms enablement through `GetUnitFileState`. The unit passes the configured data root as `NESSA_DATA_DIR`; the server adds the stage and instance, so both sides name the same data directory. An installed exact owned unit that is inactive/dead with no process and no endpoint advertisement — a server that recorded a startup failure it will not retry and exited zero — is admitted like a fresh install with its installed bytes as the prior definition; on that path and a fresh install, each definition, reload, and start effect first confirms the unit is absent or has no process; every other installed unit without a corroborated endpoint is preserved. Definition and link publication predeclare transaction cleanup, run it even when completion delivery fails, retain cleanup failure beside the audit failure, and remove only the exact owned unpublished temporary. Start and stop use non-replayable `fail` jobs: the returned manager owner, unit, operation, mode, object path, and numeric job ID must agree with the plan and matching `JobRemoved` signal. Audit delivery failure after enqueue cannot cancel terminal waiting or fresh observation. The command result and a fresh typed physical state are separate facts: start succeeds only for the exact active target with native manager, invocation, PID, definition, endpoint, and link evidence, judged once the forked server advertises, the unit leaves `activating`/`running`, or the ready deadline passes, while stop succeeds only for absent or inactive/dead state. Replacement keeps the old link and runtime, journals the retirement request identity, opens a process handle through the injected pidfd seam immediately after snapshot A, requires the gateway's durable request/result acknowledgement tuple, then checks snapshot B and liveness immediately before signaling that held process. Quit uses the same seam and carries the handle through corroboration to the consume-once proof and signal. Recovery uses the admitted definition digest rather than current candidate inputs, records closed systemd states, closes an intent with no plan on whatever it freshly observes because no plan authorized no effect, closes settled plans on their last durable observation, treats an exact owned render of another target as a definition not yet replaced, never replays an unacknowledged D-Bus enqueue, and preserves ambiguous names and identities for diagnosis.
 - `src-tauri/src/linger/` owns the Linux setup offer. It is not part of systemd reconciliation: registration does not read or set linger. `show` is the only logged-out claim, and it follows the latest logind read ([ADR 217](adr/done/217-linux-linger-at-setup.md)). The live adapter runs only as the ignored `linger_live` test, for the throwaway user `lt`, when `NESSA_LINGER_ACCEPTANCE=1`.
-- The agent's `PATH` is decided, not inherited. `src-tauri/src/gateway/domain/value_objects/search_path.rs` is the value: absolute entries only, bounded, no control characters, and no staged runtime directory, so Nessa's bundled `node` never shadows the one a project pinned. `gateway/infrastructure/login_shell.rs` reads it from the account's own login shell — the shell named in the account record rather than inherited `SHELL` — behind the `LoginShellPath` port, which tests substitute. How a shell is asked depends on how much one invocation of it can read, measured against real shells. zsh is asked `-i -l -c` once, because for zsh that is a superset: it reads `.zshenv`, `.zprofile`, `.zlogin` and `.zshrc`, and `.zshrc` is where pnpm's installer and the standard nvm setup write. bash has no such invocation — `-i -l -c` reads `.bash_profile` and never `.bashrc`, `-i -c` reads `.bashrc` and none of the login files — so bash is asked both ways and the answers are combined. macOS puts the login answer first to match Terminal; Linux puts the interactive non-login answer first to match its desktop terminal policy. Asking only one of them would succeed with a `PATH` missing whichever half the user's tools are in, and a success is what no fallback can catch. Any other shell gets `-l -c`, which is also where the login files come from when nothing else has brought them: a `.bash_profile` that hangs while interactive leaves the `-i -c` answer alone, and that answer has read neither `/etc/profile` nor `.bash_profile` — no `path_helper`, so no Homebrew. Returning it as a success would be the same failure in a narrower place, and would make the registered path depend on whether a profile happened to hang, which the plist equality check answers by retiring a healthy gateway. Every attempt shares one budget, so a shell asked more ways is not a shell the panel waits longer for; the cost is that an attempt after one that timed out gets what is left rather than a full deadline. The shell runs from the account's home, not from wherever the app was started, so a profile that decides the path from the working directory cannot make two launches register differently. The `PATH` is printed between markers made of `/dev/urandom` bytes and only what is between them is read, so a chatty or hostile profile can neither drown the answer nor forge one. The shell runs with a cleared environment, no stdin, a bounded read, and one deadline over both the output and the exit — output arriving is not the shell being finished with — after which its process group is killed and reaped. `Gateway` resolves it at most once per host process and caches the outcome, failure included: reconciliation runs on every webview load, and a profile edited mid-session would otherwise change the definition and retire a healthy gateway. A healthy registration for the same staged runtime keeps its registered path across app launches, so shell-profile or launch-context changes do not retire it. A newly staged runtime takes the current resolved path. The path is registered as `NESSA_AGENT_PATH` in the native service definition; a login shell that cannot be read and a shell that changed both leave a healthy same-runtime definition alone. The service's own `PATH` stays the system one. `crates/nessa-server/src/composition/agent.rs` gives `NESSA_AGENT_PATH` to the ACP child — and through it to Claude Code's Bash tool and the Nessa MCP shell — falling back to the process `PATH`, which is what the developer loop has.
+- The agent's `PATH` is decided, not inherited, and every gateway decides it for itself. `crates/nessa-login-shell` holds the value, `SearchPath` (absolute entries only, bounded, no control characters, and `excluding` the staged runtime directory so Nessa's bundled `node` never shadows the one a project pinned), and the adapter, `AccountLoginShell`, which asks the shell named in the account record rather than inherited `SHELL`. zsh is asked `-i -l -c` once, since for zsh that reads `.zshenv`, `.zprofile`, `.zlogin` and `.zshrc`; bash is asked both `-i -c` and `-i -l -c`, because no single bash reads `.bash_profile` and `.bashrc`, and the answers are combined (macOS puts the login answer first to match Terminal, Linux the interactive one); any other shell gets `-l -c`, which is also the fallback when nothing else read the login files. The shell runs from the account's home with a cleared environment, `TERM=dumb`, no stdin, its own session and process group, a 5 s deadline per probe inside one 10 s budget, a bounded read, and random markers around each printed value; a shell past its deadline is killed with its group and reaped. Besides `PATH` it prints the values of the provider selector and plumbing variables the agent descriptors list (`LaunchFacts::shell_environment`) and, for credential variables, only whether each is set. `HostEnvironment` in `crates/nessa-gateway/src/agents/application/host_environment.rs` owns the capture and its generation: one capture at a time, a Re-check cancels and joins the running one first, a superseded answer is dropped. `crates/nessa-server/src/composition/agent.rs` gives the ACP child the captured `PATH` followed by the gateway's own entries, or the gateway's own `PATH` while no capture is ready; MCP servers and the background-task runner get the startup capture, which startup waits for once, bounded by the budget. The desktop host's SSH hosts use the same adapter for the `PATH` they run `ssh` with.
 - `protocol/defaults/gateway-exit-codes.json` is why the gateway process stopped, said across the process boundary. `crates/nessa-gateway/src/core/exit_code.rs` maps each `RunError` to a code from that table — the match is exhaustive, so a new fatal error does not compile until it has one — and `Termination::report` exits with it; `RunError::Registry` keeps the credential-registry failure typed rather than flattened into a string so it can choose its own, and `RunError::Dataset` does the same for a gateway-scope store holding what this build cannot read — conversation metadata at another version or not a database, a browser-session journal replay refuses (`datasetRefused`, never retried; [ADR 202](adr/todo/202-versioned-local-datasets.md)). A receiver journal that is absent while an enrollment still owes cleanup is `receiverJournalMissing`, also never retried, and is not reported as damaged data. `src-tauri/src/gateway/infrastructure/macos/startup.rs` includes the same bytes and reads the code back from what `launchctl print` reports as the service's last exit. It never parses the log: a message can be reworded, a line can belong to an earlier run in the same append-only file, and a healthy launch mentions the same subsystems a failing one does. The log tail goes to the app's log as evidence and decides nothing.
 - Not every failure is worth restarting for, and launchd cannot be told which. Its only exit condition is `KeepAlive: { SuccessfulExit: false }` — restart unless the process exited with status zero — with no condition on *which* non-zero code, verified against launchd on macOS 26 rather than read off the man page alone. So `crates/nessa-gateway/src/core/restart.rs` decides, on the typed fatal error, whether starting again could end differently: a configuration this build cannot parse, a credential registry it cannot read and a prepared runtime that is missing or not the one the registration was fingerprinted against cannot, while a held registry lock, a taken port, I/O and anything whose only evidence is prose can.
 - Exiting zero to stop those restarts is not a diagnostic decision, because nothing will start the service again afterwards except the desktop host's next reconciliation, and the only thing that authorizes *that* is `logs/gateway-startup-failure.json`. So `core/error.rs` publishes the record — durably, under its own name, directory synced — and only then chooses the ending: published means exit zero, and a publication that failed keeps the non-zero code from the shared table, because launchd going on retrying is the old loop and survivable while a silent exit zero is a service nobody can start again. A credential-registry refusal audit is separate evidence: its success never authorizes zero, and its failure stays beside the original registry fault while the managed recovery record independently decides the ending. `core/launch.rs` decides who may do any of this: `Launch::Managed` is resolved once at the process edge from the command launchd is configured to run plus the service generation only the host's plist sets, and only it bounds the log, publishes a record, or forgets one — and only one its own generation wrote. A `nessa server` someone runs in the same data directory while diagnosing exactly this problem is `Standalone`: it keeps the table's non-zero exit codes, so scripts and other supervisors still read a failure as one, and it leaves the registration's recovery evidence untouched. `macos/startup.rs` corroborates the record against the registration being reconciled before it decides anything: it ends the readiness wait for a process launchd is not going to replace, and it is what lets the host boot out and retry a service that gave up, which is otherwise loaded and dead forever even after its cause is repaired. The reason and the exit code it carries must agree with the shared table, or it describes no run the server could have had. A record shown in a sentence is corroborated too, but decides nothing.
@@ -1830,9 +1830,11 @@ three-way `HostAnswer`, and the `Readiness` rule that turns two answers into one
 thing to tell the person;
 `application/` owns the `AgentProbe` port, whose typed `ProbeFailure` keeps "not
 signed in" apart from "could not tell", the `ReadAgentReadiness` use case that
-only asks and maps, and `SharedAgentReadiness`, which bounds what one
-unauthenticated request can cost: concurrent callers share a single in-flight
-probe (never a cached answer) and stop waiting for it at a deadline;
+only asks and maps, and `AgentReadinessCache`, which keeps the last answer: only
+the gateway (at start and on each `HostRuntimes` change) and the authenticated
+`agents.runtimeStatus` read start a probe, one at a time, and the
+unauthenticated route reads what is kept, never starting one
+([agent readiness cache](state/services/gateway/agent-readiness-cache.md));
 `infrastructure/local.rs` asks this machine about every configured agent, owning
 only the order sources are asked in and what an unanswered source means, with the
 launch files and config directories resolved once in composition;
@@ -2162,9 +2164,7 @@ launch from the resolved program and admits it at spawn under the catalog
 guard. `agents/application/gateway_catalog.rs` holds the snapshot and
 the per-process gateway epoch, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
-`crates/nessa-agent-install/src/` (crate `nessa-agent-install`) keeps the
-managed runtime store, its pins and journals until R1d part 2 deletes them;
-nothing installs into it or launches from it any more. `crates/nessa-https-archives/` (crate
+`crates/nessa-https-archives/` (crate
 `nessa-https-archives`) holds the bounded HTTPS download into a staged file and
 `install_tls_backend`, which installs *ring* as the process TLS provider when
 none is installed; most gateway HTTPS clients call it, and a few still install
@@ -2197,175 +2197,7 @@ it signs in with its own login instead. The gateway vendor part
 the launch hands the login folder, found with the SDK Kiro binding's
 `data_folder`, to that binding (`sign_in_folder`). Each open of a keyed agent
 records whether its binding carries the key or the login, so a share's billing
-follows the running process. See [ADR 173](adr/done/173-fetch-agent-runtimes.md)
-for download ordering, failure behavior and the chosen scope.
-
-`domain/value_objects/` owns what is true before any file exists: `AgentName`,
-which is the identity in this context and is constrained to what can also be a
-directory name; `PinnedRelease` and the values it is made of — `ReleaseVersion`,
-`ReleasePlatform`, `ArchiveUrl`, `ArchiveDigest` and `ArchivePath` — each of
-which refuses its own malformed spellings at construction, so a bad pin is a
-failing test rather than a surprising install. `PinnedRelease::accept` is the
-one comparison between what was pinned and what arrived.
-
-It also owns what a build needs of a machine and what a machine has, in
-`host_platform.rs`: `Libc`, `ReleaseRequirements` and `HostPlatform`. These
-exist because a platform does not identify a binary — one Opencode version
-ships as nine archives, differing in C library and processor baseline as well
-as in operating system and architecture, and a glibc build does not start on a
-musl-only machine. `PinnedRelease::runs_on` is the comparison, and
-`ReleaseRequirements::demand` ranks two builds a machine can both run, which is
-what makes the choice between them independent of the order the pin file lists
-them in. Six of those nine are pinned: the three `-baseline` packages hold the
-same bytes as their siblings at 1.18.31, so what they need is unsettled and an
-x86-64 machine without AVX2 is offered nothing rather than a build nobody has
-run on one.
-
-Install evidence is domain state too. `install_transition.rs` owns the validated
-request identity, target artifact, and immutable transition facts; its private
-representation prevents a rejected digest from equalling the target, a runtime
-from replacing itself, or a rollback from claiming the failed target was
-restored. Incomplete recovery retains the original publication failure, each
-cleanup stage that failed, and either the remaining state the store confirmed
-or an explicit unconfirmed state. `value_objects/publication_delivery.rs` owns
-immutable preparation, outcome, and settlement values; its private outcome
-representation requires every terminal to pass through the install-attempt
-sequence validation. `entities/install_attempt.rs` is the sequence
-owner: started may become verified or rejected, and only verified may become
-installed, replaced, rolled back, or incomplete recovery. Application and
-infrastructure cannot construct contradictory before/after evidence around that
-owner. The request's account and invocation identity plus the domain-owned
-started, verification-outcome, or completion-outcome slot identify one logical
-event. The same owner admits live and restored facts, accepts an exact replay
-even after a later event, and rejects different facts in the same slot. A
-record's random UUID, sequence, and observation time describe its physical
-publication and do not change that semantic identity.
-
-`application/` owns the order and none of the effects: `InstallAgentRuntime`
-first recovers an admitted publication for the account and then resumes its
-durable superseded-runtime work before it does
-installed-already, download, hash, accept, publish, and never unpacks
-an archive that was not accepted. Nothing calls it since `nessa install-agent`
-went; it is deleted with the crate. Its ports are `ArchiveSource` (the network,
-now in `nessa-https-archives`),
-`RuntimeStore` (this machine's disk), `InstallAudit` (durable transition
-evidence), `InstallationDelivery` (publication admission and recovery), and
-`ReclamationAudit` (immutable evidence for each bounded removal attempt), with
-`ReclamationOperationIds` as the injected source of fresh removal identities. The
-delivery session holds one lock from recovery through settlement. It durably
-prepares after verification and before publication, retains the exact terminal
-independently of audit acknowledgement, and settles only a matching outcome. A
-prepared publication with neither a retained terminal nor an exact journal
-terminal blocks new effects; runtime state never supplies the missing fact.
-`StagedArchive` carries an open file rather than a path, so the bytes
-that are measured are the bytes that are unpacked. Publication captures the
-prior valid artifact while holding the store's per-agent lock and returns that
-authority as a lease. The use case keeps the lease through both immediate durable delivery attempts
-and drops it when `execute` returns. A later invocation must recover and
-acknowledge the retained terminal before it admits another install effect.
-An exact replacement retains a domain-owned cleanup obligation and an
-independent receipt naming the exact delivery preparation on that same lease
-before publication settlement. Cleanup completion does not erase that receipt:
-after settlement the delivery owner returns the exact settled fact, and only
-then may the aggregate acknowledge the receipt and admit a successor
-replacement. Missing or contradictory settlement evidence blocks successor
-effects. One invocation makes at most one removal
-attempt per eligible obligation, retains the physical outcome before audit,
-and reports removal, persistence, and audit failures as separate typed facts
-without reversing the successful install. An interrupted admitted effect
-recovers as observation-only work, so restart cannot repeat a deletion whose
-result is unknown.
-Journal sequence and observation time remain observation order; domain event
-identity and before/after facts retain causal meaning.
-Audit failure stays visible and carries typed state evidence: unchanged, the
-target installed, the prior artifact restored, no runtime installed, or
-unconfirmed. It therefore does not turn an uncertain cleanup into a claim that
-nothing is installed. It also retains the exact transition whose
-acknowledgement failed. The original upstream store diagnostics are moved once
-into the returned failure and remain full-sized; only their audit projection is
-bounded. This does not cap allocations already made by a provider or store.
-`retry_audit` redelivers only that transition and never
-repeats download or publication. A normal `execute` reports a typed reused
-request when its initial started event was replayed, before any install effect;
-a genuinely new invocation uses a new request identity.
-If publication durability fails, the store removes only the target it computed
-from the accepted pin, restores only a prior record whose validated artifact
-still had every private nonempty file named by its `ReleaseContents`, and
-re-reads installed state under the same lease. The original failure, every
-cleanup failure, and the confirmed or explicitly unconfirmed remaining state
-travel as separate typed facts through the audit attempt and back to the caller
-when the sink also fails.
-
-`infrastructure/` holds the three outside things: `pinned_releases.rs` reads
-`data/agent-releases.json`, compiled in so the tested version cannot depend on
-what is beside the binary, and is also the one boundary that reads *the
-machine* — `host_platform()` builds a `HostPlatform` from the compiler's own
-target, the C library this binary was linked against and what the processor
-reports, so everything above it chooses by comparing two values rather than by
-asking the operating system; `managed_runtimes.rs`
-keeps installed runtimes under one private directory, one directory per
-artifact rather than per version, serialising publication behind a per-agent
-lock and writing its record durably once the executable is really there. Every
-path inside it is relative to that root and is reached through the storage
-crate's `*_beneath` primitives, which walk down one verified component at a
-time; the root itself, which composition owns, is the single path resolved the
-ordinary way. So no symbolic link between the root and a runtime can send a
-read, a write or a removal outside the store, and the installed executable is
-private to its owner like everything else there. Managed launch resolution
-also returns an inseparable executable-use authority: each spawn durably admits
-one generation while holding a shared artifact lock. A bounded per-artifact
-inventory is initialized before publication becomes launchable; each generation
-has separate immutable expected, admitted, and released records, so a missing
-inventory, orphan phase, reused identity, or interrupted admission is
-conservative after restart. Cleanup releases only that generation after it
-confirms the process tree is gone or no spawn occurred. Dropped guards, launcher
-death, task cancellation, and failed release acknowledgement leave durable
-evidence; physical cleanup confirmation remains separate from release
-acknowledgement and never regresses when the latter fails. Reclamation holds the publication lock,
-rechecks the current artifact, takes the superseded artifact lock without
-waiting, and refuses current, busy, marked, linked, or unowned targets. It
-removes only the complete retained `ReleaseContents` through anchored storage
-operations. `runtime_reclamation/` persists the aggregate and one immutable
-audit record per operation; retained admissions, physical outcomes, and audit
-acknowledgements remain distinct restart facts. `audit/journal.rs` retains one
-opened directory authority and the original lock-file identity, then takes a
-fresh handle to that same lock for each record so CLI processes serialize one
-monotonically sequenced journal. `audit/record.rs` owns its private JSON mapping
-and reconstructs semantic facts through domain constructors. Exact replay
-reopens and re-syncs the original immutable record under the same authority;
-conflicting facts are rejected without claiming the incoming event was
-published. The adapter syncs each record and the journal directory before
-acknowledging it, and refuses corrupt, non-regular, non-canonical, or
-discontinuous entries rather than appending past them. Regular files with the
-storage primitive's exact private-reservation syntax are preserved and ignored:
-the syntax is not provenance, and the journal neither promotes nor deletes an
-abandoned reservation, so those files can consume disk until separate cleanup
-is designed. Sequence and observation time describe journal observation order,
-not domain causality. An error drops the runtime publication lease after both immediate delivery
-attempts. The account-scoped delivery lock makes a later invocation recover the
-earlier terminal before it can admit another install. Directory sync is unavailable on Windows, so its
-power-loss guarantee remains limited to the storage primitive's documented file
-behavior there.
-`delivery/journal.rs` separately retains immutable preparation, outcome and
-settlement records beneath `installation-delivery/agent-install`. Its stable
-lock spans recovery, admission, the runtime effect, both terminal delivery
-attempts and settlement. `delivery/record.rs` maps private JSON through the same
-domain constructors used by the live path. Records are bounded before
-publication and while read; settlement without its exact predecessor and
-multiple unresolved attempts are refused. Records remain until separate
-delivery-journal maintenance is designed. A replacement cannot settle until
-its exact installation reclamation obligation has been durably acknowledged;
-settlement does not erase the reclamation aggregate or its immutable audit.
-The stable lock excludes every cooperating writer. On Unix it does not protect
-the check/effect interval inside the journal leaf from a malicious process
-running as the same user and deliberately ignoring that advisory lock; detected
-directory, lock, or record replacement is still refused.
-
-Composition no longer launches from this store; agents run from the
-programs `HostRuntimes` found on the computer. Tests under
-`crates/nessa-agent-install/tests/` split the domain's rules, application ordering and
-failure reporting, the store and journal adapters, and concurrent publication
-authority.
+follows the running process.
 
 ## Command-line surface
 
