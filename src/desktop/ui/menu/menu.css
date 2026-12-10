@@ -46,59 +46,49 @@
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 
-/* ——— Motion ——— */
+.desktop-popover[role="menu"] {
+  --desktop-menu-blink: 110ms;
+  transition: opacity 70ms linear;
+}
 
-/*
- * A menu is there at once: a fade too short to wait on. Closing, it fades a
- * little slower; when an item was chosen, the item blinks once first — its
- * highlight off, then on — and the menu fades after it.
- */
+@starting-style {
+  .desktop-popover[role="menu"][data-state="open"] {
+    opacity: 0;
+  }
+}
+
 .desktop-popover[role="menu"][data-state="open"] {
-  animation: desktop-menu-in 70ms linear;
+  animation: none;
 }
 
 .desktop-popover[role="menu"][data-state="closed"] {
-  animation: desktop-menu-out var(--desktop-fast) ease-out forwards;
+  opacity: 0;
   pointer-events: none;
+  transition: opacity var(--desktop-fast) ease-out;
+  animation: desktop-menu-hold var(--desktop-fast) both;
 }
 
 .desktop-popover[role="menu"][data-state="closed"]:has([data-chosen]) {
-  animation: desktop-menu-out-chosen 230ms linear forwards;
+  transition: opacity var(--desktop-fast) linear var(--desktop-menu-blink);
+  animation-duration: calc(var(--desktop-menu-blink) + var(--desktop-fast));
 }
 
-/* A row-moving action loses its anchor as the source updates. Do not keep
-   its closing surface alive at the popper's fallback origin (session-rows.mjs). */
 .desktop-popover[role="menu"][data-state="closed"]:has(
     [data-chosen][data-close-immediately]
   ) {
+  transition: none;
   animation: none;
 }
 
 .desktop-popover[role="menu"] [role^="menuitem"][data-chosen] {
   background: var(--desktop-material-highlight);
-  animation: desktop-menu-chosen 110ms linear;
+  animation: desktop-menu-chosen var(--desktop-menu-blink) linear;
 }
 
-@keyframes desktop-menu-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes desktop-menu-out {
+@keyframes desktop-menu-hold {
+  from,
   to {
-    opacity: 0;
-  }
-}
-
-/* Held while the chosen item blinks (110ms), then faded (120ms). */
-@keyframes desktop-menu-out-chosen {
-  0%,
-  48% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
+    visibility: visible;
   }
 }
 
@@ -120,5 +110,6 @@
 :root[data-motion="reduced"]
   .desktop-popover[role="menu"]
   [role^="menuitem"][data-chosen] {
+  transition: none;
   animation: none;
 }
