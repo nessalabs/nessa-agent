@@ -4982,16 +4982,20 @@ impl ConversationService {
                     .ok_or(ConversationError::ImagesUnsupported)?;
                 let limits = live.agent.capabilities().image_input().cloned();
                 for image in message.images() {
-                    if limits.as_ref().is_some_and(|limits| {
-                        limits.check(image.media_type(), image.size()).is_err()
-                    }) {
-                        return Err(ConversationError::ImagesUnsupported.into());
-                    }
                     if !attachments
                         .holds(&caller.organization_id, &id, image)
                         .await?
                     {
                         return Err(ConversationError::AttachmentNotFound.into());
+                    }
+                    if let Some(limits) = &limits {
+                        limits
+                            .check(image.media_type(), image.size())
+                            .map_err(|violation| {
+                                ConversationError::Agent(AgentError::ImageInputRefused(
+                                    violation.into(),
+                                ))
+                            })?;
                     }
                 }
             }

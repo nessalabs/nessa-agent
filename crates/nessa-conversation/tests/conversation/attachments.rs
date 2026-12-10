@@ -680,7 +680,9 @@ async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_befo
         .push((OrganizationId::new("org").unwrap(), id.clone(), gif));
     assert!(matches!(
         send(&service, &id, "first", "look", &[gif]).await,
-        Err(ConversationError::ImagesUnsupported)
+        Err(ConversationError::Agent(AgentError::ImageInputRefused(
+            nessa_sdk::application::agent_execution::providers::ImageInputRefusal::MediaType(_)
+        )))
     ));
     assert!(provider.executions.lock().unwrap().is_empty());
     service.shutdown().await.unwrap();
