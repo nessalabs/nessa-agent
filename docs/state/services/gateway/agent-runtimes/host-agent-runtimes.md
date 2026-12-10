@@ -70,15 +70,15 @@ owner of which program an agent runs (contract C1); `HostEnvironment` is the
 only owner of the launch environment (C2). The contract sections C1 to C9 and
 the round 3 decisions N1 to N10 named on these pages are the shared contract
 of [#2109](https://github.com/nessalabs/nessa-agent/issues/2109), settled in
-its decision record. The sources listed are today's code this design
-replaces; the new owners do not exist on main yet. The window, setup, readiness and
+its decision record. Some sources listed are the code this design
+replaced. The window, setup, readiness and
 the launch path read their answers and never look for programs themselves.
 
-## Current behavior (what this replaces)
+## Earlier behavior (what this replaced)
 
-A packaged gateway never looks for an installed CLI. It downloads the release
-Nessa pinned (the since-deleted `nessa-agent-install` crate) into `<data>/agents` and launches
-only that. The desktop reads the login shell's PATH once per app launch and
+A packaged gateway never looked for an installed CLI. It downloaded the release
+Nessa pinned (the since-deleted `nessa-agent-install` crate) into `<data>/agents`
+and launched only that. The desktop still reads the login shell's PATH once per app launch and
 writes `NESSA_AGENT_PATH` into the service definition; a headless gateway reads
 no login shell.
 

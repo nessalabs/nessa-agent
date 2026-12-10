@@ -1,59 +1,66 @@
 import assert from "node:assert/strict"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
-import { repoRoot } from "../../src/capabilities.ts"
-import { gatewayExecutable } from "../../src/gateway-env.ts"
-import { story } from "../../src/index.ts"
+import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs"
+import { join, sep } from "node:path"
+import { gateway, mock, story, type PersonClient } from "../../src/index.ts"
 
-const STORE_NAMES = [
-  "agent-releases.json",
-  "installation-delivery/agent-install",
-  "ManagedRuntimes",
-  "InstallAgentRuntime",
-]
+const OLD_STORE_AGENTS = ["claude", "codex", "opencode", "kiro", "antigravity"]
 
-function nessaBinary(): string {
-  const withExe = (candidate: string) =>
-    process.platform === "win32" && !candidate.endsWith(".exe")
-      ? `${candidate}.exe`
-      : candidate
-  for (const profile of ["stress", "eval"] as const) {
-    const built = withExe(gatewayExecutable(undefined, process.env, repoRoot, profile))
-    if (existsSync(built)) return built
-  }
-  throw new Error("nessa binary not built; run cargo build -p nessa-server")
+function storeRoots(directory: string): string[] {
+  return readdirSync(directory, { recursive: true, encoding: "utf8" })
+    .filter((path) => path === "agents" || path.endsWith(`${sep}agents`))
+    .map((path) => join(directory, path))
+    .filter((path) => statSync(path).isDirectory())
 }
 
-function sourcesNaming(directory: string, extensions: RegExp): string[] {
-  return readdirSync(join(repoRoot, directory), { recursive: true, encoding: "utf8" })
-    .filter((file) => extensions.test(file))
-    .map((file) => join(directory, file))
-    .filter((file) => {
-      const text = readFileSync(join(repoRoot, file), "utf8")
-      return STORE_NAMES.some((name) => text.includes(name))
-    })
+function seedOldStore(root: string): void {
+  for (const agent of OLD_STORE_AGENTS) {
+    const artifact = join(root, agent, "versions", "9.9.9", "old-build")
+    mkdirSync(artifact, { recursive: true })
+    const program = join(artifact, agent === "antigravity" ? "agy" : agent)
+    writeFileSync(program, "#!/bin/sh\necho 9.9.9\n")
+    chmodSync(program, 0o755)
+    writeFileSync(
+      join(root, agent, "installed.json"),
+      JSON.stringify({ agent, version: "9.9.9", executable: program }),
+    )
+  }
+}
+
+async function resolved(client: PersonClient) {
+  const { agents } = await client.agents.runtimeStatus()
+  return agents.map(({ agent, state, path, version }) => ({
+    agent,
+    state,
+    path,
+    version,
+  }))
 }
 
 export default story(
   {
     rule: "HOSTRT-029",
     scenario: "nothing-downloads",
-    needs: ["world.local"],
-    world: {},
+    needs: ["world.local", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async () => {
-    assert.doesNotMatch(
-      readFileSync(join(repoRoot, "Cargo.toml"), "utf8"),
-      /nessa-agent-install/,
-      "the workspace still builds the agent installer",
+  async ({ world, people }) => {
+    const before = await resolved(await people.owner.app())
+    const roots = storeRoots(world.server.directory)
+    assert.ok(
+      roots.length > 0,
+      "the gateway made no agents folder to plant the old store in",
     )
-    assert.deepEqual(
-      [...sourcesNaming("crates", /\.rs$/), ...sourcesNaming("src", /\.(ts|tsx)$/)],
-      [],
-      "a source still names the managed agent store",
-    )
-    const binary = readFileSync(nessaBinary())
-    for (const name of STORE_NAMES)
-      assert.equal(binary.includes(name), false, `the nessa binary still carries ${name}`)
+    for (const root of roots) seedOldStore(root)
+
+    await world.server.restart()
+    const after = await resolved(await people.owner.connect({ app: true }))
+
+    assert.deepEqual(after, before, "an old managed store changed which programs resolve")
+    for (const { agent, path } of after)
+      for (const root of roots)
+        assert.ok(
+          path === undefined || !path.startsWith(root),
+          `${agent} resolved to ${path}, inside the old store`,
+        )
   },
 )

@@ -21,8 +21,9 @@ use std::collections::HashMap;
 pub(super) const HARNESS: &str = "OpenCode";
 
 /// The Opencode version this profile drives, checked at `initialize`. It
-/// matches the `opencode` band's `maxTestedCliVersion` in
-/// `catalog/runtimes.json` until catalog version bands replace it (ADR 2109).
+/// equals the `opencode` band's `maxTestedCliVersion` in
+/// `catalog/runtimes.json`; P1-R2 checks the handshake against that band
+/// instead (ADR 2109).
 pub(super) const VERSION: &str = "1.18.31";
 
 /// The session mode this binding runs Opencode in.

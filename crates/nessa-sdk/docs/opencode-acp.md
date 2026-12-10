@@ -106,10 +106,11 @@ deletion is whatever its `initialize` advertises; without it the answer is
 
 ## Install and run
 
-Opencode is not bundled. In packaged Nessa, composition resolves only the
-managed runtime at Nessa's exact current pin and retains its executable-use
-authority through provider lifetime. Missing, stale, unsupported, or unreadable
-managed state is refused rather than replaced by a command path from config.
+Opencode is not bundled. In packaged Nessa, composition launches the Opencode
+`HostRuntimes` found on the computer, inside the catalog's version band, and
+retains its executable-use authority through provider lifetime. A missing or
+unsupported program is refused rather than replaced by a command path from
+config.
 Standalone composition instead uses its explicit trusted command and arguments;
 the SDK itself accepts the caller-owned executable snapshot in `AcpConfig`.
 

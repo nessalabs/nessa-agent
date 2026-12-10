@@ -928,7 +928,7 @@
       }
     ],
     "text": "Per replica",
-    "note": "Each process probes the programs installed on its own host; nothing to share."
+    "note": "Each process probes the programs installed on its own host; nothing to share. Hosted team turns launch from the sandbox image (P2-6), never from this."
   },
   {
     "id": "B21",

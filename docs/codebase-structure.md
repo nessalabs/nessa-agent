@@ -1037,12 +1037,12 @@ created on and is reopened on that same agent for the rest of its life, so
 `composition/agent.rs` builds fixed providers for configured bundled agents.
 `composition/opencode_profile.rs` owns one static OpenCode decision shared by
 configured/default selection, image limits, readiness, and provider creation.
-Packaged composition either selects the exact current pin with a stage-scoped
-API key or refuses the policy; standalone composition preserves its explicit
+Packaged composition either selects the Opencode `HostRuntimes` resolved with a
+stage-scoped API key or refuses the policy; standalone composition preserves its explicit
 command, arguments, model, tools and budgets and captures `OPENCODE_API_KEY`
 once when composition starts. `composition/current_agent.rs` joins that static
 decision to a fresh launch and credential observation for each readiness call
-and cold slot. Managed observations resolve the exact pinned launch and current
+and cold slot. Packaged observations resolve the program `HostRuntimes` found and the current
 stage-scoped API key; standalone observations retain the captured environment
 credential. An existing live slot keeps the generation and executable-use
 authority it already owns. `ConversationAgentSource` is the application port
