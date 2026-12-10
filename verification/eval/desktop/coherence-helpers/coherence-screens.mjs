@@ -422,6 +422,35 @@ export const screens = [
     ],
   },
   {
+    name: "settings-outside-key",
+    page: "/settings-preview.html?view=apps",
+    ready: "[data-outside-key-open]:not([disabled])",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-outside-key-open]").click()
+      await page.locator("[data-outside-key-name]").fill("my-dashboard")
+      await page.locator("[data-outside-key-make]").click()
+      await page.locator("[data-outside-key-secret]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/outside-apps.tsx",
+      "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-accounts-locked-voice",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="voice"] button:not([disabled])',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/voice-key-row.tsx",
+      "src/desktop/voice/adapters/voice-gateway.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
     name: "settings-webhook-revoke",
     page: "/settings-preview.html?view=webhooks",
     ready: '[data-webhooks="more-whk_preview_github"]',
@@ -487,6 +516,38 @@ export const screens = [
       "src/desktop/issues/ui/issues-context.tsx",
       "src/desktop/issues/ui/issues.css",
     ],
+  },
+  {
+    name: "workspace-owner-note",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByText("Frosted sidebar loses blur mid-slide").first().click()
+      await page.locator("[data-note]").first().waitFor()
+      await page.mouse.move(1400, 880)
+    },
+    sources: [
+      "src/conversation/ui/transcript-note.tsx",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+    ],
+  },
+  {
+    name: "shared-project-board",
+    page: `${sharesPreview.page}?view=project`,
+    ready: sharesPreview.ready,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(sharesPreview.tasks).click()
+      await page.locator(sharesPreview.taskRow).first().waitFor()
+      await page
+        .getByRole("button", { name: "Board", exact: true })
+        .or(page.getByRole("radio", { name: "Board" }))
+        .first()
+        .click()
+      await page.locator(".issue-card").first().waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-board.tsx"],
   },
   {
     name: "shared-with-you-reached",

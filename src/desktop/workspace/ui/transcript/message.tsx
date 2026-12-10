@@ -1,4 +1,4 @@
-import { Fragment, memo } from "react"
+import { Fragment, memo, type ReactNode } from "react"
 import { ArtifactChips, isArtifact } from "../artifacts/artifact-chip"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState } from "@nessa-ui/react/lib/kept-state"
@@ -50,6 +50,12 @@ export function messageAuthor(app: MessageApp): Said {
   return ["Sent by ", named(app.tool), ", from ", named(app.server)]
 }
 
+const ownWords = (words: ReactNode) => (
+  <div className="workspace-bubble">
+    <p>{words}</p>
+  </div>
+)
+
 /**
  * One message. The person's is a bubble, saying so when it has not reached
  * the agent, and saying above it which MCP App wrote it when one did
@@ -80,7 +86,7 @@ export const Message = memo(function Message({
   if (message.role === "note")
     return (
       <div className="workspace-message" data-role="note" data-new={isNew || undefined}>
-        <TranscriptNote note={message.note} />
+        <TranscriptNote note={message.note} bubble={ownWords} />
       </div>
     )
   if (message.role === "unreadable")

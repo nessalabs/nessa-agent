@@ -117,8 +117,9 @@ impl ConversationAttachments for ConversationHolds {
         })
     }
 
-    fn offers_images(&self) -> bool {
-        self.service.offers_images()
+    fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool {
+        self.service
+            .offers_images(&nessa_attachments::domain::ImageModel::new(agent, model))
     }
     fn holds<'a>(
         &'a self,
@@ -236,6 +237,7 @@ fn release_request(release: AttachmentRelease) -> ReleaseRequest {
             AttachmentReleaseCause::ConversationClosed => ReleaseCause::ConversationClosed,
             AttachmentReleaseCause::ConversationDeleted => ReleaseCause::ConversationDeleted,
             AttachmentReleaseCause::FileUnpublished => ReleaseCause::FileUnpublished,
+            AttachmentReleaseCause::RevisionRefused => ReleaseCause::RevisionRefused,
         },
         principal_id: release.initiator_principal_id,
         surface_id: release.initiator_surface_id,
@@ -311,7 +313,9 @@ impl ConversationOwnership for RepositoryOwnership {
                 organization_id,
                 principal_id,
             ) {
-                Ok(()) => Ok(Ownership::Owned),
+                Ok(()) => Ok(Ownership::Owned(conversation.agent().map(|agent| {
+                    nessa_attachments::domain::ImageModel::new(agent, conversation.model().as_str())
+                }))),
                 Err(ConversationRefusal::NotFound) => Ok(Ownership::NotFound),
                 Err(ConversationRefusal::Deleted) => Ok(Ownership::Deleted),
                 Err(ConversationRefusal::Unavailable) => Err(OwnershipUnavailable),

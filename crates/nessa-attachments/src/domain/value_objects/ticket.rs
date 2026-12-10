@@ -1,4 +1,4 @@
-use super::{Attachment, Caller};
+use super::{Attachment, Caller, ImageModel};
 use crate::domain::AttachmentError;
 use nessa_auth::domain::OrganizationId;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -80,6 +80,7 @@ pub struct UploadTicket {
     attachment: Attachment,
     caller: Caller,
     lifetime: TicketLifetime,
+    image_model: Option<ImageModel>,
 }
 impl UploadTicket {
     pub fn new(
@@ -95,7 +96,17 @@ impl UploadTicket {
             attachment,
             caller,
             lifetime,
+            image_model: None,
         }
+    }
+    pub fn fitting(self, image_model: Option<ImageModel>) -> Self {
+        Self {
+            image_model,
+            ..self
+        }
+    }
+    pub fn image_model(&self) -> Option<&ImageModel> {
+        self.image_model.as_ref()
     }
     pub fn organization_id(&self) -> &OrganizationId {
         &self.organization_id

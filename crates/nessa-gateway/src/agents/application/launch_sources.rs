@@ -10,8 +10,53 @@
 //! applies from the next start; `agents.list` shows both the source the
 //! running gateway started with and the choice stored now.
 
+use nessa_protocol::agents::MAX_EXECUTABLE_PATH_BYTES;
 use nessa_types::agents::AgentId;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ExecutablePin(PathBuf);
+
+impl ExecutablePin {
+    pub fn new(path: &Path) -> Option<Self> {
+        let text = path.to_str()?;
+        (!text.is_empty()
+            && text.len() <= MAX_EXECUTABLE_PATH_BYTES
+            && text.starts_with('/')
+            && !text.chars().any(char::is_control))
+        .then(|| Self(path.to_owned()))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.to_str().expect("a pin is UTF-8")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum LaunchSourceSetting {
+    Source(LaunchSourceChoice),
+    Pin(Option<ExecutablePin>),
+}
+
+impl LaunchSourceSetting {
+    pub fn current(&self, selection: &LaunchSourceSelection, agent: AgentId) -> Self {
+        match self {
+            Self::Source(_) => Self::Source(selection.get(agent)),
+            Self::Pin(_) => Self::Pin(selection.pin(agent).cloned()),
+        }
+    }
+}
+
+impl From<LaunchSourceChoice> for LaunchSourceSetting {
+    fn from(choice: LaunchSourceChoice) -> Self {
+        Self::Source(choice)
+    }
+}
 
 /// The program a person chose for an agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -37,7 +82,6 @@ impl LaunchSourceChoice {
             _ => None,
         }
     }
-
     /// Whether `agent` can be given this choice: every agent can run its own
     /// program, and only an agent with a mock can run its mock.
     pub fn offered_for(self, agent: AgentId) -> bool {
@@ -52,6 +96,7 @@ impl LaunchSourceChoice {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LaunchSourceSelection {
     mocked: BTreeSet<AgentId>,
+    pins: BTreeMap<AgentId, ExecutablePin>,
 }
 
 impl LaunchSourceSelection {
@@ -77,6 +122,27 @@ impl LaunchSourceSelection {
             next.mocked.remove(&agent);
         }
         Some(next)
+    }
+
+    pub fn pin(&self, agent: AgentId) -> Option<&ExecutablePin> {
+        self.pins.get(&agent)
+    }
+    pub fn with_pin(&self, agent: AgentId, pin: Option<ExecutablePin>) -> Self {
+        let mut next = self.clone();
+        match pin {
+            Some(pin) => next.pins.insert(agent, pin),
+            None => next.pins.remove(&agent),
+        };
+        next
+    }
+    pub fn with_setting(&self, agent: AgentId, setting: &LaunchSourceSetting) -> Option<Self> {
+        match setting {
+            LaunchSourceSetting::Source(choice) => self.with(agent, *choice),
+            LaunchSourceSetting::Pin(pin) => Some(self.with_pin(agent, pin.clone())),
+        }
+    }
+    pub fn pins(&self) -> impl Iterator<Item = (AgentId, &ExecutablePin)> + '_ {
+        self.pins.iter().map(|(agent, pin)| (*agent, pin))
     }
 
     /// Whether some agent this run started from another source than the
@@ -157,7 +223,8 @@ pub struct LaunchSourceChange {
     /// The agent to change.
     pub agent: AgentId,
     /// The choice asked for.
-    pub choice: LaunchSourceChoice,
+    pub setting: LaunchSourceSetting,
+    pub asked: Option<String>,
     /// Stable id for this command. A retry reuses it.
     pub request_id: String,
     /// Organization of the caller.
@@ -176,9 +243,9 @@ pub struct LaunchSourceEvidence {
     pub change: LaunchSourceChange,
     pub phase: LaunchSourcePhase,
     /// The stored choice before this command.
-    pub before: LaunchSourceChoice,
+    pub before: LaunchSourceSetting,
     /// The stored choice when the outcome record is written.
-    pub after: Option<LaunchSourceChoice>,
+    pub after: Option<LaunchSourceSetting>,
     /// The stored revision when the command's requested record was written.
     /// Each change moves it by one, so a retry can tell whether anything
     /// else changed the stored choice since its first attempt.
@@ -189,8 +256,8 @@ impl LaunchSourceChange {
     pub fn evidence(
         &self,
         phase: LaunchSourcePhase,
-        before: LaunchSourceChoice,
-        after: Option<LaunchSourceChoice>,
+        before: LaunchSourceSetting,
+        after: Option<LaunchSourceSetting>,
         revision: u64,
     ) -> LaunchSourceEvidence {
         LaunchSourceEvidence {
@@ -394,6 +461,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_pin_is_absolute_bounded_utf8_without_nul() {
+        assert!(ExecutablePin::new(Path::new("/usr/local/bin/claude")).is_some());
+        assert!(ExecutablePin::new(Path::new("bin/claude")).is_none());
+        assert!(ExecutablePin::new(Path::new("")).is_none());
+        assert!(ExecutablePin::new(Path::new("/a\0b")).is_none());
+        assert!(ExecutablePin::new(Path::new("/a\nb")).is_none());
+        assert!(ExecutablePin::new(Path::new("/a\u{1b}b")).is_none());
+        let longest = format!("/{}", "a".repeat(MAX_EXECUTABLE_PATH_BYTES - 1));
+        assert!(ExecutablePin::new(Path::new(&longest)).is_some());
+        assert!(ExecutablePin::new(Path::new(&format!("{longest}a"))).is_none());
+    }
+
+    #[test]
+    fn a_pin_changes_only_its_agent_and_leaves_every_mock_choice() {
+        let pin = ExecutablePin::new(Path::new("/opt/claude")).unwrap();
+        let mocked = LaunchSourceSelection::default()
+            .with(AgentId::CLAUDE, LaunchSourceChoice::Mock)
+            .unwrap();
+        let pinned = mocked.with_pin(AgentId::CLAUDE, Some(pin.clone()));
+        assert_eq!(pinned.pin(AgentId::CLAUDE), Some(&pin));
+        assert_eq!(pinned.get(AgentId::CLAUDE), LaunchSourceChoice::Mock);
+        for &other in AgentId::ALL
+            .iter()
+            .filter(|other| **other != AgentId::CLAUDE)
+        {
+            assert_eq!(pinned.pin(other), None);
+        }
+        assert_eq!(pinned.with_pin(AgentId::CLAUDE, None), mocked);
+        let unmocked = pinned
+            .with_setting(AgentId::CLAUDE, &LaunchSourceChoice::Default.into())
+            .unwrap();
+        assert_eq!(unmocked.pin(AgentId::CLAUDE), Some(&pin));
     }
 
     #[test]

@@ -171,7 +171,6 @@ export function cells(options: CellGatewayOptions = {}): HarnessVariant {
               join(namespace, "config.json"),
               join(dataDir, "workspace"),
               context.agents,
-              repoRoot,
             )
           const envLines = Object.entries({
             NESSA_STAGE: "ci",

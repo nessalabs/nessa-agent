@@ -23,6 +23,7 @@ const catalog: AgentsListResult = {
     { agent: "codex", source: "default" },
     { agent: "kiro", source: "mock" },
   ],
+  runtimes: [],
   agents: [
     { agent: "claude", defaultModel: "m", models: [], launchSource: "default" },
     { agent: "codex", defaultModel: "m", models: [], launchSource: "default" },

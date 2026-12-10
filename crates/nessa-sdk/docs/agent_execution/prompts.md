@@ -116,7 +116,7 @@ model limits: `resource_link` is one of the two baseline ACP content kinds.
 
 Image input has four gates, and each can only narrow the one before it. The
 model's metadata must list image input and record its `ImageInputLimits` (media
-types, encoded size, and edge ceilings, in `data/models.json`); a model without
+types, encoded size, and edge ceilings, in `catalog/models.json`); a model without
 recorded limits is offered no images, because nothing could prepare one for it.
 Those limits are read in two places. Whoever prepares an image reads them from
 the selected model, `ModelMetadata::image_input()`: the gateway does this at

@@ -59,7 +59,6 @@ under that agent's name in `runtimes`:
 ```json
 {
   "agents": {
-    "catalog": "/absolute/path/to/models.json",
     "workspace": "/absolute/path/to/your/project",
     "mcpServers": [{
       "name": "nessa",
@@ -129,8 +128,13 @@ conversation identities, and an identity created again beside its old creation
 record is refused. Panel tabs saved before then name conversations
 that are gone.
 
-Each agent's model must come from its own vendor's entries
-in the catalog: Codex is signed in to OpenAI and cannot reach an Anthropic model,
+The model catalog is compiled into the gateway from [`catalog/`](../../catalog/)
+and is not named in `config.json`; a `config.json` that still names
+`agents.catalog` fails startup asking for the key to be deleted (the desktop
+app deletes it for you). To add a model or raise a CLI version floor on one
+machine, write `catalog/override.json` in the namespace: see
+[the catalog snapshot](../state/services/gateway/agent-runtimes/catalog-snapshot.md). Each
+agent's model must come from its own vendor's entries in the catalog: Codex is signed in to OpenAI and cannot reach an Anthropic model,
 and the mismatch is reported at startup rather than by a provider refusing every
 prompt. `toolsEnabled` is asked of each agent separately and has to be stated:
 Codex has no text-only mode and refuses to start without its own tools, so
@@ -642,7 +646,8 @@ path, so the 64 KiB product socket never carries them.
    `unsupported_image` (415) means the bytes are not a readable image;
    `image_input_unsupported` (415) means nothing is wrong with the image, but the
    selected model records no image limits and so is offered no images, which is
-   the same code `conversation.send` gives for the same fact; `image_too_large`
+   the same code `conversation.send` gives for the same fact. An image is fitted
+   to the model its conversation had when the ticket was issued; `image_too_large`
    (413) means no legible version fits. What the normalizer answers is kept only
    if a message could name it: one of the four encodings below, at most 5 MiB.
 
@@ -672,8 +677,8 @@ for another owner's conversation), `conversation_deleted` (its owner's, once
 deleted), `image_input_unsupported`,
 `attachment_capacity`, `attachment_storage_unavailable`, `audit_unavailable`,
 `temporarily_unavailable`, or `agent_not_configured`.
-`image_input_unsupported` answers a `mimeType` of `image/*` on a gateway whose
-selected model records no image limits and so is offered no images: no ticket is
+`image_input_unsupported` answers a `mimeType` of `image/*` for a conversation whose
+own model records no image limits and so is offered no images: no ticket is
 issued, because no message could ever name what was uploaded. It is the same
 code `conversation.send` and the upload route give for the same fact. The upload
 fails with `{"code": …}`:
@@ -846,8 +851,9 @@ or unsupported sharing actions. Rename does not change gateway conversation IDs.
 ## Installed macOS runtime
 
 The DMG contains `Nessa.app` with the gateway, `nessa-mcp` (including Shepherd),
-an official Node runtime, one locked ACP harness per agent with its dependencies,
-and the model catalog under `Contents/Resources/runtime`. Install the app in
+an official Node runtime and one locked ACP harness per agent with its
+dependencies under `Contents/Resources/runtime`; the model catalog is compiled
+into the gateway. Install the app in
 Applications before launching it. No repository checkout, Cargo, npm, or Homebrew
 Node is needed at runtime. Each agent's credentials remain in that agent's own
 local configuration; credentials and chat history are never shipped inside the app.
@@ -982,7 +988,7 @@ The preparation script verifies the official Node archive against its release
 checksum and installs the ACP harness from its lockfile. Packaging currently targets
 native macOS architecture and requires macOS 13.5 or newer at runtime.
 Preparation recreates the runtime directory, then fingerprints every prepared
-file, including the model catalog and installed ACP JavaScript dependencies.
+file, including the installed ACP JavaScript dependencies.
 The digest includes relative paths, executable permissions, and internal symlink
 targets; it excludes timestamps, installation location, and the generated root
 manifest. This identifies the prepared runtime inputs, not a code-signing trust

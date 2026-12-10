@@ -1,4 +1,4 @@
-import catalog from "../../../crates/nessa-sdk/data/models.json"
+import catalog from "../../../catalog/models.json"
 import {
   agentChoice,
   agentForCatalogProvider,

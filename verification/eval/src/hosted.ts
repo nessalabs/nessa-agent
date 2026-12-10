@@ -240,7 +240,6 @@ export function hosted(options: HostedGatewayOptions = {}): HarnessVariant {
             join(namespace, "config.json"),
             join(directory, "workspace"),
             context.agents,
-            repoRoot,
           )
         const url = `http://127.0.0.1:${port}`
         return {

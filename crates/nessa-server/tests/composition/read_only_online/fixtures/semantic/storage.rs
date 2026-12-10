@@ -139,6 +139,7 @@ async fn confirmed_producer_snapshot_changes_only_after_successful_save() {
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     };
     let receipt = lease

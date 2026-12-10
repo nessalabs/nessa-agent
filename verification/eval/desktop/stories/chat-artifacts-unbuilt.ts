@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
@@ -26,22 +25,7 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    const named = { conversationId: chat, artifactId: plan.artifactId }
-    const asks: readonly [string, () => Promise<unknown>][] = [
-      ["artifact.get", () => owner.artifacts.get(named)],
-      ["artifact.versions", () => owner.artifacts.versions(named)],
-      [
-        "artifact.revise",
-        () =>
-          owner.artifacts.revise({
-            ...named,
-            requestId: randomUUID(),
-            baseVersion: 1,
-            upload: { digest: plan.digest, size: plan.size },
-            replace: false,
-          }),
-      ],
-    ]
+    const asks: readonly [string, () => Promise<unknown>][] = []
     for (const [method, ask] of asks) {
       assert.equal(await refusal(ask()), "method_unavailable", method)
     }

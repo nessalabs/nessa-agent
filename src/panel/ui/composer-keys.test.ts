@@ -134,6 +134,7 @@ function panel(choices?: ConversationChoices) {
                 snapshotId: 1,
                 gatewayEpoch: "0123456789abcdef0123456789abcdef",
                 launchSources: [],
+                runtimes: [],
               },
               chosenAgent: choices?.chosenAgent,
             })
@@ -158,6 +159,7 @@ it("shows the catalog model beside the voice control on a new draft", async () =
       snapshotId: 1,
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
+      runtimes: [],
       agents: [
         {
           agent: "claude",
@@ -234,6 +236,7 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
       snapshotId: 1,
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
+      runtimes: [],
       agents: [
         {
           agent: "codex",

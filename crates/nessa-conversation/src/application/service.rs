@@ -1,4 +1,8 @@
 mod agent_tools;
+mod artifacts;
+pub use artifacts::{
+    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
+};
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
@@ -90,8 +94,8 @@ use crate::domain::{
     ToolSource,
 };
 pub use agent_tools::{
-    AccessRequestOutcome, ASK_OWNER_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    AccessRequestOutcome, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL,
+    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -173,7 +177,7 @@ use nessa_sdk::domain::agent_execution::{
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 pub use plans::PlanWriteError;
-pub use publish_file::{PublishFileError, PublishedFileAnswer};
+pub use publish_file::{PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
 pub use scheduled_messages::{
@@ -2861,7 +2865,7 @@ impl ConversationService {
                                 // Until the agent answers, the view admits what a
                                 // send admits: unknown is not no.
                                 image_input: service
-                                    .takes_images(&agent, operation_capabilities)
+                                    .takes_images(&agent, opened_agent, operation_capabilities)
                                     != Some(false),
                                 agent_features: operation_capabilities.into_view(),
                             };
@@ -3852,7 +3856,7 @@ impl ConversationService {
         // The last known answer stands while the agent is being restored, so the
         // view never says no to what a send at the same moment would admit.
         let image_input = self
-            .takes_images(&live.agent, operation_capabilities)
+            .takes_images(&live.agent, live.opened_agent, operation_capabilities)
             .unwrap_or(projection.view().capabilities.image_input);
         projection.capabilities(ConversationCapabilities {
             queue: true,
@@ -3997,11 +4001,12 @@ impl ConversationService {
         self.access().admit_reader(&record, caller)?;
         let read = self.project_unopened(&record).await?;
         let (mut view, cursor) = self.read_only(read, &record, id, caller).await?;
-        view.capabilities.image_input = self
-            .inner
-            .attachments
-            .as_ref()
-            .is_some_and(|attachments| attachments.offers_images());
+        view.capabilities.image_input = match (self.inner.attachments.as_ref(), record.agent()) {
+            (Some(attachments), Some(agent)) => {
+                attachments.offers_images(agent, record.model().as_str())
+            }
+            _ => false,
+        };
         Ok((view, cursor))
     }
     async fn project_unopened(
@@ -4971,15 +4976,26 @@ impl ConversationService {
                     .attachments
                     .as_ref()
                     .filter(|_| {
-                        service.takes_images(&live.agent, operation_capabilities) != Some(false)
+                        service.takes_images(&live.agent, live.opened_agent, operation_capabilities)
+                            != Some(false)
                     })
                     .ok_or(ConversationError::ImagesUnsupported)?;
+                let limits = live.agent.capabilities().image_input().cloned();
                 for image in message.images() {
                     if !attachments
                         .holds(&caller.organization_id, &id, image)
                         .await?
                     {
                         return Err(ConversationError::AttachmentNotFound.into());
+                    }
+                    if let Some(limits) = &limits {
+                        limits
+                            .check(image.media_type(), image.size())
+                            .map_err(|violation| {
+                                ConversationError::Agent(AgentError::ImageInputRefused(
+                                    violation.into(),
+                                ))
+                            })?;
                     }
                 }
             }
@@ -7702,22 +7718,16 @@ impl ConversationService {
     /// selected model is offered images, which it is only with recorded image
     /// limits, and the connected agent agreed to receive them. An agent that
     /// advertises images in front of a model that is offered none takes none.
-    ///
-    /// The first two never change. The agent's answer is unknown while it is
-    /// opening or being restored, and unknown is not no: a message sent then is
-    /// admitted, and the SDK refuses it at dispatch, with the same meaning, if
-    /// the restored agent turns out to take no images.
     fn takes_images(
         &self,
         agent: &Agent,
+        opened: AgentId,
         operation_capabilities: OperationCapabilities,
     ) -> Option<bool> {
-        if !self
-            .inner
-            .attachments
-            .as_ref()
-            .is_some_and(|attachments| attachments.offers_images())
-            || !agent.capabilities().features().input().image()
+        let capabilities = agent.capabilities();
+        if !self.inner.attachments.as_ref().is_some_and(|attachments| {
+            attachments.offers_images(opened, capabilities.model().model_id())
+        }) || !capabilities.features().input().image()
         {
             return Some(false);
         }

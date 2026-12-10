@@ -7,11 +7,22 @@ use crate::application::{
 use serde::Deserialize;
 use std::{error::Error, fmt, io::Read};
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct CatalogDocument {
-    verified_on: String,
-    models: Vec<ModelMetadataDto>,
+pub struct CatalogDocument {
+    pub verified_on: String,
+    pub models: Vec<ModelMetadataDto>,
+}
+
+impl CatalogDocument {
+    pub fn parse(bytes: &[u8]) -> Result<Self, LoadCatalogError> {
+        serde_json::from_slice(bytes).map_err(LoadCatalogError::Json)
+    }
+
+    pub fn catalog(self) -> Result<ModelCatalog, LoadCatalogError> {
+        ModelCatalog::from_metadata(self.verified_on, self.models)
+            .map_err(LoadCatalogError::Invalid)
+    }
 }
 
 #[derive(Debug)]
@@ -41,6 +52,5 @@ impl Error for LoadCatalogError {
 pub fn load_catalog(reader: impl Read) -> Result<ModelCatalog, LoadCatalogError> {
     let document: CatalogDocument =
         serde_json::from_reader(reader).map_err(LoadCatalogError::Json)?;
-    ModelCatalog::from_metadata(document.verified_on, document.models)
-        .map_err(LoadCatalogError::Invalid)
+    document.catalog()
 }

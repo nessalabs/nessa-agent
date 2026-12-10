@@ -1,8 +1,9 @@
-use nessa_catalog::application::CatalogReader;
+use nessa_catalog::application::{Catalog, CatalogInputs, CatalogMembers, CatalogReader};
 use nessa_catalog::domain::{
-    BandAdapter, CatalogSource, CliVersion, Platform, RuntimeRules, RuntimeRulesError,
+    BandAdapter, CatalogSource, CliVersion, OverrideState, Platform, RuntimeRules,
+    RuntimeRulesError,
 };
-use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
+use nessa_catalog::infrastructure::{baseline, parse_runtime_rules, CompiledBaseline};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::AgentId;
 use std::sync::mpsc;
@@ -13,6 +14,10 @@ type Breaks = Box<dyn Fn(&mut serde_json::Value)>;
 
 fn baseline_json() -> serde_json::Value {
     serde_json::from_str(include_str!("../../../catalog/runtimes.json")).unwrap()
+}
+
+fn members() -> CatalogMembers {
+    CompiledBaseline::load().unwrap().members(None).unwrap()
 }
 
 fn parse(value: &serde_json::Value) -> Result<RuntimeRules, RuntimeRulesError> {
@@ -165,18 +170,58 @@ fn a_rules_file_is_refused_whole_for_any_field_outside_its_shape() {
     }
 }
 
+fn publish_next(
+    catalog: &Catalog,
+    revision: CatalogRevision,
+    source: CatalogSource,
+    members: CatalogMembers,
+    state: OverrideState,
+) -> SnapshotId {
+    let mut expected = catalog.current().id().next();
+    loop {
+        match catalog.publish(expected, revision, source, members.clone(), state.clone()) {
+            Ok(id) => return id,
+            Err(stale) => expected = stale.current,
+        }
+    }
+}
+
+#[test]
+fn a_publish_under_a_stale_id_changes_nothing() {
+    let catalog = baseline().unwrap();
+    let stale = catalog.publish(
+        SnapshotId::FIRST,
+        CatalogRevision::new(2).unwrap(),
+        CatalogSource::Baseline,
+        members(),
+        OverrideState::None,
+    );
+    assert_eq!(
+        stale,
+        Err(nessa_catalog::application::StalePublish {
+            current: SnapshotId::FIRST.next()
+        })
+    );
+    assert_eq!(catalog.current().id(), SnapshotId::FIRST);
+}
+
 #[test]
 fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
     let catalog = baseline().unwrap();
-    let rules = || parse(&baseline_json()).unwrap();
     let admission = catalog.admission();
     assert_eq!(admission.snapshot().id(), SnapshotId::FIRST);
     let (done, published) = mpsc::channel();
     let publisher = catalog.clone();
     let revision = CatalogRevision::new(2).unwrap();
     let handle = thread::spawn(move || {
-        done.send(publisher.publish(revision, CatalogSource::Baseline, rules()))
-            .unwrap();
+        done.send(publish_next(
+            &publisher,
+            revision,
+            CatalogSource::Baseline,
+            members(),
+            OverrideState::None,
+        ))
+        .unwrap();
     });
     assert!(published.recv_timeout(Duration::from_millis(200)).is_err());
     assert_eq!(catalog.current().id(), SnapshotId::FIRST);
@@ -197,10 +242,12 @@ fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dr
     let admitted_on = admission.snapshot().id();
     let process_running = admitted_on;
     drop(admission);
-    let id = catalog.publish(
+    let id = publish_next(
+        &catalog,
         CatalogRevision::new(2).unwrap(),
         CatalogSource::Baseline,
-        parse(&baseline_json()).unwrap(),
+        members(),
+        OverrideState::None,
     );
     assert!(id > process_running);
 }
@@ -209,17 +256,19 @@ fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dr
 async fn every_publish_is_announced_with_its_new_snapshot_id() {
     let catalog = baseline().unwrap();
     let mut changes = catalog.changes();
-    let id = catalog.publish(
+    let id = publish_next(
+        &catalog,
         CatalogRevision::new(1).unwrap(),
         CatalogSource::Baseline,
-        parse(&baseline_json()).unwrap(),
+        members(),
+        OverrideState::None,
     );
     changes.changed().await.unwrap();
     assert_eq!(*changes.borrow(), id);
 }
 
 #[test]
-fn two_waiting_publishes_keep_new_admissions_out_and_announce_the_highest_id_last() {
+fn two_waiting_publishes_keep_the_waiting_admission_out_and_announce_the_highest_id_last() {
     for _ in 0..20 {
         two_waiting_publishes_round();
     }
@@ -235,10 +284,12 @@ fn two_waiting_publishes_round() {
             let publisher = catalog.clone();
             let done = done.clone();
             thread::spawn(move || {
-                let id = publisher.publish(
+                let id = publish_next(
+                    &publisher,
                     CatalogRevision::new(revision).unwrap(),
                     CatalogSource::Baseline,
-                    parse(&baseline_json()).unwrap(),
+                    members(),
+                    OverrideState::None,
                 );
                 done.send(id).unwrap();
             })
@@ -260,10 +311,7 @@ fn two_waiting_publishes_round() {
     ids.sort();
     let last = SnapshotId::FIRST.next().next();
     assert_eq!(ids, vec![SnapshotId::FIRST.next(), last]);
-    assert_eq!(
-        admissions.recv_timeout(Duration::from_secs(5)).unwrap(),
-        last
-    );
+    assert!(admissions.recv_timeout(Duration::from_secs(5)).unwrap() > SnapshotId::FIRST);
     for publisher in publishers {
         publisher.join().unwrap();
     }

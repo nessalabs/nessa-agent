@@ -61,6 +61,7 @@ describe("making a channel on the gateway", () => {
         snapshotId: 1,
         gatewayEpoch: "0123456789abcdef0123456789abcdef",
         launchSources: [],
+        runtimes: [],
       }),
     })
     const channel = await source.create({ ...emptyDraft(model), name: "x" }, "r")

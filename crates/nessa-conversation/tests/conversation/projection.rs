@@ -346,6 +346,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     }
 }

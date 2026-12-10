@@ -200,11 +200,18 @@ fn publish_blocking(catalog: &Catalog, version: &str) {
     let mut rules: serde_json::Value =
         serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
     rules["agents"]["opencode"]["bands"][0]["blockedCliVersions"] = serde_json::json!([version]);
-    catalog.publish(
-        CatalogRevision::new(2).unwrap(),
-        CatalogSource::Baseline,
-        parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap(),
-    );
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            CatalogRevision::new(2).unwrap(),
+            CatalogSource::Baseline,
+            catalog
+                .current()
+                .members()
+                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
 }
 
 #[tokio::test]
@@ -505,11 +512,20 @@ async fn spec_hostrt_024_publish_with_new_detection_reprobes() {
     let mut rules: serde_json::Value =
         serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
     rules["agents"]["opencode"]["detection"]["names"] = serde_json::json!(["opencode-next"]);
-    world.catalog.publish(
-        CatalogRevision::new(2).unwrap(),
-        CatalogSource::Baseline,
-        parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap(),
-    );
+    world
+        .catalog
+        .publish(
+            world.catalog.current().id().next(),
+            CatalogRevision::new(2).unwrap(),
+            CatalogSource::Baseline,
+            world
+                .catalog
+                .current()
+                .members()
+                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         while settle(&world).await.state != RuntimeState::Ready {
             tokio::time::sleep(Duration::from_millis(10)).await;

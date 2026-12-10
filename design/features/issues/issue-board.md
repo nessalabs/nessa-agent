@@ -30,7 +30,7 @@ shows Tasks and each project with its open count (issues-counts:
 - **IBOARD-001**: Settings › Workspace › Layout offers Issues as the third layout; choosing it opens the sidebar on Tasks, and choosing three columns again brings the person back to their chat.
   Required scenarios: issues-layout-opens-on-tasks, three-columns-brings-the-chat-back
   Tier: full
-- **IBOARD-002**: Tasks shows the issues as a list grouped by status with each group's count, or as a board with one column per status and its count, and a click on a card or Enter on a row opens that issue's page, and Back returns to where it was opened.
+- **IBOARD-002**: Tasks shows the issues as a list grouped by status with each group's count, or as a board with one column per status and its count, every status side by side with no tabs (the list keeps its tabs), and a click on a card or Enter on a row opens that issue's page, and Back returns to where it was opened.
   Required scenarios: list-groups-issues-by-status, board-columns-hold-their-cards, page-back-returns-to-the-list
   Tier: full
 - **IBOARD-003**: New task in a project's Tasks is one prompt and the agent to hand it to; the task it opens shows with its number under Working, led by a new thread on that agent.

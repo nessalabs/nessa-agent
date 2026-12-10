@@ -227,7 +227,7 @@ as data; provider request formatting and quirks stay in adapters. Add explicit
 limits or further feature fields only when an integration needs them. The example
 is illustrative, not a real model claim. The implemented catalog is documented in
 [`nessa-sdk` model metadata](../../../crates/nessa-sdk/README.md), with the current
-catalog in [`data/models.json`](../../../crates/nessa-sdk/data/models.json).
+catalog in [`catalog/models.json`](../../../catalog/models.json).
 `maxContextWindowTokens` describes the published model ceiling; it is not the
 configured/default window of a Codex or other harness binding. Local config and
 user settings belong to the binding's execution configuration and can narrow the

@@ -24,7 +24,7 @@ Each fact has one writer. Everything else reads it and keeps no copy of its own.
 | Turn revocation | leader | `u_<D>.turn_revocations`, keyed with `store_incarnation` | egress, inside `admit` |
 | The local egress file (every `u_<D>` table of a local deployment) | `composition/egress.rs` creates and opens it; no other module opens it. No restore writes, copies or deletes it, and the backup inventory does not include it. It is deleted only with its namespace | `<namespace>/egress/ledger.sqlite`, outside the live root of a local restore (§3, §13) | the local egress |
 | The egress's cached term for a deployment | that egress's `EpochView`, read from the lease row (hosted) or the term files (local). It drops the cached term on a `ChangeNotify` wake on the deployment's lease scope and reads it again before it forwards for that deployment (§2.1) | egress memory, at most one lease TTL old | the token check (§8) |
-| Prices | `protocol/defaults/model-prices.json` (P2-5), carrying `price_version`. Tests override it with `NESSA_EGRESS_PRICE_BOOK` | file in the image | egress `PriceTable`. Stress steps recompute from the same file, as a check, not a second authority |
+| Prices | `catalog/model-prices.json` (P2-5), carrying `price_version`. Tests override it with `NESSA_EGRESS_PRICE_BOOK` | file in the image | egress `PriceTable`. Stress steps recompute from the same file, as a check, not a second authority |
 | Agent launch values | `nessa_agent_launch::spec::launch_spec` (pure) | code | leader (sends it), runner and local launcher (execute it unchanged) |
 | Codex config delivery | `nessa_agent_launch::spec::CODEX_DELIVERY` (`ConfigFile`), settled by the pinned Codex ACP 1.12.0 test. `launch_spec` copies it into `SessionSettings::Codex.codex_delivery`; the file's text comes only from `nessa_agent_launch::spec::codex_config_file` | code | runner, local launcher, scripted agent |
 | Agent native state in a sandbox | runner | `/var/lib/nessa-runner/native/<agent>` (in the snapshot) | the next run's copy-in to `/var/lib/nessa/agents/<agent>` |
@@ -224,7 +224,7 @@ pub enum Admission {
 // domain/price.rs
 pub struct PriceTable { pub version: String, /* per (provider, model): uncached input, output, cache_read, one rate per CacheTtl the model offers, per server tool use */ }
 impl PriceTable {
-    pub fn load(json: &str) -> Result<Self, PriceError>;           // schema of protocol/defaults/model-prices.json
+    pub fn load(json: &str) -> Result<Self, PriceError>;           // schema of catalog/model-prices.json
     pub fn cost(&self, provider: EgressProvider, model: &str, usage: &TokenUsage) -> Option<CostMicros>;
     pub fn reservation(&self, provider: EgressProvider, model: &str, counted_input: u64,
                        max_output: u64, max_server_tools: u64) -> Option<CostMicros>;
@@ -1340,7 +1340,7 @@ R = required in a hosted cell, O = optional, — = must be unset in hosted. Owne
 | `NESSA_MODEL_EGRESS_URL` | P2-5 | R | `https://egress.A`, one per deployment origin; in P3 every deployment's `egress.A` reaches the cell's one egress process (§11) |
 | `NESSA_EGRESS_LISTEN` | P2-5 `nessa egress serve` | R | the egress listen address; the stress `egressProxy` fixture passes `127.0.0.1:<port>` |
 | `NESSA_EGRESS_CERTIFICATE_TTL_SECS` | `nessa egress serve` (eval T0) | O (86 400) | how long the egress's workload certificate lasts, 60 to 604 800 seconds; tests shorten it |
-| `NESSA_EGRESS_PRICE_BOOK` | P2-5 `nessa egress serve` | O | a price book file in place of `protocol/defaults/model-prices.json`; tests only |
+| `NESSA_EGRESS_PRICE_BOOK` | P2-5 `nessa egress serve` | O | a price book file in place of `catalog/model-prices.json`; tests only |
 | `NESSA_EGRESS_ANTHROPIC_URL`, `NESSA_EGRESS_OPENAI_URL` | P2-5 `nessa egress serve` | O | the upstream bases (`https://api.anthropic.com`, `https://api.openai.com/v1` when absent); the stress fixture points them at `fake-model-provider.mjs` |
 | `NESSA_SANDBOX_PROVIDER` | P2-6 | R `fly` (`local-process` only with `NESSA_STAGE=ci`) | |
 | `NESSA_FLY_APP`, `NESSA_FLY_API_TOKEN` | P2-6 Fly adapter | R (token secret) | |

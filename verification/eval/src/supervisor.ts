@@ -185,7 +185,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       plannedStop ||
       (request !== undefined &&
         ((status.signal !== null && request.signals.has(status.signal)) ||
-          status.code === 0))
+          status.code === 0 ||
+          (process.platform === "win32" && status.signal === null)))
     owner.request = undefined
     owner.paused = false
     if (owner.state === "up") owner.state = "dead"

@@ -79,7 +79,6 @@ function withStdout(into, body) {
  */
 function agentsLaunching(entry) {
   return {
-    catalog: "/checkout/models.json",
     workspace: "/data/dev/workspaces/default",
     selected: "claude",
     runtimes: { claude: { command: "/usr/bin/node", args: [entry] } },
@@ -112,8 +111,8 @@ test("every configured path is absolute and the MCP server is opt-in", unixOnly,
     mcpBinary: undefined,
     agents: ["claude"],
   })
-  for (const key of ["catalog", "workspace"])
-    assert.ok(without[key].startsWith("/"), `${key} is absolute`)
+  assert.ok(without.workspace.startsWith("/"), "workspace is absolute")
+  assert.equal(without.catalog, undefined)
   assert.ok(without.runtimes.claude.command.startsWith("/"))
   assert.ok(without.runtimes.claude.args[0].startsWith("/"))
   assert.equal(without.mcpServers, undefined)
@@ -199,7 +198,7 @@ test(
       assert.ok(runtime.model, `${name} names a model`)
     }
     assert.ok(present.includes(config.agents.selected), "the chosen agent is installed")
-    assert.ok(existsSync(config.agents.catalog))
+    assert.equal(config.agents.catalog, undefined)
     assert.ok(statSync(config.agents.workspace).isDirectory())
     // The gateway refuses to read anything under this root that others can see.
     assert.equal(statSync(path).mode & 0o077, 0)
@@ -231,7 +230,6 @@ test(
 
     const mine = {
       agents: {
-        catalog: "/nowhere/models.json",
         runtimes: { claude: { command: "/nowhere/node", args: ["/nowhere/index.js"] } },
       },
     }
@@ -283,6 +281,33 @@ test(
 
     // And a second run has nothing left to say about it.
     assert.doesNotMatch(run(data), /retired "agent" block/)
+  },
+)
+
+test(
+  "a config naming the retired catalog path has that key taken out of agents",
+  unixOnly,
+  () => {
+    const data = temporaryRoot()
+    mkdirSync(join(data, "dev"), { recursive: true, mode: 0o700 })
+    const path = join(data, "dev/config.json")
+    const agents = agentsLaunching("/checkout/dist/index.js")
+    writeFileSync(
+      path,
+      JSON.stringify({
+        agents: { catalog: "/checkout/models.json", ...agents },
+        session: { writeTimeoutMs: 75 },
+      }),
+      { mode: 0o600 },
+    )
+
+    const output = run(data)
+
+    assert.match(output, /named "catalog" in "agents"/)
+    const saved = JSON.parse(readFileSync(path, "utf8"))
+    assert.deepEqual(saved.agents, agents)
+    assert.equal(saved.session.writeTimeoutMs, 75)
+    assert.doesNotMatch(run(data), /"catalog"/)
   },
 )
 
@@ -446,12 +471,7 @@ test(
   () => {
     const checkout = mkdtempSync(join(tmpdir(), "nessa-fresh-clone-"))
     mkdirSync(join(checkout, "scripts"), { recursive: true })
-    mkdirSync(join(checkout, "crates/nessa-sdk/data"), { recursive: true })
     copyFileSync(script, join(checkout, "scripts/dev-agent-config.mjs"))
-    copyFileSync(
-      join(root, "crates/nessa-sdk/data/models.json"),
-      join(checkout, "crates/nessa-sdk/data/models.json"),
-    )
     mkdirSync(join(checkout, "protocol/defaults"), { recursive: true })
     copyFileSync(
       join(root, "protocol/defaults/agents-described.json"),
@@ -533,7 +553,6 @@ test(
     // And an agent that arrived in that window is theirs, not this run's.
     writeFileSync(path, JSON.stringify({}), { mode: 0o600 })
     const theirs = {
-      catalog: "/their/models.json",
       runtimes: { claude: { command: "/their/node", args: ["/their/entry.js"] } },
     }
     const second = publish({

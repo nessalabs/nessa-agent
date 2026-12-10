@@ -45,6 +45,14 @@ import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { radixIndexViolations } from "./architecture/radix-index.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
 import { oldPlaceFailures, readOldPlaceInputs } from "./architecture/eval-old-places.mjs"
+import {
+  CATALOG_REVISION,
+  catalogFileFailures,
+  catalogMembers,
+  catalogRevisionBase,
+  catalogRevisionFailures,
+  readsCatalogFile,
+} from "./architecture/catalog-files.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -595,6 +603,35 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   for (const failure of evalBuildFailures(files, (path) =>
     readFileSync(join(root, path), "utf8"),
   ))
+    failures.push(failure)
+  const catalogSources = {}
+  for (const file of files) {
+    if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file) || !statSync(join(root, file)).isFile())
+      continue
+    const text = readFileSync(join(root, file), "utf8")
+    if (readsCatalogFile(file, text)) catalogSources[file] = text
+  }
+  for (const failure of catalogFileFailures(catalogSources)) failures.push(failure)
+  const show = (args) => {
+    try {
+      return execFileSync("git", args, {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+    } catch {
+      return undefined
+    }
+  }
+  const headText = (path) =>
+    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined
+  for (const failure of catalogRevisionFailures({
+    base: catalogRevisionBase(process.env, show),
+    head: {
+      revision: headText(CATALOG_REVISION),
+      members: catalogMembers(files, headText),
+    },
+  }))
     failures.push(failure)
 }
 

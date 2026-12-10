@@ -41,7 +41,7 @@ release publishes what that command uploads:
 
 | File | What it is |
 |---|---|
-| `nessa-host-<version>-linux-<x86_64\|aarch64>.tar.zst` | One per machine, both built in the glibc 2.28 container (aarch64 on an arm runner). The prepared Linux runtime: `nessa`, `nessa-mcp`, Node, the agent adapters, `models.json`, `web/` (the browser app) and the runtime's `manifest.json` with its fingerprint, and `version.txt` holding the release version. |
+| `nessa-host-<version>-linux-<x86_64\|aarch64>.tar.zst` | One per machine, both built in the glibc 2.28 container (aarch64 on an arm runner). The prepared Linux runtime: `nessa`, `nessa-mcp`, Node, the agent adapters, `web/` (the browser app) and the runtime's `manifest.json` with its fingerprint, and `version.txt` holding the release version. |
 | `host-manifest.json` | `{"schema": 1, "version", "bundles": {"linux-x86_64": {...}, "linux-aarch64": {...}}}`, each `{"file", "sha256", "size", "glibc", "libraries"}` |
 | `host-manifest.json.sig` | Tauri's minisign signature of the manifest, made with the updater key. |
 

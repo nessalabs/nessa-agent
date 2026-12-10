@@ -272,6 +272,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
             defaultAgent: "claude",
             nativeHooks: { claude: "off", codex: "off" },
             launchSources: [],
+            runtimes: [],
             agents: [
               {
                 agent: "claude",

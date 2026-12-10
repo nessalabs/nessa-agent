@@ -425,6 +425,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -1922,6 +1923,48 @@ fn a_review_says_what_each_offered_option_decides() {
         [
             ("first", ConversationPermissionOptionEffect::Deny),
             ("second", ConversationPermissionOptionEffect::Allow),
+        ]
+    );
+}
+
+#[test]
+fn a_review_says_which_options_are_remembered_past_the_request() {
+    let allow = |id: &str| {
+        PermissionOption::new(
+            PermissionOptionId::new(id).unwrap(),
+            id,
+            PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request()),
+        )
+        .unwrap()
+    };
+    let options = PermissionOptions::new(
+        vec![
+            allow("allow_always").kept_by_the_harness(),
+            allow("once"),
+            allow("nessa.remember.allow"),
+        ],
+        &PermissionOfferPolicy::once_only(),
+    )
+    .unwrap();
+    let shown = agent_review(&pending_review(options, "{}", None)).unwrap();
+    let wire = serde_json::to_value(&shown.options).unwrap();
+    let remembered: Vec<_> = wire
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|option| {
+            (
+                option["id"].as_str().unwrap(),
+                option["remembers"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        remembered,
+        [
+            ("once", false),
+            ("nessa.remember.allow", true),
+            ("allow_always", true),
         ]
     );
 }
@@ -3649,6 +3692,8 @@ mod artifacts {
             .unwrap(),
             actor: ActionContext::new("person", "panel", "send").unwrap(),
             recorded_at_ms: 1_700_000_000_000 + index as u64,
+            replaced: None,
+            request: None,
         }
     }
     fn holding(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {

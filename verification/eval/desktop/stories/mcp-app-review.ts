@@ -121,8 +121,8 @@ export default story(
         origin: { kind: "app", server: SERVER_NAME, tool: DESTRUCTIVE_TOOL },
         ask: "tool",
         options: [
-          { id: "allow", label: "Allow", effect: "allow" },
-          { id: "deny", label: "Deny", effect: "deny" },
+          { id: "allow", label: "Allow", effect: "allow", remembers: false },
+          { id: "deny", label: "Deny", effect: "deny", remembers: false },
         ],
       },
       [messageReviewKey]: {
@@ -136,8 +136,8 @@ export default story(
         origin: { kind: "app", server: SERVER_NAME, tool: APP_TOOL },
         ask: "message",
         options: [
-          { id: "allow", label: "Allow", effect: "allow" },
-          { id: "deny", label: "Deny", effect: "deny" },
+          { id: "allow", label: "Allow", effect: "allow", remembers: false },
+          { id: "deny", label: "Deny", effect: "deny", remembers: false },
         ],
       },
     }

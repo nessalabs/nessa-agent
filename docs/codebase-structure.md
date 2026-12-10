@@ -776,8 +776,9 @@ before a pixel is read, and an image that would pass through unchanged is
 decoded whole first (`src/jpeg.rs` reads a JPEG strictly). Tests substitute the
 decoder; `tests/memory.rs` covers the budget from headers alone and
 `tests/macos.rs` runs the real decoder. The
-numbers are the caller's: the gateway takes them from the selected model's
-`imageInput` entry in the SDK catalog, the one place image limits are recorded.
+numbers are the caller's: the gateway takes them, per upload, from the
+`imageInput` entry of the conversation's own model in the current catalog
+snapshot, the one place image limits are recorded.
 
 ## Gateway conversation ownership
 
@@ -2162,8 +2163,12 @@ each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `crates/nessa-server/src/composition/host_adapter.rs` builds every packaged
 launch from the resolved program and admits it at spawn under the catalog
 guard. `agents/application/gateway_catalog.rs` holds the snapshot and
-the per-process gateway epoch, and `product/agent_runtime.rs` serves
+the per-process gateway epoch, `agents/application/runtime_commands.rs` holds
+the Re-check budget and the pin command, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
+An admin's pin lives in `launch-sources.json` beside the mock choice
+(`agents/{application,infrastructure}/launch_sources.rs`); HostRuntimes reads
+it and nothing else writes it.
 `crates/nessa-https-archives/` (crate
 `nessa-https-archives`) holds the bounded HTTPS download into a staged file and
 `install_tls_backend`, which installs *ring* as the process TLS provider when

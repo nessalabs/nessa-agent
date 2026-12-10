@@ -50,6 +50,8 @@ use crate::core::RunError;
 use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers};
 #[cfg(unix)]
 use nessa_auth::application::ports::Clock;
+#[cfg(unix)]
+use nessa_catalog::application::{CatalogReader, CatalogSnapshot};
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 use nessa_sdk::domain::agent_execution::permissions::{
@@ -62,20 +64,17 @@ use nessa_sdk::{
         common::value_objects::TokenLimits,
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
-    infrastructure::model_metadata_json::load_catalog,
 };
 use serde::{Deserialize, Deserializer};
 #[cfg(any(unix, test))]
 use std::collections::HashSet;
 #[cfg(unix)]
-use std::{collections::BTreeMap, ffi::OsString, fs::File, path::Path, sync::Arc};
+use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct AgentsConfig {
-    #[serde(default)]
-    pub catalog: Option<PathBuf>,
     pub workspace: PathBuf,
     /// The MCP servers configured at startup, each with whether it is on and
     /// its own variables (`mcp_servers::infrastructure::stored_servers`, the
@@ -372,19 +371,9 @@ impl AgentsConfig {
     }
 
     #[cfg(unix)]
-    pub(super) fn catalog_path(&self) -> Result<&Path, RunError> {
-        self.catalog.as_deref().ok_or_else(|| {
-            RunError::Agent("set \"agents.catalog\" to the model catalog's absolute path".into())
-        })
-    }
-
-    #[cfg(unix)]
     fn validate_for(&self, configured: &HashSet<AgentId>) -> Result<(), RunError> {
         self.selected_from(configured)?;
-        if [self.catalog_path()?, self.workspace.as_path()]
-            .iter()
-            .any(|path| !path.is_absolute())
-        {
+        if !self.workspace.is_absolute() {
             return Err(RunError::Agent("agent paths must be absolute".into()));
         }
         for (agent, runtime) in self.agents() {
@@ -514,6 +503,19 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
     agent.descriptor().catalog_provider
 }
 
+pub(super) fn offered_modes(
+    agent: AgentId,
+    catalog: &CatalogSnapshot,
+    model_id: &str,
+) -> Vec<nessa_sdk::application::agent_execution::providers::ApprovalModeChoice> {
+    let added = catalog.added_by_override(catalog_provider(agent), model_id);
+    nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+        .iter()
+        .filter(|choice| !added || choice.id == ApprovalMode::Ask)
+        .copied()
+        .collect()
+}
+
 /// The model this agent runs, as the catalog records it.
 ///
 /// Read here rather than inside the provider because two things need it: the
@@ -522,26 +524,23 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
 #[cfg(unix)]
 pub(super) fn model(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ModelMetadata, RunError> {
-    model_by_id(agent, config, &runtime.model)
+    model_by_id(agent, catalog, &runtime.model)
 }
 
 #[cfg(unix)]
 fn model_by_id(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     model_id: &str,
 ) -> Result<ModelMetadata, RunError> {
     ModelMetadata::try_from(
-        load_catalog(
-            File::open(config.catalog_path()?)
-                .map_err(|_| RunError::Agent("cannot read model catalog".into()))?,
-        )
-        .map_err(|e| RunError::Agent(e.to_string()))?
-        .select(catalog_provider(agent), model_id)
-        .map_err(|e| RunError::Agent(e.to_string()))?,
+        catalog
+            .models()
+            .select(catalog_provider(agent), model_id)
+            .map_err(|e| RunError::Agent(e.to_string()))?,
     )
     .map_err(|e| RunError::Agent(e.to_string()))
 }
@@ -555,19 +554,12 @@ pub(super) struct ValidatedKeyedPolicy {
 }
 
 #[cfg(unix)]
-impl ValidatedKeyedPolicy {
-    pub(super) fn model(&self) -> &ModelMetadata {
-        &self.model
-    }
-}
-
-#[cfg(unix)]
 pub(super) fn validate_keyed_policy(
     agent: AgentId,
-    config: &AgentsConfig,
+    catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ValidatedKeyedPolicy, RunError> {
-    let model = model(agent, config, runtime)?;
+    let model = model(agent, catalog, runtime)?;
     let limits = TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
         .map_err(|error| RunError::Agent(error.to_string()))?;
     nessa_sdk::infrastructure::acp::vendors::validate_policy(
@@ -584,77 +576,36 @@ pub(super) fn validate_keyed_policy(
     })
 }
 
-/// The image limits every configured agent can meet.
-///
-/// Uploads are kept once and shared: one attachment store, holding images for
-/// conversations that each run on their own agent. So an image is fitted to
-/// what the strictest configured model accepts rather than to the selected
-/// one's — fitting it to one agent's model and sending it to another's is how
-/// an image that uploaded cleanly comes back refused at the moment it is sent,
-/// which is the one place there is nothing left to do about it.
-///
-/// `None` is a gateway that keeps no images: either no configured model
-/// publishes image input, or the models between them share no encoding, and in
-/// both cases there is no image this gateway could store and then send.
 #[cfg(unix)]
-pub(super) fn image_limits(
-    config: &AgentsConfig,
-    current_keyed: &[&ModelMetadata],
-) -> Result<Option<ImageInputLimits>, RunError> {
-    let mut strictest: Option<ImageInputLimits> = None;
-    let configured = config
-        .agents()
-        .into_iter()
-        .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent))
-        .map(|(agent, runtime)| (agent, runtime.model.as_str()));
-    let configured = configured
-        .map(|(agent, model_id)| model_by_id(agent, config, model_id))
-        .chain(current_keyed.iter().map(|model| Ok((*model).clone())));
-    for model in configured {
-        let Some(limits) = model?.image_input().cloned() else {
-            // A model that takes no images cannot be met by any image at all.
-            return Ok(None);
-        };
-        strictest = Some(match strictest {
-            None => limits,
-            Some(held) => match narrower(&held, &limits) {
-                Some(both) => both,
-                // No encoding both accept, so nothing is storable for both.
-                None => return Ok(None),
-            },
-        });
+pub(super) fn image_limits_for(
+    catalog: &CatalogSnapshot,
+    agent: AgentId,
+    model_id: &str,
+) -> Option<ImageInputLimits> {
+    let limits = model_by_id(agent, catalog, model_id)
+        .ok()?
+        .image_input()
+        .cloned()?;
+    match nessa_attachments::infrastructure::fitted_limits(&limits) {
+        Ok(_) => Some(limits),
+        Err(error) => {
+            tracing::warn!(agent = agent.name(), model = model_id, ?error, "a model's image limits name no encoding an image can be prepared in; it is offered no images");
+            None
+        }
     }
-    Ok(strictest)
 }
 
-/// The limits an image has to meet to satisfy both models.
-///
-/// Every figure is the smaller of the two, and the encodings are those both
-/// accept, in the first's published order. `None` when that leaves no encoding.
-/// Taking the smaller of each edge cannot break the rule that neither smaller
-/// edge exceeds the maximum: each model already satisfies it, so the smallest
-/// maximum is at least its own model's smaller edges, and so at least the
-/// smallest of them.
 #[cfg(unix)]
-fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageInputLimits> {
-    let media_types: Vec<_> = held
-        .media_types()
-        .iter()
-        .filter(|media_type| other.media_types().contains(media_type))
-        .copied()
-        .collect();
-    if media_types.is_empty() {
-        return None;
+pub(super) struct CatalogImageLimits(pub(super) Arc<dyn CatalogReader>);
+
+#[cfg(unix)]
+impl nessa_attachments::infrastructure::ModelImageLimits for CatalogImageLimits {
+    fn image_limits(
+        &self,
+        model: &nessa_attachments::domain::ImageModel,
+    ) -> Option<ImageInputLimits> {
+        image_limits_for(&self.0.current(), model.agent(), model.model())
     }
-    ImageInputLimits::new(
-        media_types,
-        held.max_encoded_bytes().min(other.max_encoded_bytes()),
-        held.max_edge_px().min(other.max_edge_px()),
-        held.many_images_max_edge_px()
-            .min(other.many_images_max_edge_px()),
-        held.native_long_edge_px().min(other.native_long_edge_px()),
-    )
-    .ok()
 }
 
 /// Build a provider for every configured agent that can be built.
@@ -694,6 +645,7 @@ pub(super) fn providers(
     agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
     team_homes: Option<PathBuf>,
     gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
+    catalog: Arc<dyn CatalogReader>,
     capture: Capture,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
@@ -737,6 +689,7 @@ pub(super) fn providers(
         team_homes,
         gate,
         started_sources: started_sources.clone(),
+        catalog,
         capture,
     };
     for (agent, runtime) in config.agents() {
@@ -1055,6 +1008,7 @@ pub(super) struct ProviderDependencies {
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
     /// The program each agent starts from this run, read once at start.
     pub(super) started_sources: Arc<StartedSources>,
+    pub(super) catalog: Arc<dyn CatalogReader>,
     pub(super) capture: Capture,
 }
 
@@ -1260,19 +1214,9 @@ pub(super) mod build {
     ///   (the path's last component, punctuation backslash-escaped and then
     ///   escaped once, 6 bytes at most for each byte), both from at most
     ///   `LinkedFile::MAX_PATH_BYTES` (4 096): 10 × 9 × 4 096 = 368 640.
-    /// - Notes, which a turn admitted while the conversation is idle takes:
-    ///   `UserMessage::MAX_NOTES` (8), each at most `NoteContext::MAX_TEXT_BYTES`
-    ///   (8 KiB) of text, naming the surface it was left from
-    ///   (`NoteContext::MAX_SURFACE_BYTES`, 256), both escaped twice:
-    ///   8 × 7 × (8 192 + 256) = 473 088.
     /// - The earlier turns the first turn after a fork or an agent switch is
     ///   given: at most `CarriedHistory::MAX_TEXT_BYTES` (64 KiB) of text,
     ///   escaped twice: 7 × 65 536 = 458 752.
-    /// - Everything else, which none of the message's senders writes: the
-    ///   request around it and every block's keys, quotes and braces, as the
-    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 12 748.
-    ///
-    /// 15 587 132 in all, 1 190 084 under [`MAX_FRAME_BYTES`].
     const LARGEST_MESSAGE_FRAME_BYTES: usize =
         (UserMessage::MAX_IMAGE_BYTES as usize + 2 * UserMessage::MAX_IMAGES) / 3 * 4
             + ESCAPED_ONCE * MAX_MCP_MESSAGE_BYTES
@@ -1284,7 +1228,10 @@ pub(super) mod build {
             + UserMessage::MAX_FILES * (3 + ESCAPED_ONCE) * LinkedFile::MAX_PATH_BYTES
             + UserMessage::MAX_NOTES
                 * ESCAPED_TWICE
-                * (NoteContext::MAX_TEXT_BYTES + NoteContext::MAX_SURFACE_BYTES)
+                * (NoteContext::MAX_TEXT_BYTES
+                    + NoteContext::MAX_SURFACE_BYTES
+                    + NoteContext::MAX_ABOUT_KIND_BYTES
+                    + NoteContext::MAX_ABOUT_KEY_BYTES)
             + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
             + AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES;
     const _: () = assert!(
@@ -1565,7 +1512,7 @@ pub(super) mod build {
                     "a keyed agent's policy was supplied to another agent".into(),
                 ));
             }
-            None => super::model(agent, config, runtime)?,
+            None => super::model(agent, &dependencies.catalog.current(), runtime)?,
         };
         let workspace = config
             .workspace

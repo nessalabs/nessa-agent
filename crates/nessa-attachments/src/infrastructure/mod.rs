@@ -11,7 +11,7 @@ mod store;
 
 pub use audit::DurableAttachmentAudit;
 pub use images::StoredUserImages;
-pub use normalizer::ModelImageNormalizer;
+pub use normalizer::{fitted_limits, ModelImageLimits, ModelImageNormalizer};
 pub use secrets::OsTicketSecrets;
 pub use store::LocalAttachmentStore;
 

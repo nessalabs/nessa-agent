@@ -8,8 +8,6 @@ use crate::agents::application::{CaptureGeneration, CaptureState, CapturedEnviro
 #[cfg(unix)]
 use crate::composition::local_auth::SystemClock;
 #[cfg(unix)]
-use nessa_sdk::domain::common::value_objects::ImageMediaType;
-#[cfg(unix)]
 use std::ffi::OsStr;
 
 #[cfg(unix)]
@@ -29,7 +27,7 @@ fn no_credentials() -> Arc<dyn AgentCredentialSource> {
 
 /// The shared part of the configuration, with one agent under it.
 fn one_agent() -> &'static str {
-    r#"{"catalog":"/catalog.json","workspace":"/workspace","runtimes":{"claude":{"command":"/node","args":["/acp.js"],"model":"configured-model","toolsEnabled":true}}}"#
+    r#"{"workspace":"/workspace","runtimes":{"claude":{"command":"/node","args":["/acp.js"],"model":"configured-model","toolsEnabled":true}}}"#
 }
 
 #[test]
@@ -83,7 +81,7 @@ fn an_agent_is_started_by_a_command_and_its_arguments() {
     // Not a runtime and an entry script: an agent that speaks the protocol
     // itself is its own command with its own subcommand, and that could not be
     // said at all in the narrower shape.
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
+    let value = r#"{"workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
     let codex = config.runtime(AgentId::CODEX).unwrap();
     assert_eq!(
@@ -118,7 +116,6 @@ fn absolute(name: &str) -> String {
 fn only_the_arguments_that_are_paths_are_this_machines_to_find() {
     let entry = absolute("harness/index.js");
     let value = serde_json::json!({
-        "catalog": absolute("catalog.json"),
         "workspace": absolute("workspace"),
         "runtimes": {"claude": {
             "command": absolute("node"),
@@ -183,7 +180,7 @@ fn an_agent_name_with_no_adapter_is_reported_rather_than_skipped() {
 #[cfg(unix)]
 #[test]
 fn a_configuration_naming_no_agent_starts_nothing() {
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace"}"#;
+    let value = r#"{"workspace":"/workspace"}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
     assert!(config.agents().is_empty());
     assert!(config.selected().is_err());
@@ -194,7 +191,7 @@ fn whether_an_agent_runs_its_own_tools_is_asked_of_that_agent_alone() {
     // Shared, one operator turning tools off for Claude would take the server
     // down over Codex, which has no text-only mode and refuses to be built
     // without them — an agent they were not configuring at all.
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace","selected":"claude","runtimes":{
+    let value = r#"{"workspace":"/workspace","selected":"claude","runtimes":{
         "claude":{"command":"/node","args":["/acp.js"],"model":"m","toolsEnabled":false},
         "codex":{"command":"/codex","args":["acp"],"model":"m","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
@@ -291,43 +288,8 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
     }
 }
 
-/// A model catalog entry a provider can be built on, for one vendor.
-#[cfg(unix)]
-fn catalog_entry(provider: &str, model: &str) -> serde_json::Value {
-    serde_json::json!({
-        "provider": provider,
-        "modelId": model,
-        "displayName": model,
-        "input": {"text": true, "image": false, "audio": false},
-        "output": {"text": true, "image": false, "audio": false},
-        "toolUse": true,
-        "reasoning": null,
-        "fastMode": false,
-        "maxContextWindowTokens": 128000,
-        "maxOutputTokens": 32000,
-        "knowledgeCutoff": "2026-04-30",
-        "documentationUrl": "https://example.invalid/model",
-    })
-}
-
-/// Two agents configured, one of which cannot be built, and the workspace and
-/// catalog they are pointed at. `missing` names the agent whose command is not
-/// written to disk, which is what `build::provider` refuses on.
 #[cfg(unix)]
 fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, std::path::PathBuf) {
-    let catalog = root.join("catalog.json");
-    std::fs::write(
-        &catalog,
-        serde_json::json!({
-            "verifiedOn": "2026-09-11",
-            "models": [
-                catalog_entry("anthropic", "configured-model"),
-                catalog_entry("opencode", "configured-model"),
-            ],
-        })
-        .to_string(),
-    )
-    .unwrap();
     let workspace = root.join("workspace");
     nessa_local_storage::create_directory(&workspace).unwrap();
     let mut runtimes = serde_json::Map::new();
@@ -341,13 +303,12 @@ fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, s
             serde_json::json!({
                 "command": command,
                 "args": [],
-                "model": "configured-model",
+                "model": if agent == AgentId::CLAUDE { "claude-sonnet-5" } else { "opencode/minimax-m3" },
                 "toolsEnabled": true,
             }),
         );
     }
     let config = serde_json::from_value(serde_json::json!({
-        "catalog": catalog,
         "workspace": workspace,
         "selected": selected,
         "runtimes": runtimes,
@@ -382,6 +343,7 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -420,6 +382,7 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -464,6 +427,7 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -488,7 +452,6 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     let command = root.path().join("opencode");
 
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json"),
         "workspace": workspace,
         "selected": "opencode",
         "runtimes": {"opencode": {
@@ -501,93 +464,108 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     .unwrap();
 
     let runtime = config.runtime(AgentId::OPENCODE).unwrap();
-    let validated = validate_keyed_policy(AgentId::OPENCODE, &config, runtime).unwrap();
-    assert_eq!(validated.model().key().model_id(), "opencode/minimax-m3");
+    assert!(validate_keyed_policy(AgentId::OPENCODE, &shipped_catalog(), runtime).is_ok());
 }
 
-/// No Opencode model Nessa ships can be sent an image, and the whole gateway
-/// stops keeping them once one is configured.
-///
-/// Said out loud here because it is invisible everywhere else. The binding
-/// declares image input whenever composition supplies a byte source, which is
-/// the right declaration; the catalogue is what withholds it. The `opencode`
-/// entries record no `imageInput` limits — `mimo-v2.5-free`
-/// declares `input.image` and records none — and `EffectiveCapabilities`
-/// offers image input only where the limits are, so the effective modality is
-/// text.
-///
-/// The second half is the one that reaches conversations that have nothing to
-/// do with Opencode. `image_limits` fits an upload to the strictest configured
-/// model, and a model recording no limits cannot be met by any image at all,
-/// so the shared attachment store keeps nothing — for Claude conversations in
-/// the same gateway too. Not new with Opencode: the four `openai` entries are
-/// the same shape, so a Claude-plus-Codex installation is already here, and
-/// the durable repair is a domain that refuses `input.image` without limits
-/// rather than an edit to this file.
-///
-/// So this goes red the day somebody records limits for a Zen model, which is
-/// the day the comment on the declaration in `acp::vendors::opencode::sessions::binding`
-/// needs reading again. That is the point of it.
-// `image_limits` reads the catalog through `model`, which is Unix-only here.
+#[cfg(unix)]
+fn shipped_catalog() -> std::sync::Arc<nessa_catalog::application::CatalogSnapshot> {
+    nessa_catalog::application::CatalogReader::current(
+        &nessa_catalog::infrastructure::baseline().unwrap(),
+    )
+}
+
+#[cfg(unix)]
+fn images_for(agent: AgentId, model: &str) -> Option<ImageInputLimits> {
+    use nessa_attachments::infrastructure::ModelImageLimits;
+    CatalogImageLimits(std::sync::Arc::new(
+        nessa_catalog::infrastructure::baseline().unwrap(),
+    ))
+    .image_limits(&nessa_attachments::domain::ImageModel::new(agent, model))
+}
+
 #[cfg(unix)]
 #[test]
 fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
-    let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json");
     for model in [
         "opencode/nemotron-3-ultra-free",
         "opencode/big-pickle",
         "opencode/mimo-v2.5-free",
         "opencode/minimax-m3",
     ] {
-        let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-            "catalog": shipped,
-            "workspace": "/workspace",
-            "selected": "opencode",
-            "runtimes": {"opencode": {
-                "command": "/opencode",
-                "args": ["acp"],
-                "model": model,
-                "toolsEnabled": true,
-            }},
-        }))
-        .unwrap();
-
-        assert_eq!(
-            image_limits(
-                &config,
-                &[&model_by_id(AgentId::OPENCODE, &config, model).unwrap()],
-            )
-            .unwrap(),
-            None,
-            "{model} records image limits; the binding's docstring says none does"
-        );
+        assert_eq!(images_for(AgentId::OPENCODE, model), None, "{model}");
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
-    let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json");
-    let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": shipped,
-        "workspace": "/workspace",
-        "selected": "claude",
-        "runtimes": {"claude": {
-            "command": "/claude",
-            "args": [],
-            "model": "claude-sonnet-5",
-            "toolsEnabled": false,
-        }},
-    }))
-    .unwrap();
+fn spec_catalog_010_per_model_images() {
+    assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
+    assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
+    assert!(images_for(AgentId::CODEX, "gpt-5.6-terra").is_some());
+    assert_eq!(images_for(AgentId::CODEX, "gpt-6-astra"), None);
+    assert_eq!(images_for(AgentId::CLAUDE, "no-such-model"), None);
+}
 
-    assert!(image_limits(&config, &[]).unwrap().is_some());
-    let current = model_by_id(AgentId::OPENCODE, &config, "opencode/minimax-m3").unwrap();
-    assert_eq!(
-        image_limits(&config, &[&current]).unwrap(),
-        None,
-        "a cold-resolved model still shares the same attachment store"
+#[cfg(unix)]
+#[test]
+fn spec_catalog_010_limits_no_image_can_be_prepared_in_are_no_images() {
+    use nessa_catalog::application::CatalogInputs;
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let model = |id: &str, media_types: &[&str]| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "modelId": id,
+            "displayName": id,
+            "input": { "text": true, "image": true, "audio": false },
+            "imageInput": {
+                "mediaTypes": media_types,
+                "maxEncodedBytes": 5000000,
+                "maxEdgePx": 8000,
+                "manyImagesMaxEdgePx": 2000,
+                "nativeLongEdgePx": 1568
+            },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true,
+            "reasoning": null,
+            "fastMode": false,
+            "maxContextWindowTokens": 200000,
+            "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-06",
+            "documentationUrl": "https://example.com/model"
+        })
+    };
+    let price = |id: &str| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "model": id,
+            "input": 1000000,
+            "cacheRead": 100000,
+            "cacheWrite": { "5m": 1250000 },
+            "output": 5000000,
+            "serverToolUse": 0,
+            "maxOutputTokens": 32000,
+            "maxServerToolUses": 0,
+            "maxInputTokens": 200000
+        })
+    };
+    let document = serde_json::json!({
+        "models": [model("claude-webp-only", &["image/webp"]), model("claude-png", &["image/png"])],
+        "prices": [price("claude-webp-only"), price("claude-png")]
+    });
+    let snapshot = nessa_catalog::application::Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs
+            .members(Some(&serde_json::to_vec(&document).unwrap()))
+            .unwrap(),
+        nessa_catalog::domain::OverrideState::None,
     );
+    let snapshot = nessa_catalog::application::CatalogReader::current(&snapshot);
+    assert_eq!(
+        image_limits_for(&snapshot, AgentId::CLAUDE, "claude-webp-only"),
+        None
+    );
+    assert!(image_limits_for(&snapshot, AgentId::CLAUDE, "claude-png").is_some());
 }
 
 /// Fixed provider composition does not project OpenCode availability.
@@ -613,6 +591,7 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .unwrap();
@@ -648,6 +627,7 @@ fn the_selected_agent_failing_to_build_is_still_fatal() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
         uncaptured(),
     )
     .is_err());
@@ -735,61 +715,6 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
         !inherited_environment(AgentId::CODEX, None, |key: &str| std::env::var_os(key))
             .contains_key(OsStr::new("PATH"))
     );
-}
-
-/// One store holds the uploads of conversations that each run on their own
-/// agent, so an image has to be one every configured agent would take.
-///
-/// Fitting to one model and sending to another is a refusal at the moment of
-/// sending, which is the one point where there is nothing left to do about it:
-/// the bytes are already kept, the message is already written.
-#[cfg(unix)]
-#[test]
-fn an_image_is_fitted_to_what_every_configured_agent_would_take() {
-    let limits = |types: Vec<ImageMediaType>, encoded, max_edge, many, native| {
-        ImageInputLimits::new(types, encoded, max_edge, many, native).unwrap()
-    };
-    let roomy = limits(
-        vec![
-            ImageMediaType::Png,
-            ImageMediaType::Jpeg,
-            ImageMediaType::Webp,
-        ],
-        8_000_000,
-        8000,
-        2000,
-        1600,
-    );
-    let tight = limits(
-        vec![ImageMediaType::Jpeg, ImageMediaType::Png],
-        5_000_000,
-        4000,
-        1500,
-        1400,
-    );
-    let both = narrower(&roomy, &tight).expect("both accept PNG and JPEG");
-    // Every figure is the smaller, so the image meets both.
-    assert_eq!(both.max_encoded_bytes(), 5_000_000);
-    assert_eq!(both.max_edge_px(), 4000);
-    assert_eq!(both.many_images_max_edge_px(), 1500);
-    assert_eq!(both.native_long_edge_px(), 1400);
-    // WebP goes, because one of the two would refuse it; the order is the
-    // first's, which is the order the catalog published.
-    assert_eq!(
-        both.media_types(),
-        [ImageMediaType::Png, ImageMediaType::Jpeg]
-    );
-    // Narrowing is symmetric in what it admits, whichever way round it is asked.
-    let other_way = narrower(&tight, &roomy).unwrap();
-    assert_eq!(other_way.max_encoded_bytes(), both.max_encoded_bytes());
-    assert_eq!(other_way.max_edge_px(), both.max_edge_px());
-    // Two models with no encoding in common leave nothing this gateway could
-    // store and then send, which is not an error: it is no images.
-    assert!(narrower(
-        &limits(vec![ImageMediaType::Png], 8_000_000, 8000, 2000, 1600),
-        &limits(vec![ImageMediaType::Gif], 8_000_000, 8000, 2000, 1600),
-    )
-    .is_none());
 }
 
 /// An image source none of these tests reads.
