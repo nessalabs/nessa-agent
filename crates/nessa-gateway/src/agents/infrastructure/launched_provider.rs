@@ -106,8 +106,10 @@ impl LaunchedProvider {
             gate,
             identity: identity.clone(),
         }));
-        let keyed = keyed_kind(identity.agent, &request.config.credential_environment)
-            .and_then(|kind| credentials.clone().map(|source| (source, kind)));
+        let keyed = credentials.clone().zip(keyed_kind(
+            identity.agent,
+            &request.config.credential_environment,
+        ));
         let credentials =
             credentials.filter(|_| !identity.agent.descriptor().kept_environment().is_empty());
         let Bound {
