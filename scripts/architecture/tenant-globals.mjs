@@ -12,6 +12,18 @@ const capacity = entry("capacity")
 const cache = entry("cache")
 
 export const TENANT_GLOBALS = {
+  "crates/nessa-agent-launch/src/vendors/claude.rs": {
+    ADAPTER: fixed(
+      "std::sync::LazyLock<super::ShippedAdapter>",
+      "the shipped adapter's name and version, compiled in from its harness package",
+    ),
+  },
+  "crates/nessa-agent-launch/src/vendors/codex.rs": {
+    ADAPTER: fixed(
+      "std::sync::LazyLock<super::ShippedAdapter>",
+      "the shipped adapter's name and version, compiled in from its harness package",
+    ),
+  },
   "crates/nessa-backup/src/infrastructure/bundle.rs": {
     ATTEMPT: numbers("AtomicU64", "names this process's staging directories apart"),
   },
