@@ -18,6 +18,8 @@ import { pathToFileURL } from "node:url"
 import test from "node:test"
 import {
   checkVendor,
+  command,
+  commandInvocation,
   ensureWorkspace,
   linkedWorkspacePackages,
   prepareVendor,
@@ -664,5 +666,65 @@ test("private readiness accepts an owned prepared workspace", (context) => {
   assert.equal(
     checkVendor({ root, git: fakeGit({ head: PIN }), requireOwned: true }),
     null,
+  )
+})
+
+test("command spawns pnpm directly on POSIX and through cmd.exe on Windows", () => {
+  const calls = []
+  const spawn = (file, args, options) => {
+    calls.push({ file, args, options })
+    return { status: 0 }
+  }
+  const installArgs = [
+    "install",
+    "--frozen-lockfile",
+    "--filter",
+    "@nessa-ui/react...",
+    "--filter",
+    "@nessalabs/agent-stream...",
+  ]
+
+  command("pnpm", installArgs, "/repo", spawn, "linux")
+  assert.deepEqual(calls, [
+    { file: "pnpm", args: installArgs, options: { cwd: "/repo", stdio: "inherit" } },
+  ])
+
+  calls.length = 0
+  command("git", ["status"], "C:\\repo", spawn, "win32")
+  assert.deepEqual(calls, [
+    { file: "git", args: ["status"], options: { cwd: "C:\\repo", stdio: "inherit" } },
+  ])
+
+  calls.length = 0
+  command("pnpm", installArgs, "C:\\repo", spawn, "win32")
+  const windows = commandInvocation("pnpm", installArgs, "C:\\repo", "win32")
+  assert.deepEqual(calls, [windows])
+  assert.match(windows.file, /cmd\.exe$/i)
+  assert.deepEqual(windows.args, ["/d", "/s", "/c", `"pnpm ${installArgs.join(" ")}"`])
+  assert.equal(windows.options.cwd, "C:\\repo")
+  assert.equal(windows.options.stdio, "inherit")
+  assert.equal(windows.options.windowsVerbatimArguments, true)
+  assert.equal(windows.options.shell, undefined)
+})
+
+test("Windows pnpm invocation refuses shell metacharacters and command rethrows spawn errors", () => {
+  for (const badArg of ["build && calc", "pkg|more", "pkg>out", "pkg name"]) {
+    assert.throws(
+      () => commandInvocation("pnpm", ["--filter", badArg, "build"], "C:\\repo", "win32"),
+      /not a safe token/,
+    )
+  }
+
+  const spawnError = Object.assign(new Error("spawn pnpm ENOENT"), { code: "ENOENT" })
+  assert.throws(
+    () =>
+      command(
+        "pnpm",
+        ["install"],
+        "/repo",
+        () => ({ error: spawnError, status: null }),
+        "linux",
+      ),
+    /spawn pnpm ENOENT/,
   )
 })

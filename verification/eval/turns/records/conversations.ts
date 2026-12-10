@@ -14,10 +14,10 @@ export const conversationRecords: RecordSourceFactory = (gateway) => ({
       stage: "ci",
       url: gateway.url.replace(/^http/, "ws"),
       role: "surface",
-      surface: { kind: "panel", instance: "eval-records" },
+      surface: { kind: "desktop", instance: "eval-records" },
       client: { id: "eval-records", version: "0.1.0", platform: "node" },
       profile: "product",
-      auth: { credential: readFileSync(gateway.ownerTokenFile, "utf8").trim() },
+      auth: { credential: readFileSync(gateway.appTokenFile, "utf8").trim() },
     })
     try {
       const listed = await client.conversation.list({})
