@@ -5,7 +5,7 @@ use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{
     search_path, settled_status, AdmittedRuntime, BandVersion, Capture, GatewayCatalog,
     HostEnvironment, HostRuntimeParts, HostRuntimeSettings, HostRuntimes, LocalHostRuntimes,
-    NoRuntimePins, ProgramUnknown,
+    ProgramUnknown, RuntimePins,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
 use nessa_protocol::agents::AgentId;
@@ -18,7 +18,8 @@ use std::{
     collections::BTreeMap,
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::atomic::{AtomicBool, Ordering},
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -27,6 +28,19 @@ pub(super) struct HostLaunch {
     runtimes: Arc<dyn HostRuntimes>,
     catalog: Arc<dyn CatalogReader>,
     environment: Arc<dyn HostEnvironment>,
+    pins: Arc<StoredPins>,
+}
+
+#[derive(Default)]
+struct StoredPins {
+    pins: OnceLock<Arc<dyn RuntimePins>>,
+    handed_over: AtomicBool,
+}
+
+impl RuntimePins for StoredPins {
+    fn pin(&self, agent: AgentId) -> Option<PathBuf> {
+        self.pins.get().and_then(|pins| pins.pin(agent))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,15 +51,39 @@ pub(super) enum HostProgram {
 }
 
 impl HostLaunch {
+    #[cfg(test)]
     pub(super) fn new(
         runtimes: Arc<dyn HostRuntimes>,
         catalog: Arc<dyn CatalogReader>,
         environment: Arc<dyn HostEnvironment>,
     ) -> Self {
+        let launch = Self::with_pins(runtimes, catalog, environment, Arc::default());
+        launch.read_pins_from(Arc::new(nessa_gateway::agents::application::NoRuntimePins));
+        launch
+    }
+
+    fn with_pins(
+        runtimes: Arc<dyn HostRuntimes>,
+        catalog: Arc<dyn CatalogReader>,
+        environment: Arc<dyn HostEnvironment>,
+        pins: Arc<StoredPins>,
+    ) -> Self {
         Self {
             runtimes,
             catalog,
             environment,
+            pins,
+        }
+    }
+
+    pub(super) fn read_pins_from(&self, pins: Arc<dyn RuntimePins>) {
+        if self.pins.pins.set(pins).is_ok() {
+            for agent in AgentId::ALL.iter().copied() {
+                if self.pins.pin(agent).is_some() {
+                    self.runtimes.after_pin_change(agent);
+                }
+            }
+            self.pins.handed_over.store(true, Ordering::Release);
         }
     }
 
@@ -58,14 +96,15 @@ impl HostLaunch {
             ..HostRuntimeSettings::of_this_process(bundled_adapters())
         };
         let probe = LocalRuntimeProbe::of_this_process(settings.home.clone());
+        let pins = Arc::new(StoredPins::default());
         let runtimes = LocalHostRuntimes::start(HostRuntimeParts {
             environment: environment.clone(),
             catalog: reader.clone(),
             probe: Arc::new(probe),
-            pins: Arc::new(NoRuntimePins),
+            pins: pins.clone(),
             settings,
         });
-        Self::new(Arc::new(runtimes), reader, environment)
+        Self::with_pins(Arc::new(runtimes), reader, environment, pins)
     }
 
     pub(super) fn runtimes(&self) -> &Arc<dyn HostRuntimes> {
@@ -73,6 +112,9 @@ impl HostLaunch {
     }
 
     pub(super) fn program(&self, agent: AgentId) -> HostProgram {
+        if !self.pins.handed_over.load(Ordering::Acquire) {
+            return HostProgram::NotRunnable(RuntimeRefusal::Resolving);
+        }
         let status = self.runtimes.status(agent);
         match (status.state, status.provisional, status.path) {
             (RuntimeState::Ready, false, Some(path)) => HostProgram::Ready(PathBuf::from(path)),
@@ -115,6 +157,9 @@ impl HostLaunch {
         spawning_with: Option<&Capture>,
         admission: &CatalogAdmission,
     ) -> Result<AdmittedRuntime, RuntimeRefusal> {
+        if !self.pins.handed_over.load(Ordering::Acquire) {
+            return Err(RuntimeRefusal::Resolving);
+        }
         let admitted = self.runtimes.admit(agent, admission)?;
         if admitted.executable != cli {
             return Err(RuntimeRefusal::Changed);

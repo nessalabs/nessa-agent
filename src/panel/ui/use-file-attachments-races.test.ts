@@ -131,6 +131,7 @@ function appElement(targetStore: AppStore, targetResources: typeof resources) {
                 snapshotId: 1,
                 gatewayEpoch: "0123456789abcdef0123456789abcdef",
                 launchSources: [],
+                runtimes: [],
               },
               chosenAgent: undefined,
             })

@@ -193,9 +193,14 @@ export default story(
               origin: { kind: "app", server: SERVER_NAME, tool: APP_TOOL },
               ask: "message",
               options: [
-                { id: "allow", label: "Allow", effect: "allow" },
-                { id: "always", label: "Always allow this app", effect: "allow" },
-                { id: "deny", label: "Deny", effect: "deny" },
+                { id: "allow", label: "Allow", effect: "allow", remembers: false },
+                {
+                  id: "always",
+                  label: "Always allow this app",
+                  effect: "allow",
+                  remembers: true,
+                },
+                { id: "deny", label: "Deny", effect: "deny", remembers: false },
               ],
             }),
             "utf8",

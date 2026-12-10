@@ -1906,6 +1906,8 @@ async fn conversations(
         gateway_catalog.reader().clone(),
         startup_capture.clone(),
     )?;
+    #[cfg(unix)]
+    host_launch.read_pins_from(built.launch_sources.clone());
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
     // and the operating system scans each of them separately on its first
@@ -2553,6 +2555,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             )
             .map_err(|error| error.to_string())?,
             launch_sources: Vec::new(),
+            runtimes: Vec::new(),
             catalog: nessa_gateway::product::catalog_status(&wire),
             snapshot_id: wire.snapshot_id,
             gateway_epoch: wire.gateway_epoch,

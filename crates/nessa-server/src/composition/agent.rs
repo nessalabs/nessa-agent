@@ -1263,19 +1263,9 @@ pub(super) mod build {
     ///   (the path's last component, punctuation backslash-escaped and then
     ///   escaped once, 6 bytes at most for each byte), both from at most
     ///   `LinkedFile::MAX_PATH_BYTES` (4 096): 10 × 9 × 4 096 = 368 640.
-    /// - Notes, which a turn admitted while the conversation is idle takes:
-    ///   `UserMessage::MAX_NOTES` (8), each at most `NoteContext::MAX_TEXT_BYTES`
-    ///   (8 KiB) of text, naming the surface it was left from
-    ///   (`NoteContext::MAX_SURFACE_BYTES`, 256), both escaped twice:
-    ///   8 × 7 × (8 192 + 256) = 473 088.
     /// - The earlier turns the first turn after a fork or an agent switch is
     ///   given: at most `CarriedHistory::MAX_TEXT_BYTES` (64 KiB) of text,
     ///   escaped twice: 7 × 65 536 = 458 752.
-    /// - Everything else, which none of the message's senders writes: the
-    ///   request around it and every block's keys, quotes and braces, as the
-    ///   SDK measures them, `AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES`, 12 748.
-    ///
-    /// 15 587 132 in all, 1 190 084 under [`MAX_FRAME_BYTES`].
     const LARGEST_MESSAGE_FRAME_BYTES: usize =
         (UserMessage::MAX_IMAGE_BYTES as usize + 2 * UserMessage::MAX_IMAGES) / 3 * 4
             + ESCAPED_ONCE * MAX_MCP_MESSAGE_BYTES
@@ -1287,7 +1277,10 @@ pub(super) mod build {
             + UserMessage::MAX_FILES * (3 + ESCAPED_ONCE) * LinkedFile::MAX_PATH_BYTES
             + UserMessage::MAX_NOTES
                 * ESCAPED_TWICE
-                * (NoteContext::MAX_TEXT_BYTES + NoteContext::MAX_SURFACE_BYTES)
+                * (NoteContext::MAX_TEXT_BYTES
+                    + NoteContext::MAX_SURFACE_BYTES
+                    + NoteContext::MAX_ABOUT_KIND_BYTES
+                    + NoteContext::MAX_ABOUT_KEY_BYTES)
             + ESCAPED_TWICE * CarriedHistory::MAX_TEXT_BYTES
             + AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES;
     const _: () = assert!(

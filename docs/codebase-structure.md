@@ -2162,8 +2162,12 @@ each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `crates/nessa-server/src/composition/host_adapter.rs` builds every packaged
 launch from the resolved program and admits it at spawn under the catalog
 guard. `agents/application/gateway_catalog.rs` holds the snapshot and
-the per-process gateway epoch, and `product/agent_runtime.rs` serves
+the per-process gateway epoch, `agents/application/runtime_commands.rs` holds
+the Re-check budget and the pin command, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
+An admin's pin lives in `launch-sources.json` beside the mock choice
+(`agents/{application,infrastructure}/launch_sources.rs`); HostRuntimes reads
+it and nothing else writes it.
 `crates/nessa-https-archives/` (crate
 `nessa-https-archives`) holds the bounded HTTPS download into a staged file and
 `install_tls_backend`, which installs *ring* as the process TLS provider when

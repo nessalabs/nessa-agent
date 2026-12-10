@@ -28,6 +28,11 @@
     "environmentNameMaxBytes": 256
   },
   "x-nessaRelay": "relay.nessalabs.ai:443",
+  "x-recheckBudget": {
+    "perWindow": 6,
+    "windowMs": 60000,
+    "remembered": 64
+  },
   "x-subscriptionLimits": {
     "conversationTargets": 8,
     "listTargets": 2,
@@ -4042,9 +4047,13 @@
         "effect": {
           "$ref": "#/$defs/ConversationPermissionOptionEffect",
           "description": "What choosing this option decides for the reviewed request, as the gateway's domain classified the provider's offer: allow it, or deny it. A surface picks an option by this, never by its label or identifier."
+        },
+        "remembers": {
+          "type": "boolean",
+          "description": "Whether choosing it is remembered past the reviewed request: Nessa's rule for the project, trust in the app that asks, or the agent's own \"don't ask again\". A surface offers it as an always choice by this, never by its identifier."
         }
       },
-      "required": ["id", "label", "effect"]
+      "required": ["id", "label", "effect", "remembers"]
     },
     "ConversationPermissionOptionEffect": {
       "type": "string",
@@ -9102,6 +9111,13 @@
           "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
           "description": "The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with."
         },
+        "runtimes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentRuntimeStatus" },
+          "maxItems": 64,
+          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "description": "Every agent's runtime status as agents.runtimeStatus answers it now. agents.subscribe reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here."
+        },
         "catalog": {
           "$ref": "#/$defs/AgentCatalogStatus",
           "description": "The catalog snapshot current when this answer was built: its models, prices and agent runtime rules, from the compiled catalog and the gateway's override.json."
@@ -9120,6 +9136,7 @@
         "defaultAgent",
         "nativeHooks",
         "launchSources",
+        "runtimes",
         "catalog",
         "snapshotId",
         "gatewayEpoch"
@@ -9194,9 +9211,10 @@
         "unsafe_folder",
         "temporary_folder",
         "unsupported_shim",
-        "version_unreadable"
+        "version_unreadable",
+        "path_unstorable"
       ],
-      "description": "Why a candidate program cannot be run."
+      "description": "Why a candidate program cannot be run. path_unstorable: the program's real path is not UTF-8, is longer than a pin may be, or holds control characters, so it cannot be pinned."
     },
     "AgentRuntimeStatus": {
       "type": "object",
@@ -9303,7 +9321,7 @@
     "AgentsRecheckRuntimesParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Capture the login shell again and look for each agent's program again. A command, rate limited per gateway.",
+      "description": "Capture the login shell again and look for each agent's program again. A command, rate limited per gateway: at most x-recheckBudget.perWindow Re-checks are accepted in any x-recheckBudget.windowMs. Only an accepted Re-check counts, and it counts even if HostRuntimes then refuses it; a refusal before acceptance (agent_runtime_managed, request_reused, rate_limited, or temporarily_unavailable for a duplicate still running) and a replay of an answered requestId do not. Refusals carry an AgentRuntimeCommandErrorCode.",
       "properties": {
         "agent": {
           "type": "string",
@@ -9365,7 +9383,7 @@
     "AgentsSetExecutablePathParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start.",
+      "description": "Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. Refusals carry an AgentRuntimeCommandErrorCode.",
       "properties": {
         "agent": {
           "type": "string",
@@ -9379,8 +9397,8 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
-          "pattern": "^/[^\\u0000]*$",
-          "description": "Absolute path of the program; null clears the pin."
+          "pattern": "^/[^\\u0000-\\u001f\\u007f-\\u009f]*$",
+          "description": "Absolute path of the program, no control characters; null clears the pin."
         },
         "requestId": {
           "type": "string",
@@ -9411,6 +9429,46 @@
         }
       },
       "required": ["status", "snapshotId", "gatewayEpoch"]
+    },
+    "AgentRuntimeCommandErrorCode": {
+      "type": "string",
+      "enum": [
+        "request_reused",
+        "agent_executable_invalid",
+        "rate_limited",
+        "agent_runtime_managed",
+        "agent_runtime_storage_failed",
+        "agent_runtime_audit_failed",
+        "conversations_not_configured",
+        "temporarily_unavailable"
+      ],
+      "description": "Why the gateway refused agents.recheckRuntimes or agents.setExecutablePath. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again."
+    },
+    "AgentExecutableInvalidDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded agent_executable_invalid.",
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/AgentRuntimeInvalidReason",
+          "description": "Why the path is not a program this gateway would start."
+        }
+      },
+      "required": ["reason"]
+    },
+    "AgentRuntimeRateLimitedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded rate_limited.",
+      "properties": {
+        "retryAfterMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000,
+          "description": "Milliseconds, rounded up, until a Re-check can start again; at most x-recheckBudget.windowMs."
+        }
+      },
+      "required": ["retryAfterMs"]
     },
     "AgentsNativeHooks": {
       "type": "object",
