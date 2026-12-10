@@ -330,6 +330,18 @@ impl Default for SessionConfig {
     }
 }
 impl RuntimeConfig {
+    pub(super) async fn load_for_desktop(auth_directory: &Path) -> Result<Self, RunError> {
+        let settings = Self::load(auth_directory)?;
+        #[cfg(unix)]
+        remove_catalog_key(
+            auth_directory
+                .parent()
+                .ok_or_else(|| invalid("invalid data directory"))?,
+        )
+        .await?;
+        Ok(settings)
+    }
+
     /// Optional config.json beside auth/, scoped to the same stage and instance.
     /// Invalid existing files fail startup; only a missing file selects defaults.
     pub fn load(auth_directory: &Path) -> Result<Self, RunError> {
@@ -504,6 +516,37 @@ mod tests {
             std::fs::remove_file(target).unwrap();
             assert!(RuntimeConfig::load(&auth).is_err());
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spec_catalog_013_a_desktop_start_refuses_a_bad_config_and_leaves_it_untouched() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let namespace = root.path().join("namespace");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        let path = config_path(&namespace);
+        let bad = br#"{"agents":{"catalog":"/m.json","workspace":5}}"#;
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew)
+            .unwrap()
+            .write_all(bad)
+            .unwrap();
+        let refusal = RuntimeConfig::load_for_desktop(&namespace.join("auth"))
+            .await
+            .unwrap_err();
+        assert!(matches!(refusal, RunError::RuntimeConfig(_)), "{refusal:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), bad);
+        std::fs::remove_file(&path).unwrap();
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew)
+            .unwrap()
+            .write_all(br#"{"agents":{"catalog":"/m.json","workspace":"/w"}}"#)
+            .unwrap();
+        RuntimeConfig::load_for_desktop(&namespace.join("auth"))
+            .await
+            .unwrap();
+        let document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(document, serde_json::json!({"agents": {"workspace": "/w"}}));
     }
 
     #[cfg(unix)]

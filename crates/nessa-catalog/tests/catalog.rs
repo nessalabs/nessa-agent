@@ -247,3 +247,51 @@ async fn every_publish_is_announced_with_its_new_snapshot_id() {
     changes.changed().await.unwrap();
     assert_eq!(*changes.borrow(), id);
 }
+
+#[test]
+fn two_waiting_publishes_keep_new_admissions_out_and_announce_the_highest_id_last() {
+    let catalog = baseline().unwrap();
+    let changes = catalog.changes();
+    let admission = catalog.admission();
+    let (done, published) = mpsc::channel();
+    let publishers: Vec<_> = (2..=3)
+        .map(|revision| {
+            let publisher = catalog.clone();
+            let done = done.clone();
+            thread::spawn(move || {
+                let id = publisher.publish(
+                    CatalogRevision::new(revision).unwrap(),
+                    CatalogSource::Baseline,
+                    parse(&baseline_json()).unwrap(),
+                );
+                done.send(id).unwrap();
+            })
+        })
+        .collect();
+    thread::sleep(Duration::from_millis(100));
+    let (admitted, admissions) = mpsc::channel();
+    let reader = catalog.clone();
+    let late = thread::spawn(move || {
+        let admission = reader.admission();
+        admitted.send(admission.snapshot().id()).unwrap();
+    });
+    assert!(admissions.recv_timeout(Duration::from_millis(200)).is_err());
+    drop(admission);
+    let mut ids = vec![
+        published.recv_timeout(Duration::from_secs(5)).unwrap(),
+        published.recv_timeout(Duration::from_secs(5)).unwrap(),
+    ];
+    ids.sort();
+    let last = SnapshotId::FIRST.next().next();
+    assert_eq!(ids, vec![SnapshotId::FIRST.next(), last]);
+    assert_eq!(
+        admissions.recv_timeout(Duration::from_secs(5)).unwrap(),
+        last
+    );
+    for publisher in publishers {
+        publisher.join().unwrap();
+    }
+    late.join().unwrap();
+    assert_eq!(*changes.borrow(), last);
+    assert_eq!(catalog.current().id(), last);
+}

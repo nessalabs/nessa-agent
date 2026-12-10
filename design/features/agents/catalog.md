@@ -48,7 +48,7 @@ models and prices moving in P1-C.
   Required scenarios: list-carries-catalog-status
 - **CATALOG-012**: Every publish and refusal is audited before it takes effect; a failed audit write publishes nothing.
   Required scenarios: audit-before-publish
-- **CATALOG-013**: Until P1-C a headless `config.json` must name `agents.catalog`, and its absence is refused with an error naming the key; a desktop gateway removes the key from `config.json` before it loads it and names its bundle's own, and the MCP settings writer never writes it. From P1-C a `config.json` naming `agents.catalog` is refused with an error naming the key to delete.
+- **CATALOG-013**: Until P1-C a headless `config.json` must name `agents.catalog`, and its absence is refused with an error naming the key; a desktop gateway loads and validates `config.json` first (a bad file is refused and left untouched), then removes the key from it and names its bundle's own, and the MCP settings writer never writes it. From P1-C a `config.json` naming `agents.catalog` is refused with an error naming the key to delete.
   Required scenarios: desktop-removes-catalog-key, catalog-key-refused
 - **CATALOG-014**: A runtime rules file is refused whole unless every agent this build knows has rules and no other agent does; names are basenames; fallback paths are absolute or under `~/` with no `..`; each agent has one to four version arguments and a version pattern of at most 128 bytes with exactly one capture group; each has one to eight bands, no two for the same adapter, each with its minimum at or below its max-tested and at most 32 blocked versions; display text is at most 256 bytes with no control characters.
   Required scenarios: baseline-rules-parse, malformed-rules-refused
