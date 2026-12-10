@@ -37,6 +37,7 @@
 pub mod application;
 #[cfg(unix)]
 mod artifact_tools;
+#[cfg(unix)]
 mod change_tools;
 #[cfg(unix)]
 pub mod conversation_tools;
