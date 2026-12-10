@@ -34,6 +34,7 @@ import {
 } from "./host"
 import { StartupMounted, StartupRefused } from "./startup"
 import { RootBoundary } from "./startup/ui/root-boundary"
+import { reportWithComponents } from "./startup/ui/render-error"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
 
 import { environmentFromVite } from "./env/vite"
@@ -86,7 +87,10 @@ const panel = (
   </Provider>
 )
 
-const root = createRoot(container)
+const root = createRoot(container, {
+  onUncaughtError: reportWithComponents,
+  onCaughtError: reportWithComponents,
+})
 
 // The load fallback in index.html stays on screen until hostStartup answers;
 // with the window's size it centres in the panel instead of its corner box.

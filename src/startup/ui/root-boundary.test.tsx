@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { reportWithComponents } from "./render-error"
 import { RootBoundary } from "./root-boundary"
 
 vi.mock("../../host", () => ({
@@ -17,13 +18,16 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {})
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  vi.stubGlobal("reportError", vi.fn())
+  root = createRoot(host, { onCaughtError: reportWithComponents })
 })
 
 afterEach(async () => {
   await act(async () => root.unmount())
+  Reflect.deleteProperty(navigator, "clipboard")
   host.remove()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 function Broken(): never {
@@ -57,6 +61,10 @@ it("[LOADFALL-002|test|window-tree-throws-after-mount] shows the startup screen,
   expect(logged).toContain(
     "[nessa] The window stopped: TypeError: features.map is not a function (in Broken",
   )
+
+  expect(
+    vi.mocked(globalThis.reportError).mock.calls.map(([error]) => String(error)),
+  ).toEqual([expect.stringContaining("features.map is not a function (in Broken")])
 
   await act(async () => code?.click())
   expect(writeText).toHaveBeenCalledWith(

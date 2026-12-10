@@ -70,7 +70,7 @@ import type { SeededWindow } from "./seeded-window"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostGateway } from "./adapters/host-gateway"
-import { reportWithComponents } from "./adapters/render-error"
+import { reportWithComponents } from "../startup/ui/render-error"
 import { RootBoundary } from "../startup/ui/root-boundary"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
 import { workspaceBackend, type WorkspaceBackend } from "./model/workspace-backend"
@@ -666,7 +666,10 @@ function startWindow(
     )
   }
 
-  createRoot(container, { onUncaughtError: reportWithComponents }).render(
+  createRoot(container, {
+    onUncaughtError: reportWithComponents,
+    onCaughtError: reportWithComponents,
+  }).render(
     <RootBoundary>
       <DesktopRoot />
     </RootBoundary>,
