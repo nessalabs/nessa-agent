@@ -15,13 +15,13 @@ export const TENANT_GLOBALS = {
   "crates/nessa-agent-launch/src/vendors/claude.rs": {
     ADAPTER: fixed(
       "std::sync::LazyLock<super::ShippedAdapter>",
-      "the shipped adapter, read once from the package.json compiled in",
+      "the shipped adapter's name and version, compiled in from its harness package",
     ),
   },
   "crates/nessa-agent-launch/src/vendors/codex.rs": {
     ADAPTER: fixed(
       "std::sync::LazyLock<super::ShippedAdapter>",
-      "the shipped adapter, read once from the package.json compiled in",
+      "the shipped adapter's name and version, compiled in from its harness package",
     ),
   },
   "crates/nessa-backup/src/infrastructure/bundle.rs": {

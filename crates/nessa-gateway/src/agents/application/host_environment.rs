@@ -281,7 +281,7 @@ impl Inner {
                 Some(ShellVariableRole::Selector) => {
                     selectors.insert(name, value);
                 }
-                Some(ShellVariableRole::Plumbing) => {
+                Some(ShellVariableRole::Plumbing | ShellVariableRole::ProviderFile) => {
                     plumbing.insert(name, value);
                 }
                 Some(ShellVariableRole::Credential) | None => {}

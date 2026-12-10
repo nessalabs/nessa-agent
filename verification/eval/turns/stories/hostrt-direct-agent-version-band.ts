@@ -1,11 +1,5 @@
 import assert from "node:assert/strict"
-import {
-  chmodSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs"
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import {
@@ -32,7 +26,9 @@ type Config = {
 }
 
 function directBand(agent: Agent): Band {
-  const catalog = JSON.parse(readFileSync(join(repoRoot, "catalog/runtimes.json"), "utf8"))
+  const catalog = JSON.parse(
+    readFileSync(join(repoRoot, "catalog/runtimes.json"), "utf8"),
+  )
   const band = (catalog.agents[agent].bands as Band[]).find(
     (each) => each.adapter === "direct",
   )
@@ -86,9 +82,16 @@ async function refused(client: PersonClient, handle: AgentHandle, why: string) {
   )
   assert.equal(answer, "agent_operation_failed", `${handle.kind} ${why} opened a session`)
   const after = await received(handle)
-  assert.ok(after("initialize") > before("initialize"), `${handle.kind} ${why} never started`)
+  assert.ok(
+    after("initialize") > before("initialize"),
+    `${handle.kind} ${why} never started`,
+  )
   for (const method of ["session/new", "session/prompt"])
-    assert.equal(after(method), before(method), `${handle.kind} ${why} was sent ${method}`)
+    assert.equal(
+      after(method),
+      before(method),
+      `${handle.kind} ${why} was sent ${method}`,
+    )
 }
 
 async function runs(

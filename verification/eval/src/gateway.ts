@@ -80,11 +80,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
         const appTokenFile = appTokenOf(namespace)
         const configPath = join(namespace, "config.json")
         if (context.agents !== undefined && context.agents.length > 0)
-          writeAgentConfig(
-            configPath,
-            join(directory, "workspace"),
-            context.agents,
-          )
+          writeAgentConfig(configPath, join(directory, "workspace"), context.agents)
         if (options.native) {
           mkdirSync(namespace, { recursive: true, mode: 0o700 })
           const existing: unknown = existsSync(configPath)

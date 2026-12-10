@@ -1099,3 +1099,42 @@ fn uncaptured() -> crate::agents::application::Capture {
     use crate::agents::application::HostEnvironment;
     crate::agents::application::UncapturedEnvironment::default().current()
 }
+
+#[test]
+fn spec_hostrt_007_provider_selectors_are_hashed_and_plumbing_is_not() {
+    let injected = launch_configuration(
+        &agents_config(),
+        &runtime(),
+        PathBuf::from("/workspace"),
+        BTreeMap::from([
+            (
+                OsString::from("CLAUDE_CODE_USE_BEDROCK"),
+                OsString::from("1"),
+            ),
+            (OsString::from("AWS_PROFILE"), OsString::from("work")),
+            (
+                OsString::from("HTTPS_PROXY"),
+                OsString::from("http://proxy:3128"),
+            ),
+            (
+                OsString::from("NODE_EXTRA_CA_CERTS"),
+                OsString::from("/ca.pem"),
+            ),
+        ]),
+        BTreeMap::new(),
+        None,
+    );
+    assert_eq!(
+        injected.environment.keys().collect::<Vec<_>>(),
+        [
+            OsStr::new("AWS_PROFILE"),
+            OsStr::new("CLAUDE_CODE_USE_BEDROCK")
+        ]
+    );
+    assert!(injected
+        .runtime_environment
+        .contains_key(OsStr::new("HTTPS_PROXY")));
+    assert!(injected
+        .runtime_environment
+        .contains_key(OsStr::new("NODE_EXTRA_CA_CERTS")));
+}
