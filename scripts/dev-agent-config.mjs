@@ -210,8 +210,8 @@ export function agentsBlock({ checkout, namespace, node, mcpBinary, agents }) {
       args: [join(checkout, AGENTS[name].entry)],
       model: AGENTS[name].model,
       toolsEnabled: true,
-      contextTokens: 100000,
-      outputTokens: 4096,
+      contextTokens: 200000,
+      outputTokens: 64000,
     }
   }
   return {

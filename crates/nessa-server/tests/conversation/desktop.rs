@@ -77,6 +77,8 @@ fn bundle_configuration_is_relocatable_and_does_not_overwrite_user_settings() {
         let runtime = agents.runtime(id).unwrap();
         assert_eq!(runtime.command.executable(), bundle.join(command), "{id:?}");
         assert_eq!(runtime.paths(), [bundle.join(entry)], "{id:?}");
+        assert_eq!(runtime.context_tokens, 200_000, "{id:?}");
+        assert_eq!(runtime.output_tokens, 64_000, "{id:?}");
     }
     assert_eq!(agents.mcp_servers.len(), 1);
     assert_eq!(

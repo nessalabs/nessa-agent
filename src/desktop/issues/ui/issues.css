@@ -159,10 +159,17 @@
   height: 100%;
   gap: 16px;
   border: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.issues-tabs.issues-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .issues-tabs > .issues-tab.issues-tab {
-  height: 46px;
+  height: 100%;
   min-height: 0;
   padding: 0 2px;
   color: var(--desktop-muted);
