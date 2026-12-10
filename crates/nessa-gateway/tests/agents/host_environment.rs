@@ -216,3 +216,20 @@ fn the_request_keeps_the_most_guarded_role_for_a_shared_name() {
         }
     }
 }
+
+struct Panicking;
+
+impl LoginShell for Panicking {
+    fn capture(&self, _: &CaptureRequest, _: &CaptureCancel) -> Result<ShellReport, ShellError> {
+        panic!("the shell adapter broke")
+    }
+}
+
+#[test]
+fn a_capture_whose_worker_panics_ends_failed_not_in_flight() {
+    let environment = ShellEnvironment::start(Arc::new(Panicking), request(), vec![]);
+    assert_eq!(
+        wait_for(&environment).state,
+        CaptureState::Failed(CaptureFailure::ShellFailed)
+    );
+}

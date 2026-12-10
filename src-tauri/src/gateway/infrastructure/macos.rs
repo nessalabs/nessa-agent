@@ -2048,8 +2048,6 @@ fn register(
     Ok(gateway)
 }
 
-const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
-
 fn service_environment(
     configuration: &ServiceConfiguration,
     home: &Path,
@@ -2061,7 +2059,10 @@ fn service_environment(
         ("NESSA_STAGE", configuration.stage().to_owned()),
         ("NESSA_HOST", "127.0.0.1".into()),
         ("NESSA_PORT", configuration.port().to_string()),
-        ("PATH", SYSTEM_PATH.to_owned()),
+        (
+            "PATH",
+            nessa_login_shell::SearchPath::system().as_str().to_owned(),
+        ),
         ("NESSA_RUNTIME_FINGERPRINT", fingerprint.to_owned()),
         (
             "NESSA_DATA_DIR",

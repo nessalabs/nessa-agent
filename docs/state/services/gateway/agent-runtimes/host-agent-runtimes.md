@@ -75,14 +75,11 @@ owner of which program an agent runs (contract C1); `HostEnvironment` is the
 only owner of the launch environment (C2). The contract sections C1 to C9 and
 the round 3 decisions N1 to N10 named on these pages are the shared contract
 of [#2109](https://github.com/nessalabs/nessa-agent/issues/2109), settled in
-its decision record. `HostEnvironment` is built (P1-R1a); `HostRuntimes`
-does not exist on main yet. The window, setup, readiness and the launch path
-read their answers and never look for programs themselves.
+its decision record. `HostEnvironment` (P1-R1a) and `HostRuntimes` (P1-R1b)
+are built. The window, setup, readiness and the launch path read their answers
+and never look for programs themselves.
 
 ## Current behavior
-
-Until `HostRuntimes` lands, a packaged gateway does not look for an installed
-CLI: it launches the program its configuration names.
 
 Every gateway (desktop service, SSH host, cloud box, developer loop) captures
 its own login shell through `HostEnvironment`
@@ -99,15 +96,27 @@ never printed by the shell: its presence is asked with `printenv` into
 
 One capture runs at a time. `recapture()` cancels the running one, joins its
 worker (whose shell's process group is killed) and only then starts the next;
-an answer from a superseded generation is dropped.
+an answer from a superseded generation is dropped. A worker that cannot start
+or that panics leaves the capture `Failed`, never `InFlight`.
 
 The agent's `PATH` is the captured login `PATH` followed by the entries of the
-gateway's own `PATH` that it does not already hold, so a developer loop or an
+gateway's own `PATH` that it does not already hold
+(`launch_search_path`, the one builder, used by `HostRuntimes` for candidates
+and admission and by composition for the launch), so a developer loop or an
 eval world keeps the programs it put on its own `PATH`. Before the capture is
-ready, or after it failed, the agent gets the gateway's own `PATH`. Launches
-wait for the capture of the current generation to finish or fail (C2). The
-desktop no longer writes `NESSA_AGENT_PATH`; its service definition carries a
-fixed system `PATH` for the gateway process itself.
+ready, or after it failed, the agent gets the gateway's own `PATH`.
+
+A conversation start waits for the capture of the current generation to finish
+or fail, for at most the capture budget plus the reap (`SETTLE_LIMIT`), and
+builds its probe files and its launch environment from that one settled
+capture (C2). A readiness answer uses the capture current when it is asked and
+answers unknown while one is in flight. A launch of an installed program
+records the capture it was built with; at spawn, if a Re-check has replaced
+that capture, the spawn is refused `agent_runtime_changed` and the next start
+builds again. Agents composed once at startup (a configured fixed command) and
+their readiness keep the startup capture. The desktop no longer writes
+`NESSA_AGENT_PATH`; its service definition carries the system `PATH`
+(`SearchPath::system()`) for the gateway process itself.
 
 Startup waits once for the first capture, bounded by its budget, before it
 composes the configured MCP servers and the background-task runner. Their
@@ -116,8 +125,8 @@ capture's `PATH`, and a Re-check or a later capture changes agent launches
 only. Using a changed `PATH` there needs a gateway restart. When the startup
 capture fails or times out, those two start with the gateway's own `PATH` and
 nothing else. A profile that hangs therefore costs at most the capture budget,
-once, at startup; after that it never blocks serving, and a Re-check never
-does.
+once, at startup; after that it never blocks serving, and after a Re-check a
+conversation start waits at most `SETTLE_LIMIT`.
 
 ## Proposed behavior
 

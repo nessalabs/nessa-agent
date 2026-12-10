@@ -17,13 +17,5 @@ pub(super) fn start(bundle: Option<&Path>) -> Arc<dyn HostEnvironment> {
 }
 
 fn staged_directories(bundle: Option<&Path>) -> Vec<PathBuf> {
-    bundle
-        .map(Path::to_path_buf)
-        .into_iter()
-        .chain(
-            std::env::current_exe()
-                .ok()
-                .and_then(|executable| executable.parent().map(Path::to_path_buf)),
-        )
-        .collect()
+    bundle.map(Path::to_path_buf).into_iter().collect()
 }

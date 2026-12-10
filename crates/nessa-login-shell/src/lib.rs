@@ -5,7 +5,7 @@ mod infrastructure {
 }
 mod search_path;
 
-pub use infrastructure::account::{account_shell, AccountLoginShell};
+pub use infrastructure::account::{account_shell, AccountLoginShell, SETTLE_LIMIT};
 pub use search_path::{SearchPath, SearchPathError};
 
 use std::collections::{BTreeMap, BTreeSet};

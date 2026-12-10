@@ -2,6 +2,10 @@
 #[cfg(not(unix))]
 use crate::{CaptureCancel, ShellError, ShellQuestion, ShellReport};
 
+pub const BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
+pub const REAP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+pub const SETTLE_LIMIT: std::time::Duration = BUDGET.saturating_add(REAP_GRACE);
+
 #[cfg(unix)]
 pub use unix::AccountLoginShell;
 
@@ -28,6 +32,7 @@ impl AccountLoginShell {
 
 #[cfg(unix)]
 mod unix {
+    use super::{BUDGET, REAP_GRACE};
     use crate::{CaptureCancel, SearchPath, ShellError, ShellQuestion, ShellReport};
     use std::{
         collections::{BTreeMap, BTreeSet},
@@ -43,8 +48,6 @@ mod unix {
     };
 
     const DEADLINE: Duration = Duration::from_secs(5);
-    const BUDGET: Duration = Duration::from_secs(10);
-    const REAP_GRACE: Duration = Duration::from_secs(2);
     const CANCEL_POLL: Duration = Duration::from_millis(50);
     pub(super) const OUTPUT_LIMIT: u64 = 64 * 1024;
     const MARKER_BYTES: usize = 16;

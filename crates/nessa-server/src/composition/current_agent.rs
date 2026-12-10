@@ -333,6 +333,19 @@ impl CurrentAgentResolver {
         )
     }
 
+    fn at_current_capture(&self) -> Option<Self> {
+        let capture = self.host_environment.current();
+        if matches!(
+            capture.state,
+            crate::agents::application::CaptureState::InFlight
+        ) {
+            return None;
+        }
+        let mut current = self.clone();
+        current.provider.capture = capture;
+        Some(current)
+    }
+
     async fn settled(&self) -> Self {
         let mut settled = self.clone();
         settled.provider.capture =
@@ -733,7 +746,10 @@ impl AgentProbe for CurrentAgentResolver {
             let Ok(_permit) = self.slots.clone().try_acquire_owned() else {
                 return Some(unknown_probe());
             };
-            return Some(self.host_evidence(agent));
+            let Some(source) = self.at_current_capture() else {
+                return Some(unknown_probe());
+            };
+            return Some(source.host_evidence(agent));
         }
         if !is_keyed(agent) {
             return self.fixed_probe.evidence(agent);
@@ -745,7 +761,13 @@ impl AgentProbe for CurrentAgentResolver {
                 authenticated: Some(Err(ProbeFailure::Unanswered)),
             });
         };
-        let observation = self.observe_keyed(agent, None).evidence;
+        let Some(source) = self.at_current_capture() else {
+            return Some(AgentProbeEvidence {
+                installed: Err(ProbeFailure::Unanswered),
+                authenticated: Some(Err(ProbeFailure::Unanswered)),
+            });
+        };
+        let observation = source.observe_keyed(agent, None).evidence;
         drop(permit);
         observation
     }

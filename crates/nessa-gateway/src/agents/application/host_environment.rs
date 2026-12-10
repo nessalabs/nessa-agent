@@ -144,6 +144,15 @@ impl HostEnvironment for UncapturedEnvironment {
 }
 
 pub async fn settled(environment: &dyn HostEnvironment) -> Capture {
+    nessa_timer::clock::timeout(
+        nessa_login_shell::SETTLE_LIMIT,
+        settled_unbounded(environment),
+    )
+    .await
+    .unwrap_or_else(|_| environment.current())
+}
+
+async fn settled_unbounded(environment: &dyn HostEnvironment) -> Capture {
     let mut changes = environment.changes();
     loop {
         let capture = environment.current();
@@ -198,13 +207,7 @@ impl ShellEnvironment {
         };
         {
             let mut running = environment.inner.lock();
-            let cancel = running.cancel.clone();
-            running.worker = Some(Inner::spawn(
-                &environment.inner,
-                CaptureGeneration::FIRST,
-                cancel,
-                None,
-            ));
+            Inner::start_worker(&environment.inner, &mut running, None);
         }
         environment
     }
@@ -222,7 +225,7 @@ impl Inner {
         generation: CaptureGeneration,
         cancel: Arc<CaptureCancel>,
         previous: Option<thread::JoinHandle<()>>,
-    ) -> thread::JoinHandle<()> {
+    ) -> Option<thread::JoinHandle<()>> {
         let inner = inner.clone();
         thread::Builder::new()
             .name("nessa-login-shell".into())
@@ -233,10 +236,25 @@ impl Inner {
                 if cancel.is_cancelled() {
                     return;
                 }
-                let state = inner.capture(&cancel);
+                let state = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    inner.capture(&cancel)
+                }))
+                .unwrap_or(Some(CaptureState::Failed(CaptureFailure::ShellFailed)));
                 inner.finish(generation, state);
             })
-            .expect("the login-shell capture thread starts")
+            .ok()
+    }
+
+    fn start_worker(
+        inner: &Arc<Self>,
+        running: &mut Running,
+        previous: Option<thread::JoinHandle<()>>,
+    ) {
+        let generation = running.capture.generation;
+        running.worker = Inner::spawn(inner, generation, running.cancel.clone(), previous);
+        if running.worker.is_none() {
+            running.capture.state = CaptureState::Failed(CaptureFailure::ShellFailed);
+        }
     }
 
     fn capture(&self, cancel: &CaptureCancel) -> Option<CaptureState> {
@@ -312,8 +330,8 @@ impl HostEnvironment for ShellEnvironment {
             generation,
             state: CaptureState::InFlight,
         };
-        running.cancel = cancel.clone();
-        running.worker = Some(Inner::spawn(&self.inner, generation, cancel, previous));
+        running.cancel = cancel;
+        Inner::start_worker(&self.inner, &mut running, previous);
         drop(running);
         self.inner.changes.send_replace(generation);
         generation

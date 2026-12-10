@@ -9,8 +9,6 @@ pub(super) fn unit_name(stage: &str, instance: Option<&str>) -> Result<SystemdUn
         .map_err(|error| error.to_string())
 }
 
-const SYSTEM_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
-
 pub(super) struct RenderedUnit {
     pub bytes: Vec<u8>,
     pub arguments: Vec<String>,
@@ -46,7 +44,10 @@ pub(super) fn render(input: UnitDefinition<'_>) -> Result<RenderedUnit, String> 
         ("NESSA_HOST", "127.0.0.1".into()),
         ("NESSA_PORT", configuration.port().to_string()),
         ("NESSA_DATA_DIR", path(configuration.data_root())?),
-        ("PATH", SYSTEM_PATH.to_owned()),
+        (
+            "PATH",
+            nessa_login_shell::SearchPath::system().as_str().to_owned(),
+        ),
         ("NESSA_RUNTIME_FINGERPRINT", fingerprint.to_owned()),
         ("NESSA_SERVICE_GENERATION", generation.to_owned()),
     ];

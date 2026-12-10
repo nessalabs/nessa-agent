@@ -11,7 +11,7 @@ const ADAPTER = new URL(
 )
 
 function captureBudgetMs(): number {
-  const seconds = /const BUDGET: Duration = Duration::from_secs\((\d+)\);/.exec(
+  const seconds = /pub const BUDGET: std::time::Duration = std::time::Duration::from_secs\((\d+)\);/.exec(
     readFileSync(ADAPTER, "utf8"),
   )?.[1]
   assert.ok(seconds !== undefined, "the login-shell adapter names its capture budget")
