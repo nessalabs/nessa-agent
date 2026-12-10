@@ -577,6 +577,25 @@ pub(super) fn validate_keyed_policy(
 }
 
 #[cfg(unix)]
+pub(super) fn image_limits_for(
+    catalog: &CatalogSnapshot,
+    agent: AgentId,
+    model_id: &str,
+) -> Option<ImageInputLimits> {
+    let limits = model_by_id(agent, catalog, model_id)
+        .ok()?
+        .image_input()
+        .cloned()?;
+    match nessa_attachments::infrastructure::fitted_limits(&limits) {
+        Ok(_) => Some(limits),
+        Err(error) => {
+            tracing::warn!(agent = agent.name(), model = model_id, ?error, "a model's image limits name no encoding an image can be prepared in; it is offered no images");
+            None
+        }
+    }
+}
+
+#[cfg(unix)]
 pub(super) struct CatalogImageLimits(pub(super) Arc<dyn CatalogReader>);
 
 #[cfg(unix)]
@@ -585,10 +604,7 @@ impl nessa_attachments::infrastructure::ModelImageLimits for CatalogImageLimits 
         &self,
         model: &nessa_attachments::domain::ImageModel,
     ) -> Option<ImageInputLimits> {
-        model_by_id(model.agent(), &self.0.current(), model.model())
-            .ok()?
-            .image_input()
-            .cloned()
+        image_limits_for(&self.0.current(), model.agent(), model.model())
     }
 }
 

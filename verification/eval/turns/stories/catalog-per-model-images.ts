@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
+import { replyText, waitForTurn } from "../turns.ts"
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -17,7 +18,7 @@ export default story(
       agents: { claude: mock.claude(), opencode: mock.opencode() },
     },
   },
-  async ({ world, people }) => {
+  async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const listed = await client.agents.list()
     const opencode = listed.agents.find((agent) => agent.agent === "opencode")
@@ -49,6 +50,25 @@ export default story(
       bytes: new Blob([TINY_PNG], { type: "image/png" }),
     })
     assert.equal(uploaded.mimeType, "image/png", "the Claude chat keeps the image")
+    await world.agent("claude").queueTurn({
+      steps: [{ do: "text", chunks: ["Seen: ", "${prompt.images}"] }, { do: "end" }],
+    })
+    const prompt = "look at this"
+    await client.conversation.submit(
+      client.conversation.prepare(claude.conversationId, prompt, [
+        { digest: uploaded.digest, mimeType: "image/png", size: uploaded.size },
+      ]),
+    )
+    const { turn } = await waitForTurn(
+      client,
+      claude.conversationId,
+      new Set(),
+      prompt,
+      abort,
+      "the Claude chat's image turn",
+    )
+    assert.equal(turn.status, "completed")
+    assert.ok(replyText(turn).includes(`image/png ${TINY_PNG.length} bytes`))
 
     const imageless = await client.conversation.create({
       agent: "opencode",

@@ -507,6 +507,68 @@ fn spec_catalog_010_per_model_images() {
     assert_eq!(images_for(AgentId::CLAUDE, "no-such-model"), None);
 }
 
+#[cfg(unix)]
+#[test]
+fn spec_catalog_010_limits_no_image_can_be_prepared_in_are_no_images() {
+    use nessa_catalog::application::CatalogInputs;
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let model = |id: &str, media_types: &[&str]| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "modelId": id,
+            "displayName": id,
+            "input": { "text": true, "image": true, "audio": false },
+            "imageInput": {
+                "mediaTypes": media_types,
+                "maxEncodedBytes": 5000000,
+                "maxEdgePx": 8000,
+                "manyImagesMaxEdgePx": 2000,
+                "nativeLongEdgePx": 1568
+            },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true,
+            "reasoning": null,
+            "fastMode": false,
+            "maxContextWindowTokens": 200000,
+            "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-06",
+            "documentationUrl": "https://example.com/model"
+        })
+    };
+    let price = |id: &str| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "model": id,
+            "input": 1000000,
+            "cacheRead": 100000,
+            "cacheWrite": { "5m": 1250000 },
+            "output": 5000000,
+            "serverToolUse": 0,
+            "maxOutputTokens": 32000,
+            "maxServerToolUses": 0,
+            "maxInputTokens": 200000
+        })
+    };
+    let document = serde_json::json!({
+        "models": [model("claude-webp-only", &["image/webp"]), model("claude-png", &["image/png"])],
+        "prices": [price("claude-webp-only"), price("claude-png")]
+    });
+    let snapshot = nessa_catalog::application::Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs
+            .members(Some(&serde_json::to_vec(&document).unwrap()))
+            .unwrap(),
+        nessa_catalog::domain::OverrideState::None,
+    );
+    let snapshot = nessa_catalog::application::CatalogReader::current(&snapshot);
+    assert_eq!(
+        image_limits_for(&snapshot, AgentId::CLAUDE, "claude-webp-only"),
+        None
+    );
+    assert!(image_limits_for(&snapshot, AgentId::CLAUDE, "claude-png").is_some());
+}
+
 /// Fixed provider composition does not project OpenCode availability.
 ///
 /// Readiness distinguishes missing runtime evidence from invalid static policy

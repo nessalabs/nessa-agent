@@ -612,6 +612,53 @@ async fn an_agent_that_advertises_images_in_front_of_a_model_offered_none_takes_
 }
 
 #[tokio::test]
+async fn spec_catalog_010_images_follow_the_conversations_own_model() {
+    for offered in [false, true] {
+        let attachments = Arc::new(MemoryAttachments::default());
+        let (service, _, repository, _) = image_fixture(true, Some(attachments.clone()));
+        let id = new_id();
+        service
+            .create(
+                id.clone(),
+                caller("panel", "create"),
+                crate::application::RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let record = repository.load(&id).await.unwrap().unwrap();
+        let own = (record.agent().unwrap(), record.model().as_str().to_owned());
+        *attachments.images_only_for.lock().unwrap() = Some(if offered {
+            own.clone()
+        } else {
+            (own.0, "another-model".to_owned())
+        });
+        attachments.held.lock().unwrap().push((
+            OrganizationId::new("org").unwrap(),
+            id.clone(),
+            image(1),
+        ));
+        let view = service
+            .read(id.clone(), caller("panel", "read"))
+            .await
+            .unwrap();
+        assert_eq!(view.capabilities.image_input, offered);
+        let sent = send(&service, &id, "first", "look", &[image(1)]).await;
+        if offered {
+            assert!(sent.is_ok(), "{sent:?}");
+        } else {
+            assert!(matches!(sent, Err(ConversationError::ImagesUnsupported)));
+        }
+        assert!(attachments
+            .images_asked
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|asked| *asked == own));
+        service.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn an_agent_whose_answer_is_not_known_is_not_told_no_and_the_view_keeps_its_last_answer() {
     let attachments = Arc::new(MemoryAttachments::default());
     let (service, provider, _, _) = image_fixture(true, Some(attachments.clone()));

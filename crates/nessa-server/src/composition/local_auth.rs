@@ -2499,7 +2499,12 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
                             display_name: model.display_name.clone(),
                             max_context_window_tokens: u64::from(model.max_context_window_tokens),
                             reasoning: model.reasoning.is_some(),
-                            image_input: model.image_input.is_some(),
+                            image_input: super::agent::image_limits_for(
+                                snapshot,
+                                agent,
+                                &model.model_id,
+                            )
+                            .is_some(),
                             approval_modes: modes.into_iter().map(wire_mode_choice).collect(),
                             effort_levels: model
                                 .reasoning
