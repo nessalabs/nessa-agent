@@ -122,3 +122,70 @@
     opacity: 1;
   }
 }
+
+.issues-computer-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--issues-side-gap);
+  width: 100%;
+  height: var(--issues-side-row);
+  margin-bottom: var(--issues-side-pad);
+  padding: 0 var(--issues-side-pad);
+  border: 0;
+  border-radius: var(--issues-side-radius);
+  background: var(--desktop-hover);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--issues-side-text);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--desktop-fast) ease,
+    transform var(--desktop-medium) ease-out;
+}
+
+.issues-computer-switch > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issues-computer-switch > svg {
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.issues-computer-switch[data-state="open"] {
+  background: var(--desktop-selected);
+}
+
+@media (hover: hover) {
+  .issues-computer-switch:hover {
+    background: var(--desktop-selected);
+  }
+}
+
+.issues-computer-switch:active {
+  transform: scale(0.98);
+}
+
+.issues-computer-switch:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.issues-side-head > .issues-side-status {
+  flex: none;
+  color: var(--desktop-faint);
+  font-size: var(--issues-side-count);
+}
+
+.issues-side-nav[data-offline] {
+  opacity: 0.5;
+}
+
+.issues-computer-menu {
+  min-width: var(--radix-dropdown-menu-trigger-width);
+}
