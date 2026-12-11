@@ -18,7 +18,7 @@ sources:
   - crates/nessa-gateway/src/product/agent_runtime.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - src/onboarding/adapters/agents.ts
-sourceRevision: "d01ee9b77dec6c6420331e8db5e473d0e0bc5cac"
+sourceRevision: "8646bb6611017bbb71d4323d4580996893c8ff90"
 model:
   spec: tla/services/gateway/AgentReadinessCache.tla
   config: tla/services/gateway/AgentReadinessCache.cfg
