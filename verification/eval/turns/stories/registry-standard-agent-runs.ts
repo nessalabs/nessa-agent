@@ -27,7 +27,7 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
-    const quokka = standInProgram(world.controlDir, QUOKKA)
+    const quokka = await standInProgram(world.controlDir, QUOKKA)
     publishCatalogAgents(world.controlDir, [
       { name: QUOKKA, program: QUOKKA, arguments: ["acp"] },
     ])

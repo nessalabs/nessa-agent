@@ -7,7 +7,6 @@ import {
   writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
-import { ControlFile, mockAgent } from "@nessalabs/mock-agents"
 
 export const QUOKKA = "quokka"
 export const QUOKKA_MODEL = "quokka-one"
@@ -27,7 +26,11 @@ function shellQuoted(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`
 }
 
-export function standInProgram(controlDir: string, program: string): StandIn {
+export async function standInProgram(
+  controlDir: string,
+  program: string,
+): Promise<StandIn> {
+  const { ControlFile, mockAgent } = await import("@nessalabs/mock-agents")
   const control = join(controlDir, "..", "agents", `catalog-${program}`)
   mkdirSync(control, { recursive: true })
   const launched = mockAgent(QUOKKA, { control, assumeSignedIn: true })

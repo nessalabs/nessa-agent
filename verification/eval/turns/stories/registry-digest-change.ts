@@ -16,8 +16,8 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
-    const quokka = standInProgram(world.controlDir, QUOKKA)
-    standInProgram(world.controlDir, NEXT)
+    const quokka = await standInProgram(world.controlDir, QUOKKA)
+    await standInProgram(world.controlDir, NEXT)
     publishCatalogAgents(world.controlDir, [
       { name: QUOKKA, program: QUOKKA, arguments: ["acp"] },
     ])
@@ -98,7 +98,7 @@ export default story(
       "Ran anyway.",
       "the program the old launch started answered the turn",
     )
-    const next = standInProgram(world.controlDir, NEXT)
+    const next = await standInProgram(world.controlDir, NEXT)
     const { firstTurn } = await seedConversation(
       client,
       (turn) => next.queueTurn(turn),
