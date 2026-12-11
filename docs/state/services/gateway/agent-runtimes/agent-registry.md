@@ -25,7 +25,7 @@ sources:
   - crates/nessa-types/src/agents/standard.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
-sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
   config: tla/services/gateway/AgentRegistrySwap.cfg
@@ -54,7 +54,7 @@ model:
     Finish: The turn ends.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+  sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
   checker: tlc-1.7.4
   date: 2026-12-11T06:21:14.197Z
   config: tla/services/gateway/AgentRegistrySwap.cfg
