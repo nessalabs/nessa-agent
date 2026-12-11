@@ -18,7 +18,7 @@ sources:
   - crates/nessa-conversation/src/application/provider_sessions.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-conversation/src/domain/value_objects/conversation_deletion.rs
-sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+sourceRevision: "468f3a98a6d947e3dc5a990c60a67de5c674379b"
 model:
   spec: tla/services/gateway/RetiredAgentData.tla
   config: tla/services/gateway/RetiredAgentData.cfg
@@ -36,7 +36,7 @@ model:
     Start: The gateway starts and sweeps account folders.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+  sourceRevision: "468f3a98a6d947e3dc5a990c60a67de5c674379b"
   checker: tlc-1.7.4
   date: 2026-12-11T06:21:14.944Z
   config: tla/services/gateway/RetiredAgentData.cfg
