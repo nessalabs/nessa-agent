@@ -20,7 +20,7 @@ sources:
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - verification/eval/turns/stories/registry-standard-agent-sign-in.ts
-sourceRevision: "5cb3f6db79f549dd48a162352c7604c56b1e2103"
+sourceRevision: "d01ee9b77dec6c6420331e8db5e473d0e0bc5cac"
 model:
   spec: tla/services/gateway/StandardSignInProbe.tla
   config: tla/services/gateway/StandardSignInProbe.cfg
@@ -40,9 +40,9 @@ model:
     RouteRead: The unauthenticated setup route reads readiness and starts nothing.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "5cb3f6db79f549dd48a162352c7604c56b1e2103"
+  sourceRevision: "d01ee9b77dec6c6420331e8db5e473d0e0bc5cac"
   checker: tlc-1.7.4
-  date: 2026-12-11T20:22:30.144Z
+  date: 2026-12-11T20:39:29.508Z
   config: tla/services/gateway/StandardSignInProbe.cfg
   modelDigest: 9d0e13672bf30ebbc812a7952aaa0e422f0fda642f211db4fed4e56ba3f03a83
   states: 795
