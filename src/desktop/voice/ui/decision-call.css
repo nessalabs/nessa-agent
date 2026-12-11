@@ -18,8 +18,8 @@
 
 .decision-call-toggle .desktop-icon-button {
   transition:
-    background-color 160ms ease,
-    color 160ms ease,
+    background-color var(--desktop-fast) ease,
+    color var(--desktop-fast) ease,
     box-shadow 200ms ease;
 }
 
