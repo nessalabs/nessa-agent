@@ -9,8 +9,8 @@ summary: A catalog (standard-acp) agent has no sign-in file Nessa knows how to
   scratch folder through the normal launch, and keeps the answer for the launch
   it ran. Setup shows the agent ready only while that answer says signed in for
   the launch the gateway would run now. An applied Re-check starts a probe; an
-  authenticated status read starts one only when nothing is kept for the
-  current launch. One runs at a time per agent.
+  authenticated status read starts one only when nothing is kept for the current
+  launch. One runs at a time per agent.
 sources:
   - docs/state/tla/services/gateway/StandardSignInProbe.tla
   - crates/nessa-gateway/src/agents/application/standard_sign_ins.rs
@@ -20,13 +20,15 @@ sources:
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - verification/eval/turns/stories/registry-standard-agent-sign-in.ts
-sourceRevision: "e8ae3e5dd2b70899f4d10df41563112131c286e4"
+sourceRevision: "5cb3f6db79f549dd48a162352c7604c56b1e2103"
 model:
   spec: tla/services/gateway/StandardSignInProbe.tla
   config: tla/services/gateway/StandardSignInProbe.cfg
   steps:
-    Recheck: An applied Re-check asks about the agent. With no probe running one starts; with one running, another is owed after it.
-    StatusRead: An authenticated status read starts a probe only when none runs and nothing is kept for the current launch.
+    Recheck: An applied Re-check asks about the agent. With no probe running one
+      starts; with one running, another is owed after it.
+    StatusRead: An authenticated status read starts a probe only when none runs and
+      nothing is kept for the current launch.
     Observe: The probe opens its session, and the agent answers whether it is signed in.
     Land: The probe keeps its answer for the launch it ran, and starts the owed
       probe if there is one.
@@ -38,17 +40,19 @@ model:
     RouteRead: The unauthenticated setup route reads readiness and starts nothing.
 diagramLinks: {}
 modelCheck:
+  sourceRevision: "5cb3f6db79f549dd48a162352c7604c56b1e2103"
   checker: tlc-1.7.4
-  date: 2026-12-11T20:02:31.486Z
+  date: 2026-12-11T20:22:30.144Z
   config: tla/services/gateway/StandardSignInProbe.cfg
-  modelDigest: 700900ec60271ca3eb11395f9b2b476f3117d48e7c55f18b40889932c28b079d
-  states: 474
+  modelDigest: 9d0e13672bf30ebbc812a7952aaa0e422f0fda642f211db4fed4e56ba3f03a83
+  states: 795
   held:
     - TypeOK
     - ReadyMeansProbedSignedIn
     - RecheckSettlesFresh
     - AtMostOneProbe
     - RouteNeverProbes
+    - ReadsAskOncePerLaunch
   broke: []
   unchecked: []
 ---
