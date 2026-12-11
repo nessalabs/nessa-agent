@@ -32,6 +32,7 @@ mod profile_id;
 mod receiver;
 mod scheduled_message;
 mod value_objects;
+pub mod voice_reading;
 pub use command_policy::{program_name, CommandPolicy};
 pub use entities::{Conversation, ConversationRefusal, Creation};
 pub use profile_id::ProfileId;

@@ -1541,6 +1541,13 @@
       "destructive": false
     },
     {
+      "name": "voice.read",
+      "params": "VoiceReadParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "issue.create",
       "params": "IssueCreateParams",
       "grant": "conversation.write",

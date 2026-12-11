@@ -1023,6 +1023,9 @@ const bounds = {
     mcpResource.uri["x-utf8MaxBytes"],
     schema.$defs.McpInspectedUi.properties.uri["x-utf8MaxBytes"],
   ]),
+  maxVoiceReadPathCharacters: schema.$defs.VoiceReadArguments.properties.path.maxLength,
+  maxVoiceReadQueryCharacters: schema.$defs.VoiceReadArguments.properties.query.maxLength,
+  maxVoiceReadOffset: schema.$defs.VoiceReadArguments.properties.offset.maximum,
   mcpAppMimeType: mcpResource.mimeType.const,
   maxMcpResourceBytes: mcpResource.size.maximum,
   mcpResourceDigestPattern: mcpResource.sha256.pattern,
@@ -1076,6 +1079,13 @@ for (const name of [
   "minMcpMessageCharacters",
 ]) {
   rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
+}
+for (const name of [
+  "maxVoiceReadPathCharacters",
+  "maxVoiceReadQueryCharacters",
+  "maxVoiceReadOffset",
+]) {
+  rs += `pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }
 rs += `pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`
 rs += `pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`

@@ -11,9 +11,10 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 
 use crate::voice::application::{MintFailure, RealtimeProvider};
+use crate::voice::decision::CallSetup;
 use crate::voice::domain::{
-    CallGrant, CallTransport, VoiceKey, INSTRUCTIONS, MODEL, SECRET_SECONDS, TOOLS,
-    TRANSCRIPTION_MODEL, TRANSCRIPTION_PROMPT, VOICE,
+    CallGrant, CallTransport, VoiceKey, MODEL, SECRET_SECONDS, TRANSCRIPTION_MODEL,
+    TRANSCRIPTION_PROMPT, VOICE,
 };
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
@@ -124,7 +125,7 @@ impl RealtimeHttps {
 
 #[async_trait]
 impl RealtimeProvider for RealtimeHttps {
-    async fn mint(&self, key: &VoiceKey) -> Result<CallGrant, MintFailure> {
+    async fn mint(&self, key: &VoiceKey, setup: &CallSetup) -> Result<CallGrant, MintFailure> {
         let mut response = self
             .client
             .post(format!(
@@ -132,7 +133,7 @@ impl RealtimeProvider for RealtimeHttps {
                 self.endpoint.api_base
             ))
             .bearer_auth(key.expose())
-            .json(&client_secret_request())
+            .json(&client_secret_request(setup))
             .send()
             .await
             .map_err(|_| MintFailure::Unreachable)?;
@@ -154,15 +155,16 @@ impl RealtimeProvider for RealtimeHttps {
 
 /// The client-secret request every call is minted with: the coordinator's
 /// instructions, its two tools, tidied transcription, and the voice.
-pub fn client_secret_request() -> Value {
-    let tools: Vec<Value> = TOOLS
+pub fn client_secret_request(setup: &CallSetup) -> Value {
+    let tools: Vec<Value> = setup
+        .tools
         .iter()
-        .map(|(name, description)| {
+        .map(|tool| {
             json!({
                 "type": "function",
-                "name": name,
-                "description": description,
-                "parameters": { "type": "object", "properties": {}, "additionalProperties": false },
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.parameters,
             })
         })
         .collect();
@@ -171,7 +173,7 @@ pub fn client_secret_request() -> Value {
         "session": {
             "type": "realtime",
             "model": MODEL,
-            "instructions": INSTRUCTIONS,
+            "instructions": setup.instructions,
             "tools": tools,
             "tool_choice": "auto",
             "audio": {
@@ -222,7 +224,11 @@ mod tests {
 
     #[test]
     fn every_call_is_minted_with_both_tools_and_tidied_transcription() {
-        let body = client_secret_request();
+        let body = client_secret_request(&CallSetup::chat());
+        assert_eq!(
+            body["session"]["instructions"],
+            crate::voice::domain::INSTRUCTIONS
+        );
         let names: Vec<&str> = body["session"]["tools"]
             .as_array()
             .unwrap()
@@ -235,6 +241,19 @@ mod tests {
             TRANSCRIPTION_MODEL
         );
         assert_eq!(body["expires_after"]["seconds"], SECRET_SECONDS);
+    }
+
+    #[test]
+    fn a_decision_call_carries_its_brief_and_typed_tools() {
+        let setup = CallSetup {
+            instructions: "brief".into(),
+            tools: crate::voice::decision::decision_tools(),
+        };
+        let body = client_secret_request(&setup);
+        assert_eq!(body["session"]["instructions"], "brief");
+        let search = &body["session"]["tools"][5];
+        assert_eq!(search["name"], "search_files");
+        assert_eq!(search["parameters"]["required"][0], "query");
     }
 
     #[test]
