@@ -797,6 +797,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "voice.read": {
+    "readOnly": true,
+    "destructive": false
+  },
   "replyStyle.read": {
     "readOnly": true,
     "destructive": false

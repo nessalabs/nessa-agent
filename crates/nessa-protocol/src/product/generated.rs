@@ -6875,6 +6875,8 @@ pub struct VoiceSaveKeyParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceStartCallParams {
     pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceTransport {
@@ -6897,14 +6899,85 @@ pub enum VoiceToolName {
     SendToAgent,
     #[serde(rename = "stop_agent")]
     StopAgent,
+    #[serde(rename = "read_chat")]
+    ReadChat,
+    #[serde(rename = "list_changes")]
+    ListChanges,
+    #[serde(rename = "read_change")]
+    ReadChange,
+    #[serde(rename = "list_files")]
+    ListFiles,
+    #[serde(rename = "read_file")]
+    ReadFile,
+    #[serde(rename = "search_files")]
+    SearchFiles,
+    #[serde(rename = "pick_choice")]
+    PickChoice,
 }
 impl VoiceToolName {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SendToAgent => "send_to_agent",
             Self::StopAgent => "stop_agent",
+            Self::ReadChat => "read_chat",
+            Self::ListChanges => "list_changes",
+            Self::ReadChange => "read_change",
+            Self::ListFiles => "list_files",
+            Self::ReadFile => "read_file",
+            Self::SearchFiles => "search_files",
+            Self::PickChoice => "pick_choice",
         }
     }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum VoiceReadTool {
+    #[serde(rename = "read_chat")]
+    ReadChat,
+    #[serde(rename = "list_changes")]
+    ListChanges,
+    #[serde(rename = "read_change")]
+    ReadChange,
+    #[serde(rename = "list_files")]
+    ListFiles,
+    #[serde(rename = "read_file")]
+    ReadFile,
+    #[serde(rename = "search_files")]
+    SearchFiles,
+}
+impl VoiceReadTool {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReadChat => "read_chat",
+            Self::ListChanges => "list_changes",
+            Self::ReadChange => "read_change",
+            Self::ListFiles => "list_files",
+            Self::ReadFile => "read_file",
+            Self::SearchFiles => "search_files",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceReadArguments {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceReadParams {
+    pub grant_id: String,
+    pub tool: VoiceReadTool,
+    pub arguments: VoiceReadArguments,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceReadResult {
+    pub text: String,
+    pub more: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6914,6 +6987,8 @@ pub struct VoiceCall {
     pub client_secret: String,
     pub expires_at: u64,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_id: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceErrorCode {
@@ -6931,6 +7006,10 @@ pub enum VoiceErrorCode {
     VoiceAuditUnavailable,
     #[serde(rename = "vault_locked")]
     VaultLocked,
+    #[serde(rename = "decision_not_waiting")]
+    DecisionNotWaiting,
+    #[serde(rename = "voice_grant_unknown")]
+    VoiceGrantUnknown,
 }
 impl VoiceErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -6942,6 +7021,8 @@ impl VoiceErrorCode {
             Self::VoiceStorageUnavailable => "voice_storage_unavailable",
             Self::VoiceAuditUnavailable => "voice_audit_unavailable",
             Self::VaultLocked => "vault_locked",
+            Self::DecisionNotWaiting => "decision_not_waiting",
+            Self::VoiceGrantUnknown => "voice_grant_unknown",
         }
     }
 }
@@ -9802,6 +9883,7 @@ pub mod product_method {
     pub const VOICE_SAVE_KEY: &str = "voice.saveKey";
     pub const VOICE_FORGET_KEY: &str = "voice.forgetKey";
     pub const VOICE_START_CALL: &str = "voice.startCall";
+    pub const VOICE_READ: &str = "voice.read";
     pub const TERMINAL_OPEN: &str = "terminal.open";
     pub const TERMINAL_LIST: &str = "terminal.list";
     pub const TERMINAL_ATTACH: &str = "terminal.attach";
@@ -10097,7 +10179,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 304
+                items.len() <= 305
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10343,6 +10425,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "voice.saveKey",
     "voice.forgetKey",
     "voice.startCall",
+    "voice.read",
     "terminal.open",
     "terminal.list",
     "terminal.attach",
@@ -10715,6 +10798,7 @@ pub enum ProductMethod {
     VoiceSaveKey,
     VoiceForgetKey,
     VoiceStartCall,
+    VoiceRead,
     TerminalOpen,
     TerminalList,
     TerminalAttach,
@@ -11025,6 +11109,7 @@ impl ProductMethod {
         ProductMethod::VoiceSaveKey,
         ProductMethod::VoiceForgetKey,
         ProductMethod::VoiceStartCall,
+        ProductMethod::VoiceRead,
         ProductMethod::TerminalOpen,
         ProductMethod::TerminalList,
         ProductMethod::TerminalAttach,
@@ -11342,6 +11427,7 @@ impl ProductMethod {
             "voice.saveKey" => Some(ProductMethod::VoiceSaveKey),
             "voice.forgetKey" => Some(ProductMethod::VoiceForgetKey),
             "voice.startCall" => Some(ProductMethod::VoiceStartCall),
+            "voice.read" => Some(ProductMethod::VoiceRead),
             "terminal.open" => Some(ProductMethod::TerminalOpen),
             "terminal.list" => Some(ProductMethod::TerminalList),
             "terminal.attach" => Some(ProductMethod::TerminalAttach),
@@ -11658,6 +11744,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => "voice.saveKey",
             ProductMethod::VoiceForgetKey => "voice.forgetKey",
             ProductMethod::VoiceStartCall => "voice.startCall",
+            ProductMethod::VoiceRead => "voice.read",
             ProductMethod::TerminalOpen => "terminal.open",
             ProductMethod::TerminalList => "terminal.list",
             ProductMethod::TerminalAttach => "terminal.attach",
@@ -11970,6 +12057,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => Some("credential.manage"),
             ProductMethod::VoiceForgetKey => Some("credential.manage"),
             ProductMethod::VoiceStartCall => Some("conversation.write"),
+            ProductMethod::VoiceRead => Some("conversation.read"),
             ProductMethod::TerminalOpen => Some("credential.manage"),
             ProductMethod::TerminalList => Some("credential.manage"),
             ProductMethod::TerminalAttach => Some("credential.manage"),
@@ -12283,6 +12371,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => false,
             ProductMethod::VoiceForgetKey => false,
             ProductMethod::VoiceStartCall => false,
+            ProductMethod::VoiceRead => false,
             ProductMethod::TerminalOpen => false,
             ProductMethod::TerminalList => false,
             ProductMethod::TerminalAttach => false,
@@ -12594,6 +12683,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => ProductLane::Requests,
             ProductMethod::VoiceForgetKey => ProductLane::Requests,
             ProductMethod::VoiceStartCall => ProductLane::Requests,
+            ProductMethod::VoiceRead => ProductLane::Requests,
             ProductMethod::TerminalOpen => ProductLane::Requests,
             ProductMethod::TerminalList => ProductLane::Requests,
             ProductMethod::TerminalAttach => ProductLane::Requests,
@@ -12924,6 +13014,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => Some(&["VoiceStatus"]),
             ProductMethod::VoiceForgetKey => Some(&["VoiceStatus"]),
             ProductMethod::VoiceStartCall => Some(&["VoiceCall"]),
+            ProductMethod::VoiceRead => Some(&["VoiceReadResult"]),
             ProductMethod::TerminalOpen => Some(&["TerminalOpenResult"]),
             ProductMethod::TerminalList => Some(&["TerminalListResult"]),
             ProductMethod::TerminalAttach => Some(&["EmptyResult"]),
@@ -13740,6 +13831,9 @@ impl ProductMethod {
             ProductMethod::VoiceStartCall => ProductParams::VoiceStartCall(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::VoiceRead => {
+                ProductParams::VoiceRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
             ProductMethod::TerminalOpen => ProductParams::TerminalOpen(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -14242,6 +14336,7 @@ pub enum ProductParams {
     VoiceSaveKey(VoiceSaveKeyParams),
     VoiceForgetKey,
     VoiceStartCall(VoiceStartCallParams),
+    VoiceRead(VoiceReadParams),
     TerminalOpen(TerminalOpenParams),
     TerminalList,
     TerminalAttach(TerminalViewParams),
@@ -14577,6 +14672,7 @@ impl ProductParams {
             ProductParams::VoiceSaveKey(_) => ProductMethod::VoiceSaveKey,
             ProductParams::VoiceForgetKey => ProductMethod::VoiceForgetKey,
             ProductParams::VoiceStartCall(_) => ProductMethod::VoiceStartCall,
+            ProductParams::VoiceRead(_) => ProductMethod::VoiceRead,
             ProductParams::TerminalOpen(_) => ProductMethod::TerminalOpen,
             ProductParams::TerminalList => ProductMethod::TerminalList,
             ProductParams::TerminalAttach(_) => ProductMethod::TerminalAttach,

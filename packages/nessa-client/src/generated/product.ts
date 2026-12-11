@@ -6183,16 +6183,60 @@ export interface VoiceSaveKeyParams {
 export interface VoiceStartCallParams {
   /** The conversation the call talks to. */
   conversationId: string
+  /** A decision call: the waiting ask in that conversation the call is about. The gateway writes the call's brief from its own record of the ask, and the call may read the conversation (voice.read) while the ask waits. Absent: a chat call that hands the person's requests to the conversation's agent. */
+  askId?: string
 }
 /** How the window connects a call. webrtc: OpenAI's realtime calls over WebRTC, with the microphone and spoken audio. scripted: a WebSocket carrying the same realtime events and no audio, served by a scripted provider the gateway was started with (the stress check's fake). */
 export const VoiceTransport = { Webrtc: "webrtc", Scripted: "scripted" } as const
 export type VoiceTransport = (typeof VoiceTransport)[keyof typeof VoiceTransport]
-/** The functions a voice call may call. send_to_agent: send what the person asked, in their own transcribed words, to the conversation as a message. stop_agent: stop the agent's running turn, as the Stop button does. */
+/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the conversation as a message; stop_agent stops the agent's running turn, as the Stop button does. A decision call: the six reads (read_chat, list_changes, read_change, list_files, read_file, search_files) are answered by voice.read; pick_choice fills the person's draft answer in the window and never sends it. */
 export const VoiceToolName = {
   SendToAgent: "send_to_agent",
   StopAgent: "stop_agent",
+  ReadChat: "read_chat",
+  ListChanges: "list_changes",
+  ReadChange: "read_change",
+  ListFiles: "list_files",
+  ReadFile: "read_file",
+  SearchFiles: "search_files",
+  PickChoice: "pick_choice",
 } as const
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
+/** What a decision call reads. read_chat: earlier turns of the conversation, newest first, a page at a time. list_changes: the files the conversation changed. read_change: one changed file's diff. list_files: a folder inside the conversation's folder. read_file: a text file inside the conversation's folder. search_files: lines that contain a word, inside the conversation's folder. */
+export const VoiceReadTool = {
+  ReadChat: "read_chat",
+  ListChanges: "list_changes",
+  ReadChange: "read_change",
+  ListFiles: "list_files",
+  ReadFile: "read_file",
+  SearchFiles: "search_files",
+} as const
+export type VoiceReadTool = (typeof VoiceReadTool)[keyof typeof VoiceReadTool]
+/** What to read, as the voice asked. Each tool reads only the fields it names. */
+export interface VoiceReadArguments {
+  /** list_files, read_file, read_change: a path relative to the conversation's folder. Empty or absent is the folder itself. */
+  path?: string
+  /** read_file and read_change: the byte to start from. read_chat: how many turns to skip from the newest. */
+  offset?: number
+  /** search_files: the words to look for, matched without regard to case. */
+  query?: string
+}
+/** One read a decision call asked for (voice.read). Answered only for the call's grant: the person it was minted for, the conversation it names, while its ask waits. */
+export interface VoiceReadParams {
+  /** The grant voice.startCall returned for the call. */
+  grantId: string
+  /** Which read. */
+  tool: VoiceReadTool
+  /** What to read. */
+  arguments: VoiceReadArguments
+}
+/** Result of voice.read: plain text for the voice to read, at most 16 KiB, and whether there is more past it. */
+export interface VoiceReadResult {
+  /** What was read, as plain text. A refused path or a file that cannot be read says so here in one line. */
+  text: string
+  /** Whether more follows: read again with a larger offset. */
+  more: boolean
+}
 /** Result of voice.startCall: how to connect one call. The secret is good for one connection before expiresAt; what the call is told and may call was fixed when it was minted. */
 export interface VoiceCall {
   /** How to connect. */
@@ -6205,8 +6249,10 @@ export interface VoiceCall {
   expiresAt: number
   /** The realtime model the call runs. */
   model: string
+  /** A decision call's grant, named by each voice.read it asks for. Absent for a chat call. */
+  grantId?: string
 }
-/** Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first. */
+/** Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first. decision_not_waiting: the ask a decision call is about is not waiting in that conversation, or is not this caller's. voice_grant_unknown: no live grant by that id for this caller: the call's ask stopped waiting, the grant expired, or it was never this caller's. */
 export const VoiceErrorCode = {
   VoiceNotConfigured: "voice_not_configured",
   VoiceKeyMissing: "voice_key_missing",
@@ -6215,6 +6261,8 @@ export const VoiceErrorCode = {
   VoiceStorageUnavailable: "voice_storage_unavailable",
   VoiceAuditUnavailable: "voice_audit_unavailable",
   VaultLocked: "vault_locked",
+  DecisionNotWaiting: "decision_not_waiting",
+  VoiceGrantUnknown: "voice_grant_unknown",
 } as const
 export type VoiceErrorCode = (typeof VoiceErrorCode)[keyof typeof VoiceErrorCode]
 /** Which agents a style is for: a channel's coordinator, or every other conversation (a thread). */
@@ -8514,7 +8562,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 304,
+  maxReadyMethods: 305,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8967,6 +9015,7 @@ export const ProductMethod = {
   VoiceSaveKey: "voice.saveKey",
   VoiceForgetKey: "voice.forgetKey",
   VoiceStartCall: "voice.startCall",
+  VoiceRead: "voice.read",
   TerminalOpen: "terminal.open",
   TerminalList: "terminal.list",
   TerminalAttach: "terminal.attach",
@@ -9296,6 +9345,7 @@ export const productReadyMethods = [
   "voice.saveKey",
   "voice.forgetKey",
   "voice.startCall",
+  "voice.read",
   "terminal.open",
   "terminal.list",
   "terminal.attach",
@@ -9604,6 +9654,7 @@ export const productMethodGrants = {
   "voice.saveKey": "credential.manage",
   "voice.forgetKey": "credential.manage",
   "voice.startCall": "conversation.write",
+  "voice.read": "conversation.read",
   "terminal.open": "credential.manage",
   "terminal.list": "credential.manage",
   "terminal.attach": "credential.manage",

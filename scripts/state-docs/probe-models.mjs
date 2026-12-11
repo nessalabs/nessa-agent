@@ -13,6 +13,7 @@ import { probes as installOwnership } from "./probes/install-ownership.mjs"
 import { probes as issuesCore } from "./probes/issues-core.mjs"
 import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
+import { probes as decisionCall } from "./probes/decision-call.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as projectTabs } from "./probes/project-tabs.mjs"
@@ -137,6 +138,7 @@ const probes = [
   ...issuesCore,
   ...issuesSource,
   ...issuesDesktop,
+  ...decisionCall,
   ...issuesAgents,
   ...issuesGithub,
   ...projectTabs,

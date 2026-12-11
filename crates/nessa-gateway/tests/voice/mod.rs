@@ -10,6 +10,7 @@ use crate::voice::application::{
     AuditUnavailable, MintFailure, RealtimeProvider, VoiceAudit, VoiceCaller, VoiceCalls,
     VoiceError, VoiceEvent, VoiceRecord,
 };
+use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
 
 #[derive(Default)]
@@ -59,7 +60,7 @@ impl Scripted {
 
 #[async_trait]
 impl RealtimeProvider for Scripted {
-    async fn mint(&self, key: &VoiceKey) -> Result<CallGrant, MintFailure> {
+    async fn mint(&self, key: &VoiceKey, _setup: &CallSetup) -> Result<CallGrant, MintFailure> {
         self.keys_seen.lock().unwrap().push(key.expose().to_owned());
         self.answer.lock().unwrap().clone()
     }
@@ -302,7 +303,7 @@ struct Gated {
 
 #[async_trait::async_trait]
 impl RealtimeProvider for Gated {
-    async fn mint(&self, _key: &VoiceKey) -> Result<CallGrant, MintFailure> {
+    async fn mint(&self, _key: &VoiceKey, _setup: &CallSetup) -> Result<CallGrant, MintFailure> {
         self.gate.notified().await;
         Ok(grant())
     }
@@ -452,4 +453,90 @@ async fn a_key_change_whose_outcome_cannot_be_recorded_is_not_answered_as_done()
         Err(VoiceError::AuditUnavailable)
     );
     assert!(!calls.status().unwrap().key_saved);
+}
+
+fn scope() -> crate::voice::application::DecisionScope {
+    crate::voice::application::DecisionScope {
+        conversation_id: CONVERSATION.into(),
+        ask_id: "a".repeat(32),
+    }
+}
+
+fn setup() -> CallSetup {
+    CallSetup {
+        instructions: "brief".into(),
+        tools: crate::voice::decision::decision_tools(),
+    }
+}
+
+#[tokio::test]
+async fn a_decision_grant_reads_its_chat_for_its_caller_only() {
+    let f = fixture(Ok(grant()));
+    f.calls.save_key(caller(), key("sk-1")).await.unwrap();
+    let (_, grant_id) = f
+        .calls
+        .start_decision_call(caller(), scope(), setup())
+        .await
+        .unwrap();
+    assert_eq!(f.calls.grant(&caller(), &grant_id), Some(scope()));
+    let other = VoiceCaller {
+        principal_id: "someone".into(),
+        ..caller()
+    };
+    assert_eq!(f.calls.grant(&other, &grant_id), None);
+    assert_eq!(f.calls.grant(&caller(), "00000000-0000-4000-8000-00000000ffff"), None);
+    assert!(f.audit.events().contains(&VoiceEvent::DecisionGranted {
+        conversation_id: CONVERSATION.into(),
+        ask_id: "a".repeat(32),
+        grant_id: grant_id.clone(),
+    }));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_decision_grant_ends_with_its_lifetime() {
+    let f = fixture(Ok(grant()));
+    f.calls.save_key(caller(), key("sk-1")).await.unwrap();
+    let (_, grant_id) = f
+        .calls
+        .start_decision_call(caller(), scope(), setup())
+        .await
+        .unwrap();
+    tokio::time::advance(crate::voice::application::GRANT_LIFETIME).await;
+    assert_eq!(f.calls.grant(&caller(), &grant_id), None);
+}
+
+#[tokio::test]
+async fn a_grant_not_on_record_is_not_handed_out() {
+    let audit = RefuseNth::new(3);
+    let secret = Arc::new(MemorySecret::default());
+    secret.write(b"sk-1").unwrap();
+    let calls = VoiceCalls::new(secret, Scripted::answering(Ok(grant())), audit);
+    assert_eq!(
+        calls
+            .start_decision_call(caller(), scope(), setup())
+            .await
+            .map(|(_, id)| id),
+        Err(VoiceError::AuditUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn the_oldest_grant_is_let_go_past_the_cap() {
+    let f = fixture(Ok(grant()));
+    f.calls.save_key(caller(), key("sk-1")).await.unwrap();
+    let mut ids = Vec::new();
+    for _ in 0..=crate::voice::application::MAX_GRANTS {
+        let (_, id) = f
+            .calls
+            .start_decision_call(caller(), scope(), setup())
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    let live = ids
+        .iter()
+        .filter(|id| f.calls.grant(&caller(), id).is_some())
+        .count();
+    assert_eq!(live, crate::voice::application::MAX_GRANTS);
+    assert!(f.calls.grant(&caller(), ids.last().unwrap()).is_some());
 }

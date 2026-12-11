@@ -6,6 +6,7 @@ use crate::secrets::{SecretStore, SecretUnavailable};
 use crate::voice::application::{
     AuditUnavailable, MintFailure, RealtimeProvider, VoiceAudit, VoiceCalls, VoiceRecord,
 };
+use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
 
 const KEY: &str = "sk-route-test-key";
@@ -42,7 +43,7 @@ struct Minting;
 
 #[async_trait::async_trait]
 impl RealtimeProvider for Minting {
-    async fn mint(&self, _key: &VoiceKey) -> Result<CallGrant, MintFailure> {
+    async fn mint(&self, _key: &VoiceKey, _setup: &CallSetup) -> Result<CallGrant, MintFailure> {
         Ok(CallGrant {
             transport: CallTransport::Scripted,
             call_url: "ws://127.0.0.1:1/realtime".into(),
@@ -251,4 +252,79 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
     let refused = code_of(dispatch(&state, &session, missing).await);
     assert!(!refused.is_empty());
     assert_eq!(kept.0.lock().unwrap().len(), records);
+}
+
+#[tokio::test]
+async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
+    let (calls, _, kept) = voice();
+    let (state, authority) = fixture(MembershipRole::Member);
+    let state = with_chat(state.with_voice(calls));
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        MembershipRole::Member,
+        MembershipStatus::Active,
+        &["conversation.write"],
+    );
+    let session = authenticate(&state).await;
+    let read = |id: &str, params: Value| with(id, "voice.read", params);
+    let asked = json!({
+        "grantId": "00000000-0000-4000-8000-00000000abcd",
+        "tool": "read_file",
+        "arguments": { "path": "src/main.rs" },
+    });
+    assert_eq!(
+        code_of(dispatch(&state, &session, read("1", asked.clone())).await),
+        "forbidden"
+    );
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        MembershipRole::Member,
+        MembershipStatus::Active,
+        &["conversation.read"],
+    );
+    for (id, params) in [
+        ("2", json!({ "grantId": "x", "tool": "read_file", "arguments": {} })),
+        ("3", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "send_to_agent", "arguments": {} })),
+        ("4", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "command": "cat" } })),
+    ] {
+        assert_eq!(
+            code_of(dispatch(&state, &session, read(id, params)).await),
+            "invalid_request"
+        );
+    }
+    assert_eq!(
+        code_of(dispatch(&state, &session, read("5", asked)).await),
+        "voice_grant_unknown"
+    );
+    let refused = kept.0.lock().unwrap().last().map(|record| record.event.clone());
+    assert!(matches!(
+        refused,
+        Some(crate::voice::application::VoiceEvent::DecisionRead {
+            outcome: crate::voice::application::ReadOutcome::NoGrant,
+            ..
+        })
+    ));
+}
+
+#[tokio::test]
+async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
+    let (calls, _, _) = voice();
+    let (state, authority) = fixture(MembershipRole::Admin);
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        MembershipRole::Admin,
+        MembershipStatus::Active,
+        &["credential.manage", "conversation.write"],
+    );
+    let state = with_chat(state.with_voice(calls));
+    let session = authenticate(&state).await;
+    dispatch(&state, &session, with("1", "voice.saveKey", json!({ "key": KEY }))).await;
+    let bad = with("2", "voice.startCall", json!({ "conversationId": CHAT, "askId": "short" }));
+    assert_eq!(code_of(dispatch(&state, &session, bad).await), "invalid_request");
+    let start = with(
+        "3",
+        "voice.startCall",
+        json!({ "conversationId": CHAT, "askId": "a".repeat(32) }),
+    );
+    assert_eq!(
+        code_of(dispatch(&state, &session, start).await),
+        "conversations_not_configured"
+    );
 }

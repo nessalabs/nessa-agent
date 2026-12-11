@@ -60,6 +60,8 @@ mod thread_reports;
 mod turn_origins;
 mod turn_outcomes;
 pub use turn_outcomes::TurnOutcomeWrite;
+mod voice_reads;
+pub use voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;

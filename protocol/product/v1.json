@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 304,
+          "maxItems": 305,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -15570,6 +15570,13 @@
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The conversation the call talks to."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "A decision call: the waiting ask in that conversation the call is about. The gateway writes the call's brief from its own record of the ask, and the call may read the conversation (voice.read) while the ask waits. Absent: a chat call that hands the person's requests to the conversation's agent."
         }
       },
       "required": ["conversationId"]
@@ -15581,8 +15588,93 @@
     },
     "VoiceToolName": {
       "type": "string",
-      "enum": ["send_to_agent", "stop_agent"],
-      "description": "The functions a voice call may call. send_to_agent: send what the person asked, in their own transcribed words, to the conversation as a message. stop_agent: stop the agent's running turn, as the Stop button does."
+      "enum": [
+        "send_to_agent",
+        "stop_agent",
+        "read_chat",
+        "list_changes",
+        "read_change",
+        "list_files",
+        "read_file",
+        "search_files",
+        "pick_choice"
+      ],
+      "description": "The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the conversation as a message; stop_agent stops the agent's running turn, as the Stop button does. A decision call: the six reads (read_chat, list_changes, read_change, list_files, read_file, search_files) are answered by voice.read; pick_choice fills the person's draft answer in the window and never sends it."
+    },
+    "VoiceReadTool": {
+      "type": "string",
+      "enum": [
+        "read_chat",
+        "list_changes",
+        "read_change",
+        "list_files",
+        "read_file",
+        "search_files"
+      ],
+      "description": "What a decision call reads. read_chat: earlier turns of the conversation, newest first, a page at a time. list_changes: the files the conversation changed. read_change: one changed file's diff. list_files: a folder inside the conversation's folder. read_file: a text file inside the conversation's folder. search_files: lines that contain a word, inside the conversation's folder."
+    },
+    "VoiceReadArguments": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What to read, as the voice asked. Each tool reads only the fields it names.",
+      "required": [],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "list_files, read_file, read_change: a path relative to the conversation's folder. Empty or absent is the folder itself."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "read_file and read_change: the byte to start from. read_chat: how many turns to skip from the newest."
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "search_files: the words to look for, matched without regard to case."
+        }
+      }
+    },
+    "VoiceReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One read a decision call asked for (voice.read). Answered only for the call's grant: the person it was minted for, the conversation it names, while its ask waits.",
+      "properties": {
+        "grantId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The grant voice.startCall returned for the call."
+        },
+        "tool": { "$ref": "#/$defs/VoiceReadTool", "description": "Which read." },
+        "arguments": {
+          "$ref": "#/$defs/VoiceReadArguments",
+          "description": "What to read."
+        }
+      },
+      "required": ["grantId", "tool", "arguments"]
+    },
+    "VoiceReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of voice.read: plain text for the voice to read, at most 16 KiB, and whether there is more past it.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "What was read, as plain text. A refused path or a file that cannot be read says so here in one line."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether more follows: read again with a larger offset."
+        }
+      },
+      "required": ["text", "more"]
     },
     "VoiceCall": {
       "type": "object",
@@ -15616,6 +15708,13 @@
           "minLength": 1,
           "maxLength": 128,
           "description": "The realtime model the call runs."
+        },
+        "grantId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A decision call's grant, named by each voice.read it asks for. Absent for a chat call."
         }
       },
       "required": ["transport", "callUrl", "clientSecret", "expiresAt", "model"]
@@ -15629,9 +15728,11 @@
         "voice_unreachable",
         "voice_storage_unavailable",
         "voice_audit_unavailable",
-        "vault_locked"
+        "vault_locked",
+        "decision_not_waiting",
+        "voice_grant_unknown"
       ],
-      "description": "Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first."
+      "description": "Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first. decision_not_waiting: the ask a decision call is about is not waiting in that conversation, or is not this caller's. voice_grant_unknown: no live grant by that id for this caller: the call's ask stopped waiting, the grant expired, or it was never this caller's."
     },
     "ReplyStyleRole": {
       "type": "string",
