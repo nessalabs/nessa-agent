@@ -387,13 +387,13 @@ fn event_count_and_byte_overflow_are_explicit_terminal_failures() {
 fn close_before_start_has_no_physical_connect() {
     struct NoDial;
     impl ProductConnector for NoDial {
-        fn connect(&self, _: SocketAddr, _: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(&self, _: Option<SocketAddr>, _: Duration) -> IoResult<ConnectedProduct> {
             panic!("no dial after stopped preparation");
         }
     }
     let identity = Arc::new(NativeIdentity::generate(&mut OsEntropy).unwrap());
     let session = ProductSession::prepare(
-        "127.0.0.1:1".parse().unwrap(),
+        Some("127.0.0.1:1".parse().unwrap()),
         identity.clone(),
         identity.public_spki(),
         "credential".into(),
@@ -472,7 +472,11 @@ fn actual_tls_record_fragment_bytes_survive_nonterminal_poll_errors() {
         reads: Arc<AtomicUsize>,
     }
     impl ProductConnector for Connector {
-        fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(
+            &self,
+            address: Option<SocketAddr>,
+            timeout: Duration,
+        ) -> IoResult<ConnectedProduct> {
             let connected = LocalProductConnector::default().connect(address, timeout)?;
             Ok(ConnectedProduct {
                 stream: Box::new(Fragment {
@@ -492,7 +496,7 @@ fn actual_tls_record_fragment_bytes_survive_nonterminal_poll_errors() {
     let enabled = Arc::new(AtomicBool::new(false));
     let reads = Arc::new(AtomicUsize::new(0));
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -542,7 +546,11 @@ fn close_during_held_connector_interrupts_original_socket_before_tls() {
         held: Mutex<Receiver<()>>,
     }
     impl ProductConnector for Held {
-        fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(
+            &self,
+            address: Option<SocketAddr>,
+            timeout: Duration,
+        ) -> IoResult<ConnectedProduct> {
             self.started.send(()).unwrap();
             receive(&self.held.lock().unwrap());
             LocalProductConnector::default().connect(address, timeout)
@@ -550,7 +558,7 @@ fn close_during_held_connector_interrupts_original_socket_before_tls() {
     }
     let identity = Arc::new(NativeIdentity::generate(&mut OsEntropy).unwrap());
     let session = ProductSession::prepare(
-        address,
+        Some(address),
         identity.clone(),
         identity.public_spki(),
         "credential".into(),
@@ -664,7 +672,11 @@ fn first_physical_timeout_survives_stop_while_socket_cleanup_is_held() {
         held: Mutex<Option<Receiver<()>>>,
     }
     impl ProductConnector for Connector {
-        fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(
+            &self,
+            address: Option<SocketAddr>,
+            timeout: Duration,
+        ) -> IoResult<ConnectedProduct> {
             let connected = LocalProductConnector::default().connect(address, timeout)?;
             Ok(ConnectedProduct {
                 stream: Box::new(HeldCleanup {
@@ -689,7 +701,7 @@ fn first_physical_timeout_survives_stop_while_socket_cleanup_is_held() {
     let (entered, seen) = signal();
     let (release, held) = signal();
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -985,7 +997,7 @@ fn injected_wake_panic_after_admission_returns_the_ticket() {
     let (release, held) = signal();
     let (endpoint, peer) = peer(move |_wire| receive(&held));
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -1036,7 +1048,7 @@ fn injected_wake_revision_panic_is_a_typed_open_failure() {
     }
     let (endpoint, peer, seen, release) = fixtures::held_opening();
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -1090,7 +1102,7 @@ fn injected_wake_wait_panic_settles_the_ticket_and_events() {
     let (release, held) = signal();
     let (endpoint, peer) = peer(move |_wire| receive(&held));
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -1143,7 +1155,7 @@ fn injected_clock_panic_is_worker_panicked_and_admits_nothing() {
     let (release, held) = signal();
     let (endpoint, peer) = peer(move |_wire| receive(&held));
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -1219,7 +1231,11 @@ fn injected_interrupt_panic_stays_inside_stop_and_close_still_joins() {
     }
     struct Connector;
     impl ProductConnector for Connector {
-        fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(
+            &self,
+            address: Option<SocketAddr>,
+            timeout: Duration,
+        ) -> IoResult<ConnectedProduct> {
             let connected = LocalProductConnector::default().connect(address, timeout)?;
             Ok(ConnectedProduct {
                 stream: Box::new(Stream {
@@ -1232,7 +1248,7 @@ fn injected_interrupt_panic_stays_inside_stop_and_close_still_joins() {
     let (release, held) = signal();
     let (endpoint, peer) = peer(move |_wire| receive(&held));
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -1269,7 +1285,11 @@ fn late_installed_interrupt_panic_upgrades_the_stored_cancel() {
         held: Mutex<Receiver<()>>,
     }
     impl ProductConnector for Held {
-        fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(
+            &self,
+            address: Option<SocketAddr>,
+            timeout: Duration,
+        ) -> IoResult<ConnectedProduct> {
             self.started.send(()).unwrap();
             receive(&self.held.lock().unwrap());
             let connected = LocalProductConnector::default().connect(address, timeout)?;
@@ -1289,7 +1309,7 @@ fn late_installed_interrupt_panic_upgrades_the_stored_cancel() {
     let (release, held) = signal();
     let identity = Arc::new(NativeIdentity::generate(&mut OsEntropy).unwrap());
     let session = ProductSession::prepare(
-        address,
+        Some(address),
         identity.clone(),
         identity.public_spki(),
         "credential".into(),
@@ -1360,7 +1380,11 @@ fn injected_shutdown_panic_upgrades_the_stored_cancel() {
     }
     struct Connector;
     impl ProductConnector for Connector {
-        fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(
+            &self,
+            address: Option<SocketAddr>,
+            timeout: Duration,
+        ) -> IoResult<ConnectedProduct> {
             let connected = LocalProductConnector::default().connect(address, timeout)?;
             Ok(ConnectedProduct {
                 stream: Box::new(Stream {
@@ -1373,7 +1397,7 @@ fn injected_shutdown_panic_upgrades_the_stored_cancel() {
     let (release, held) = signal();
     let (endpoint, peer) = peer(move |_wire| receive(&held));
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -1490,7 +1514,7 @@ fn queued_expiry_after_prior_factual_response_is_not_dispatched_and_session_surv
         inner: ThreadProductWake::default(),
     });
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),
@@ -1583,7 +1607,11 @@ fn first_physical_failure_survives_stop_before_error_payload_release() {
         payload: Mutex<Option<Payload>>,
     }
     impl ProductConnector for Connector {
-        fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<ConnectedProduct> {
+        fn connect(
+            &self,
+            address: Option<SocketAddr>,
+            timeout: Duration,
+        ) -> IoResult<ConnectedProduct> {
             let connected = LocalProductConnector::default().connect(address, timeout)?;
             Ok(ConnectedProduct {
                 stream: Box::new(Stream {
@@ -1603,7 +1631,7 @@ fn first_physical_failure_survives_stop_before_error_payload_release() {
     let (release, held) = signal();
     let enabled = Arc::new(AtomicBool::new(false));
     let session = ProductSession::prepare(
-        endpoint.address,
+        Some(endpoint.address),
         endpoint.identity,
         endpoint.pin,
         "credential".into(),

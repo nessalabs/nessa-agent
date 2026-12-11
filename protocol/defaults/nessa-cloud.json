@@ -1,5 +1,6 @@
 {
   "webUrl": "https://cloud.nessalabs.ai",
   "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+  "devicesUrl": "https://devices.nessa.page",
   "issuerPublicKey": "66792d4423a35cf5d94660fa838dcf4f6f5ac3fcf4c887fcbad5eaffa99e948f"
 }

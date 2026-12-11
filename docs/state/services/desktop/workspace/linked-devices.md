@@ -18,6 +18,12 @@ sources:
   - src/desktop/settings/adapters/linked-devices-gateway.ts
   - src/desktop/settings/adapters/linked-devices-gateway.test.ts
   - docs/design/auth/device-pairing.md
+  - src/desktop/devices/adapters/devices-gateway.ts
+  - src/desktop/devices/adapters/introduced-phones.ts
+  - src/desktop/devices/model/introduced-phones.ts
+  - src/desktop/devices/ui/allow-phone-dialog.tsx
+  - src/desktop/devices/ui/introduced-phone-tile.tsx
+  - design/features/desktop/introduced-phone-approval.md
 diagramLinks:
   Sharing: desktop-conversation-sharing
   Authority: auth
@@ -165,6 +171,18 @@ stateDiagram-v2
     Uncertain --> Rereading: Next eligible read
     Removed --> [*]
 ```
+
+## Phones introduced through Nessa Cloud
+
+A phone signed in to the owner's Nessa Cloud account can ask to pair without a code ([ADR 2111](../../../../adr/todo/2111-account-introduced-phone-pairing.md)). The gateway lists it as an ordinary enrollment in phase `claimed` carrying an `introduction` (device name, platform), and pushes `pairing.waiting`, the whole set still waiting, on every change and once when the session starts. The client hands a late subscriber the latest set, as it does `permission.reviewWaiting`.
+
+- **Devices** draws each waiting phone first, as a phone tile with the attention dot ("Wants to connect"). `devices-gateway.ts` is the window's one reader of `pairing.waiting` (`scripts/architecture/stream-owners.mjs`); the page also reads `pairing.pending` on its poll, so a missed push is caught on the next read.
+- **Allow and Decline** are the existing `pairing.approve` (the exact claimed key) and `pairing.deny`, called through the linked-devices gateway, so their refusals are this page's sentences (`noticeText`). The dialog's deadline is the injected clock: past `expiresAtMs` it says the request expired and offers no Allow. Allow closes once activation finishes and the list reads again; an activation stop says the same retry or pair-again sentence as a code pairing.
+- **This tab** shows the same phone as a Review row in Waiting for approval, which opens the same dialog (`devices/ui/allow-phone-dialog.tsx`); a code-paired device keeps its inline Approve.
+- **The short fingerprint** (`shortFingerprint`, beside `deviceKeyFingerprint`) is the first 16 hex characters of the device key fingerprint in four groups, the string the phone shows.
+- **Notices.** A request not seen before is announced once. The desktop app's host notices carry only waiting reviews, so until the host gains a notice kind that opens Devices, only a browser preview with notifications shows one.
+
+The Nessa Cloud row says whether the Mac is on the account's device list, so a signed-in iPhone can find it: one line per directory state, nothing while it is pending.
 
 ## Revoke and recover uncertainty
 

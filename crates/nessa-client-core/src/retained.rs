@@ -84,6 +84,7 @@ use nessa_sync::replication::{
     },
     domain::{Id, Limits, Scope},
 };
+pub use relay::dial_pinned;
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) use relay::TokioJoinedDial;
 use relay::{connect_any, dial_with_relay};
@@ -227,13 +228,15 @@ pub struct PeerArtifact<'a> {
 pub struct ReaderAccess<'a> {
     /// Which existing catalogue selector this authenticated reader uses.
     pub role: ReaderRole,
-    /// The gateway's native address.
-    pub address: SocketAddr,
+    /// The gateway's native address, or `None` for a gateway known only
+    /// through its relay: then there is no direct leg and only the relay is
+    /// dialed.
+    pub address: Option<SocketAddr>,
     /// The relay to ask for the gateway, as `host:port`, when the direct
-    /// dial has not connected within a short head start or was refused.
-    /// The relay is asked for the pinned key and joins nothing it cannot
-    /// prove; what crosses it is the same pinned TLS. `None` dials directly
-    /// only.
+    /// dial has not connected within a short head start or was refused, or
+    /// at once when there is no direct address. The relay is asked for the
+    /// pinned key and joins nothing it cannot prove; what crosses it is the
+    /// same pinned TLS. `None` dials directly only.
     pub relay: Option<&'a RelayAddress>,
     /// The reader's own key.
     pub identity: &'a NativeIdentity,
@@ -679,7 +682,11 @@ struct StoppableConnector {
     offline: Arc<AtomicBool>,
 }
 impl GatewayConnector for StoppableConnector {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn GatewayStream>> {
         self.connect_socket(address, timeout, SocketRoute::PreferDirect)
             .map(|socket| Box::new(socket) as Box<dyn GatewayStream>)
     }
@@ -687,7 +694,7 @@ impl GatewayConnector for StoppableConnector {
 impl StoppableConnector {
     fn connect_socket(
         &self,
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         timeout: Duration,
         selection: SocketRoute,
     ) -> IoResult<Socket> {
@@ -697,13 +704,15 @@ impl StoppableConnector {
         // This connect's own flag: a relay leg still running after the race
         // is decided writes only to it, never to a later connect's answer.
         let offline = Arc::new(AtomicBool::new(false));
-        let connected = match &self.relay {
-            None => TcpStream::connect_timeout(&address, timeout),
-            Some(route) => {
+        let connected = match (&self.relay, address) {
+            (None, None) => Err(io::Error::from(ErrorKind::AddrNotAvailable)),
+            (None, Some(address)) => TcpStream::connect_timeout(&address, timeout),
+            (Some(route), address) => {
                 let route = route.clone();
                 let offline = offline.clone();
-                let direct = matches!(selection, SocketRoute::PreferDirect)
-                    .then_some(move |left| TcpStream::connect_timeout(&address, left));
+                let direct = address
+                    .filter(|_| matches!(selection, SocketRoute::PreferDirect))
+                    .map(|address| move |left| TcpStream::connect_timeout(&address, left));
                 dial_with_relay(
                     direct,
                     move |left| {

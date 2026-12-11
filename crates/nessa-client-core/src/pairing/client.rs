@@ -3,24 +3,30 @@
 use crate::retained::joined_status::{JoinedEpisode, JoinedStatusPlan};
 use nessa_auth::{
     adapters::pairing::{
-        ClientAttempt, CryptoRng, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
-        PairingCryptoError, RngCore,
+        spki_of, ClientAttempt, CryptoRng, GatewayTrust, ManualCode, NativeIdentity,
+        NativeTransport, PairingCryptoError, RngCore,
     },
     application::pairing::{
         ClientPendingStore, PairingWorkerFault, PendingEnrollment, PrivateStateError,
     },
     domain::{
-        pairing::{AttemptId, ConsentClass, DisclosedConsent, PublicIntent},
+        pairing::{
+            AttemptId, ConsentClass, DeviceKey, DisclosedConsent, IntroductionRefusal, PublicIntent,
+        },
         CredentialId,
     },
 };
 use nessa_protocol::clock::Clock;
+use nessa_protocol::nessa_cloud::devices::{IntroductionMessage, PHONE_PLATFORM};
 use nessa_protocol::pairing::{
     socket::{
         begin_enrollment_phase, check_deadline, worker_fault, DeadlineError, DeadlineStream,
         NativeDeadline, NativeSocket, NativeWakeReport, WakeEndpoint, WakeEndpoints,
     },
-    wire::{self, NativePairingReply, NativePairingRequest, NativePairingStatus, NativeWireError},
+    wire::{
+        self, AccountIntroduction, NativePairingReply, NativePairingRequest, NativePairingStatus,
+        NativeWireError,
+    },
     EnrollmentChannel, NativeFrameError,
 };
 use std::{
@@ -70,6 +76,37 @@ pub enum NativeClientError {
     Entropy,
     /// Unexpected physical worker fault, retained internally as such.
     WorkerFault(PairingWorkerFault),
+    /// The gateway refused an account introduction for this cause. Nothing
+    /// was saved.
+    IntroductionRefused(IntroductionRefusal),
+    /// The direct dial did not connect and the relay answered that the
+    /// gateway is not registered with it: asleep, quit or offline, on the
+    /// relay's unauthenticated word.
+    Away,
+}
+
+/// The phone account an introduction is made for: its issuer-signed token,
+/// the account key that token names, and that key's signature. The key
+/// itself stays with its owner.
+pub trait IntroducingAccount: Send {
+    /// The phone token exactly as the issuer signed it.
+    fn phone_token(&self) -> &str;
+    /// The phone account key the token names.
+    fn phone_key(&self) -> [u8; 32];
+    /// The account key's Ed25519 signature over `message`.
+    fn sign(&self, message: &[u8]) -> [u8; 64];
+}
+
+/// What a phone tells a gateway when it introduces itself: the name it shows,
+/// when it signed, and the account it signs for.
+pub struct PhoneIntroduction {
+    /// The phone's name, already accepted by
+    /// [`nessa_protocol::nessa_cloud::devices::validate_name`].
+    pub device_name: String,
+    /// When the introduction is signed, in Unix milliseconds.
+    pub issued_at_ms: u64,
+    /// The signed-in account.
+    pub account: Box<dyn IntroducingAccount>,
 }
 /// Original canonical NOT-CLAIMED receipt and resulting same-enrollment receipt.
 /// Values are borrowed through accessors, so neither retained receipt is mutable.
@@ -152,31 +189,8 @@ impl NativeEnrollmentClient {
             .map_err(physical_error)?;
         let class = self.class;
         self.dispatch_owned(vec![endpoint], move |pending| {
-            if pending
-                .load_pending()
-                .map_err(NativeClientError::Storage)?
-                .is_some()
-            {
-                return Err(NativeClientError::PendingExists);
-            }
-            if pending
-                .load_credential()
-                .map_err(NativeClientError::Storage)?
-                .is_some()
-            {
-                return Err(NativeClientError::Enrolled);
-            }
             let mut entropy = entropy;
-            // A store that refers to a key it does not own names that key;
-            // otherwise this enrollment's key is new.
-            let identity = match pending
-                .enrollment_key()
-                .map_err(NativeClientError::Storage)?
-            {
-                Some(key) => NativeIdentity::restore(key),
-                None => NativeIdentity::generate(&mut entropy),
-            }
-            .map_err(NativeClientError::Crypto)?;
+            let identity = new_enrollment_identity(pending, &mut entropy)?;
             stream.blocking().map_err(physical_error)?;
             let channel =
                 NativeTransport::connect(stream, &identity, GatewayTrust::ManualBootstrap)
@@ -195,6 +209,92 @@ impl NativeEnrollmentClient {
                     original: None,
                 },
             )
+        })
+        .await
+    }
+    /// Introduce this device, as a phone signed in to Nessa Cloud, to the
+    /// gateway whose native key is `native_key`, over TLS pinned to that key.
+    /// A new device key is the claimed key; the gateway answers `Claimed`
+    /// for it, and the owner still has to approve it at the gateway. The
+    /// pending key, pin and correlation are saved before the status is
+    /// returned, so `status` follows the enrollment from there; the
+    /// correlation is the gateway's, so nothing can be saved before its
+    /// answer. A refusal saves nothing.
+    pub async fn introduce<R: RngCore + CryptoRng + Send + 'static>(
+        &self,
+        stream: TcpStream,
+        native_key: [u8; 32],
+        introduction: PhoneIntroduction,
+        entropy: R,
+    ) -> Result<NativePairingStatus, NativeClientError> {
+        let endpoint = client_endpoint(&stream)?;
+        let (stream, deadline) = DeadlineStream::new(stream, self.clock.clone(), endpoint.clone())
+            .map_err(physical_error)?;
+        let class = self.class;
+        self.dispatch_owned(vec![endpoint], move |pending| {
+            let mut entropy = entropy;
+            let identity = new_enrollment_identity(pending, &mut entropy)?;
+            let pin = spki_of(&DeviceKey::new(native_key));
+            stream.blocking().map_err(physical_error)?;
+            let channel = NativeTransport::connect(stream, &identity, GatewayTrust::Pinned(pin))
+                .map_err(NativeClientError::Handshake)?;
+            let mut channel = EnrollmentChannel::new(channel);
+            begin_enrollment_phase(&deadline).map_err(physical_error)?;
+            let mut attempt = [0; AttemptId::LENGTH];
+            entropy
+                .try_fill_bytes(&mut attempt)
+                .map_err(|_| NativeClientError::Entropy)?;
+            let PhoneIntroduction {
+                device_name,
+                issued_at_ms,
+                account,
+            } = introduction;
+            let message = IntroductionMessage {
+                native_key,
+                device_key: identity.public_key(),
+                attempt,
+                issued_at_ms,
+                phone_token: account.phone_token(),
+                device_name: &device_name,
+                platform: PHONE_PLATFORM,
+            }
+            .bytes()
+            .map_err(|_| NativeClientError::Wire(NativeWireError::Invalid))?;
+            let signature = account.sign(&message);
+            send(
+                &mut channel,
+                NativePairingRequest::Introduce(AccountIntroduction {
+                    attempt: AttemptId::new(attempt),
+                    phone_token: account.phone_token().to_owned(),
+                    phone_key: account.phone_key(),
+                    device_name,
+                    platform: PHONE_PLATFORM.to_owned(),
+                    issued_at_ms,
+                    signature,
+                }),
+            )?;
+            let status = match receive(&mut channel)? {
+                NativePairingReply::Status(status) => status,
+                NativePairingReply::IntroductionRefused(cause) => {
+                    return Err(NativeClientError::IntroductionRefused(cause))
+                }
+                _ => return Err(NativeClientError::Phase),
+            };
+            let NativePairingStatus::Claimed(consent) = &status else {
+                return Err(NativeClientError::Phase);
+            };
+            let public = consent.public();
+            if public.attempt() != AttemptId::new(attempt) {
+                return Err(NativeClientError::Phase);
+            }
+            if !class.accepts(public.class()) {
+                return Err(NativeClientError::OtherEnrollee);
+            }
+            pending
+                .save_pending(identity.key_material(), &pin, public, None)
+                .map_err(NativeClientError::Storage)?;
+            check_deadline(&deadline).map_err(physical_error)?;
+            Ok(status)
         })
         .await
     }
@@ -504,6 +604,36 @@ impl NativeEnrollmentClient {
         }
     }
 }
+/// The key a new enrollment claims. A device with a pending or issued
+/// record does not begin another. A store that refers to a key it does not
+/// own names that key; otherwise the key is new.
+fn new_enrollment_identity(
+    pending: &dyn ClientPendingStore,
+    entropy: &mut (impl RngCore + CryptoRng),
+) -> Result<NativeIdentity, NativeClientError> {
+    if pending
+        .load_pending()
+        .map_err(NativeClientError::Storage)?
+        .is_some()
+    {
+        return Err(NativeClientError::PendingExists);
+    }
+    if pending
+        .load_credential()
+        .map_err(NativeClientError::Storage)?
+        .is_some()
+    {
+        return Err(NativeClientError::Enrolled);
+    }
+    match pending
+        .enrollment_key()
+        .map_err(NativeClientError::Storage)?
+    {
+        Some(key) => NativeIdentity::restore(key),
+        None => NativeIdentity::generate(entropy),
+    }
+    .map_err(NativeClientError::Crypto)
+}
 pub(super) fn client_endpoint(stream: &TcpStream) -> Result<Arc<WakeEndpoint>, NativeClientError> {
     let target = stream
         .peer_addr()
@@ -704,3 +834,6 @@ fn frame_error(error: NativeFrameError) -> NativeClientError {
 #[cfg(test)]
 #[path = "../../tests/pairing/completion.rs"]
 mod completion_tests;
+#[cfg(test)]
+#[path = "../../tests/pairing/introduce.rs"]
+mod introduce_tests;

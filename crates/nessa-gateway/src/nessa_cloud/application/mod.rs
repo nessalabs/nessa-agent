@@ -17,6 +17,6 @@ pub use connections::{
 pub use ports::{
     AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord,
     CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery, CloudCaller,
-    CloudConnectionStore, CloudConnectionWatcher, CloudEndCause, CloudEndpoint, CloudTokenVerifier,
-    PendingCloudCallback, StoreError,
+    CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudEndpoint,
+    CloudTokenVerifier, PendingCloudCallback, StoreError,
 };

@@ -98,6 +98,7 @@ export default story(
         JSON.stringify({
           webUrl: baseUrl,
           hooksUrl: hooksOrigin,
+          devicesUrl: hooksOrigin,
           issuerPublicKey: rawIssuerPublicKeyHex,
         }),
       )

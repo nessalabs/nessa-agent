@@ -8,8 +8,8 @@ use zeroize::Zeroizing;
 use super::ports::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCallbackListener,
     CloudCallbackPage, CloudCallbackQuery, CloudCaller, CloudConnectionStore,
-    CloudConnectionWatcher, CloudEndCause, CloudEndpoint, CloudTokenVerifier, PendingCloudCallback,
-    StoreError,
+    CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudEndpoint, CloudTokenVerifier,
+    PendingCloudCallback, StoreError,
 };
 use crate::nessa_cloud::domain::{
     CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
@@ -81,6 +81,7 @@ pub struct NessaCloudConnections {
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
     watchers: Arc<StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>>,
+    departure: StdMutex<Option<std::sync::Weak<dyn CloudDeparture>>>,
 }
 
 impl NessaCloudConnections {
@@ -109,7 +110,15 @@ impl NessaCloudConnections {
                 slot: AttemptSlot::Idle,
             })),
             watchers: Arc::new(StdMutex::new(Vec::new())),
+            departure: StdMutex::new(None),
         }
+    }
+
+    pub fn set_departure(&self, departure: std::sync::Weak<dyn CloudDeparture>) {
+        *self
+            .departure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(departure);
     }
 
     pub fn add_watcher(&self, watcher: std::sync::Weak<dyn CloudConnectionWatcher>) {
@@ -378,6 +387,16 @@ impl NessaCloudConnections {
             })
             .await
             .map_err(|_| CloudError::AuditUnavailable)?;
+
+        let departure = self
+            .departure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade);
+        if let Some(departure) = departure {
+            departure.departing(generation, &connection, &caller).await;
+        }
 
         if self.access.generation() != Some(generation) {
             let _ = self

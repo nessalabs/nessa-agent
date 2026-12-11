@@ -1,0 +1,31 @@
+.allow-phone {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--desktop-row-gap) + var(--desktop-gutter) / 2);
+  color: var(--foreground);
+}
+
+.allow-phone [data-slot="settings-row"] {
+  padding-inline: 0;
+}
+
+.allow-phone-value {
+  color: var(--desktop-muted, var(--muted-foreground));
+  font-size: var(--desktop-text-body, 13px);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.allow-phone-fingerprint {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--desktop-gutter) * 3 / 4);
+}
+
+.allow-phone-fingerprint p,
+.allow-phone-said {
+  margin: 0;
+  font-size: var(--desktop-text-footnote, 12px);
+  line-height: 1.45;
+  color: var(--desktop-muted, var(--muted-foreground));
+}

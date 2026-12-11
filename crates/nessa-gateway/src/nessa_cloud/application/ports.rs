@@ -161,6 +161,23 @@ pub enum CloudAuditEvent {
         seq: u64,
         reason: DeadLetterReason,
     },
+    PhoneIntroduced {
+        invitation: String,
+        short_fingerprint: String,
+    },
+    PhoneIntroductionRefused {
+        cause: &'static str,
+    },
+    DirectoryListed {
+        seq: u64,
+    },
+    DirectoryListFailed {
+        cause: &'static str,
+    },
+    DirectoryRemoved,
+    DirectoryRemoveFailed {
+        cause: &'static str,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,6 +190,16 @@ pub struct CloudAuditRecord {
 #[async_trait]
 pub trait CloudAudit: Send + Sync {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable>;
+}
+
+#[async_trait]
+pub trait CloudDeparture: Send + Sync {
+    async fn departing(
+        &self,
+        generation: u64,
+        connection: &VerifiedCloudConnection,
+        caller: &CloudCaller,
+    );
 }
 
 pub trait CloudConnectionWatcher: Send + Sync {

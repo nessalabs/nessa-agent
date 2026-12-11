@@ -46,8 +46,8 @@ use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
     action_for_method, product_event, CredentialIssueParams, CredentialListParams,
     CredentialListResult, CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
-    IssuedCredentialResult, PermissionReviewNotice, PermissionReviewWaiting, ProductLane,
-    ProductMethod, ProductSessionReady, SessionAuthenticateParams, SessionChallenge,
+    IssuedCredentialResult, PairingWaiting, PermissionReviewNotice, PermissionReviewWaiting,
+    ProductLane, ProductMethod, ProductSessionReady, SessionAuthenticateParams, SessionChallenge,
     SessionTermination, WorkspaceCommand, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
     MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
     MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
@@ -897,6 +897,10 @@ enum WireResponse {
         payload: PermissionReviewWaiting,
         generation: u64,
     },
+    PairingWaiting {
+        payload: Box<PairingWaiting>,
+        generation: u64,
+    },
     /// A change asked of this connection's window, numbered the same way.
     /// Boxed, so a queued response stays as small as its record fields.
     WindowCommand {
@@ -1315,6 +1319,20 @@ async fn serve_authenticated<S>(
             Arc::clone(&ordinary_slots),
         ))
     });
+    let pairing_task = state
+        .linking
+        .commands
+        .as_ref()
+        .filter(|_| !is_guest(&session))
+        .map(|commands| {
+            tokio::spawn(forward_pairing_waiting(
+                commands.introductions_changed(),
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
+                state.clone(),
+                session.clone(),
+            ))
+        });
     // This connection's place among the person's terminals (`terminal.*`),
     // and what its views are sent. Dropped with the socket, it takes every
     // view of this connection with it.
@@ -1805,6 +1823,10 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
+    if let Some(task) = pairing_task {
+        task.abort();
+        let _ = task.await;
+    }
     if let Some(task) = terminal_task {
         task.abort();
         let _ = task.await;
@@ -1840,6 +1862,54 @@ async fn forward_window_commands(
             break;
         }
     }
+}
+
+const PAIRING_WAITING_EXPIRY_FLOOR_MS: u64 = 1_000;
+
+async fn forward_pairing_waiting(
+    changes: watch::Receiver<u64>,
+    send: mpsc::Sender<QueuedResponse>,
+    slots: Arc<Semaphore>,
+    state: ProductRouteState,
+    session: AuthenticatedSession,
+) {
+    if !matches!(
+        super::owner_phone::current(&state, &session).await,
+        Ok(None)
+    ) {
+        return;
+    }
+    let clock = Arc::clone(&state.clock);
+    super::pairing_waiting::forward_snapshots(
+        changes,
+        || super::pairing::waiting(&state, &session),
+        |payload, generation| {
+            let send = send.clone();
+            let slots = Arc::clone(&slots);
+            async move {
+                let Ok(permit) = slots.acquire_owned().await else {
+                    return false;
+                };
+                let queued = QueuedResponse {
+                    message: WireResponse::PairingWaiting {
+                        payload: Box::new(payload),
+                        generation,
+                    },
+                    _slot: Arc::new(permit),
+                    _record_work: None,
+                    _mount: None,
+                };
+                send.send(queued).await.is_ok()
+            }
+        },
+        |at| {
+            Duration::from_millis(
+                at.saturating_sub(clock.unix_milliseconds())
+                    .max(PAIRING_WAITING_EXPIRY_FLOOR_MS),
+            )
+        },
+    )
+    .await;
 }
 
 /// Send each terminal event for this connection, in the order its views
@@ -2173,6 +2243,16 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
             payload.command_id,
         )
         .ok()?;
+        return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
+    }
+    if let WireResponse::PairingWaiting {
+        payload,
+        generation,
+    } = &message
+    {
+        let seq = sequence.next()?;
+        let frame =
+            EventFrame::push(product_event::PAIRING_WAITING, payload, seq, *generation).ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
     }
     let WireResponse::ReviewWaiting {
@@ -3771,6 +3851,7 @@ async fn send_queued<S: Sink<Message> + Unpin>(
         // Numbered before it reaches here. A snapshot that was not is not a
         // record and is not sent on this path.
         WireResponse::ReviewWaiting { .. }
+        | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
         | WireResponse::Terminal { .. } => Err(()),
     }
@@ -3814,6 +3895,7 @@ async fn send_record_queued<S: Sink<Message> + Unpin>(
         // reached. It is still delivered as `send_queued` would, under this
         // response's deadline, rather than dropped.
         message @ (WireResponse::ReviewWaiting { .. }
+        | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
         | WireResponse::Terminal { .. }) => {
             drop((slot, record_work, mount));

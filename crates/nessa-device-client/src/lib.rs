@@ -9,6 +9,7 @@
 mod failures;
 mod infrastructure;
 mod native_hosted;
+mod native_nessa_cloud;
 mod native_owner_phone;
 mod native_owner_recovery;
 mod native_product;
@@ -22,6 +23,7 @@ mod test_support;
 uniffi::setup_scaffolding!();
 pub use failures::*;
 pub use native_hosted::*;
+pub use native_nessa_cloud::*;
 pub use native_owner_phone::*;
 pub use native_owner_recovery::*;
 pub use native_product::*;

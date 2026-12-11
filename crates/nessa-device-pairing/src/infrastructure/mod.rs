@@ -32,6 +32,7 @@ mod identity;
 #[cfg(unix)]
 mod linking_audit;
 mod listener;
+mod machine_name;
 mod owner_admission;
 mod owner_commands;
 mod protected;
@@ -64,11 +65,12 @@ pub use identity::{restore_gateway_identity, GatewayIdentityError};
 #[cfg(unix)]
 pub use linking_audit::DurableLinkingAudit;
 pub use listener::{Accepted, EnrollmentAccept, NativeEnrollmentListener, TcpEnrollmentAccept};
+pub use machine_name::HostMachineName;
 pub use owner_commands::{InvitationEntropy, InvitationEntropySource, PairingOwnerCommands};
 pub use protected::{ProtectedConnection, ProtectedSessions};
 pub use registration::{RegisteredInvitation, RegistrationError, RegistrationWorker};
 pub use runtime::{
-    hex, BeginPairing, CreatedInvitation, GatewayPairing, PairingRuntimeDependencies,
-    PairingRuntimeError, PhoneAuthorization, ServerHandshake,
+    hex, BeginPairing, CreatedInvitation, GatewayPairing, IntroductionWiring,
+    PairingRuntimeDependencies, PairingRuntimeError, PhoneAuthorization, ServerHandshake,
 };
 pub use tls_stream::{TlsCloser, TlsStream};

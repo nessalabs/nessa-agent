@@ -58,6 +58,9 @@ impl PairingOwnerCommands {
     pub fn native_endpoint(&self) -> Option<(SocketAddr, [u8; 44])> {
         self.gateway.native_endpoint()
     }
+    pub fn introductions_changed(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.gateway.introductions_changed()
+    }
     /// Owner commands for `gateway`, creating invitations from `entropy`.
     pub fn new(gateway: Arc<GatewayPairing>, entropy: InvitationEntropySource) -> Self {
         Self { gateway, entropy }

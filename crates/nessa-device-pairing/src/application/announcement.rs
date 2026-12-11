@@ -47,3 +47,7 @@ pub trait LinkingAnnouncer: Send + Sync {
 pub trait Announced: Send + Sync {
     fn withdraw(self: Box<Self>);
 }
+
+pub trait MachineName: Send + Sync {
+    fn machine_name(&self) -> Option<String>;
+}

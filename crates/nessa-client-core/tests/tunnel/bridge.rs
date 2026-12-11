@@ -172,7 +172,7 @@ async fn a_product_connection_falls_back_on_the_gateways_tunnel() {
         .unwrap();
     let alone = tokio::task::spawn_blocking(move || {
         LocalProductConnector::default()
-            .connect(direct, Duration::from_secs(5))
+            .connect(Some(direct), Duration::from_secs(5))
             .err()
             .map(|error| error.kind())
     })
@@ -186,7 +186,7 @@ async fn a_product_connection_falls_back_on_the_gateways_tunnel() {
             Some(std::sync::Arc::new(HeldSecret([3; 32]))),
             std::sync::Arc::new(std::sync::Mutex::new(None)),
         )
-        .connect(direct, Duration::from_secs(5))
+        .connect(Some(direct), Duration::from_secs(5))
         .unwrap();
         connected
             .stream
@@ -415,7 +415,7 @@ async fn a_relay_that_names_an_attackers_origin_is_never_sent_the_secret() {
         .unwrap();
     let connected = tokio::task::spawn_blocking(move || {
         LocalProductConnector::reaching(None, Some(store), Arc::new(Mutex::new(Some(relay))))
-            .connect(direct, Duration::from_secs(2))
+            .connect(Some(direct), Duration::from_secs(2))
     })
     .await
     .unwrap();
@@ -462,7 +462,7 @@ async fn a_hung_lan_dial_and_a_stale_address_still_connect_in_time() {
     let started = std::time::Instant::now();
     let connected = tokio::task::spawn_blocking(move || {
         LocalProductConnector::reaching(Some(stale), Some(store), Arc::new(Mutex::new(Some(relay))))
-            .connect(lan, Duration::from_secs(5))
+            .connect(Some(lan), Duration::from_secs(5))
     })
     .await
     .unwrap();
@@ -637,7 +637,7 @@ async fn a_product_connection_falls_back_to_connect_over_the_relay_without_a_tun
                 Some(store),
                 Arc::new(Mutex::new(Some(relay))),
             )
-            .connect(direct, Duration::from_secs(5))
+            .connect(Some(direct), Duration::from_secs(5))
             .expect("relay Connect{K} fallback did not join");
             connected
                 .stream
@@ -736,7 +736,7 @@ async fn every_unsigned_lookup_answer_falls_back_to_connect_over_the_relay() {
         });
         let answer = tokio::task::spawn_blocking(move || {
             LocalProductConnector::reaching(None, Some(store), Arc::new(Mutex::new(Some(relay))))
-                .connect(direct, Duration::from_secs(5))
+                .connect(Some(direct), Duration::from_secs(5))
                 .map(|mut connected| {
                     connected
                         .stream

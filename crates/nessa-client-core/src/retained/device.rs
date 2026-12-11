@@ -10,7 +10,7 @@ use super::RetainedOwnerStatus;
 use super::{cache_failure, retained_policy, ReadFailure, RetainedCache};
 use crate::pairing::{
     owner_recovery, NativeClientError, NativeEnrollmentClient, NativeRetryOutcome,
-    OwnerPhonePreparation, OwnerPhoneState,
+    OwnerPhonePreparation, OwnerPhoneState, PhoneIntroduction,
 };
 use crate::read_only_sync::application::device::{CachePurges, PurgeBeforeEnd, PurgeReceipt};
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
@@ -506,6 +506,22 @@ impl RetainedEnrollmentClient {
         entropy: R,
     ) -> Result<NativePairingStatus, NativeClientError> {
         self.client.enroll(stream, code, entropy).await
+    }
+
+    /// Introduce this device to the gateway whose native key is `native_key`
+    /// as a phone signed in to its Nessa Cloud account. The existing
+    /// enrollment owner refuses when pending or issued state exists, and
+    /// saves the claimed key before returning; `status` follows it from there.
+    pub async fn introduce<R: RngCore + CryptoRng + Send + 'static>(
+        &self,
+        stream: TcpStream,
+        native_key: [u8; 32],
+        introduction: PhoneIntroduction,
+        entropy: R,
+    ) -> Result<NativePairingStatus, NativeClientError> {
+        self.client
+            .introduce(stream, native_key, introduction, entropy)
+            .await
     }
 
     /// Recover pinned status and this operation's purge effect. Begin/finish

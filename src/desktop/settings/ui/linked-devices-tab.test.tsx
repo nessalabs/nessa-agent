@@ -184,6 +184,65 @@ async function closePairingDialog(control: string) {
   }
 }
 
+describe("Linked devices introduced phones", () => {
+  it("[NINTRO-008|test|linked-devices-review-row] a phone that asked through Nessa Cloud is a Review row that opens the Allow dialog", async () => {
+    const phone = {
+      invitationId: "000102030405060708090a0b0c0d0e0f",
+      deviceKey: "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+      deviceName: "Saurav’s iPhone",
+      platform: "iPhone",
+      fingerprint: "f98d04c078515fd84c171fd3bb49a676cf3731d990aca999176b4f8796bac3a4",
+      shortFingerprint: "F98D 04C0 7851 5FD8",
+      requestedAtMs: now(),
+      expiresAtMs: now() + 900_000,
+    }
+    const gate = gateway(async () => ({
+      ok: true,
+      value: {
+        kind: "on",
+        enrollments: [
+          {
+            invitationId: phone.invitationId,
+            phase: "claimed",
+            expiresAtMs: phone.expiresAtMs,
+            deviceKey: phone.deviceKey,
+            fingerprint: phone.fingerprint,
+            introduced: phone,
+          },
+        ],
+        devices: [],
+      },
+    }))
+    const approved: string[][] = []
+    const approve = gate.approve
+    gate.approve = async (invitationId, deviceKey) => {
+      approved.push([invitationId, deviceKey])
+      return approve(invitationId, deviceKey)
+    }
+    await mount(
+      <LinkedDevicesProvider gateway={gate}>
+        <LinkedDevicesTab />
+      </LinkedDevicesProvider>,
+    )
+    const row = host.querySelector(`[data-invitation="${phone.invitationId}"]`)
+    expect(row?.hasAttribute("data-introduced")).toBe(true)
+    expect(row?.textContent).toContain("Saurav’s iPhone")
+    expect(host.querySelector("[data-linked-action='approve']")).toBeNull()
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-linked-action='review']")?.click(),
+    )
+    const dialog = document.querySelector("[data-allow-phone]")
+    expect(dialog?.textContent).toContain("Allow “Saurav’s iPhone” to use this Mac?")
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>("[data-allow-phone-action='allow']")
+        ?.click(),
+    )
+    await act(async () => {})
+    expect(approved).toEqual([[phone.invitationId, phone.deviceKey]])
+  })
+})
+
 describe("Linked devices", () => {
   it("L1: with no gateway the page is pending and offers no pairing", async () => {
     await mount(<LinkedDevicesTab />)

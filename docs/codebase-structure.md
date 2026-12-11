@@ -589,7 +589,9 @@ conversation context's `LocalReceiverAuthority` is
 `crates/nessa-gateway/src/device_pairing/mod.rs` re-exports. The native device client is
 `crates/nessa-client-core/src/pairing/client.rs`; the gateway links it for a
 peer gateway's side, and gateway tests consume it.
-The owner product methods are `nessa-gateway/src/product/pairing.rs`, and the
+The owner product methods are `nessa-gateway/src/product/pairing.rs`, the
+`pairing.waiting` forwarder loop (retry on a passing read failure, stop on
+refusal or a closed connection) is `nessa-gateway/src/product/pairing_waiting.rs`, and the
 product session over a protected native connection is
 `nessa-gateway/src/product/native.rs`; mounting is
 `nessa-server/src/composition/native_pairing.rs`, only when `config.json` names a
@@ -606,6 +608,17 @@ frame reader's unit tests are `crates/nessa-protocol/tests/pairing/frames.rs`, t
 socket stream's unit tests are `crates/nessa-protocol/tests/pairing/socket/deadline_stream.rs`
 and owner admission's are the crate's `tests/owner_admission.rs`;
 composition startup and shutdown tests are `tests/composition/native_pairing.rs`.
+An account introduction (a phone of the signed-in Nessa Cloud account pairing
+without a code) is `application/introduction.rs` (`IntroducePhone`, with the
+`IntroductionVerifier` and `IntroductionAudit` ports) over auth's
+`application/pairing/introductions.rs` and the registry's
+`adapters/local/registry/pairing/introductions.rs`; `runtime.rs` binds it and owns
+the introductions-changed generation that `product/socket.rs` turns into
+`pairing.waiting`; `infrastructure/machine_name.rs` is the host name the
+announcer and the Nessa Cloud directory share. Its tests are
+`tests/device_pairing/infrastructure/introduction.rs` and the end-to-end
+`tests/device_pairing/account_introduction.rs`
+([ADR 2111](adr/todo/2111-account-introduced-phone-pairing.md)).
 Design: [device pairing](design/auth/device-pairing.md#native-enrollment-consumer-b1),
 [owner routes and mounting](design/auth/device-pairing.md#owner-routes-and-mounting-slice-2a)
 [activation and credential delivery](design/auth/device-pairing.md#activation-and-credential-delivery-slice-2b)
@@ -2790,7 +2803,8 @@ and shared bounds are `protocol/defaults/github-relays.json` and
 [ADR 1117](adr/todo/1117-github-relay.md) describe limits and operations.
 
 The optional `crates/nessa-gateway/src/nessa_cloud` context owns user sign-in,
-gateway enrollment, and HPKE encrypted incoming webhooks with Nessa Cloud
+gateway enrollment, HPKE encrypted incoming webhooks, the account device directory and phone
+introductions with Nessa Cloud
 ([contract](design/nessa-cloud.md)): domain account, key, tier, sign-in provider,
 and webhook (`webhooks/domain`) values; `application/connections.rs` loopback
 enrollment state machine and `webhooks/application` hook lifecycle + supervised
@@ -2801,7 +2815,12 @@ vault entries `nessa-cloud.account`, `nessa-cloud.inbox-keys` (`N-1` X25519 HPKE
 keys), and `nessa-cloud.webhooks`, RFC 9180 HPKE (`DHKEM(X25519, HKDF-SHA256)` +
 `HKDF-SHA256` + `ChaCha20Poly1305`) + PADME + bounded `zstd` envelope opening,
 constant-time provider signature verification and `<= 16 KiB` extraction,
-`ResumeSession` + `EventBinding::admit` turn delivery, ephemeral
+`ResumeSession` + `EventBinding::admit` turn delivery,
+`directory/{domain,application,infrastructure}` (`NessaCloudDirectory`, which
+lists the Mac with the signed `SignedDevicesHttpClient` and keeps the last
+listing in vault entry `nessa-cloud.directory`, removing it on sign-out through
+the `CloudDeparture` hook), `infrastructure/phone_introduction.rs` (the phone
+introduction verifier and audit native pairing binds), ephemeral
 `/nessa-cloud/callback` listener, and durable private audit records under
 `<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs` and
 `product/nessa_cloud_hooks.rs` serve `nessaCloud.*` and `nessaCloudHooks.*` wire
@@ -2809,6 +2828,18 @@ routes without exposing stored tokens or keys;
 `nessa-server/src/composition/nessa_cloud.rs` composes both services; and
 `src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
 and `Settings › Connections › Webhooks`.
+
+The phone's side is `crates/nessa-client-core/src/nessa_cloud`: phone sign-in
+through nessa-cloud's phone page, the account key and account in one keychain
+item (`CloudKeychain` port), the signed device directory client (PUT/DELETE
+`self`, `GET ?kind=gateway`) and gateway record verification, all over the
+`nessa_protocol::nessa_cloud` owners; tests are its `tests/nessa_cloud/`.
+`pairing/client.rs::introduce` sends the account introduction over TLS pinned
+to the gateway's native key (`tests/pairing/introduce.rs`), and
+`retained::dial_pinned` dials a gateway known only by its relay.
+`crates/nessa-device-client/src/native_nessa_cloud.rs` is the UniFFI surface
+(`NativeNessaCloud`, `NativeCloudGateway`), with
+`NativeDeviceSession::introduce` (`tests/session/introduce.rs`).
 
 ## Reusable local vault
 

@@ -431,7 +431,7 @@ fn access<'a>(
 ) -> super::super::ReaderAccess<'a> {
     super::super::ReaderAccess {
         role: super::super::ReaderRole::DeviceOwner,
-        address,
+        address: Some(address),
         relay,
         identity,
         pin: *pin,

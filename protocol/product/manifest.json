@@ -1878,6 +1878,7 @@
     "issue.githubChanged": "IssueGithubChanged",
     "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
+    "pairing.waiting": "PairingWaiting",
     "workspace.command": "WorkspaceCommand",
     "conversation.events": "ConversationEvents",
     "artifact.changed": "ArtifactChanged",

@@ -269,6 +269,7 @@ fn test_config(issuer_pk: IssuerPublicKey) -> NessaCloudConfig {
     let raw = json!({
         "webUrl": "https://cloud.nessalabs.ai",
         "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+        "devicesUrl": "https://devices.nessa.page",
         "issuerPublicKey": issuer_hex,
     });
     NessaCloudConfig::parse(raw.to_string().as_bytes()).unwrap()
@@ -1075,7 +1076,7 @@ fn spec_ncloud_001_duplicate_keys_http_targets_relay_bounds_and_schema_agreement
     );
 
     let dup_config = format!(
-        r#"{{"webUrl":"https://cloud.nessalabs.ai","webUrl":"https://evil.example","hooksUrl":"https://eu1.hooks.nessalabs.ai","issuerPublicKey":"{}"}}"#,
+        r#"{{"webUrl":"https://cloud.nessalabs.ai","webUrl":"https://evil.example","hooksUrl":"https://eu1.hooks.nessalabs.ai","devicesUrl":"https://devices.nessa.page","issuerPublicKey":"{}"}}"#,
         hex::encode(issuer_pk.as_bytes())
     );
     assert!(NessaCloudConfig::parse(dup_config.as_bytes()).is_err());

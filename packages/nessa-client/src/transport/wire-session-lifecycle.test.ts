@@ -287,6 +287,24 @@ it("a throwing or reentrant close observer cannot prevent pending-request or soc
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it("a late waiting-phones subscriber is handed the set the socket already received", async () => {
+  const { session } = fixture()
+  const waiting = (items: unknown[]) => ({
+    type: "event" as const,
+    event: "pairing.waiting",
+    payload: { items },
+    seq: 1,
+    stateVersion: 0,
+  })
+  session.dispatchFrame(waiting([{ phone: "first" }]))
+  session.dispatchFrame(waiting([]))
+  const late = vi.fn()
+  session.onEvent("pairing.waiting", late)
+  await Promise.resolve()
+  expect(late.mock.calls).toEqual([[{ items: [] }]])
+  session.close()
+})
+
 it("a late waiting-review subscriber is handed the set the socket already received", async () => {
   const { session } = fixture()
   const waiting = (permissionId: string) => ({

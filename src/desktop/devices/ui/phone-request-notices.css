@@ -1,0 +1,65 @@
+.phone-requests {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  pointer-events: none;
+}
+
+.phone-requests-stack {
+  position: absolute;
+  top: calc(var(--desktop-titlebar-height) + var(--desktop-gutter));
+  right: calc(2 * var(--desktop-gutter));
+  display: flex;
+  width: min(var(--desktop-notice-width), calc(100vw - 4 * var(--desktop-gutter)));
+  flex-direction: column;
+  gap: var(--desktop-gutter);
+}
+
+.phone-request {
+  display: flex;
+  align-items: center;
+  gap: var(--desktop-row-gap);
+  padding: var(--desktop-row-pad);
+  padding-inline-start: calc(var(--desktop-row-pad) + var(--desktop-gutter) / 2);
+  color: var(--foreground);
+  pointer-events: auto;
+}
+
+.phone-request-icon {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  height: calc(var(--desktop-text-body) * 1.35);
+  color: var(--desktop-needs);
+}
+
+.phone-request-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.phone-request-title,
+.phone-request-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.phone-request-title {
+  font-size: var(--desktop-text-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.phone-request-body {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.4;
+}
+
+.phone-requests-layer {
+  pointer-events: auto;
+}

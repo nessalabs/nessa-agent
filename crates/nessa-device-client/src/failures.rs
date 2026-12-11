@@ -1,12 +1,15 @@
 //! Immutable foreign failure views preserve compound publication evidence.
-use crate::{native_product::NativeProductFailure, session::SessionFailure};
+use crate::{
+    native_nessa_cloud::NativeCloudError, native_product::NativeProductFailure,
+    session::SessionFailure,
+};
 use nessa_auth::{
     adapters::pairing::PairingCryptoError,
     application::pairing::{
         GatewayPublicationState, PairingWorkerFault, PrivatePublicationEffect,
         PrivatePublicationError, PrivatePublicationStep, PrivateStateError, PrivateStorageFailure,
     },
-    domain::pairing::PairingError,
+    domain::pairing::{IntroductionRefusal, PairingError},
 };
 use nessa_client_core::{pairing::NativeClientError, retained::ReadFailure};
 use nessa_protocol::pairing::wire::NativeWireError;
@@ -56,6 +59,11 @@ copied_enum!(
     ]
 );
 copied_enum!(NativeWorkerFault, PairingWorkerFault, [Panic, Cancelled]);
+copied_enum!(
+    NativeIntroductionRefusal,
+    IntroductionRefusal,
+    [NotThisAccount, Unavailable, Busy, RecentlyDeclined, Invalid]
+);
 /// Existing core read failures. A recognized held-file product code is
 /// [`NativeReadFailure::Product`] and keeps the gateway's code string.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Enum)]
@@ -300,6 +308,10 @@ pub enum NativeEnrollmentFailureKind {
     Entropy,
     /// Unexpected physical worker termination.
     WorkerFault,
+    /// The gateway refused an account introduction; see `introduction_refused`.
+    IntroductionRefused,
+    /// The gateway's relay said the gateway is offline.
+    Away,
 }
 /// Immutable existing enrollment failure. Diagnostic text is not a policy input.
 #[derive(Debug, uniffi::Object)]
@@ -328,6 +340,17 @@ impl NativeEnrollmentFailure {
             NativeClientError::Io(_) => NativeEnrollmentFailureKind::Io,
             NativeClientError::Entropy => NativeEnrollmentFailureKind::Entropy,
             NativeClientError::WorkerFault(_) => NativeEnrollmentFailureKind::WorkerFault,
+            NativeClientError::IntroductionRefused(_) => {
+                NativeEnrollmentFailureKind::IntroductionRefused
+            }
+            NativeClientError::Away => NativeEnrollmentFailureKind::Away,
+        }
+    }
+    /// Why the gateway refused an account introduction.
+    pub fn introduction_refused(&self) -> Option<NativeIntroductionRefusal> {
+        match self.value {
+            NativeClientError::IntroductionRefused(cause) => Some(cause.into()),
+            _ => None,
         }
     }
     /// Original private-state failure and all of its effects.
@@ -520,6 +543,11 @@ pub enum NativeCallError {
     Session {
         /// Original owned failure.
         failure: Arc<NativeSessionFailure>,
+    },
+    /// The Nessa Cloud account could not take part, before any dial.
+    Cloud {
+        /// Why.
+        error: NativeCloudError,
     },
 }
 impl From<SessionFailure> for NativeCallError {

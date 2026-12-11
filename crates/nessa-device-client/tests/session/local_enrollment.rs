@@ -113,7 +113,11 @@ impl RngCore for LeaseIdentity {
 impl CryptoRng for LeaseIdentity {}
 struct NoNetwork(AtomicUsize);
 impl EnrollmentConnector for NoNetwork {
-    fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+    fn connect(
+        &self,
+        _: Option<SocketAddr>,
+        _: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Err(NativeClientError::Io(ErrorKind::ConnectionRefused))
     }
@@ -135,7 +139,7 @@ fn compose(
         files: Arc::new(OsCacheFiles),
         artifacts: Arc::new(DiskArtifactFiles),
         path: root.join("private/cache.sqlite"),
-        address: "127.0.0.1:9".parse().unwrap(),
+        address: Some("127.0.0.1:9".parse().unwrap()),
         wall: Arc::new(Wall),
         clock: Arc::new(Monotonic::new()),
         pause: Arc::new(ThreadPause),
@@ -223,7 +227,7 @@ fn local_enrollment_real_private_record_survives_retry_reopen_and_issued_replace
     let session = NativeSession::open(
         root.path(),
         Path::new("private"),
-        "127.0.0.1:9".parse().unwrap(),
+        Some("127.0.0.1:9".parse().unwrap()),
         None,
     )
     .unwrap();
@@ -249,7 +253,7 @@ fn local_enrollment_real_private_record_survives_retry_reopen_and_issued_replace
     let session = NativeSession::open(
         root.path(),
         Path::new("private"),
-        "127.0.0.1:9".parse().unwrap(),
+        Some("127.0.0.1:9".parse().unwrap()),
         None,
     )
     .unwrap();
@@ -267,7 +271,7 @@ fn local_enrollment_real_private_record_survives_retry_reopen_and_issued_replace
     let session = NativeSession::open(
         root.path(),
         Path::new("private"),
-        "127.0.0.1:9".parse().unwrap(),
+        Some("127.0.0.1:9".parse().unwrap()),
         None,
     )
     .unwrap();

@@ -195,7 +195,7 @@ impl PairingStore for LocalCredentialStore {
         clock: &'a dyn Clock,
     ) -> PortFuture<'a, PairingRecord, PairingStoreError> {
         Box::pin(async move {
-            if record.signed_original() {
+            if record.signed_original() || record.account_introduced() {
                 return Err(PairingStoreError::Domain(PairingError::Ineligible));
             }
             let mut slot = self

@@ -32,6 +32,7 @@ pub mod clock;
 pub mod conversation;
 pub mod lease;
 pub mod mcp_stand_in;
+pub mod nessa_cloud;
 pub mod pairing;
 pub mod product;
 pub mod product_contract;

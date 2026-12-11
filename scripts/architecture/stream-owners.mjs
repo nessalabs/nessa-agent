@@ -131,6 +131,15 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "the phones waiting for the owner's Allow",
+    owners: {
+      "src/desktop/": "src/desktop/devices/adapters/devices-gateway.ts",
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [/["'`]pairing\.waiting["'`]/, /\bpairingWaiting\s*\(/],
+  },
+  {
     stream: "Nessa Cloud encrypted webhooks",
     owners: {
       "src/desktop/": "src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.ts",

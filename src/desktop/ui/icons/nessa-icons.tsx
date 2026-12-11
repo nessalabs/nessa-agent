@@ -114,6 +114,12 @@ export const nessaIcons: DesktopIconFamily = {
   device: drawn(
     <path d="M4.5 5.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1V13h-11zM2.75 15.5h14.5" />,
   ),
+  phone: drawn(
+    <>
+      <rect x="6" y="2.75" width="8" height="14.5" rx="1.75" />
+      <path d="M9 14.5h2" />
+    </>,
+  ),
   // A cloud: two rounded lobes over a flat base.
   cloudDevice: drawn(
     <path d="M6 15.5a3.25 3.25 0 0 1-.35-6.48 4.6 4.6 0 0 1 8.85 1.02A2.75 2.75 0 0 1 14.25 15.5z" />,

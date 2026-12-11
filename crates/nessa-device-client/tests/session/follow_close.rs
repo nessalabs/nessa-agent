@@ -317,7 +317,7 @@ fn a_revoked_unsubscribe_after_a_settled_view_still_asks_status() {
         .subscribe(
             ReaderAccess {
                 role: ReaderRole::GrantedPeer,
-                address,
+                address: Some(address),
                 relay: None,
                 identity: &device,
                 pin,

@@ -54,7 +54,14 @@ import {
   outsideKeysGateway,
   type OutsideKeysGateway,
 } from "./installed-apps/adapters/outside-keys-gateway"
-import { devicesGateway, type DevicesClient, type DevicesGateway } from "./devices"
+import {
+  browserPhoneNotifier,
+  devicesGateway,
+  waitingPhoneNotices,
+  type DevicesClient,
+  type DevicesGateway,
+} from "./devices"
+import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
@@ -553,6 +560,31 @@ export function createDesktopDependencies(
         retryMs: defaultGatewayTiming.retryMs,
       })
     : undefined
+  const linkedDevices = source
+    ? linkedDevicesGateway({ connected: () => source.connected(), after })
+    : undefined
+  const devices =
+    source && linkedDevices
+      ? devicesGateway({
+          connected: () => source.connected(),
+          pairing: linkedDevices,
+          followClient: (listener) => source.followClient(listener),
+          gatewayPairing: gatewayPairing({
+            connected: () => source.connected(),
+            stage: options.stage ?? "prod",
+            connect: NessaClient.connect,
+            newId,
+            after,
+          }),
+          awsSetup: awsSetupGateway({ connected: () => source.connected() }),
+        })
+      : undefined
+  if (devices && !options.reviewNotices)
+    devices.onWaiting(
+      waitingPhoneNotices(
+        browserPhoneNotifier(() => window.dispatchEvent(openPlaceEvent("devices"))),
+      ),
+    )
   const sampleArtifacts = samples?.artifacts
   const heldFiles: HeldFileReader = source
     ? (sessionId, file, signal) => {
@@ -604,22 +636,8 @@ export function createDesktopDependencies(
     mcpServers: source
       ? mcpServersGateway({ connected: () => source.connected(), after })
       : undefined,
-    linkedDevices: source
-      ? linkedDevicesGateway({ connected: () => source.connected(), after })
-      : undefined,
-    devices: source
-      ? devicesGateway({
-          connected: () => source.connected(),
-          gatewayPairing: gatewayPairing({
-            connected: () => source.connected(),
-            stage: options.stage ?? "prod",
-            connect: NessaClient.connect,
-            newId,
-            after,
-          }),
-          awsSetup: awsSetupGateway({ connected: () => source.connected() }),
-        })
-      : undefined,
+    linkedDevices,
+    devices,
     nativeHooks: source
       ? nativeHooksGateway({ connected: () => source.connected() })
       : undefined,

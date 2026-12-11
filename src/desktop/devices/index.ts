@@ -11,5 +11,8 @@ export {
   type DevicesClient,
   type DevicesGateway,
 } from "./adapters/devices-gateway"
+export { browserPhoneNotifier, waitingPhoneNotices } from "./adapters/phone-notices"
 export { DevicesProvider } from "./ui/devices-context"
+export { PhoneRequestNotices } from "./ui/phone-request-notices"
+export { useWaitingPhoneCount } from "./ui/waiting-phones"
 export const loadDevicesView = () => import("./ui/devices-view")

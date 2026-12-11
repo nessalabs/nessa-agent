@@ -112,6 +112,7 @@ mod org_attest;
 mod org_link;
 mod owners;
 mod pairing;
+mod pairing_waiting;
 mod peers;
 pub mod preview;
 mod reply_style;

@@ -229,6 +229,7 @@ impl Fixture {
             GatewayPairing::open(PairingRuntimeDependencies {
                 enrollments: enrollments(registry.clone()),
                 originals: registry.clone(),
+                introductions: registry.clone(),
                 access: registry.clone(),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 receivers: receivers(authority.clone()),
@@ -301,6 +302,7 @@ impl Fixture {
             GatewayPairing::open(PairingRuntimeDependencies {
                 enrollments: registry.clone(),
                 originals: registry.clone(),
+                introductions: registry.clone(),
                 access: registry.clone(),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 receivers: Arc::new(ConversationReceivers::new(authority.clone())),

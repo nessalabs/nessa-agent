@@ -31,9 +31,10 @@ public final class NativeSessionWorker: @unchecked Sendable {
     /// the relay `server.reach` last named (`host:port`); product dials and
     /// retained reads fall back on it when the direct one does not connect.
     /// With none, the session dials no relay. Like `tunnel`, one this build
-    /// cannot read is left out rather than refused.
+    /// cannot read is left out rather than refused. `address` is nil for a
+    /// gateway known only through its relay, as an account-introduced one.
     public static func open(
-        root: String, directory: String, address: String, tunnel: String? = nil,
+        root: String, directory: String, address: String?, tunnel: String? = nil,
         relay: String? = nil
     ) async throws -> NativeSessionWorker {
         try await open(root: root, directory: directory, address: address, tunnel: tunnel,
@@ -43,7 +44,7 @@ public final class NativeSessionWorker: @unchecked Sendable {
     // Queue substitution stays inside this adapter/its verification module;
     // consuming UI cannot target physical native calls at the main queue.
     static func open(
-        root: String, directory: String, address: String, tunnel: String? = nil,
+        root: String, directory: String, address: String?, tunnel: String? = nil,
         relay: String? = nil, queue: DispatchQueue
     ) async throws -> NativeSessionWorker {
         try Task.checkCancellation()
@@ -133,6 +134,29 @@ public final class NativeSessionWorker: @unchecked Sendable {
     ) async throws -> Value {
         try await perform { session, _ in
             try capture(try session.enroll(code: code))
+        }
+    }
+    /// Introduce this phone, signed in to `cloud`, to `gateway`, a verified
+    /// gateway of the same account. `deviceName` empty or not a valid name
+    /// becomes "iPhone". The receipt is Claimed; the owner approves at the Mac.
+    public func introduce(
+        cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String
+    ) async throws -> NativeEnrollmentReceipt {
+        try await introduce(cloud: cloud, gateway: gateway, deviceName: deviceName, capture: { $0 })
+    }
+    /// Capture a bounded passive value off UI before releasing admission.
+    public func introduce<Value: Sendable>(
+        cloud: NativeNessaCloud, gateway: NativeCloudGateway, deviceName: String,
+        capture: @escaping @Sendable (NativeEnrollmentReceipt) throws -> Value
+    ) async throws -> Value {
+        try await perform { session, _ in
+            try capture(try session.introduce(cloud: cloud, gateway: gateway, deviceName: deviceName))
+        }
+    }
+    /// The pending device key's short fingerprint, to compare with the Mac's.
+    public func enrollmentShortFingerprint() async throws -> String? {
+        try await perform { session, _ in
+            try session.enrollmentShortFingerprint()
         }
     }
     public func retry(code: String) async throws -> NativeRetry {

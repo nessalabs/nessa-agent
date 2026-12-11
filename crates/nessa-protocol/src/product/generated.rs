@@ -4369,6 +4369,21 @@ pub struct PairingOwnerStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<PairingTerminal>,
     pub cleanup_pending: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub introduction: Option<PairingIntroduction>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairingIntroduction {
+    pub source: String,
+    pub device_name: String,
+    pub platform: String,
+    pub phone_key: Vec<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairingWaiting {
+    pub items: Vec<PairingOwnerStatus>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PairingActivationStop {
@@ -9213,6 +9228,17 @@ pub struct NessaCloudStatus {
     pub account: Option<NessaCloudAccount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<NessaCloudSignInState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<NessaCloudDirectoryState>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NessaCloudDirectoryState {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudHookProvider {
@@ -9842,6 +9868,7 @@ pub mod product_event {
     pub const ISSUE_GITHUB_CHANGED: &str = "issue.githubChanged";
     pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
+    pub const PAIRING_WAITING: &str = "pairing.waiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
     pub const CONVERSATION_EVENTS: &str = "conversation.events";
     pub const ARTIFACT_CHANGED: &str = "artifact.changed";

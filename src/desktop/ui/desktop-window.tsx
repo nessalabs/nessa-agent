@@ -7,14 +7,15 @@ import { useDriftInEffect } from "../adapters/window-preferences"
 import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
-import { Suspense, useEffect, type ReactNode } from "react"
-import { loadDevicesView } from "../devices"
+import { Suspense, useEffect, useMemo, type ReactNode } from "react"
+import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadIssuesLayout, useNeedsYouLink } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
+  PlaceAttentionProvider,
   PlaceContentProvider,
   SessionsInSidebar,
   ThreeColumns,
@@ -66,6 +67,12 @@ function WindowProviders({ children }: { children: ReactNode }) {
 /** The rows features add to the top of the Tasks sidebar. */
 const sidebarRows = <SharedWithYouRow />
 
+function PlacesAttention({ children }: { children: ReactNode }) {
+  const devices = useWaitingPhoneCount()
+  const attention = useMemo(() => (devices > 0 ? { devices } : {}), [devices])
+  return <PlaceAttentionProvider attention={attention}>{children}</PlaceAttentionProvider>
+}
+
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
  * Layout — three columns, sessions in the sidebar, or Issues — and Settings and
@@ -112,19 +119,21 @@ export function DesktopWindow({
           settings.open || decisions.open || startup !== null || connecting || undefined
         }
       >
-        <PlaceContentProvider views={placeViews} rows={sidebarRows}>
-          {layout === "sidebar" ? (
-            <SessionsInSidebar {...props} />
-          ) : layout === "issues" ? (
-            <SurfaceBoundary place="inline">
-              <Suspense fallback={null}>
-                <issuesLayout.Surface {...props} />
-              </Suspense>
-            </SurfaceBoundary>
-          ) : (
-            <ThreeColumns {...props} />
-          )}
-        </PlaceContentProvider>
+        <PlacesAttention>
+          <PlaceContentProvider views={placeViews} rows={sidebarRows}>
+            {layout === "sidebar" ? (
+              <SessionsInSidebar {...props} />
+            ) : layout === "issues" ? (
+              <SurfaceBoundary place="inline">
+                <Suspense fallback={null}>
+                  <issuesLayout.Surface {...props} />
+                </Suspense>
+              </SurfaceBoundary>
+            ) : (
+              <ThreeColumns {...props} />
+            )}
+          </PlaceContentProvider>
+        </PlacesAttention>
       </div>
       <SettingsHost
         {...props}
@@ -139,6 +148,12 @@ export function DesktopWindow({
         title={issues ? "Needs you" : "Decisions"}
         issueLink={issues ? needsYouLink : undefined}
       />
+      {startup === null && !connecting ? (
+        <PhoneRequestNotices
+          host={props.hostKind}
+          surface={props.browserSurface ? "browser" : "window"}
+        />
+      ) : null}
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
     </WindowProviders>

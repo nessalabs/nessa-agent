@@ -329,6 +329,68 @@ export const screens = [
     sources: ["src/desktop/settings/ui/tunnel-group.tsx"],
   },
   {
+    name: "settings-linked-devices-introduced",
+    page: "/settings-preview.html?view=linked-devices&introduced",
+    ready: '[data-linked-action="review"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/linked-devices-tab.tsx"],
+  },
+  {
+    name: "devices-introduced",
+    page: "/devices-preview.html",
+    ready: "[data-devices-introduced]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "devices-preview.html",
+      "src/desktop/devices/fixture/preview.tsx",
+      "src/desktop/devices/ui/introduced-phone-tile.tsx",
+      "src/desktop/devices/ui/device-tile.tsx",
+      "src/desktop/devices/ui/devices-view.tsx",
+    ],
+  },
+  {
+    name: "devices-allow-phone",
+    page: "/devices-preview.html",
+    ready: "[data-devices-introduced]",
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await page.locator("[data-devices-introduced]").click()
+      await page.locator("[data-allow-phone]").waitFor()
+    },
+    sources: [
+      "src/desktop/devices/ui/allow-phone-dialog.tsx",
+      "src/desktop/devices/ui/allow-phone-dialog.css",
+      "src/desktop/ui/dialog-alert.",
+    ],
+  },
+  {
+    name: "devices-allow-phone-failed",
+    page: "/devices-preview.html?answer=failed",
+    ready: "[data-devices-introduced]",
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await page.locator("[data-devices-introduced]").click()
+      await page.locator('[data-allow-phone-action="allow"]').click()
+      await page.locator("[data-allow-phone-said]").waitFor()
+    },
+    sources: [
+      "src/desktop/devices/ui/allow-phone-dialog.tsx",
+      "src/desktop/devices/ui/allow-phone-dialog.css",
+      "src/desktop/ui/dialog-alert.",
+    ],
+  },
+  {
+    name: "devices-phone-notice",
+    page: "/devices-preview.html?notice",
+    ready: "[data-phone-request]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/devices/ui/phone-request-notices.tsx",
+      "src/desktop/devices/ui/phone-request-notices.css",
+      "src/desktop/ui/icons/",
+    ],
+  },
+  {
     name: "settings-linked-devices-tunnel",
     page: "/settings-preview.html?view=linked-devices",
     ready: '[data-linked="on"] [data-tunnel-more]',

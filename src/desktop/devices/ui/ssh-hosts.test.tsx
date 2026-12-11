@@ -44,6 +44,10 @@ const gateway: DevicesGateway = {
   list: async () => ({ ok: true, value: {} }),
   cloud: async () => ({ ok: true, value: "disconnected" }),
   linked: async () => ({ ok: true, value: [] }),
+  introduced: async () => ({ ok: true, value: [] }),
+  allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
+  decline: async () => ({ ok: false, failure: { kind: "unanswered" } }),
+  onWaiting: () => () => {},
 }
 
 const box: SshHostRow = {

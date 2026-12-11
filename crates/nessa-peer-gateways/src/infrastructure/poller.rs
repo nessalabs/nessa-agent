@@ -1100,7 +1100,7 @@ impl Shared {
             let (catalogued, retained) = cache.read_followed(
                 ReaderAccess {
                     role: ReaderRole::GrantedPeer,
-                    address,
+                    address: Some(address),
                     relay: relay.as_ref(),
                     identity: &identity,
                     pin,
@@ -1134,7 +1134,7 @@ impl Shared {
             cache.follow_grants(
                 ReaderAccess {
                     role: ReaderRole::GrantedPeer,
-                    address,
+                    address: Some(address),
                     relay: relay.as_ref(),
                     identity: &identity,
                     pin,
@@ -1621,7 +1621,7 @@ pub fn read_granted_artifact(
     nessa_client_core::retained::read_peer_artifact(
         ReaderAccess {
             role: ReaderRole::GrantedPeer,
-            address: record.address(),
+            address: Some(record.address()),
             relay: record.relay(),
             identity: &identity,
             pin,
@@ -1670,7 +1670,7 @@ pub fn open_granted(
     RetainedCache::open_without_replicating(
         ReaderAccess {
             role: ReaderRole::GrantedPeer,
-            address: record.address(),
+            address: Some(record.address()),
             relay: record.relay(),
             identity: &identity,
             pin,

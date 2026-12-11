@@ -2,12 +2,22 @@
 //!
 //! ```text
 //! authenticated owner -> current snapshot + policy -> admission -> registry
+//! verified introduction -> introductions (single owner, caps) ----> registry
 //! enrollment history -------------------------------------------> replay
 //! ```
+//! An introduction has no owner session: the introduction verifier proved
+//! the phone's account, and the record it makes waits, Claimed, for the
+//! owner's approval like a redeemed code.
 #![deny(missing_docs)]
 mod admission;
 mod credential_device;
 pub use credential_device::{CredentialDevice, CredentialDeviceSource};
+mod introductions;
+pub use introductions::{
+    admit_introduction, AccountIntroductions, Introduced, IntroductionEvidence,
+    IntroductionFailure, IntroductionOwner, IntroductionStore, VerifiedIntroduction,
+    DECLINE_COOL_DOWN_MS, MAX_OPEN_INTRODUCTIONS,
+};
 mod owner_phone_adoption;
 mod owner_phone_private;
 pub use owner_phone_adoption::{

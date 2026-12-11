@@ -83,7 +83,11 @@ export { selectWaitingDecisions } from "./adapters/store/selectors"
 export type { Decision } from "./model/decisions"
 export { ThreeColumns } from "./ui/layouts/three-columns"
 export { WorkspaceShell, type SidebarRegion } from "./ui/layouts/workspace-shell"
-export { PlaceContentProvider, useSidebarView } from "./ui/chrome/sidebar-view"
+export {
+  PlaceAttentionProvider,
+  PlaceContentProvider,
+  useSidebarView,
+} from "./ui/chrome/sidebar-view"
 export { SidebarRow } from "./ui/source-list/sidebar-row"
 export { SidebarFrame } from "./ui/source-list/sidebar-frame"
 export { IdentityFooter } from "./ui/chrome/identity-footer"

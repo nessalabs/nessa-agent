@@ -50,6 +50,8 @@ You can use Nessa completely locally without signing in or creating an account.
   - **50 MiB/day** encrypted webhook egress
   - **250** queued offline events (**10 MiB** max) retained for up to **48 hours** while your Mac is offline
 
+**Nessa Cloud and your devices.** When you sign in to Nessa Cloud on a Mac or an iPhone, Nessa Cloud keeps a short list of your signed-in devices so they can find each other: each device's public key, the relay it can be reached through, and its name and platform. Names, relays and platforms are encrypted at rest; public keys are public by design. Nessa Cloud never receives your chats, files or prompts — your iPhone talks to your Mac end-to-end encrypted, and the relay cannot read it. Being on the list never gives a device access: your Mac asks you before any iPhone can use it. Signing out removes that device from the list, and deleting your Nessa Cloud account removes all of them. While you're signed out, Nessa makes no requests to Nessa Cloud.
+
 ## Useful commands
 
 | Command | What it does |

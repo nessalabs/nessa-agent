@@ -184,7 +184,7 @@ impl Device {
         cache.read(
             ReaderAccess {
                 role: ReaderRole::DeviceOwner,
-                address,
+                address: Some(address),
                 relay,
                 identity: &self.identity,
                 pin: self.pin,

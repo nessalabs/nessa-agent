@@ -14,10 +14,11 @@ pub use aggregates::{
     PairingRecord, PairingTransition, TerminalCause, MAX_LIVE_PAIRINGS,
 };
 pub use value_objects::{
-    is_peer_principal, peer_principal, AttemptId, ConsentClass, ConsentIntent, ConsentIntentId,
-    DeviceKey, DisclosedConsent, InvitationId, OwnerPhoneContext, OwnerPhoneRequest,
-    OwnerPhoneRequestId, OwnerPhoneSource, PairingError, PairingInitiator, PairingPolicy,
-    PersonLinkCause, PersonLinkChange, PersonLinkInitiator, PublicIntent, PEER_PRINCIPAL_PREFIX,
+    is_peer_principal, peer_principal, AccountIntroduction, AttemptId, ConsentClass, ConsentIntent,
+    ConsentIntentId, DeviceKey, DisclosedConsent, IntroductionRefusal, InvitationId,
+    OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource, PairingError,
+    PairingInitiator, PairingPolicy, PersonLinkCause, PersonLinkChange, PersonLinkInitiator,
+    PublicIntent, PEER_PRINCIPAL_PREFIX,
 };
 
 pub(crate) use aggregates::Event;

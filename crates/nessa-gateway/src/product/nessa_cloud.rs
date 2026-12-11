@@ -4,12 +4,14 @@ use super::{
 };
 use crate::nessa_cloud::{
     application::{CloudCaller, CloudError, CloudSignInView, CloudStatusView},
+    directory::domain::DirectoryState,
     domain::{CloudAccount, CloudTier, ConnectEnd, SignInProvider},
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    NessaCloudAccount, NessaCloudErrorCode, NessaCloudProvider, NessaCloudSignInCause,
-    NessaCloudSignInParams, NessaCloudSignInState, NessaCloudStatus, NessaCloudTier,
+    NessaCloudAccount, NessaCloudDirectoryState, NessaCloudErrorCode, NessaCloudProvider,
+    NessaCloudSignInCause, NessaCloudSignInParams, NessaCloudSignInState, NessaCloudStatus,
+    NessaCloudTier,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::json;
@@ -61,7 +63,14 @@ pub(super) async fn dispatch(
     };
 
     match outcome {
-        Ok(view) => success(&frame.id, &map_status_wire(view)),
+        Ok(view) => {
+            let directory = state
+                .accounts
+                .nessa_cloud_directory
+                .as_ref()
+                .map(|directory| to_wire_directory(directory.state()));
+            success(&frame.id, &map_status_wire(view, directory))
+        }
         Err(error) => failure(&frame.id, map_error_code(error).as_str()),
     }
 }
@@ -140,22 +149,43 @@ fn to_wire_account(account: CloudAccount) -> NessaCloudAccount {
     }
 }
 
-fn map_status_wire(view: CloudStatusView) -> NessaCloudStatus {
+fn to_wire_directory(state: DirectoryState) -> NessaCloudDirectoryState {
+    match state {
+        DirectoryState::Listed { at_ms, .. } => NessaCloudDirectoryState {
+            state: "listed".into(),
+            listed_at_ms: Some(at_ms),
+            reason: None,
+        },
+        DirectoryState::NotListed(reason) => NessaCloudDirectoryState {
+            state: "notListed".into(),
+            listed_at_ms: None,
+            reason: Some(reason.as_str().into()),
+        },
+    }
+}
+
+fn map_status_wire(
+    view: CloudStatusView,
+    directory: Option<NessaCloudDirectoryState>,
+) -> NessaCloudStatus {
     match view {
         CloudStatusView::Locked => NessaCloudStatus {
             state: "locked".into(),
             account: None,
             sign_in: None,
+            directory: None,
         },
         CloudStatusView::Disconnected { sign_in } => NessaCloudStatus {
             state: "disconnected".into(),
             account: None,
             sign_in: sign_in.map(to_wire_sign_in),
+            directory: None,
         },
         CloudStatusView::Connected { account, sign_in } => NessaCloudStatus {
             state: "connected".into(),
             account: Some(to_wire_account(account)),
             sign_in: sign_in.map(to_wire_sign_in),
+            directory,
         },
     }
 }

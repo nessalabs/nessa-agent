@@ -226,7 +226,8 @@ button.devices-tile:focus-visible,
 }
 
 .devices-dot[data-status="draining"],
-.devices-dot[data-status="away"] {
+.devices-dot[data-status="away"],
+.devices-dot[data-status="waiting"] {
   background: var(--desktop-needs);
 }
 

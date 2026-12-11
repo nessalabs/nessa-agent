@@ -677,6 +677,7 @@ impl Harness {
         let config_json = json!({
             "webUrl": format!("{}/web", server.base_url),
             "hooksUrl": server.base_url,
+            "devicesUrl": server.base_url,
             "issuerPublicKey": "66792d4423a35cf5d94660fa838dcf4f6f5ac3fcf4c887fcbad5eaffa99e948f"
         });
         let config = NessaCloudConfig::parse(&serde_json::to_vec(&config_json).unwrap()).unwrap();

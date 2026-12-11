@@ -52,7 +52,7 @@ fn exercise(joined: bool, revoke: bool) {
     let baseline = snapshot.progress().downloaded();
     let access = || ReaderAccess {
         role: ReaderRole::GrantedPeer,
-        address: if joined { REFUSED } else { device.address },
+        address: Some(if joined { REFUSED } else { device.address }),
         relay: relay.as_ref(),
         identity: &device.identity,
         pin: device.pin,
@@ -66,7 +66,7 @@ fn exercise(joined: bool, revoke: bool) {
         let unavailable = RelayAddress::try_from(unused.local_addr().unwrap().to_string()).unwrap();
         drop(unused);
         let selection = ReaderAccess {
-            address: device.address,
+            address: Some(device.address),
             relay: Some(&unavailable),
             ..access()
         };
@@ -205,7 +205,7 @@ fn spec_livepage_004_grant_control() {
         cache.follow_grants(
             ReaderAccess {
                 role: ReaderRole::GrantedPeer,
-                address: device.address,
+                address: Some(device.address),
                 relay: None,
                 identity: &device.identity,
                 pin: device.pin,
@@ -260,7 +260,7 @@ fn spec_livepage_005_withdrawn_receipt() {
     let rule = FollowRule::new(vec![conversation.to_string()], FOLLOW_KEEP_MAX).unwrap();
     let access = || ReaderAccess {
         role: ReaderRole::GrantedPeer,
-        address: device.address,
+        address: Some(device.address),
         relay: None,
         identity: &device.identity,
         pin: device.pin,
@@ -358,7 +358,7 @@ fn spec_livepage_007_changed_grant_revision() {
     let rule = FollowRule::new(vec![conversation.to_string()], FOLLOW_KEEP_MAX).unwrap();
     let access = || ReaderAccess {
         role: ReaderRole::GrantedPeer,
-        address: device.address,
+        address: Some(device.address),
         relay: None,
         identity: &device.identity,
         pin: device.pin,

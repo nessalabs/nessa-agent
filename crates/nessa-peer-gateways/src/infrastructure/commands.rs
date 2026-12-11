@@ -1713,6 +1713,7 @@ fn enrollment_refusal(error: NativeClientError) -> PeerError {
         }
         NativeClientError::OtherEnrollee => PeerError::WrongInvitation,
         NativeClientError::Io(_)
+        | NativeClientError::Away
         | NativeClientError::Handshake(_)
         | NativeClientError::Crypto(_)
         | NativeClientError::Wire(_)
@@ -1726,7 +1727,8 @@ fn enrollment_refusal(error: NativeClientError) -> PeerError {
         | NativeClientError::NoPending
         | NativeClientError::Storage(_)
         | NativeClientError::Entropy
-        | NativeClientError::WorkerFault(_) => PeerError::Unavailable,
+        | NativeClientError::WorkerFault(_)
+        | NativeClientError::IntroductionRefused(_) => PeerError::Unavailable,
     }
 }
 

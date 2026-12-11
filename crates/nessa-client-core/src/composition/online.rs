@@ -223,7 +223,7 @@ pub(super) fn execute(
         }
     };
     let connection = match Session::connect(
-        paired.device.gateway(),
+        Some(paired.device.gateway()),
         DeviceEvidence {
             identity: &paired.identity,
             pin: paired.pin,

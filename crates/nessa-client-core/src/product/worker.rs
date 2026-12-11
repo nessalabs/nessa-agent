@@ -24,10 +24,11 @@ pub(super) struct Open {
 }
 /// Which gateway a session opens to, with what it proves there.
 pub(super) enum Route {
-    /// A paired gateway's native address, with the device's key, the gateway
-    /// key it pinned, and its issued credential id.
+    /// A paired gateway's native address (none when only its relay is
+    /// known), with the device's key, the gateway key it pinned, and its
+    /// issued credential id.
     Native {
-        address: SocketAddr,
+        address: Option<SocketAddr>,
         identity: Arc<NativeIdentity>,
         pin: [u8; 44],
         credential: String,
@@ -79,7 +80,11 @@ impl Connector<'_> {
     }
 }
 impl GatewayConnector for Connector<'_> {
-    fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
+    fn connect(
+        &self,
+        address: Option<SocketAddr>,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn GatewayStream>> {
         let connected = self.open.connector.connect(address, timeout)?;
         Ok(self.adopt(connected))
     }

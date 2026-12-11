@@ -109,14 +109,3 @@
   line-height: 1.45;
   color: var(--desktop-muted);
 }
-
-.nessa-cloud-error {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--desktop-radius-sm, 8px);
-  border: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
-  background: color-mix(in oklab, var(--destructive) 10%, transparent);
-  color: var(--foreground);
-  font-size: var(--desktop-text-footnote, 12px);
-  line-height: 1.4;
-}

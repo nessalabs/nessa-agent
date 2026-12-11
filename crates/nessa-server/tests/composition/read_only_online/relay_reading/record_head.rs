@@ -569,7 +569,7 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     let conversation = ConversationId::new(&setup.conversation).unwrap();
 
     // Warm the same physical profile via its ordinary authorized read.
-    let initial = NativeSession::open(root, state_directory, device.address, None).unwrap();
+    let initial = NativeSession::open(root, state_directory, Some(device.address), None).unwrap();
     let refresh = initial.refresh(ReadStop::new()).unwrap();
     assert!(refresh.read().unwrap().result().as_ref().unwrap().complete);
     let stamp = initial.bind_saved_receiver().unwrap();
@@ -583,7 +583,7 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
 
     // The normal address is unusable; only the explicit pilot route can connect.
     // Its ordinary saved read warms the exact same, already-existing cache.
-    let native = NativeSession::open(root, state_directory, REFUSED, None).unwrap();
+    let native = NativeSession::open(root, state_directory, Some(REFUSED), None).unwrap();
     let stamp = native.bind_saved_receiver().unwrap();
     assert_eq!(
         native_retained_progress(&native, &stamp, &conversation),
@@ -725,7 +725,7 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     let expected = expected_joined_rows(&device, &scope, before);
     assert_eq!(scoped_raw_rows_after(&cache_path, &scope, before), expected);
     if issued_owner {
-        let native = NativeSession::open(root, state_directory, REFUSED, None).unwrap();
+        let native = NativeSession::open(root, state_directory, Some(REFUSED), None).unwrap();
         let stamp = native.bind_saved_receiver().unwrap();
         assert_eq!(
             native_retained_progress(&native, &stamp, &conversation).downloaded(),
@@ -807,7 +807,7 @@ fn assert_owner_app_export(live: bool) {
         let bootstrap = NativeSession::open(
             Path::new(root),
             Path::new(state_directory),
-            device.address,
+            Some(device.address),
             None,
         )
         .unwrap();
@@ -824,7 +824,7 @@ fn assert_owner_app_export(live: bool) {
             NativeDeviceSession::open(
                 root.to_owned(),
                 state_directory.to_owned(),
-                REFUSED.to_string(),
+                Some(REFUSED.to_string()),
                 None,
             )
             .unwrap()
@@ -1319,7 +1319,7 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         let relay = device.relay();
         let access = || ReaderAccess {
             role: ReaderRole::DeviceOwner,
-            address: if use_relay { REFUSED } else { device.address },
+            address: Some(if use_relay { REFUSED } else { device.address }),
             relay: use_relay.then_some(&relay),
             identity: &device.identity,
             pin: device.pin,

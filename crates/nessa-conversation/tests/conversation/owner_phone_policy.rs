@@ -108,6 +108,34 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
     ));
 }
 #[tokio::test]
+async fn owner_phone_purpose_refuses_pairing_administration() {
+    let f = fixture().await;
+    let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
+    for method in [
+        "pairing.pending",
+        "pairing.status",
+        "pairing.approve",
+        "pairing.deny",
+        "pairing.create",
+        "pairing.cancel",
+        "pairing.setLinking",
+        "pairing.setTunnel",
+        "pairing.tunnel",
+    ] {
+        let action = nessa_protocol::product::generated::action_for_method(method);
+        assert!(action.is_some(), "{method} is published");
+        deny(decide(
+            &e,
+            &f,
+            OwnerPhoneOperation::ProductMethod {
+                method,
+                published_action: action,
+            },
+            &f.receiver,
+        ));
+    }
+}
+#[tokio::test]
 async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission() {
     let f = fixture().await;
     let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();

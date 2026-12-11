@@ -1,10 +1,14 @@
 //! Public native enrollment constructors, actual peers and interrupted neighbors.
+#[path = "device_pairing/account_introduction.rs"]
+mod account_introduction;
 #[path = "device_pairing/infrastructure/activation.rs"]
 mod activation;
 #[path = "device_pairing/infrastructure/enrollment.rs"]
 mod enrollment;
 #[path = "device_pairing/infrastructure/framing.rs"]
 mod framing;
+#[path = "device_pairing/infrastructure/introduction.rs"]
+mod introduction;
 #[path = "device_pairing/infrastructure/lifecycle.rs"]
 mod lifecycle;
 #[path = "device_pairing/infrastructure/listener.rs"]

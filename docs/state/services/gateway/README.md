@@ -84,6 +84,7 @@ models link back to the source that owns those decisions.
 - [Announce a paired gateway on the local network](peer-discovery.md)
 - [Reach a gateway through a tunnel](tunnel-connectivity.md)
 - [Pair a device through current receiver holding](device-pairing.md)
+- [Pair a phone introduced by its Nessa Cloud account](account-introduced-phone.md)
 - [Pair a gateway as the same person and recover attribution](same-person.md)
 - [Release a native connection pool slot](pool-membership.md)
 - [Install the gateway's release on a new cloud box](cloud-box-install.md)

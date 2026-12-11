@@ -11,6 +11,7 @@ import {
 import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
+import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
@@ -50,6 +51,14 @@ export function useSidebarViewState(): SidebarView {
         dispatch({ type: "workspaceMoved" })
     })
   }, [store, places])
+  useEffect(() => {
+    const open = (event: Event) => {
+      const place = placeToOpen(event)
+      if (place) dispatch({ type: "pick", place })
+    }
+    window.addEventListener(openPlaceEventName, open)
+    return () => window.removeEventListener(openPlaceEventName, open)
+  }, [])
   return { state, dispatch }
 }
 
@@ -82,6 +91,34 @@ export type PageId = SidebarPlaceId | "shared"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
 const TopRows = createContext<ReactNode>(null)
+
+export type PlaceAttention = Readonly<Partial<Record<SidebarPlaceId, number>>>
+
+const Attention = createContext<PlaceAttention>({})
+
+export function PlaceAttentionProvider({
+  attention,
+  children,
+}: {
+  attention: PlaceAttention
+  children: ReactNode
+}) {
+  return <Attention.Provider value={attention}>{children}</Attention.Provider>
+}
+
+function useAttention(): { readonly waiting: boolean; readonly label: string } {
+  const attention = useContext(Attention)
+  const named = sidebarPlaces.filter((place) => (attention[place.id] ?? 0) > 0)
+  return {
+    waiting: named.length > 0,
+    label: named.map((place) => `${place.name} needs you`).join(", "),
+  }
+}
+
+const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
+  devices: (count) =>
+    count === 1 ? "1 phone wants to connect" : `${count} phones want to connect`,
+}
 
 /**
  * What each page over the content shows, and the rows a feature adds to the
@@ -118,12 +155,21 @@ const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = { devices: "device" 
  */
 export function SidebarViewToggle({ view }: { view: SidebarView }) {
   const places = view.state.view === "places"
+  const attention = useAttention()
+  const flagged = attention.waiting && !places
   return (
     <IconButton
       className="sidebar-view-toggle"
       data-view={view.state.view}
+      data-attention={flagged || undefined}
       tooltipSide="above"
-      label={places ? "Show Tasks" : "Show Places"}
+      label={
+        places
+          ? "Show Tasks"
+          : flagged
+            ? `Show Places (${attention.label})`
+            : "Show Places"
+      }
       aria-pressed={places}
       onClick={() => view.dispatch({ type: "flip" })}
       icon={
@@ -149,6 +195,7 @@ export function SidebarViewToggle({ view }: { view: SidebarView }) {
 
 /** The sidebar's Places view: one row for each place, as many as there are. */
 export function PlacesList({ view }: { view: SidebarView }) {
+  const attention = useContext(Attention)
   return (
     <div className="workspace-sidebar-scroll sidebar-places">
       <nav aria-label="Places">
@@ -164,6 +211,9 @@ export function PlacesList({ view }: { view: SidebarView }) {
               label={place.name}
               active={view.state.place === place.id}
               current={view.state.place === place.id}
+              badge={attention[place.id] || undefined}
+              badgeTone="needs"
+              badgeLabel={attentionLabels[place.id](attention[place.id] ?? 0)}
               onClick={() => view.dispatch({ type: "pick", place: place.id })}
             />
           ))}

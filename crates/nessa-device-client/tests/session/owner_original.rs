@@ -67,7 +67,11 @@ impl Counts {
 }
 struct NoNetwork(Arc<Counts>);
 impl EnrollmentConnector for NoNetwork {
-    fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+    fn connect(
+        &self,
+        _: Option<SocketAddr>,
+        _: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
         self.0.network.fetch_add(1, Ordering::SeqCst);
         Err(NativeClientError::Io(ErrorKind::ConnectionRefused))
     }
@@ -124,7 +128,7 @@ fn parent(root: &Path, state: Arc<dyn NativePrivateState>, counts: Arc<Counts>) 
         files: Arc::new(OsCacheFiles),
         artifacts: Arc::new(DiskArtifactFiles),
         path: root.join("private/cache.sqlite"),
-        address: "127.0.0.1:9".parse().unwrap(),
+        address: Some("127.0.0.1:9".parse().unwrap()),
         wall: Arc::new(Wall),
         clock: Arc::new(Monotonic::new()),
         pause: Arc::new(ThreadPause),

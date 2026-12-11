@@ -4,6 +4,7 @@ mod audit;
 mod callback;
 mod config;
 mod gateway_key;
+mod phone_introduction;
 mod token_verifier;
 mod vault_store;
 
@@ -13,5 +14,8 @@ pub use config::{
     parse_service_base, ConfiguredCloudEndpoint, NessaCloudConfig, NessaCloudConfigProblem,
 };
 pub use gateway_key::{CloudGatewayIdentity, IdentityKeyProblem};
+pub use phone_introduction::{
+    refusal_slug, CloudIntroductionAudit, CloudIntroductionVerifier, INTRODUCTION_CLOCK_SKEW_MS,
+};
 pub use token_verifier::Ed25519CloudTokenVerifier;
 pub use vault_store::{NessaCloudVaultAccess, VaultCloudConnectionStore};

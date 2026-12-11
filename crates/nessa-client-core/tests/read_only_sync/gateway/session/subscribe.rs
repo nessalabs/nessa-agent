@@ -834,7 +834,7 @@ fn a_forbidden_unsubscribe_closes_the_socket_and_asks_status() {
         .subscribe(
             ReaderAccess {
                 role: ReaderRole::GrantedPeer,
-                address: endpoint.address,
+                address: Some(endpoint.address),
                 relay: None,
                 identity: &endpoint.device,
                 pin: endpoint.pin,
@@ -904,7 +904,7 @@ fn a_failed_open_releases_the_stop_socket() {
     let failed = match cache.subscribe(
         ReaderAccess {
             role: ReaderRole::GrantedPeer,
-            address,
+            address: Some(address),
             relay: None,
             identity: &device,
             pin,

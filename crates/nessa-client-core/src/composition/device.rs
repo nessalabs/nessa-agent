@@ -185,6 +185,8 @@ pub(super) fn client_failure(error: NativeClientError) -> Value {
         NativeClientError::Io(_) => "io",
         NativeClientError::Entropy => "entropy",
         NativeClientError::WorkerFault(_) => "workerFault",
+        NativeClientError::IntroductionRefused(_) => "introductionRefused",
+        NativeClientError::Away => "away",
     };
     json!({"code":code})
 }

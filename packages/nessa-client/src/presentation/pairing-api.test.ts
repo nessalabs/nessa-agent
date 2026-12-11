@@ -7,6 +7,7 @@ import {
   PairingEnrollee,
   PairingOwnerPhase,
 } from "../generated/product.js"
+import { pairingWaiting } from "../protocol/pairing-validate.js"
 import { createPairingApi } from "./pairing-api.js"
 
 const invitationId = Array.from({ length: 16 }, (_, index) => index)
@@ -139,6 +140,36 @@ describe("client.pairing", () => {
       method: "pairing.status",
       params: { invitationId },
     })
+  })
+
+  it("keeps a phone's introduction on a pending enrollment and on the waiting push", async () => {
+    const introduction = {
+      source: "nessaCloud" as const,
+      deviceName: "Saurav’s iPhone",
+      platform: "ios" as const,
+      phoneKey: Array.from({ length: 32 }, () => 7),
+    }
+    const introduced = {
+      ...status,
+      class: "gateway-conversation-read",
+      phase: PairingOwnerPhase.Claimed,
+      claimedDeviceKey: deviceKey,
+      introduction,
+    }
+    const { api } = session(() => ({ complete: true as const, items: [introduced] }))
+    expect((await api.pending()).items[0]?.introduction).toEqual(introduction)
+    expect(pairingWaiting({ items: [introduced] })).toEqual({ items: [introduced] })
+    expect(pairingWaiting({ items: [] })).toEqual({ items: [] })
+    expect(() =>
+      pairingWaiting({
+        items: [
+          { ...introduced, introduction: { ...introduction, platform: "android" } },
+        ],
+      }),
+    ).toThrow()
+    expect(() =>
+      pairingWaiting({ items: Array.from({ length: 5 }, () => introduced) }),
+    ).toThrow()
   })
 
   it("approves the exact key and keeps a typed activation stop", async () => {

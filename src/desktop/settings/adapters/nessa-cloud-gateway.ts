@@ -5,6 +5,7 @@ import {
   NessaCloudTier,
   type NessaCloudAccount,
   type NessaCloudApi,
+  type NessaCloudDirectoryState,
   type NessaCloudStatus,
 } from "@nessa/client"
 
@@ -134,6 +135,30 @@ export function nessaCloudDetail(
     return `Connected as ${accountLabel(status.account)} · ${tierLabel(status.account.tier)}`
   }
   return defaultDetail
+}
+
+const turnOnLinking = "Turn on Native linking so your iPhone can find this Mac."
+
+const notListedText: Record<
+  NonNullable<NessaCloudDirectoryState["reason"]>,
+  string | null
+> = {
+  linkingOff: turnOnLinking,
+  noRelay: turnOnLinking,
+  failed: "Couldn’t list this Mac. Nessa will try again.",
+  pending: null,
+}
+
+export function nessaCloudDirectoryText(
+  status: NessaCloudStatus | undefined,
+): string | null {
+  const directory = status?.state === "connected" ? status.directory : undefined
+  if (directory === undefined) return null
+  if (directory.state === "listed") return null
+  const reason = directory.reason
+  return reason !== undefined && Object.hasOwn(notListedText, reason)
+    ? notListedText[reason]
+    : null
 }
 
 export interface NessaCloudGateway {

@@ -7,10 +7,10 @@ use crate::application::dto::{
 use crate::application::pairing::{OwnerPhoneOriginalReceipt, VerifiedOwnerPhoneDeviceProof};
 use crate::domain::{
     pairing::{
-        AttemptFailure, AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DeviceKey, Event,
-        InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId, PairingError, PairingEvent,
-        PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, PairingTransition,
-        TerminalCause,
+        AccountIntroduction, AttemptFailure, AttemptId, ConsentClass, ConsentIntent,
+        ConsentIntentId, DeviceKey, Event, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
+        PairingError, PairingEvent, PairingInitiator, PairingPhase, PairingPolicy, PairingRecord,
+        PairingTransition, TerminalCause,
     },
     AudienceId, CredentialId, CredentialTransition, MembershipId, OrganizationId, PrincipalId,
     Resource, ResourceId,
@@ -43,6 +43,8 @@ pub(crate) struct StoredPairing {
     history: Vec<StoredStep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     owner_phone_original: Option<StoredOwnerPhoneOriginal>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    introduced: bool,
     /// Discovery key agreement for this peer enrollment. Absent means `none`.
     /// The pairing phase is not stored here and is not changed by writing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -122,6 +124,14 @@ enum StoredEvent {
         id: [u8; 16],
         key: [u8; 32],
     },
+    Introduce {
+        id: [u8; 16],
+        key: [u8; 32],
+        device_name: String,
+        platform: String,
+        phone_key: [u8; 32],
+        digest: [u8; 32],
+    },
     Approve {
         key: [u8; 32],
         generation: u64,
@@ -196,8 +206,32 @@ impl StoredPairing {
             same_person: intent.same_person(),
             history: Vec::new(),
             owner_phone_original: None,
+            introduced: false,
             discovery: None,
         })
+    }
+    pub(super) fn new_account_introduced(
+        record: &PairingRecord,
+        introduction: &PairingTransition,
+        canonical: &[CredentialTransitionDto],
+    ) -> Result<Self, PairingError> {
+        if !record.account_introduced() {
+            return Err(PairingError::Invalid);
+        }
+        if introduction.before() != record {
+            return Err(PairingError::Conflict);
+        }
+        let mut stored = Self::new(record)?;
+        stored.introduced = true;
+        stored.history.push(StoredStep {
+            event: StoredEvent::from_domain(introduction.event(), canonical)?,
+            actor: StoredActor::from_domain(introduction.actor()),
+            ordering_time_ms: introduction.ordering_time_ms(),
+        });
+        if &stored.restore(canonical)? != introduction.after() {
+            return Err(PairingError::Conflict);
+        }
+        Ok(stored)
     }
     pub(crate) fn discovery_json(&self) -> Option<&str> {
         self.discovery.as_deref()
@@ -336,11 +370,19 @@ impl StoredPairing {
             self.class.domain(),
         )?
         .with_same_person(self.same_person)?;
-        // A stored original request is what makes an enrollment a signed one.
-        let constructor = if self.owner_phone_original.is_none() {
-            PairingRecord::new
-        } else {
-            PairingRecord::new_owner_phone
+        let constructor = match (self.owner_phone_original.is_some(), self.introduced) {
+            (false, false) => PairingRecord::new,
+            (true, false) => PairingRecord::new_owner_phone,
+            (false, true) => {
+                if !matches!(
+                    self.history.first().map(|step| &step.event),
+                    Some(StoredEvent::Introduce { .. })
+                ) {
+                    return Err(PairingError::Conflict);
+                }
+                PairingRecord::new_account_introduced
+            }
+            (true, true) => return Err(PairingError::Conflict),
         };
         let mut record = constructor(
             self.id(),
@@ -500,6 +542,14 @@ impl StoredEvent {
                 id: *id.bytes(),
                 key: *key.bytes(),
             },
+            Event::Introduce(id, key, introduction) => Self::Introduce {
+                id: *id.bytes(),
+                key: *key.bytes(),
+                device_name: introduction.device_name().to_owned(),
+                platform: introduction.platform().to_owned(),
+                phone_key: *introduction.phone_key(),
+                digest: *introduction.digest(),
+            },
             Event::Approve(key, generation) => Self::Approve {
                 key: *key.bytes(),
                 generation: *generation,
@@ -568,6 +618,23 @@ impl StoredEvent {
             Self::Claim { id, key } => {
                 PairingEvent::claim(AttemptId::new(*id), DeviceKey::new(*key))
             }
+            Self::Introduce {
+                id,
+                key,
+                device_name,
+                platform,
+                phone_key,
+                digest,
+            } => PairingEvent::introduce(
+                AttemptId::new(*id),
+                DeviceKey::new(*key),
+                AccountIntroduction::new(
+                    device_name.clone(),
+                    platform.clone(),
+                    *phone_key,
+                    *digest,
+                ),
+            ),
             Self::Approve { key, generation } => {
                 PairingEvent::approve(DeviceKey::new(*key), *generation)
             }

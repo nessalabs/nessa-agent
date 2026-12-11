@@ -656,7 +656,7 @@ fn a_relayed_connect_ends_when_the_injected_budget_is_spent() {
         // Port 0 is never a listener's, so the direct dial is refused and
         // the relay leg starts at once.
         connector.connect(
-            SocketAddr::from(([127, 0, 0, 1], 0)),
+            Some(SocketAddr::from(([127, 0, 0, 1], 0))),
             Duration::from_secs(30),
         )
     });
@@ -726,7 +726,7 @@ fn the_connector_notes_a_relay_offline_and_a_connect_clears_it() {
         let offline = Arc::new(AtomicBool::new(false));
         let (address, serving) = answering_relay(answer.clone());
         assert!(connector(address, &offline)
-            .connect(refused, Duration::from_secs(5))
+            .connect(Some(refused), Duration::from_secs(5))
             .is_err());
         serving.join().unwrap();
         assert_eq!(offline.load(Ordering::SeqCst), noted, "{answer:?}");
@@ -736,7 +736,7 @@ fn the_connector_notes_a_relay_offline_and_a_connect_clears_it() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let unused = RelayAddress::try_from("127.0.0.1:9".to_owned()).unwrap();
     connector(unused, &offline)
-        .connect(listener.local_addr().unwrap(), Duration::from_secs(5))
+        .connect(Some(listener.local_addr().unwrap()), Duration::from_secs(5))
         .unwrap();
     assert!(!offline.load(Ordering::SeqCst));
 }
@@ -1334,7 +1334,7 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
     let stopped = cache.follow_grants(
         ReaderAccess {
             role: ReaderRole::GrantedPeer,
-            address: SocketAddr::from(([127, 0, 0, 1], 1)),
+            address: Some(SocketAddr::from(([127, 0, 0, 1], 1))),
             relay: None,
             identity: &device,
             pin: [7; 44],
@@ -1600,4 +1600,34 @@ fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
         gateway.join().unwrap();
     }
     opening_peer.join().unwrap();
+}
+
+#[test]
+fn spec_ndev_155_the_connector_without_a_direct_address_goes_through_the_relay_or_not_at_all() {
+    let connector = |relay: Option<RelayAddress>| StoppableConnector {
+        ending: Arc::new(Stopping::new(ReadStop::new(), Arc::new(Still), u64::MAX)),
+        relay: relay.map(|address| RelayRoute {
+            address,
+            key: [9; 32],
+        }),
+        offline: Arc::new(AtomicBool::new(false)),
+    };
+    let (relay, serving) = answering_relay(RelayFrame::Joined);
+    connector(Some(relay))
+        .connect(None, Duration::from_secs(5))
+        .unwrap();
+    serving.join().unwrap();
+
+    let (relay, serving) = answering_relay(RelayFrame::Offline);
+    let offline = Arc::new(AtomicBool::new(false));
+    let away = StoppableConnector {
+        offline: offline.clone(),
+        ..connector(Some(relay))
+    };
+    assert!(away.connect(None, Duration::from_secs(5)).is_err());
+    serving.join().unwrap();
+    assert!(offline.load(Ordering::SeqCst));
+
+    let refused = connector(None).connect(None, Duration::from_secs(5));
+    assert!(matches!(refused, Err(error) if error.kind() == std::io::ErrorKind::AddrNotAvailable));
 }

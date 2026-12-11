@@ -550,3 +550,61 @@ async fn a_credentialed_key_through_the_tunnel_cannot_pair() {
         .unwrap();
     fixture.gateway.shutdown().await;
 }
+
+#[tokio::test]
+async fn spec_ndev_037_an_introduction_is_served_over_the_relay_but_not_the_tunnel() {
+    use super::introduction::{introduce_on, wire, wired};
+    use nessa_auth::application::pairing::PairingStore;
+    use nessa_protocol::pairing::wire::NativePairingStatus;
+    let fixture = Fixture::phone_owner().await;
+    let (_, audit) = wired(&fixture);
+    let pin = fixture.gateway.identity().public_spki();
+    let connections = Arc::new(
+        NativeEnrollmentConnections::new(
+            fixture.gateway.clone(),
+            RuntimeDependencies::default().clock,
+        )
+        .with_protected_sessions(Arc::new(EveryKeyIsPaired)),
+    );
+    let relay = connections.relay_permit().expect("a relay permit");
+    let tunnel = connections.tunnel_permit().expect("a tunnel permit");
+    let (relay_server, relay_device) = sockets();
+    let (tunnel_server, tunnel_device) = sockets();
+    let relayed = tokio::task::spawn_blocking(move || {
+        introduce_on(relay_device, pin, 0x51, wire(0x17, 0x55))
+    });
+    let tunneled = tokio::task::spawn_blocking(move || {
+        introduce_on(tunnel_device, pin, 0x52, wire(0x18, 0x56))
+    });
+    let (accept, _) = ScriptedAccept::new([
+        Step::Give(Accepted::Relayed(relay_server, relay)),
+        Step::Give(Accepted::Tunneled(tunnel_server, tunnel)),
+    ]);
+    let listener = NativeEnrollmentListener::new(accept, connections.clone());
+    let (stop, stopped) = oneshot::channel::<()>();
+    let running = tokio::spawn(listener.run(
+        OsEntropy::default,
+        async {
+            stopped.await.ok();
+        },
+        |kind| panic!("listener stopped on {kind:?}"),
+    ));
+    assert!(matches!(
+        tokio::time::timeout(WAIT, relayed).await.unwrap().unwrap(),
+        Ok(NativePairingReply::Status(NativePairingStatus::Claimed(_)))
+    ));
+    assert!(tokio::time::timeout(WAIT, tunneled)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_err());
+    assert_eq!(audit.records.lock().unwrap().len(), 1);
+    assert_eq!(fixture.registry.pending_pairings().unwrap().len(), 1);
+    stop.send(()).unwrap();
+    tokio::time::timeout(WAIT, running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    fixture.gateway.shutdown().await;
+}

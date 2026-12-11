@@ -78,7 +78,7 @@ fn connect(root: &Path, instance: &str) -> (NativeDeviceSession, Arc<NativeProdu
     let native = NativeDeviceSession::open(
         profile["stateRoot"].as_str().unwrap().into(),
         profile["stateDirectory"].as_str().unwrap().into(),
-        profile["gatewayAddress"].as_str().unwrap().into(),
+        Some(profile["gatewayAddress"].as_str().unwrap().into()),
         None,
     )
     .unwrap();
@@ -200,7 +200,7 @@ fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
     let native = NativeDeviceSession::open(
         profile["stateRoot"].as_str().unwrap().into(),
         profile["stateDirectory"].as_str().unwrap().into(),
-        away.to_string(),
+        Some(away.to_string()),
         Some(tunnel),
     )
     .unwrap();

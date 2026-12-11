@@ -23,7 +23,11 @@ struct Refusing {
     calls: AtomicUsize,
 }
 impl EnrollmentConnector for Refusing {
-    fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+    fn connect(
+        &self,
+        _: Option<SocketAddr>,
+        _: Option<(&RelayAddress, &[u8; 44])>,
+    ) -> Result<TcpStream, NativeClientError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(NativeClientError::Io(ErrorKind::ConnectionRefused))
     }
@@ -86,7 +90,7 @@ fn compose_opened(clock: Arc<dyn Clock>) -> Opened {
     let session = NativeSession::compose(Dependencies {
         state: state.clone(),
         path: root.path().join("private/cache.sqlite"),
-        address: "127.0.0.1:9".parse().unwrap(),
+        address: Some("127.0.0.1:9".parse().unwrap()),
         connector: connector.clone(),
         entropy: Arc::new(OsEntropyFactory),
         files: Arc::new(OsCacheFiles),
@@ -292,7 +296,7 @@ fn a_replacement_session_refuses_the_closed_sessions_stamp() {
     let replacement = NativeSession::compose(Dependencies {
         state,
         path: root.path().join("private/cache.sqlite"),
-        address: "127.0.0.1:9".parse().unwrap(),
+        address: Some("127.0.0.1:9".parse().unwrap()),
         connector: connector.clone(),
         entropy: Arc::new(OsEntropyFactory),
         files: Arc::new(OsCacheFiles),
@@ -392,7 +396,7 @@ fn compose_files(
     NativeSession::compose(Dependencies {
         state,
         path: root.path().join("private/cache.sqlite"),
-        address: "127.0.0.1:9".parse().unwrap(),
+        address: Some("127.0.0.1:9".parse().unwrap()),
         connector: Arc::new(Refusing {
             calls: AtomicUsize::new(0),
         }),
@@ -670,7 +674,11 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
     let status_addr = status_listener.local_addr().unwrap();
     struct StatusPeer(SocketAddr);
     impl EnrollmentConnector for StatusPeer {
-        fn connect(&self, _: SocketAddr) -> Result<TcpStream, NativeClientError> {
+        fn connect(
+            &self,
+            _: Option<SocketAddr>,
+            _: Option<(&RelayAddress, &[u8; 44])>,
+        ) -> Result<TcpStream, NativeClientError> {
             TcpStream::connect_timeout(&self.0, Duration::from_secs(3))
                 .map_err(|error| NativeClientError::Io(error.kind()))
         }
@@ -723,7 +731,7 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
     let session = NativeSession::compose(Dependencies {
         state,
         path: root.path().join("private/cache.sqlite"),
-        address: closed_lan_addr,
+        address: Some(closed_lan_addr),
         connector: Arc::new(StatusPeer(status_addr)),
         entropy: Arc::new(OsEntropyFactory),
         files: Arc::new(OsCacheFiles),

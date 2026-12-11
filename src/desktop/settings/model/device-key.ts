@@ -45,3 +45,15 @@ export async function deviceKeyFingerprint(key: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", spki)
   return bytesToHex([...new Uint8Array(digest)])
 }
+
+const SHORT_FINGERPRINT_CHARS = 16
+
+export function shortFingerprint(full: string): string {
+  return (
+    full
+      .slice(0, SHORT_FINGERPRINT_CHARS)
+      .toUpperCase()
+      .match(/.{1,4}/g)
+      ?.join(" ") ?? ""
+  )
+}

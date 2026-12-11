@@ -4,8 +4,9 @@ mod owner_phone;
 use super::owner_admission::{OwnerAdmission, OwnerAdmissionRefusal, OwnerLease};
 use super::{RegistrationError, RegistrationWorker};
 use crate::application::{
-    Approval, CleanupError, DeviceStatusError, FreshStage, OwnerError, PairingOwner,
-    PairingReceivers, ReadDevicePairing, ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup,
+    Approval, CleanupError, DeviceStatusError, FreshStage, IntroducePhone, IntroductionAudit,
+    IntroductionVerifier, OwnerError, PairingOwner, PairingReceivers, ReadDevicePairing,
+    ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup,
 };
 use nessa_auth::{
     adapters::pairing::{
@@ -14,24 +15,25 @@ use nessa_auth::{
     },
     application::{
         pairing::{
-            AttemptReservation, AuthorizePairing, GatewayKeyStore, OwnerDecision, OwnerPhoneStore,
-            PairingStore, PairingStoreError, PairingWorkerFault, RuntimeEnd,
+            AttemptReservation, AuthorizePairing, GatewayKeyStore, Introduced, IntroductionStore,
+            OwnerDecision, OwnerPhoneStore, PairingStore, PairingStoreError, PairingWorkerFault,
+            RuntimeEnd,
         },
         ports::{AccessReader, Clock, PolicyEvaluator},
         session::AuthenticatedSession,
     },
     domain::{
         pairing::{
-            AttemptFailure, AttemptId, ConsentClass, ConsentIntentId, DeviceKey, InvitationId,
-            OwnerPhoneRequest, OwnerPhoneRequestId, PairingPhase, PairingPolicy, PairingRecord,
-            PublicIntent,
+            AttemptFailure, AttemptId, ConsentClass, ConsentIntentId, DeviceKey,
+            IntroductionRefusal, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
+            PairingPhase, PairingPolicy, PairingRecord, PublicIntent,
         },
         CredentialId, Resource,
     },
 };
 use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::pairing::socket::worker_fault;
-use nessa_protocol::pairing::DevicePairingStatus;
+use nessa_protocol::pairing::{wire::AccountIntroduction, DevicePairingStatus};
 pub use owner_phone::PhoneAuthorization;
 use std::{
     io::{Read, Write},
@@ -40,7 +42,7 @@ use std::{
 };
 use tokio::{
     runtime::Handle,
-    sync::{Mutex, Semaphore},
+    sync::{watch, Mutex, Semaphore},
 };
 /// Runtime refusals preserve canonical owner and unexpected physical worker facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +107,11 @@ pub struct PairingRuntimeDependencies {
     pub identity: NativeIdentity,
     /// Tunnel secrets issued when a device becomes active and revoked with it.
     pub tunnel_secrets: std::sync::Arc<dyn crate::tunnel::application::DeviceTunnelSecrets>,
+    pub introductions: Arc<dyn IntroductionStore>,
+}
+pub struct IntroductionWiring {
+    pub verifier: Arc<dyn IntroductionVerifier>,
+    pub audit: Arc<dyn IntroductionAudit>,
 }
 /// One-time protected local result; code is neither cloned nor serializable.
 pub struct CreatedInvitation {
@@ -162,6 +169,8 @@ pub struct GatewayPairing {
     /// until then: a cancellation still commits, and the inventory is caught
     /// up by the next capture.
     inventory: Arc<OnceLock<Arc<dyn FenceCapture>>>,
+    introduction: OnceLock<IntroductionWiring>,
+    introductions_changed: watch::Sender<u64>,
 }
 impl GatewayPairing {
     /// Settle this gateway's unfinished records before serving. Every one is
@@ -196,6 +205,8 @@ impl GatewayPairing {
             available: Arc::new(Mutex::new(None)),
             native_endpoint: OnceLock::new(),
             inventory: Arc::new(OnceLock::new()),
+            introduction: OnceLock::new(),
+            introductions_changed: watch::Sender::new(0),
         })
     }
     /// Public metadata for the listener composition published, never a guessed
@@ -221,6 +232,81 @@ impl GatewayPairing {
     /// is ignored. Unbound, a cancellation still commits.
     pub fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
         let _ = self.inventory.set(capture);
+    }
+    pub fn bind_introductions(&self, wiring: IntroductionWiring) {
+        let _ = self.introduction.set(wiring);
+    }
+    pub fn introductions_changed(&self) -> watch::Receiver<u64> {
+        self.introductions_changed.subscribe()
+    }
+    fn announce_if_introduced(&self, record: &PairingRecord) {
+        if record.account_introduced() {
+            self.introductions_changed
+                .send_modify(|generation| *generation += 1);
+        }
+    }
+    pub async fn introduce<S: Read + Write>(
+        &self,
+        channel: &NativeTransport<S>,
+        wire: &AccountIntroduction,
+        entropy: &mut (impl RngCore + CryptoRng),
+    ) -> Result<(PublicIntent, DevicePairingStatus), IntroductionRefusal> {
+        self.verify_channel(channel)
+            .map_err(|_| IntroductionRefusal::Invalid)?;
+        let wiring = self
+            .introduction
+            .get()
+            .ok_or(IntroductionRefusal::Unavailable)?;
+        let mut bytes = [0; 32];
+        entropy
+            .try_fill_bytes(&mut bytes)
+            .map_err(|_| IntroductionRefusal::Unavailable)?;
+        let mut invitation = [0; 16];
+        invitation.copy_from_slice(&bytes[..16]);
+        let mut consent = [0; 16];
+        consent.copy_from_slice(&bytes[16..]);
+        let device = channel.device_proof().key();
+        let dependencies = self.dependencies.as_ref();
+        let introduced = IntroducePhone {
+            verifier: wiring.verifier.as_ref(),
+            audit: wiring.audit.as_ref(),
+            introductions: dependencies.introductions.as_ref(),
+            enrollments: dependencies.enrollments.as_ref(),
+            gateway: &dependencies.gateway,
+            clock: dependencies.clock.as_ref(),
+        }
+        .execute(
+            wire,
+            dependencies.identity.public_key(),
+            device,
+            (InvitationId::new(invitation), ConsentIntentId::new(consent)),
+        )
+        .await?;
+        let record = introduced.record().clone();
+        let attempt = record
+            .claim_binding()
+            .map(|(attempt, _)| attempt)
+            .ok_or(IntroductionRefusal::Unavailable)?;
+        let public = PublicIntent::from_record(&record, attempt)
+            .map_err(|_| IntroductionRefusal::Unavailable)?;
+        let status = match introduced {
+            Introduced::Created(record) => {
+                self.announce_if_introduced(&record);
+                DevicePairingStatus::Claimed(Box::new(record))
+            }
+            Introduced::Existing(record) => {
+                let status = ReadDevicePairing {
+                    enrollments: dependencies.enrollments.as_ref(),
+                    receivers: dependencies.receivers.as_ref(),
+                    clock: dependencies.clock.as_ref(),
+                }
+                .execute(record.id(), attempt, channel.device_proof())
+                .map_err(|_| IntroductionRefusal::Unavailable)?;
+                self.seal_tunnel_secret(status)
+                    .map_err(|_| IntroductionRefusal::Unavailable)?
+            }
+        };
+        Ok((public, status))
     }
     fn owner_from(dependencies: &PairingRuntimeDependencies) -> PairingOwner<'_> {
         PairingOwner {
@@ -643,6 +729,7 @@ impl GatewayPairing {
                 handle.block_on(owner.approve(&session, id, key, fresh))
             })
             .await?;
+        self.announce_if_introduced(&approval.record);
         if let Approval {
             record,
             stopped: Some(stopped),
@@ -697,6 +784,7 @@ impl GatewayPairing {
             }
         })
         .await?;
+        self.announce_if_introduced(&record);
         if cancelled {
             if let Some(credential) = record.credential() {
                 self.dependencies

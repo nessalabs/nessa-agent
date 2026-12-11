@@ -28,8 +28,7 @@ export interface DeviceDisk {
   readonly usedBytes: number
 }
 
-/** How a device stands, as its dot and word say it. */
-export type DeviceStatus = "online" | "offline" | "ready"
+export type DeviceStatus = "online" | "offline" | "ready" | "waiting"
 
 /** The hub: the machine this gateway runs on. */
 export interface HubCard {
@@ -107,5 +106,7 @@ export function statusWord(status: DeviceStatus): string {
       return "Offline"
     case "ready":
       return "Ready"
+    case "waiting":
+      return "Waiting"
   }
 }

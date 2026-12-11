@@ -952,6 +952,18 @@
     "added": "P2-0"
   },
   {
+    "id": "B23",
+    "item": "Nessa Cloud device directory listing (60 s, and on sign-in changes)",
+    "sites": ["crates/nessa-server/src/composition/nessa_cloud.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Lists a personal Mac in its Nessa Cloud account's device directory so the owner's phone can find it; it runs only beside native linking, which is disabled hosted (B21)."
+  },
+  {
     "id": "C1",
     "item": "Client-side caches and outbox of a surface",
     "sites": [

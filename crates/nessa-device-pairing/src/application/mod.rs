@@ -17,6 +17,7 @@
 mod activation;
 mod announcement;
 mod cleanup;
+mod introduction;
 mod linking;
 mod owner;
 mod owner_phone;
@@ -24,8 +25,14 @@ mod read_status;
 mod receivers;
 mod recurrence;
 pub use activation::{ActivationError, Approval, FreshStage};
-pub use announcement::{Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer};
+pub use announcement::{
+    Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer, MachineName,
+};
 pub use cleanup::{CleanupError, SettleCleanup};
+pub use introduction::{
+    IntroducePhone, IntroductionAnswer, IntroductionAudit, IntroductionAuditOutcome,
+    IntroductionAuditRecord, IntroductionAuditUnavailable, IntroductionVerifier,
+};
 pub use linking::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
     LinkingCaller, LinkingChange, LinkingError, LinkingRestart, LinkingSubject, ListenMoved,

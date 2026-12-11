@@ -1,10 +1,10 @@
-use serde::Deserialize;
+use nessa_protocol::nessa_cloud::defaults::{DefaultsProblem, NessaCloudDefaults};
 use url::Url;
 
 use crate::nessa_cloud::application::CloudEndpoint;
 use crate::nessa_cloud::domain::{GatewayPublicKey, IssuerPublicKey, SignInProvider};
 
-const RELEASED: &str = include_str!("../../../../../protocol/defaults/nessa-cloud.json");
+pub use nessa_protocol::nessa_cloud::defaults::parse_service_base;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NessaCloudConfigProblem {
@@ -13,42 +13,48 @@ pub enum NessaCloudConfigProblem {
     IssuerKey,
 }
 
+impl From<DefaultsProblem> for NessaCloudConfigProblem {
+    fn from(problem: DefaultsProblem) -> Self {
+        match problem {
+            DefaultsProblem::Malformed => Self::Malformed,
+            DefaultsProblem::Url => Self::Url,
+            DefaultsProblem::IssuerKey => Self::IssuerKey,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NessaCloudConfig {
     pub web_url: Url,
     pub hooks_url: Url,
+    pub devices_url: Url,
     pub issuer_public_key: IssuerPublicKey,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Described {
-    web_url: String,
-    hooks_url: String,
-    issuer_public_key: String,
 }
 
 impl NessaCloudConfig {
     pub fn released() -> Self {
-        Self::parse(RELEASED.as_bytes()).expect("protocol/defaults/nessa-cloud.json is valid")
+        Self::from_defaults(NessaCloudDefaults::released())
     }
 
     pub fn parse(bytes: &[u8]) -> Result<Self, NessaCloudConfigProblem> {
-        let described: Described =
-            serde_json::from_slice(bytes).map_err(|_| NessaCloudConfigProblem::Malformed)?;
-        let web_url = parse_service_base(&described.web_url)?;
-        let hooks_url = parse_service_base(&described.hooks_url)?;
-        let issuer_public_key = IssuerPublicKey::parse_hex(described.issuer_public_key.trim())
-            .map_err(|_| NessaCloudConfigProblem::IssuerKey)?;
-        Ok(Self {
-            web_url,
-            hooks_url,
-            issuer_public_key,
-        })
+        Ok(Self::from_defaults(NessaCloudDefaults::parse(bytes)?))
+    }
+
+    fn from_defaults(defaults: NessaCloudDefaults) -> Self {
+        Self {
+            web_url: defaults.web_url,
+            hooks_url: defaults.hooks_url,
+            devices_url: defaults.devices_url,
+            issuer_public_key: IssuerPublicKey::from_bytes(defaults.issuer_public_key),
+        }
     }
 
     pub fn hooks_origin(&self) -> String {
         self.hooks_url.as_str().trim_end_matches('/').to_owned()
+    }
+
+    pub fn devices_origin(&self) -> String {
+        self.devices_url.as_str().trim_end_matches('/').to_owned()
     }
 }
 
@@ -93,33 +99,4 @@ impl CloudEndpoint for ConfiguredCloudEndpoint {
         }
         url.into()
     }
-}
-
-pub fn parse_service_base(value: &str) -> Result<Url, NessaCloudConfigProblem> {
-    let mut url = Url::parse(value).map_err(|_| NessaCloudConfigProblem::Url)?;
-    let loopback = match url.host() {
-        Some(url::Host::Ipv4(address)) => address.is_loopback(),
-        Some(url::Host::Ipv6(address)) => address.is_loopback(),
-        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
-        None => false,
-    };
-    let scheme_ok = match url.scheme() {
-        "https" => true,
-        "http" => loopback,
-        _ => false,
-    };
-    if !scheme_ok
-        || url.host().is_none()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return Err(NessaCloudConfigProblem::Url);
-    }
-    if !url.path().ends_with('/') {
-        let path = format!("{}/", url.path());
-        url.set_path(&path);
-    }
-    Ok(url)
 }
