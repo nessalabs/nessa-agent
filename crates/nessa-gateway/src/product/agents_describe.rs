@@ -130,66 +130,10 @@ mod tests {
         serde_json::from_str(&nessa_types::agents::vendors::named_back(&text)).unwrap()
     }
 
-    #[cfg(not(feature = "fixture-agent"))]
     #[test]
     fn spec_agent_001_registries_match_descriptors_client_fixture() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../protocol/defaults/agents-described.json"
-        ))
-        .unwrap();
-        assert_eq!(described_back(), fixture);
-    }
-
-    #[cfg(feature = "fixture-agent")]
-    fn fixture() -> nessa_protocol::product::generated::AgentDescription {
-        super::describe(&Default::default())
-            .agents
-            .into_iter()
-            .find(|agent| agent.name == nessa_types::agents::AgentId::FIXTURE.name())
-            .expect("agents.describe lists the fixture agent")
-    }
-
-    #[cfg(feature = "fixture-agent")]
-    #[test]
-    fn spec_agent_002_fixture_agent_listed() {
-        let descriptor = nessa_types::agents::vendors::fixture::DESCRIPTOR;
-        let described = fixture();
-        assert_eq!(described.display_name, descriptor.display_name);
-        assert_eq!(described.catalog_provider, descriptor.catalog_provider);
-        assert_eq!(
-            described.bundled_entry.as_deref(),
-            descriptor
-                .launch
-                .bundled
-                .as_ref()
-                .map(|bundled| bundled.entry)
-        );
-        assert_eq!(
-            described.folder_variable.as_deref(),
-            descriptor.launch.inherited_environment.first().copied()
-        );
-    }
-
-    #[cfg(feature = "fixture-agent")]
-    #[test]
-    fn spec_agent_002_fixture_sign_in_command() {
-        let descriptor = nessa_types::agents::vendors::fixture::DESCRIPTOR;
-        assert_eq!(fixture().terminal_sign_in, descriptor.terminal_sign_in);
-        assert!(nessa_types::agents::vendors::ids()
-            .filter(|agent| *agent != nessa_types::agents::AgentId::FIXTURE)
-            .all(|agent| {
-                nessa_types::agents::vendors::compiled(agent)
-                    .expect("compiled")
-                    .terminal_sign_in
-                    != descriptor.terminal_sign_in
-            }));
-    }
-
-    #[cfg(feature = "fixture-agent")]
-    #[test]
-    fn spec_agent_002_fixture_agent_described_to_clients() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../protocol/defaults/agents-described-fixture.json"
         ))
         .unwrap();
         assert_eq!(described_back(), fixture);

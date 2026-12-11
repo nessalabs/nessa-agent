@@ -150,9 +150,6 @@ equal them; only models of an egress-priced provider (Anthropic, OpenAI)
 need one. A `config.json` that still names `agents.catalog` is refused; the
 desktop start deletes the key first.
 
-The fixture agent, compiled only into test builds, takes its rules and
-model from `catalog/fixture-agent.json`; other builds skip that file.
-
 ## Catalog agents and enablement (P2b)
 
 Two more inputs feed the same one step that owns a change, under the same

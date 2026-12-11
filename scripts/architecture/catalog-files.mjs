@@ -5,7 +5,7 @@ export const CATALOG_DIRECTORY = "catalog/"
 export const CATALOG_REVISION = "catalog/revision.json"
 export const CATALOG_OWNER = "crates/nessa-catalog/"
 export const CATALOG_FILE =
-  /\bmodels\.json\b|\bmodel-prices\.json\b|\bruntimes\.json\b|\bfixture-agent\.json\b/
+  /\bmodels\.json\b|\bmodel-prices\.json\b|\bruntimes\.json\b/
 
 const PRODUCT = [
   /^crates\/[^/]+\/src\//,
