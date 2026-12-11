@@ -8,21 +8,20 @@ import type { AgentsDescribeResult } from "@nessa/client"
 import described from "../../../../protocol/defaults/agents-described-fixture.json"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
+import { makeDesktopStore } from "../../store"
+import { createQuestionFlights } from "../../workspace/application/question-flights"
+import { inMemorySource } from "../../workspace/adapters/in-memory/in-memory-source"
+import { fixtureCatalog } from "../../workspace/adapters/in-memory/fixture-catalog"
+import { sampleWorkspace } from "../../workspace/adapters/in-memory/sample-workspace"
+import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
+import { defaultFilter } from "../../workspace/model/overview/filter"
 import {
   followWorkspace,
   loadWorkspace,
   openSession,
 } from "../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
-import { emptyTranscript } from "../../workspace/model/transcript"
 import type { OwnerAsk as Ask } from "../../workspace/model/workspace-index"
-import {
-  fakeSource,
-  settle,
-  summary,
-  testIndex,
-  testStore,
-} from "../../workspace/testing"
 import { DecisionsProvider } from "../../workspace/ui/chrome/decisions-source"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { DecisionsHost } from "../../workspace/ui/decisions/decisions-opening"
@@ -173,41 +172,64 @@ const calls: Record<string, DecisionCallView | undefined> = {
   },
 }
 
-function Frame({
-  children,
-}: {
-  children: (store: ReturnType<typeof testStore>) => ReactNode
-}) {
-  const [store, setStore] = useState<ReturnType<typeof testStore>>()
+type Store = ReturnType<typeof makeDesktopStore>
+
+function makeStore(): Store {
+  const now = 1_000
+  const seed = sampleWorkspace(now)
+  const [first, second] = seed.index.sessions
+  const sessions = seed.index.sessions.map((session) =>
+    session.id === first?.id
+      ? {
+          ...session,
+          status: "needs-you" as const,
+          ask,
+          title: "Billing webhooks",
+          updatedAt: now - 300_000,
+        }
+      : session.id === second?.id
+        ? {
+            ...session,
+            status: "needs-you" as const,
+            ask: other,
+            title: "Invoice PDFs",
+            updatedAt: now - 60_000,
+          }
+        : { ...session, ask: undefined },
+  )
+  const source = inMemorySource(
+    { now: () => now, after: () => () => {} },
+    { ...seed, index: { ...seed.index, sessions } },
+  )
+  let next = 0
+  const store = makeDesktopStore({
+    workspace: source,
+    now: () => now,
+    newId: () => `id-${++next}`,
+    measure: () => ({ width: 1100, height: 800, spare: 256 }),
+    overviewFilter: { read: () => defaultFilter, write: () => {} },
+    questionFlights: createQuestionFlights(),
+  })
+  store.dispatch(
+    workspaceActions.catalogListed({
+      gatewayId: LOCAL_GATEWAY_ID,
+      catalog: fixtureCatalog,
+    }),
+  )
+  return store
+}
+
+const firstId = () => sampleWorkspace(1_000).index.sessions[0]?.id ?? ""
+
+function Frame({ children }: { children: (store: Store) => ReactNode }) {
+  const [store, setStore] = useState<Store>()
   useEffect(() => {
     void (async () => {
-      const index = testIndex()
-      const source = fakeSource({
-        ...index,
-        sessions: index.sessions.map((session) =>
-          session.id === "a"
-            ? summary("a", "desktop", 100, "needs-you", {
-                ask,
-                title: "Billing webhooks",
-              })
-            : session.id === "b"
-              ? summary("b", "desktop", 200, "needs-you", {
-                  ask: other,
-                  title: "Invoice PDFs",
-                })
-              : session,
-        ),
-      })
-      const made = testStore(source)
+      const made = makeStore()
       await made.dispatch(loadWorkspace())
       made.dispatch(followWorkspace())
-      if (state === "card") {
-        const transcript = { ...emptyTranscript("a"), revision: 1 }
-        source.transcripts.set("a", transcript)
-        made.dispatch(openSession({ sessionId: "a" }))
-        made.dispatch(workspaceActions.transcriptLoaded({ transcript }))
-      }
-      await settle()
+      if (state === "card") made.dispatch(openSession({ sessionId: firstId() }))
+      await new Promise((resolve) => setTimeout(resolve, 50))
       setStore(made)
     })()
   }, [])
@@ -232,12 +254,12 @@ function Preview() {
           {() =>
             state === "card" ? (
               <div style={{ maxWidth: 680, margin: "48px auto", padding: 16 }}>
-                <OwnerAsk sessionId="a" />
+                <OwnerAsk sessionId={firstId()} />
               </div>
             ) : (
               <DecisionsProvider source={undefined}>
                 <DecisionAnswersProvider>
-                  <DecisionsHost open on={{ sessionId: "a" }} onClose={() => {}} />
+                  <DecisionsHost open on={{ sessionId: firstId() }} onClose={() => {}} />
                   {state === "key" ? <LateKeyDialog /> : null}
                 </DecisionAnswersProvider>
               </DecisionsProvider>
