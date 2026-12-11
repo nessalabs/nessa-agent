@@ -1,0 +1,305 @@
+{
+  "screens": [
+    {
+      "screen": "workspace",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/workspace-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/workspace-dark-hover.png"
+      ],
+      "rows": 26,
+      "findings": []
+    },
+    {
+      "screen": "workspace",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/workspace-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/workspace-light-hover.png"
+      ],
+      "rows": 26,
+      "findings": []
+    },
+    {
+      "screen": "composer-menu",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/composer-menu-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/composer-menu-dark-hover.png"
+      ],
+      "rows": 26,
+      "findings": []
+    },
+    {
+      "screen": "composer-menu",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/composer-menu-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/composer-menu-light-hover.png"
+      ],
+      "rows": 26,
+      "findings": []
+    },
+    {
+      "screen": "settings-mcp-loading",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-mcp-loading-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-mcp-loading-dark-hover.png"
+      ],
+      "rows": 7,
+      "findings": []
+    },
+    {
+      "screen": "settings-mcp-loading",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-mcp-loading-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-mcp-loading-light-hover.png"
+      ],
+      "rows": 7,
+      "findings": []
+    },
+    {
+      "screen": "settings-linked-devices",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-dark-hover.png"
+      ],
+      "rows": 10,
+      "findings": []
+    },
+    {
+      "screen": "settings-linked-devices",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-light-hover.png"
+      ],
+      "rows": 10,
+      "findings": []
+    },
+    {
+      "screen": "settings-linked-devices-introduced",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-introduced-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-introduced-dark-hover.png"
+      ],
+      "rows": 11,
+      "findings": []
+    },
+    {
+      "screen": "settings-linked-devices-introduced",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-introduced-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-linked-devices-introduced-light-hover.png"
+      ],
+      "rows": 11,
+      "findings": []
+    },
+    {
+      "screen": "devices-introduced",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-introduced-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-introduced-dark-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "devices-introduced",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-introduced-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-introduced-light-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "devices-allow-phone",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-dark-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "devices-allow-phone",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-light-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "devices-allow-phone-failed",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-failed-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-failed-dark-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "devices-allow-phone-failed",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-failed-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-allow-phone-failed-light-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "devices-phone-notice",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-phone-notice-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-phone-notice-dark-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "devices-phone-notice",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-phone-notice-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/devices-phone-notice-light-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "settings-accounts",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-dark-hover.png"
+      ],
+      "rows": 13,
+      "findings": []
+    },
+    {
+      "screen": "settings-accounts",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-light-hover.png"
+      ],
+      "rows": 13,
+      "findings": []
+    },
+    {
+      "screen": "settings-nessa-cloud-sign-in",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-nessa-cloud-sign-in-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-nessa-cloud-sign-in-dark-hover.png"
+      ],
+      "rows": 4,
+      "findings": []
+    },
+    {
+      "screen": "settings-nessa-cloud-sign-in",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-nessa-cloud-sign-in-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-nessa-cloud-sign-in-light-hover.png"
+      ],
+      "rows": 4,
+      "findings": []
+    },
+    {
+      "screen": "settings-webhooks",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhooks-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhooks-dark-hover.png"
+      ],
+      "rows": 9,
+      "findings": []
+    },
+    {
+      "screen": "settings-webhooks",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhooks-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhooks-light-hover.png"
+      ],
+      "rows": 9,
+      "findings": []
+    },
+    {
+      "screen": "settings-webhook-create",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhook-create-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhook-create-dark-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "settings-webhook-create",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhook-create-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-webhook-create-light-hover.png"
+      ],
+      "rows": 3,
+      "findings": []
+    },
+    {
+      "screen": "settings-outside-key",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-outside-key-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-outside-key-dark-hover.png"
+      ],
+      "rows": 8,
+      "findings": []
+    },
+    {
+      "screen": "settings-outside-key",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-outside-key-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-outside-key-light-hover.png"
+      ],
+      "rows": 8,
+      "findings": []
+    },
+    {
+      "screen": "settings-accounts-locked-voice",
+      "theme": "dark",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-locked-voice-dark.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-locked-voice-dark-hover.png"
+      ],
+      "rows": 13,
+      "findings": []
+    },
+    {
+      "screen": "settings-accounts-locked-voice",
+      "theme": "light",
+      "shots": [
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-locked-voice-light.png",
+        "verification/eval/desktop/evidence/introduced-phone-approval/review/settings-accounts-locked-voice-light-hover.png"
+      ],
+      "rows": 13,
+      "findings": []
+    }
+  ],
+  "unshown": []
+}
