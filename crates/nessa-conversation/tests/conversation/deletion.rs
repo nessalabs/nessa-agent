@@ -6083,3 +6083,61 @@ async fn spec_agent_035_erasure_of_an_unlisted_agent_stays_owed() {
         ProviderSessionErasure::Deleted
     );
 }
+
+struct Owing(AtomicUsize);
+impl ProviderSessionEraser for Owing {
+    fn erase(&self, _: ExecutionSessionId) -> ConversationFuture<'_, ProviderSessionErasure> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(ProviderSessionErasure::NotSupported) })
+    }
+    fn cleanup_outstanding(&self) -> bool {
+        true
+    }
+}
+
+#[tokio::test]
+async fn spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for_it() {
+    let claude = Arc::new(Fixed(ProviderSessionErasure::Deleted, AtomicUsize::new(0)));
+    let made = Arc::new(std::sync::Mutex::new(Vec::<AgentId>::new()));
+    let owing = Arc::new(Owing(AtomicUsize::new(0)));
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CLAUDE, claude.clone());
+    assert!(!erasers.cleanup_outstanding());
+    {
+        let made = made.clone();
+        let owing = owing.clone();
+        erasers.register_others(move |agent| {
+            made.lock().unwrap().push(agent);
+            owing.clone()
+        });
+    }
+    assert!(
+        !erasers.cleanup_outstanding(),
+        "nothing is made before it is asked"
+    );
+    let session = ExecutionSessionId::new("provider-session").unwrap();
+    assert_eq!(
+        ask(&erasers, Some(AgentId::CLAUDE), session.clone())
+            .await
+            .unwrap(),
+        ProviderSessionErasure::Deleted
+    );
+    let quokka = AgentId::parse("quokka");
+    for _ in 0..2 {
+        assert_eq!(
+            ask(&erasers, quokka, session.clone()).await.unwrap(),
+            ProviderSessionErasure::NotSupported
+        );
+    }
+    assert_eq!(made.lock().unwrap().as_slice(), &[quokka.unwrap()]);
+    assert_eq!(owing.0.load(Ordering::SeqCst), 2);
+    assert_eq!(claude.1.load(Ordering::SeqCst), 1);
+    assert!(
+        erasers.clone().cleanup_outstanding(),
+        "an eraser made for an agent is waited for like a registered one"
+    );
+    assert!(matches!(
+        ask(&erasers, None, session).await.unwrap(),
+        ProviderSessionErasure::NoHandler
+    ));
+}

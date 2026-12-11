@@ -183,6 +183,10 @@ impl CurrentAgentResolver {
                 Arc::new(CurrentAgentEraser::new(self.clone(), *agent)),
             );
         }
+        let resolver = self.clone();
+        erasers.register_others(move |agent| {
+            Arc::new(CurrentAgentEraser::new(resolver.clone(), agent))
+        });
     }
 
     pub(super) fn default_agent(&self) -> Result<AgentId, RunError> {
@@ -887,6 +891,42 @@ impl CurrentAgentResolver {
             .map(Arc::new)
     }
 
+    fn standard_command(
+        &self,
+        facts: &nessa_types::agents::StandardAcpFacts,
+    ) -> Result<ExecutableUseSnapshot, ConversationError> {
+        let agent = facts.entry().name;
+        if let Some(program) = nessa_eval_control::program(&facts.entry().program) {
+            return Ok(ExecutableUseSnapshot::unmanaged(program));
+        }
+        let Some(program) = self.host_program(agent)? else {
+            return Err(ConversationError::AgentUnavailable);
+        };
+        Ok(self.host.use_of(
+            agent,
+            program.clone(),
+            program,
+            &self.provider.capture,
+            Some(facts.entry().launch_digest.clone()),
+        ))
+    }
+
+    fn standard_session_eraser(
+        &self,
+        facts: Arc<nessa_types::agents::StandardAcpFacts>,
+    ) -> Result<Arc<dyn ProviderSessionEraser>, ConversationError> {
+        if facts.enabled().is_none() {
+            return Err(ConversationError::AgentUnavailable);
+        }
+        let command = self.standard_command(&facts)?;
+        agent::session_eraser_for_standard(facts, command, &self.config, &self.provider).map_err(
+            |error| {
+                tracing::warn!(%error, "a catalog agent could not be composed to delete a session");
+                ConversationError::AgentUnavailable
+            },
+        )
+    }
+
     async fn resolve_standard(
         self,
         facts: Arc<nessa_types::agents::StandardAcpFacts>,
@@ -911,21 +951,7 @@ impl CurrentAgentResolver {
                 .map_err(|_| ConversationError::Unavailable)?;
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                let command = match stand_in {
-                    Some(program) => ExecutableUseSnapshot::unmanaged(program),
-                    None => {
-                        let Some(program) = source.host_program(agent)? else {
-                            return Err(ConversationError::AgentUnavailable);
-                        };
-                        source.host.use_of(
-                            agent,
-                            program.clone(),
-                            program,
-                            &source.provider.capture,
-                            Some(facts.entry().launch_digest.clone()),
-                        )
-                    }
-                };
+                let command = source.standard_command(&facts)?;
                 agent::provider_for_standard(
                     facts,
                     command,
@@ -1368,6 +1394,12 @@ impl CurrentAgentEraser {
     ) -> Result<ProviderSessionErasure, ConversationError> {
         let agent = self.agent;
         let resolver = resolver.settled().await;
+        let standard = resolver.standard(agent);
+        if let Some(facts) = &standard {
+            if nessa_eval_control::program(&facts.entry().program).is_none() {
+                resolver.host.settled(agent, RESOLUTION_DEADLINE).await;
+            }
+        }
         let permit = resolver
             .slots
             .clone()
@@ -1376,7 +1408,9 @@ impl CurrentAgentEraser {
             .map_err(|_| ConversationError::Unavailable)?;
         let eraser = tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            if is_keyed(agent) {
+            if let Some(facts) = standard {
+                resolver.standard_session_eraser(facts).map(Some)
+            } else if is_keyed(agent) {
                 resolver.keyed_session_eraser(agent)
             } else {
                 let runtime = resolver

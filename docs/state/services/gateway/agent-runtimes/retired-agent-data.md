@@ -109,9 +109,19 @@ the provider-session lookup answers `AgentNotConfigured` for a named agent with
 no driver this run, which keeps the erasure pending (control `OweErasure`;
 test `spec_agent_035_erasure_of_an_unlisted_agent_stays_owed`). Only a record
 whose agent field is not a name at all is answered the final `NoHandler`: no
-snapshot can ever list it. Until standard-acp agents arrive, every listed
-agent has a compiled driver, so an owed erasure finishes once a build that
-drives the agent starts.
+snapshot can ever list it.
+
+Who is asked is decided at the moment of the ask, not at start. An agent with a
+compiled driver configured here has its eraser registered when the gateway
+starts. Every other agent, a catalog agent included, is asked through one
+eraser made for it on its first ask (`ProviderSessionErasers::register_others`,
+test `spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for_it`).
+That eraser reads the current catalog snapshot each time: a catalog agent that
+is listed and enabled for its current launch, with its program installed, is
+asked through the same binding a chat on it would use; one that is not answers
+`agent_unavailable`, so the erasure stays owed and finishes once the agent is
+offered again (eval `registry-delete-owed`). Made erasers are waited for at
+retirement like registered ones.
 
 ## Rules
 
