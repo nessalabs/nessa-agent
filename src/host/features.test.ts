@@ -26,6 +26,7 @@ function expectFeatures(
     streamText: boolean
     emptyState: boolean
     flushOnTurn: boolean
+    filePicker: boolean
   },
 ) {
   expect(host).toEqual(expected)
@@ -43,6 +44,7 @@ describe("host features", () => {
       streamText: false,
       emptyState: true,
       flushOnTurn: true,
+      filePicker: false,
     })
   })
 
@@ -57,6 +59,7 @@ describe("host features", () => {
       streamText: true,
       emptyState: true,
       flushOnTurn: false,
+      filePicker: true,
     })
   })
 
@@ -71,6 +74,7 @@ describe("host features", () => {
       streamText: true,
       emptyState: true,
       flushOnTurn: false,
+      filePicker: false,
     })
   })
 
@@ -85,6 +89,7 @@ describe("host features", () => {
       streamText: true,
       emptyState: true,
       flushOnTurn: false,
+      filePicker: true,
     })
   })
 })

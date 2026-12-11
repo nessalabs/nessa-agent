@@ -247,7 +247,8 @@
  * the least room a pane leaves round it: 6px, in the shortest pane
  * (`conversation.css`).
  */
-.workspace-pane .desktop-composer {
+.workspace-pane .desktop-composer,
+.chat-views-side-chat .desktop-composer {
   box-shadow:
     0 1px 2px rgb(0 0 0 / 20%),
     0 3px 8px -5px rgb(0 0 0 / 40%);

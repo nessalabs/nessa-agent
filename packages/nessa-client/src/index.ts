@@ -56,7 +56,11 @@ export {
 } from "./presentation/index.js"
 export { issueRefusal } from "./application/issue-error.js"
 export { issueBounds, credentialBounds } from "./presentation/index.js"
-export { ModelProviderName } from "./generated/product.js"
+export {
+  AgentRuntimeCommandErrorCode,
+  AgentRuntimeInvalidReason,
+  ModelProviderName,
+} from "./generated/product.js"
 export {
   IssueErrorCode,
   IssuePriority,
@@ -195,7 +199,7 @@ export type {
   CredentialRevokeResult,
 } from "./generated/product.js"
 
-export type { SessionTermination } from "./generated/product.js"
+export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
 export { RecordReadErrorCode } from "./generated/product.js"
 export { PairingEnrollee } from "./generated/product.js"
 export {
@@ -422,13 +426,11 @@ export type {
   AgentsApplyLaunchSourcesResult,
   AgentCatalogStatus,
   AgentRuntimeState,
-  AgentRuntimeInvalidReason,
   AgentRuntimeStatus,
   AgentRuntimeGeneration,
   AgentsRuntimeStatusResult,
   AgentsRecheckRuntimesResult,
   AgentsSetExecutablePathResult,
-  AgentRuntimeCommandErrorCode,
   AgentExecutableInvalidDetails,
   AgentRuntimeRateLimitedDetails,
   AgentsListResult,
@@ -701,7 +703,9 @@ export {
 } from "./generated/product.js"
 export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
 export type { ChangesApi } from "./presentation/changes-api.js"
+export { artifactBounds } from "./presentation/artifacts-api.js"
 export type { ArtifactsApi } from "./presentation/artifacts-api.js"
+export type { ConversationArtifactReference } from "./generated/product.js"
 export {
   ChangedStatus,
   ChangesErrorCode,

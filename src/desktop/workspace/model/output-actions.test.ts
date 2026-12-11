@@ -93,8 +93,8 @@ describe("the Outputs menu", () => {
 })
 
 const file = (n: number) => ({
-  name: `f${n % 3}.html`,
-  digest: `d${n % 2}`,
+  artifactId: `a${n % 5}`,
+  name: `f${n % 5}.html`,
   mimeType: "text/html",
   size: n,
 })
@@ -117,13 +117,13 @@ describe("pins", () => {
         expect(pinOutput(pins, sessionId, target)).toBe(pins)
       }
       expect(pins.length).toBeLessThanOrEqual(MAX_OUTPUT_PINS)
-      const keys = pins.map((pin) => `${pin.sessionId}|${pin.digest}|${pin.name}`)
+      const keys = pins.map((pin) => `${pin.sessionId}|${pin.artifactId}`)
       expect(new Set(keys).size).toBe(keys.length)
       if (before !== pins) expect(parsePins(serializePins(pins))).toEqual(pins)
     }
   })
 
-  it("drops a pin only on evidence: its session removed, a newer version shown under its name, or a complete listing without it", () => {
+  it("drops a pin only on evidence: its session removed, or a complete listing without its artifact", () => {
     const pins = [
       pinOutput([], "a", file(0))[0],
       pinOutput([], "b", file(1))[0],
@@ -135,7 +135,7 @@ describe("pins", () => {
         "complete-with",
         "complete-without",
         "partial-without",
-        "partial-replaced",
+        "partial-renamed-again",
       ]) {
         const kept = keptPins(
           pins,
@@ -143,8 +143,8 @@ describe("pins", () => {
           (id) => {
             if (id !== "b" || listed === undefined) return undefined
             const published =
-              listed === "partial-replaced"
-                ? [{ ...file(1), digest: "newer" }]
+              listed === "partial-renamed-again"
+                ? [{ ...file(1), artifactId: "a-new-id" }]
                 : listed.endsWith("with") && !listed.endsWith("without")
                   ? [file(1)]
                   : []
@@ -156,7 +156,7 @@ describe("pins", () => {
         )
         expect(kept.some((pin) => pin.sessionId === "a")).toBe(!removedA)
         expect(kept.some((pin) => pin.sessionId === "b")).toBe(
-          listed !== "complete-without" && listed !== "partial-replaced",
+          listed !== "complete-without",
         )
         expect(kept.some((pin) => pin.sessionId === "c")).toBe(true)
         if (kept.length === pins.length) expect(kept).toBe(pins)
@@ -168,8 +168,8 @@ describe("pins", () => {
       expect(parsePins(text)).toEqual([])
     const good = {
       sessionId: "s",
+      artifactId: "a1",
       name: "a.html",
-      digest: "d",
       mimeType: "text/html",
       size: 3,
     }

@@ -17,10 +17,10 @@ model:
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:34:01.937Z
+  date: 2026-12-10T08:01:46.611Z
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
-  modelDigest: bf51e456926bd34019c10d1ad276a65f0cfa40eccb98a5688195613a02b3b860
-  states: 89
+  modelDigest: 9ea66696f1335271bc285615b00290e97402d5b0b11bfb2de06b511a12b9b4b7
+  states: 95
   held:
     - OneCard
     - OneView
@@ -49,7 +49,15 @@ The window's workspace store holds both facts, per window:
 - which pane's card is showing, and its phase (`opening`, `open`,
   `closing`), at most one pane;
 - which focus view is open:
-  `{ kind: "decisions" | "outputs" | "changes", sessionId, sideChat } | null`.
+  `{ kind: "decisions" | "outputs" | "changes" | "artifact", sessionId, sideChat } | null`.
+  An `artifact` view also holds the artifact's id and what the person chose
+  for it: viewing or editing, the outline, the comments rail. What it shows is
+  [Show an artifact in the focus view](artifact-view.md); its draft belongs to
+  [Edit a document as a draft](artifact-draft.md), so closing the view drops
+  nothing: closing is one of the draft owner's commit triggers. An artifact
+  view opens from the artifact's chip in a pane's chat or in the chat beside
+  a view, not from a card row, and it opens with its chat beside it; the
+  other views open with the chat hidden.
 
 `pane.tsx` keeps no `useState` for either. The pane, the header button and the
 ⌥⌘I shortcut all read the store and dispatch to it (`openView(view)`,
@@ -154,8 +162,9 @@ sequenceDiagram
 ## Rules the model checks
 
 [`ChatDetailsCard.tla`](../../../tla/services/desktop/workspace/ChatDetailsCard.tla)
-models one window with two panes (symmetric), both view kinds that differ
-(Outputs behaves as Decisions here), the workspace key handler with its `own`,
+models one window with two panes (symmetric), the view kinds that differ
+(Outputs behaves as Decisions here; an artifact view opens from its chip,
+with its chat beside it, and closes like the others), the workspace key handler with its `own`,
 `paused` and `before` inputs, a shared shortcut that closes the focused pane, and a
 session deleted from elsewhere.
 

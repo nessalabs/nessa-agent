@@ -100,7 +100,13 @@ import {
   learnAgentsFrom,
   type ReadinessRefreshClient,
 } from "../onboarding/adapters/agents"
-import type { AgentsApi, AttachmentApi, McpAppsApi, OrgApi } from "@nessa/client"
+import type {
+  AgentsApi,
+  ArtifactChanged,
+  AttachmentApi,
+  McpAppsApi,
+  OrgApi,
+} from "@nessa/client"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -131,6 +137,7 @@ import {
   githubGateway,
   linkedDevicesGateway,
   mcpServersGateway,
+  agentRuntimesGateway,
   launchSourcesGateway,
   nativeHooksGateway,
   nessaCloudGateway,
@@ -147,6 +154,7 @@ import {
   type McpServersClient,
   type McpServersGateway,
   type LaunchSourcesClient,
+  type AgentRuntimesGateway,
   type LaunchSourcesGateway,
   type NativeHooksClient,
   type NativeHooksGateway,
@@ -181,6 +189,11 @@ import {
   rememberedFilter,
   rememberedPins,
   outputsGateway,
+  artifactChangeHub,
+  artifactsGateway,
+  asArtifactsClient,
+  createArtifactDrafts,
+  draftStoreHere,
   sharingGateway,
   decisionsGateway,
   changesGateway,
@@ -231,6 +244,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nativeHooks: NativeHooksGateway | undefined
   /** Each agent's stored launch source beside the one this run started from, for Settings › Advanced › Mock agents; absent without a gateway. Provided by `main.tsx`. */
   readonly launchSources: LaunchSourcesGateway | undefined
+  readonly agentRuntimes: AgentRuntimesGateway | undefined
   /** Auto-pick, for Settings › Chat settings › Decisions; absent without a gateway. Provided by `main.tsx`. */
   readonly decisionSettings: DecisionSettingsGateway | undefined
   /** Terminal resume settings and kept programs, for Settings › Terminal; absent without a gateway. Provided by `main.tsx`. */
@@ -378,12 +392,20 @@ export function createDesktopDependencies(
       ? sampleParts(options.sample, { now, after })
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
+  const artifactChangesHere = artifactChangeHub()
   const widgets = widgetRegistry(options.widgets, samples, apps)
   // The servers are managed on the gateway's own source's client, beside
   // its conversations; a source composition names has no client to give.
   const source =
     options.workspace === undefined && gateway
-      ? gatewayWorkspace(gateway, { now, after }, widgets, apps, options.reviewNotices)
+      ? gatewayWorkspace(
+          gateway,
+          { now, after },
+          widgets,
+          apps,
+          options.reviewNotices,
+          (change) => artifactChangesHere.take(LOCAL_GATEWAY_ID, change),
+        )
       : undefined
   if (source) learnAgentsFrom((listener) => source.followClient(listener))
   let readinessClient: WindowGatewayClient | undefined
@@ -426,6 +448,8 @@ export function createDesktopDependencies(
             digest: sha256Digest,
           },
           connectRemote: options.connectRemote,
+          onArtifactChanged: (gatewayId, change) =>
+            artifactChangesHere.take(gatewayId, change),
           cloudBoxes: {
             ensure: async (cloud) => {
               const client = await source.connected()
@@ -529,8 +553,50 @@ export function createDesktopDependencies(
         retryMs: defaultGatewayTiming.retryMs,
       })
     : undefined
+  const sampleArtifacts = samples?.artifacts
+  const heldFiles: HeldFileReader = source
+    ? (sessionId, file, signal) => {
+        const { gatewayId, rawId } = parseQualifiedId(sessionId)
+        const read = heldFileReader(async () => {
+          if (gatewayId === LOCAL_GATEWAY_ID)
+            return (await source.connected()).attachments
+          const guest = reachedClient(gatewayId)
+          if (guest) return (await guest).attachments
+          if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
+          return gatewayRegistry.remoteAttachmentApi(gatewayId)
+        })
+        return read(rawId, file, signal)
+      }
+    : async (_sessionId, file) => {
+        const text = sampleArtifacts?.bytes(file.digest)
+        if (text === undefined) throw new HeldFileReadError("not-held")
+        return new Blob([text], { type: file.mimeType })
+      }
+  const artifacts = source
+    ? artifactsGateway(
+        async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
+        (ms) => new Promise((resolve) => after(ms, resolve)),
+      )
+    : sampleArtifacts
+  const artifactDrafts = artifacts
+    ? createArtifactDrafts({
+        store: draftStoreHere(),
+        source: artifacts,
+        heldFiles,
+        newRequestId: newId,
+        after,
+      })
+    : undefined
   return {
     workspace,
+    ...(artifacts ? { artifacts } : {}),
+    ...(source
+      ? { artifactChanges: artifactChangesHere }
+      : sampleArtifacts
+        ? { artifactChanges: sampleArtifacts }
+        : {}),
+    ...(artifactDrafts ? { artifactDrafts } : {}),
+    ...(apps?.sandbox ? { pageSandbox: apps.sandbox } : {}),
     gatewayRegistry,
     readinessClient: () => readinessClient,
     signInToProvider: terminalSignIn?.signIn,
@@ -559,6 +625,9 @@ export function createDesktopDependencies(
       : undefined,
     launchSources: source
       ? launchSourcesGateway({ connected: () => source.connected() })
+      : undefined,
+    agentRuntimes: source
+      ? agentRuntimesGateway({ connected: () => source.connected() })
       : undefined,
     decisionSettings: source
       ? decisionSettingsGateway({ connected: () => source.connected() })
@@ -681,23 +750,7 @@ export function createDesktopDependencies(
     changes: source
       ? changesGateway(async (gatewayId) => asChangesClient(await clientOf(gatewayId)))
       : samples?.changes,
-    heldFiles: source
-      ? (sessionId, file, signal) => {
-          const { gatewayId, rawId } = parseQualifiedId(sessionId)
-          const read = heldFileReader(async () => {
-            if (gatewayId === LOCAL_GATEWAY_ID)
-              return (await source.connected()).attachments
-            const guest = reachedClient(gatewayId)
-            if (guest) return (await guest).attachments
-            if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
-            return gatewayRegistry.remoteAttachmentApi(gatewayId)
-          })
-          return read(rawId, file, signal)
-        }
-      : // The sample's and a given source's sessions name no file anybody holds.
-        async () => {
-          throw new HeldFileReadError("not-held")
-        },
+    heldFiles,
   }
 }
 
@@ -846,6 +899,7 @@ function gatewayWorkspace(
   registry: DesktopWidgetRegistry,
   apps: AppsOptions | undefined,
   reviewNotices: HostNotices | undefined,
+  onArtifactChanged: (change: ArtifactChanged) => void,
 ): GatewaySource<WindowGatewayClient> {
   const waiting = reviewWaiting(reviewNotices)
   const onReviewWaiting = waiting.reviews
@@ -856,7 +910,14 @@ function gatewayWorkspace(
     digest: sha256Digest,
   }
   if (!apps)
-    return gatewaySource({ connect, clock, onReviewWaiting, onAsksWaiting, imageBytes })
+    return gatewaySource({
+      connect,
+      clock,
+      onReviewWaiting,
+      onAsksWaiting,
+      onArtifactChanged,
+      imageBytes,
+    })
   const mcpApps = (): Promise<McpAppsApi> =>
     source.connected().then((client) => client.mcpApps)
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
@@ -864,6 +925,7 @@ function gatewayWorkspace(
     clock,
     onReviewWaiting,
     onAsksWaiting,
+    onArtifactChanged,
     imageBytes,
     apps: gatewayApps({
       registry,

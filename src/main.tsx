@@ -33,6 +33,8 @@ import {
   windowSurface,
 } from "./host"
 import { StartupMounted, StartupRefused } from "./startup"
+import { RootBoundary } from "./startup/ui/root-boundary"
+import { reportWithComponents } from "./startup/ui/render-error"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
 
 import { environmentFromVite } from "./env/vite"
@@ -90,7 +92,10 @@ const panel = (
   </Provider>
 )
 
-const root = createRoot(container)
+const root = createRoot(container, {
+  onUncaughtError: reportWithComponents,
+  onCaughtError: reportWithComponents,
+})
 
 // The load fallback in index.html stays on screen until hostStartup answers;
 // with the window's size it centres in the panel instead of its corner box.
@@ -125,23 +130,23 @@ void hostStartup()
 function renderApplication() {
   root.render(
     <React.StrictMode>
-      <StartupMounted />
-      {windowSurface() === "setup" ? (
-        <Provider store={store}>
-          {/* Onboarding does not ask for the passphrase up front: the vault is
-              set up or unlocked when something first needs it. */}
-          <VaultProvider source={hasNativeHost() ? nativeVault : undefined}>
-            <SetupGate agents={dependencies.agents} apiKeys={nativeAgentApiKeys} />
-          </VaultProvider>
-          <SessionLifecycle dependencies={dependencies} />
-        </Provider>
-      ) : !hasNativeHost() && environment.conversation.backend === "local" ? (
-        <ClipboardProvider write={writeClipboardText}>
-          <BrowserApplication environment={environment} />
-        </ClipboardProvider>
-      ) : (
-        panel
-      )}
+      <RootBoundary>
+        <StartupMounted />
+        {windowSurface() === "setup" ? (
+          <Provider store={store}>
+            <VaultProvider source={hasNativeHost() ? nativeVault : undefined}>
+              <SetupGate agents={dependencies.agents} apiKeys={nativeAgentApiKeys} />
+            </VaultProvider>
+            <SessionLifecycle dependencies={dependencies} />
+          </Provider>
+        ) : !hasNativeHost() && environment.conversation.backend === "local" ? (
+          <ClipboardProvider write={writeClipboardText}>
+            <BrowserApplication environment={environment} />
+          </ClipboardProvider>
+        ) : (
+          panel
+        )}
+      </RootBoundary>
     </React.StrictMode>,
   )
 }

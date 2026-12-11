@@ -1,0 +1,164 @@
+import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react"
+import { artifactPorts, type ArtifactPorts } from "../../adapters/store/artifact-commands"
+import { useWorkspaceDispatch } from "../../adapters/store/hooks"
+import {
+  applyArtifactNews,
+  artifactNewsWanted,
+  nothingShown,
+  type ArtifactShown,
+} from "../../model/artifact-view"
+import { useReadHeldFile } from "../../../../conversation"
+import {
+  ArtifactRefused,
+  artifactTextOf,
+  type ArtifactKey,
+  type ArtifactVersion,
+} from "../../model/artifacts"
+import type { DraftState } from "../../model/artifact-draft"
+import type { FilePart } from "../../model/transcript"
+
+export function useArtifactPorts(): ArtifactPorts {
+  const dispatch = useWorkspaceDispatch()
+  return useMemo(() => dispatch(artifactPorts()), [dispatch])
+}
+
+export function versionOfFile(file: FilePart): ArtifactVersion {
+  return {
+    artifactId: file.artifactId,
+    version: file.version,
+    name: file.name,
+    digest: file.digest,
+    mimeType: file.mimeType,
+    size: file.size,
+    author: { kind: "agent", person: "" },
+    recordedAt: 0,
+  }
+}
+
+export function useArtifactText(
+  key: ArtifactKey | undefined,
+  version: ArtifactVersion | undefined,
+) {
+  const read = useReadHeldFile(key?.sessionId)
+  const [held, setHeld] = useState<{ version: ArtifactVersion; text: string }>()
+  const [failedDigest, setFailedDigest] = useState<string>()
+  const digest = version?.digest
+  useEffect(() => {
+    if (!version || !read) return
+    const controller = new AbortController()
+    read(version, controller.signal)
+      .then(async (blob) => artifactTextOf(await blob.arrayBuffer()))
+      .then((text) => {
+        if (!controller.signal.aborted) setHeld({ version, text })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailedDigest(version.digest)
+      })
+    return () => controller.abort()
+  }, [version, read])
+  const shown = held && held.version.artifactId === version?.artifactId ? held : undefined
+  return {
+    text: shown?.text,
+    heldVersion: shown?.version,
+    failed: digest !== undefined && failedDigest === digest && shown === undefined,
+  }
+}
+
+type Read = "version" | "comments"
+
+export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
+  const { source, changes } = useArtifactPorts()
+  const [shown, apply] = useReducer(applyArtifactNews, nothingShown)
+  const [unavailable, setUnavailable] = useState<ReadonlySet<Read>>(new Set())
+  const [asked, ask] = useReducer((count: number) => count + 1, 0)
+  const [commentsAsked, askComments] = useReducer((count: number) => count + 1, 0)
+  const { sessionId, artifactId } = key
+  useEffect(() => {
+    if (!source) return
+    let live = true
+    source
+      .newest({ sessionId, artifactId })
+      .then(({ version, change }) => {
+        if (!live) return
+        apply({ kind: "version", change, version })
+        setUnavailable((before) => withoutRead(before, "version"))
+      })
+      .catch((error: unknown) => {
+        if (!live) return
+        if (error instanceof ArtifactRefused && error.refusal === "not-found")
+          apply({ kind: "gone" })
+        else setUnavailable((before) => new Set([...before, "version"]))
+      })
+    return () => {
+      live = false
+    }
+  }, [source, sessionId, artifactId, asked])
+  useEffect(() => {
+    if (!source) return
+    let live = true
+    source
+      .comments({ sessionId, artifactId })
+      .then(({ comments, change }) => {
+        if (!live) return
+        apply({ kind: "comments", change, comments })
+        setUnavailable((before) => withoutRead(before, "comments"))
+      })
+      .catch(() => {
+        if (live) setUnavailable((before) => new Set([...before, "comments"]))
+      })
+    return () => {
+      live = false
+    }
+  }, [source, sessionId, artifactId, commentsAsked])
+  const latest = useLatest(shown)
+  useEffect(() => {
+    if (!changes) return
+    return changes.follow(sessionId, (change) => {
+      if (change.key.artifactId !== artifactId) return
+      if (change.kind === "removed") apply({ kind: "gone" })
+      else if (artifactNewsWanted(latest.current, change))
+        if (change.kind === "version") ask()
+        else askComments()
+    })
+  }, [changes, sessionId, artifactId, latest])
+  const version =
+    shown.version ??
+    (unavailable.has("version") && fallback ? versionOfFile(fallback) : undefined)
+  return {
+    shown,
+    version,
+    comments: shown.comments,
+    commentsChange: shown.commentsChange,
+    relistComments: askComments,
+    commentsOffered: !unavailable.has("comments"),
+    gone: shown.gone,
+    reread: ask,
+  }
+}
+
+function withoutRead(before: ReadonlySet<Read>, read: Read): ReadonlySet<Read> {
+  if (!before.has(read)) return before
+  const after = new Set(before)
+  after.delete(read)
+  return after
+}
+
+function useLatest(shown: ArtifactShown) {
+  const [box] = useState(() => ({ current: shown }))
+  box.current = shown
+  return box
+}
+
+export function useArtifactDraft(key: ArtifactKey): {
+  readonly draft: DraftState | undefined
+  readonly loaded: boolean
+} {
+  const { drafts } = useArtifactPorts()
+  const subscribe = useMemo(
+    () => (listener: () => void) => drafts?.follow(key, listener) ?? (() => undefined),
+    [drafts, key],
+  )
+  const draft = useSyncExternalStore(subscribe, () => drafts?.current(key))
+  const loaded = useSyncExternalStore(subscribe, () => drafts?.loaded(key) ?? true)
+  return { draft, loaded }
+}

@@ -1,10 +1,8 @@
 import { IconButton } from "../../../ui/icon-button"
 import { openView, unpinOutput } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectOutputPins, selectTranscript } from "../../adapters/store/selectors"
-import { pinListing, type OutputPin } from "../../model/output-pins"
-import type { FilePart } from "../../model/transcript"
-import { publishedKeys } from "../chrome/chat-context"
+import { selectOutputPins } from "../../adapters/store/selectors"
+import type { OutputPin } from "../../model/output-pins"
 import { SidebarRow } from "./sidebar-row"
 
 export function PinnedOutputs() {
@@ -13,7 +11,7 @@ export function PinnedOutputs() {
   return (
     <div className="workspace-pinned-outputs" role="list" aria-label="Pinned files">
       {pins.map((pin) => (
-        <PinnedOutput key={`${pin.sessionId}|${pin.digest}|${pin.name}`} pin={pin} />
+        <PinnedOutput key={`${pin.sessionId}|${pin.artifactId}`} pin={pin} />
       ))}
     </div>
   )
@@ -21,16 +19,12 @@ export function PinnedOutputs() {
 
 function PinnedOutput({ pin }: { pin: OutputPin }) {
   const dispatch = useWorkspaceDispatch()
-  const published = useWorkspaceSelector(
-    (state) => selectTranscript(state, pin.sessionId)?.published,
-  )
-  const key = pinKey(pin, published)
+  const key = pinKey(pin)
   const shown = useWorkspaceSelector((state) => {
     const view = state.workspace.chatDetails.view
     return (
       view?.kind === "outputs" &&
       view.sessionId === pin.sessionId &&
-      key !== null &&
       view.tabs.active === key
     )
   })
@@ -40,7 +34,7 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
       : null,
   )
   return (
-    <div role="listitem" data-pinned-output={key ?? ""}>
+    <div role="listitem" data-pinned-output={key}>
       <SidebarRow
         icon="file"
         label={pin.name}
@@ -60,18 +54,13 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
           />
         }
         onClick={() => {
-          if (key !== null)
-            dispatch(openView({ kind: "outputs", sessionId: pin.sessionId, file: key }))
+          dispatch(openView({ kind: "outputs", sessionId: pin.sessionId, file: key }))
         }}
       />
     </div>
   )
 }
 
-export function pinKey(
-  pin: OutputPin,
-  published: readonly Pick<FilePart, "name" | "digest">[] | undefined,
-): string | null {
-  if (published && pinListing(pin, published) === "replaced") return null
-  return publishedKeys([pin])[0].key
+export function pinKey(pin: OutputPin): string {
+  return pin.artifactId
 }

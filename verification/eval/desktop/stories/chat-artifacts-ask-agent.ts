@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import { artifactsNamed, openChat, runTurn, openArtifactInWindow } from "../artifacts.ts"
 import {
   editArtifact,
   publish,
@@ -53,13 +53,19 @@ export default story(
     })
     const window = await people.owner.window("chromium")
     const page = window.page
-    await page.locator('[data-published-file="plan.md"]').click()
+    await openArtifactInWindow(page, chat, "plan.md", abort)
     const artifact = page.locator("[data-artifact-view]")
-    await artifact.getByText("The quoted line.").selectText()
+    const line = artifact.getByText("The quoted line.")
+    const box = await line.boundingBox()
+    assert.ok(box, "the quoted line is on screen")
+    await page.mouse.move(box.x + 1, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 8 })
+    await page.mouse.up()
     await artifact.getByRole("button", { name: "Ask agent" }).click()
-    const field = page.getByRole("textbox", { name: "Message" }).first()
-    await field.fill("make it clearer")
-    await page.getByRole("button", { name: "Send" }).first().click()
+    const rail = artifact.getByRole("complementary", { name: "Comments" })
+    await rail.getByRole("textbox", { name: "Comment" }).fill("make it clearer")
+    await rail.getByRole("button", { name: "Send" }).click()
     await waitFor(
       async () => (await artifactsNamed(owner, chat, "plan.md"))[0]?.version,
       (version) => version === 2,

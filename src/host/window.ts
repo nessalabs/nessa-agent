@@ -132,9 +132,11 @@ export async function observeNessaInstall(
   return invoke<InstallSnapshot | null>("observe_nessa_install", { after })
 }
 
-/** Starts Nessa again from the beginning: the only retry a refused launch has. */
 export async function restartNessa(): Promise<void> {
-  if (!inTauri) return
+  if (!inTauri) {
+    window.location.reload()
+    return
+  }
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("restart_nessa")
 }
@@ -636,6 +638,12 @@ export async function chooseChannelResources(
   if (!inTauri) return []
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<string[]>("choose_channel_resources", { folders: kind === "folders" })
+}
+
+export async function chooseAgentProgram(): Promise<string | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<string | null>("choose_agent_program")
 }
 
 /** A file or folder dragged onto the desktop window, as the host names it. */

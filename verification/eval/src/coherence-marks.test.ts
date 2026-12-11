@@ -1,0 +1,88 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import {
+  actionFindings,
+  markFindings,
+  type MeasuredRow,
+} from "../desktop/coherence-measure.ts"
+
+function row(mark: MeasuredRow["mark"], markIsTile = true): MeasuredRow {
+  return {
+    key: 0,
+    box: { left: 0, top: 0, right: 300, bottom: 60 },
+    text: "Two line row",
+    label: { left: 60, top: 12, right: 280, bottom: 28, lines: 2, blockBottom: 46 },
+    mark,
+    markIsTile,
+    actions: [],
+    inDialog: false,
+  }
+}
+
+test("an icon on the first line of a two-line row passes", () => {
+  assert.deepEqual(
+    markFindings([row({ left: 20, top: 12, right: 36, bottom: 28 }, false)]),
+    [],
+  )
+})
+
+test("a small icon centred on both lines is off its first line", () => {
+  const found = markFindings([row({ left: 20, top: 21, right: 36, bottom: 37 }, false)])
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /off its first line/)
+})
+
+test("a tile that frames every line passes when centred on the text block", () => {
+  assert.deepEqual(markFindings([row({ left: 10, top: 9, right: 46, bottom: 49 })]), [])
+})
+
+test("a tile that frames every line but sits off their middle is found", () => {
+  const found = markFindings([row({ left: 10, top: 0, right: 46, bottom: 46 })])
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /centre the tile/)
+})
+
+test("a bare icon as tall as the text block is still held to the first line", () => {
+  const found = markFindings([row({ left: 10, top: 9, right: 46, bottom: 49 }, false)])
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /off its first line/)
+})
+
+test("a centred tile a little shorter than the text block still frames it", () => {
+  assert.deepEqual(markFindings([row({ left: 10, top: 13, right: 46, bottom: 45 })]), [])
+})
+
+test("a tile that misses the last line is held to the first line", () => {
+  const found = markFindings([row({ left: 10, top: 12, right: 46, bottom: 34 })])
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /off its first line/)
+})
+
+const tools = (
+  inDialog: boolean,
+  names: readonly string[],
+  icon = true,
+): MeasuredRow => ({
+  ...row(null),
+  inDialog,
+  actions: names.map((name) => ({ name, icon })),
+})
+
+test("a row in a dialog may show two icon tools", () => {
+  assert.deepEqual(
+    actionFindings([tools(true, ["Copy path", "Choose another copy"])]),
+    [],
+  )
+})
+
+test("a list row with two icon tools is found", () => {
+  assert.equal(
+    actionFindings([tools(false, ["Copy path", "Choose another copy"])]).length,
+    1,
+  )
+})
+
+test("a dialog row with two text actions or three icons is found", () => {
+  assert.equal(actionFindings([tools(true, ["Rename", "Remove"], false)]).length, 1)
+  assert.equal(actionFindings([tools(true, ["a", "b", "c"])]).length, 1)
+})

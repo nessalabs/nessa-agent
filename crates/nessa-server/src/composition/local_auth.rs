@@ -108,10 +108,8 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::clock::Clock as ServerClock;
 use nessa_protocol::conversation::fence_capture::FenceCapture;
 #[cfg(unix)]
-use nessa_protocol::product::generated::AgentsListResult;
-#[cfg(unix)]
 use nessa_protocol::product::generated::{
-    AgentModelOption, AgentOption, ApprovalMode as WireApprovalMode,
+    AgentModelOption, AgentOption, AgentsListResult, ApprovalMode as WireApprovalMode,
     ApprovalModeChoice as WireApprovalModeChoice,
 };
 #[cfg(unix)]

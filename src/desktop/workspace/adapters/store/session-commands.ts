@@ -22,6 +22,7 @@ import {
 import type { WorkspaceFailureReason } from "../../model/failure"
 import type { ModelRef } from "../../model/workspace-index"
 import type { TranscriptQuestion } from "../../model/transcript"
+import type { ArtifactAsk } from "../../model/artifacts"
 import {
   draftImagesRefusal,
   draftKind,
@@ -160,6 +161,7 @@ function deliver(
         text: messageText(message),
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
+        ...(message.artifact ? { artifact: message.artifact } : {}),
         model: runsOn,
         ...(binding && profileRequestId !== undefined
           ? {
@@ -245,8 +247,10 @@ export function sendMessage({
   messageId,
   spoken = false,
   selection,
+  artifact,
 }: {
   sessionId: string
+  artifact?: ArtifactAsk
   /**
    * The message's id, when the caller follows the turn it starts (the turn's
    * execution id is the message's); otherwise a new one.
@@ -273,6 +277,7 @@ export function sendMessage({
       at: now(),
       parts: [{ kind: "text", text: content }],
       ...(spoken ? { spoken: true as const } : {}),
+      ...(artifact ? { artifact } : {}),
       ...(teamChat(state, sessionId) ? { defaultProfileRequestId: newId() } : {}),
       delivery: { state: "sending" },
     }
