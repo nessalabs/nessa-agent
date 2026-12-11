@@ -656,7 +656,7 @@ it("draws a pill, a short fade and a focus ring from the window's tokens, not fr
   }
 })
 
-it("defines every token the menus, the pickers and the Issues dialogs read on :root, because they sit outside every surface", () => {
+it("defines every token the menus, the pickers and the portalled dialogs read on :root, because they sit outside every surface", () => {
   // A `var()` with no value drops its whole declaration: a menu closed without its
   // fade, the model picker lost its selected row (both caught in review), and the picker's
   // rise never played at the base commit, for the same reason. Menus and the model picker portal to <body>.
@@ -673,8 +673,12 @@ it("defines every token the menus, the pickers and the Issues dialogs read on :r
   expect(onRoot.size).toBeGreaterThan(0)
   const menu = readFileSync(new URL("./ui/menu/menu.css", import.meta.url), "utf8")
   const issues = readFileSync(new URL("./issues/ui/issues.css", import.meta.url), "utf8")
+  const dialogs = ["./devices/ui/allow-phone-dialog.css", "./ui/dialog-alert.css"].map(
+    (path) => readFileSync(new URL(path, import.meta.url), "utf8"),
+  )
   const portalled = [
     ...rules(menu),
+    ...dialogs.flatMap(rules),
     ...rules(styles).filter(({ selector }) => /\.desktop-popover/.test(selector)),
     ...rules(issues).filter(
       ({ selector }) => !/\.issues-(?:view|panes|back|inset)\b/.test(selector),
