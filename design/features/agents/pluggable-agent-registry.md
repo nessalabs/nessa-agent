@@ -58,7 +58,7 @@ becomes a name-keyed slug; whether an agent is listed is the registry's answer.
 
 ## Observations and assumptions
 
-- AGENT-002 is kept: the fixture agent becomes a test catalog entry rather than a cargo feature (P2b).
+- AGENT-002 is kept: the fixture agent became the test catalog entry `quokka` (P2b), and the `fixture-agent` cargo feature is gone.
 - AGENT-005 is kept: a standard agent's environment is the shared variables only.
 - Operator-written `standard-acp` entries in `config.json` are a later, separate change with the same validation and enablement.
 

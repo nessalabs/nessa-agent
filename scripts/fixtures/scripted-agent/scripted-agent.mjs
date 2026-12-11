@@ -393,7 +393,6 @@ function accountFolder(agentName, env) {
   const variable = {
     claude: "CLAUDE_CONFIG_DIR",
     codex: "CODEX_HOME",
-    quokka: "QUOKKA_HOME",
   }[agentName]
   return (variable && env[variable]) || "default"
 }

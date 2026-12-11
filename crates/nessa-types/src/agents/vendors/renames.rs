@@ -15,7 +15,6 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("OpenAI", "BcraNV"),
     ("claude auth logout", "pynhqr nhgu ybtbhg"),
     ("codex logout", "pbqrk ybtbhg"),
-    ("quokka sign-out", "dhbxxn fvta-bhg"),
     ("Kiro signs in with an API key from your Kiro account.", "Xveb fvtaf va jvgu na NCV xrl sebz lbhe Xveb nppbhag."),
     ("CLAUDE_CODE_OAUTH_TOKEN", "PYNHQR_PBQR_BNHGU_GBXRA"),
     ("CLAUDE_CODE_EXECUTABLE", "PYNHQR_PBQR_RKRPHGNOYR"),
@@ -68,21 +67,6 @@ pub const RENAMES: &[(&str, &str)] = &[
     ("node", "abqr"),
     ("acp", "npc"),
     ("v2", "i2"),
-    ("quokka-acp/scripted-agent.mjs", "dhbxxn-npc/fpevcgrq-ntrag.zwf"),
-    ("QUOKKA_EXECUTABLE", "DHBXXN_RKRPHGNOYR"),
-    ("quokka sign-in", "dhbxxn fvta-va"),
-    ("quokka-models", "dhbxxn-zbqryf"),
-    ("QUOKKA_TOKEN", "DHBXXN_GBXRA"),
-    ("mock-quokka", "zbpx-dhbxxn"),
-    ("QUOKKA_HOME", "DHBXXN_UBZR"),
-    ("quokka-acp", "dhbxxn-npc"),
-    ("QUOKKA_KEY", "DHBXXN_XRL"),
-    ("QUOKKA_API_KEY", "DHBXXN_NCV_XRL"),
-    ("quokka-one", "dhbxxn-bar"),
-    ("quokka cli", "dhbxxn pyv"),
-    ("serve-acp", "freir-npc"),
-    ("quokka", "dhbxxn"),
-    ("Quokka", "Dhbxxn"),
     ("ANTHROPIC_BASE_URL", "NAGUEBCVP_ONFR_HEY"),
     ("ANTHROPIC_BEDROCK_BASE_URL", "NAGUEBCVP_ORQEBPX_ONFR_HEY"),
     ("ANTHROPIC_VERTEX_BASE_URL", "NAGUEBCVP_IREGRK_ONFR_HEY"),
@@ -115,8 +99,6 @@ mod tests {
         include_str!("opencode.rs"),
         include_str!("kiro.rs"),
         include_str!("antigravity.rs"),
-        #[cfg(feature = "fixture-agent")]
-        include_str!("fixture.rs"),
     ];
 
     #[test]

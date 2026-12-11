@@ -11,8 +11,6 @@
 pub mod antigravity;
 pub mod claude;
 pub mod codex;
-#[cfg(feature = "fixture-agent")]
-pub mod fixture;
 pub mod kiro;
 pub mod opencode;
 pub mod standard;
@@ -188,14 +186,6 @@ pub(crate) const VENDORS: &[Vendor] = &[
         bind: bind_with::<antigravity::Antigravity>,
         approval_modes: antigravity::Antigravity::approval_modes,
         validate_policy: Some(policy_with::<antigravity::Antigravity>),
-    },
-    #[cfg(feature = "fixture-agent")]
-    Vendor {
-        descriptor: &nessa_types::agents::vendors::fixture::DESCRIPTOR,
-        errors: &fixture::Fixture,
-        bind: bind_with::<fixture::Fixture>,
-        approval_modes: fixture::Fixture::approval_modes,
-        validate_policy: None,
     },
 ];
 

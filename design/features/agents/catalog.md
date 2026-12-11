@@ -23,8 +23,7 @@ together; readers take the current snapshot whole. `SnapshotId` grows on every
 publish within one process and orders every answer; `CatalogRevision` is the
 published revision of a catalog and serves only as a watermark. The compiled
 baseline is `catalog/runtimes.json`, `catalog/models.json`,
-`catalog/model-prices.json` and `catalog/revision.json`; a build with the
-fixture agent adds that agent's rules and model from `catalog/fixture-agent.json`.
+`catalog/model-prices.json` and `catalog/revision.json`.
 A person changes one gateway's catalog through `<namespace>/catalog/override.json`.
 
 ### Snapshot (P0 types, P1-C behaviour)
