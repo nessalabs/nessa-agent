@@ -5,6 +5,7 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ClockProvider } from "../../../clock"
 import { loadWorkspace } from "../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../workspace/adapters/store/slice"
 import {
   fakeSource,
   settle,
@@ -267,6 +268,42 @@ describe("the Issues sidebar", () => {
     expect(
       document.querySelector("[aria-label='What should be true when this is done?']"),
     ).not.toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it("names every project's tasks for the computer it is filtered to", async () => {
+    const { store, root } = await render()
+    const gateway = (gatewayId: string, label: string, isLocal: boolean) => ({
+      gatewayId,
+      label,
+      url: `ws://${gatewayId}`,
+      isLocal,
+      status: "connected" as const,
+      updatedAtMs: 0,
+    })
+    const all = () => host.querySelector(".issues-view[data-scope='all']")
+    await act(async () => {
+      store.dispatch(
+        workspaceActions.gatewaysUpdated({
+          gateways: [
+            gateway("local", "This Mac", true),
+            gateway("desk", "dev-desktop", false),
+          ],
+        }),
+      )
+      await settle(20)
+    })
+    expect(all()?.getAttribute("aria-label")).toBe("Tasks")
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nessa:computer-filter", { detail: "desk" }))
+      await settle(20)
+    })
+    expect(all()?.getAttribute("aria-label")).toBe("Tasks on dev-desktop")
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nessa:computer-filter", { detail: "all" }))
+      await settle(20)
+    })
+    expect(all()?.getAttribute("aria-label")).toBe("Tasks")
     await act(async () => root.unmount())
   })
 
