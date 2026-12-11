@@ -221,7 +221,6 @@ pub struct AgentRoutes {
     pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
     /// The account registry, for `agentAccount.*`.
     pub accounts: Option<Arc<crate::agents::application::AgentAccounts>>,
-    /// Whether each enabled catalog agent is signed in, asked on Re-check and status reads.
     pub standard_sign_ins: Option<Arc<crate::agents::application::StandardSignIns>>,
 }
 
