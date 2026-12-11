@@ -37,13 +37,23 @@ fn secrets_are_never_read() {
 }
 
 #[test]
-fn a_clip_is_bounded_and_cut_on_a_character() {
+fn a_clip_is_bounded_cut_on_a_character_and_says_where_the_next_page_starts() {
     let long = "é".repeat(MAX_ANSWER_BYTES);
-    let (first, more) = clip(&long, 0);
-    assert!(first.len() <= MAX_ANSWER_BYTES && more);
-    let (rest, more) = clip(&long, 1);
-    assert!(rest.starts_with('é') && more);
-    assert_eq!(clip("abc", 9), (String::new(), false));
+    let first = clip(&long, 0);
+    assert!(first.text.len() <= MAX_ANSWER_BYTES);
+    let next = first.next.unwrap();
+    assert_eq!(next, first.text.len());
+    let second = clip(&long, next);
+    assert_eq!(format!("{}{}", first.text, second.text), long);
+    assert_eq!(second.next, None);
+    assert!(clip(&long, 1).text.starts_with('é'));
+    assert_eq!(
+        clip("abc", 9),
+        Page {
+            text: String::new(),
+            next: None
+        }
+    );
 }
 
 #[test]
@@ -71,7 +81,13 @@ fn binary_is_not_text() {
 
 #[test]
 fn a_diff_says_what_was_removed_and_added() {
-    assert_eq!(line_diff("a\nb\nc", "a\nB\nc"), "…\n-b\n+B\n…");
-    assert_eq!(line_diff("", "x"), "+x");
-    assert_eq!(line_diff("x", ""), "-x");
+    assert_eq!(line_diff("a\nb\nc", "a\nB\nc").unwrap(), "…\n-b\n+B\n…");
+    assert_eq!(line_diff("", "x").unwrap(), "+x");
+    assert_eq!(line_diff("x", "").unwrap(), "-x");
+    let long = "line\n".repeat(MAX_DIFF_LINES + 1);
+    assert_eq!(
+        line_diff(&long, "line"),
+        None,
+        "a long file is not shown as all added"
+    );
 }

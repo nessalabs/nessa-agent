@@ -2183,6 +2183,16 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         Some(301_000)
     );
 
+    service
+        .decision_for_call(&caller("pause"), &source, &ask.ask_id)
+        .await
+        .unwrap();
+    assert!(decision(service.clone()).await.auto_pick_paused);
+    assert!(service
+        .pause_auto_pick(source.clone(), caller("resume"), &ask.ask_id, false)
+        .await
+        .unwrap());
+
     // Paused, it is neither due nor picked.
     assert!(service
         .pause_auto_pick(source.clone(), caller("pause"), &ask.ask_id, true)

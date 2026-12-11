@@ -320,6 +320,10 @@ async fn read(
         Err(code) => Err(*code),
     };
     let outcome = match &decided {
+        Ok(VoiceReadAnswer {
+            refused: Some(code),
+            ..
+        }) => ReadOutcome::Refused(code),
         Ok(_) => ReadOutcome::Answered,
         Err(_) if scope.is_none() => ReadOutcome::NoGrant,
         Err(UNAVAILABLE) => ReadOutcome::Unavailable,
@@ -334,7 +338,7 @@ async fn read(
             &frame.id,
             &VoiceReadResult {
                 text: found.text,
-                more: found.more,
+                next: found.next,
             },
         ),
         Err(refusal) => failure(&frame.id, refusal),

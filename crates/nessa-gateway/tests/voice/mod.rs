@@ -528,6 +528,15 @@ async fn a_grant_not_on_record_is_not_handed_out() {
 async fn the_oldest_grant_is_let_go_past_the_cap() {
     let f = fixture(Ok(grant()));
     f.calls.save_key(caller(), key("sk-1")).await.unwrap();
+    let other = VoiceCaller {
+        principal_id: "someone".into(),
+        ..caller()
+    };
+    let (_, theirs) = f
+        .calls
+        .start_decision_call(other.clone(), scope(), setup())
+        .await
+        .unwrap();
     let mut ids = Vec::new();
     for _ in 0..=crate::voice::application::MAX_GRANTS {
         let (_, id) = f
@@ -543,4 +552,8 @@ async fn the_oldest_grant_is_let_go_past_the_cap() {
         .count();
     assert_eq!(live, crate::voice::application::MAX_GRANTS);
     assert!(f.calls.grant(&caller(), ids.last().unwrap()).is_some());
+    assert!(
+        f.calls.grant(&other, &theirs).is_some(),
+        "one person's calls never let another's go"
+    );
 }

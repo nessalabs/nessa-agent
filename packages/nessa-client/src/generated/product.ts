@@ -6230,12 +6230,12 @@ export interface VoiceReadParams {
   /** What to read. */
   arguments: VoiceReadArguments
 }
-/** Result of voice.read: plain text for the voice to read, at most 16 KiB, and whether there is more past it. */
+/** Result of voice.read: plain text for the voice to read, at most 16 KiB, and where the next page starts when more follows. */
 export interface VoiceReadResult {
   /** What was read, as plain text. A refused path or a file that cannot be read says so here in one line. */
   text: string
-  /** Whether more follows: read again with a larger offset. */
-  more: boolean
+  /** read_chat, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end. */
+  next?: number
 }
 /** Result of voice.startCall: how to connect one call. The secret is good for one connection before expiresAt; what the call is told and may call was fixed when it was minted. */
 export interface VoiceCall {

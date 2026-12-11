@@ -6977,7 +6977,8 @@ pub struct VoiceReadParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceReadResult {
     pub text: String,
-    pub more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

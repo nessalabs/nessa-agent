@@ -175,9 +175,7 @@ function setup(
   const conversation = new FakeConversation()
   const clock = manualTimers()
   const startCall = vi.fn(options.start ?? (async () => grant))
-  const read = vi.fn(
-    options.read ?? (async () => ({ kind: "read" as const, text: "", more: false })),
-  )
+  const read = vi.fn(options.read ?? (async () => ({ kind: "read" as const, text: "" })))
   const connect = vi.fn(
     options.connect ?? (async (_call: VoiceCall, _signal: AbortSignal) => connection),
   )
@@ -242,16 +240,6 @@ class FakeDecision implements VoiceDecision {
   onChange(listener: () => void) {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
-  }
-  holds = 0
-  holdFailures = 0
-  hold() {
-    this.holds++
-    if (this.holdFailures > 0) {
-      this.holdFailures--
-      return Promise.reject(new Error("refused"))
-    }
-    return Promise.resolve()
   }
   decide(words: string) {
     this.answered = words
@@ -1212,31 +1200,6 @@ describe("VoiceController", () => {
       expect(conversation.listeners.size).toBe(0)
     })
 
-    it("DVOICE-006: a decision call pauses auto-pick from its start and asks once more if refused", async () => {
-      const { controller } = decisionSetup()
-      const decision = new FakeDecision()
-      decision.holdFailures = 5
-      const starting = controller.start("s-1", decision)
-      expect(controller.snapshot().phase).toBe("connecting")
-      expect(decision.holds).toBe(1)
-      await starting
-      await Promise.resolve()
-      expect(decision.holds).toBe(2)
-      await Promise.resolve()
-      expect(decision.holds).toBe(2)
-    })
-
-    it("DVOICE-001: a search's cut answer is not told to read on with an offset", async () => {
-      const { controller, connection } = decisionSetup(async () => ({
-        kind: "read",
-        text: "a.rs:1: retry",
-        more: true,
-      }))
-      await controller.start("s-1", new FakeDecision())
-      calls(connection, "search_files", "call-1", "completed", { query: "retry" })
-      await vi.waitFor(() => expect(connection.outputs()).toEqual(["a.rs:1: retry"]))
-    })
-
     it("DVOICE-001: a decision call the gateway answered without a grant does not open", async () => {
       const { controller, connect } = setup()
       await controller.start("s-1", new FakeDecision())
@@ -1251,7 +1214,7 @@ describe("VoiceController", () => {
       const { controller, connection, read } = decisionSetup(async () => ({
         kind: "read",
         text: "fn handle() {}",
-        more: true,
+        next: 20_480,
       }))
       await controller.start("s-1", new FakeDecision())
       calls(connection, "read_file", "call-1", "completed", {
@@ -1266,7 +1229,7 @@ describe("VoiceController", () => {
         offset: 4096,
       })
       expect(connection.outputs()).toEqual([
-        "fn handle() {}\n(More follows: read again with a larger offset.)",
+        "fn handle() {}\n(More follows: read on with offset 20480.)",
       ])
       expect(controller.snapshot().phase).toBe("speaking")
     })
@@ -1313,7 +1276,7 @@ describe("VoiceController", () => {
       let answer: (value: {
         kind: "read"
         text: string
-        more: boolean
+        next?: number
       }) => void = () => {}
       const first = new FakeConnection()
       const second = new FakeConnection()
@@ -1328,7 +1291,7 @@ describe("VoiceController", () => {
       controller.pause()
       await controller.resume()
       expect(controller.snapshot().phase).toBe("listening")
-      answer({ kind: "read", text: "late", more: false })
+      answer({ kind: "read", text: "late" })
       await settle()
       expect(first.outputs()).toEqual([])
       expect(second.outputs()).toEqual([])
@@ -1354,7 +1317,7 @@ describe("VoiceController", () => {
       let answer: (value: {
         kind: "read"
         text: string
-        more: boolean
+        next?: number
       }) => void = () => {}
       const { controller, connection } = decisionSetup(
         () => new Promise((resolve) => (answer = resolve)),
@@ -1363,7 +1326,7 @@ describe("VoiceController", () => {
       await controller.start("s-1", decision)
       calls(connection, "read_file", "call-1", "completed", { path: "a.rs" })
       decision.decide("Retry in place")
-      answer({ kind: "read", text: "late", more: false })
+      answer({ kind: "read", text: "late" })
       await settle()
       expect(connection.outputs()).toEqual([])
       expect(connection.responses()).toBe(1)

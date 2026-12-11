@@ -41,6 +41,15 @@ pub enum PathRefusal {
     Secret,
 }
 
+impl PathRefusal {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Outside => "outside_folder",
+            Self::Secret => "secret_path",
+        }
+    }
+}
+
 pub fn folder_path(path: &str) -> Result<Vec<&str>, PathRefusal> {
     if path.starts_with('/') || path.starts_with('\\') || path.contains(':') {
         return Err(PathRefusal::Outside);
@@ -72,7 +81,13 @@ pub fn text(bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(bytes).ok()
 }
 
-pub fn clip(text: &str, offset: usize) -> (String, bool) {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub text: String,
+    pub next: Option<usize>,
+}
+
+pub fn clip(text: &str, offset: usize) -> Page {
     let mut start = offset.min(text.len());
     while !text.is_char_boundary(start) {
         start -= 1;
@@ -81,21 +96,32 @@ pub fn clip(text: &str, offset: usize) -> (String, bool) {
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    (text[start..end].to_owned(), end < text.len())
+    Page {
+        text: text[start..end].to_owned(),
+        next: (end < text.len()).then_some(end),
+    }
 }
 
-pub fn chat_page(view: &ConversationView, skip: usize) -> (String, bool) {
-    let turns: Vec<String> = view
-        .messages
-        .iter()
-        .rev()
-        .skip(skip)
-        .take(TURNS_PER_PAGE)
-        .map(|message| turn_text(message, &view.tools))
-        .collect();
-    let more = view.messages.len() > skip + turns.len();
-    let (text, cut) = clip(&turns.join("\n\n"), 0);
-    (text, more || cut)
+pub fn chat_page(view: &ConversationView, skip: usize) -> Page {
+    let mut kept: Vec<String> = Vec::new();
+    let mut size = 0;
+    for message in view.messages.iter().rev().skip(skip).take(TURNS_PER_PAGE) {
+        let turn = turn_text(message, &view.tools);
+        if kept.is_empty() && turn.len() > MAX_ANSWER_BYTES {
+            kept.push(clip(&turn, 0).text);
+            break;
+        }
+        if size + turn.len() + 2 > MAX_ANSWER_BYTES {
+            break;
+        }
+        size += turn.len() + 2;
+        kept.push(turn);
+    }
+    let shown = skip + kept.len();
+    Page {
+        text: kept.join("\n\n"),
+        next: (view.messages.len() > shown).then_some(shown),
+    }
 }
 
 pub fn chat_brief(view: &ConversationView) -> String {
@@ -160,15 +186,11 @@ fn one_line(text: &str, max: usize) -> String {
 
 pub const MAX_DIFF_LINES: usize = 600;
 
-pub fn line_diff(old: &str, new: &str) -> String {
+pub fn line_diff(old: &str, new: &str) -> Option<String> {
     let old: Vec<&str> = old.lines().collect();
     let new: Vec<&str> = new.lines().collect();
     if old.len() > MAX_DIFF_LINES || new.len() > MAX_DIFF_LINES {
-        return new
-            .iter()
-            .map(|line| format!("+{line}"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        return None;
     }
     let mut common = vec![vec![0u16; new.len() + 1]; old.len() + 1];
     for i in (0..old.len()).rev() {
@@ -201,7 +223,7 @@ pub fn line_diff(old: &str, new: &str) -> String {
             j += 1;
         }
     }
-    out.join("\n")
+    Some(out.join("\n"))
 }
 
 #[cfg(test)]

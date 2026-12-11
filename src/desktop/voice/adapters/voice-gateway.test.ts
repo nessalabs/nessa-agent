@@ -30,12 +30,12 @@ it("answers a decision call's read, or says why it was refused", async () => {
       voice: { read: () => answer() } as unknown as VoiceApi,
     }))
   expect(
-    await reading(async () => ({ text: "notes.md", more: true })).read(
+    await reading(async () => ({ text: "notes.md", next: 16_000 })).read(
       "g",
       "list_files",
       {},
     ),
-  ).toEqual({ kind: "read", text: "notes.md", more: true })
+  ).toEqual({ kind: "read", text: "notes.md", next: 16_000 })
   expect(
     await reading(() =>
       Promise.reject(

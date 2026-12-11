@@ -81,7 +81,9 @@ export function voiceGateway(connected: () => Promise<VoiceClient>): VoiceGatewa
     async read(grantId, tool, readArguments): Promise<VoiceReadAnswer> {
       try {
         const answer = await (await connected()).voice.read(grantId, tool, readArguments)
-        return { kind: "read", text: answer.text, more: answer.more }
+        return answer.next === undefined
+          ? { kind: "read", text: answer.text }
+          : { kind: "read", text: answer.text, next: answer.next }
       } catch (error) {
         return { kind: "refused", sentence: voiceRefusalSentence(error) }
       }

@@ -6,9 +6,9 @@ use super::{
 use crate::application::AccessAction;
 use crate::application::{ChangesFailure, WalkRefusal};
 use crate::domain::voice_reading::{
-    chat_brief, chat_page, clip, folder_path, line_diff, secret, text, PathRefusal,
-    MAX_DIFF_SIDE_BYTES, MAX_HITS, MAX_LISTED, MAX_SEARCHED_BYTES, MAX_SEARCHED_FILES,
-    MAX_SEARCH_DEPTH,
+    chat_brief, chat_page, clip, folder_path, line_diff, secret, text, Page, PathRefusal,
+    MAX_ANSWER_BYTES, MAX_DIFF_SIDE_BYTES, MAX_HITS, MAX_LISTED, MAX_SEARCHED_BYTES,
+    MAX_SEARCHED_FILES, MAX_SEARCH_DEPTH,
 };
 use nessa_changes::application::{
     ChangesRead, FileAnswer, FileRequest, FileSide, MAX_FILE_RANGE_BYTES,
@@ -31,7 +31,8 @@ pub enum VoiceRead {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VoiceReadAnswer {
     pub text: String,
-    pub more: bool,
+    pub next: Option<u64>,
+    pub refused: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +66,8 @@ impl ConversationService {
         ask_id: &str,
     ) -> Result<DecisionForCall, VoiceReadFailure> {
         let ask = self.waiting_ask(caller, id, ask_id).await?;
+        self.pause_auto_pick(id.clone(), caller.clone(), ask_id, true)
+            .await?;
         let view = self.read(id.clone(), caller.clone()).await?;
         let folder = matches!(
             self.conversation_folder(id).await?,
@@ -88,15 +91,12 @@ impl ConversationService {
         match read {
             VoiceRead::Chat { skip } => {
                 let view = self.read(id.clone(), caller.clone()).await?;
-                let (text, more) = chat_page(&view, skip);
-                Ok(answer(
-                    if text.is_empty() {
-                        "No earlier turns are on hand.".into()
-                    } else {
-                        text
-                    },
-                    more,
-                ))
+                let page = chat_page(&view, skip);
+                Ok(if page.text.is_empty() {
+                    told("No earlier turns are on hand.".into())
+                } else {
+                    paged(page)
+                })
             }
             VoiceRead::Changes => self.voice_changes(caller, id).await,
             VoiceRead::Change { path, offset } => {
@@ -145,9 +145,9 @@ impl ConversationService {
         {
             ConversationChanges::Read(ChangesRead::Ready(ready)) => ready,
             ConversationChanges::Read(_) | ConversationChanges::Elsewhere => {
-                return Ok(answer(
+                return Ok(refused(
+                    "no_repository",
                     "This chat's folder is not in a repository on this computer.".into(),
-                    false,
                 ));
             }
         };
@@ -158,9 +158,8 @@ impl ConversationService {
             .filter(|file| folder_path(file.path.as_str()).is_ok())
             .collect();
         if files.is_empty() {
-            return Ok(answer(
+            return Ok(told(
                 "Nothing has changed in this chat's repository.".into(),
-                false,
             ));
         }
         let lines: Vec<String> = files
@@ -175,8 +174,11 @@ impl ConversationService {
                 )
             })
             .collect();
-        let (text, more) = clip(&lines.join("\n"), 0);
-        Ok(answer(text, more || ready.listing.truncated()))
+        Ok(told(whole_or_noted(
+            &lines.join("\n"),
+            ready.listing.truncated(),
+            "(Not every change is listed.)",
+        )))
     }
 
     async fn voice_change(
@@ -186,8 +188,8 @@ impl ConversationService {
         path: &str,
         offset: usize,
     ) -> Result<VoiceReadAnswer, VoiceReadFailure> {
-        if let Err(refused) = folder_path(path) {
-            return Ok(answer(path_refusal(refused).into(), false));
+        if let Err(refusal) = folder_path(path) {
+            return Ok(path_refused(refusal));
         }
         let ready = match self
             .read_changes(caller, id, None)
@@ -196,9 +198,9 @@ impl ConversationService {
         {
             ConversationChanges::Read(ChangesRead::Ready(ready)) => ready,
             _ => {
-                return Ok(answer(
+                return Ok(refused(
+                    "no_repository",
                     "This chat's folder is not in a repository on this computer.".into(),
-                    false,
                 ))
             }
         };
@@ -208,13 +210,13 @@ impl ConversationService {
             .iter()
             .find(|file| file.path.as_str() == path)
         else {
-            return Ok(answer(
+            return Ok(refused(
+                "not_changed",
                 format!("{path} is not among the changed files."),
-                false,
             ));
         };
         if file.binary {
-            return Ok(answer(format!("{path} is a binary file."), false));
+            return Ok(refused("binary", format!("{path} is a binary file.")));
         }
         let version = ready.listing.version().as_str().to_owned();
         let old_blob = file.old_blob.as_ref().map(ToString::to_string);
@@ -247,7 +249,7 @@ impl ConversationService {
                             size, data: part, ..
                         } => {
                             if size > MAX_DIFF_SIDE_BYTES {
-                                return Ok(Side::Not(TOO_LARGE));
+                                return Ok(Side::Not(TOO_LARGE_CODE, TOO_LARGE));
                             }
                             let done =
                                 part.is_empty() || data.len() as u64 + part.len() as u64 >= size;
@@ -256,17 +258,24 @@ impl ConversationService {
                                 break;
                             }
                         }
-                        FileAnswer::Binary => return Ok(Side::Not("a binary file")),
-                        FileAnswer::TooLarge { .. } => return Ok(Side::Not(TOO_LARGE)),
-                        FileAnswer::Changed | FileAnswer::Moved => {
-                            return Ok(Side::Not("changing as it is read; ask again in a moment"))
+                        FileAnswer::Binary => return Ok(Side::Not("binary", "a binary file")),
+                        FileAnswer::TooLarge { .. } => {
+                            return Ok(Side::Not(TOO_LARGE_CODE, TOO_LARGE))
                         }
-                        FileAnswer::Missing => return Ok(Side::Not("missing its earlier version")),
+                        FileAnswer::Changed | FileAnswer::Moved => {
+                            return Ok(Side::Not(
+                                "changing",
+                                "changing as it is read; ask again in a moment",
+                            ))
+                        }
+                        FileAnswer::Missing => {
+                            return Ok(Side::Not("missing_version", "missing its earlier version"))
+                        }
                     }
                 }
                 Ok(match text(&data) {
                     Some(text) => Side::Text(text.to_owned()),
-                    None => Side::Not("not a text file"),
+                    None => Side::Not("not_text", "not a text file"),
                 })
             }
         };
@@ -274,17 +283,16 @@ impl ConversationService {
         let old = side(FileSide::Old, file.old_blob.is_some()).await?;
         let new = side(FileSide::New, still_there).await?;
         match (old, new) {
-            (Side::Text(old), Side::Text(new)) => {
-                let (text, more) = clip(&line_diff(&old, &new), offset);
-                Ok(answer(text, more))
-            }
-            (Side::Not(why), _) | (_, Side::Not(why)) => {
-                let hint = if why == TOO_LARGE && still_there {
-                    " read_file reads it as it is now."
+            (Side::Text(old), Side::Text(new)) => Ok(match line_diff(&old, &new) {
+                Some(diff) => paged(clip(&diff, offset)),
+                None => too_large(path, TOO_LONG_CODE, TOO_LONG, still_there),
+            }),
+            (Side::Not(code, why), _) | (_, Side::Not(code, why)) => {
+                Ok(if code == TOO_LARGE_CODE {
+                    too_large(path, code, why, still_there)
                 } else {
-                    ""
-                };
-                Ok(answer(format!("{path} is {why}.{hint}"), false))
+                    refused(code, format!("{path} is {why}."))
+                })
             }
         }
     }
@@ -304,9 +312,9 @@ impl ConversationService {
             .await
             .map_err(changes_failure)?;
         let ConversationFolder::Folder(folder) = self.conversation_folder(id).await? else {
-            return Ok(answer(
+            return Ok(refused(
+                "no_folder",
                 "This chat has no folder on this computer.".into(),
-                false,
             ));
         };
         let files: Arc<dyn crate::application::DirectoryFiles> = self
@@ -318,7 +326,7 @@ impl ConversationService {
         let folder = folder.to_string_lossy().into_owned();
         tokio::task::spawn_blocking(move || match files.folder(&folder) {
             Ok(root) => read(files.as_ref(), &root),
-            Err(_) => answer("This chat's folder is missing.".into(), false),
+            Err(_) => refused("no_folder", "This chat's folder is missing.".into()),
         })
         .await
         .map_err(|_| VoiceReadFailure::Unavailable)
@@ -327,13 +335,68 @@ impl ConversationService {
 
 enum Side {
     Text(String),
-    Not(&'static str),
+    Not(&'static str, &'static str),
 }
 
 const TOO_LARGE: &str = "too large to show as a diff on a call";
+const TOO_LARGE_CODE: &str = "too_large";
+const TOO_LONG: &str = "too long to show as a diff on a call";
+const TOO_LONG_CODE: &str = "too_long";
 
-fn answer(text: String, more: bool) -> VoiceReadAnswer {
-    VoiceReadAnswer { text, more }
+fn told(text: String) -> VoiceReadAnswer {
+    VoiceReadAnswer {
+        text,
+        next: None,
+        refused: None,
+    }
+}
+
+fn paged(page: Page) -> VoiceReadAnswer {
+    VoiceReadAnswer {
+        text: page.text,
+        next: page.next.map(|next| next as u64),
+        refused: None,
+    }
+}
+
+fn refused(code: &'static str, text: String) -> VoiceReadAnswer {
+    VoiceReadAnswer {
+        text,
+        next: None,
+        refused: Some(code),
+    }
+}
+
+fn path_refused(refusal: PathRefusal) -> VoiceReadAnswer {
+    refused(refusal.code(), path_refusal(refusal).into())
+}
+
+fn walk_refused(refusal: WalkRefusal) -> VoiceReadAnswer {
+    let (code, text) = walk_refusal(refusal);
+    refused(code, text.into())
+}
+
+fn too_large(path: &str, code: &'static str, why: &str, still_there: bool) -> VoiceReadAnswer {
+    let hint = if still_there {
+        " read_file reads it as it is now."
+    } else {
+        ""
+    };
+    refused(code, format!("{path} is {why}.{hint}"))
+}
+
+fn whole_or_noted(text: &str, cut: bool, note: &str) -> String {
+    if !cut && text.len() <= MAX_ANSWER_BYTES {
+        return text.to_owned();
+    }
+    let mut end = text.len().min(MAX_ANSWER_BYTES - note.len() - 1);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    if end < text.len() {
+        end = text[..end].rfind('\n').unwrap_or(end);
+    }
+    format!("{}\n{note}", &text[..end])
 }
 
 fn changes_failure(failure: ChangesFailure) -> VoiceReadFailure {
@@ -350,33 +413,34 @@ fn path_refusal(refused: PathRefusal) -> &'static str {
     }
 }
 
-fn walk_refusal(refused: WalkRefusal) -> &'static str {
+fn walk_refusal(refused: WalkRefusal) -> (&'static str, &'static str) {
     match refused {
-        WalkRefusal::Leaves => "That path leads outside this chat's folder.",
-        WalkRefusal::Missing => "Nothing is at that path.",
-        WalkRefusal::NotFolder => "Part of that path is a file, not a folder.",
-        WalkRefusal::Special => "That is not a regular file or folder.",
-        WalkRefusal::TooLarge => "That file is too large to read on a call.",
-        WalkRefusal::Io | WalkRefusal::Unsupported => "That could not be read.",
+        WalkRefusal::Leaves => (
+            "leaves_folder",
+            "That path leads outside this chat's folder.",
+        ),
+        WalkRefusal::Missing => ("missing", "Nothing is at that path."),
+        WalkRefusal::NotFolder => ("not_a_folder", "Part of that path is a file, not a folder."),
+        WalkRefusal::Special => ("special_file", "That is not a regular file or folder."),
+        WalkRefusal::TooLarge => (TOO_LARGE_CODE, "That file is too large to read on a call."),
+        WalkRefusal::Io | WalkRefusal::Unsupported => ("unreadable", "That could not be read."),
     }
 }
 
 fn list(files: &dyn crate::application::DirectoryFiles, root: &str, path: &str) -> VoiceReadAnswer {
     let parts = match folder_path(path) {
         Ok(parts) => parts,
-        Err(refused) => return answer(path_refusal(refused).into(), false),
+        Err(refusal) => return path_refused(refusal),
     };
     let entries = match files
         .walk(root, &parts.join("/"))
-        .and_then(|walked| walked.list(MAX_LISTED + 1))
+        .and_then(|walked| walked.list(MAX_LISTED * 5 + 1))
     {
         Ok(entries) => entries,
-        Err(refused) => return answer(walk_refusal(refused).into(), false),
+        Err(refusal) => return walk_refused(refusal),
     };
-    let more = entries.len() > MAX_LISTED;
-    let lines: Vec<String> = entries
+    let readable: Vec<String> = entries
         .iter()
-        .take(MAX_LISTED)
         .filter(|entry| !secret(&entry.name))
         .map(|entry| {
             if entry.directory {
@@ -386,11 +450,19 @@ fn list(files: &dyn crate::application::DirectoryFiles, root: &str, path: &str) 
             }
         })
         .collect();
-    if lines.is_empty() {
-        return answer("The folder is empty.".into(), false);
+    if readable.is_empty() {
+        return told(if entries.is_empty() {
+            "The folder is empty.".into()
+        } else {
+            "Nothing in this folder can be read on a call.".into()
+        });
     }
-    let (text, cut) = clip(&lines.join("\n"), 0);
-    answer(text, more || cut)
+    let more = readable.len() > MAX_LISTED || entries.len() > MAX_LISTED * 5;
+    told(whole_or_noted(
+        &readable[..readable.len().min(MAX_LISTED)].join("\n"),
+        more,
+        "(Not every entry is listed.)",
+    ))
 }
 
 fn read_file(
@@ -401,22 +473,19 @@ fn read_file(
 ) -> VoiceReadAnswer {
     let parts = match folder_path(path) {
         Ok(parts) if !parts.is_empty() => parts,
-        Ok(_) => return answer("Name a file to read.".into(), false),
-        Err(refused) => return answer(path_refusal(refused).into(), false),
+        Ok(_) => return refused("no_path", "Name a file to read.".into()),
+        Err(refusal) => return path_refused(refusal),
     };
     let bytes = match files
         .walk(root, &parts.join("/"))
         .and_then(|walked| walked.read(MAX_DIRECTORY_READ_BYTES))
     {
         Ok(bytes) => bytes,
-        Err(refused) => return answer(walk_refusal(refused).into(), false),
+        Err(refusal) => return walk_refused(refusal),
     };
     match text(&bytes) {
-        Some(text) => {
-            let (text, more) = clip(text, offset);
-            answer(text, more)
-        }
-        None => answer("That is not a text file.".into(), false),
+        Some(text) => paged(clip(text, offset)),
+        None => refused("not_text", "That is not a text file.".into()),
     }
 }
 
@@ -427,7 +496,7 @@ fn search(
 ) -> VoiceReadAnswer {
     let needle = query.trim().to_lowercase();
     if needle.is_empty() {
-        return answer("Say the words to look for.".into(), false);
+        return refused("no_query", "Say the words to look for.".into());
     }
     let mut hits: Vec<String> = Vec::new();
     let mut looked = 0;
@@ -487,9 +556,11 @@ fn search(
                 if line.to_lowercase().contains(&needle) {
                     hits.push(format!("{path}:{}: {}", number + 1, line.trim()));
                     if hits.len() == MAX_HITS {
-                        hits.push("(More lines match: use more words to narrow it.)".into());
-                        let (text, _) = clip(&hits.join("\n"), 0);
-                        return answer(text, false);
+                        return told(whole_or_noted(
+                            &hits.join("\n"),
+                            true,
+                            "(More lines match: use more words to narrow it.)",
+                        ));
                     }
                 }
             }
@@ -504,13 +575,15 @@ fn search(
         ""
     };
     if hits.is_empty() {
-        return answer(
-            format!("No line in the folder searched has \"{query}\".{unsearched}"),
-            false,
-        );
+        return told(format!(
+            "No line in the folder searched has \"{query}\".{unsearched}"
+        ));
     }
-    let (text, more) = clip(&format!("{}{unsearched}", hits.join("\n")), 0);
-    answer(text, more)
+    told(whole_or_noted(
+        &hits.join("\n"),
+        partial || stop,
+        "(Only part of the folder was searched.)",
+    ))
 }
 
 #[cfg(all(test, unix))]

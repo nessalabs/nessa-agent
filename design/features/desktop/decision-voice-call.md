@@ -39,7 +39,7 @@ Sources:
   Required scenarios: stale-read-dropped
 - **DVOICE-005**: A call whose ask is answered elsewhere is told once, then ends; the icon goes back to rest.
   Required scenarios: answered-elsewhere-mid-call
-- **DVOICE-006**: The icon starts and ends the call, opens the key dialog when no key is saved, and shows connecting, on and dropped; from the moment the call starts, auto-pick for its ask is paused (asked twice at most) and stays paused after.
+- **DVOICE-006**: The icon starts and ends the call, opens the key dialog when no key is saved, and shows connecting, on and dropped; when the gateway sets up the call, it pauses auto-pick for its ask before handing the call out, and the pause stays after.
   Required scenarios: icon-toggle-and-key, auto-pick-paused
 
 ## Plan

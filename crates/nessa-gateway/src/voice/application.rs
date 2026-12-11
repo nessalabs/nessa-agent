@@ -301,10 +301,15 @@ impl VoiceCalls {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         grants.live.retain(|_, kept| kept.expires > now);
-        if grants.live.len() >= MAX_GRANTS {
+        let own = |kept: &Grant| {
+            kept.organization_id == caller.organization_id
+                && kept.principal_id == caller.principal_id
+        };
+        if grants.live.values().filter(|kept| own(kept)).count() >= MAX_GRANTS {
             if let Some(oldest) = grants
                 .live
                 .iter()
+                .filter(|(_, kept)| own(kept))
                 .min_by_key(|(_, kept)| kept.minted)
                 .map(|(id, _)| id.clone())
             {

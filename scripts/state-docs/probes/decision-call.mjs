@@ -47,4 +47,14 @@ export const probes = [
         'call = "open" /\\ ask # "waiting" /\\ told < 2 /\\ told\' = told + 1',
       ),
   },
+  {
+    document: call,
+    name: "The call opens without the gateway pausing auto-pick",
+    expectedRules: ["OpenCallHoldsAutoPick"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ autoPick' = IF autoPick = \"due\" THEN \"paused\" ELSE autoPick\n  /\\ UNCHANGED <<epoch, ask, draft,",
+        "  /\\ UNCHANGED <<epoch, ask, autoPick, draft,",
+      ),
+  },
 ]

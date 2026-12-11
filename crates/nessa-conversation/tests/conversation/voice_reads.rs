@@ -66,7 +66,7 @@ fn dvoice_002_a_search_finds_lines_and_never_looks_in_secrets() {
     let (_dir, root) = folder();
     let found = search(&LocalDirectoryFiles, &root, "RETRY_three");
     assert_eq!(found.text, "billing/webhook.rs:2: retry_three_times();");
-    assert!(!found.more);
+    assert_eq!(found.next, None);
     assert_eq!(
         search(&LocalDirectoryFiles, &root, "  ").text,
         "Say the words to look for."
@@ -89,10 +89,57 @@ fn dvoice_002_one_crowded_folder_does_not_end_the_search() {
         found.text,
         "billing/webhook.rs:2: retry_three_times();\n(Only part of the folder was searched.)"
     );
-    assert!(!found.more);
+    assert_eq!(found.next, None);
     let none = search(&LocalDirectoryFiles, &root, "nowhere");
     assert!(none
         .text
         .ends_with("(Only part of the folder was searched.)"));
-    assert!(!none.more);
+    assert_eq!(none.next, None);
+}
+
+#[test]
+fn dvoice_002_a_refusal_carries_its_code_for_the_record() {
+    let (_dir, root) = folder();
+    let files = LocalDirectoryFiles;
+    let code = |path: &str| read_file(&files, &root, path, 0).refused;
+    assert_eq!(code(".env"), Some("secret_path"));
+    assert_eq!(code("../x"), Some("outside_folder"));
+    assert_eq!(code("logo.png"), Some("not_text"));
+    assert_eq!(code("missing.rs"), Some("missing"));
+    assert_eq!(code(""), Some("no_path"));
+    assert_eq!(code("billing/webhook.rs"), None);
+    assert_eq!(list(&files, &root, ".git").refused, Some("secret_path"));
+    assert_eq!(search(&files, &root, " ").refused, Some("no_query"));
+    assert_eq!(search(&files, &root, "nowhere").refused, None);
+}
+
+#[test]
+fn dvoice_002_a_folder_of_only_hidden_entries_says_so() {
+    let (dir, root) = folder();
+    let hidden = std::fs::canonicalize(dir.path()).unwrap().join("conf");
+    std::fs::create_dir_all(&hidden).unwrap();
+    std::fs::write(hidden.join(".npmrc"), "token").unwrap();
+    assert_eq!(
+        list(&LocalDirectoryFiles, &root, "conf").text,
+        "Nothing in this folder can be read on a call."
+    );
+}
+
+#[test]
+fn dvoice_002_a_long_file_is_read_on_from_the_offset_it_names() {
+    let (dir, root) = folder();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let body: String = (0..4000).map(|n| format!("line {n}\n")).collect();
+    std::fs::write(base.join("long.txt"), &body).unwrap();
+    let mut read = String::new();
+    let mut offset = 0;
+    loop {
+        let page = read_file(&LocalDirectoryFiles, &root, "long.txt", offset);
+        read.push_str(&page.text);
+        match page.next {
+            Some(next) => offset = next as usize,
+            None => break,
+        }
+    }
+    assert_eq!(read, body);
 }

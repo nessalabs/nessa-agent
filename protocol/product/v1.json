@@ -15661,7 +15661,7 @@
     "VoiceReadResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Result of voice.read: plain text for the voice to read, at most 16 KiB, and whether there is more past it.",
+      "description": "Result of voice.read: plain text for the voice to read, at most 16 KiB, and where the next page starts when more follows.",
       "properties": {
         "text": {
           "type": "string",
@@ -15669,12 +15669,14 @@
           "x-utf8MaxBytes": 16384,
           "description": "What was read, as plain text. A refused path or a file that cannot be read says so here in one line."
         },
-        "more": {
-          "type": "boolean",
-          "description": "Whether more follows: read again with a larger offset."
+        "next": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "read_chat, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end."
         }
       },
-      "required": ["text", "more"]
+      "required": ["text"]
     },
     "VoiceCall": {
       "type": "object",

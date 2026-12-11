@@ -112,7 +112,7 @@ fn path_parameter(description: &'static str) -> Value {
 
 fn offset_parameter(path: Option<&'static str>) -> Value {
     let mut properties = json!({
-        "offset": { "type": "integer", "minimum": 0, "description": "Where to carry on from, when the last read said there is more." },
+        "offset": { "type": "integer", "minimum": 0, "description": "The offset the last read said to read on from. Leave it out to start at the beginning." },
     });
     if let Some(description) = path {
         properties["path"] =

@@ -22,10 +22,10 @@ model:
   config: tla/services/desktop/workspace/DecisionCall.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-11T18:04:06.705Z
+  date: 2026-12-11T19:54:44.126Z
   config: tla/services/desktop/workspace/DecisionCall.cfg
-  modelDigest: 06d95a7312a420dc0662c81a91f62668c526ec68793aeca0e7cc9655f0e417ff
-  states: 810
+  modelDigest: 31769c7afe72aaf9cf0520428ae90d65287e68c82ca206e668bb9f4bb9ccc2bd
+  states: 262
   held:
     - TypeOK
     - OnlyPersonSends
@@ -34,6 +34,7 @@ modelCheck:
     - VoiceNeverTouchesALockedDraft
     - ToldAtMostOnce
     - AnswerSentOnce
+    - OpenCallHoldsAutoPick
     - SettledIsTold
   broke: []
   unchecked: []
@@ -97,9 +98,11 @@ stateDiagram-v2
 6. **An ask answered elsewhere never gets a second answer from here**
    (`AnswerSentOnce`).
 
-Starting a call pauses auto-pick for its ask
-(`conversation.pauseAutoPick`); the pause may lose a race with auto-pick,
-which the model lets happen. The pause stays after the call.
+7. **An open call's ask never auto-picks** (`OpenCallHoldsAutoPick`): the
+   gateway pauses auto-pick when it sets up the call, under the lock
+   auto-pick answers under, before the call is handed out. If auto-pick won
+   first, the ask no longer waits and the call is refused. The window never
+   pauses or resumes auto-pick itself, and the pause stays after the call.
 
 ## Bounded rule model
 
@@ -109,7 +112,8 @@ first can arrive during the second. At most one read is in flight. Auto-pick,
 an answer from elsewhere and the person's own pick and Decide race the call.
 Its negative controls (in `scripts/state-docs/probes/decision-call.mjs`) let
 the gateway answer for any chat, let the window skip the epoch check, let the
-voice fill a locked draft, let the voice send, and tell the call twice.
+voice fill a locked draft, let the voice send, tell the call twice, and open
+the call without the pause.
 
 Two answers racing (phone and window at once) are not modelled here: the
 Needs you viewer's model owns that, and this call adds no send path.

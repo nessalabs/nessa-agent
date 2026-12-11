@@ -3,10 +3,6 @@ import { useWorkspaceStore } from "../../workspace/adapters/store/hooks"
 import { selectWaitingDecisions } from "../../workspace/adapters/store/selectors"
 import { entryOf } from "../../workspace/model/decisions-viewer"
 import {
-  useDecisions,
-  useDecisionSource,
-} from "../../workspace/ui/chrome/decisions-source"
-import {
   useDecisionAnswersIfAny,
   type DecisionAnswers,
 } from "../../workspace/ui/decisions/decision-answers"
@@ -57,7 +53,6 @@ function windowDecision(
   answers: DecisionAnswers,
   sessionId: string,
   askId: string,
-  hold: () => Promise<void>,
 ): VoiceDecision {
   const waiting = () =>
     selectWaitingDecisions(store.getState()).find(
@@ -84,7 +79,6 @@ function windowDecision(
       return words?.length ? words.join("; ") : "the question is no longer waiting."
     },
     onChange: (listener) => store.subscribe(listener),
-    hold,
   }
 }
 
@@ -94,12 +88,6 @@ function useDecisionCall(sessionId: string, askId: string) {
   const start = useVoiceStart()
   const answers = useDecisionAnswersIfAny()
   const store = useWorkspaceStore()
-  const source = useDecisionSource()
-  const read = useDecisions(sessionId)
-  const retry = read.state === "none" ? undefined : read.retry
-  const autoPickDue =
-    read.state !== "none" &&
-    read.decisions?.find((each) => each.ask.askId === askId)?.autoPick?.state === "due"
   const view = decisionCallView(snapshot, askId)
   const live = view.phase !== "idle" && view.phase !== "dropped"
   const toggle = useCallback(() => {
@@ -108,24 +96,8 @@ function useDecisionCall(sessionId: string, askId: string) {
       controller.end()
       return
     }
-    const hold = async () => {
-      if (!autoPickDue || !source) return
-      await source.pauseAutoPick(sessionId, askId, true)
-      retry?.()
-    }
-    start(sessionId, windowDecision(store, answers, sessionId, askId, hold))
-  }, [
-    controller,
-    start,
-    answers,
-    live,
-    sessionId,
-    askId,
-    store,
-    autoPickDue,
-    source,
-    retry,
-  ])
+    start(sessionId, windowDecision(store, answers, sessionId, askId))
+  }, [controller, start, answers, live, sessionId, askId, store])
   return controller && start && answers ? { view, live, toggle } : undefined
 }
 

@@ -83,7 +83,7 @@ export class VoiceStartRefused extends Error {
 }
 
 export type VoiceReadAnswer =
-  | { readonly kind: "read"; readonly text: string; readonly more: boolean }
+  | { readonly kind: "read"; readonly text: string; readonly next?: number }
   | { readonly kind: "refused"; readonly sentence: string }
 
 export interface VoiceGateway {
@@ -104,7 +104,6 @@ export interface VoiceDecision {
   pick(pick: VoicePick): PickOutcome
   decided(): string | null
   onChange(listener: () => void): () => void
-  hold(): Promise<void>
 }
 
 /** How an agent's turn ended, as the voice is told. */

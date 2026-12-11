@@ -179,7 +179,7 @@ export default story(
             ok: true,
             payload: {
               decisions: [
-                pauses.length > 0
+                startCalls.length > 0
                   ? { ask, autoPickPaused: true }
                   : { ask, autoPickDueAtMs: now() + 600_000 },
               ],
@@ -228,7 +228,7 @@ export default story(
         }
         if (method === "voice.read") {
           reads.push(params)
-          return { ok: true, payload: { text: FILE_TEXT, more: false } }
+          return { ok: true, payload: { text: FILE_TEXT } }
         }
         return undefined
       },
@@ -298,13 +298,11 @@ export default story(
       )
       assert.deepEqual(startCalls, [{ conversationId: CHAT_ID, askId: ASK_ID }])
       assert.deepEqual(told(), [], "a decision call is handed no chat of its own")
-      await waitFor(
-        () => pauses.length,
-        (count) => count === 1,
-        abort,
-        "auto-pick to pause once the call starts",
+      assert.deepEqual(
+        pauses,
+        [],
+        "the gateway pauses auto-pick as it starts the call, not the window",
       )
-      assert.deepEqual(pauses, [{ conversationId: CHAT_ID, askId: ASK_ID, paused: true }])
 
       toolCall("read_file", "call-read", { path: "billing/webhook.rs" })
       await waitFor(
@@ -374,7 +372,7 @@ export default story(
         "the call to end once the voice said it was decided",
       )
       assert.deepEqual(agentMessages, [], "nothing reached the agent")
-      assert.equal(pauses.length, 1, "auto-pick is paused once and never unpaused")
+      assert.deepEqual(pauses, [], "the window never pauses or resumes auto-pick itself")
       assert.deepEqual(scripted.pageErrors, [])
       assert.deepEqual(scripted.consoleErrors, [])
     } finally {

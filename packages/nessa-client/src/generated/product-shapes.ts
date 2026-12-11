@@ -2777,7 +2777,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   VoiceReadParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"grantId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"tool":{"$ref":"VoiceReadTool"},"arguments":{"$ref":"VoiceReadArguments"}},"required":["grantId","tool","arguments"]}',
   VoiceReadResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"maxLength":16384,"x-utf8MaxBytes":16384},"more":{"type":["boolean"]}},"required":["text","more"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"maxLength":16384,"x-utf8MaxBytes":16384},"next":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["text"]}',
   VoiceReadTool:
     '{"type":["string"],"enum":["read_chat","list_changes","read_change","list_files","read_file","search_files"]}',
   VoiceSaveKeyParams:

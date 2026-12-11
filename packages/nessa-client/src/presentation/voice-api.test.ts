@@ -46,10 +46,9 @@ describe("client.voice", () => {
   })
 
   it("asks a decision call's read through its grant", async () => {
-    const { api, calls } = session(() => ({ text: "notes.md", more: false }))
+    const { api, calls } = session(() => ({ text: "notes.md" }))
     expect(await api.read("g-1", "list_files", { path: "" })).toEqual({
       text: "notes.md",
-      more: false,
     })
     expect(calls).toEqual([
       {
