@@ -951,6 +951,18 @@
     "note": "Each process opens a session with the program installed on its own host and keeps the answer for that launch only; another replica's launch is a different one."
   },
   {
+    "id": "A43",
+    "item": "Session erasers made on first ask for catalog agents",
+    "sites": ["crates/nessa-conversation/src/application/provider_sessions.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each eraser launches the agent installed on this host and keeps only its own outstanding deletion processes; the owed erasure itself is on the conversation's stored deletion, which every replica reads."
+  },
+  {
     "id": "B21",
     "item": "Native linking tasks",
     "sites": ["crates/nessa-server/src/composition/native_linking.rs"],

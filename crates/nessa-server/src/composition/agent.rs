@@ -1006,6 +1006,41 @@ pub(super) fn provider_for_standard(
     model: Option<&str>,
     dependencies: &ProviderDependencies,
 ) -> Result<ConversationAgent, RunError> {
+    let (runtime, composed) = standard_composition(facts, command, config, model, dependencies)?;
+    let build::ProviderComposition {
+        workspace,
+        provider,
+        execution_audit,
+        sandbox,
+        session_eraser: _,
+    } = composed;
+    Ok(ConversationAgent {
+        workspace,
+        provider,
+        execution_audit,
+        reserved_output_tokens: runtime.output_tokens,
+        readiness: None,
+        sandbox,
+    })
+}
+
+pub(super) fn session_eraser_for_standard(
+    facts: Arc<nessa_types::agents::StandardAcpFacts>,
+    command: ExecutableUseSnapshot,
+    config: &AgentsConfig,
+    dependencies: &ProviderDependencies,
+) -> Result<Arc<dyn crate::conversation::application::ProviderSessionEraser>, RunError> {
+    standard_composition(facts, command, config, None, dependencies)
+        .map(|(_, composed)| composed.session_eraser)
+}
+
+fn standard_composition(
+    facts: Arc<nessa_types::agents::StandardAcpFacts>,
+    command: ExecutableUseSnapshot,
+    config: &AgentsConfig,
+    model: Option<&str>,
+    dependencies: &ProviderDependencies,
+) -> Result<(AgentRuntime, build::ProviderComposition), RunError> {
     let agent = facts.entry().name;
     let enabled = facts
         .enabled()
@@ -1020,13 +1055,7 @@ pub(super) fn provider_for_standard(
         tools_enabled: true,
         mock: false,
     };
-    let build::ProviderComposition {
-        workspace,
-        provider,
-        execution_audit,
-        sandbox,
-        session_eraser: _,
-    } = build::provider_of(
+    let composed = build::provider_of(
         agent,
         config,
         &runtime,
@@ -1036,14 +1065,7 @@ pub(super) fn provider_for_standard(
         None,
         Some(facts.clone()),
     )?;
-    Ok(ConversationAgent {
-        workspace,
-        provider,
-        execution_audit,
-        reserved_output_tokens: runtime.output_tokens,
-        readiness: None,
-        sandbox,
-    })
+    Ok((runtime, composed))
 }
 
 /// How one agent built from a current observation deletes its own record of a
