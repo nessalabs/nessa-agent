@@ -137,9 +137,7 @@ describe("AGENT-002: an agent only the gateway describes", () => {
 
   it("names its catalog provider in the model picker, drawn with its monogram", async () => {
     const models = catalogModels(withQuokka)
-    const quokka = groupByProvider(models).find(
-      (provider) => provider.id === "quokka",
-    )
+    const quokka = groupByProvider(models).find((provider) => provider.id === "quokka")
     expect(quokka?.label).toBe("Quokka")
     expect(quokka?.models.map((model) => model.modelId)).toEqual(["quokka-one"])
     expect(defaultComposerModel(models)?.modelId).toBe("claude-opus-5")
