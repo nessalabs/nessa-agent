@@ -178,6 +178,14 @@ against it: a harness built for an earlier launch refuses every turn, even
 after an admin enables the new launch, and the next open builds the new one.
 This is stricter than the model, where a harness only keeps its driver.
 
+The eval stand-in is not chosen by `HostRuntimes`: the eval world's folder is
+temporary, which the host probe refuses, so the stand-in plays the part the
+fixed mock path plays for compiled agents. The digest check is the same
+wrapper either way. An agent a publish adds gets its `default` account row
+the first time anything reads accounts for it (a launch's admission or
+`agents.accounts.list`), by the same idempotent seed the gateway start runs
+for every listed agent.
+
 ## Rules
 
 | Rule | Kind | Meaning |

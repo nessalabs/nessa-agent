@@ -21,11 +21,8 @@ pub struct DurableEnablementAudit {
 }
 
 impl DurableEnablementAudit {
-    pub fn new(
-        state_directory: &Path,
-        clock: Arc<dyn Clock>,
-    ) -> Result<Self, EnablementAuditFailed> {
-        let directory = state_directory.join("audit").join("agent-enablement");
+    pub fn new(namespace: &Path, clock: Arc<dyn Clock>) -> Result<Self, EnablementAuditFailed> {
+        let directory = namespace.join("audit").join("agent-enablement");
         create_directory(&directory).map_err(|_| EnablementAuditFailed)?;
         Ok(Self { directory, clock })
     }
@@ -86,11 +83,17 @@ impl DurableEnablementAudit {
     }
 }
 
-fn asked(stored: &Value) -> Option<(&str, bool)> {
+fn asked(stored: &Value) -> Option<(&str, bool, Option<&str>)> {
+    let requested = &stored["transition"]["requested"];
     Some((
         stored["target"]["agent"].as_str()?,
-        stored["transition"]["requested"]["enabled"].as_bool()?,
+        requested["enabled"].as_bool()?,
+        requested["launchDigest"].as_str(),
     ))
+}
+
+fn requested(command: &EnablementCommand) -> Value {
+    json!({ "enabled": command.enabled, "launchDigest": command.launch_digest })
 }
 
 fn outcome(stored: &Value) -> Result<EnablementOutcome, EnablementAuditFailed> {
@@ -105,6 +108,7 @@ fn outcome(stored: &Value) -> Result<EnablementOutcome, EnablementAuditFailed> {
             .as_str()
             .ok_or(EnablementAuditFailed)?
             .to_owned(),
+        snapshot: after["snapshotId"].as_u64().ok_or(EnablementAuditFailed)?,
     })
 }
 
@@ -114,15 +118,20 @@ impl EnablementAudit for DurableEnablementAudit {
         command: &EnablementCommand,
         before: &EnablementState,
     ) -> Result<EnablementAttempt, EnablementAuditFailed> {
-        let (_, requested) = self.path(command, REQUESTED);
-        if let Some(stored) = Self::stored(&requested)? {
-            if asked(&stored) != Some((command.agent.name(), command.enabled)) {
+        let (_, requested_path) = self.path(command, REQUESTED);
+        if let Some(stored) = Self::stored(&requested_path)? {
+            let same = Some((
+                command.agent.name(),
+                command.enabled,
+                command.launch_digest.as_deref(),
+            ));
+            if asked(&stored) != same {
                 return Ok(EnablementAttempt::Reused);
             }
             let (_, finished) = self.path(command, OUTCOME);
             return match Self::stored(&finished)? {
                 Some(stored) => outcome(&stored).map(EnablementAttempt::Finished),
-                None => Ok(EnablementAttempt::Unfinished),
+                None => Ok(EnablementAttempt::Reused),
             };
         }
         let record = self.record(
@@ -134,10 +143,10 @@ impl EnablementAudit for DurableEnablementAudit {
                     "launchDigest": before.launch_digest,
                     "enabledDigest": before.enabled_digest,
                 },
-                "requested": { "enabled": command.enabled },
+                "requested": requested(command),
             }),
         );
-        self.write(&requested, &record)?;
+        self.write(&requested_path, &record)?;
         Ok(EnablementAttempt::First)
     }
 
@@ -152,10 +161,11 @@ impl EnablementAudit for DurableEnablementAudit {
             OUTCOME,
             json!({
                 "phase": OUTCOME,
-                "requested": { "enabled": command.enabled },
+                "requested": requested(command),
                 "after": {
                     "enabled": outcome.enabled,
                     "launchDigest": outcome.launch_digest,
+                    "snapshotId": outcome.snapshot,
                 },
             }),
         );
@@ -180,6 +190,7 @@ mod tests {
         EnablementCommand {
             agent: AgentId::parse("quokka").unwrap(),
             enabled,
+            launch_digest: enabled.then(|| "digest-a".to_owned()),
             request_id: request_id.into(),
             initiator: CommandInitiator {
                 organization_id: "org".into(),
@@ -192,7 +203,7 @@ mod tests {
 
     fn before() -> EnablementState {
         EnablementState {
-            launch_digest: "digest-a".into(),
+            launch_digest: Some("digest-a".into()),
             enabled_digest: None,
         }
     }
@@ -208,7 +219,7 @@ mod tests {
         );
         assert_eq!(
             audit.requested(&on, &before()).unwrap(),
-            EnablementAttempt::Unfinished
+            EnablementAttempt::Reused
         );
         assert_eq!(
             audit.requested(&command(false, "on"), &before()).unwrap(),
@@ -218,6 +229,7 @@ mod tests {
             agent: on.agent,
             enabled: true,
             launch_digest: "digest-a".into(),
+            snapshot: 4,
         };
         audit.finished(&on, &outcome).unwrap();
         assert_eq!(
@@ -230,6 +242,10 @@ mod tests {
         assert_eq!(record["initiator"]["principalId"], "admin");
         assert_eq!(record["transition"]["before"]["launchDigest"], "digest-a");
         assert_eq!(record["transition"]["requested"]["enabled"], true);
+        assert_eq!(
+            record["transition"]["requested"]["launchDigest"],
+            "digest-a"
+        );
         let (_, finished) = audit.path(&on, OUTCOME);
         let record = DurableEnablementAudit::stored(&finished).unwrap().unwrap();
         assert_eq!(record["transition"]["after"]["enabled"], true);

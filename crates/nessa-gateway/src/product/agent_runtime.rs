@@ -193,12 +193,14 @@ pub(super) async fn set_enabled(
     let Ok(params) = serde_json::from_value::<AgentsSetEnabledParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
-    let (true, Some(agent)) = (
+    let (true, Some(agent), true) = (
         request_id_fits(&params.request_id),
         AgentId::parse(&params.agent),
+        params.launch_digest.as_deref().is_none_or(digest_fits),
     ) else {
         return failure(&frame.id, "invalid_request");
     };
+    let launch_digest = params.launch_digest.filter(|_| params.enabled);
     let Some(enablements) = state.agents.enablements.clone() else {
         return failure(&frame.id, Code::ConversationsNotConfigured.as_str());
     };
@@ -206,6 +208,7 @@ pub(super) async fn set_enabled(
     let command = EnablementCommand {
         agent,
         enabled: params.enabled,
+        launch_digest,
         request_id: params.request_id,
         initiator: CommandInitiator {
             organization_id: caller.organization_id,
@@ -214,26 +217,22 @@ pub(super) async fn set_enabled(
             caller_kind: caller.caller_kind,
         },
     };
-    let catalog = state.agents.gateway_catalog.clone();
-    let answered = tokio::task::spawn_blocking(move || {
-        enablements
-            .set(&command)
-            .map(|outcome| (outcome, catalog.wire()))
-    })
-    .await;
+    let gateway_epoch = state.agents.gateway_catalog.wire().gateway_epoch;
+    let answered = tokio::task::spawn_blocking(move || enablements.set(&command)).await;
     let code = match answered {
-        Ok(Ok((outcome, wire))) => {
+        Ok(Ok(outcome)) => {
             return success(
                 &frame.id,
                 &AgentsSetEnabledResult {
                     agent: outcome.agent.name().into(),
                     enabled: outcome.enabled,
-                    snapshot_id: wire.snapshot_id,
-                    gateway_epoch: wire.gateway_epoch,
+                    snapshot_id: outcome.snapshot,
+                    gateway_epoch,
                 },
             )
         }
         Ok(Err(EnablementRefusal::NotCatalogAgent)) => Code::NotACatalogAgent,
+        Ok(Err(EnablementRefusal::LaunchChanged)) => Code::LaunchChanged,
         Ok(Err(EnablementRefusal::RequestReused)) => Code::RequestReused,
         Ok(Err(EnablementRefusal::Storage)) => Code::AgentRuntimeStorageFailed,
         Ok(Err(EnablementRefusal::Audit)) => Code::AgentRuntimeAuditFailed,
@@ -258,6 +257,13 @@ fn refused(request_id: &str, code: Code, details: &impl serde::Serialize) -> Out
         Ok(details) => failure_with_details(request_id, code.as_str(), details),
         Err(_) => failure(request_id, code.as_str()),
     }
+}
+
+fn digest_fits(digest: &str) -> bool {
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn request_id_fits(request_id: &str) -> bool {

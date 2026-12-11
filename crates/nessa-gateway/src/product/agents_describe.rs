@@ -1,5 +1,5 @@
 use nessa_protocol::product::generated::{
-    AgentAccountKind, AgentDescription, AgentsDescribeResult,
+    AgentAccountKind, AgentDescription, AgentLaunch, AgentsDescribeResult,
 };
 use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
@@ -28,6 +28,11 @@ fn description(entry: &RegistryEntry) -> AgentDescription {
         enabled: entry
             .standard()
             .is_none_or(|facts| facts.enabled().is_some()),
+        launch: entry.standard().map(|facts| AgentLaunch {
+            program: facts.entry().program.clone(),
+            arguments: facts.entry().arguments.clone(),
+            launch_digest: facts.entry().launch_digest.clone(),
+        }),
         name: agent.name.into(),
         display_name: agent.display_name.into(),
         needs_sign_in: agent.needs_sign_in,

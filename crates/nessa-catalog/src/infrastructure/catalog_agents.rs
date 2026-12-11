@@ -24,8 +24,39 @@ pub(super) struct CatalogLayer {
     pub(super) agents: Vec<AgentEntry>,
     #[serde(default)]
     pub(super) models: Vec<ModelMetadataDto>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "unique_keys")]
     pub(super) runtimes: Map<String, Value>,
+}
+
+fn unique_keys<'de, D>(deserializer: D) -> Result<Map<String, Value>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct UniqueKeys;
+
+    impl<'de> serde::de::Visitor<'de> for UniqueKeys {
+        type Value = Map<String, Value>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("an object with each key once")
+        }
+
+        fn visit_map<A>(self, mut access: A) -> Result<Self::Value, A::Error>
+        where
+            A: serde::de::MapAccess<'de>,
+        {
+            let mut map = Map::new();
+            while let Some((key, value)) = access.next_entry::<String, Value>()? {
+                if map.contains_key(&key) {
+                    return Err(serde::de::Error::custom(format!("{key} is given twice")));
+                }
+                map.insert(key, value);
+            }
+            Ok(map)
+        }
+    }
+
+    deserializer.deserialize_map(UniqueKeys)
 }
 
 impl CatalogLayer {
@@ -102,8 +133,9 @@ fn argument(value: &str) -> bool {
     value.len() <= MAX_ARGUMENT_BYTES && !value.contains('\0')
 }
 
-pub fn launch_digest(program: &str, arguments: &[String]) -> String {
-    let canonical = json!({ "program": program, "arguments": arguments }).to_string();
+fn launch_digest(program: &str, arguments: &[String], rules: &Value) -> String {
+    let canonical =
+        json!({ "program": program, "arguments": arguments, "runtime": rules }).to_string();
     Sha256::digest(canonical.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -172,16 +204,16 @@ impl AgentEntry {
         else {
             return Err(refused("defaultModel"));
         };
-        if !known
+        let Some(rules) = known
             .runtimes
             .get(&self.name)
-            .is_some_and(|rules| direct_band(rules, &self.program))
-        {
+            .filter(|rules| direct_band(rules, &self.program))
+        else {
             return Err(format!(
                 "catalog agent {}: runtimes has no direct band that detects {}",
                 self.name, self.program
             ));
-        }
+        };
         Ok(StandardAcpEntry {
             name,
             display_name: self.display_name.clone(),
@@ -196,7 +228,7 @@ impl AgentEntry {
             terminal_sign_in: self.sign_in.terminal.clone(),
             offered_at_setup: self.offered_at_setup,
             mark: self.mark.clone(),
-            launch_digest: launch_digest(&self.program, &self.arguments),
+            launch_digest: launch_digest(&self.program, &self.arguments, rules),
         })
     }
 }

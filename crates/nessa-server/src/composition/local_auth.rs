@@ -1182,7 +1182,7 @@ pub(super) async fn product_state(
                     Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
                     Arc::new(
                         nessa_gateway::agents::infrastructure::DurableEnablementAudit::new(
-                            &super::catalog::namespace(directory)?.join("catalog"),
+                            super::catalog::namespace(directory)?,
                             Arc::new(SystemClock),
                         )
                         .map_err(|_| setup_error("agent enablement audit could not be opened"))?,

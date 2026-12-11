@@ -104,6 +104,7 @@ pub struct CatalogAuditRecord {
     pub snapshot_before: Option<SnapshotId>,
     pub snapshot_after: Option<SnapshotId>,
     pub problem: Option<String>,
+    pub correlation: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +147,7 @@ struct Held {
     unaudited: Option<String>,
     sources: CatalogSources,
     layer_seen: Option<OverrideRead>,
+    enablements_unreadable: Option<String>,
 }
 
 pub struct CatalogService {
@@ -183,7 +185,7 @@ struct Unaudited(String);
 
 impl CatalogService {
     pub fn start(ports: CatalogPorts) -> Result<Self, CatalogStartError> {
-        let (sources, layer_seen) = starting_sources(&ports);
+        let (sources, layer_seen, enablements_unreadable) = starting_sources(&ports);
         let baseline = ports
             .inputs
             .members_with(None, &sources)
@@ -220,6 +222,7 @@ impl CatalogService {
             unaudited: None,
             sources,
             layer_seen,
+            enablements_unreadable,
         };
         let before_state = match &held.store_problem {
             Some(problem) => OverrideState::invalid(problem.clone()),
@@ -329,6 +332,7 @@ impl CatalogService {
             snapshot_before: Some(current.id()),
             snapshot_after: None,
             problem: Some(problem.clone()),
+            correlation: None,
         };
         if self.ports.audit.record(&record).is_err() {
             held.note_unaudited(format!(
@@ -366,6 +370,7 @@ impl CatalogService {
             snapshot_before: Some(current.id()),
             snapshot_after: Some(after),
             problem: None,
+            correlation: None,
         };
         if self.ports.audit.record(&record).is_err() {
             return Err(SourcesRefused::Unaudited(
@@ -393,54 +398,149 @@ impl CatalogService {
         Ok(Some(id))
     }
 
+    pub fn enablement(&self, agent: AgentId) -> Option<EnablementView> {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = super::CatalogReader::current(&self.catalog);
+        let launch_digest = current
+            .agents()
+            .described(agent)
+            .and_then(|entry| entry.standard())
+            .map(|facts| facts.entry().launch_digest.clone());
+        let enabled_digest = held
+            .sources
+            .enablements
+            .get(&agent)
+            .map(|enabled| enabled.launch_digest.clone());
+        (launch_digest.is_some() || enabled_digest.is_some()).then_some(EnablementView {
+            launch_digest,
+            enabled_digest,
+        })
+    }
+
     pub fn set_enabled(
         &self,
         agent: AgentId,
-        enabled: bool,
+        request: &EnablementRequest,
+        correlation: &str,
     ) -> Result<EnablementChange, EnablementRefusal> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(problem) = &held.enablements_unreadable {
+            return Err(EnablementRefusal::Storage(problem.clone()));
+        }
         let current = super::CatalogReader::current(&self.catalog);
         let facts = current
             .agents()
             .described(agent)
-            .and_then(|entry| entry.standard())
-            .ok_or(EnablementRefusal::NotCatalogAgent)?;
-        let previous = facts.enabled().cloned();
-        let launch_digest = facts.entry().launch_digest.clone();
-        let unchanged = EnablementChange {
+            .and_then(|entry| entry.standard());
+        let stored = held.sources.enablements.get(&agent).cloned();
+        let mut sources = held.sources.clone();
+        let (enabled, launch_digest) = match request {
+            EnablementRequest::Enable { launch_digest } => {
+                let facts = facts.ok_or(EnablementRefusal::NotCatalogAgent)?;
+                let current_digest = &facts.entry().launch_digest;
+                if current_digest != launch_digest {
+                    return Err(EnablementRefusal::LaunchChanged {
+                        current: current_digest.clone(),
+                    });
+                }
+                if facts.enabled().is_none() {
+                    sources.enablements.insert(agent, facts.enabling());
+                }
+                (true, current_digest.clone())
+            }
+            EnablementRequest::Disable => {
+                let digest = match (facts, &stored) {
+                    (Some(facts), _) => facts.entry().launch_digest.clone(),
+                    (None, Some(stored)) => stored.launch_digest.clone(),
+                    (None, None) => return Err(EnablementRefusal::NotCatalogAgent),
+                };
+                sources.enablements.remove(&agent);
+                (false, digest)
+            }
+        };
+        let change = EnablementChange {
             agent,
             enabled,
-            launch_digest: launch_digest.clone(),
-            previous: previous.clone(),
+            launch_digest,
+            previous: stored,
             snapshot: current.id(),
         };
-        let mut sources = held.sources.clone();
-        if enabled {
-            if previous.is_some() {
-                return Ok(unchanged);
-            }
-            sources.enablements.insert(agent, facts.enabling());
-        } else if sources.enablements.remove(&agent).is_none() {
-            return Ok(unchanged);
+        if sources == held.sources {
+            return Ok(change);
         }
-        self.ports
+        let members = self
+            .ports
             .inputs
             .members_with(held.accepted.bytes.as_deref(), &sources)
             .map_err(EnablementRefusal::Invalid)?;
-        self.ports
-            .enablements
-            .save(&sources.enablements)
-            .map_err(EnablementRefusal::Storage)?;
-        match self.republish(&mut held, sources, CatalogChangeCause::AgentEnablement) {
-            Ok(published) => Ok(EnablementChange {
-                snapshot: published.unwrap_or(current.id()),
-                ..unchanged
-            }),
-            Err(SourcesRefused::Invalid(problem)) => Err(EnablementRefusal::Invalid(problem)),
-            Err(SourcesRefused::Unaudited(problem) | SourcesRefused::Stale(problem)) => {
-                Err(EnablementRefusal::Unpublished(problem))
-            }
+        let after = (!members.same_as(current.members())).then(|| current.id().next());
+        let record = |outcome, problem| CatalogAuditRecord {
+            outcome,
+            cause: CatalogChangeCause::AgentEnablement,
+            override_sha256: None,
+            before_sha256: None,
+            snapshot_before: Some(current.id()),
+            snapshot_after: after,
+            problem,
+            correlation: Some(correlation.to_owned()),
+        };
+        if self
+            .ports
+            .audit
+            .record(&record(CatalogOutcome::Applied, None))
+            .is_err()
+        {
+            return Err(EnablementRefusal::Unpublished(
+                "the catalog audit could not be written, so the enablement is not applied".into(),
+            ));
         }
+        if let Err(problem) = self.ports.enablements.save(&sources.enablements) {
+            let problem = format!("enablement.json could not be written: {problem}");
+            if self
+                .ports
+                .audit
+                .record(&record(CatalogOutcome::Refused, Some(problem.clone())))
+                .is_err()
+            {
+                tracing::error!(%problem, "the withdrawal of an enablement could not be audited");
+            }
+            return Err(EnablementRefusal::Storage(problem));
+        }
+        let snapshot = match after {
+            None => current.id(),
+            Some(after) => match self.catalog.publish(
+                after,
+                self.ports.inputs.revision(),
+                self.ports.inputs.source(),
+                members.clone(),
+                current.override_state().clone(),
+            ) {
+                Ok(id) => id,
+                Err(stale) => {
+                    let problem = format!(
+                        "the catalog moved under an enablement (now {}); it is not applied",
+                        stale.current.get()
+                    );
+                    if let Err(kept) = self.ports.enablements.save(&held.sources.enablements) {
+                        held.enablements_unreadable = Some(format!(
+                            "enablement.json holds an enablement that was not published: {kept}"
+                        ));
+                    }
+                    if self
+                        .ports
+                        .audit
+                        .record(&record(CatalogOutcome::Refused, Some(problem.clone())))
+                        .is_err()
+                    {
+                        tracing::error!(%problem, "the withdrawal of an enablement could not be audited");
+                    }
+                    return Err(EnablementRefusal::Unpublished(problem));
+                }
+            },
+        };
+        held.sources = sources;
+        held.accepted.members = members;
+        Ok(EnablementChange { snapshot, ..change })
     }
 
     fn refresh_override(&self, held: &mut Held) -> Option<SnapshotId> {
@@ -515,8 +615,21 @@ pub struct EnablementChange {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnablementView {
+    pub launch_digest: Option<String>,
+    pub enabled_digest: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnablementRequest {
+    Enable { launch_digest: String },
+    Disable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnablementRefusal {
     NotCatalogAgent,
+    LaunchChanged { current: String },
     Invalid(String),
     Storage(String),
     Unpublished(String),
@@ -528,11 +641,19 @@ enum SourcesRefused {
     Stale(String),
 }
 
-fn starting_sources(ports: &CatalogPorts) -> (CatalogSources, Option<OverrideRead>) {
-    let enablements = ports.enablements.load().unwrap_or_else(|problem| {
-        tracing::error!(%problem, "agent enablements cannot be read; no catalog agent is enabled until they are written again");
-        BTreeMap::new()
-    });
+fn starting_sources(
+    ports: &CatalogPorts,
+) -> (CatalogSources, Option<OverrideRead>, Option<String>) {
+    let (enablements, unreadable) = match ports.enablements.load() {
+        Ok(enablements) => (enablements, None),
+        Err(problem) => {
+            tracing::error!(%problem, "agent enablements cannot be read; no catalog agent is enabled and none can be changed until the gateway restarts with a readable file");
+            (
+                BTreeMap::new(),
+                Some(format!("enablement.json cannot be read: {problem}")),
+            )
+        }
+    };
     let read = ports.layer.read();
     let layer = match &read {
         OverrideRead::Present(bytes) => Some(bytes.clone()),
@@ -540,7 +661,7 @@ fn starting_sources(ports: &CatalogPorts) -> (CatalogSources, Option<OverrideRea
     };
     let sources = CatalogSources { layer, enablements };
     match ports.inputs.members_with(None, &sources) {
-        Ok(_) => (sources, Some(read)),
+        Ok(_) => (sources, Some(read), unreadable),
         Err(problem) => {
             tracing::error!(%problem, "the catalog agent layer is refused at start");
             (
@@ -549,6 +670,7 @@ fn starting_sources(ports: &CatalogPorts) -> (CatalogSources, Option<OverrideRea
                     ..sources
                 },
                 None,
+                unreadable,
             )
         }
     }
@@ -658,6 +780,7 @@ fn commit(
         snapshot_before: before,
         snapshot_after: Some(after),
         problem: next.problem.clone(),
+        correlation: None,
     };
     if ports.audit.record(&record).is_err() {
         return Err(Unaudited(
@@ -679,6 +802,7 @@ fn commit(
                 snapshot_before: before,
                 snapshot_after: Some(after),
                 problem: Some(problem.clone()),
+                correlation: None,
             };
             if ports.audit.record(&withdrawn).is_err() {
                 return Err(Unaudited(problem));

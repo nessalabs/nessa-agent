@@ -889,6 +889,15 @@ fn quokka_members(
     .unwrap()
 }
 
+fn digest_of(program: &str) -> String {
+    quokka_members(program, None)
+        .agents()
+        .described(quokka())
+        .and_then(|entry| entry.standard())
+        .map(|facts| facts.entry().launch_digest.clone())
+        .unwrap()
+}
+
 fn publish_members(catalog: &Catalog, members: nessa_catalog::application::CatalogMembers) {
     catalog
         .publish(
@@ -903,8 +912,8 @@ fn publish_members(catalog: &Catalog, members: nessa_catalog::application::Catal
 
 #[test]
 fn spec_agent_037_a_launch_runs_only_while_its_digest_is_enabled() {
-    let first = nessa_catalog::infrastructure::launch_digest("quokka", &["acp".to_owned()]);
-    let next = nessa_catalog::infrastructure::launch_digest("quokka-next", &["acp".to_owned()]);
+    let first = digest_of("quokka");
+    let next = digest_of("quokka-next");
     let catalog = Catalog::start(
         CatalogRevision::new(1).unwrap(),
         CatalogSource::Baseline,

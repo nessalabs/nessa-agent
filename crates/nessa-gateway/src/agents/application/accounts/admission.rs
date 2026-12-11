@@ -212,13 +212,9 @@ impl AgentAccounts {
             && account.is_default()
             && self.catalog.current().agents().get(agent).is_some()
         {
-            let label = crate::agents::domain::accounts::AccountLabel::parse(super::DEFAULT_LABEL)
-                .map_err(|_| OpeningRefusal {
-                    code: ACCOUNT_STORE_UNAVAILABLE,
-                })?;
-            self.store
-                .seed_defaults(&[agent], &label)
-                .map_err(unavailable)?;
+            self.seed_defaults(&[agent]).map_err(|_| OpeningRefusal {
+                code: ACCOUNT_STORE_UNAVAILABLE,
+            })?;
             presence = self
                 .admission
                 .records

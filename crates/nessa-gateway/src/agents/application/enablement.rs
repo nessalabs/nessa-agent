@@ -13,13 +13,14 @@ pub struct CommandInitiator {
 pub struct EnablementCommand {
     pub agent: AgentId,
     pub enabled: bool,
+    pub launch_digest: Option<String>,
     pub request_id: String,
     pub initiator: CommandInitiator,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnablementState {
-    pub launch_digest: String,
+    pub launch_digest: Option<String>,
     pub enabled_digest: Option<String>,
 }
 
@@ -28,11 +29,13 @@ pub struct EnablementOutcome {
     pub agent: AgentId,
     pub enabled: bool,
     pub launch_digest: String,
+    pub snapshot: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnablerRefusal {
     NotCatalogAgent,
+    LaunchChanged,
     Invalid,
     Storage,
     Unpublished,
@@ -40,17 +43,13 @@ pub enum EnablerRefusal {
 
 pub trait AgentEnabler: Send + Sync {
     fn state(&self, agent: AgentId) -> Result<EnablementState, EnablerRefusal>;
-    fn set_enabled(
-        &self,
-        agent: AgentId,
-        enabled: bool,
-    ) -> Result<EnablementOutcome, EnablerRefusal>;
+    fn set_enabled(&self, command: &EnablementCommand)
+        -> Result<EnablementOutcome, EnablerRefusal>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnablementAttempt {
     First,
-    Unfinished,
     Finished(EnablementOutcome),
     Reused,
 }
@@ -74,6 +73,7 @@ pub trait EnablementAudit: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnablementRefusal {
     NotCatalogAgent,
+    LaunchChanged,
     RequestReused,
     Storage,
     Audit,
@@ -105,12 +105,9 @@ impl EnablementCommands {
             Err(EnablementAuditFailed) => return Err(EnablementRefusal::Audit),
             Ok(EnablementAttempt::Reused) => return Err(EnablementRefusal::RequestReused),
             Ok(EnablementAttempt::Finished(outcome)) => return Ok(outcome),
-            Ok(EnablementAttempt::First | EnablementAttempt::Unfinished) => {}
+            Ok(EnablementAttempt::First) => {}
         }
-        let outcome = self
-            .enabler
-            .set_enabled(command.agent, command.enabled)
-            .map_err(refusal)?;
+        let outcome = self.enabler.set_enabled(command).map_err(refusal)?;
         self.audit
             .finished(command, &outcome)
             .map_err(|EnablementAuditFailed| EnablementRefusal::Audit)?;
@@ -121,6 +118,7 @@ impl EnablementCommands {
 fn refusal(refused: EnablerRefusal) -> EnablementRefusal {
     match refused {
         EnablerRefusal::NotCatalogAgent => EnablementRefusal::NotCatalogAgent,
+        EnablerRefusal::LaunchChanged => EnablementRefusal::LaunchChanged,
         EnablerRefusal::Invalid => EnablementRefusal::Unavailable,
         EnablerRefusal::Storage => EnablementRefusal::Storage,
         EnablerRefusal::Unpublished => EnablementRefusal::Audit,
@@ -143,22 +141,25 @@ mod tests {
                 return Err(EnablerRefusal::NotCatalogAgent);
             }
             Ok(EnablementState {
-                launch_digest: self.digest.clone(),
+                launch_digest: Some(self.digest.clone()),
                 enabled_digest: self.enabled.lock().unwrap().clone(),
             })
         }
 
         fn set_enabled(
             &self,
-            agent: AgentId,
-            enabled: bool,
+            command: &EnablementCommand,
         ) -> Result<EnablementOutcome, EnablerRefusal> {
+            if command.enabled && command.launch_digest.as_ref() != Some(&self.digest) {
+                return Err(EnablerRefusal::LaunchChanged);
+            }
             *self.calls.lock().unwrap() += 1;
-            *self.enabled.lock().unwrap() = enabled.then(|| self.digest.clone());
+            *self.enabled.lock().unwrap() = command.enabled.then(|| self.digest.clone());
             Ok(EnablementOutcome {
-                agent,
-                enabled,
+                agent: command.agent,
+                enabled: command.enabled,
                 launch_digest: self.digest.clone(),
+                snapshot: *self.calls.lock().unwrap() as u64,
             })
         }
     }
@@ -185,7 +186,7 @@ mod tests {
             };
             let requested = self.requested.lock().unwrap();
             if let Some((earlier, _)) = requested.iter().find(|(other, _)| same(other)) {
-                if (earlier.agent, earlier.enabled) != (command.agent, command.enabled) {
+                if earlier != command {
                     return Ok(EnablementAttempt::Reused);
                 }
                 return Ok(self
@@ -194,7 +195,7 @@ mod tests {
                     .unwrap()
                     .iter()
                     .find(|(other, _)| same(other))
-                    .map_or(EnablementAttempt::Unfinished, |(_, outcome)| {
+                    .map_or(EnablementAttempt::Reused, |(_, outcome)| {
                         EnablementAttempt::Finished(outcome.clone())
                     }));
             }
@@ -223,6 +224,7 @@ mod tests {
         EnablementCommand {
             agent: AgentId::parse(agent).unwrap(),
             enabled,
+            launch_digest: enabled.then(|| "digest-a".to_owned()),
             request_id: request_id.into(),
             initiator: CommandInitiator {
                 organization_id: "org".into(),
@@ -273,6 +275,26 @@ mod tests {
             commands.set(&command("quokka", false, "on")),
             Err(EnablementRefusal::RequestReused)
         );
+    }
+
+    #[test]
+    fn spec_agent_037_an_unfinished_request_is_not_run_again() {
+        let (held, records, commands) = commands(false);
+        let on = command("quokka", true, "on");
+        records.requested.lock().unwrap().push((
+            on.clone(),
+            EnablementState {
+                launch_digest: Some("digest-a".into()),
+                enabled_digest: None,
+            },
+        ));
+        commands.set(&command("quokka", false, "off")).unwrap();
+        assert_eq!(commands.set(&on), Err(EnablementRefusal::RequestReused));
+        assert_eq!(*held.enabled.lock().unwrap(), None);
+        let mut moved = command("quokka", true, "moved");
+        moved.launch_digest = Some("digest-b".into());
+        assert_eq!(commands.set(&moved), Err(EnablementRefusal::LaunchChanged));
+        assert_eq!(*held.enabled.lock().unwrap(), None);
     }
 
     #[test]

@@ -228,8 +228,22 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
       ].some((fact) => typeof agent[fact] !== "boolean")
     )
       throw new Error("Invalid agent description")
+    if (agent.launch !== undefined) launch(agent.launch)
   }
   return value as AgentsDescribeResult
+}
+
+function launch(value: unknown): void {
+  const described = object(value)
+  if (
+    typeof described.program !== "string" ||
+    !described.program ||
+    !Array.isArray(described.arguments) ||
+    described.arguments.some((argument) => typeof argument !== "string") ||
+    typeof described.launchDigest !== "string" ||
+    !/^[0-9a-f]{64}$/.test(described.launchDigest)
+  )
+    throw new Error("Invalid agent launch")
 }
 
 function runtimeStatus(value: unknown): AgentRuntimeStatus {

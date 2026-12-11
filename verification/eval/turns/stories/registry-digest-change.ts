@@ -24,12 +24,18 @@ export default story(
     const client = await people.owner.app()
     const listed = async () =>
       (await client.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
-    const enabled = async () =>
+    const described = async () =>
       (await client.agents.describe()).agents.find((agent) => agent.name === QUOKKA)
-        ?.enabled
+    const enabled = async () => (await described())?.enabled
+    const launchDigest = async () => (await described())?.launch?.launchDigest ?? ""
 
     await waitFor(enabled, (value) => value === false, abort, "quokka to be offered")
-    await client.agents.setEnabled(QUOKKA, true, "enable-first")
+    const first = await launchDigest()
+    await client.agents.setEnabled(
+      QUOKKA,
+      { enabled: true, launchDigest: first },
+      "enable-first",
+    )
     await waitFor(listed, (value) => value, abort, "the enabled quokka to be listed")
     const { conversationId } = await seedConversation(
       client,
@@ -57,7 +63,26 @@ export default story(
       client.conversation.prepare(conversationId, "a turn after the launch changed"),
     )
 
-    await client.agents.setEnabled(QUOKKA, true, "enable-next")
+    await assert.rejects(
+      client.agents.setEnabled(
+        QUOKKA,
+        { enabled: true, launchDigest: first },
+        "enable-stale",
+      ),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        Object.hasOwn(error, "code") &&
+        (error as { readonly code: unknown }).code === "launch_changed",
+      "an enable for the launch the admin saw before it changed",
+    )
+    const changed = await launchDigest()
+    assert.notEqual(changed, first, "a changed program keeps its digest")
+    await client.agents.setEnabled(
+      QUOKKA,
+      { enabled: true, launchDigest: changed },
+      "enable-next",
+    )
     await waitFor(listed, (value) => value, abort, "the re-enabled quokka to be listed")
     const refused = await waitForTurn(
       client,

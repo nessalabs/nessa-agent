@@ -167,20 +167,40 @@ layer agent's provider, and its runtime rules must name its program with a
 `direct` band. Anything invalid refuses the layer, audited
 (`agent_layer_changed`), and keeps the snapshot.
 
-`agents.setEnabled` (Cedar `runtime.manage`) records `{launch digest, default
-model, context and output limits}` for one agent in
+`agents.setEnabled` (Cedar `runtime.manage`) enables one launch by name: the
+request carries the launch digest the admin saw in `agents.describe`
+(`launch.launchDigest`, with the program and arguments), and the step refuses
+`launch_changed`, storing nothing, when the snapshot's digest for that agent
+is no longer that one. The digest covers the program, its arguments and the
+agent's runtime rules (detection names, fallback paths, version probe), so
+any change to what is found and started disables the agent. Enabling records
+`{launch digest, default model, context and output limits}` for the agent in
 `<namespace>/agents/enablement.json` (private temp file, persisted, directory
-synced) and republishes (`agent_enablement`). The store is saved before the
-publish; a failed save changes nothing. The model and limits are configured
-values from then on: a later catalog change to that model does not move
-them, and nothing of the catalog enters a conversation's fingerprint. An
-entry whose launch digest differs from the recorded one is offered (in
-`agents.describe`, `enabled: false`) and not listed, and its models and
-runtime rules leave the snapshot with it. The command's own record (initiator,
-agent, digest before, choice, outcome) is written to
-`<namespace>/catalog/audit/agent-enablement/` before the change and before the
-answer, keyed by principal and request id, so a retry is answered as the
-first attempt was and a request id reused for another choice is refused.
+synced). Disabling removes the row, also for an agent the layer no longer
+lists, so a retired agent's enablement can be withdrawn before it returns.
+
+The step runs in the override's order: build the members, write the catalog
+audit (`agent_enablement`, `correlationId` = the request id), save the file,
+publish. A failed audit changes nothing; a failed save writes a `refused`
+record and changes nothing; a publish that finds the catalog moved puts the
+previous file back (or, if that fails, refuses every later enablement until
+restart). An `enablement.json` that cannot be read at start enables nothing
+and refuses every enablement until a restart reads it, so a write never
+replaces rows it could not read; a file naming an agent twice is unreadable,
+and so is a layer giving one agent's runtime rules twice.
+
+The model and limits are configured values from then on: a later catalog
+change to that model does not move them, and nothing of the catalog enters a
+conversation's fingerprint. An entry whose launch digest differs from the
+recorded one is offered (in `agents.describe`, `enabled: false`) and not
+listed, and its models and runtime rules leave the snapshot with it. The
+command's own record (initiator, agent, digest before, choice and named
+digest, outcome with the snapshot it was applied in) is written to
+`<namespace>/audit/agent-enablement/` before the change and before the
+answer, keyed by principal and request id. A retry after a finished attempt
+is answered as the first attempt was, naming the same snapshot; a request id
+reused for another command, or whose first attempt did not finish, is refused
+`request_reused`, so an old attempt can never undo a later command.
 
 ## Runtime status follows the snapshot, not the revision
 

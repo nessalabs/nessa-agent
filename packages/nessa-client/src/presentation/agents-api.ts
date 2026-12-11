@@ -30,6 +30,9 @@ import {
 } from "../protocol/agents-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
+export type AgentEnablementChoice =
+  { readonly enabled: true; readonly launchDigest: string } | { readonly enabled: false }
+
 /** Configured agent and model choices published by the authenticated gateway. */
 export type AgentsApi = {
   /** Read the gateway's current choices. Each model carries its verified presets. */
@@ -46,7 +49,7 @@ export type AgentsApi = {
   ): Promise<AgentsSetExecutablePathResult>
   setEnabled(
     agent: string,
-    enabled: boolean,
+    choice: AgentEnablementChoice,
     requestId: string,
   ): Promise<AgentsSetEnabledResult>
   /**
@@ -103,11 +106,11 @@ export function createAgentsApi(port: RpcRequester): AgentsApi {
         }),
         { agent },
       ),
-    setEnabled: async (agent, enabled, requestId) =>
+    setEnabled: async (agent, choice, requestId) =>
       agentsSetEnabled(
         await session.request(ProductMethod.AgentsSetEnabled, {
           agent,
-          enabled,
+          ...choice,
           requestId: runtimeRequestId(requestId),
         }),
         { agent },

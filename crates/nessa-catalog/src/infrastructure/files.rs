@@ -163,7 +163,7 @@ impl CatalogAudit for DurableCatalogAudit {
                 ("override.json", "operator_file")
             }
             CatalogChangeCause::AgentLayerChanged => ("agent layer", "catalog_source"),
-            CatalogChangeCause::AgentEnablement => ("agent enablement", "admin"),
+            CatalogChangeCause::AgentEnablement => ("agent enablement", "enablement_command"),
         };
         let body = json!({
             "kind": "catalog_change",
@@ -178,6 +178,7 @@ impl CatalogAudit for DurableCatalogAudit {
             "cause": record.cause.name(),
             "initiator": { "kind": initiator },
             "problem": record.problem,
+            "correlationId": record.correlation,
             "observedAtMs": observed_at_ms,
         });
         let bytes = serde_json::to_vec(&body).map_err(|_| CatalogAuditFailed)?;
@@ -250,7 +251,7 @@ impl EnablementStore for FileEnablements {
         for row in file.agents {
             let agent = AgentId::parse(&row.agent)
                 .ok_or_else(|| format!("enablement.json names {}, not an agent", row.agent))?;
-            enablements.insert(
+            let earlier = enablements.insert(
                 agent,
                 EnabledLaunch {
                     launch_digest: row.launch_digest,
@@ -259,6 +260,9 @@ impl EnablementStore for FileEnablements {
                     output_tokens: row.output_tokens,
                 },
             );
+            if earlier.is_some() {
+                return Err(format!("enablement.json names {agent} twice"));
+            }
         }
         Ok(enablements)
     }

@@ -1,9 +1,9 @@
 use nessa_catalog::application::{
     CatalogAudit, CatalogAuditFailed, CatalogAuditRecord, CatalogChangeCause, CatalogInputs,
-    CatalogOutcome, CatalogPorts, CatalogReader, CatalogService, CatalogSources, EnablementRefusal,
-    NoLayer, OverrideFile, OverrideRead,
+    CatalogOutcome, CatalogPorts, CatalogReader, CatalogService, CatalogSources, EnablementChange,
+    EnablementRefusal, EnablementRequest, NoLayer, OverrideFile, OverrideRead,
 };
-use nessa_catalog::infrastructure::{launch_digest, CompiledBaseline, FileAcceptedOverride};
+use nessa_catalog::infrastructure::{CompiledBaseline, FileAcceptedOverride};
 use nessa_types::agents::{AgentId, AgentKind, EnabledLaunch};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -91,7 +91,7 @@ fn sources(layer: Option<Vec<u8>>, enabled: bool) -> CatalogSources {
         enablements.insert(
             quokka(),
             EnabledLaunch {
-                launch_digest: launch_digest("quokka", &["serve-acp".to_owned()]),
+                launch_digest: quokka_digest(),
                 model: "quokka-one".into(),
                 context_tokens: 200_000,
                 output_tokens: 32_000,
@@ -99,6 +99,45 @@ fn sources(layer: Option<Vec<u8>>, enabled: bool) -> CatalogSources {
         );
     }
     CatalogSources { layer, enablements }
+}
+
+fn digest_in(layer: Vec<u8>) -> String {
+    CompiledBaseline::load()
+        .unwrap()
+        .members_with(None, &sources(Some(layer), false))
+        .unwrap()
+        .agents()
+        .described(quokka())
+        .and_then(|entry| entry.standard())
+        .map(|facts| facts.entry().launch_digest.clone())
+        .unwrap()
+}
+
+fn quokka_digest() -> String {
+    digest_in(quokka_layer())
+}
+
+fn enable(service: &CatalogService, agent: AgentId) -> Result<EnablementChange, EnablementRefusal> {
+    let launch_digest = service
+        .catalog()
+        .current()
+        .agents()
+        .described(agent)
+        .and_then(|entry| entry.standard())
+        .map(|facts| facts.entry().launch_digest.clone())
+        .unwrap_or_default();
+    service.set_enabled(
+        agent,
+        &EnablementRequest::Enable { launch_digest },
+        "request",
+    )
+}
+
+fn disable(
+    service: &CatalogService,
+    agent: AgentId,
+) -> Result<EnablementChange, EnablementRefusal> {
+    service.set_enabled(agent, &EnablementRequest::Disable, "request")
 }
 
 fn refused(entry: Value) -> String {
@@ -308,11 +347,8 @@ fn spec_agent_037_digest_change_disables() {
     let first = service.catalog().current();
     assert!(first.agents().get(quokka()).is_none());
 
-    let change = service.set_enabled(quokka(), true).unwrap();
-    assert_eq!(
-        change.launch_digest,
-        launch_digest("quokka", &["serve-acp".to_owned()])
-    );
+    let change = enable(&service, quokka()).unwrap();
+    assert_eq!(change.launch_digest, quokka_digest());
     assert_eq!(change.previous, None);
     assert_eq!(change.snapshot, first.id().next());
     assert!(service.catalog().current().agents().get(quokka()).is_some());
@@ -329,7 +365,7 @@ fn spec_agent_037_digest_change_disables() {
         CatalogChangeCause::AgentEnablement
     );
 
-    let again = service.set_enabled(quokka(), true).unwrap();
+    let again = enable(&service, quokka()).unwrap();
     assert_eq!(again.snapshot, change.snapshot);
 
     *layer.0.lock().unwrap() = OverrideRead::Present(layer_with(with(
@@ -345,12 +381,12 @@ fn spec_agent_037_digest_change_disables() {
         CatalogChangeCause::AgentLayerChanged
     );
 
-    service.set_enabled(quokka(), true).unwrap();
+    enable(&service, quokka()).unwrap();
     let listed = service.catalog().current();
     let facts = listed.agents().get(quokka()).unwrap().standard().unwrap();
     assert_eq!(facts.entry().arguments, ["serve-acp", "--quiet"]);
 
-    service.set_enabled(quokka(), false).unwrap();
+    disable(&service, quokka()).unwrap();
     assert!(service.catalog().current().agents().get(quokka()).is_none());
     assert!(enablements.saved.lock().unwrap().is_empty());
 }
@@ -360,7 +396,7 @@ fn spec_agent_036_an_invalid_layer_keeps_the_snapshot() {
     let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
     let audit = Arc::new(Audits::default());
     let (_directory, service) = started(layer.clone(), Arc::default(), audit.clone());
-    service.set_enabled(quokka(), true).unwrap();
+    enable(&service, quokka()).unwrap();
     let before = service.catalog().current();
     *layer.0.lock().unwrap() = OverrideRead::Present(layer_with(with("program", json!("a/b"))));
     assert_eq!(service.refresh(), None);
@@ -375,10 +411,11 @@ fn spec_agent_036_an_invalid_layer_keeps_the_snapshot() {
 }
 
 #[test]
-fn spec_agent_037_a_retired_entry_leaves_the_listing_and_enabling_it_is_refused() {
+fn spec_agent_037_a_retired_entry_leaves_the_listing_and_its_enablement_can_be_withdrawn() {
     let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
-    let (_directory, service) = started(layer.clone(), Arc::default(), Arc::default());
-    service.set_enabled(quokka(), true).unwrap();
+    let enablements = Arc::new(Enablements::default());
+    let (_directory, service) = started(layer.clone(), enablements.clone(), Arc::default());
+    enable(&service, quokka()).unwrap();
     *layer.0.lock().unwrap() = OverrideRead::Missing;
     service.refresh().unwrap();
     assert!(service
@@ -388,31 +425,139 @@ fn spec_agent_037_a_retired_entry_leaves_the_listing_and_enabling_it_is_refused(
         .described(quokka())
         .is_none());
     assert_eq!(
-        service.set_enabled(quokka(), true),
+        service.set_enabled(
+            quokka(),
+            &EnablementRequest::Enable {
+                launch_digest: quokka_digest()
+            },
+            "request"
+        ),
         Err(EnablementRefusal::NotCatalogAgent)
     );
     assert_eq!(
-        service.set_enabled(AgentId::CLAUDE, true),
+        enable(&service, AgentId::CLAUDE),
         Err(EnablementRefusal::NotCatalogAgent)
     );
+    assert_eq!(
+        disable(&service, AgentId::CLAUDE),
+        Err(EnablementRefusal::NotCatalogAgent)
+    );
+    let withdrawn = disable(&service, quokka()).unwrap();
+    assert!(!withdrawn.enabled);
+    assert_eq!(withdrawn.launch_digest, quokka_digest());
+    assert!(enablements.saved.lock().unwrap().is_empty());
     *layer.0.lock().unwrap() = OverrideRead::Present(quokka_layer());
     service.refresh().unwrap();
-    assert!(service.catalog().current().agents().get(quokka()).is_some());
+    assert!(service.catalog().current().agents().get(quokka()).is_none());
+}
+
+#[test]
+fn spec_agent_037_an_enable_names_the_launch_it_approves() {
+    let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
+    let audit = Arc::new(Audits::default());
+    let (_directory, service) = started(layer.clone(), Arc::default(), audit.clone());
+    let approved = quokka_digest();
+    let mut next_rules = rules();
+    next_rules["detection"]["names"] = json!(["quokka-next"]);
+    *layer.0.lock().unwrap() = OverrideRead::Present(
+        serde_json::to_vec(&json!({
+            "agents": [with("program", json!("quokka-next"))],
+            "models": [model()],
+            "runtimes": { "quokka": next_rules }
+        }))
+        .unwrap(),
+    );
+    service.refresh().unwrap();
+    let before = service.catalog().current().id();
+    let audited = audit.0.lock().unwrap().len();
+    let refused = service.set_enabled(
+        quokka(),
+        &EnablementRequest::Enable {
+            launch_digest: approved.clone(),
+        },
+        "request",
+    );
+    let Err(EnablementRefusal::LaunchChanged { current }) = refused else {
+        panic!("an enable for a launch that moved is refused, got {refused:?}");
+    };
+    assert_ne!(current, approved);
+    assert_eq!(service.catalog().current().id(), before);
+    assert_eq!(audit.0.lock().unwrap().len(), audited);
+    let change = enable(&service, quokka()).unwrap();
+    assert_eq!(change.launch_digest, current);
+    let last = audit.0.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last.correlation.as_deref(), Some("request"));
+}
+
+#[test]
+fn spec_agent_037_the_digest_covers_how_the_program_is_found() {
+    let mut wider = rules();
+    wider["detection"]["names"] = json!(["other", "quokka"]);
+    let mut fallback = rules();
+    fallback["detection"]["fallbackPaths"]["linux"] = json!(["~/x/quokka"]);
+    let mut probe = rules();
+    probe["detection"]["versionArguments"] = json!(["--version", "--verbose"]);
+    for changed in [wider, fallback, probe] {
+        let layer = serde_json::to_vec(&json!({
+            "agents": [entry()],
+            "models": [model()],
+            "runtimes": { "quokka": changed }
+        }))
+        .unwrap();
+        assert_ne!(digest_in(layer), quokka_digest());
+    }
+}
+
+#[test]
+fn spec_agent_036_a_key_given_twice_is_refused() {
+    let rules = rules().to_string();
+    let layer = format!(
+        r#"{{"agents":[{}],"models":[{}],"runtimes":{{"quokka":{rules},"quokka":{rules}}}}}"#,
+        entry(),
+        model()
+    );
+    let problem = CompiledBaseline::load()
+        .unwrap()
+        .members_with(None, &sources(Some(layer.into_bytes()), false))
+        .unwrap_err();
+    assert!(problem.contains("twice"), "{problem}");
+}
+
+#[test]
+fn spec_agent_037_an_unreadable_store_refuses_every_change() {
+    let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
+    let enablements = Arc::new(Enablements::default());
+    *enablements.unreadable.lock().unwrap() = true;
+    let (_directory, service) = started(layer, enablements.clone(), Arc::default());
+    assert!(service.catalog().current().agents().get(quokka()).is_none());
+    assert!(matches!(
+        enable(&service, quokka()),
+        Err(EnablementRefusal::Storage(_))
+    ));
+    assert_eq!(*enablements.saves.lock().unwrap(), 0);
 }
 
 #[test]
 fn spec_agent_037_an_unsaved_enablement_changes_nothing() {
     let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
     let enablements = Arc::new(Enablements::default());
-    let (_directory, service) = started(layer, enablements.clone(), Arc::default());
+    let audit = Arc::new(Audits::default());
+    let (_directory, service) = started(layer, enablements.clone(), audit.clone());
     *enablements.failing.lock().unwrap() = true;
     let before = service.catalog().current().id();
     assert!(matches!(
-        service.set_enabled(quokka(), true),
+        enable(&service, quokka()),
         Err(EnablementRefusal::Storage(_))
     ));
     assert_eq!(service.catalog().current().id(), before);
     assert!(service.catalog().current().agents().get(quokka()).is_none());
+    let records = audit.0.lock().unwrap();
+    let outcomes: Vec<_> = records
+        .iter()
+        .filter(|record| record.cause == CatalogChangeCause::AgentEnablement)
+        .map(|record| record.outcome)
+        .collect();
+    assert_eq!(outcomes, [CatalogOutcome::Applied, CatalogOutcome::Refused]);
 }
 
 #[test]
@@ -420,7 +565,7 @@ fn spec_agent_041_limits_are_configured() {
     let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
     let enablements = Arc::new(Enablements::default());
     let (_directory, service) = started(layer.clone(), enablements.clone(), Arc::default());
-    service.set_enabled(quokka(), true).unwrap();
+    enable(&service, quokka()).unwrap();
     let mut bigger = model();
     bigger["maxOutputTokens"] = json!(48000);
     *layer.0.lock().unwrap() = OverrideRead::Present(

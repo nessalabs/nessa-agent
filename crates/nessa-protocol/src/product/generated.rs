@@ -3788,6 +3788,8 @@ pub struct AgentsSetExecutablePathResult {
 pub struct AgentsSetEnabledParams {
     pub agent: String,
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_digest: Option<String>,
     pub request_id: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -3818,6 +3820,8 @@ pub enum AgentRuntimeCommandErrorCode {
     TemporarilyUnavailable,
     #[serde(rename = "not_a_catalog_agent")]
     NotACatalogAgent,
+    #[serde(rename = "launch_changed")]
+    LaunchChanged,
 }
 impl AgentRuntimeCommandErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3831,6 +3835,7 @@ impl AgentRuntimeCommandErrorCode {
             Self::ConversationsNotConfigured => "conversations_not_configured",
             Self::TemporarilyUnavailable => "temporarily_unavailable",
             Self::NotACatalogAgent => "not_a_catalog_agent",
+            Self::LaunchChanged => "launch_changed",
         }
     }
 }
@@ -3856,6 +3861,13 @@ pub struct AgentsDescribeResult {
     pub agents: Vec<AgentDescription>,
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentLaunch {
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub launch_digest: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3891,6 +3903,8 @@ pub struct AgentDescription {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub composer_default_model: Option<String>,
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<AgentLaunch>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountKind {

@@ -433,8 +433,7 @@ impl AgentAccounts {
     /// has no row. Runs once, before the gateway serves, so no add and no
     /// opening is in flight.
     pub fn start(&self) -> Result<(), AccountCommandError> {
-        let label = AccountLabel::parse(DEFAULT_LABEL)?;
-        self.store.seed_defaults(&self.listed(), &label)?;
+        self.seed_defaults(&self.listed())?;
         self.end_older_processes()?;
         let rows = self.store.added()?;
         for entry in self.folders.listed()? {
@@ -449,11 +448,19 @@ impl AgentAccounts {
         self.catalog.current().agents().ids().collect()
     }
 
+    fn seed_defaults(&self, agents: &[AgentId]) -> Result<(), AccountCommandError> {
+        let label = AccountLabel::parse(DEFAULT_LABEL)?;
+        self.store.seed_defaults(agents, &label)?;
+        Ok(())
+    }
+
     /// The accounts `owner` may run chats on.
     pub fn list(&self, caller: &AccountCaller) -> Result<Vec<AccountView>, AccountCommandError> {
+        let listed = self.listed();
+        self.seed_defaults(&listed)?;
         Ok(self
             .store
-            .visible(&caller.principal, &self.listed())?
+            .visible(&caller.principal, &listed)?
             .into_iter()
             .filter(|view| self.allows(caller, AccountManagement::See, &view.account))
             .collect())

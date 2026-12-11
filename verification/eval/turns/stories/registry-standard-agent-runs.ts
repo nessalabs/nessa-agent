@@ -41,6 +41,13 @@ export default story(
       "the catalog's quokka to be described",
     )
     assert.equal(offered?.kind, "standard-acp")
+    assert.equal(
+      offered?.launch?.program,
+      QUOKKA,
+      "the launch an admin approves is shown",
+    )
+    assert.deepEqual(offered?.launch?.arguments, ["acp"])
+    const launchDigest = offered?.launch?.launchDigest ?? ""
     assert.equal(offered?.enabled, false, "a catalog agent nobody enabled is not enabled")
     assert.ok(
       (await client.agents.list()).agents.every((agent) => agent.agent !== QUOKKA),
@@ -51,17 +58,35 @@ export default story(
       "a chat opened on a catalog agent nobody enabled",
     )
 
-    const enabled = await client.agents.setEnabled(QUOKKA, true, "enable-quokka")
-    assert.equal(enabled.enabled, true)
-    const again = await client.agents.setEnabled(QUOKKA, true, "enable-quokka")
-    assert.equal(again.enabled, true, "a retry is answered as the first attempt was")
     await assert.rejects(
-      client.agents.setEnabled(QUOKKA, false, "enable-quokka"),
+      client.agents.setEnabled(
+        QUOKKA,
+        { enabled: true, launchDigest: "0".repeat(64) },
+        "enable-unseen",
+      ),
+      coded("launch_changed"),
+      "an enable for a launch the catalog does not list",
+    )
+    const enabled = await client.agents.setEnabled(
+      QUOKKA,
+      { enabled: true, launchDigest },
+      "enable-quokka",
+    )
+    assert.equal(enabled.enabled, true)
+    const again = await client.agents.setEnabled(
+      QUOKKA,
+      { enabled: true, launchDigest },
+      "enable-quokka",
+    )
+    assert.equal(again.enabled, true, "a retry is answered as the first attempt was")
+    assert.equal(again.snapshotId, enabled.snapshotId, "a retry names the first snapshot")
+    await assert.rejects(
+      client.agents.setEnabled(QUOKKA, { enabled: false }, "enable-quokka"),
       coded("request_reused"),
       "a request id reused for the opposite choice",
     )
     await assert.rejects(
-      client.agents.setEnabled("codex", true, "enable-codex"),
+      client.agents.setEnabled("codex", { enabled: true, launchDigest }, "enable-codex"),
       coded("not_a_catalog_agent"),
       "a compiled agent enabled from the catalog",
     )
