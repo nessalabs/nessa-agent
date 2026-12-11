@@ -450,9 +450,9 @@ impl CatalogService {
                 (true, current_digest.clone())
             }
             EnablementRequest::Disable => {
-                let digest = match (facts, &stored) {
-                    (Some(facts), _) => facts.entry().launch_digest.clone(),
-                    (None, Some(stored)) => stored.launch_digest.clone(),
+                let digest = match (&stored, facts) {
+                    (Some(stored), _) => stored.launch_digest.clone(),
+                    (None, Some(facts)) => facts.entry().launch_digest.clone(),
                     (None, None) => return Err(EnablementRefusal::NotCatalogAgent),
                 };
                 sources.enablements.remove(&agent);

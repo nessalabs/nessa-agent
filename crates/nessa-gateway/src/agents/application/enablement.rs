@@ -16,6 +16,7 @@ pub struct EnablementCommand {
     pub launch_digest: Option<String>,
     pub request_id: String,
     pub initiator: CommandInitiator,
+    pub gateway_epoch: String,
 }
 
 impl EnablementCommand {
@@ -37,6 +38,7 @@ pub struct EnablementOutcome {
     pub launch_digest: String,
     pub previous_digest: Option<String>,
     pub snapshot: u64,
+    pub gateway_epoch: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -190,6 +192,7 @@ mod tests {
                 launch_digest: self.digest.clone(),
                 previous_digest: previous,
                 snapshot: *self.calls.lock().unwrap() as u64,
+                gateway_epoch: command.gateway_epoch.clone(),
             })
         }
     }
@@ -224,7 +227,12 @@ mod tests {
                 .cloned();
             let attempt = match last {
                 None => 1,
-                Some((earlier, _)) if earlier != *command => return Ok(EnablementAttempt::Reused),
+                Some((earlier, _))
+                    if (earlier.agent, earlier.enabled, &earlier.launch_digest)
+                        != (command.agent, command.enabled, &command.launch_digest) =>
+                {
+                    return Ok(EnablementAttempt::Reused)
+                }
                 Some((_, attempt)) => {
                     let finished = self.finished.lock().unwrap();
                     match finished
@@ -269,6 +277,7 @@ mod tests {
                 surface_id: "window".into(),
                 caller_kind: "person".into(),
             },
+            gateway_epoch: "epoch-1".into(),
         }
     }
 
@@ -304,8 +313,11 @@ mod tests {
         let (held, _, commands) = commands(false);
         let first = commands.set(&command("quokka", true, "on")).unwrap();
         commands.set(&command("quokka", false, "off")).unwrap();
-        let retried = commands.set(&command("quokka", true, "on")).unwrap();
+        let mut after_restart = command("quokka", true, "on");
+        after_restart.gateway_epoch = "epoch-2".into();
+        let retried = commands.set(&after_restart).unwrap();
         assert_eq!(retried, first);
+        assert_eq!(retried.gateway_epoch, "epoch-1");
         assert_eq!(*held.calls.lock().unwrap(), 2);
         assert_eq!(*held.enabled.lock().unwrap(), None);
         assert_eq!(

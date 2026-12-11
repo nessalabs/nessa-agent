@@ -127,6 +127,10 @@ fn outcome(stored: &Value) -> Result<Option<EnablementOutcome>, EnablementAuditF
             .as_str()
             .map(str::to_owned),
         snapshot: after["snapshotId"].as_u64().ok_or(EnablementAuditFailed)?,
+        gateway_epoch: after["gatewayEpoch"]
+            .as_str()
+            .ok_or(EnablementAuditFailed)?
+            .to_owned(),
     }))
 }
 
@@ -192,6 +196,7 @@ impl EnablementAudit for DurableEnablementAudit {
                     "enabled": outcome.enabled,
                     "launchDigest": outcome.launch_digest,
                     "snapshotId": outcome.snapshot,
+                    "gatewayEpoch": outcome.gateway_epoch,
                 },
             }),
             Err(refusal) => json!({
@@ -232,6 +237,7 @@ mod tests {
                 surface_id: "window".into(),
                 caller_kind: "person".into(),
             },
+            gateway_epoch: "epoch-1".into(),
         }
     }
 
@@ -274,6 +280,7 @@ mod tests {
             launch_digest: "digest-a".into(),
             previous_digest: None,
             snapshot: 4,
+            gateway_epoch: "epoch-1".into(),
         };
         audit.finished(&on, 2, &Ok(outcome.clone())).unwrap();
         assert_eq!(

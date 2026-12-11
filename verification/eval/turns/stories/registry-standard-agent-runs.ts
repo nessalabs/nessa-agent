@@ -86,6 +86,11 @@ export default story(
       "a request id reused for the opposite choice",
     )
     await assert.rejects(
+      client.agents.setExecutablePath(QUOKKA, "/bin/sh", "pin-quokka"),
+      coded("invalid_request"),
+      "a pin for a catalog agent, whose entry names its program",
+    )
+    await assert.rejects(
       client.agents.setEnabled("codex", { enabled: true, launchDigest }, "enable-codex"),
       coded("not_a_catalog_agent"),
       "a compiled agent enabled from the catalog",

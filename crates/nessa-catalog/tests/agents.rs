@@ -540,8 +540,51 @@ fn spec_agent_036_launch_text_hides_nothing() {
         let problem = refused(with("arguments", json!([argument])));
         assert!(problem.contains("arguments"), "{problem}");
     }
-    let problem = refused(with("displayName", json!("Quokka\u{200f}")));
-    assert!(problem.contains("displayName"), "{problem}");
+    for hidden in [
+        "\u{061c}",
+        "\u{00ad}",
+        "\u{2028}",
+        "\u{180e}",
+        "\u{e0041}",
+        "\u{fe0f}",
+    ] {
+        let problem = refused(with("arguments", json!([format!("acp{hidden}")])));
+        assert!(problem.contains("arguments"), "{problem}");
+        let problem = refused(with("displayName", json!(format!("Quokka{hidden}"))));
+        assert!(problem.contains("displayName"), "{problem}");
+    }
+    let mut named = rules();
+    named["detection"]["names"] = json!(["quokka\u{180e}"]);
+    let layer = serde_json::to_vec(&json!({
+        "agents": [with("program", json!("quokka\u{180e}"))],
+        "models": [model()],
+        "runtimes": { "quokka": named }
+    }))
+    .unwrap();
+    let problem = CompiledBaseline::load()
+        .unwrap()
+        .members_with(None, &sources(Some(layer), false))
+        .unwrap_err();
+    assert!(problem.contains("program"), "{problem}");
+    let mut probe = rules();
+    probe["detection"]["versionArguments"] = json!(["--version\u{1b}"]);
+    let mut bundled = rules();
+    bundled["bands"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "adapter": "bundled", "minCliVersion": "1.0.0", "maxTestedCliVersion": "1.0.0", "enforceMaxTested": false, "blockedCliVersions": [] }));
+    for changed in [probe, bundled] {
+        let layer = serde_json::to_vec(&json!({
+            "agents": [entry()],
+            "models": [model()],
+            "runtimes": { "quokka": changed }
+        }))
+        .unwrap();
+        assert!(CompiledBaseline::load()
+            .unwrap()
+            .members_with(None, &sources(Some(layer), false))
+            .is_err());
+    }
 }
 
 #[test]

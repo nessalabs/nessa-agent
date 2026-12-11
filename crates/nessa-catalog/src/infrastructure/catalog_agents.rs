@@ -119,24 +119,41 @@ pub(super) struct Known<'a> {
     pub(super) runtimes: &'a Map<String, Value>,
 }
 
-fn hidden(character: char) -> bool {
-    character.is_control()
-        || matches!(
-            character,
-            '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
-        )
+fn launch_text(value: &str) -> bool {
+    value.bytes().all(|byte| (b' '..=b'~').contains(&byte))
 }
 
 fn text(value: &str) -> bool {
-    !value.trim().is_empty() && value.len() <= MAX_TEXT_BYTES && !value.chars().any(hidden)
+    !value.trim().is_empty()
+        && value.len() <= MAX_TEXT_BYTES
+        && !value.chars().any(|character| {
+            character.is_control()
+                || matches!(
+                    character,
+                    '\u{00ad}'
+                        | '\u{061c}'
+                        | '\u{180e}'
+                        | '\u{200b}'..='\u{200f}'
+                        | '\u{2028}'..='\u{202e}'
+                        | '\u{2060}'..='\u{206f}'
+                        | '\u{fe00}'..='\u{fe0f}'
+                        | '\u{feff}'
+                        | '\u{e0000}'..='\u{e0fff}'
+                )
+        })
 }
 
 fn basename(value: &str) -> bool {
-    text(value) && !value.contains('/') && !value.contains('\\') && value != "." && value != ".."
+    text(value)
+        && launch_text(value)
+        && !value.contains('/')
+        && !value.contains('\\')
+        && value != "."
+        && value != ".."
 }
 
 fn argument(value: &str) -> bool {
-    value.len() <= MAX_ARGUMENT_BYTES && !value.chars().any(hidden)
+    value.len() <= MAX_ARGUMENT_BYTES && launch_text(value)
 }
 
 fn canonical(value: &Value, into: &mut String) {
@@ -186,6 +203,14 @@ fn direct_band(rules: &Value, program: &str) -> bool {
         .pointer("/detection/names")
         .and_then(Value::as_array)
         .is_some_and(|names| names.len() == 1 && names[0].as_str() == Some(program));
+    let probe = rules
+        .pointer("/detection/versionArguments")
+        .and_then(Value::as_array)
+        .is_some_and(|arguments| {
+            arguments
+                .iter()
+                .all(|each| each.as_str().is_some_and(argument))
+        });
     let no_fallbacks = rules
         .pointer("/detection/fallbackPaths")
         .and_then(Value::as_object)
@@ -198,11 +223,12 @@ fn direct_band(rules: &Value, program: &str) -> bool {
         .get("bands")
         .and_then(Value::as_array)
         .is_some_and(|bands| {
-            bands
-                .iter()
-                .any(|band| band.get("adapter").and_then(Value::as_str) == Some("direct"))
+            !bands.is_empty()
+                && bands
+                    .iter()
+                    .all(|band| band.get("adapter").and_then(Value::as_str) == Some("direct"))
         });
-    names && no_fallbacks && direct
+    names && probe && no_fallbacks && direct
 }
 
 impl AgentEntry {
@@ -257,7 +283,7 @@ impl AgentEntry {
             .filter(|rules| direct_band(rules, &self.program))
         else {
             return Err(format!(
-                "catalog agent {}: runtimes must find {} by that name alone (no other names, no fallback paths) with a direct band",
+                "catalog agent {}: runtimes must find {} by that name alone (no other names, no fallback paths), probe it with plain arguments, and use only direct bands",
                 self.name, self.program
             ));
         };

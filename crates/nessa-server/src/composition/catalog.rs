@@ -123,6 +123,7 @@ impl nessa_gateway::agents::application::AgentEnabler for CatalogEnabler {
                 launch_digest: change.launch_digest,
                 previous_digest: change.previous.map(|previous| previous.launch_digest),
                 snapshot: change.snapshot.get(),
+                gateway_epoch: command.gateway_epoch.clone(),
             }),
             Err(Refused::NotCatalogAgent) => Err(EnablerRefusal::NotCatalogAgent),
             Err(Refused::LaunchChanged { .. }) => Err(EnablerRefusal::LaunchChanged),

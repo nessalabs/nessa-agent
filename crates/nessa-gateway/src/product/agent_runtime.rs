@@ -130,6 +130,16 @@ pub(super) async fn set_executable_path(
     let (true, true, Some(agent)) = (request_id_fits(&params.request_id), path_fits, agent) else {
         return failure(&frame.id, "invalid_request");
     };
+    let catalog_launch = state
+        .agents
+        .gateway_catalog
+        .current()
+        .agents()
+        .described(agent)
+        .is_some_and(|entry| entry.standard().is_some());
+    if catalog_launch && params.path.is_some() {
+        return failure(&frame.id, "invalid_request");
+    }
     let runtimes = state.agents.runtimes.0.clone();
     let Some(sources) = state.agents.launch_sources.clone() else {
         let code = if runtimes.status(agent).state == RuntimeState::Managed {
@@ -213,6 +223,7 @@ pub(super) async fn set_enabled(
         agent,
         enabled: params.enabled,
         launch_digest,
+        gateway_epoch: state.agents.gateway_catalog.wire().gateway_epoch,
         request_id: params.request_id,
         initiator: CommandInitiator {
             organization_id: caller.organization_id,
@@ -221,7 +232,6 @@ pub(super) async fn set_enabled(
             caller_kind: caller.caller_kind,
         },
     };
-    let gateway_epoch = state.agents.gateway_catalog.wire().gateway_epoch;
     let answered = tokio::task::spawn_blocking(move || enablements.set(&command)).await;
     let code = match answered {
         Ok(Ok(outcome)) => {
@@ -231,7 +241,7 @@ pub(super) async fn set_enabled(
                     agent: outcome.agent.name().into(),
                     enabled: outcome.enabled,
                     snapshot_id: outcome.snapshot,
-                    gateway_epoch,
+                    gateway_epoch: outcome.gateway_epoch,
                 },
             )
         }

@@ -174,10 +174,13 @@ request carries the launch digest the admin saw in `agents.describe`
 is no longer that one. The digest is the sha256 of one canonical form (keys
 sorted) of the program, its arguments and the agent's runtime rules, so any
 change to what is found and started disables the agent, and a reordered file
-does not. A layer entry must find its program by that one name, with no
-other names and no fallback paths, so the program the admin sees is the one
-looked for; launch text with control, bidirectional or invisible format
-characters is refused. Enabling records
+does not. A catalog agent's launch has one owner, its entry: it must find
+its program by that one name, with no other names, no fallback paths and
+only `direct` bands, and the gateway refuses an executable-path pin for it
+(and a launch refuses one an older state left), so the program the admin
+sees is the one looked for. The program, arguments and version-probe
+arguments are printable ASCII only; other entry text refuses control,
+bidirectional and invisible format characters. Enabling records
 `{launch digest, default model, context and output limits}` for the agent in
 `<namespace>/agents/enablement.json` (private temp file, persisted, directory
 synced). Enabling again replaces the row with the catalog's current default model
@@ -206,7 +209,8 @@ record (initiator, agent, the state observed before, choice and named
 digest) before the change, and an `outcome` record after it, for every
 attempt: `applied` (enablement before and after, the snapshot it was applied
 in) or `refused` (its code). A retry after an applied attempt is answered as
-that attempt was, naming the same snapshot; after a refused one it runs as
+that attempt was, naming the same snapshot and the gateway epoch it was
+applied in; after a refused one it runs as
 the next attempt; a request id reused for another command, or whose last
 attempt has no outcome (the gateway stopped mid-change), is refused
 `request_reused`, so an old attempt can never undo a later command.
