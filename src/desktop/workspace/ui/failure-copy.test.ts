@@ -9,6 +9,7 @@ const every: Record<WorkspaceFailureReason, true> = {
   "unknown-session": true,
   "not-waiting": true,
   "agent-not-configured": true,
+  "agent-unavailable": true,
   "not-supported": true,
   "signed-out": true,
   "not-started": true,

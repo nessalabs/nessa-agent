@@ -159,11 +159,16 @@ registry right before `session/prompt` is sent; an unlisted agent's turn is
 refused there with `agent_unavailable`. That refusal is typed end to end
 (P2b part 2a): `ExecutableUseError::agent_unavailable` becomes
 `AgentError::AgentUnavailable` at the spawn admission, the session check and
-the turn check, and the conversation code `agent_unavailable`. An open of a
-conversation whose agent is not offered answers the same code when the agent
-is not a compiled one (a catalog agent unlisted, disabled or enabled for
-another launch); a compiled agent with no runtime keeps
-`agent_not_configured`. One
+the turn check, and the conversation code `agent_unavailable`. An opening
+refused that way fails its attachment with `AttachmentFailureCode::AgentUnavailable`
+(startup failure `agent_unavailable` on the wire), so later commands on that
+conversation answer `agent_unavailable` too. Which refusal a create or open
+gets is decided by the catalog-owning source, never by the conversation
+service: `CurrentAgentResolver::resolve` refuses an agent the snapshot it read
+does not list, and a listed catalog agent whose program is not installed, with
+`agent_unavailable`; `ConversationAgentSource::unresolved` answers
+`agent_not_configured` only for a compiled agent the snapshot lists. Session
+deletion keeps its untyped refusal until standard session erasure (P2b part 2b). One
 catalog-listing use wraps every agent's program in composition
 (`listed_program_use`, `direct_program_use`): it checks the registry under
 the same read guard that is held until the spawn returns, or leaves the check

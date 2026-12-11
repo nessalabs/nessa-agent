@@ -1434,6 +1434,7 @@ impl Agent {
                         | AgentError::OperationAndCleanupFailure { .. } => {
                             AttachmentFailureCode::Cleanup
                         }
+                        AgentError::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
                         _ => AttachmentFailureCode::Provider,
                     }
                 };

@@ -13,40 +13,38 @@ use std::{
 /// The message is diagnostic only. Callers must use the failed operation and
 /// the still-owned guard to decide whether another release attempt is needed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExecutableUseError {
-    message: String,
-    agent_unavailable: bool,
-}
+pub struct ExecutableUseError(Refusal);
 
-const AGENT_UNAVAILABLE: &str = "agent_unavailable";
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Refusal {
+    AgentUnavailable,
+    Other(String),
+}
 
 impl ExecutableUseError {
     /// Creates a diagnostic for a failed durable use operation.
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-            agent_unavailable: false,
-        }
+        Self(Refusal::Other(message.into()))
     }
 
-    /// The agent is no longer offered where it would run: the catalog no
-    /// longer lists it, or no longer lists the launch it was built with.
+    /// The agent is not offered where it would run right now: the catalog
+    /// does not list it, or does not list the launch it was built with.
     pub fn agent_unavailable() -> Self {
-        Self {
-            message: AGENT_UNAVAILABLE.to_owned(),
-            agent_unavailable: true,
-        }
+        Self(Refusal::AgentUnavailable)
     }
 
     /// Whether this refusal is [`Self::agent_unavailable`].
     pub fn is_agent_unavailable(&self) -> bool {
-        self.agent_unavailable
+        self.0 == Refusal::AgentUnavailable
     }
 }
 
 impl fmt::Display for ExecutableUseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
+        match &self.0 {
+            Refusal::AgentUnavailable => formatter.write_str("agent_unavailable"),
+            Refusal::Other(message) => formatter.write_str(message),
+        }
     }
 }
 

@@ -2317,8 +2317,9 @@ fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersio
     }
 }
 
-#[test]
-fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_other_is_unavailable() {
+#[tokio::test]
+async fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_other_is_unavailable()
+{
     let root = tempfile::tempdir().unwrap();
     let mut resolver = resolver(
         root.path(),
@@ -2348,5 +2349,19 @@ fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_other_is_
     assert!(matches!(
         resolver.unresolved(AgentId::CODEX),
         ConversationError::AgentNotConfigured
+    ));
+    assert!(matches!(
+        resolver.resolve(AgentId::CLAUDE).await,
+        Err(ConversationError::AgentUnavailable)
+    ));
+    assert!(matches!(
+        resolver
+            .resolve_for(
+                AgentId::CLAUDE,
+                "claude-sonnet-5",
+                ConversationApprovalMode::Ask
+            )
+            .await,
+        Err(ConversationError::AgentUnavailable)
     ));
 }

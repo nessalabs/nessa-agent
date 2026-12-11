@@ -304,8 +304,8 @@ pub enum AgentError {
     StalePermission,
     /// The adapter received a representation inconsistent with its protocol contract.
     Protocol(String),
-    /// The agent is no longer offered where the conversation runs: the
-    /// catalog stopped listing it, or stopped listing the launch it was built
+    /// The agent is not offered where the conversation runs right now: the
+    /// catalog does not list it, or does not list the launch it was built
     /// with. Nothing was sent to it.
     AgentUnavailable,
     /// The adapter confirmed authentication is required under its provider protocol.
@@ -391,7 +391,9 @@ impl AgentError {
             Self::AttachmentUnavailable(phase) => !matches!(
                 phase,
                 AttachmentPhase::Failed(
-                    AttachmentFailureCode::Audit | AttachmentFailureCode::Cleanup
+                    AttachmentFailureCode::Audit
+                        | AttachmentFailureCode::Cleanup
+                        | AttachmentFailureCode::AgentUnavailable
                 )
             ),
             Self::AttachmentAuthorizationStale

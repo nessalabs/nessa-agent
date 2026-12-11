@@ -428,6 +428,7 @@ pub(super) enum AttachmentFailure {
     Provider,
     Storage,
     Cleanup,
+    AgentUnavailable,
 }
 impl From<AttachmentPhase> for AttachmentState {
     fn from(value: AttachmentPhase) -> Self {
@@ -441,6 +442,7 @@ impl From<AttachmentPhase> for AttachmentState {
                 AttachmentFailureCode::Provider => AttachmentFailure::Provider,
                 AttachmentFailureCode::Storage => AttachmentFailure::Storage,
                 AttachmentFailureCode::Cleanup => AttachmentFailure::Cleanup,
+                AttachmentFailureCode::AgentUnavailable => AttachmentFailure::AgentUnavailable,
             }),
         }
     }
@@ -457,6 +459,7 @@ impl From<AttachmentState> for AttachmentPhase {
                 AttachmentFailure::Provider => AttachmentFailureCode::Provider,
                 AttachmentFailure::Storage => AttachmentFailureCode::Storage,
                 AttachmentFailure::Cleanup => AttachmentFailureCode::Cleanup,
+                AttachmentFailure::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
             }),
         }
     }

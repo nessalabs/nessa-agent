@@ -65,7 +65,8 @@ fn spec_agent_021_antigravity_limit_plan_row_the_plan_is_saved_with_the_limit() 
 #[test]
 fn spec_agent_031_a_saved_agent_unavailable_reads_back_as_itself() {
     use crate::application::agent_execution::agents::AgentError;
-    let saved = serde_json::to_value(super::SavedError::from(AgentError::AgentUnavailable)).unwrap();
+    let saved =
+        serde_json::to_value(super::SavedError::from(AgentError::AgentUnavailable)).unwrap();
     assert_eq!(saved, serde_json::json!("AgentUnavailable"));
     let back: super::SavedError = serde_json::from_value(saved).unwrap();
     assert!(matches!(

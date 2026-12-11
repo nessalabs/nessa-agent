@@ -479,11 +479,22 @@ fn spec_agent_031_an_agent_no_longer_offered_is_agent_unavailable_wherever_it_wa
     for error in [
         ConversationError::AgentUnavailable,
         ConversationError::Agent(AgentError::AgentUnavailable),
+        ConversationError::Agent(AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+            AttachmentFailureCode::AgentUnavailable,
+        ))),
     ] {
         assert_eq!(error_code(&error), ConversationErrorCode::AgentUnavailable);
     }
     assert_eq!(
         error_code(&ConversationError::AgentNotConfigured),
         ConversationErrorCode::AgentNotConfigured
+    );
+    assert_eq!(
+        error_code(&ConversationError::Agent(
+            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::Provider,
+            ),)
+        )),
+        ConversationErrorCode::AgentOperationFailed
     );
 }

@@ -227,6 +227,7 @@ pub enum ConversationStartupFailureCode {
     Provider,
     Storage,
     Cleanup,
+    AgentUnavailable,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -516,7 +516,7 @@ type ConversationState = {
     lifecycle: {
       phase: "absent" | "starting" | "attached" | "failed"
       failure?: {
-        code: "audit" | "provider" | "storage" | "cleanup"
+        code: "audit" | "provider" | "storage" | "cleanup" | "agent_unavailable"
         message: string
       }
       evidenceFailure?: {

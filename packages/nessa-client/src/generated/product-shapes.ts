@@ -1907,7 +1907,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ConversationStartupFailure:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"$ref":"ConversationStartupFailureCode"},"message":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048}},"required":["code","message"]}',
   ConversationStartupFailureCode:
-    '{"type":["string"],"enum":["audit","provider","storage","cleanup"]}',
+    '{"type":["string"],"enum":["audit","provider","storage","cleanup","agent_unavailable"]}',
   ConversationStopParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"executionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["conversationId","requestId","executionId"]}',
   ConversationSubscribeEventsParams:

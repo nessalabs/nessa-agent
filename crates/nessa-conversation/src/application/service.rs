@@ -538,9 +538,6 @@ pub trait ConversationAgentSource: Send + Sync {
     fn offers(&self, _agent: AgentId) -> bool {
         false
     }
-    /// Why `agent` was not resolved: [`ConversationError::AgentNotConfigured`]
-    /// for an agent this gateway could run once a runtime is configured, or
-    /// [`ConversationError::AgentUnavailable`] for one it does not offer.
     fn unresolved(&self, _agent: AgentId) -> ConversationError {
         ConversationError::AgentNotConfigured
     }
@@ -1542,6 +1539,9 @@ pub(super) fn attachment_failure_message(code: AttachmentFailureCode) -> &'stati
         AttachmentFailureCode::Provider => "The agent provider could not attach.",
         AttachmentFailureCode::Storage => "Attachment state could not be saved.",
         AttachmentFailureCode::Cleanup => "Attachment cleanup could not be confirmed.",
+        AttachmentFailureCode::AgentUnavailable => {
+            "This gateway does not offer the conversation's agent right now."
+        }
     }
 }
 /// Whether `live`'s agent runs at its conversation's approval mode. Attached,
@@ -1588,6 +1588,9 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
                 AttachmentFailureCode::Provider => ConversationStartupFailureCode::Provider,
                 AttachmentFailureCode::Storage => ConversationStartupFailureCode::Storage,
                 AttachmentFailureCode::Cleanup => ConversationStartupFailureCode::Cleanup,
+                AttachmentFailureCode::AgentUnavailable => {
+                    ConversationStartupFailureCode::AgentUnavailable
+                }
             },
             message: attachment_failure_message(code).into(),
         }

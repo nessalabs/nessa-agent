@@ -54,6 +54,7 @@ fn error(failure: &AgentError) -> Value {
                 AttachmentFailureCode::Provider => "provider",
                 AttachmentFailureCode::Storage => "storage",
                 AttachmentFailureCode::Cleanup => "cleanup",
+                AttachmentFailureCode::AgentUnavailable => "agent_unavailable",
             },
         }),
         AgentError::AttachmentUnavailable(phase) => json!({

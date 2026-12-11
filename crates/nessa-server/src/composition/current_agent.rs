@@ -806,7 +806,7 @@ impl CurrentAgentResolver {
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
         if !self.listed(agent) {
-            return Ok(None);
+            return Err(ConversationError::AgentUnavailable);
         }
         if let Some(facts) = self.standard(agent) {
             return self.resolve_standard(facts, Some(model), mode).await;
@@ -915,7 +915,7 @@ impl CurrentAgentResolver {
                     Some(program) => ExecutableUseSnapshot::unmanaged(program),
                     None => {
                         let Some(program) = source.host_program(agent)? else {
-                            return Ok(None);
+                            return Err(ConversationError::AgentUnavailable);
                         };
                         source.host.use_of(
                             agent,
@@ -973,7 +973,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
 
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
         if !self.listed(agent) {
-            return Box::pin(async { Ok(None) });
+            return Box::pin(async { Err(ConversationError::AgentUnavailable) });
         }
         if let Some(facts) = self.standard(agent) {
             return Box::pin(self.clone().resolve_standard(
@@ -1019,7 +1019,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
         if !self.listed(agent) {
-            return Box::pin(async { Ok(None) });
+            return Box::pin(async { Err(ConversationError::AgentUnavailable) });
         }
         if let Some(facts) = self.standard(agent) {
             return Box::pin(

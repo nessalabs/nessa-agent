@@ -5,7 +5,7 @@
 use super::{ConversationError, DeletionFailures};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
-    agents::{AgentError, AttachmentPhase},
+    agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     providers::ImageInputRefusal,
     sessions::StorageError,
 };
@@ -153,6 +153,9 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             AgentError::AttachmentUnavailable(
                 AttachmentPhase::Waiting | AttachmentPhase::Starting | AttachmentPhase::Attached,
             ) => ConversationErrorCode::TemporarilyUnavailable,
+            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::AgentUnavailable,
+            )) => ConversationErrorCode::AgentUnavailable,
             AgentError::AttachmentUnavailable(
                 AttachmentPhase::Absent | AttachmentPhase::Failed(_),
             )

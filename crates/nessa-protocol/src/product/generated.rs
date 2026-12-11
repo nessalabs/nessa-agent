@@ -720,6 +720,8 @@ pub enum ConversationStartupFailureCode {
     Storage,
     #[serde(rename = "cleanup")]
     Cleanup,
+    #[serde(rename = "agent_unavailable")]
+    AgentUnavailable,
 }
 impl ConversationStartupFailureCode {
     pub fn as_str(self) -> &'static str {
@@ -728,6 +730,7 @@ impl ConversationStartupFailureCode {
             Self::Provider => "provider",
             Self::Storage => "storage",
             Self::Cleanup => "cleanup",
+            Self::AgentUnavailable => "agent_unavailable",
         }
     }
 }
