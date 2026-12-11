@@ -83,3 +83,60 @@ impl TurnPriceStamp for CatalogTurnPrices {
         }
     }
 }
+
+pub(super) struct CatalogEnabler(pub(super) Arc<CatalogService>);
+
+impl nessa_gateway::agents::application::AgentEnabler for CatalogEnabler {
+    fn state(
+        &self,
+        agent: nessa_types::agents::AgentId,
+    ) -> Result<
+        nessa_gateway::agents::application::EnablementState,
+        nessa_gateway::agents::application::EnablerRefusal,
+    > {
+        let snapshot = nessa_catalog::application::CatalogReader::current(self.0.catalog());
+        let facts = snapshot
+            .agents()
+            .described(agent)
+            .and_then(|entry| entry.standard())
+            .ok_or(nessa_gateway::agents::application::EnablerRefusal::NotCatalogAgent)?;
+        Ok(nessa_gateway::agents::application::EnablementState {
+            launch_digest: facts.entry().launch_digest.clone(),
+            enabled_digest: facts
+                .recorded()
+                .map(|enabled| enabled.launch_digest.clone()),
+        })
+    }
+
+    fn set_enabled(
+        &self,
+        agent: nessa_types::agents::AgentId,
+        enabled: bool,
+    ) -> Result<
+        nessa_gateway::agents::application::EnablementOutcome,
+        nessa_gateway::agents::application::EnablerRefusal,
+    > {
+        use nessa_catalog::application::EnablementRefusal as Refused;
+        use nessa_gateway::agents::application::EnablerRefusal;
+        match self.0.set_enabled(agent, enabled) {
+            Ok(change) => Ok(nessa_gateway::agents::application::EnablementOutcome {
+                agent: change.agent,
+                enabled: change.enabled,
+                launch_digest: change.launch_digest,
+            }),
+            Err(Refused::NotCatalogAgent) => Err(EnablerRefusal::NotCatalogAgent),
+            Err(Refused::Invalid(problem)) => {
+                tracing::warn!(%problem, agent = agent.name(), "the catalog could not be built with this enablement");
+                Err(EnablerRefusal::Invalid)
+            }
+            Err(Refused::Storage(problem)) => {
+                tracing::warn!(%problem, agent = agent.name(), "an agent's enablement could not be stored");
+                Err(EnablerRefusal::Storage)
+            }
+            Err(Refused::Unpublished(problem)) => {
+                tracing::warn!(%problem, agent = agent.name(), "an agent's enablement was stored and not published");
+                Err(EnablerRefusal::Unpublished)
+            }
+        }
+    }
+}

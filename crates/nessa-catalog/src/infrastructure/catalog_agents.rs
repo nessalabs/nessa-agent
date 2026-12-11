@@ -89,7 +89,9 @@ pub(super) struct Known<'a> {
 }
 
 fn text(value: &str) -> bool {
-    !value.trim().is_empty() && value.len() <= MAX_TEXT_BYTES && !value.chars().any(char::is_control)
+    !value.trim().is_empty()
+        && value.len() <= MAX_TEXT_BYTES
+        && !value.chars().any(char::is_control)
 }
 
 fn basename(value: &str) -> bool {
@@ -187,7 +189,9 @@ impl AgentEntry {
             arguments: self.arguments.clone(),
             harness: self.harness.clone(),
             default_model: self.default_model.clone(),
-            context_tokens: default.max_context_window_tokens.min(ENABLED_CONTEXT_TOKENS),
+            context_tokens: default
+                .max_context_window_tokens
+                .min(ENABLED_CONTEXT_TOKENS),
             output_tokens: default.max_output_tokens.min(ENABLED_OUTPUT_TOKENS),
             terminal_sign_in: self.sign_in.terminal.clone(),
             offered_at_setup: self.offered_at_setup,

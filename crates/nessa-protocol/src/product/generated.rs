@@ -3783,6 +3783,21 @@ pub struct AgentsSetExecutablePathResult {
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetEnabledParams {
+    pub agent: String,
+    pub enabled: bool,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetEnabledResult {
+    pub agent: String,
+    pub enabled: bool,
+    pub snapshot_id: CatalogSnapshotId,
+    pub gateway_epoch: GatewayEpoch,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentRuntimeCommandErrorCode {
     #[serde(rename = "request_reused")]
@@ -3801,6 +3816,8 @@ pub enum AgentRuntimeCommandErrorCode {
     ConversationsNotConfigured,
     #[serde(rename = "temporarily_unavailable")]
     TemporarilyUnavailable,
+    #[serde(rename = "not_a_catalog_agent")]
+    NotACatalogAgent,
 }
 impl AgentRuntimeCommandErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3813,6 +3830,7 @@ impl AgentRuntimeCommandErrorCode {
             Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
             Self::ConversationsNotConfigured => "conversations_not_configured",
             Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::NotACatalogAgent => "not_a_catalog_agent",
         }
     }
 }
@@ -3872,6 +3890,7 @@ pub struct AgentDescription {
     pub folder_variable: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub composer_default_model: Option<String>,
+    pub enabled: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountKind {
@@ -9633,6 +9652,7 @@ pub mod product_method {
     pub const AGENTS_RUNTIME_STATUS: &str = "agents.runtimeStatus";
     pub const AGENTS_RECHECK_RUNTIMES: &str = "agents.recheckRuntimes";
     pub const AGENTS_SET_EXECUTABLE_PATH: &str = "agents.setExecutablePath";
+    pub const AGENTS_SET_ENABLED: &str = "agents.setEnabled";
     pub const CONVERSATION_SET_APPROVAL_MODE: &str = "conversation.setApprovalMode";
     pub const CONVERSATION_SET_USAGE_LIMIT_AUTO_CONTINUE: &str =
         "conversation.setUsageLimitAutoContinue";
@@ -10063,7 +10083,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 303
+                items.len() <= 304
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10174,6 +10194,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agents.runtimeStatus",
     "agents.recheckRuntimes",
     "agents.setExecutablePath",
+    "agents.setEnabled",
     "conversation.setApprovalMode",
     "conversation.setUsageLimitAutoContinue",
     "conversation.catalogueHead",
@@ -10545,6 +10566,7 @@ pub enum ProductMethod {
     AgentsRuntimeStatus,
     AgentsRecheckRuntimes,
     AgentsSetExecutablePath,
+    AgentsSetEnabled,
     ConversationSetApprovalMode,
     ConversationSetUsageLimitAutoContinue,
     ConversationCatalogueHead,
@@ -10854,6 +10876,7 @@ impl ProductMethod {
         ProductMethod::AgentsRuntimeStatus,
         ProductMethod::AgentsRecheckRuntimes,
         ProductMethod::AgentsSetExecutablePath,
+        ProductMethod::AgentsSetEnabled,
         ProductMethod::ConversationSetApprovalMode,
         ProductMethod::ConversationSetUsageLimitAutoContinue,
         ProductMethod::ConversationCatalogueHead,
@@ -11166,6 +11189,7 @@ impl ProductMethod {
             "agents.runtimeStatus" => Some(ProductMethod::AgentsRuntimeStatus),
             "agents.recheckRuntimes" => Some(ProductMethod::AgentsRecheckRuntimes),
             "agents.setExecutablePath" => Some(ProductMethod::AgentsSetExecutablePath),
+            "agents.setEnabled" => Some(ProductMethod::AgentsSetEnabled),
             "conversation.setApprovalMode" => Some(ProductMethod::ConversationSetApprovalMode),
             "conversation.setUsageLimitAutoContinue" => {
                 Some(ProductMethod::ConversationSetUsageLimitAutoContinue)
@@ -11483,6 +11507,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => "agents.runtimeStatus",
             ProductMethod::AgentsRecheckRuntimes => "agents.recheckRuntimes",
             ProductMethod::AgentsSetExecutablePath => "agents.setExecutablePath",
+            ProductMethod::AgentsSetEnabled => "agents.setEnabled",
             ProductMethod::ConversationSetApprovalMode => "conversation.setApprovalMode",
             ProductMethod::ConversationSetUsageLimitAutoContinue => {
                 "conversation.setUsageLimitAutoContinue"
@@ -11796,6 +11821,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => Some("server.read"),
             ProductMethod::AgentsRecheckRuntimes => Some("runtime.manage"),
             ProductMethod::AgentsSetExecutablePath => Some("runtime.manage"),
+            ProductMethod::AgentsSetEnabled => Some("runtime.manage"),
             ProductMethod::ConversationSetApprovalMode => Some("conversation.write"),
             ProductMethod::ConversationSetUsageLimitAutoContinue => Some("credential.manage"),
             ProductMethod::ConversationCatalogueHead => Some("conversation.read"),
@@ -12108,6 +12134,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => false,
             ProductMethod::AgentsRecheckRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
+            ProductMethod::AgentsSetEnabled => false,
             ProductMethod::ConversationSetApprovalMode => false,
             ProductMethod::ConversationSetUsageLimitAutoContinue => false,
             ProductMethod::ConversationCatalogueHead => false,
@@ -12418,6 +12445,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => ProductLane::Requests,
             ProductMethod::AgentsRecheckRuntimes => ProductLane::Requests,
             ProductMethod::AgentsSetExecutablePath => ProductLane::Requests,
+            ProductMethod::AgentsSetEnabled => ProductLane::Requests,
             ProductMethod::ConversationSetApprovalMode => ProductLane::Requests,
             ProductMethod::ConversationSetUsageLimitAutoContinue => ProductLane::Requests,
             ProductMethod::ConversationCatalogueHead => ProductLane::RecordReads,
@@ -12735,6 +12763,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => Some(&["AgentsRuntimeStatusResult"]),
             ProductMethod::AgentsRecheckRuntimes => Some(&["AgentsRecheckRuntimesResult"]),
             ProductMethod::AgentsSetExecutablePath => Some(&["AgentsSetExecutablePathResult"]),
+            ProductMethod::AgentsSetEnabled => Some(&["AgentsSetEnabledResult"]),
             ProductMethod::ConversationSetApprovalMode => {
                 Some(&["ConversationSetApprovalModeResult"])
             }
@@ -13248,6 +13277,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AgentsSetExecutablePath => ProductParams::AgentsSetExecutablePath(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentsSetEnabled => ProductParams::AgentsSetEnabled(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ConversationSetApprovalMode => {
@@ -14061,6 +14093,7 @@ pub enum ProductParams {
     AgentsRuntimeStatus,
     AgentsRecheckRuntimes(AgentsRecheckRuntimesParams),
     AgentsSetExecutablePath(AgentsSetExecutablePathParams),
+    AgentsSetEnabled(AgentsSetEnabledParams),
     ConversationSetApprovalMode(ConversationSetApprovalModeParams),
     ConversationSetUsageLimitAutoContinue(ConversationSetUsageLimitAutoContinueParams),
     ConversationCatalogueHead(ConversationCatalogueHeadParams),
@@ -14381,6 +14414,7 @@ impl ProductParams {
             ProductParams::AgentsRuntimeStatus => ProductMethod::AgentsRuntimeStatus,
             ProductParams::AgentsRecheckRuntimes(_) => ProductMethod::AgentsRecheckRuntimes,
             ProductParams::AgentsSetExecutablePath(_) => ProductMethod::AgentsSetExecutablePath,
+            ProductParams::AgentsSetEnabled(_) => ProductMethod::AgentsSetEnabled,
             ProductParams::ConversationSetApprovalMode(_) => {
                 ProductMethod::ConversationSetApprovalMode
             }

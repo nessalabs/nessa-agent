@@ -101,6 +101,8 @@ function problemFor(
       return { kind: "busy" }
     case "invalid_request":
       return command === "pin" ? { kind: "not-a-path" } : { kind: "refused" }
+    case "not_a_catalog_agent":
+      return { kind: "refused" }
     case "conversations_not_configured":
       return { kind: "no-agents" }
   }

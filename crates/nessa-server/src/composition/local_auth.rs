@@ -1177,6 +1177,18 @@ pub(super) async fn product_state(
             .with_agents_listing(agents_catalog)
             .with_native_hooks(native_hooks)
             .with_launch_sources(launch_sources)
+            .with_agent_enablements(Arc::new(
+                nessa_gateway::agents::application::EnablementCommands::new(
+                    Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
+                    Arc::new(
+                        nessa_gateway::agents::infrastructure::DurableEnablementAudit::new(
+                            &super::catalog::namespace(directory)?.join("catalog"),
+                            Arc::new(SystemClock),
+                        )
+                        .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
+                    ),
+                ),
+            ))
             .with_agent_accounts(
                 agent_accounts
                     .clone()

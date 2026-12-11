@@ -29,6 +29,7 @@ mod agent_credentials_macos;
 mod baseline_catalog;
 mod caller_kinds;
 pub(in crate::agents) mod credentials;
+mod enablement_audit;
 mod launch_sources;
 mod launched_credentials;
 #[cfg(unix)]
@@ -41,6 +42,7 @@ mod native_hooks;
 mod runtime_probe;
 pub(crate) mod vendors;
 pub use agent_credentials::LocalAgentCredentials;
+pub use enablement_audit::DurableEnablementAudit;
 pub use launch_sources::{DurableLaunchSourceAudit, LaunchSourceError, LaunchSourcePreferences};
 pub use launched_credentials::LaunchedAgentCredentials;
 #[cfg(unix)]

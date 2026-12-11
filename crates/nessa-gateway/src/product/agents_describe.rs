@@ -12,7 +12,12 @@ pub(crate) fn describe(
     AgentsDescribeResult {
         snapshot_id: wire.snapshot_id,
         gateway_epoch: wire.gateway_epoch,
-        agents: snapshot.agents().listed().map(description).collect(),
+        agents: snapshot
+            .agents()
+            .listed()
+            .chain(snapshot.agents().offered())
+            .map(description)
+            .collect(),
     }
 }
 
@@ -20,6 +25,9 @@ fn description(entry: &RegistryEntry) -> AgentDescription {
     let agent = entry.descriptor();
     AgentDescription {
         kind: entry.kind().as_str().into(),
+        enabled: entry
+            .standard()
+            .is_none_or(|facts| facts.enabled().is_some()),
         name: agent.name.into(),
         display_name: agent.display_name.into(),
         needs_sign_in: agent.needs_sign_in,

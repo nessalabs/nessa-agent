@@ -6,6 +6,7 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsRecheckRuntimesResult,
   AgentsRuntimeStatusResult,
+  AgentsSetEnabledResult,
   AgentsSetExecutablePathResult,
   AgentsSetNativeHooksResult,
   NativeHooksAgent,
@@ -16,6 +17,7 @@ import {
   agentsDescribe,
   agentsRecheckRuntimes,
   agentsRuntimeStatus,
+  agentsSetEnabled,
   agentsSetExecutablePath,
   executablePath,
   runtimeRequestId,
@@ -42,6 +44,11 @@ export type AgentsApi = {
     path: string | null,
     requestId: string,
   ): Promise<AgentsSetExecutablePathResult>
+  setEnabled(
+    agent: string,
+    enabled: boolean,
+    requestId: string,
+  ): Promise<AgentsSetEnabledResult>
   /**
    * Allow or restore suppression of one harness's own hooks. The next launch
    * omits Nessa's suppression request when `enabled` is true. OpenCode is not
@@ -92,6 +99,15 @@ export function createAgentsApi(port: RpcRequester): AgentsApi {
         await session.request(ProductMethod.AgentsSetExecutablePath, {
           agent,
           path: executablePath(path),
+          requestId: runtimeRequestId(requestId),
+        }),
+        { agent },
+      ),
+    setEnabled: async (agent, enabled, requestId) =>
+      agentsSetEnabled(
+        await session.request(ProductMethod.AgentsSetEnabled, {
+          agent,
+          enabled,
           requestId: runtimeRequestId(requestId),
         }),
         { agent },

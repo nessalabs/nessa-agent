@@ -1,16 +1,16 @@
 use super::socket::{failure, failure_with_details, success, LaunchSourceCaller};
 use super::state::ProductRouteState;
 use crate::agents::application::{
-    pin_executable, ExecutablePin, LaunchSourceChange, LaunchSourceSetting, PinRefusal,
-    PinStoreFailure, RecheckRefusal,
+    pin_executable, CommandInitiator, EnablementCommand, EnablementRefusal, ExecutablePin,
+    LaunchSourceChange, LaunchSourceSetting, PinRefusal, PinStoreFailure, RecheckRefusal,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AgentExecutableInvalidDetails, AgentRuntimeCommandErrorCode as Code, AgentRuntimeGeneration,
     AgentRuntimeInvalidReason, AgentRuntimeRateLimitedDetails, AgentRuntimeState,
     AgentRuntimeStatus, AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult,
-    AgentsRuntimeStatusResult, AgentsSetExecutablePathParams, AgentsSetExecutablePathResult,
-    MAX_RUNTIME_REQUEST_ID_BYTES,
+    AgentsRuntimeStatusResult, AgentsSetEnabledParams, AgentsSetEnabledResult,
+    AgentsSetExecutablePathParams, AgentsSetExecutablePathResult, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};
@@ -183,6 +183,63 @@ pub(super) async fn set_executable_path(
         Ok(Err(refusal)) => failure(&frame.id, pin_code(refusal).as_str()),
         Err(_) => failure(&frame.id, Code::TemporarilyUnavailable.as_str()),
     }
+}
+
+pub(super) async fn set_enabled(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<AgentsSetEnabledParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let (true, Some(agent)) = (
+        request_id_fits(&params.request_id),
+        AgentId::parse(&params.agent),
+    ) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Some(enablements) = state.agents.enablements.clone() else {
+        return failure(&frame.id, Code::ConversationsNotConfigured.as_str());
+    };
+    let caller = LaunchSourceCaller::of(state, session);
+    let command = EnablementCommand {
+        agent,
+        enabled: params.enabled,
+        request_id: params.request_id,
+        initiator: CommandInitiator {
+            organization_id: caller.organization_id,
+            principal_id: caller.principal_id,
+            surface_id: caller.surface_id,
+            caller_kind: caller.caller_kind,
+        },
+    };
+    let catalog = state.agents.gateway_catalog.clone();
+    let answered = tokio::task::spawn_blocking(move || {
+        enablements
+            .set(&command)
+            .map(|outcome| (outcome, catalog.wire()))
+    })
+    .await;
+    let code = match answered {
+        Ok(Ok((outcome, wire))) => {
+            return success(
+                &frame.id,
+                &AgentsSetEnabledResult {
+                    agent: outcome.agent.name().into(),
+                    enabled: outcome.enabled,
+                    snapshot_id: wire.snapshot_id,
+                    gateway_epoch: wire.gateway_epoch,
+                },
+            )
+        }
+        Ok(Err(EnablementRefusal::NotCatalogAgent)) => Code::NotACatalogAgent,
+        Ok(Err(EnablementRefusal::RequestReused)) => Code::RequestReused,
+        Ok(Err(EnablementRefusal::Storage)) => Code::AgentRuntimeStorageFailed,
+        Ok(Err(EnablementRefusal::Audit)) => Code::AgentRuntimeAuditFailed,
+        Ok(Err(EnablementRefusal::Unavailable)) | Err(_) => Code::TemporarilyUnavailable,
+    };
+    failure(&frame.id, code.as_str())
 }
 
 fn pin_code(refusal: PinRefusal) -> Code {

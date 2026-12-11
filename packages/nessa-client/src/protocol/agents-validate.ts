@@ -14,6 +14,7 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsRecheckRuntimesResult,
   AgentsRuntimeStatusResult,
+  AgentsSetEnabledResult,
   AgentsSetExecutablePathResult,
   AgentsSetNativeHooksResult,
   ApprovalModeChoice,
@@ -223,6 +224,7 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
         "usageLimits",
         "offeredAtSetup",
         "asksBeforeEveryTool",
+        "enabled",
       ].some((fact) => typeof agent[fact] !== "boolean")
     )
       throw new Error("Invalid agent description")
@@ -274,6 +276,17 @@ export function agentsSetExecutablePath(
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
   return result as unknown as AgentsSetExecutablePathResult
+}
+
+export function agentsSetEnabled(
+  value: unknown,
+  sent: { readonly agent: string },
+): AgentsSetEnabledResult {
+  const result = object(value)
+  if (result.agent !== sent.agent)
+    throw new Error("Enablement result answers a different agent")
+  if (typeof result.enabled !== "boolean") throw new Error("Invalid enablement result")
+  return result as unknown as AgentsSetEnabledResult
 }
 
 export function runtimeRequestId(value: string): string {

@@ -28,11 +28,7 @@
     "environmentNameMaxBytes": 256
   },
   "x-nessaRelay": "relay.nessalabs.ai:443",
-  "x-recheckBudget": {
-    "perWindow": 6,
-    "windowMs": 60000,
-    "remembered": 64
-  },
+  "x-recheckBudget": { "perWindow": 6, "windowMs": 60000, "remembered": 64 },
   "x-subscriptionLimits": {
     "conversationTargets": 8,
     "listTargets": 2,
@@ -619,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 303,
+          "maxItems": 304,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -9438,6 +9434,59 @@
       },
       "required": ["status", "snapshotId", "gatewayEpoch"]
     },
+    "AgentsSetEnabledParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Enable or disable a standard-acp agent the catalog lists, on this gateway. Enabling records the launch the catalog lists now with its default model and limits; the agent runs only while that launch is unchanged. Refusals carry an AgentRuntimeCommandErrorCode.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent's wire name."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "true to enable the agent's current launch; false to stop running it."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["agent", "enabled", "requestId"]
+    },
+    "AgentsSetEnabledResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The agent's enablement after the command.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent's wire name."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the agent runs on this gateway now."
+        },
+        "snapshotId": {
+          "$ref": "#/$defs/CatalogSnapshotId",
+          "description": "The catalog snapshot that carries this enablement. agents.listed reaches every window with it."
+        },
+        "gatewayEpoch": {
+          "$ref": "#/$defs/GatewayEpoch",
+          "description": "The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId), and drops everything it held when the epoch changes."
+        }
+      },
+      "required": ["agent", "enabled", "snapshotId", "gatewayEpoch"]
+    },
     "AgentRuntimeCommandErrorCode": {
       "type": "string",
       "enum": [
@@ -9448,9 +9497,10 @@
         "agent_runtime_storage_failed",
         "agent_runtime_audit_failed",
         "conversations_not_configured",
-        "temporarily_unavailable"
+        "temporarily_unavailable",
+        "not_a_catalog_agent"
       ],
-      "description": "Why the gateway refused agents.recheckRuntimes or agents.setExecutablePath. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again."
+      "description": "Why the gateway refused agents.recheckRuntimes, agents.setExecutablePath or agents.setEnabled. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent or the opposite choice; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.describe again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now, and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again."
     },
     "AgentExecutableInvalidDetails": {
       "type": "object",
@@ -9531,10 +9581,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": [
-            "compiled",
-            "standard-acp"
-          ],
+          "enum": ["compiled", "standard-acp"],
           "description": "compiled when the agent's driver is part of this build; standard-acp when the catalog lists it as a plain ACP agent."
         },
         "displayName": {
@@ -9673,11 +9720,16 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether this gateway runs it. Always true for a compiled agent. For a standard-acp agent, true only while an admin's agents.setEnabled covers the launch the catalog lists now; a changed program or arguments make it false until it is enabled again."
         }
       },
       "required": [
         "name",
         "kind",
+        "enabled",
         "displayName",
         "needsSignIn",
         "accountKinds",

@@ -5,13 +5,13 @@ use crate::domain::{
     override_sha256, CatalogSource, CliVersion, OverrideState, PriceBook, RuntimeRules,
     RuntimeRulesError, RuntimeTightening,
 };
-use nessa_types::agents::StandardAcpFacts;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_model_egress::infrastructure::price_book;
 use nessa_sdk::application::dto::ModelMetadataDto;
 use nessa_sdk::infrastructure::model_metadata_json::CatalogDocument;
 use nessa_types::agents::runtimes::CatalogRevision;
 use nessa_types::agents::vendors::named_back;
+use nessa_types::agents::StandardAcpFacts;
 use nessa_types::agents::{AgentId, AgentRegistry, RegistryEntry};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -177,7 +177,11 @@ impl CompiledBaseline {
                 Some(Value::Object(rules)) => rules,
                 _ => return Err(BaselineError::Members("runtimes.json has no agents".into())),
             },
-            _ => return Err(BaselineError::Members("runtimes.json is not an object".into())),
+            _ => {
+                return Err(BaselineError::Members(
+                    "runtimes.json is not an object".into(),
+                ))
+            }
         };
         let standard = serde_json::from_str::<AgentsFile>(AGENTS)
             .map_err(|error| BaselineError::Agents(error.to_string()))?
@@ -268,7 +272,11 @@ impl CompiledBaseline {
         }
         let mut added = Vec::with_capacity(document.models.len());
         for model in &document.models {
-            if listing.registry.of_catalog_provider(&model.provider).is_none() {
+            if listing
+                .registry
+                .of_catalog_provider(&model.provider)
+                .is_none()
+            {
                 return Err(format!(
                     "model {} names provider {}, which no agent uses",
                     model.model_id, model.provider

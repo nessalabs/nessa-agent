@@ -876,10 +876,7 @@ impl CurrentAgentResolver {
 }
 
 impl CurrentAgentResolver {
-    fn standard(
-        &self,
-        agent: AgentId,
-    ) -> Option<Arc<nessa_types::agents::StandardAcpFacts>> {
+    fn standard(&self, agent: AgentId) -> Option<Arc<nessa_types::agents::StandardAcpFacts>> {
         self.provider
             .catalog
             .current()
@@ -960,6 +957,11 @@ impl CurrentAgentResolver {
 }
 
 impl ConversationAgentSource for CurrentAgentResolver {
+    fn offers(&self, agent: AgentId) -> bool {
+        self.standard(agent)
+            .is_some_and(|facts| facts.enabled().is_some())
+    }
+
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
         if !self.listed(agent) {
             return Box::pin(async { Ok(None) });
@@ -1011,11 +1013,10 @@ impl ConversationAgentSource for CurrentAgentResolver {
             return Box::pin(async { Ok(None) });
         }
         if let Some(facts) = self.standard(agent) {
-            return Box::pin(self.clone().resolve_standard(
-                facts,
-                Some(model.to_owned()),
-                mode,
-            ));
+            return Box::pin(
+                self.clone()
+                    .resolve_standard(facts, Some(model.to_owned()), mode),
+            );
         }
         if is_keyed(agent) {
             if mode != ConversationApprovalMode::Ask {

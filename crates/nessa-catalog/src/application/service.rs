@@ -538,10 +538,7 @@ fn starting_sources(ports: &CatalogPorts) -> (CatalogSources, Option<OverrideRea
         OverrideRead::Present(bytes) => Some(bytes.clone()),
         _ => None,
     };
-    let sources = CatalogSources {
-        layer,
-        enablements,
-    };
+    let sources = CatalogSources { layer, enablements };
     match ports.inputs.members_with(None, &sources) {
         Ok(_) => (sources, Some(read)),
         Err(problem) => {
@@ -579,7 +576,10 @@ fn transition(ports: &CatalogPorts, held: &Held, read: &OverrideRead) -> Option<
     let accepted = if candidate == held.accepted.bytes {
         held.accepted.clone()
     } else {
-        match ports.inputs.members_with(candidate.as_deref(), &held.sources) {
+        match ports
+            .inputs
+            .members_with(candidate.as_deref(), &held.sources)
+        {
             Ok(members) => Accepted {
                 bytes: candidate,
                 members,

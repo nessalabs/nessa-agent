@@ -3000,6 +3000,9 @@ async fn dispatch_authorized(
         ProductMethod::AgentsSetExecutablePath => {
             super::agent_runtime::set_executable_path(state, session, frame).await
         }
+        ProductMethod::AgentsSetEnabled => {
+            super::agent_runtime::set_enabled(state, session, frame).await
+        }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             super::webhook_reset::dispatch(state, session, frame).await
         }
@@ -6117,6 +6120,10 @@ mod tests {
                 "agents.setExecutablePath",
                 json!({"agent": "codex", "path": null, "requestId": "pin"}),
             ),
+            (
+                "agents.setEnabled",
+                json!({"agent": "quokka", "enabled": true, "requestId": "on"}),
+            ),
         ];
         for (method, _) in &commands {
             assert_eq!(action_for_method(method), Some("runtime.manage"));
@@ -6144,7 +6151,9 @@ mod tests {
                 assert!(!ok);
                 let expected = match (reached, *method) {
                     (false, _) => "forbidden",
-                    (true, "agents.setExecutablePath") => "conversations_not_configured",
+                    (true, "agents.setExecutablePath" | "agents.setEnabled") => {
+                        "conversations_not_configured"
+                    }
                     (true, _) => "temporarily_unavailable",
                 };
                 assert_eq!(answer["code"], expected, "{method} for {role:?}");
@@ -6161,6 +6170,14 @@ mod tests {
                 (
                     "agents.setExecutablePath",
                     json!({"agent": "codex", "path": "/usr/bin/a\u{0}b", "requestId": "pin"}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "Not A Slug", "enabled": true, "requestId": "on"}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "quokka", "enabled": true, "requestId": ""}),
                 ),
             ];
             for (method, params) in malformed.iter().filter(|_| reached) {

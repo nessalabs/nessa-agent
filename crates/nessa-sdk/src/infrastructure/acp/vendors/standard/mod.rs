@@ -170,7 +170,9 @@ impl AcpProfile for StandardProfile {
         if result.pointer("/agentInfo/name").and_then(Value::as_str)
             != Some(self.facts.entry().harness.as_str())
         {
-            return Err(protocol("the agent reported another harness than its catalog entry"));
+            return Err(protocol(
+                "the agent reported another harness than its catalog entry",
+            ));
         }
         Ok(())
     }
@@ -249,3 +251,7 @@ impl AcpProfile for StandardProfile {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/infrastructure/acp/vendors/standard.rs"]
+mod tests;

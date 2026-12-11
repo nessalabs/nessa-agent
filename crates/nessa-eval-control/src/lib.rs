@@ -123,7 +123,7 @@ mod tests {
         assert!(Flag::ALL.into_iter().all(|guard| !flag(guard)));
         assert!(agent_environment().is_empty());
         assert!(catalog_agents().is_none());
-        assert!(program("quokka").is_none());
+        assert!(program("stand-in").is_none());
         before_statement();
     }
 }

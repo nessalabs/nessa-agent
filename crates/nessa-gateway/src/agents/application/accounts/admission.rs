@@ -203,11 +203,28 @@ impl AgentAccounts {
             code: ACCOUNT_STORE_UNAVAILABLE,
         };
         let mut leases = self.leases.lock();
-        let presence = self
+        let mut presence = self
             .admission
             .records
             .presence(agent, account)
             .map_err(unavailable)?;
+        if presence == AccountPresence::Gone
+            && account.is_default()
+            && self.catalog.current().agents().get(agent).is_some()
+        {
+            let label = crate::agents::domain::accounts::AccountLabel::parse(super::DEFAULT_LABEL)
+                .map_err(|_| OpeningRefusal {
+                    code: ACCOUNT_STORE_UNAVAILABLE,
+                })?;
+            self.store
+                .seed_defaults(&[agent], &label)
+                .map_err(unavailable)?;
+            presence = self
+                .admission
+                .records
+                .presence(agent, account)
+                .map_err(unavailable)?;
+        }
         let busy = purpose == OpeningPurpose::Logout
             && leases.counts.contains_key(&(agent, account.clone()));
         if !admissible(presence, true, purpose)

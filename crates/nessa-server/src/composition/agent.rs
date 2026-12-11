@@ -550,7 +550,8 @@ pub(super) fn catalog_provider(agent: AgentId, catalog: &CatalogSnapshot) -> &'s
         .get(agent)
         .map(|entry| entry.descriptor().catalog_provider)
         .or_else(|| {
-            nessa_types::agents::vendors::compiled(agent).map(|descriptor| descriptor.catalog_provider)
+            nessa_types::agents::vendors::compiled(agent)
+                .map(|descriptor| descriptor.catalog_provider)
         })
         .unwrap_or("")
 }
@@ -562,7 +563,11 @@ pub(super) fn offered_modes(
     model_id: &str,
 ) -> Vec<nessa_sdk::application::agent_execution::providers::ApprovalModeChoice> {
     let added = catalog.added_by_override(catalog_provider(agent, catalog), model_id);
-    let modes = if catalog.agents().get(agent).is_some_and(|entry| entry.standard().is_some()) {
+    let modes = if catalog
+        .agents()
+        .get(agent)
+        .is_some_and(|entry| entry.standard().is_some())
+    {
         nessa_sdk::infrastructure::acp::vendors::standard_approval_modes(model_id)
     } else {
         nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)

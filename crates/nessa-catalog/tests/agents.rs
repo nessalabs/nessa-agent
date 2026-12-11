@@ -1,7 +1,7 @@
 use nessa_catalog::application::{
     CatalogAudit, CatalogAuditFailed, CatalogAuditRecord, CatalogChangeCause, CatalogInputs,
-    CatalogOutcome, CatalogPorts, CatalogReader, CatalogService, CatalogSources,
-    EnablementRefusal, NoLayer, OverrideFile, OverrideRead,
+    CatalogOutcome, CatalogPorts, CatalogReader, CatalogService, CatalogSources, EnablementRefusal,
+    NoLayer, OverrideFile, OverrideRead,
 };
 use nessa_catalog::infrastructure::{launch_digest, CompiledBaseline, FileAcceptedOverride};
 use nessa_types::agents::{AgentId, AgentKind, EnabledLaunch};
@@ -123,7 +123,12 @@ fn spec_agent_036_entry_table() {
     let offered: Vec<_> = members.agents().offered().map(|entry| entry.id()).collect();
     assert_eq!(offered, [quokka()]);
     assert!(members.agents().get(quokka()).is_none());
-    let facts = members.agents().described(quokka()).unwrap().standard().unwrap();
+    let facts = members
+        .agents()
+        .described(quokka())
+        .unwrap()
+        .standard()
+        .unwrap();
     assert_eq!(facts.entry().program, "quokka");
     assert_eq!(facts.entry().arguments, ["serve-acp"]);
     assert_eq!(facts.entry().harness, "Quokka ACP");
@@ -311,7 +316,13 @@ fn spec_agent_037_digest_change_disables() {
     assert_eq!(change.previous, None);
     assert_eq!(change.snapshot, first.id().next());
     assert!(service.catalog().current().agents().get(quokka()).is_some());
-    let saved = enablements.saved.lock().unwrap().get(&quokka()).cloned().unwrap();
+    let saved = enablements
+        .saved
+        .lock()
+        .unwrap()
+        .get(&quokka())
+        .cloned()
+        .unwrap();
     assert_eq!(saved.model, "quokka-one");
     assert_eq!(
         audit.0.lock().unwrap().last().unwrap().cause,
@@ -370,7 +381,12 @@ fn spec_agent_037_a_retired_entry_leaves_the_listing_and_enabling_it_is_refused(
     service.set_enabled(quokka(), true).unwrap();
     *layer.0.lock().unwrap() = OverrideRead::Missing;
     service.refresh().unwrap();
-    assert!(service.catalog().current().agents().described(quokka()).is_none());
+    assert!(service
+        .catalog()
+        .current()
+        .agents()
+        .described(quokka())
+        .is_none());
     assert_eq!(
         service.set_enabled(quokka(), true),
         Err(EnablementRefusal::NotCatalogAgent)

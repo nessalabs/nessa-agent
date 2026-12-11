@@ -13,10 +13,10 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-#[path = "override/prices.rs"]
-mod prices;
 #[path = "support/enablements.rs"]
 mod enablements;
+#[path = "override/prices.rs"]
+mod prices;
 use enablements::Enablements;
 
 struct Recorded {

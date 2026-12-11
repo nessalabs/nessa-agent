@@ -21,6 +21,8 @@ sources:
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/product/state.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
+  - crates/nessa-catalog/src/infrastructure/catalog_agents.rs
+  - crates/nessa-gateway/src/agents/application/enablement.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CatalogSnapshot.tla
@@ -151,6 +153,35 @@ desktop start deletes the key first.
 The fixture agent, compiled only into test builds, takes its rules and
 model from `catalog/fixture-agent.json`; other builds skip that file.
 
+## Catalog agents and enablement (P2b)
+
+Two more inputs feed the same one step that owns a change, under the same
+lock and audit: the catalog's agent layer and this host's enablements. The
+baseline `catalog/agents.json` lists no agent; the agent layer
+(`{agents, models, runtimes}`, at most 256 KiB) is where a later remote
+catalog (P1-C2) will put `standard-acp` agents. Until then only an eval build
+reads one, from `<eval control>/catalog-agents.json`, polled with
+override.json; every other build has no layer. An entry is validated as the
+[agent registry](agent-registry.md) table states, its models must belong to a
+layer agent's provider, and its runtime rules must name its program with a
+`direct` band. Anything invalid refuses the layer, audited
+(`agent_layer_changed`), and keeps the snapshot.
+
+`agents.setEnabled` (Cedar `runtime.manage`) records `{launch digest, default
+model, context and output limits}` for one agent in
+`<namespace>/agents/enablement.json` (private temp file, persisted, directory
+synced) and republishes (`agent_enablement`). The store is saved before the
+publish; a failed save changes nothing. The model and limits are configured
+values from then on: a later catalog change to that model does not move
+them, and nothing of the catalog enters a conversation's fingerprint. An
+entry whose launch digest differs from the recorded one is offered (in
+`agents.describe`, `enabled: false`) and not listed, and its models and
+runtime rules leave the snapshot with it. The command's own record (initiator,
+agent, digest before, choice, outcome) is written to
+`<namespace>/catalog/audit/agent-enablement/` before the change and before the
+answer, keyed by principal and request id, so a retry is answered as the
+first attempt was and a request id reused for another choice is refused.
+
 ## Runtime status follows the snapshot, not the revision
 
 An override that raises a minimum or blocks a version changes the snapshot
@@ -175,8 +206,10 @@ longer lists (rule `ClientFollowsRestart`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
 (`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),
-`runtime_config.rs` (`spec_catalog_013`), and the eval stories
-`verification/eval/turns/stories/catalog-*.ts` against a running gateway.
+`runtime_config.rs` (`spec_catalog_013`), `crates/nessa-catalog/tests/agents.rs`
+(`spec_agent_036_*`, `spec_agent_037_*`, `spec_agent_041_*`), and the eval stories
+`verification/eval/turns/stories/catalog-*.ts` and `registry-standard-agent-runs.ts`,
+`registry-digest-change.ts` against a running gateway.
 `scripts/check-architecture.mjs` refuses a catalog file named outside
 `crates/nessa-catalog` and tests (CATALOG-001), and a change to a file under
 `catalog/` without a higher `catalog/revision.json`.
@@ -186,6 +219,8 @@ longer lists (rule `ClientFollowsRestart`).
 | Fact | Owner | Stale input dropped by |
 |---|---|---|
 | Baseline members | the program (compiled in) | — |
+| Enabled launches | catalog service (`agents/enablement.json`), changed only by `agents.setEnabled` | an entry whose digest differs is offered, not listed |
+| Agent layer | the catalog source (eval control file until P1-C2) | an invalid layer is refused; the snapshot stays |
 | Accepted override | catalog service (`accepted-override.json`) | byte compare with the last read acted on; a read that raced a write is skipped; invalid file ignored |
 | Current snapshot and `SnapshotId` | catalog service, write guard on publish | readers re-take on their next unit of work |
 | `gatewayEpoch` | the gateway process, chosen at random at start | a window resets what it holds on a new epoch |

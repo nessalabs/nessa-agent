@@ -22,6 +22,9 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs
   - crates/nessa-gateway/src/product/agents_describe.rs
   - crates/nessa-types/src/agents/launch.rs
+  - crates/nessa-types/src/agents/standard.rs
+  - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
+  - crates/nessa-server/src/composition/current_agent.rs
 sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
@@ -164,6 +167,16 @@ its own: the harness's process lease already covers it, so `Start` and
 `StartLeaseBusy` describe the spawn of a fresh harness. A warm harness whose
 agent was retired is not ended at once; it refuses every turn and ends with
 its normal idle close.
+
+As built in P2b, a standard agent's provider is built per open from the
+snapshot's entry: the resolver reads the entry and its enablement, resolves
+the program through `HostRuntimes` (an eval build may place a stand-in under
+its control folder), and builds the `standard` driver with the recorded model
+and limits, Ask only. The launch digest it was built from travels with the
+program's use, so open and every turn check the snapshot's enabled digest
+against it: a harness built for an earlier launch refuses every turn, even
+after an admin enables the new launch, and the next open builds the new one.
+This is stricter than the model, where a harness only keeps its driver.
 
 ## Rules
 

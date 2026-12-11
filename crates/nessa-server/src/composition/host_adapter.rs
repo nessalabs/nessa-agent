@@ -262,7 +262,9 @@ fn listed(
     admission: &CatalogAdmission,
 ) -> Result<(), ExecutableUseError> {
     let listed = admission.snapshot().agents().get(agent);
-    let enabled = listed.and_then(|entry| entry.standard()).and_then(|facts| facts.enabled());
+    let enabled = listed
+        .and_then(|entry| entry.standard())
+        .and_then(|facts| facts.enabled());
     match (listed, digest, enabled) {
         (Some(_), None, None) => Ok(()),
         (Some(_), Some(built), Some(enabled)) if built == enabled.launch_digest => Ok(()),
@@ -382,12 +384,20 @@ impl ExecutableUse for CatalogProgramUse {
     }
 
     fn check_session(&self) -> Result<(), ExecutableUseError> {
-        listed(self.agent, self.digest.as_deref(), &self.catalog.admission())?;
+        listed(
+            self.agent,
+            self.digest.as_deref(),
+            &self.catalog.admission(),
+        )?;
         self.program.check_session()
     }
 
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
-        listed(self.agent, self.digest.as_deref(), &self.catalog.admission())?;
+        listed(
+            self.agent,
+            self.digest.as_deref(),
+            &self.catalog.admission(),
+        )?;
         self.program.check_turn()
     }
 }
