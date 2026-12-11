@@ -1,8 +1,3 @@
-/**
- * MOCK: a voice call about one waiting decision, drawn from a fixed view so
- * the Decisions view and the chat's decision card can show where it sits.
- * Nothing here talks to a gateway. Without a provider nothing is drawn.
- */
 import { createContext, useContext, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
@@ -64,7 +59,6 @@ const live = (call: DecisionCallView | undefined, askId: string) =>
   call.phase !== "dropped" &&
   call.phase !== "settled"
 
-/** Talk, in the Decisions view's top bar: pressed while a call is about this decision. */
 export function DecisionTalkButton({ askId }: { askId: string }) {
   const voice = useDecisionCall()
   if (!voice) return null
@@ -84,7 +78,6 @@ export function DecisionTalkButton({ askId }: { askId: string }) {
   )
 }
 
-/** Talk, on the chat's decision card, beside Decide. */
 export function DecisionCardTalk({ askId }: { askId: string }) {
   const voice = useDecisionCall()
   if (!voice) return null
@@ -101,16 +94,11 @@ export function DecisionCardTalk({ askId }: { askId: string }) {
   )
 }
 
-/** Whether the voice put this choice in the answer. */
 export function useChosenOnCall(askId: string): number | undefined {
   const call = useDecisionCall()?.call
   return call && call.askId === askId ? call.selected : undefined
 }
 
-/**
- * The call, floating at the foot of the decision page: the composer's call
- * tab, rounded all round since there is no composer under it here.
- */
 export function DecisionCallDock({ askId }: { askId: string }) {
   const call = useDecisionCall()?.call
   const [open, setOpen] = useState(false)

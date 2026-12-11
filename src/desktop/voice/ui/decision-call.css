@@ -1,9 +1,3 @@
-/*
- * MOCK: the call about a decision floats at the foot of the decision page.
- * It is the composer's call tab, rounded all round and raised, since no
- * composer sits under it here. The agent's light rises faintly behind it.
- */
-/* The page scrolls above the call, so the call never covers a choice. */
 .decision-call-dock {
   position: relative;
   flex: none;
